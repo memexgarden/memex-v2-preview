@@ -9,15 +9,7 @@ language. Keep repository mechanics internal unless requested.
    intended destination branch. Verify both fetch and push URLs. Prefer the
    configured destination, otherwise the owner's default branch. For local
    work use the intended local branch. Fetch the destination when remote.
-2. Before each new change, including standing rules, compare the destination's
-   template-version.json commit with the live template main tip using
-   `git ls-remote --exit-code <verified-template-url> refs/heads/main`.
-   Fetch and check ancestry for differing tips. Recommend finishing pending
-   updates first and let the owner update or defer. Report unknown or
-   divergent history explicitly. Never mark deferred commits skipped.
-   Use sync-template in a separate worktree for approved updates, then
-   reload guides and start from the updated base. Skip this check for
-   template maintenance itself, sync itself and continuing the same change.
+2. Follow [Check before new work](sync-source.md#check-before-new-work).
 3. Run `pnpm run change start <short-name> <base-ref>` and work only in the
    printed directory. Reuse an existing dedicated worktree for this change.
    Confirm with `pnpm run change status`. Install with `pnpm install`.
