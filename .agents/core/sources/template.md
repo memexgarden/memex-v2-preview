@@ -1,14 +1,7 @@
-# Take changes from the template
+# Template updates
 
-Use the URL and last commit in `template-version.json`. Shared history is
-optional. Only sync from template `main`. Merge required template pull
-requests first. You choose the changes the project needs and resolve
-conflicts that the script cannot. [Sync](../../../docs/agents/sync.md) explains the state.
-
-Use a dedicated linked change worktree. Resume a stopped sync in place.
-Load development and testing via the root guide. Preserve project and
-personal layers. After sync reload instructions and check the new guides
-with `pnpm run check:instructions` before handoff.
+Shared Git history is optional. Merge required template pull requests first.
+[Sync](../../../docs/agents/sync.md) explains the state.
 
 ## Review the plan
 

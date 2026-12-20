@@ -101,6 +101,7 @@
     "AGENTS.md",
     ".agents/core/AGENTS.md",
     ".agents/core/development/",
+    ".agents/core/sources/template.md",
     ".agents/core/testing/",
     ".agents/core/review/",
     ".agents/core/publishing/",
