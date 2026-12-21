@@ -23,6 +23,7 @@ import {
 import type { SelfHostedServerConfig } from "./config";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
 import { writeJson } from "./http";
+import { withStoredAssetHeaders } from "./stored-asset-headers";
 
 type ProxyTarget = {
   origin: string;
@@ -34,39 +35,6 @@ type ProxyTarget = {
   responseHeaders?: Record<string, string>;
   storedAsset?: boolean;
 };
-
-// Storage keeps the type the uploader declared, and these routes share the app
-// origin, so only inert media types render inline. Same policy as the hosted
-// edge router.
-const INLINE_ASSET_MIME_TYPE =
-  /^(?:image\/(?:avif|bmp|gif|jpeg|png|webp|x-icon|vnd\.microsoft\.icon)|(?:audio|video)\/[a-z0-9.+-]+)$/;
-const SVG_MIME_TYPE = "image/svg+xml";
-const FALLBACK_ASSET_MIME_TYPE = "application/octet-stream";
-const ASSET_CONTENT_SECURITY_POLICY =
-  "default-src 'none'; style-src 'unsafe-inline'; sandbox";
-
-function withStoredAssetHeaders(
-  headers: IncomingHttpHeaders,
-): IncomingHttpHeaders {
-  const contentType = headers["content-type"];
-  const mimeType = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-  const disposition = headers["content-disposition"];
-  return {
-    ...headers,
-    "content-security-policy": ASSET_CONTENT_SECURITY_POLICY,
-    "x-content-type-options": "nosniff",
-    ...(INLINE_ASSET_MIME_TYPE.test(mimeType)
-      ? {}
-      : {
-          "content-type":
-            mimeType === SVG_MIME_TYPE ? mimeType : FALLBACK_ASSET_MIME_TYPE,
-          // Keeps the file name of a requested download.
-          "content-disposition": /^attachment\b/i.test(disposition ?? "")
-            ? disposition
-            : "attachment",
-        }),
-  };
-}
 
 const LOCAL_API_PREFIXES = [
   "/admin",
@@ -632,9 +600,13 @@ export function createPublicGatewayRuntime(config: SelfHostedServerConfig) {
         (upstreamResponse, upstreamSocket, upstreamHead) => {
           const statusLine = `HTTP/${upstreamResponse.httpVersion} ${upstreamResponse.statusCode} ${upstreamResponse.statusMessage}\r\n`;
           const headers = upstreamResponse.rawHeaders
-            .reduce<
-              string[]
-            >((lines, value, index, all) => (index % 2 === 0 ? [...lines, `${value}: ${all[index + 1]}`] : lines), [])
+            .reduce<string[]>(
+              (lines, value, index, all) =>
+                index % 2 === 0
+                  ? [...lines, `${value}: ${all[index + 1]}`]
+                  : lines,
+              [],
+            )
             .join("\r\n");
           socket.write(`${statusLine}${headers}\r\n\r\n`);
           if (upstreamHead.length) socket.write(upstreamHead);
