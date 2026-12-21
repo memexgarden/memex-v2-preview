@@ -41,7 +41,6 @@ import {
   buildMobileWebViewUrl,
   MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE,
   rewriteMobileOAuthAuthorizeUrl,
-  shouldUseDefaultMobileWebViewUserAgent,
   type SupportedMobileOAuthProvider,
 } from "../ui/mobile-webview-bridge";
 import { resolveInitialMobileWebViewUrl } from "./auth-callback-routing";
@@ -361,30 +360,10 @@ export const MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS = 5_000;
 export const MOBILE_CONTENT_SCRIPT_INJECTION_STALL_MS = 10_000;
 export const MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS = 15_000;
 
-export const getMobileBrowserUserAgent = (
-  deviceType: "phone" | "tablet",
-  platform: MobilePlatform,
-): string => {
-  if (platform === "ios") {
-    return deviceType === "tablet"
-      ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-      : "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
-  }
-
-  return "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.122 Mobile Safari/537.36";
-};
-
-export const getMobileBrowserUserAgentForUrl = (
-  url: string | null | undefined,
-  deviceType: "phone" | "tablet",
-  platform: MobilePlatform,
-): string | undefined => {
-  if (shouldUseDefaultMobileWebViewUserAgent(url)) {
-    return undefined;
-  }
-
-  return getMobileBrowserUserAgent(deviceType, platform);
-};
+export {
+  getMobileBrowserUserAgent,
+  getMobileBrowserUserAgentForUrl,
+} from "./browser-user-agent";
 
 /**
  * Hashes every character of the runtime source, which takes hundreds of

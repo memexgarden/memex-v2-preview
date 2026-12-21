@@ -1,5 +1,6 @@
-import { Logic } from "@app/common/features/core/logic/logic";
-import { type TaskState } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import {
   observeSelectionPosition,
@@ -50,9 +51,11 @@ import {
 import { isNativeTouchPresentation } from "@/features/ui-environment/host-environment";
 import { resolveCurrentContentEntity } from "./contracts";
 import {
-  computeHighlightingTooltipStyles,
+  computeHighlightingTooltipStylesEffect,
+  createPdfTooltipSelectionRange,
   createSelectionRangeVirtualElement,
   getSelectionRangeContextElement,
+  type PdfTooltipRectResolver,
 } from "./positioning";
 import {
   registerHighlightingTooltipShortcutConsumer,
@@ -71,8 +74,6 @@ export interface HighlightingTooltipLogicDependencies extends ExtUIContextType<B
 type AskAISource = "highlight-tooltip" | "context-menu" | "shortcut";
 const PENDING_PDF_IMAGE_SELECTION_CREATION_GRACE_MS = 350;
 const PENDING_PDF_IMAGE_SELECTION_INTERACTION_PADDING_PX = 24;
-
-type PdfTooltipRectResolver = () => DOMRectInit | null;
 
 function getClientPointFromEvent(
   event: Event,
@@ -95,24 +96,6 @@ function getClientPointFromEvent(
   const touch = changedTouches?.[0] ?? touches?.[0];
 
   return touch ? { x: touch.clientX, y: touch.clientY } : null;
-}
-
-function createPdfTooltipSelectionRange(params: {
-  rect: DOMRectInit;
-  getLiveRect?: PdfTooltipRectResolver;
-  contextElement?: Element | null;
-}): Range {
-  const getRect = () => {
-    const liveRect = params.getLiveRect?.();
-    return DOMRect.fromRect(liveRect ?? params.rect);
-  };
-
-  return {
-    getBoundingClientRect: () => getRect(),
-    getClientRects: () => [getRect()],
-    collapsed: false,
-    commonAncestorContainer: params.contextElement ?? undefined,
-  } as unknown as Range;
 }
 
 export class HighlightingTooltipLogic extends Logic<
@@ -551,7 +534,7 @@ export class HighlightingTooltipLogic extends Logic<
       isNativeTouchPresentation(this.getOwnerWindow()),
     );
     const update = () => {
-      void this.updateTooltipFloatingPosition(reference, floatingElement);
+      this.updateTooltipFloatingPosition(reference, floatingElement);
     };
     this.removeTooltipAutoUpdate = observeSelectionPosition(
       reference,
@@ -578,25 +561,38 @@ export class HighlightingTooltipLogic extends Logic<
     this.restartTooltipPositioning();
   }
 
-  private async updateTooltipFloatingPosition(
+  private updateTooltipFloatingPosition(
     reference: SelectionAnchor,
     floatingElement: HTMLElement,
-  ): Promise<void> {
+  ): void {
     const signal = this.tooltipPositionRequest.start();
-    const clickedSelector = this.getClickedSelector();
-    const styles = await computeHighlightingTooltipStyles({
-      reference,
-      floatingElement,
-      selectorType: clickedSelector?.selector_type,
-      isPendingPdfImageSelection: this.state.pendingPdfImageSelectionId != null,
-      ownerWindow: this.getOwnerWindow(),
+    if (signal.aborted) return;
+    void runTask({
+      name: "updateTooltipFloatingPosition",
+      signal,
+      deps: this.deps,
+      task: () =>
+        computeHighlightingTooltipStylesEffect({
+          reference,
+          floatingElement,
+          selectorType: this.getClickedSelector()?.selector_type,
+          isPendingPdfImageSelection:
+            this.state.pendingPdfImageSelectionId != null,
+          ownerWindow: this.getOwnerWindow(),
+        }).pipe(
+          Effect.tap((styles) =>
+            Effect.sync(() => {
+              if (
+                !signal.aborted &&
+                floatingElement === this.tooltipContainerRef
+              ) {
+                this.setTooltipFloatingStyles(styles);
+              }
+            }),
+          ),
+          Effect.asVoid,
+        ),
     });
-
-    if (signal.aborted || floatingElement !== this.tooltipContainerRef) {
-      return;
-    }
-
-    this.setTooltipFloatingStyles(styles);
   }
 
   private bindPdfTooltipListeners(contextElement: Element): void {
