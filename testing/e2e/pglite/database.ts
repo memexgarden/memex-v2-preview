@@ -38,10 +38,15 @@ export async function createDatabaseTemplate() {
       const migration = await readFile(new URL(file, migrations), "utf8");
       // Keep the application's schema and migration order. PGlite cannot
       // load these server-side extensions, whose test boundaries are above.
-      const sql = migration.replace(
-        /^[ \t]*create extension if not exists "?(?:pg_cron|pg_net|pg_repack)"?(?: with schema extensions)?;/gim,
-        "",
-      );
+      const sql = migration
+        .replace(
+          /^[ \t]*create extension if not exists "?(?:pg_cron|pg_net|pg_repack)"?(?: with schema "?\w+"?)?;/gim,
+          "",
+        )
+        .replace(
+          /^[ \t]*comment on extension "?(?:pg_cron|pg_net|pg_repack)"? is '[^']*';/gim,
+          "",
+        );
       try {
         await connection.driver.exec(sql);
       } catch (cause) {
