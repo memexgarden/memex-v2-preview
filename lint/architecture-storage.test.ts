@@ -31,7 +31,7 @@ const files = {
     'import type { BillingStorageInterface } from "../../billing/types";\nimport type { App, FrontendStorage } from "../../core/types";\nexport interface Deps {\n  billing: Pick<BillingStorageInterface, "read">;\n  notes: App["storage"]["notes"];\n  drafts: Pick<FrontendStorage, "notes">;\n}\n',
   // The whole contract, a concrete class and the whole collection.
   [`${client}/notes/ui/wide-logic.ts`]:
-    'import type { BillingStorageInterface as Billing, BillingStorage } from "../../billing/types";\nimport type { App, FrontendStorage as Everything } from "../../core/types";\nexport interface Deps {\n  billing: Billing;\n  concrete: Pick<BillingStorage, "constructor">;\n  storage: Everything;\n  app: App["storage"];\n  other: App["storage"]["billing"];\n  picked: Pick<Everything, "billing">;\n}\n',
+    'import type { BillingStorageInterface as Billing, BillingStorage } from "../../billing/types";\nimport type { App as Application, FrontendStorage as Everything } from "../../core/types";\nexport interface Deps {\n  billing: Billing;\n  concrete: Pick<BillingStorage, "constructor">;\n  storage: Everything;\n  app: Application["storage"];\n  other: Application["storage"]["billing"];\n  picked: Pick<Everything, "billing">;\n}\n',
   // A composition root wires the whole collection.
   [`${client}/core/live/index.ts`]:
     'import type { FrontendStorage } from "../types";\nexport type All = FrontendStorage;\n',

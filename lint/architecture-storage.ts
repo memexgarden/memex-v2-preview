@@ -94,8 +94,10 @@ export const ownStorage: Rule<ArchitectureOptions> = {
     const memberCollections = collections.filter((name) => name?.includes("."));
     /** Local name to the imported name and the feature that owns it. */
     const foreign = new Map<string, { imported: string; owner: string }>();
-    /** Local names of the collections, also under an alias. */
-    const collectionNames = new Set(collections);
+    /** Local name of an imported collection, or of `App` in `App.storage`. */
+    const aliases = new Map<string, string>();
+    const roots = new Set(collections.map((name) => name?.split(".")[0]));
+    const importedName = (local: string) => aliases.get(local) ?? local;
 
     const reportForeignKeys = (node: AstNode, keys: unknown[]) => {
       for (const key of keys) {
@@ -132,12 +134,8 @@ export const ownStorage: Rule<ArchitectureOptions> = {
       ImportDeclaration(node: ImportDeclaration) {
         for (const specifier of node.specifiers) {
           const imported = specifier.imported?.name;
-          if (
-            imported &&
-            collections.includes(imported) &&
-            specifier.local?.name
-          ) {
-            collectionNames.add(specifier.local.name);
+          if (imported && roots.has(imported) && specifier.local?.name) {
+            aliases.set(specifier.local.name, imported);
           }
         }
         const target = importedFile(context, node.source.value);
@@ -163,7 +161,7 @@ export const ownStorage: Rule<ArchitectureOptions> = {
           reportForeignKeys(node, literalKeys(typeArguments?.params[0]));
           return;
         }
-        if (collectionNames.has(name)) {
+        if (collections.includes(importedName(name))) {
           checkCollection(node, name);
           return;
         }
@@ -199,7 +197,7 @@ export const ownStorage: Rule<ArchitectureOptions> = {
           node.indexType?.type === "TSLiteralType"
             ? node.indexType.literal?.value
             : null;
-        const name = `${objectName}.${String(member)}`;
+        const name = `${importedName(objectName ?? "")}.${String(member)}`;
         if (memberCollections.includes(name)) {
           checkCollection(node, `${objectName}["${String(member)}"]`);
         }
