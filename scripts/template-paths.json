@@ -354,6 +354,7 @@
     "common/src/features/core/logic/logic-selection.ts",
     "common/src/features/core/logic/logic-task.ts",
     "common/src/features/core/logic/logic.ts",
+    "common/src/features/core/logic/use-logic-state.ts",
     "common/src/features/core/services/console-logger-service.ts",
     "common/src/features/core/services/memory-logger-service.ts",
     "common/src/features/core/services/types.ts",
