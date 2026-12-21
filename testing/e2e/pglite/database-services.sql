@@ -1,9 +1,10 @@
--- The database provisioning and Realtime create these roles, schemas and the
--- publication before application migrations run.
+-- The database provisioning and Realtime create these roles and schemas before
+-- application migrations run.
 create role anon nologin;
 create role authenticated nologin;
 create role authenticator nologin;
 create role service_role nologin bypassrls;
+create role supabase_realtime_admin nologin;
 
 grant usage on schema public to anon, authenticated, service_role;
 grant usage on schema auth to anon, authenticated, service_role;
@@ -13,7 +14,7 @@ alter default privileges in schema public grant all on sequences
     to anon, authenticated, service_role;
 
 create schema extensions;
-create publication supabase_realtime;
+create schema _realtime;
 create schema realtime;
 create table realtime.messages (
     id uuid primary key default gen_random_uuid(),
@@ -21,7 +22,8 @@ create table realtime.messages (
     extension text,
     event text,
     payload jsonb,
-    private boolean
+    private boolean,
+    skip_broadcast boolean not null default false
 );
 alter table realtime.messages enable row level security;
 
