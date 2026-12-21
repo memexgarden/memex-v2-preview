@@ -8,6 +8,7 @@ import type {
   Specifier,
   Visitors,
 } from "./plugin-types.ts";
+import { resolveAlias, resolveWorkspacePackage } from "./workspaces.ts";
 
 const SOURCE_EXTENSION = /\.(?:d\.)?[cm]?[jt]sx?$/;
 export const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
@@ -54,22 +55,32 @@ export function describeFile(filename: string): FileDescription | null {
   };
 }
 
-/** Returns null for the import of a package. */
+/**
+ * The file that an import names: a relative path, a tsconfig.json path alias
+ * or a workspace package. Returns null for the import of an outside package.
+ */
 export function resolveImport(
   filename: string,
   source: unknown,
 ): string | null {
-  if (typeof source === "string" && source.startsWith("@/")) {
+  if (typeof source !== "string") {
+    return null;
+  }
+  if (source.startsWith(".")) {
+    return path.resolve(path.dirname(filename), source);
+  }
+  const aliased = resolveAlias(filename, source);
+  if (aliased) {
+    return aliased;
+  }
+  if (source.startsWith("@/")) {
     const workspace = filename
       .split(path.sep)
       .join("/")
       .match(/^(.*\/client)\/src\//)?.[1];
     return workspace ? path.resolve(workspace, "src", source.slice(2)) : null;
   }
-  if (typeof source !== "string" || !source.startsWith(".")) {
-    return null;
-  }
-  return path.resolve(path.dirname(filename), source);
+  return resolveWorkspacePackage(filename, source);
 }
 
 /** The listed paths are relative to `src/`. */

@@ -13,9 +13,9 @@ import {
   handlerDependencies,
   layerImports,
   noConstruction,
-  ownStorage,
   serviceImplementations,
 } from "./architecture-imports.ts";
+import { ownStorage } from "./architecture-storage.ts";
 import { logicInputs } from "./architecture-inputs.ts";
 import {
   apiReads,

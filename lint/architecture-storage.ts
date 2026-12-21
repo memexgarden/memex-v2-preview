@@ -1,0 +1,186 @@
+// The rule that a feature uses another feature's Storage only through the
+// public contract that the owner publishes.
+import { camelCase } from "./paths.ts";
+import type {
+  ArchitectureOptions,
+  AstNode,
+  ImportDeclaration,
+  Rule,
+  TypeReference,
+} from "./plugin-types.ts";
+import {
+  DOC,
+  currentFile,
+  importedFile,
+  isCompositionFile,
+  literalKeys,
+} from "./architecture-shared.ts";
+
+const STORAGE_TYPE = /Storage(?:Interface)?$/;
+
+/** The keys of `Pick<Type, "a" | "b">` when `node` is its first argument. */
+function pickedKeys(node: AstNode): unknown[] | null {
+  const instantiation = node.parent as AstNode | undefined;
+  const pick = instantiation?.parent as TypeReference | undefined;
+  const params = (pick?.typeArguments ?? pick?.typeParameters)?.params;
+  if (pick?.typeName?.name !== "Pick" || params?.[0] !== node) {
+    return null;
+  }
+  const keys = literalKeys(params[1]);
+  return keys.length > 0 ? keys : null;
+}
+
+/** The key of `Type["key"]` when `node` is its object type. */
+function indexedKey(node: AstNode): unknown {
+  const parent = node.parent as
+    (AstNode & { objectType?: AstNode; indexType?: AstNode }) | undefined;
+  if (parent?.type !== "TSIndexedAccessType" || parent.objectType !== node) {
+    return null;
+  }
+  return parent.indexType?.type === "TSLiteralType"
+    ? parent.indexType.literal?.value
+    : null;
+}
+
+export const ownStorage: Rule<ArchitectureOptions> = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "A feature uses its own Storage, and another feature's Storage only through the methods that it selects from the owner's public Storage interface.",
+    },
+    schema: [{ type: "object" }],
+    messages: {
+      foreign:
+        "Storage '{{key}}' belongs to another feature. Code in '{{feature}}' may select only Storage whose key starts with '{{prefix}}'. Select the methods it needs from the owner's <Name>StorageInterface in its types.ts. " +
+        DOC +
+        " (Dependency flow).",
+      collection:
+        "Code in '{{feature}}' must not use the whole '{{name}}' collection. Select its own Storage by key. " +
+        DOC +
+        " (Dependency flow).",
+      select:
+        "Select the methods that this code uses with Pick<{{name}}, ...>. The whole Storage of another feature is not available. " +
+        DOC +
+        " (Dependency flow).",
+      contract:
+        "'{{name}}' is not a public Storage contract. Use the <Name>StorageInterface that the '{{owner}}' feature publishes in its types.ts. " +
+        DOC +
+        " (Dependency flow).",
+    },
+  },
+  create(context) {
+    const options = context.options[0] ?? {};
+    const file = currentFile(context);
+    const exempt = options.exemptFeatures ?? [];
+    if (
+      !file?.feature ||
+      file.isTest ||
+      exempt.includes(file.feature) ||
+      isCompositionFile(file, options)
+    ) {
+      return {};
+    }
+
+    const feature = file.feature;
+    const prefix = camelCase(feature);
+    const collections = options.storageCollections ?? [];
+    // An entry such as `App.storage` names the collection `App["storage"]`.
+    const memberCollections = collections.filter((name) => name?.includes("."));
+    /** Local name to the imported name and the feature that owns it. */
+    const foreign = new Map<string, { imported: string; owner: string }>();
+
+    const reportForeignKeys = (node: AstNode, keys: unknown[]) => {
+      for (const key of keys) {
+        if (typeof key === "string" && !key.startsWith(prefix)) {
+          context.report({
+            node,
+            messageId: "foreign",
+            data: { key, feature, prefix },
+          });
+        }
+      }
+    };
+
+    /** A collection may only be narrowed to this feature's keys. */
+    const checkCollection = (node: AstNode, name: string) => {
+      const key = indexedKey(node);
+      if (key !== null) {
+        reportForeignKeys(node, [key]);
+        return;
+      }
+      const keys = pickedKeys(node);
+      if (keys) {
+        reportForeignKeys(node, keys);
+        return;
+      }
+      context.report({
+        node,
+        messageId: "collection",
+        data: { feature, name },
+      });
+    };
+
+    return {
+      ImportDeclaration(node: ImportDeclaration) {
+        const target = importedFile(context, node.source.value);
+        if (
+          !target?.feature ||
+          target.feature === feature ||
+          exempt.includes(target.feature)
+        ) {
+          return;
+        }
+        for (const specifier of node.specifiers) {
+          const imported = specifier.imported?.name;
+          const local = specifier.local?.name;
+          if (imported && local && STORAGE_TYPE.test(imported)) {
+            foreign.set(local, { imported, owner: target.feature });
+          }
+        }
+      },
+      TSTypeReference(node: TypeReference) {
+        const name = node.typeName?.name ?? "";
+        if ((options.propsTypes ?? []).includes(name)) {
+          const typeArguments = node.typeArguments ?? node.typeParameters;
+          reportForeignKeys(node, literalKeys(typeArguments?.params[0]));
+          return;
+        }
+        if (collections.includes(name)) {
+          checkCollection(node, name);
+          return;
+        }
+        const storage = foreign.get(name);
+        if (!storage) {
+          return;
+        }
+        if (!storage.imported.endsWith("StorageInterface")) {
+          context.report({
+            node,
+            messageId: "contract",
+            data: { name: storage.imported, owner: storage.owner },
+          });
+        } else if (!pickedKeys(node)) {
+          context.report({
+            node,
+            messageId: "select",
+            data: { name: storage.imported },
+          });
+        }
+      },
+      TSIndexedAccessType(
+        node: AstNode & { objectType?: TypeReference; indexType?: AstNode },
+      ) {
+        const objectName = node.objectType?.typeName?.name;
+        const member =
+          node.indexType?.type === "TSLiteralType"
+            ? node.indexType.literal?.value
+            : null;
+        const name = `${objectName}.${String(member)}`;
+        if (memberCollections.includes(name)) {
+          checkCollection(node, `${objectName}["${String(member)}"]`);
+        }
+      },
+    };
+  },
+};
