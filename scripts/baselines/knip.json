@@ -5368,11 +5368,6 @@
         "scripts/check-react-compiler.ts": {}
       }
     },
-    "scripts/check-staged-secrets.ts": {
-      "files": {
-        "scripts/check-staged-secrets.ts": {}
-      }
-    },
     "scripts/checks/react-compiler-coverage-lib.mjs": {
       "exports": {
         "sourcePathspecs": {}
