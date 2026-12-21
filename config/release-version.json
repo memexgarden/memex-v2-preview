@@ -14,7 +14,10 @@
   "claudePlugin": {
     "version": "2026.10.24"
   },
-  "codexPlugin": {
+  "chatgptPlugin": {
+    "version": "2026.10.22"
+  },
+  "grokPlugin": {
     "version": "2026.10.22"
   },
   "obsidian": {
