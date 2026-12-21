@@ -55,6 +55,7 @@ export function createNativeRuntimeService(
     webRuntimeConfig,
     localWebPort: process.env.EXPO_PUBLIC_MEMEX_WEB_PORT,
     platform: Platform.OS === "ios" ? "ios" : "android",
+    osVersion: Platform.Version != null ? String(Platform.Version) : undefined,
     constants: ExpoConstants,
     linking: ExpoLinking,
     getShareExtensionKey,

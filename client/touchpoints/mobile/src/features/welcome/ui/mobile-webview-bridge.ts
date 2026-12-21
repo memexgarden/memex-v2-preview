@@ -234,28 +234,7 @@ export function shouldOpenUrlInMobileWebViewBrowser(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
-const isHostnameMatchingDomain = (hostname: string, domain: string): boolean =>
-  hostname === domain || hostname.endsWith(`.${domain}`);
-
-export function shouldUseDefaultMobileWebViewUserAgent(
-  url: string | null | undefined,
-): boolean {
-  if (!url) {
-    return false;
-  }
-
-  try {
-    const hostname = new URL(url).hostname.toLowerCase();
-
-    return (
-      isHostnameMatchingDomain(hostname, "youtube.com") ||
-      isHostnameMatchingDomain(hostname, "youtu.be") ||
-      isHostnameMatchingDomain(hostname, "youtube-nocookie.com")
-    );
-  } catch {
-    return false;
-  }
-}
+export { shouldUseDefaultMobileWebViewUserAgent } from "../utils/browser-user-agent";
 
 export const MOBILE_WEBVIEW_ORIGIN_WHITELIST: string[] = ["*"];
 
