@@ -125,9 +125,10 @@ checks "CI passed" and "Gitleaks" from GitHub Actions on a branch that is up to
 date with `main`. It blocks force pushes and deletion. Nobody can bypass it.
 
 "main: review" requires the approval of a person who can write to the
-repository. A new push removes earlier approvals, and the approval must come
-after the last push. The organization owners are the maintainers. Only they
-can bypass this ruleset, and only when they merge a pull request. So a
+repository. Only the organization owners, the maintainers, can write to it. A
+new push removes earlier approvals, and the approval must come after the last
+push. Only the maintainers can bypass this ruleset, and only when they merge a
+pull request. So a
 maintainer merges an own pull request after the checks pass. A pull request of
 another person needs a maintainer's approval. The bypass works on such a pull
 request too, and GitHub records each bypass. Do not use it there.
