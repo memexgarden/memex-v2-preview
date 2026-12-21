@@ -1,0 +1,207 @@
+name: Release Mobile OTA
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Merged main commit SHA to release
+        type: string
+        required: true
+      targets:
+        description: JSON object mapping scheduled mobile OTA target IDs to hashes
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  select:
+    name: Select mobile OTA targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      has_targets: ${{ steps.select.outputs.has_targets }}
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Parse scheduled targets
+        id: select
+        env:
+          TARGETS_JSON: ${{ inputs.targets }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync } from "node:fs";
+
+          const raw = process.env.TARGETS_JSON;
+          let parsed;
+          try {
+            parsed = JSON.parse(raw || "{}");
+          } catch (error) {
+            console.error(`Invalid targets JSON: ${error.message}`);
+            process.exit(1);
+          }
+
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            console.error("Expected inputs.targets to be a JSON object.");
+            process.exit(1);
+          }
+
+          const supported = [
+            { target: "mobile-ota-ios", platform: "ios" },
+            { target: "mobile-ota-android", platform: "android" },
+          ];
+          const include = [];
+
+          for (const entry of supported) {
+            if (!Object.prototype.hasOwnProperty.call(parsed, entry.target)) {
+              continue;
+            }
+            const hash = parsed[entry.target];
+            if (typeof hash !== "string" || hash.trim().length === 0) {
+              console.error(`Target ${entry.target} must have a non-empty hash string.`);
+              process.exit(1);
+            }
+            include.push({
+              target: entry.target,
+              platform: entry.platform,
+              hash: hash.trim(),
+            });
+          }
+
+          appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `has_targets=${include.length > 0}\nmatrix=${JSON.stringify(include)}\n`,
+          );
+          EOF
+
+  publish:
+    name: Publish mobile OTA (${{ matrix.platform }})
+    needs: select
+    if: ${{ needs.select.outputs.has_targets == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      deployments: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Validate required secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY }}
+          EXPO_UPDATES_CODE_SIGNING_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE }}
+        run: |
+          missing=()
+          if [ -z "$EXPO_TOKEN" ]; then
+            missing+=("EXPO_TOKEN")
+          fi
+          if [ -z "$EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY" ]; then
+            missing+=("EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY")
+          fi
+          if [ ! -f client/touchpoints/mobile/certs/certificate.pem ] && [ -z "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" ]; then
+            missing+=("EXPO_UPDATES_CODE_SIGNING_CERTIFICATE")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required production secret(s) for mobile OTA release: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Expo and EAS
+        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # 8.2.1
+        with:
+          eas-version: latest
+          packager: pnpm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Prepare update code-signing files
+        id: signing
+        env:
+          EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY }}
+          EXPO_UPDATES_CODE_SIGNING_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE }}
+        run: |
+          umask 077
+          private_key_path="${RUNNER_TEMP}/eas-update-private-key.pem"
+          printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY" > "$private_key_path"
+          chmod 600 "$private_key_path"
+
+          cert_path="client/touchpoints/mobile/certs/certificate.pem"
+          cert_created="false"
+          if [ ! -f "$cert_path" ]; then
+            mkdir -p "$(dirname "$cert_path")"
+            printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" > "$cert_path"
+            chmod 600 "$cert_path"
+            cert_created="true"
+          fi
+
+          {
+            echo "private_key_path=${private_key_path}"
+            echo "cert_created=${cert_created}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish EAS update (${{ matrix.platform }})
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_MOBILE_APP_PLATFORM: ${{ matrix.platform }}
+          EXPO_PUBLIC_USE_PRODUCTION_BACKEND: "1"
+          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
+          PLATFORM: ${{ matrix.platform }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        run: |
+          node client/touchpoints/mobile/scripts/run-eas-command.mjs \
+            --production-env \
+            update \
+            --channel production \
+            --environment production \
+            --platform "$PLATFORM" \
+            --private-key-path "$PRIVATE_KEY_PATH" \
+            --message "Release $RELEASE_SHA ($PLATFORM)" \
+            --non-interactive
+
+      - name: Record shipped target in ledger
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET: ${{ matrix.target }}
+          HASH: ${{ matrix.hash }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target "$TARGET" \
+            --hash "$HASH" \
+            --sha "$RELEASE_SHA"
+
+      - name: Remove temporary signing files
+        if: always()
+        env:
+          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
+          CERT_CREATED: ${{ steps.signing.outputs.cert_created }}
+        run: |
+          if [ -n "$PRIVATE_KEY_PATH" ] && [ -f "$PRIVATE_KEY_PATH" ]; then
+            rm -f "$PRIVATE_KEY_PATH"
+          fi
+          if [ "$CERT_CREATED" = "true" ] && [ -f client/touchpoints/mobile/certs/certificate.pem ]; then
+            rm -f client/touchpoints/mobile/certs/certificate.pem
+          fi
