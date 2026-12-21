@@ -160,3 +160,7 @@ review is such a job, and [its document](agent-review.md) has the details.
   shards, and not three shards in one process.
 - The build job restores an older build and builds only the stale parts, and
   checks the result against the key before the save.
+- `check:secrets` runs the template's secret check on the commits of the
+  branch through `scripts/checks/check-secrets.ts`. That script finds the base
+  as the format check does, also from `master`, and fails without one. The
+  template's check passes when it finds no `main`.

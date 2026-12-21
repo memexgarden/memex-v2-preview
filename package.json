@@ -212,6 +212,7 @@
     "dev:mobile:android:build:prod-backend": "cd client/touchpoints/mobile && node scripts/run-expo-command.mjs --production-backend run:android",
     "template:sync": "node scripts/dev/memex-change.mjs core && node scripts/sync-template.ts",
     "check:instructions": "node scripts/dev/memex-instructions.mjs --verify",
+    "check:secrets": "node scripts/checks/check-secrets.ts ${MEMEX_PUBLISH_BASE:+--base \"$MEMEX_PUBLISH_BASE\"}",
     "memex:change": "node scripts/dev/memex-change.mjs",
     "memex:dev": "node scripts/dev/memex-change.mjs require && bash scripts/dev/run-local-dev.sh --worktree",
     "memex:sync": "node scripts/dev/memex-change.mjs require && node scripts/memex-sync/cli.ts",
