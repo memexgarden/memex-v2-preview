@@ -61,7 +61,10 @@ interface Fixture {
 
 function fixture(
   context: TestContext,
-  { branch = "main" }: { branch?: string } = {},
+  {
+    branch = "main",
+    files = {},
+  }: { branch?: string; files?: Record<string, string> } = {},
 ): Fixture {
   const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pr-check-")));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -78,6 +81,7 @@ function fixture(
         scripts: { "ci:local:project": "true" },
       }),
       "docs/guide.md": "Guide\n",
+      ...files,
     },
     "base",
   );
@@ -177,14 +181,32 @@ test("the default branch of upstream can be master", (context) => {
   assert.ok(result.log[0]!.endsWith(`base=${setup.upstreamMain}`));
 });
 
-// The contributor runs the hosted-only jobs of `pr:ship` too.
-// A registration whose rendering inputs changed, as in Memex.
-const BENCHMARK = `export const loadProject = async () => ({ automatic: { local: true } });
-export const changedInputs = () => ["client/src/app.ts"];
+// The real benchmark runner with a valid registration, as in Memex.
+const RUNNER = ["project", "report", "run", "session", "probe"].map(
+  (name) => `testing/performance/${name}.mjs`,
+);
+const REGISTRATION = `export default {
+  dataset: "demo",
+  journeyVersion: "1",
+  automatic: { local: true, hosted: true },
+  paths: { include: ["client/src/"] },
+  metrics: ["commits"],
+  threshold: 0.1,
+  probe: { rows: "li", rowKey: "id" },
+  chromium() {},
+  start() {},
+  journey() {},
+};
 `;
+const benchmark = () => ({
+  ...Object.fromEntries(RUNNER.map((file) => [file, read(`../${file}`)])),
+  "testing/performance.project.mjs": REGISTRATION,
+  "client/src/app.ts": "export {};\n",
+});
 
+// The contributor runs the hosted-only jobs of `pr:ship` too.
 function toolchainChange(context: TestContext) {
-  const setup = fixture(context);
+  const setup = fixture(context, { files: benchmark() });
   commit(
     setup.work,
     {
@@ -194,7 +216,7 @@ function toolchainChange(context: TestContext) {
       "scripts/ci-inputs.project.json": JSON.stringify({
         hostedOnly: ["appTests", "browser", "liveStart"],
       }),
-      "testing/performance/project.mjs": BENCHMARK,
+      "client/src/app.ts": "export const changed = true;\n",
     },
     "change",
   );
@@ -202,6 +224,20 @@ function toolchainChange(context: TestContext) {
   assert.equal(result.status, 0, result.output);
   return { setup, result };
 }
+
+test("a change outside the rendering inputs skips the benchmark", (context) => {
+  const setup = fixture(context, { files: benchmark() });
+  commit(setup.work, { [SCENARIO]: "export {};\n" }, "change");
+  const result = check(setup);
+  assert.equal(result.status, 0, result.output);
+  assert.ok(
+    result.output.includes(
+      "- Rendering benchmark: not needed, no rendering input changed",
+    ),
+    result.output,
+  );
+  assert.ok(!result.log.some((line) => line.includes("playwright")));
+});
 
 test("a change of the toolchain runs each job, also the hosted-only ones", (context) => {
   const { setup, result } = toolchainChange(context);
