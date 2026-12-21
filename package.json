@@ -86,6 +86,8 @@
     "dev:ext:prod:fast": "pnpm --filter client run dev:prod:fast",
     "build:ext": "pnpm --filter client run build:ext",
     "package:ext": "pnpm --filter client run package",
+    "deploy:ext:chrome": "node scripts/deploy/release/chrome-web-store.mjs",
+    "test:release:chrome-web-store": "node --test scripts/deploy/release/chrome-web-store.test.mjs",
     "package:agent-plugin": "pnpm run sync:agent-plugins && MEMEX_PLUGIN_TARGET=production bash scripts/build-tools/package-agent-plugin-download.sh",
     "package:agent-plugin:local": "pnpm run sync:agent-plugins && MEMEX_PLUGIN_TARGET=local bash scripts/build-tools/package-agent-plugin-download.sh",
     "package:agent-plugins": "MEMEX_PLUGIN_TARGET=production bash scripts/build-tools/package-all-agent-plugins.sh",
