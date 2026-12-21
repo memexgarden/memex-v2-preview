@@ -1,174 +1,490 @@
-import { Effect } from "effect";
-import { describe, expect, it, vi } from "vitest";
-import type { SidebarLogicDependencies } from "./logic-state";
-import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
+// @vitest-environment happy-dom
+import { describe, expect, it, onTestFinished } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import {
+  LANDING_DEMO_ACCOUNT_EMAIL,
+  LOCAL_LANDING_DEMO_OWNER_USER_ID,
+} from "@app/common/features/demo-mode/types";
+import {
+  SETTINGS_CONFIG,
+  type UserDoc,
+  type UserSettings,
+} from "@app/common/features/users/types";
+import type { CommonDatabase } from "@app/common/storage/database-client-types";
+import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { ContentScriptRemoteInterface } from "@/content-script/types";
+import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/background/types";
+import { AiRuntimeClient } from "@/features/ai-runtime/services";
+import { AuthService } from "@/features/auth/services";
+import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
+import { setupLogicTest } from "@/features/core/tests/full-application";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { SettingsBackground } from "@/features/settings/background/settings-background";
+import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
+import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
+import type { OptionsScriptRemoteInterface } from "@/options-script/types";
+import { setupBackgroundTestServices } from "@/services/background/tests";
+import { setupContentScriptTestServices } from "@/services/content-script/tests";
+import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { setupStorage } from "@/storage";
+import { createDatabaseService } from "@/storage/database-service";
+import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import type { ExtUIEvent } from "@/ui-scripts/types";
+import { SidebarLogic } from "./sidebar-logic";
 
-type GateDeps = Pick<
-  SidebarLogicDependencies,
-  "globalLogic" | "bgModules" | "events"
->;
+const LOCAL_API_URL = "http://127.0.0.1:54321";
 
-function createDeferred<T = void>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
+// Captured provider connection shape from
+// server/services/railway/provider-runtime/src/execution/__fixtures__/citation-repair-capture.json
+// paired with the seeded landing-demo account from @app/common/features/demo-mode/types.
+const CONNECTED_PROVIDER: AiRuntimeConnection = {
+  id: "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+  userId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+  provider: "codex",
+  authMode: "subscription",
+  status: "connected",
+  account: {
+    email: LANDING_DEMO_ACCOUNT_EMAIL,
+    displayName: "Memex Landing Demo",
+  },
+  capabilities: {
+    version: 1,
+    provider: "codex",
+    runtimeVersion: "0.159.0",
+    adapterVersion: "1.0.0",
+    capturedAt: "2026-12-09T00:04:10.000Z",
+    supportedAuthModes: ["subscription"],
+    sessionStateMode: "provider_hosted",
+    supportsSessionResume: true,
+    supportsSteering: true,
+    cancellationMode: "immediate",
+    approvalMode: "native_resume",
+    supportsMcp: true,
+    supportsRemoteMcp: true,
+    supportsLocalMcp: false,
+    supportsNativeWeb: true,
+    supportsShell: false,
+    supportsFilesystem: false,
+    supportsStructuredOutput: true,
+  },
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+type Deferred<T> = ReturnType<typeof Promise.withResolvers<T>>;
+
+class TestContentScriptGlobalUILogic extends ContentScriptGlobalUILogic {
+  protected async onInitialize(): Promise<void> {}
 }
 
-function makeDeps(options: {
-  settingsLoadState?: "pristine" | "running" | "success" | "error";
-  aiProviderConnectionsLoadState?: "pristine" | "running" | "success" | "error";
-  aiProviderConnections?: Array<{ status: string }>;
-  refreshDeferredSettings?: () => Promise<void>;
-}) {
-  const showFullScreenOverlay = vi.fn();
-  const emitUiEvent = vi.fn();
-  const captureError = vi.fn();
+function buildDefaultUserSettings(): UserSettings {
+  return structuredClone(SETTINGS_CONFIG) as UserSettings;
+}
 
-  const settingsState: {
-    settingsLoadState: string;
-    settingsLoadError: string | null;
-    aiProviderConnectionsLoadState: string;
-    aiProviderConnectionsLoadError: string | null;
-    settings?: {
-      aiChat: {
-        config: {
-          aiProviderConnections: Array<{ status: string }>;
-        };
-      };
-    };
-  } = {
-    settingsLoadState: options.settingsLoadState ?? "pristine",
-    settingsLoadError: null,
-    aiProviderConnectionsLoadState:
-      options.aiProviderConnectionsLoadState ?? "pristine",
-    aiProviderConnectionsLoadError: null,
-    settings:
-      options.aiProviderConnections != null
-        ? {
-            aiChat: {
-              config: {
-                aiProviderConnections: options.aiProviderConnections,
-              },
-            },
-          }
-        : undefined,
+function buildDemoUser(settings: UserSettings): UserDoc {
+  return {
+    id: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+    created_at: 0,
+    updated_at: 0,
+    email: LANDING_DEMO_ACCOUNT_EMAIL,
+    name: "Memex Landing Demo",
+    picture: null,
+    featurebaseJwtToken: "",
+    settings,
+  };
+}
+
+let dbSeq = 0;
+
+async function setupSidebarProviderGateTest() {
+  const defaultSettings = buildDefaultUserSettings();
+  const demoUser = buildDemoUser(defaultSettings);
+  const connectionRequests: Deferred<AiRuntimeConnection[]>[] = [];
+  let connectionRequestWaiter: Deferred<
+    Deferred<AiRuntimeConnection[]>
+  > | null = null;
+
+  const nextConnectionRequest = async (): Promise<
+    Deferred<AiRuntimeConnection[]>
+  > => {
+    const existing = connectionRequests.shift();
+    if (existing) return existing;
+    connectionRequestWaiter =
+      Promise.withResolvers<Deferred<AiRuntimeConnection[]>>();
+    return connectionRequestWaiter.promise;
   };
 
-  const refreshDeferredSettings = vi.fn(async () => {
-    await options.refreshDeferredSettings?.();
+  const transport = new DirectRpcTransport();
+  const db = createClient<CommonDatabase>(LOCAL_API_URL, "local-anon-key", {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: `sidebar-ai-provider-gate-${++dbSeq}`,
+    },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(
+          typeof input === "string" || input instanceof URL ? input : input.url,
+        );
+        if (url.pathname.endsWith("/rpc/memex_get_current_user_settings")) {
+          return new Response(JSON.stringify(defaultSettings), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        throw new Error(`Unexpected PostgREST request: ${url.pathname}`);
+      },
+    },
   });
 
-  const deps = {
-    globalLogic: {
-      state: { loadState: "success", loadError: null },
-      plugins: {
-        settings: {
-          get state() {
-            return settingsState;
-          },
-          refreshDeferredSettings,
-        },
+  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: LOCAL_API_URL });
+  const rpc = {
+    contentScriptRpcClient:
+      createRpcClient<ContentScriptRemoteInterface>(transport),
+    optionsScriptRpcClient:
+      createRpcClient<OptionsScriptRemoteInterface>(transport),
+  };
+  const getUrl = () => LOCAL_API_URL;
+  const bgServices = setupBackgroundTestServices({
+    webExtAPIs,
+    db,
+    getPublishableKey: () => "local-anon-key",
+    getApiUrl: getUrl,
+    getFunctionsUrl: getUrl,
+    ...rpc,
+  });
+
+  const demoAuthUser = {
+    uid: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+    isAnonymous: false,
+    email: LANDING_DEMO_ACCOUNT_EMAIL,
+    displayName: "Memex Landing Demo",
+    photoURL: null,
+    created_at: null,
+  };
+  bgServices.auth = new (class extends AuthService {
+    override getCurrentUser = async () => demoAuthUser;
+  })({
+    db,
+    getPublishableKey: () => "local-anon-key",
+    getApiUrl: getUrl,
+  });
+
+  if (!(bgServices.cloudFunctions instanceof TestCloudFunctionsService)) {
+    throw new Error("Expected TestCloudFunctionsService");
+  }
+  bgServices.cloudFunctions.setMockResponse("get-current-user-settings", {
+    settings: defaultSettings,
+  });
+
+  // Fake only the outside provider-runtime service boundary so tests control
+  // when provider connections resolve or fail while SettingsBackground and
+  // SettingsGlobalLogicPlugin stay real.
+  bgServices.aiRuntime = new (class extends AiRuntimeClient {
+    override async listConnections(): Promise<AiRuntimeConnection[]> {
+      const pending = Promise.withResolvers<AiRuntimeConnection[]>();
+      if (connectionRequestWaiter) {
+        const waiter = connectionRequestWaiter;
+        connectionRequestWaiter = null;
+        waiter.resolve(pending);
+      } else {
+        connectionRequests.push(pending);
+      }
+      return pending.promise;
+    }
+  })({
+    getAccessToken: async () => "test-access-token",
+  });
+
+  const storage = setupStorage({ database: createDatabaseService(db) });
+  const settingsBackground = new SettingsBackground({
+    webExtAPIs,
+    services: bgServices,
+    storage,
+    ...rpc,
+    localSettingsStorage: new SettingsLocalStorage(
+      webExtAPIs.storage.local,
+      window.localStorage,
+    ),
+    extensionManagement: {
+      uninstallSelf: async () => {},
+    },
+  });
+
+  const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
+  const errorHandlingEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
+  errorHandlingEvents.listen((event) => {
+    capturedErrors.push(event);
+  });
+
+  const aiExecutionsEvents = new EventEmitter<AiExecutionsBackgroundEvent>();
+  const pageInteractionsEvents = new EventEmitter<unknown>();
+  const disposeRpcServer = createRpcServer(transport, {
+    settings: settingsBackground,
+    errorHandling: { events: errorHandlingEvents, remoteInterface: {} },
+    onboarding: { events: new EventEmitter<unknown>(), remoteInterface: {} },
+    aiExecutions: { events: aiExecutionsEvents, remoteInterface: {} },
+    pageInteractions: { events: pageInteractionsEvents, remoteInterface: {} },
+    auth: {
+      events: new EventEmitter<unknown>(),
+      remoteInterface: {
+        getCurrentAuthUser: async () => ({
+          uid: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+          isAnonymous: false,
+          email: LANDING_DEMO_ACCOUNT_EMAIL,
+          displayName: "Memex Landing Demo",
+          photoURL: null,
+          created_at: null,
+        }),
       },
-      showFullScreenOverlay,
     },
-    bgModules: {
-      errorHandling: {
-        events: {
-          emitDetached: captureError,
+  });
+
+  const bgModules =
+    createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
+  const logger = new MemoryLoggerService();
+  const uiServices = {
+    ...setupContentScriptTestServices({
+      webExtAPIs,
+      window,
+      document,
+      runtimeConfig: createAppRuntimeConfig(),
+      bgModules,
+    }),
+    logger,
+  };
+
+  const { logic: globalLogic } = await setupLogicTest(
+    {},
+    () =>
+      new TestContentScriptGlobalUILogic({
+        services: uiServices,
+        bgModules,
+        rpcTransport: transport,
+        initialInputs: {
+          unmountContentScript: () => {},
+          disableSystemThemeDetection: true,
+          skipStoredThemePreferenceRead: true,
         },
-      },
-    },
-    events: {
-      emitDetached: emitUiEvent,
-    },
-  } as unknown as GateDeps;
+      }),
+  );
+
+  // Load cached profile settings without running the deferred AI provider
+  // connection refresh yet, matching the in-app browser sidebar boot state.
+  globalLogic.acceptAuthenticatedUser(demoUser);
+  await globalLogic.plugins.settings.loadSettings();
+
+  const emittedEvents: ExtUIEvent[] = [];
+  const stopEventListener = globalLogic.events.listen((event) => {
+    emittedEvents.push(event);
+  });
+
+  const { logic: sidebarLogic } = await setupLogicTest(
+    {},
+    () =>
+      new SidebarLogic({
+        services: uiServices,
+        globalLogic,
+        bgModules,
+        initialInputs: {
+          events: globalLogic.events,
+          uiCapabilities: createAppUICapabilities(),
+          loadState: "success",
+        },
+      }),
+  );
+
+  onTestFinished(async () => {
+    stopEventListener();
+    disposeRpcServer();
+    transport.destroy();
+    await settingsBackground.cleanup();
+  });
 
   return {
-    deps,
-    settingsState,
-    refreshDeferredSettings,
-    showFullScreenOverlay,
-    emitUiEvent,
-    captureError,
+    globalLogic,
+    sidebarLogic,
+    nextConnectionRequest,
+    capturedErrors,
+    emittedEvents,
   };
 }
 
-describe("shouldBlockSidebarAgentChatEffect", () => {
-  it("waits for deferred provider connections, shows AI setup, and blocks Ask when unconnected", async () => {
-    const refreshGate = createDeferred();
-    const ctx = makeDeps({
-      settingsLoadState: "success",
-      aiProviderConnectionsLoadState: "running",
-      aiProviderConnections: [],
-      refreshDeferredSettings: async () => {
-        await refreshGate.promise;
-        ctx.settingsState.aiProviderConnectionsLoadState = "success";
-      },
+describe("SidebarLogic Ask AI provider gate", () => {
+  it("waits for deferred provider connections, keeps the sidebar closed while loading, and opens only AI setup when unconnected", async () => {
+    const {
+      globalLogic,
+      sidebarLogic,
+      nextConnectionRequest,
+      capturedErrors,
+      emittedEvents,
+    } = await setupSidebarProviderGateTest();
+
+    expect(globalLogic.plugins.settings.state.settingsLoadState).toBe(
+      "success",
+    );
+    expect(
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
+    ).toBe("pristine");
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+
+    const openAskPromise = globalLogic.events.emit({
+      type: "sidebarOpen",
+      route: "agent-chat",
+      mode: "sidebar",
+      forceOpen: true,
     });
+    const pendingConnections = await nextConnectionRequest();
 
-    const controller = new AbortController();
-    const checkPromise = Effect.runPromise(
-      shouldBlockSidebarAgentChatEffect(ctx.deps, controller.signal),
-    );
-    await Promise.resolve();
+    // While connections load, neither sheet is open so setup cannot stack on Ask.
+    expect(
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
+    ).toBe("running");
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
 
-    expect(ctx.refreshDeferredSettings).toHaveBeenCalledTimes(1);
-    expect(ctx.showFullScreenOverlay).not.toHaveBeenCalled();
+    pendingConnections.resolve([]);
+    await openAskPromise;
 
-    refreshGate.resolve();
-    const blocked = await checkPromise;
-
-    expect(blocked).toBe(true);
-    expect(ctx.showFullScreenOverlay).toHaveBeenCalledWith(
-      "ai-subscription-setup",
-      undefined,
-      "document-body",
-      false,
-      true,
-      true,
-    );
-    expect(ctx.captureError).not.toHaveBeenCalled();
+    expect(
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
+    ).toBe("success");
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toEqual({
+      type: "ai-subscription-setup",
+      props: undefined,
+      portalContainer: "document-body",
+      isClickThrough: false,
+      dismissible: true,
+      closing: false,
+      lockScroll: true,
+    });
+    expect(
+      emittedEvents.filter((event) => event.type === "dashboardRouteRequested"),
+    ).toEqual([]);
+    expect(capturedErrors).toEqual([]);
   });
 
-  it("allows Ask without showing setup when a connected AI provider is loaded", async () => {
-    const ctx = makeDeps({
-      settingsLoadState: "success",
-      aiProviderConnectionsLoadState: "success",
-      aiProviderConnections: [{ status: "connected" }],
+  it("opens Ask in the sidebar without showing AI setup once a connected provider loads", async () => {
+    const { globalLogic, sidebarLogic, nextConnectionRequest, capturedErrors } =
+      await setupSidebarProviderGateTest();
+
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+
+    const openAskPromise = globalLogic.events.emit({
+      type: "sidebarOpen",
+      route: "agent-chat",
+      mode: "sidebar",
+      forceOpen: true,
     });
+    const pendingConnections = await nextConnectionRequest();
 
-    const blocked = await Effect.runPromise(
-      shouldBlockSidebarAgentChatEffect(ctx.deps, new AbortController().signal),
-    );
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
 
-    expect(blocked).toBe(false);
-    expect(ctx.refreshDeferredSettings).not.toHaveBeenCalled();
-    expect(ctx.showFullScreenOverlay).not.toHaveBeenCalled();
+    pendingConnections.resolve([CONNECTED_PROVIDER]);
+    await openAskPromise;
+
+    expect(
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
+    ).toBe("success");
+    expect(sidebarLogic.state.mode).toBe("sidebar");
+    expect(sidebarLogic.state.tab).toBe("agent-chat");
+    expect(sidebarLogic.state.queryMode).toBe("ask");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+    expect(capturedErrors).toEqual([]);
   });
 
-  it("stops without showing setup or capturing an error when aborted while loading", async () => {
-    const refreshGate = createDeferred();
-    const ctx = makeDeps({
-      settingsLoadState: "success",
-      aiProviderConnectionsLoadState: "running",
-      refreshDeferredSettings: async () => {
-        await refreshGate.promise;
-      },
+  it("does not stack AI setup over another sidebar tab opened while provider connections are loading", async () => {
+    const { globalLogic, sidebarLogic, nextConnectionRequest, capturedErrors } =
+      await setupSidebarProviderGateTest();
+
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+
+    const openAskPromise = globalLogic.events.emit({
+      type: "sidebarOpen",
+      route: "agent-chat",
+      mode: "sidebar",
+      forceOpen: true,
+    });
+    const pendingConnections = await nextConnectionRequest();
+
+    await globalLogic.events.emit({
+      type: "sidebarOpen",
+      route: "notes",
+      mode: "sidebar",
+      forceOpen: true,
     });
 
-    const controller = new AbortController();
-    const checkPromise = Effect.runPromise(
-      shouldBlockSidebarAgentChatEffect(ctx.deps, controller.signal),
+    expect(sidebarLogic.state.mode).toBe("sidebar");
+    expect(sidebarLogic.state.tab).toBe("notes");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+
+    pendingConnections.resolve([]);
+    await openAskPromise;
+
+    // The cancelled Ask check must leave Notes open without stacking AI setup.
+    expect(sidebarLogic.state.mode).toBe("sidebar");
+    expect(sidebarLogic.state.tab).toBe("notes");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+    expect(capturedErrors).toEqual([]);
+  });
+
+  it("keeps the sidebar closed and surfaces an error without showing setup when loading connections fails", async () => {
+    const {
+      globalLogic,
+      sidebarLogic,
+      nextConnectionRequest,
+      capturedErrors,
+      emittedEvents,
+    } = await setupSidebarProviderGateTest();
+
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+
+    const openAskPromise = globalLogic.events.emit({
+      type: "sidebarOpen",
+      route: "agent-chat",
+      mode: "sidebar",
+      forceOpen: true,
+    });
+    const pendingConnections = await nextConnectionRequest();
+
+    pendingConnections.reject(new Error("Provider runtime unavailable"));
+    await openAskPromise;
+
+    expect(
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
+    ).toBe("error");
+    expect(sidebarLogic.state.mode).toBe("default");
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+    expect(emittedEvents.filter((event) => event.type === "showError")).toEqual(
+      [
+        {
+          type: "showError",
+          errorCategory: "red",
+          message:
+            "Could not check your AI connection: Provider runtime unavailable",
+        },
+      ],
     );
-
-    controller.abort();
-    refreshGate.resolve();
-    const blocked = await checkPromise;
-
-    expect(blocked).toBe(true);
-    expect(ctx.showFullScreenOverlay).not.toHaveBeenCalled();
-    expect(ctx.captureError).not.toHaveBeenCalled();
+    // SettingsGlobalLogicPlugin captures the refresh failure once; the gate must not duplicate it.
+    expect(capturedErrors).toHaveLength(1);
+    expect(capturedErrors[0]).toMatchObject({
+      type: "captureError",
+      options: {
+        context: "refresh-user-settings-ai-provider-connections",
+      },
+    });
   });
 });
