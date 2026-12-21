@@ -66,35 +66,66 @@ interface Tsconfig {
   compilerOptions?: CompilerOptions;
 }
 
+interface ResolvedOptions {
+  /** The absolute `baseUrl`, which a child config inherits. */
+  baseUrl?: string;
+  paths?: Record<string, string[]>;
+  /** The directory of the config that declares `paths`. */
+  pathsDirectory?: string;
+}
+
 /**
- * The `paths` of a tsconfig.json, with the ones it extends. A package such as
- * `expo/tsconfig.base` is skipped: it gives a project no alias of its own.
+ * The `baseUrl` and `paths` of a tsconfig.json, merged over the configs it
+ * extends, as TypeScript merges them. A package such as `expo/tsconfig.base`
+ * is skipped: it gives a project no alias of its own.
  */
-function readAliases(file: string, seen = new Set<string>()): Aliases | null {
+function readOptions(file: string, seen = new Set<string>()): ResolvedOptions {
   if (seen.has(file) || !existsSync(file)) {
-    return null;
+    return {};
   }
   seen.add(file);
   const config = parseJsonc(readFileSync(file, "utf8")) as Tsconfig;
   const directory = path.dirname(file);
-  const parents = [config.extends ?? []]
+  const inherited = [config.extends ?? []]
     .flat()
     .filter((parent) => parent.startsWith("."))
     .map((parent) =>
-      readAliases(
+      readOptions(
         path.resolve(
           directory,
           parent.endsWith(".json") ? parent : `${parent}.json`,
         ),
         seen,
       ),
+    )
+    .reduce<ResolvedOptions>(
+      (merged, parent) => ({ ...merged, ...definedOptions(parent) }),
+      {},
     );
   const options = config.compilerOptions ?? {};
+  return {
+    ...inherited,
+    ...(options.baseUrl !== undefined && {
+      baseUrl: path.resolve(directory, options.baseUrl),
+    }),
+    ...(options.paths && { paths: options.paths, pathsDirectory: directory }),
+  };
+}
+
+const definedOptions = (options: ResolvedOptions) =>
+  Object.fromEntries(
+    Object.entries(options).filter(([, value]) => value !== undefined),
+  );
+
+function readAliases(file: string): Aliases | null {
+  const options = readOptions(file);
   if (!options.paths) {
-    return parents.findLast((parent) => parent !== null) ?? null;
+    return null;
   }
   return {
-    baseDirectory: path.resolve(directory, options.baseUrl ?? "."),
+    // `paths` resolve from `baseUrl` when one is set, otherwise from the
+    // config that declares them.
+    baseDirectory: options.baseUrl ?? options.pathsDirectory ?? "",
     aliases: Object.entries(options.paths)
       .map(([pattern, targets]) => ({
         prefix: pattern.replace(/\*$/, ""),
@@ -150,8 +181,9 @@ const packageName = (source: string) =>
 
 /**
  * The source file of an import of a workspace package, such as
- * `@app/common/features/core/logic/logic`. Its export path mirrors the
- * package's `src/` directory. Returns null for an outside package.
+ * `@app/common/features/core/logic/logic`: the `src/` file that its export
+ * names, or else the same path under `src/`, which a build to `dist/` keeps.
+ * Returns null for an outside package.
  */
 export function resolveWorkspacePackage(
   filename: string,
@@ -168,9 +200,15 @@ export function resolveWorkspacePackage(
       // Keep the importer's spelling of the path, which may pass through a
       // link such as macOS /var, so that workspaces compare as paths.
       const real = path.relative(realpathSync(directory), realpathSync(linked));
-      return real.split(path.sep).includes("node_modules")
-        ? null
-        : path.join(directory, real, "src", source.slice(name.length + 1));
+      if (real.split(path.sep).includes("node_modules")) {
+        return null;
+      }
+      const subpath = source.slice(name.length + 1);
+      const workspace = path.join(directory, real);
+      const target = exportSource(workspace, `./${subpath}`);
+      return target
+        ? path.join(workspace, target)
+        : path.join(workspace, "src", subpath);
     }
     const parent = path.dirname(directory);
     if (parent === directory) {
@@ -178,6 +216,24 @@ export function resolveWorkspacePackage(
     }
     directory = parent;
   }
+}
+
+/** The `src/` file that an export of a workspace's package.json names. */
+function exportSource(workspace: string, subpath: string): string | null {
+  const file = path.join(workspace, "package.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8")) as {
+    exports?: Record<string, unknown>;
+  };
+  const targets: string[] = [];
+  const collect = (value: unknown) => {
+    if (typeof value === "string") {
+      targets.push(value);
+    } else if (typeof value === "object" && value !== null) {
+      Object.values(value).forEach(collect);
+    }
+  };
+  collect(manifest.exports?.[subpath]);
+  return targets.find((target) => target.startsWith("./src/")) ?? null;
 }
 
 const packages = new Map<string, WorkspacePackage | null>();
