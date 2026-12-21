@@ -9,7 +9,10 @@ import {
 import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { useFrontendApp } from "../ui/frontend-app-context.js";
-import { useLogicState, type LogicStateStore } from "./use-logic-state.js";
+import {
+  useLogicState,
+  type LogicStateStore,
+} from "@app/common/features/core/logic/use-logic-state";
 import { KeepAliveContext } from "./keep-alive-context.js";
 
 export interface OwnedLogic<

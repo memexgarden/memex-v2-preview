@@ -6,10 +6,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { LogicSelection } from "@app/common/features/core/logic/logic";
-import type { Derived } from "@app/common/features/core/logic/derived";
+import type { LogicSelection } from "./logic.js";
+import type { Derived } from "./derived.js";
 import { createProxy, getUntracked, isChanged, trackMemo } from "proxy-compare";
-import type { Unsubscribe } from "@app/common/features/core/events/event-emitter";
+import type { Unsubscribe } from "../events/event-emitter.js";
+
+// Browsers, Node and React Native all provide it. `common` leaves the DOM
+// library out, so name the one global that this hook needs.
+declare function queueMicrotask(callback: () => void): void;
 
 export interface LogicStateStore<State extends object> {
   readonly state: Readonly<State>;
@@ -163,8 +167,8 @@ function selectionStore<Value>(
   let cached:
     | {
         state: object;
-        reads?: WeakMap<object, unknown>;
-        inputs?: unknown[];
+        reads?: WeakMap<object, unknown> | undefined;
+        inputs?: unknown[] | undefined;
         value: Value;
       }
     | undefined;

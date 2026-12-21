@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { useLogicState } from "../../core/logic/use-logic-state.js";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Badge } from "../../core/ui/coss/badge.js";
 import { Button } from "../../core/ui/coss/button.js";
 import {
