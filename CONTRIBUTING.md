@@ -28,6 +28,33 @@ the reason, if known. Explain how you verified the change. Follow
 [make-commits](.agents/core/publishing/make-commits.md) for commits. Keep
 secrets and private details out of commits and pull requests.
 
+### Check the branch before you open a pull request
+
+Commit your change, then run:
+
+```bash
+pnpm run pr:check
+```
+
+It runs each local check that applies to the files of your branch: the fast
+checks (types, lint, formatting, Effect usage and the secret check), the
+script tests, Gitleaks, the app tests, the browser tests, the live start and
+the dashboard rendering benchmark. It needs no AI subscription, private
+credential or deployed app. It stops at the first failure and lists each check
+that did not apply, with the reason.
+
+- In a fork, add the Memex repository as the `upstream` remote. The command
+  compares your branch with the default branch of `upstream`, or of `origin`
+  when there is no `upstream`.
+- Use macOS or Linux on arm64 or x64, with `curl` and `tar`. The command
+  downloads the Gitleaks release of CI and checks its checksum.
+- The browser tests and the benchmark install their Chromium. The benchmark's
+  Chromium needs a system that Playwright supports, such as Ubuntu 24.04.
+
+Hosted CI runs the checks again on the pull request. A maintainer must approve
+CI for your first pull request. A maintainer must also review and approve each
+of your pull requests before it can merge.
+
 ## How we work
 
 The repository rules and agent instructions live in [AGENTS.md](AGENTS.md).

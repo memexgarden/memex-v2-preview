@@ -191,13 +191,16 @@ width (1280 and 390 px) runs five times. The template section
 [Rendering benchmark](https://github.com/memexgarden/vibecoding-boilerplate/blob/main/docs/agents/testing.md#rendering-benchmark)
 describes the fields and the runner.
 
-- Automatic local runs are on. `pr:ship`, `pr:push` and `ci:all-checks` run
-  `pnpm run ci:local:project`. It measures only when a rendering input changed
-  since the merge base with `origin/main`, and it reuses
-  `.cache/render-benchmark/passed.json` while the inputs are the same.
-- Hosted runs are off, because Memex is private and `ci.yml` has no benchmark
-  job. Turn them on only when Memex is open source, and only after a hosted run
-  gives the counts of the baseline machine.
+- Automatic local runs are on. `pr:check`, `pr:ship`, `pr:push` and
+  `ci:all-checks` run `pnpm run ci:local:project`. It measures only when a
+  rendering input changed since the merge base with `origin/main` (or the base
+  of `pr:check`), and it reuses `.cache/render-benchmark/passed.json` while
+  the inputs are the same.
+- Hosted runs are on. The "Rendering benchmark" job of `ci.yml` measures each
+  ready pull request that changes a rendering input, on GitHub's Ubuntu 24.04.
+  Five unchanged runs there gave false `REVIEW` flags in four runs against the
+  Apple Silicon baseline, in the scroll and return phases. So hosted flags are
+  notes until the journey gives the same counts on Linux.
 - Install Chromium with `pnpm exec playwright install --only-shell chromium`.
   `pnpm run benchmark` measures and compares now. `pnpm run benchmark:update`
   writes `testing/performance.project.baseline.json`.

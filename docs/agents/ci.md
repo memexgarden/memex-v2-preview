@@ -75,14 +75,69 @@ extension locations.
 - **Browser tests and live start** opens the built web app in a real browser
   for a small set of scenarios (`test:browser`), and proves that the built
   server starts (`test:live-start`). The name of the job has the head commit.
+- **Rendering benchmark** runs the dashboard benchmark on a ready pull request
+  that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
+  Playwright of the benchmark cannot install its Chromium on newer images. An
+  invalid run, a layout error or an incompatible baseline fails it. Its
+  `REVIEW` flags are notes, because unchanged inputs on Linux give other counts
+  than the Apple Silicon baseline. The job keeps
+  the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
-  already passed.
+  already passed. The benchmark has no marker, and skips only on `main`.
 
-Each job except "Checks" has a hash of the files that it reads. When a job
+Each job except "Checks" and "Rendering benchmark" has a hash of the files
+that it reads. When a job
 passed for the same hash before, it does not run again.
 `scripts/ci-inputs.ts` comes from the template, and
 `scripts/ci-inputs.project.json` adds the files of Memex. To run each job
 without its earlier result, re-run all jobs of the run.
+
+## Contributor check
+
+`pnpm run pr:check` (`scripts/pr-check.ts`) is the one command for a
+contributor before a pull request. It needs no AI login, sign-off, private
+credential or deployed app. Its base is the merge base with the default
+branch of the `upstream` remote, or of `origin` without `upstream`, after a
+fetch, and each check gets it in `MEMEX_PUBLISH_BASE`. It selects jobs with
+the input rules of `scripts/ci-inputs.ts`, as `pr:ship` does, but it ignores
+`hostedOnly`: the app tests, the browser tests and the live start run when
+their inputs changed. It also runs Gitleaks with the version, checksum and
+options of `secret-scan.yml`, and `ci:local:project`. It stops at the first
+failure and prints each job that did not apply. `pr:ship` and `pr:push` stay
+the maintainer commands. "Build staging component artifacts" is not a
+required check and does not run.
+
+## Pull requests from forks
+
+All public pull request checks run on GitHub's runners (`CI_RUNNER` and
+`BLACK_BOX_RUNNER` are `ubuntu-latest`). A fork gets a token that can only
+read and no secret. The repository setting asks a maintainer to approve the
+workflows of a first-time contributor. Later pull requests of that person run
+at once. Drafts run Gitleaks and `effect-check.yml`. Ready pull requests run
+`ci.yml`, which includes `check:effect`. Hosted agent review is off
+(`AGENT_REVIEW` is `off`). A maintainer can review an external pull request
+with own models.
+
+## Merge rules
+
+Two rulesets protect `main`. "main: checks" requires a pull request, and the
+checks "CI passed" and "Gitleaks" from GitHub Actions on a branch that is up to
+date with `main`. It blocks force pushes and deletion. Nobody can bypass it.
+
+"main: review" requires the approval of a person who can write to the
+repository. Only the organization owners, the maintainers, can write to it. A
+new push removes earlier approvals, and the approval must come after the last
+push. Only the maintainers can bypass this ruleset, and only when they merge a
+pull request. So a
+maintainer merges an own pull request after the checks pass. A pull request of
+another person needs a maintainer's approval. The bypass works on such a pull
+request too, and GitHub records each bypass. Do not use it there.
+
+The checks do not prove that an external pull request is safe. The workflows
+of a returning contributor run with no approval, and a pull request can change
+a workflow so that a job with the name of a required check passes. A
+maintainer reads each workflow change of an external pull request before
+approving it.
 
 ## File sizes
 

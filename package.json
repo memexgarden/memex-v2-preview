@@ -238,6 +238,7 @@
     "review:local": "node scripts/agent-review-local.ts",
     "review:approve": "node scripts/agent-review-approve.ts",
     "publish:verify": "node scripts/dev/memex-change.mjs require && node scripts/dev/verify-publication.ts",
+    "pr:check": "node scripts/pr-check.ts",
     "pr:ready": "node scripts/dev/memex-change.mjs require && node scripts/pr-ready.ts",
     "pr:ship": "node scripts/dev/memex-change.mjs require && node scripts/pr-ready.ts ship-all",
     "pr:push": "node scripts/dev/memex-change.mjs require && node scripts/pr-ready.ts push-all",
