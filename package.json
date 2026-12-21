@@ -179,7 +179,7 @@
     "bench:status": "node server/launcher/bench-machine.mjs status",
     "bench:snapshot": "node server/launcher/bench-machine.mjs snapshot",
     "bench:run": "node server/launcher/bench-machine.mjs run",
-    "ci:local:project": "node scripts/dev/publication-performance.mjs && if [ -f memex-version.json ]; then pnpm run memex:sync check-publish; fi",
+    "ci:local:project": "node scripts/dev/publication-performance.mjs && if [ -f memex-version.json ]; then pnpm run memex:sync check-publish; fi && node scripts/dev/local-mobile-review.mjs",
     "ci:all-checks": "./scripts/checks/run-all-checks.sh",
     "ci:all-checks:watch": "./scripts/checks/run-all-checks.sh --watch",
     "db:reset": "node server/launcher/cli.mjs reset",
