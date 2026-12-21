@@ -272,17 +272,17 @@ describe("the workflow and the action of the test build", () => {
   const stepOf = (name: string) => {
     const start = action.indexOf(`- name: ${name}\n`);
     assert.notEqual(start, -1, `${name} is missing`);
-    const next = action.indexOf("\n        - name:", start + 1);
+    const next = action.indexOf("\n    - name:", start + 1);
     return action.slice(start, next === -1 ? undefined : next);
   };
 
   test("the job names stay the same", () => {
-    assert.match(workflow, /\n {8}name: Build the test backend\n/);
+    assert.match(workflow, /\n {4}name: Build the test backend\n/);
     assert.match(
       workflow,
-      /\n {8}name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)\n/,
+      /\n {4}name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)\n/,
     );
-    assert.match(workflow, /\n {8}name: CI passed\n/);
+    assert.match(workflow, /\n {4}name: CI passed\n/);
   });
 
   test("the build job calls the action with the key of the plan job", () => {
