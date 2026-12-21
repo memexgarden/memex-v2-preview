@@ -45,7 +45,7 @@ issue.
 
 Prerequisites:
 
-- Node.js 24 and `pnpm` 12.26.0
+- Node.js 24 and `pnpm` 12.29.0
 - No Docker or container runtime is required. The native launcher in
   `server/launcher/` (`node server/launcher/cli.mjs`) downloads pinned runtime
   binaries into `.cache/native-backend` and runs plain PostgreSQL 17, PostgREST,
@@ -61,7 +61,7 @@ according to [Testing](docs/agents/testing.md). Keep the preview separate
 from the test database.
 
 For manual setup on the default ports, run these commands from the
-repository root using Node.js 24 and pnpm 12.26.0.
+repository root using Node.js 24 and pnpm 12.29.0.
 
 ```bash
 pnpm install --frozen-lockfile
