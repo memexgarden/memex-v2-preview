@@ -136,7 +136,13 @@ export class MemexV1MigrationProgressStorage {
         const { data, error } = yield* Effect.promise(() => query);
         if (error) throw error;
         rows.push(...data);
-        if (data.length < 500) return rows;
+        // The worker keeps the newest request of an item, by creation order.
+        if (data.length < 500)
+          return rows.sort(
+            (a, b) =>
+              a.created_at.localeCompare(b.created_at) ||
+              a.id.localeCompare(b.id),
+          );
         afterId = data[data.length - 1].id;
       }
     });

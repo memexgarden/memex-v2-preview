@@ -437,7 +437,7 @@ export class MemexV1MigrationWorkerService {
     this.completedAnnotations = new Set();
     this.itemFailures = new Map();
     this.pendingCheckpoints.clear();
-    await this.loadRequests(runId);
+    await runBoundaryEffect(this.loadRequests(runId));
     for (const [itemId, request] of this.requests) {
       const result = request.result_payload;
       const resolvedId =
@@ -476,17 +476,13 @@ export class MemexV1MigrationWorkerService {
     }
   }
 
-  private async loadRequests(runId: string): Promise<void> {
-    this.requests.clear();
-    const rows = await runBoundaryEffect(
-      this.progressStorage.listRequests(runId),
-    );
-    for (const row of rows.sort(
-      (a, b) =>
-        a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
-    )) {
-      if (row.migration_item_id) this.requests.set(row.migration_item_id, row);
-    }
+  private loadRequests(runId: string) {
+    return Effect.gen({ self: this }, function* () {
+      this.requests.clear();
+      for (const row of yield* this.progressStorage.listRequests(runId))
+        if (row.migration_item_id)
+          this.requests.set(row.migration_item_id, row);
+    });
   }
 
   private async saveMigrationItem(params: {
@@ -827,7 +823,7 @@ export class MemexV1MigrationWorkerService {
         if (workerId)
           yield* Effect.promise(() => this.renewLease(run.id, workerId));
       }
-      yield* Effect.promise(() => this.loadRequests(run.id));
+      yield* this.loadRequests(run.id);
     });
   }
 
@@ -1954,7 +1950,7 @@ export class MemexV1MigrationWorkerService {
         })),
         workerId ?? undefined,
       );
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(this.loadRequests(run.id));
       for (const itemId of options.retryItemIds ?? []) {
         this.itemFailures.delete(itemId);
       }
@@ -2035,7 +2031,7 @@ export class MemexV1MigrationWorkerService {
         })),
         workerId ?? undefined,
       );
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(this.loadRequests(run.id));
     }
     const imageFailures = new Map<string, string>();
     await mapWithConcurrency({
@@ -2520,7 +2516,7 @@ export class MemexV1MigrationWorkerService {
       } catch (error) {
         if (!(error instanceof ContentProcessingPendingError)) throw error;
       }
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(this.loadRequests(run.id));
       const createdParentIds = parentItemsToImport.flatMap((item) => {
         const request = this.requests.get(item.contentId);
         const id =
