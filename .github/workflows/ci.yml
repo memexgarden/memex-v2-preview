@@ -17,8 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 # Each job runs on GitHub's runners, or on the runners that the variable
-# CI_RUNNER names. A memexgarden repository sets it to `railway`, the label
-# of self-hosted runners of memexgarden/ci-runner. Jobs on those runners share
+# CI_RUNNER names. A private memexgarden repository sets it to `railway`, the
+# label of self-hosted runners of memexgarden/ci-runner. A public one uses
+# GitHub's runners. Jobs on those runners share
 # a disk, so no job of this file may get a secret or token that can write.
 # docs/agents/ci.md (Runners) has the details.
 #

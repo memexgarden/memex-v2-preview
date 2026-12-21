@@ -85,7 +85,8 @@ extension locations.
 - **CI passed** fails unless each job passed, or was skipped for files that
   already passed. The benchmark has no marker, and skips only on `main`.
 
-Each job except "Checks" has a hash of the files that it reads. When a job
+Each job except "Checks" and "Rendering benchmark" has a hash of the files
+that it reads. When a job
 passed for the same hash before, it does not run again.
 `scripts/ci-inputs.ts` comes from the template, and
 `scripts/ci-inputs.project.json` adds the files of Memex. To run each job
@@ -126,9 +127,14 @@ deletion. Nobody can bypass it. "External review"
 pull request of a maintainer, a person who can write to the repository. A
 pull request of another person needs the approval of a maintainer at its
 head commit, and a maintainer's request for changes blocks it. The workflow
-runs the script of the default branch with a token that can only read. A
-review runs the workflow file of the pull request, so a maintainer checks
-workflow changes of an external pull request before approval.
+runs the script of the default branch with a token that can only read.
+
+The checks do not prove that an external pull request is safe. A review
+event runs the workflow files of the pull request, and the workflows of a
+returning contributor run with no approval. Such a pull request can change a
+workflow so that a job with the name of a required check passes. Only a
+maintainer can merge, so a maintainer reads each workflow change of an
+external pull request before approving or merging it.
 
 ## File sizes
 

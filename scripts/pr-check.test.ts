@@ -178,7 +178,12 @@ test("the default branch of upstream can be master", (context) => {
 });
 
 // The contributor runs the hosted-only jobs of `pr:ship` too.
-test("a change of the toolchain runs each job, also the hosted-only ones", (context) => {
+// A registration whose rendering inputs changed, as in Memex.
+const BENCHMARK = `export const loadProject = async () => ({ automatic: { local: true } });
+export const changedInputs = () => ["client/src/app.ts"];
+`;
+
+function toolchainChange(context: TestContext) {
   const setup = fixture(context);
   commit(
     setup.work,
@@ -189,11 +194,17 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
       "scripts/ci-inputs.project.json": JSON.stringify({
         hostedOnly: ["appTests", "browser", "liveStart"],
       }),
+      "testing/performance/project.mjs": BENCHMARK,
     },
     "change",
   );
   const result = check(setup);
   assert.equal(result.status, 0, result.output);
+  return { setup, result };
+}
+
+test("a change of the toolchain runs each job, also the hosted-only ones", (context) => {
+  const { setup, result } = toolchainChange(context);
   const base = `base=${setup.upstreamMain}`;
   assert.deepEqual(result.log, [
     `pnpm run ci:checks ${base}`,
@@ -202,6 +213,7 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
     `pnpm run test:browser:install ${base}`,
     `pnpm run test:browser --forbid-only ${base}`,
     `pnpm run test:live-start ${base}`,
+    `pnpm exec playwright install --only-shell chromium ${base}`,
     `pnpm run ci:local:project ${base}`,
   ]);
 });
@@ -347,45 +359,42 @@ test("Gitleaks has the release and options of the hosted job", () => {
   assert.equal(existsSync(SCRIPT), true);
 });
 
-// Each command of a required job in ci.yml has a step of the contributor.
-test("each command of the hosted CI jobs runs in some selection", () => {
+// Each command of the hosted jobs runs when all inputs changed. The
+// package scripts expand to the commands of the hosted jobs.
+test("each command of the hosted CI jobs runs in the contributor check", (context) => {
+  const { result } = toolchainChange(context);
+  const scripts = (
+    JSON.parse(read("../package.json")) as { scripts: Record<string, string> }
+  ).scripts;
+  const ran = result.log
+    .filter((line) => line.startsWith("pnpm "))
+    .map((line) => line.replace(/ base=\w+$/, ""))
+    .flatMap((line) => {
+      const name = /^pnpm run ([^ ]+)$/.exec(line)?.[1];
+      return name && scripts[name]?.includes(" && ")
+        ? scripts[name].split(" && ")
+        : [line];
+    });
   const workflow = read("../.github/workflows/ci.yml");
-  const commands = [...workflow.matchAll(/^\s+run: (pnpm run [^\n]+)$/gm)]
-    .map((match) => match[1]!.replace(/ --shard=.*$/, ""))
-    .toSorted();
-  assert.deepEqual(commands, [
-    "pnpm run ci:checks:fast",
-    "pnpm run test:app",
-    "pnpm run test:browser --forbid-only",
-    "pnpm run test:browser:install",
-    "pnpm run test:live-start",
-    "pnpm run test:scripts",
-  ]);
-  const covered = read("./pr-check.ts");
-  for (const name of [
-    '"ci:checks"',
-    '"ci:checks:fast"',
-    '"test:app"',
-    '"test:browser:install"',
-    '"test:browser", "--forbid-only"',
-    '"test:live-start"',
-    '"ci:local:project"',
-  ]) {
-    assert.ok(covered.includes(name), name);
-  }
-  // The hosted benchmark and `ci:local:project` install the same Chromium.
   const benchmark = read("../.github/actions/rendering-benchmark/action.yml");
   assert.match(workflow, /uses: \.\/\.github\/actions\/rendering-benchmark\n/);
-  assert.match(
-    benchmark,
-    /run: pnpm exec playwright install --only-shell chromium\n/,
-  );
+  const hosted = [
+    ...`${workflow}\n${benchmark}`.matchAll(
+      /^\s+run: (pnpm (?:run|exec) [^\n]+)$/gm,
+    ),
+  ].map((match) => match[1]!.replace(/ --shard=.*$/, ""));
+  assert.equal(hosted.length, 7);
+  for (const command of hosted) {
+    assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
+  }
+  // Locally the benchmark runs through `ci:local:project`, which compares
+  // with the same baseline as `check.mjs --hosted`.
   assert.match(
     benchmark,
     /run: node testing\/performance\/check\.mjs --hosted\n/,
   );
   assert.match(
-    read("../package.json"),
-    /"ci:checks": "pnpm run ci:checks:fast && pnpm run test:scripts"/,
+    scripts["ci:local:project"]!,
+    /scripts\/dev\/publication-performance\.mjs/,
   );
 });
