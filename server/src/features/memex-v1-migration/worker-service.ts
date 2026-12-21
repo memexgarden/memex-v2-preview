@@ -2,7 +2,6 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import type {
   ContentEntity,
-  PdfContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 
@@ -42,9 +41,7 @@ import { mapWithConcurrency } from "../core/utils/map-with-concurrency";
 import {
   MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
   SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
-  type SaveContentInput,
   type SaveContentItemInput,
-  type SaveContentUrlInput,
 } from "../page-interactions/utils/save-content-entity-shared";
 import type {
   MemexV1AnnotationImage,
@@ -52,7 +49,7 @@ import type {
   MemexV1ProjectedAnnotation,
   MemexV1Projection,
 } from "./contracts";
-import { normalizeMemexV1ContentUrlForSave } from "./normalize-content-url-for-save";
+import { contentPayloadForItem } from "./content-payload";
 import { projectMemexV1Snapshot } from "./projection";
 import {
   annotationTextBeforeRelationships,
@@ -833,70 +830,12 @@ export class MemexV1MigrationWorkerService {
     }
   }
 
-  private contentPayloadForItem(
-    item: MemexV1ProjectedContent,
-  ): SaveContentItemInput {
-    const migrationSource = {
-      project_id: MEMEX_V1_FIREBASE_PROJECT_ID,
-      collection: "personalContentMetadata",
-      source_id: item.sourceId,
-      source_created_at: item.sourceCreatedAt,
-      source_updated_at: item.sourceUpdatedAt,
-      source_content_type: item.sourceContentType,
-      content_type: item.contentType,
-      external_id: item.externalId,
-      content_id: item.contentId,
-      library_id: item.libraryId,
-    };
-    if (item.pdfSourceUploadId) {
-      const data: Partial<PdfContentEntity> & {
-        migration_source: typeof migrationSource;
-      } = {
-        id: item.contentId,
-        type: "pdf",
-        external_id: item.externalId,
-        canonical_fingerprint: item.externalId,
-        url: item.url,
-        title: item.title ?? "Untitled PDF",
-        abstract: item.description ?? undefined,
-        image_url: item.imageUrl ?? undefined,
-        source_urls: [item.url],
-        created_at: Date.parse(item.sourceCreatedAt),
-        updated_at: Date.parse(item.sourceUpdatedAt),
-        migration_source: migrationSource,
-      };
-      return {
-        data,
-        skipBilling: true,
-        waitForFetch: true,
-        waitForEnrichment: false,
-        waitForIndexing: false,
-      } satisfies SaveContentInput;
-    }
-    return {
-      data: {
-        url: normalizeMemexV1ContentUrlForSave(item.url),
-        title: item.title ?? undefined,
-        description: item.description ?? undefined,
-        image_url: item.imageUrl ?? undefined,
-        created_at: Date.parse(item.sourceCreatedAt),
-        updated_at: Date.parse(item.sourceUpdatedAt),
-        migration_source: migrationSource,
-      },
-      provider: item.contentType === "twitter" ? "rapidapi" : undefined,
-      skipBilling: true,
-      waitForFetch: true,
-      waitForEnrichment: false,
-      waitForIndexing: false,
-    } satisfies SaveContentUrlInput;
-  }
-
   private async prepareContentPayloadForItem(params: {
     run: MigrationRun;
     item: MemexV1ProjectedContent;
     deps: FunctionHandlerDeps;
   }): Promise<SaveContentItemInput> {
-    const payload = this.contentPayloadForItem(params.item);
+    const payload = contentPayloadForItem(params.item);
     if (!params.item.pdfSourceUploadId) return payload;
 
     const bytes = await this.source.readStoredPdf(
@@ -995,10 +934,10 @@ export class MemexV1MigrationWorkerService {
         concurrency: 8,
         mapper: async (item, index) => {
           const payload = !item.pdfSourceUploadId
-            ? this.contentPayloadForItem(item)
+            ? contentPayloadForItem(item)
             : (this.reusableStagedPdfPayload(item) ??
               (this.completedContent.has(item.contentId)
-                ? this.contentPayloadForItem(item)
+                ? contentPayloadForItem(item)
                 : await this.prepareContentPayloadForItem({
                     run,
                     item,
@@ -1073,7 +1012,7 @@ export class MemexV1MigrationWorkerService {
           migration_run_id: run.id,
           migration_item_id: item.contentId,
           migration_item_kind: "content",
-          original_payload: toCommonJson(this.contentPayloadForItem(item)),
+          original_payload: toCommonJson(contentPayloadForItem(item)),
           result_payload: toCommonJson({ sourceSnapshot: item }),
           overall_status: "queued",
           current_stage: "fetch",
