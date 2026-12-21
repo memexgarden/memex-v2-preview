@@ -48,10 +48,14 @@
       }
     },
     {
-      "id": "grok-build",
+      "id": "grok",
       "outputDirectory": "client/touchpoints/agent-plugins/grok",
-      "distribution": "claude-compatible-plugin",
+      "distribution": "grok-plugin",
       "manifestPath": ".grok-plugin/plugin.json",
+      "manifestMirrors": [
+        ".claude-plugin/plugin.json",
+        ".cursor-plugin/plugin.json"
+      ],
       "package": {
         "artifactDirectory": "grok",
         "archiveRootDirectory": "memex-grok",
@@ -61,42 +65,11 @@
         {
           "source": "skills/memex-agent-skill/SKILL.md",
           "target": "skills/memex-agent-skill/SKILL.md",
-          "append": "adapters/grok-build/memex-agent-skill.append.md"
+          "append": "adapters/grok/memex-agent-skill.append.md"
         },
         {
           "source": "skills/setup-x-credentials/SKILL.md",
           "target": "skills/setup-x-credentials/SKILL.md"
-        }
-      ],
-      "mcp": {
-        "target": ".mcp.json"
-      }
-    },
-    {
-      "id": "grok-bot",
-      "outputDirectory": "client/touchpoints/agent-plugins/grok-bot",
-      "distribution": "grok-bot-marketplace-submission",
-      "manifestPath": null,
-      "package": {
-        "artifactDirectory": "grok-bot",
-        "archiveRootDirectory": "memex-grok-bot",
-        "archiveName": "memex-grok-bot-marketplace-source.zip"
-      },
-      "skills": [
-        {
-          "source": "skills/memex-agent-skill/SKILL.md",
-          "target": "skills/memex-agent-skill/SKILL.md",
-          "append": "adapters/grok-bot/memex-agent-skill.append.md"
-        },
-        {
-          "source": "skills/setup-x-credentials/SKILL.md",
-          "target": "skills/setup-x-credentials/SKILL.md"
-        }
-      ],
-      "files": [
-        {
-          "source": "adapters/grok-bot/README.md",
-          "target": "README.md"
         }
       ],
       "mcp": {

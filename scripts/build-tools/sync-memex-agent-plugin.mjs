@@ -93,6 +93,20 @@ function validateConfig(config) {
         `Manifest path for ${adapter.id}`,
       );
     }
+
+    if (adapter.manifestMirrors != null) {
+      if (adapter.manifestPath == null) {
+        throw new Error(
+          `Adapter ${adapter.id} declares manifestMirrors without manifestPath`,
+        );
+      }
+      if (!Array.isArray(adapter.manifestMirrors)) {
+        throw new Error(`manifestMirrors for ${adapter.id} must be an array`);
+      }
+      for (const mirrorPath of adapter.manifestMirrors) {
+        assertRelativePath(mirrorPath, `Manifest mirror path for ${adapter.id}`);
+      }
+    }
   }
 }
 
@@ -148,6 +162,16 @@ async function buildExpectedOutputs(config) {
         path.join(outputRoot, adapter.mcp.target),
         `${JSON.stringify(mcpConfig, null, 2)}\n`,
       );
+    }
+
+    if (adapter.manifestPath != null && adapter.manifestMirrors?.length) {
+      const canonicalManifest = await readFile(
+        path.join(outputRoot, adapter.manifestPath),
+        "utf8",
+      );
+      for (const mirrorPath of adapter.manifestMirrors) {
+        expected.set(path.join(outputRoot, mirrorPath), canonicalManifest);
+      }
     }
   }
 
@@ -213,13 +237,16 @@ async function validateAdapterManifests(config) {
   const missing = [];
   for (const adapter of config.adapters) {
     if (adapter.manifestPath == null) continue;
-    const manifestPath = path.join(
-      repoRoot,
-      adapter.outputDirectory,
-      adapter.manifestPath,
-    );
-    if (!(await fileExists(manifestPath))) {
-      missing.push(path.relative(repoRoot, manifestPath));
+    const paths = [adapter.manifestPath, ...(adapter.manifestMirrors ?? [])];
+    for (const relManifestPath of paths) {
+      const manifestPath = path.join(
+        repoRoot,
+        adapter.outputDirectory,
+        relManifestPath,
+      );
+      if (!(await fileExists(manifestPath))) {
+        missing.push(path.relative(repoRoot, manifestPath));
+      }
     }
   }
 
