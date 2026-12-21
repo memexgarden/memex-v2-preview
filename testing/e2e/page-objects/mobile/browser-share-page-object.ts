@@ -137,8 +137,7 @@ export class BrowserSharePageObject {
    * iOS renders the share sheet in a remote view whose XCTest frames start at
    * (0,0) instead of screen coordinates, so a plain tap on the cell lands on
    * the page behind the sheet. Read the hosting container's screen frame and
-   * translate the cell's center into screen coordinates (or tap directly when
-   * XCTest already reports screen coordinates).
+   * translate the cell's center into screen coordinates.
    */
   async #tapIosShareTarget(): Promise<void> {
     await this.memexTarget.waitFor({ state: "visible", timeout: 15_000 });
@@ -157,14 +156,10 @@ export class BrowserSharePageObject {
     const container = await this.#iosShareSheetContainerFrame(memexCell, sheet);
     const offsetX = container.x - sheet.x;
     const offsetY = container.y - sheet.y;
-    if (Math.abs(offsetX) < 1 && Math.abs(offsetY) < 1) {
-      await memexCell.tap();
-    } else {
-      await this.#screen.tapAt({
-        x: offsetX + cell.x + cell.width / 2,
-        y: offsetY + cell.y + cell.height / 2,
-      });
-    }
+    await this.#screen.tapAt({
+      x: offsetX + cell.x + cell.width / 2,
+      y: offsetY + cell.y + cell.height / 2,
+    });
     await this.#waitForIosShareHandover();
   }
 
@@ -192,7 +187,9 @@ export class BrowserSharePageObject {
         return box;
       }
     }
-    return sheet;
+    throw new Error(
+      "The share sheet reported no screen-space host container for its Memex target.",
+    );
   }
 
   /**
