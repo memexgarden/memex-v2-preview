@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pnpm --dir \"${CLAUDE_PROJECT_DIR}\" exec node \"${CLAUDE_PROJECT_DIR}/.agents/hooks/guard-pr-commands.ts\" claude",
+            "command": "pnpm --dir \"${CLAUDE_PROJECT_DIR}\" --config.verify-deps-before-run=false exec node \"${CLAUDE_PROJECT_DIR}/.agents/hooks/guard-pr-commands.ts\" claude",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pnpm --dir \"${CLAUDE_PROJECT_DIR}\" exec node \"${CLAUDE_PROJECT_DIR}/scripts/dev/guard-memex-instructions.mjs\"",
+            "command": "pnpm --dir \"${CLAUDE_PROJECT_DIR}\" --config.verify-deps-before-run=false exec node \"${CLAUDE_PROJECT_DIR}/scripts/dev/guard-memex-instructions.mjs\"",
             "timeout": 10
           }
         ]
