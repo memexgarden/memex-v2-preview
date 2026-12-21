@@ -1,3 +1,5 @@
+import type { MemexV1StoredWebHtmlServiceInterface } from "./source";
+import type { ContentProcessingStorageInterface } from "../content-processing/storage";
 import { Effect } from "effect";
 import { isSaveContentUrlInput } from "../page-interactions/utils/is-save-content-url-input";
 import { assertQueuedSaveContentPayload } from "../page-interactions/utils/assert-queued-save-content-payload";
@@ -201,4 +203,26 @@ export function stageRequestSeed(
       }),
     }),
   );
+}
+
+export function prepareWebPayload(params: {
+  item: MemexV1ProjectedContent;
+  requestId?: string;
+  legacyFirebaseUid: string;
+  storage: Pick<ContentProcessingStorageInterface, "loadRequest">;
+  source: MemexV1StoredWebHtmlServiceInterface;
+}) {
+  return Effect.gen(function* () {
+    const { item, requestId, storage, source, legacyFirebaseUid } = params;
+    if (requestId) {
+      const row = yield* Effect.promise(() => storage.loadRequest(requestId));
+      const staged = reusableStagedPayload(item, row?.original_payload);
+      if (staged) return staged;
+    }
+    const html = yield* Effect.tryPromise({
+      try: () => source.readStoredWebHtml(legacyFirebaseUid, item.sourceId),
+      catch: (error) => error,
+    });
+    return contentPayloadForItem(item, html ?? undefined);
+  });
 }

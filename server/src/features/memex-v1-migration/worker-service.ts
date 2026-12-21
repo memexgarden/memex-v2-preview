@@ -54,6 +54,7 @@ import {
   stageRequestSeed,
   isWebSnapshot,
   stagingBatches,
+  prepareWebPayload,
   reusableStagedPayload,
 } from "./content-payload";
 import { projectMemexV1Snapshot } from "./projection";
@@ -835,26 +836,22 @@ export class MemexV1MigrationWorkerService {
   }) {
     return Effect.gen({ self: this }, function* () {
       const { item, run, deps } = params;
-      if (isWebSnapshot(item) || item.pdfSourceUploadId) {
-        const request = this.requests.get(item.contentId);
-        if (request) {
-          const row = yield* Effect.promise(() =>
-            deps.storage.contentProcessing.loadRequest(request.id),
-          );
-          const staged = reusableStagedPayload(item, row?.original_payload);
-          if (staged) return staged;
-        }
-      }
+      const request = this.requests.get(item.contentId);
       if (isWebSnapshot(item)) {
-        const html = yield* Effect.tryPromise({
-          try: () =>
-            this.source.readStoredWebHtml(
-              run.legacy_firebase_uid,
-              item.sourceId,
-            ),
-          catch: (error) => error,
+        return yield* prepareWebPayload({
+          item,
+          requestId: request?.id,
+          legacyFirebaseUid: run.legacy_firebase_uid,
+          storage: deps.storage.contentProcessing,
+          source: this.source,
         });
-        return contentPayloadForItem(item, html ?? undefined);
+      }
+      if (item.pdfSourceUploadId && request) {
+        const row = yield* Effect.promise(() =>
+          deps.storage.contentProcessing.loadRequest(request.id),
+        );
+        const staged = reusableStagedPayload(item, row?.original_payload);
+        if (staged) return staged;
       }
       const payload = contentPayloadForItem(item);
       const uploadId = item.pdfSourceUploadId;
