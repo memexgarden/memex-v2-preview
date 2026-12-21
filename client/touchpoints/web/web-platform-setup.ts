@@ -3,6 +3,7 @@ import {
   loadDemoContext,
 } from "./website/features/landing-page/card-preview";
 import { registerUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
+import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import { setupStorage } from "@/storage";
 import {
@@ -407,6 +408,8 @@ async function createWebPlatformContext(
     logger: new DiagnosticLoggerService(bgServices.errorHandling),
     runtimeConfig: bgServices.runtimeConfig,
     browserFile: uiServices.browserFile,
+    createConnectInstanceApproval: (authStorage) =>
+      new ConnectInstanceApprovalBackgroundLogic(authStorage),
   });
   const shouldDeferBootBundleUntilSearchSettled =
     options?.deferAuthBootstrap === true &&

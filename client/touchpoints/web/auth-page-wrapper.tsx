@@ -186,7 +186,7 @@ export const AuthPageWrapper: FC<{
   if (connectInstanceRequest === "invalid") {
     return <ConnectInstanceInvalidLink />;
   }
-  if (connectInstanceRequest && hasUser) {
+  if (connectInstanceRequest && hasUser && connectInstanceApproval) {
     return (
       <ConnectInstanceFrame request={connectInstanceRequest}>
         <ConnectInstanceConsent
@@ -207,7 +207,9 @@ export const AuthPageWrapper: FC<{
       title={authTitle}
       oauthRedirectTo={oauthRedirectTo}
       connectInstanceApproval={
-        connectInstanceRequest ? connectInstanceApproval : undefined
+        connectInstanceRequest
+          ? (connectInstanceApproval ?? undefined)
+          : undefined
       }
       skipTutorialRedirect={
         isAuthRelay || isOAuthAuthorizeFlow || isObsidianBrowserAuthFlow

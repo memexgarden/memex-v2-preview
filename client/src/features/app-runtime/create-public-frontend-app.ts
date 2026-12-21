@@ -4,6 +4,7 @@ import type { RuntimeConfig } from "@app/common/services/runtime-config";
 import { createBrowserFileService } from "./create-browser-file-service";
 import {
   composeFrontendApp,
+  type FrontendAppDependencies,
   type FrontendAppRuntime,
 } from "./create-frontend-app";
 
@@ -11,12 +12,14 @@ import {
 export function createPublicFrontendApp(deps: {
   runtimeConfig: RuntimeConfig;
   logger?: LoggerServiceInterface;
+  createConnectInstanceApproval?: FrontendAppDependencies["createConnectInstanceApproval"];
 }): FrontendAppRuntime {
   return composeFrontendApp(
     {
       runtimeConfig: deps.runtimeConfig,
       logger: deps.logger ?? new ConsoleLoggerService({ minLevel: "info" }),
       browserFile: createBrowserFileService(),
+      createConnectInstanceApproval: deps.createConnectInstanceApproval,
     },
     null,
     null,

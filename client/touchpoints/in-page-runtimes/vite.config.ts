@@ -20,8 +20,9 @@ import {
   SIDEBAR_RUNTIME_DRAWER_CHUNK_NAME,
   SIDEBAR_RUNTIME_STAGE_BUNDLE_FILE_NAMES,
 } from "../../build-config/in-page-runtimes/sidebar-runtime-stages";
-import { clientDir } from "../../build-config/paths";
+import { clientDir, repoRoot } from "../../build-config/paths";
 import { getSharedIconRegistryAssetPaths } from "../../build-config/plugins/shared-public-files";
+import { createBackgroundLogicBundlesPlugin } from "../../build-config/plugins/background-logic-bundles";
 import { createClientConfig } from "../../build-config/preset";
 
 // The mobile app injects the sidebar runtime in two stages: a small core
@@ -179,6 +180,9 @@ export default defineConfig(async ({ mode, command }) => {
     ],
     pluginsAfterSsl: [
       createWatchBuildOptionsPlugin(),
+      // These runtimes run in web pages and the mobile app, never in the
+      // extension background worker.
+      createBackgroundLogicBundlesPlugin({ rootDir: repoRoot, target }),
       ...(isSidebarRuntime
         ? [
             createMobileChunkLoaderPlugin({

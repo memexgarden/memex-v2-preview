@@ -10,7 +10,7 @@ import { BrowserPointerTrackingService } from "@/features/ui-environment/service
 import { BrowserNavigationService } from "@/features/search/services/browser-navigation-service";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { AuthStorage } from "@/features/auth/storage/auth-storage";
-import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/types";
 
 export interface FrontendAppDependencies {
   storage: Partial<StorageModules>;
@@ -19,6 +19,13 @@ export interface FrontendAppDependencies {
   logger: LoggerServiceInterface;
   runtimeConfig: RuntimeConfig;
   browserFile: App["services"]["browserFile"];
+  /**
+   * Only the web app has the connect page that approves an instance, so only
+   * the web app gives this. Other runtimes do not bundle the approval.
+   */
+  createConnectInstanceApproval?: (
+    authStorage: AuthStorage,
+  ) => ConnectInstanceApprovalBackgroundRemoteInterface;
 }
 
 export interface FrontendAppRuntime {
@@ -38,7 +45,7 @@ export function createFrontendApp(
 export function composeFrontendApp(
   deps: Pick<
     FrontendAppDependencies,
-    "logger" | "runtimeConfig" | "browserFile"
+    "logger" | "runtimeConfig" | "browserFile" | "createConnectInstanceApproval"
   >,
   background: App["api"]["background"],
   auth: App["services"]["auth"],
@@ -69,9 +76,8 @@ export function composeFrontendApp(
     },
     api: {
       background,
-      connectInstanceApproval: new ConnectInstanceApprovalBackgroundLogic(
-        authStorage,
-      ),
+      connectInstanceApproval:
+        deps.createConnectInstanceApproval?.(authStorage) ?? null,
     },
   };
   // Consume immediately: gallery-only adoption has no history repository.

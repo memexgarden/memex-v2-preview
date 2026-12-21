@@ -35,7 +35,8 @@ export interface App {
   };
   api: {
     background: BackgroundModuleRemoteInterfaces | null;
-    connectInstanceApproval: ConnectInstanceApprovalBackgroundRemoteInterface;
+    /** Only the web app has it, for its connect page. */
+    connectInstanceApproval: ConnectInstanceApprovalBackgroundRemoteInterface | null;
   };
   /**
    * The template API client sends access events on `apiAccessEvents` and

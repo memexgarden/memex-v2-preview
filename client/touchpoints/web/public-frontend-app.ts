@@ -1,10 +1,15 @@
 import { createPublicFrontendApp } from "@/features/app-runtime/create-public-frontend-app";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 
 export function createPublicWebRuntime(
   runtimeConfig = createAppRuntimeConfig(),
 ) {
-  return createPublicFrontendApp({ runtimeConfig });
+  return createPublicFrontendApp({
+    runtimeConfig,
+    createConnectInstanceApproval: (authStorage) =>
+      new ConnectInstanceApprovalBackgroundLogic(authStorage),
+  });
 }
 
 const browserRuntime =
