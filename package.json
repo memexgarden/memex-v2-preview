@@ -128,6 +128,7 @@
     "check:file-size": "node scripts/check-file-size.ts",
     "check:touched-file-size": "node scripts/checks/check-touched-file-size.mjs",
     "check:effect": "node scripts/check-effect.ts ${MEMEX_PUBLISH_BASE:+--base \"$MEMEX_PUBLISH_BASE\"}",
+    "check:format": "node scripts/checks/check-format.ts ${MEMEX_PUBLISH_BASE:+--base \"$MEMEX_PUBLISH_BASE\"}",
     "check:ext:all": "node scripts/checks/run-shared-check.mjs check-ext-all pnpm --filter client run check:all",
     "release:obsidian:prepare": "pnpm run build:obsidian:plugin:prod",
     "check:ext:watch": "pnpm --filter client run check:watch",
