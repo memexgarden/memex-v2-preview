@@ -32,16 +32,15 @@ import {
   type MobileSidebarPageScope,
   type ResolvedMobileSidebarPageScope,
 } from "../page-bridge/page-scope";
-import { MAX_PAGE_HTML_LENGTH } from "../page-bridge/scoped-modules";
 import type { MobileSidebarPageRuntime } from "../types";
 import {
   COMMAND_SURFACE_LOADING_TIMEOUT_MS,
   COMMAND_SURFACE_TIMEOUT_MS,
   PAGE_INTENT_COMMAND_WINDOW_MS,
-  PAGE_SAVE_FORBIDDEN_FIELDS,
   PAGE_SCOPE_WAIT_MS,
 } from "./logic-constants";
 import {
+  buildSavePageEntity,
   buildUnsavedPageEntity,
   isLibraryPageUrl,
   isPlainObject,
@@ -315,6 +314,7 @@ export class MobileSidebarPageLogic extends Logic<
       // The app closed the panel itself (hardware Back): the sidebar
       // closes too, and reports that as it does.
       this.deps.context.events.emitDetached({ type: "sidebarClose" });
+      this.deps.context.globalLogic.hideFullScreenOverlay();
     }
   };
 
@@ -705,32 +705,9 @@ export class MobileSidebarPageLogic extends Logic<
     if (this.scope !== scope) {
       throw new Error("The page changed before it could be saved");
     }
-    const data =
-      isPlainObject(request) && isPlainObject(request.data) ? request.data : {};
-    const pageFields = { ...data };
-    for (const field of PAGE_SAVE_FORBIDDEN_FIELDS) {
-      delete pageFields[field];
-    }
-    const html =
-      typeof data.html === "string" &&
-      data.html.trim().length > 0 &&
-      data.html.length <= MAX_PAGE_HTML_LENGTH
-        ? data.html
-        : undefined;
-    const savedEntity = await globalLogic.saveUnsavedContentEntity({
-      ...current,
-      ...pageFields,
-      id: current.id,
-      type:
-        current.type === "web" && data.type === "substack"
-          ? "substack"
-          : current.type,
-      url: scope.pageUrl,
-      normalized_url: normalizeUrl(scope.pageUrl),
-      external_id: current.external_id,
-      ...(html ? { html } : {}),
-      unsaved: true,
-    } as ContentEntity);
+    const savedEntity = await globalLogic.saveUnsavedContentEntity(
+      buildSavePageEntity({ current, pageUrl: scope.pageUrl, request }),
+    );
     if (savedEntity && this.scope === scope) {
       this.applySavedPage(scope, savedEntity);
     }

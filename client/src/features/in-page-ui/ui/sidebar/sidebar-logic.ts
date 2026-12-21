@@ -49,7 +49,8 @@ import type {
   SidebarModeLocalConfig,
 } from "@app/common/features/users/types";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode";
-import { hasConnectedAIProvider } from "@/features/ai-runtime/ui/provider-connection-required";
+import { Effect } from "effect";
+import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
 import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import { preloadSidebarDashboard } from "./dashboard-surface";
 import {
@@ -1090,6 +1091,7 @@ export class SidebarLogic extends Logic<
 
   private setupEventListeners = () => {
     const signal = this.connectionSignal;
+    const agentChatProviderGate = new LatestRequest(signal);
     for (const unsubscribe of this.eventUnsubscribes) {
       unsubscribe();
     }
@@ -1462,6 +1464,7 @@ export class SidebarLogic extends Logic<
             }
             return;
           } else if (event.type === "sidebarOpen") {
+            agentChatProviderGate.cancel();
             if (
               event.forceOpen &&
               event.route !== "settings" &&
@@ -1527,25 +1530,20 @@ export class SidebarLogic extends Logic<
               );
               return;
             }
-            const settingsState = this.deps.globalLogic.plugins.settings.state;
-            const hasConnectedProvider = hasConnectedAIProvider(
-              settingsState.settings?.aiChat.config.aiProviderConnections,
-            );
             if (
               route === "agent-chat" &&
               event.skipProviderGate !== true &&
-              settingsState.settingsLoadState === "success" &&
-              settingsState.aiProviderConnectionsLoadState === "success" &&
-              !hasConnectedProvider
+              (await Effect.runPromise(
+                shouldBlockSidebarAgentChatEffect(
+                  {
+                    globalLogic: this.deps.globalLogic,
+                    bgModules: this.deps.bgModules,
+                    events: this.currentInputs.events,
+                  },
+                  agentChatProviderGate.start(),
+                ),
+              ))
             ) {
-              this.deps.globalLogic.showFullScreenOverlay(
-                "ai-subscription-setup",
-                undefined,
-                "document-body",
-                false,
-                true,
-                true,
-              );
               return;
             }
             const referenceContentId =
@@ -1648,6 +1646,7 @@ export class SidebarLogic extends Logic<
               this.floatNextOpen = false;
             }
           } else if (event.type === "sidebarClose") {
+            agentChatProviderGate.cancel();
             if (this.state.mode === "sidebar") {
               await this.setMode("default");
             }
