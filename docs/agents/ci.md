@@ -43,8 +43,8 @@ extension locations.
 
 - **Checks** always runs `ci:checks:fast`. It checks types across the app,
   SDK, scripts, agent hooks and lint plugins, React Compiler coverage, generated agent plugins, coss CSS, vendor
-  source, template paths, the black box coverage manifest and
-  [file sizes](#file-sizes). It also runs lint and the tests for agent hooks
+  source, template paths, the black box coverage manifest,
+  [file sizes](#file-sizes) and [unused code](#unused-code). It also runs lint and the tests for agent hooks
   and lint rules. Lint runs the React Compiler rule only for the mobile app
   and the test files, which `check:react-compiler` does not cover. Lint
   includes `check:ui`, which blocks new design violations on changed lines. [UI patterns](ui-patterns.md) describes the separate
@@ -99,6 +99,16 @@ settings files that a tool reads whole, which the script lists. When a
 config/manifest file (not source code, such as `template-version.json`) trips
 the limit as entries are added, mark it `linguist-generated` in `.gitattributes`
 with a one-line comment without asking and note it in the handoff.
+
+## Unused code
+
+`check:knip` runs Knip on each workspace. It fails for each unused file,
+export, type or dependency that `scripts/baselines/knip.json` does not list,
+and for each listed finding that is gone. Run
+`pnpm run check:knip --prune-suppressions` to remove the gone findings. Only a
+person adds findings to the baseline, with `--suppress-all`. A file that a tool
+loads by its path needs an entry in `knip.jsonc`, next to the name of that
+tool.
 
 ## Tests that do not run here
 
