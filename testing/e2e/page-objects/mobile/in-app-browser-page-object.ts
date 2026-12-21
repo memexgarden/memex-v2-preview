@@ -40,7 +40,7 @@ export class InAppBrowserPageObject {
   }
 
   /** Text the page itself shows. */
-  pageText(text: string): Locator {
+  pageText(text: string | RegExp): Locator {
     return this.#screen.getByText(text);
   }
 
