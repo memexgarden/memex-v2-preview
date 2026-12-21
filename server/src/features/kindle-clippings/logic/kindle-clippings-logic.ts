@@ -20,8 +20,8 @@ import {
   isAmazonKindleCoverUrl,
   normalizeKindleCoverUrl,
 } from "@app/common/features/books/kindle-cover";
-import type { BackgroundFunctionTaskTracker } from "../../../functions/types";
-import type { KindleClippingsServiceInterface } from "../services";
+import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
+import type { KindleClippingsServiceInterface } from "../services/kindle-clippings-service";
 import type { BookMetadataPatch } from "../../books/types";
 import type { EdgeBackgroundTaskServiceInterface } from "../services/types";
 

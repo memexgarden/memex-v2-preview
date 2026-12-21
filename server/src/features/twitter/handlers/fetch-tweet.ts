@@ -5,7 +5,7 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 export async function fetchTweet(
   payload: FetchTweetInput,

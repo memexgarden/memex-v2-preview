@@ -2,7 +2,7 @@ import type { AgentCreateUserInput, AgentCreateUserOutput } from "../types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { AGENT_CREATE_USER_RECOVERY_HINT } from "../logic/agent-create-user-logic";
 
 function constantTimeEquals(

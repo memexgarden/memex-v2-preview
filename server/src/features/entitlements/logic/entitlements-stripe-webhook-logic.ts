@@ -1,4 +1,4 @@
-import type { StripeCreditPackCharge } from "../services";
+import type { StripeCreditPackCharge } from "../services/types";
 import {
   getBillingPlanIncludedUsageBalanceMicros,
   isCreditPackPlanId,
@@ -7,13 +7,13 @@ import {
 } from "@app/common/features/entitlements/plan-catalog";
 import { creditsToUsageMicros } from "@app/common/features/entitlements/utils/usage-balance";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   resolveBillingPlanByPriceId,
   SAVED_CARD_PAYMENT_SOURCE,
   type StripePriceIds,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 import type {
   ModelCreditStripeEventResult,
   StripeWebhookResource,

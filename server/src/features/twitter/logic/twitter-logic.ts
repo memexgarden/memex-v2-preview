@@ -18,10 +18,10 @@ import {
 } from "@app/common/features/twitter/x-developer-credentials";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentEntityPersistence } from "../../page-interactions/types";
-import { getErrorMessage } from "../../../functions/utils/error-message";
-import { normalizeOfficialXApiTweetPayload } from "../services/normalize-official-x-api-payload";
+import { getErrorMessage } from "../../core/utils/error-message";
+import { normalizeOfficialXApiTweetPayload } from "../utils/normalize-official-x-api-payload";
 import type {
   ManageXDeveloperCredentialsInput,
   ManageXDeveloperCredentialsOutput,

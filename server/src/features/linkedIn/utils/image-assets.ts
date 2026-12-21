@@ -1,4 +1,4 @@
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
 
 export const getLinkedInMediaAssetPath = (assetId: string): string =>

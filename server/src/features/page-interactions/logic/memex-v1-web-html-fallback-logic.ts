@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value != null && typeof value === "object" && !Array.isArray(value)

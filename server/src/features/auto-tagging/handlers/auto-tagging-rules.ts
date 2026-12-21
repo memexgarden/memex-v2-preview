@@ -7,8 +7,8 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { AutoTaggingRulesLogic } from "../logic/rules";
+} from "../../core/handlers/types";
+import { AutoTaggingRulesLogic } from "../logic/auto-tagging-rules-logic";
 
 export const listAutoTaggingRulesOptions: FunctionHandlerOptions = {
   requiresAuth: true,

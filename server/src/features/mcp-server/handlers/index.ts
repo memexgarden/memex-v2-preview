@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { chargeMcpApiRequest, McpServerLogic } from "../logic/mcp-server-logic";
 
 export { chargeMcpApiRequest, McpServerLogic };

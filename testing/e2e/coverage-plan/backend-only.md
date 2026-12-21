@@ -19,7 +19,7 @@ wire formats use provider adapter replay with real, redacted captures.
 Read for this plan: root `AGENTS.md`, `docs/agents/testing.md`,
 `.cache/e2e-round/SHARED-BRIEF.md`, `.cache/e2e-round/MAPPING-BRIEF.md`,
 boilerplate `docs/agents/testing.md` and `.agents/skills/write-integration-test/SKILL.md`
-(origin/main), `server/src/features/AGENTS.md`, `server/src/runtime/background-workers/AGENTS.md`,
+(origin/main), `server/src/features/AGENTS.md`, `server/src/features/background-workers/AGENTS.md`,
 `server/src/features/twitter/AGENTS.md`, `server/src/features/x-sync/AGENTS.md`.
 
 ---
@@ -45,14 +45,14 @@ provider-runtime tests, `memex-sdk/src/index.test.ts`, the edge router's
 | Piece                     | Path                                                                                                                                                                                                                                                  | State                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Root multi-project Vitest | `vitest.config.ts`                                                                                                                                                                                                                                    | Projects: client, server, mobile. Provider runtime and SDK are not in it.                                                                                                                                                                                                                                                                                                                                  |
-| Server Vitest             | `server/vitest.config.ts` (`pnpm --filter server run test`)                                                                                                                                                                                           | Exists. `fileParallelism: false`. `includeSource` still lists the removed `src/features/feeds/services/test.ts` (harmless no-match). Only test file left: `server/src/features/mcp-server/oauth-linking.test.ts`.                                                                                                                                                                                          |
+| Server Vitest             | `server/vitest.config.ts` (`pnpm --filter server run test`)                                                                                                                                                                                           | Exists. `fileParallelism: false`. `includeSource` still lists the removed `src/features/feeds/services/test.ts` (harmless no-match). Only test file left: `server/src/features/mcp-server/handlers/oauth-linking.test.ts`.                                                                                                                                                                                 |
 | Client Vitest             | `client/vitest.config.ts`                                                                                                                                                                                                                             | Exists, happy-dom. `include` still lists the removed `src/features/readwise-import/services/test.ts` (no-match). ~25 component/unit tests remain.                                                                                                                                                                                                                                                          |
 | Provider runtime Vitest   | `server/services/railway/provider-runtime/vitest.config.ts`, script `test`                                                                                                                                                                            | Exists, `src/**/*.test.ts`, zero test files.                                                                                                                                                                                                                                                                                                                                                               |
 | SDK                       | `client/touchpoints/sdk/package.json` script `test: vitest run`                                                                                                                                                                                       | No vitest config and no test file.                                                                                                                                                                                                                                                                                                                                                                         |
 | Type-check of tests       | `server/tsconfig.tests.json`, `client/tsconfig.tests.json`                                                                                                                                                                                            | Exist (`pnpm run check:backend:tests`, `check:ext:tests`).                                                                                                                                                                                                                                                                                                                                                 |
-| Legacy backend fixture    | `server/src/features/testing/setup.ts` → `setupBackendTest()`                                                                                                                                                                                         | Memex's own harness, not the boilerplate's. Talks to a **running** stack through supabase-js (`createRoutedDatabaseClient`) with `MEMEX_API_URL` + `MEMEX_SERVICE_ROLE_KEY`; `assertLocalTestTarget` refuses non-loopback URLs. Gives `deps`, `testUser`, `backgroundTasks`, `callFunction(handler, input, {userId})`, `invokeRegisteredFunction(name, …)`, `callOnRequestFunction(handler, MockRequest)`. |
+| Legacy backend fixture    | `server/src/features/core/tests/setup.ts` → `setupBackendTest()`                                                                                                                                                                                      | Memex's own harness, not the boilerplate's. Talks to a **running** stack through supabase-js (`createRoutedDatabaseClient`) with `MEMEX_API_URL` + `MEMEX_SERVICE_ROLE_KEY`; `assertLocalTestTarget` refuses non-loopback URLs. Gives `deps`, `testUser`, `backgroundTasks`, `callFunction(handler, input, {userId})`, `invokeRegisteredFunction(name, …)`, `callOnRequestFunction(handler, MockRequest)`. |
 | Database wipe + test user | `common/src/features/testing/database.ts` (`clearTestDatabaseData`, `setupDatabaseTestUser`)                                                                                                                                                          | Wipes **all** user data of the target DB and creates users through `db.auth.admin.*` (supabase-js admin API).                                                                                                                                                                                                                                                                                              |
-| Fake provider services    | `server/src/services/test.ts` → `createTestBackendServices`, `TestBackendServiceOverrides` (2 626 lines: Stripe, RevenueCat, OpenRouter, X, YouTube, TikTok, Reddit, Facebook, Instagram, transcription, Airtable, Featurebase…)                      | Present. Allowed by the boilerplate for app business-logic tests ("fake external provider from the test composition root"); not allowed as provider-wire evidence.                                                                                                                                                                                                                                         |
+| Fake provider services    | `server/src/features/core/tests/test-services.ts` → `createTestBackendServices`, `TestBackendServiceOverrides` (2 626 lines: Stripe, RevenueCat, OpenRouter, X, YouTube, TikTok, Reddit, Facebook, Instagram, transcription, Airtable, Featurebase…)  | Present. Allowed by the boilerplate for app business-logic tests ("fake external provider from the test composition root"); not allowed as provider-wire evidence.                                                                                                                                                                                                                                         |
 | Client harness            | `client/src/features/testing/setup.ts` → `setupWebExtensionTest`, `getTestBackendConfig`; `client/src/services/background/tests.ts` → `setupBackgroundTestServices`; `client/src/services/content-script/tests.ts` → `setupContentScriptTestServices` | Present; same running-stack model (default URL `http://127.0.0.1:54321`).                                                                                                                                                                                                                                                                                                                                  |
 | External HTTP replay      | `client/src/features/core/tests/external-http-replay.ts` (+ `.unit.test.ts`), template-owned                                                                                                                                                          | Present on the client side only. `scripts/external-http-replay.test.ts` (template) imports it by relative path. No server copy, no `server/testing` export.                                                                                                                                                                                                                                                |
 | Real provider captures    | `common/src/features/testing/{facebook,instagram}-*.json` (+ `*.derived-fixture.json`, asset folders)                                                                                                                                                 | Only Facebook and Instagram. Provenance fields not checked against the replay helper's format.                                                                                                                                                                                                                                                                                                             |
@@ -93,7 +93,7 @@ Better-Auth-based auth service + RPC-heavy SQL, reached through supabase-js.
    `MEMEX_DATABASE_URL` (direct `pg` reads for assertions), Qdrant URL,
    object-storage endpoint, `BACKGROUND_WORKER_SERVICE_TOKEN`, and the test
    webhook secrets, all taken from the launcher home's config. A small
-   `server/src/features/testing/stack-env.ts` (project-owned) that reads the
+   `server/src/features/core/tests/stack-env.ts` (project-owned) that reads the
    launcher home is the gap.
 3. **Direct database reads for assertions.** The boilerplate asserts on
    `backend.db` independently of Storage. Memex helpers only expose the
@@ -112,7 +112,7 @@ Better-Auth-based auth service + RPC-heavy SQL, reached through supabase-js.
    on the stack's functions port, or the gateway). Need a tiny typed
    `callFunctionOverHttp(name, body, {headers})` helper.
 6. **Server-side replay.** Re-export `createExternalHttpReplay` for server
-   tests (project-owned `server/src/features/testing/external-http-replay.ts`
+   tests (project-owned `server/src/features/core/tests/external-http-replay.ts`
    re-export, or a `server/testing` alias in `server/vitest.config.ts`), and a
    way to inject the replay `fetch` into the adapter under test (most Services
    take `fetch` through `setupDatabaseDeps({fetch})`; Stripe/RevenueCat/OpenRouter
@@ -151,7 +151,7 @@ Targeted run command once tests exist (never the full suite):
 
 ---
 
-## function-runtime authorization (server/src/features/self-hosting/function-runtime.ts, server/src/features/mcp-server/oauth.ts)
+## function-runtime authorization (server/src/features/self-hosting/runtime/function-runtime.ts, server/src/features/mcp-server/utils/oauth.ts)
 
 Surfaces: none directly (every web/extension/mobile/API call passes through it)
 Stability: stable (hardened in `5eab6564e`, `9ec3daf2f`; MCP OAuth in `9545da0dd`)
@@ -374,7 +374,7 @@ Stability: stable (credit rules from Oct/Nov 2026)
 ## content pipeline: save → enrich → index (page-interactions, content-processing, content-enrichment, search, content-bodies)
 
 Surfaces: started from web/extension/mobile/SDK (save flows covered by add-content plan)
-Stability: unstable — `8f240f5e6` (direct embedding in the indexing call), `73d0921e5` (indexing resume moved to workers), `server/src/features/search/logic/content-indexing-startup-resume.ts` and `server/src/runtime/background-workers/runners/content-indexing-resume.ts` modified/untracked in the working tree today.
+Stability: unstable — `8f240f5e6` (direct embedding in the indexing call), `73d0921e5` (indexing resume moved to workers), `server/src/features/search/logic/content-indexing-startup-resume.ts` and `server/src/features/background-workers/workers/runners/content-indexing-resume.ts` modified/untracked in the working tree today.
 
 ### Workflow: durable-processing-row
 
@@ -563,7 +563,7 @@ Stability: stable since the 2026-11-27 baseline
 
 - Acceptance: two runners at once → advisory lock `memex-self-hosted-migrations` serializes; ledger has no duplicates. Layer: backend entry. Priority: P2.
 
-## native launcher and self-hosted server (server/launcher, server/src/features/self-hosting, server/src/runtime/core)
+## native launcher and self-hosted server (server/launcher, server/src/features/self-hosting, server/src/features/self-hosting/runtime, server/src/features/core/errors)
 
 Surfaces: self-hosters, local dev, Railway
 Stability: unstable — `72fec9f98` (core grouping, sleep when idle), `73d0921e5`, `6be50d09a`; `server/launcher/performance.mjs`, `self-hosting/{function-runtime,idle-waker,release-runtime,server}.ts` modified in the working tree today
@@ -689,65 +689,9 @@ already have real captures in `common/src/features/testing/`.
 
 ## black-box-coverage.json fragment
 
-Backend-only areas have no black-box workflow. If the manifest checks server
-features, mark them not-applicable:
+Moved to [backend-only-black-box-fragment.md](./backend-only-black-box-fragment.md).
 
-```json
-{
-  "features": {
-    "agent-actions": {
-      "status": "not-applicable",
-      "reason": "Agent/API-only actions; covered by backend entry tests (coverage-plan/backend-only.md)."
-    },
-    "ai-billing": {
-      "status": "not-applicable",
-      "reason": "Server-side credit accounting; covered by backend entry tests."
-    },
-    "entitlements-webhooks": {
-      "status": "not-applicable",
-      "reason": "Stripe and RevenueCat webhooks have no UI; covered by backend entry tests with captured events."
-    },
-    "mcp-server": {
-      "status": "not-applicable",
-      "reason": "MCP protocol endpoints; consent screen is covered under auth. Protocol and storage covered by backend entry tests."
-    },
-    "content-processing": {
-      "status": "unstable",
-      "note": "Indexing resume and direct embedding changed 2026-12-07/08; backend entry tests after it settles."
-    },
-    "background-workers": {
-      "status": "not-applicable",
-      "reason": "Worker runners have no UI; covered by backend entry tests."
-    },
-    "self-hosting-launcher": {
-      "status": "unstable",
-      "note": "Sleep-when-idle and core grouping changed 2026-11/12; process-level backend tests."
-    },
-    "edge-router": {
-      "status": "not-applicable",
-      "reason": "Hosted gateway routing; covered by backend entry tests in Node."
-    },
-    "provider-runtime": {
-      "status": "unstable",
-      "note": "Subscription refresh work uncommitted on 2026-12-08."
-    },
-    "migrations": {
-      "status": "not-applicable",
-      "reason": "Operator command; covered by backend entry tests."
-    },
-    "realtime-change-feed": {
-      "status": "unstable",
-      "note": "Subscription lifecycle changed 2026-12; visible sync asserted in UI plans, topic auth in backend tests."
-    },
-    "public-api-sdk": {
-      "status": "not-applicable",
-      "reason": "No UI; covered by backend entry tests through memex-sdk."
-    }
-  }
-}
-```
-
-## Shared fixtures these tests need (project-owned, under `server/src/features/testing/`)
+## Shared fixtures these tests need (project-owned, under `server/src/features/core/tests/`)
 
 - `stack-env.ts`: read an isolated launcher home → env for `setupBackendTest` and a `pg` pool (infra 2–3).
 - `createIsolatedTestUser({ apiKey?, credits? })`: user + session + optional API key/credit lot through trusted paths; no global wipe (infra 1, 4).

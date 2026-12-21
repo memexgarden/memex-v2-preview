@@ -1,5 +1,9 @@
-import { validateApiKey } from "./auth/validate-api-key";
-import { corsHeaders, header, wantsNdjson } from "./request-headers";
+import { validateApiKey } from "./features/subscription-auth/utils/validate-api-key";
+import {
+  corsHeaders,
+  header,
+  wantsNdjson,
+} from "./features/core/utils/request-headers";
 import {
   createServer,
   type IncomingMessage,
@@ -27,78 +31,81 @@ import { ObjectStorageService } from "@app/common/features/object-storage/servic
 import {
   AuthServiceUnavailableError,
   authenticateRuntimeRequest,
-} from "./auth";
-import { ProviderConnectionsLogic } from "./auth/provider-connections-logic";
+} from "./features/core/utils/request-auth";
+import { ProviderConnectionsLogic } from "./features/subscription-auth/logic/provider-connections-logic";
 import {
   isTerminalCeremony,
   SubscriptionAuthCoordinator,
-} from "./auth/subscription-auth-coordinator";
-import { SubscriptionCredentialLogic } from "./auth/subscription-credential-logic";
-import { SubscriptionTokenRefreshService } from "./auth/subscription-token-refresh";
-import { SubscriptionKeepAliveLogic } from "./auth/subscription-keep-alive-logic";
-import { ConnectionValidationLogic } from "./auth/connection-validation-logic";
-import {
-  NativeSubscriptionValidationService,
-  KimiSubscriptionValidationService,
-} from "./auth/subscription-validation-service";
-import { SubscriptionCredentialFiles } from "./storage/subscription-credential-files";
-import { ChatgptIdentityService } from "./auth/chatgpt-identity-service";
+} from "./features/subscription-auth/utils/subscription-auth-coordinator";
+import { SubscriptionCredentialLogic } from "./features/subscription-auth/logic/subscription-credential-logic";
+import { SubscriptionTokenRefreshService } from "./features/subscription-auth/services/subscription-token-refresh-service";
+import { SubscriptionKeepAliveLogic } from "./features/subscription-auth/logic/subscription-keep-alive-logic";
+import { ConnectionValidationLogic } from "./features/subscription-auth/logic/connection-validation-logic";
+import { NativeSubscriptionValidationService } from "./features/subscription-auth/services/native-subscription-validation-service";
+import { KimiSubscriptionValidationService } from "./features/subscription-auth/services/kimi-subscription-validation-service";
+import { SubscriptionCredentialFiles } from "./features/provider-state/utils/subscription-credential-files";
+import { ChatgptIdentityService } from "./features/subscription-auth/services/chatgpt-identity-service";
 import {
   ChatgptLoginBridge,
   CHATGPT_IDENTITY_PROVIDER,
-} from "./auth/chatgpt-login-bridge";
-import { ClaudeIdentityService } from "./auth/claude-identity-service";
+} from "./features/subscription-auth/adapters/chatgpt-login-bridge";
+import { ClaudeIdentityService } from "./features/subscription-auth/services/claude-identity-service";
 import {
   ClaudeLoginBridge,
   CLAUDE_IDENTITY_PROVIDER,
-} from "./auth/claude-login-bridge";
-import { GrokIdentityService } from "./auth/grok-identity-service";
+} from "./features/subscription-auth/adapters/claude-login-bridge";
+import { GrokIdentityService } from "./features/subscription-auth/services/grok-identity-service";
 import {
   GrokLoginBridge,
   GROK_IDENTITY_PROVIDER,
-} from "./auth/grok-login-bridge";
-import { ProviderAdapterRegistry } from "./adapters/adapter-registry";
-import { ClaudeCodeAdapter } from "./adapters/claude-code-adapter";
-import { CodexAppServerAdapter } from "./adapters/codex-app-server-adapter";
-import { GrokAcpAdapter } from "./adapters/grok-acp-adapter";
-import { KimiAcpAdapter } from "./adapters/kimi-acp-adapter";
-import { QwenAcpAdapter } from "./adapters/qwen-acp-adapter";
-import { OpenRouterCodexAdapter } from "./adapters/openrouter-codex-adapter";
-import { MuseSessionAdapter } from "./adapters/muse-session-adapter";
+} from "./features/subscription-auth/adapters/grok-login-bridge";
+import { ProviderAdapterRegistry } from "./features/provider-adapters/adapters/adapter-registry";
+import { ClaudeCodeAdapter } from "./features/provider-adapters/adapters/claude-code-adapter";
+import { CodexAppServerAdapter } from "./features/provider-adapters/adapters/codex-app-server-adapter";
+import { GrokAcpAdapter } from "./features/provider-adapters/adapters/grok-acp-adapter";
+import { KimiAcpAdapter } from "./features/provider-adapters/adapters/kimi-acp-adapter";
+import { QwenAcpAdapter } from "./features/provider-adapters/adapters/qwen-acp-adapter";
+import { OpenRouterCodexAdapter } from "./features/provider-adapters/adapters/openrouter-codex-adapter";
+import { MuseSessionAdapter } from "./features/provider-adapters/adapters/muse-session-adapter";
 import {
   AI_RUNTIME_PROVIDERS,
   aiRuntimeProviderSupportsSubscription,
-} from "./common-runtime-values";
-import { DurableEventPublisher } from "./events/append-only-event-publisher";
-import {
-  AiConnectionUnavailableError,
-  TaskSelectionLogic,
-} from "./execution/task-selection-logic";
-import { ExecutionCoordinator } from "./execution/execution-coordinator";
-import { TaskPreferenceLogic } from "./execution/task-preference-logic";
+} from "./features/core/utils/common-runtime-values";
+import { DurableEventPublisher } from "./features/provider-state/utils/append-only-event-publisher";
+import { TaskSelectionLogic } from "./features/provider-execution/logic/task-selection-logic";
+import { AiConnectionUnavailableError } from "./features/provider-execution/utils/ai-connection-unavailable-error";
+import { ExecutionCoordinator } from "./features/provider-execution/utils/execution-coordinator";
+import { TaskPreferenceLogic } from "./features/provider-execution/logic/task-preference-logic";
 import {
   ExecutionRequestLogic,
   isTaskKind,
-} from "./execution/execution-request-logic";
+} from "./features/provider-execution/logic/execution-request-logic";
 import {
   ExecutionCapacity,
   ExecutionCapacityError,
-} from "./execution/execution-capacity";
-import { NodeProcessExecutor } from "./execution/process-executor";
-import { RailwayProviderProcessRunner } from "./execution/provider-process-runner";
-import { ExecutionWorkspaceManager } from "./execution/workspace-manager";
-import { loadEnv, readProviderProcessEnvironment } from "./env";
-import { encodeNdjson, getBearerToken, readJsonBody, writeJson } from "./http";
-import { ProviderModelCatalog } from "./models/provider-model-catalog";
-import { ProviderModelCatalogStorage } from "./models/provider-model-catalog-storage";
+} from "./features/provider-execution/utils/execution-capacity";
+import { NodeProcessExecutor } from "./features/provider-execution/utils/process-executor";
+import { RailwayProviderProcessRunner } from "./features/provider-execution/utils/provider-process-runner";
+import { ExecutionWorkspaceManager } from "./features/provider-execution/utils/workspace-manager";
 import {
-  ModelCatalogPendingError,
-  ModelCatalogRefreshLogic,
-} from "./models/model-catalog-refresh-logic";
-import { RuntimeEncryption } from "./security/encryption";
-import { NativeStateHomeManager } from "./state/native-state-home";
-import { ObjectStorageNativeStateCheckpointStore } from "./state/object-storage-state-checkpoint-store";
-import { AiRuntimeStorage } from "./storage/ai-runtime-storage";
+  loadEnv,
+  readProviderProcessEnvironment,
+} from "./features/core/utils/env";
+import {
+  encodeNdjson,
+  getBearerToken,
+  readJsonBody,
+  writeJson,
+} from "./features/core/utils/http";
+import { ProviderModelCatalog } from "./features/provider-models/utils/provider-model-catalog";
+import { ProviderModelCatalogStorage } from "./features/provider-models/storage/provider-model-catalog-storage";
+import { ModelCatalogRefreshLogic } from "./features/provider-models/logic/model-catalog-refresh-logic";
+import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
+import { RuntimeEncryption } from "./features/core/utils/encryption";
+import { NativeStateHomeManager } from "./features/provider-state/utils/native-state-home";
+import { ObjectStorageNativeStateCheckpointStore } from "./features/provider-state/utils/object-storage-state-checkpoint-store";
+import { streamExecution } from "./features/provider-execution/utils/stream-execution";
+import { AiRuntimeStorage } from "./features/provider-state/storage/ai-runtime-storage";
 import { applyBackendNetworkDefaults } from "../../../../launcher/network-defaults.mjs";
 
 applyBackendNetworkDefaults();
@@ -419,97 +426,9 @@ function initializeConnectionModels(connection?: AiRuntimeConnection): void {
       });
     });
 }
-
-function isTerminalEvent(event: AiExecutionEvent): boolean {
-  return event.type === "completed" || event.type === "error";
-}
-
-async function streamExecution(params: {
-  request: IncomingMessage;
-  response: ServerResponse;
-  userId: string;
-  executionId: string;
-  after: number;
-}): Promise<void> {
-  const startedAt = performance.now();
-  await executionRequests.getExecution(params.userId, params.executionId, {
-    includeLastEventSequence: false,
-  });
-  if (params.response.destroyed) return;
-  let replaying = true;
-  let cleanedUp = false;
-  const pending: AiExecutionEvent[] = [];
-  const close = (): void => {
-    cleanup();
-    params.response.end();
-  };
-  const unsubscribe = eventPublisher.subscribe(params.executionId, (event) => {
-    if (replaying) {
-      pending.push(event);
-      return;
-    }
-    params.response.write(encodeNdjson(event));
-    if (isTerminalEvent(event)) close();
-  });
-  const cleanup = (): void => {
-    if (cleanedUp) return;
-    cleanedUp = true;
-    unsubscribe();
-    params.response.off("close", cleanup);
-  };
-  params.response.once("close", cleanup);
-  try {
-    const replay = await eventPublisher.listAfter(
-      params.userId,
-      params.executionId,
-      params.after,
-    );
-    if (params.response.destroyed) return;
-    const terminal =
-      replay.some(isTerminalEvent) ||
-      (params.after > 0 &&
-        (await storage.hasTerminalEventThrough({
-          userId: params.userId,
-          executionId: params.executionId,
-          sequence: params.after,
-        })));
-    if (params.response.destroyed) return;
-    params.response.writeHead(200, {
-      ...corsHeaders(),
-      "Content-Type": "application/x-ndjson",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-    });
-    console.warn("[provider-runtime] stream_replay_latency", {
-      executionId: params.executionId,
-      replayEventCount: replay.length,
-      pendingLiveEventCount: pending.length,
-      elapsedMs: Math.round(performance.now() - startedAt),
-    });
-    for (const event of replay) params.response.write(encodeNdjson(event));
-    if (terminal) {
-      close();
-      return;
-    }
-    const replayMax = replay.at(-1)?.sequence ?? params.after;
-    replaying = false;
-    for (const event of pending
-      .filter((event) => event.sequence > replayMax)
-      .sort((left, right) => left.sequence - right.sequence)) {
-      params.response.write(encodeNdjson(event));
-      if (isTerminalEvent(event)) {
-        close();
-        return;
-      }
-    }
-  } catch (error) {
-    cleanup();
-    throw error;
-  }
-}
-
 let stopping = false;
 const pendingRequests = new Set<Promise<void>>();
+
 async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -827,6 +746,9 @@ async function handleRequest(
     const streamMatch = url.pathname.match(/^\/executions\/([^/]+)\/stream$/);
     if (request.method === "GET" && streamMatch) {
       await streamExecution({
+        executionRequests,
+        eventPublisher,
+        storage,
         request,
         response,
         userId: auth.userId,

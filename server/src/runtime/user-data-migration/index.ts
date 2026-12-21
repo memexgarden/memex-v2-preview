@@ -1,12 +1,12 @@
-import { backendLogger } from "../core/backend-logger";
-import { getEnv } from "../../utils/env";
+import { backendLogger } from "../../features/core/live/backend-logger";
+import { getEnv } from "../../features/core/utils/env";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
-import { BackendSentryService } from "../../features/error-handling/services/sentry";
-import { MemexV1MigrationWorkerAdminLogic } from "../../features/memex-v1-migration/logic/worker-admin";
-import { MigrationWorkerHttpService } from "../../features/memex-v1-migration/services/worker-http";
-import { MigrationAdminCredentialsStorage } from "../../features/memex-v1-migration/storage/admin-credentials";
-import { createUserDataMigrationRunner } from "../background-workers/runners/user-data-migration";
+import { BackendSentryService } from "../../features/error-handling/services/backend-sentry-service";
+import { MemexV1MigrationWorkerAdminLogic } from "../../features/memex-v1-migration/logic/memex-v1-migration-worker-admin-logic";
+import { MigrationWorkerHttpService } from "../../features/memex-v1-migration/services/migration-worker-http-service";
+import { MigrationAdminCredentialsStorage } from "../../features/memex-v1-migration/storage/migration-admin-credentials-storage";
+import { createUserDataMigrationRunner } from "../../features/background-workers/workers/runners/user-data-migration";
 
 const REQUIRED_ENV_NAMES = [
   "MEMEX_API_URL",

@@ -2,7 +2,7 @@ import type { CheckoutInput, CheckoutOutput } from "../types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 export async function checkout(
   payload: CheckoutInput,

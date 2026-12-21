@@ -3,7 +3,7 @@ import type {
   EnrichYoutubeContentPorts,
   FunctionHandlerDeps,
   FunctionRequestContext,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { EnrichYoutubeContentInput } from "../types";
 import type {
   VideoMediaEntry,
@@ -34,14 +34,14 @@ import {
   hasYoutubeTranscriptKey,
   isYoutubeNoSpeechTranscript,
 } from "../utils/get-transcript-data";
-import { getErrorMessage } from "../../../functions/utils/error-message";
-import { ensureYoutubeChannelSaved } from "./ensure-youtube-channel-saved";
+import { getErrorMessage } from "../../core/utils/error-message";
+import { ensureYoutubeChannelSaved } from "../utils/ensure-youtube-channel-saved";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
   type RecoverableEnrichContentOutput,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
 
 type EnrichYoutubeContentOutput = RecoverableEnrichContentOutput;
 const ENRICHMENT_DONE_STATUS = "enrichment-done";

@@ -1,5 +1,5 @@
-import { fetchRemoteRasterImage } from "../../../services/remote-image-service";
-import type { SafeOutboundRequestServiceInterface } from "../../../services/safe-outbound-request-service";
+import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/safe-outbound-request-service";
 import type { TiktokServiceInterface } from "../types";
 
 export type { TiktokServiceInterface } from "../types";

@@ -1,9 +1,9 @@
 import path from "node:path";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
-import { setSafeOutboundTransport } from "../../services/safe-outbound-request-service";
-import { nodePinnedOutboundTransport } from "../../services/safe-outbound-node-transport";
-import { BackgroundWorkerEnvironmentService } from "./services/environment";
-import { startBackgroundWorkersRuntime } from "./runtime";
+import { setSafeOutboundTransport } from "../../features/core/services/safe-outbound-request-service";
+import { nodePinnedOutboundTransport } from "../../features/core/utils/safe-outbound-node-transport";
+import { BackgroundWorkerEnvironmentService } from "../../features/background-workers/services/background-worker-environment-service";
+import { startBackgroundWorkersRuntime } from "../../features/background-workers/workers/runtime";
 
 async function main(): Promise<void> {
   applyBackendNetworkDefaults();

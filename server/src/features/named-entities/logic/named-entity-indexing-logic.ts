@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
-import { getErrorMessage } from "../../../functions/utils/error-message";
+import { getErrorMessage } from "../../core/utils/error-message";
 import type {
   ExtractedMention,
   ExtractionUnit,
@@ -30,7 +30,7 @@ import {
   type NamedEntityIndexingJobRow,
   type SearchChunkRow,
   type StagedMentionRow,
-} from "./named-entity-indexing-types";
+} from "../utils/named-entity-indexing-types";
 
 const DEFAULT_EXTRACTION_JOB_LIMIT = 10;
 const DEFAULT_EXTRACTION_BATCH_CONCURRENCY = 20;

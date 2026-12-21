@@ -1,4 +1,4 @@
-import type { BackendDatabaseClient } from "~/types/database";
+import type { BackendDatabaseClient } from "~/features/core/database/database";
 import type {
   TablesInsert,
   TablesUpdate,
@@ -9,13 +9,13 @@ import type {
   SharedResourceType,
 } from "@app/common/features/sharing/types";
 import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
+import type {
+  SharedResourceGrantRow,
+  SharedResourceInviteRow,
+} from "../utils/sharing-helpers";
 
 type SharedResourceRow =
   import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resources"]["Row"];
-type SharedResourceGrantRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resource_grants"]["Row"];
-type SharedResourceInviteRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resource_invites"]["Row"];
 type SharedResourceVisitRow =
   import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resource_visits"]["Row"];
 

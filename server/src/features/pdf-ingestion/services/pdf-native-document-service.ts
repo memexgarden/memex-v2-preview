@@ -9,7 +9,6 @@ import type {
 } from "../types";
 import {
   PDF_RENDER_DPI,
-  PDF_COVER_MAX_TOP_OFFSET_RATIO,
   MAX_EXTRACTED_RASTER_IMAGES_PER_PAGE,
   shouldKeepExtractedRasterImage,
   encodeRawImageToPng,
@@ -18,6 +17,7 @@ import {
   buildPdfCoverTopCrop,
   detectPdfCoverContentTopOffset,
 } from "../utils";
+import { PDF_COVER_MAX_TOP_OFFSET_RATIO } from "../utils/pdf-cover-constants";
 
 export interface PdfNativeDocumentServiceInterface {
   openDocument(sourceBytes: Uint8Array): Promise<PdfNativeDocument>;

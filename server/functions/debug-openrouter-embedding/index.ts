@@ -1,5 +1,5 @@
 import { createFunctionHandler } from "../_shared/wrapper.ts";
-import { backgroundWorkerServiceAuth } from "~/functions/background-worker-service-auth.ts";
+import { backgroundWorkerServiceAuth } from "~/features/core/handlers/background-worker-service-auth.ts";
 import { DebugEmbeddingLogic } from "./debug-embedding-logic.ts";
 import { VertexEmbeddingService } from "./vertex-embedding-service.ts";
 import type { DebugEmbeddingInput } from "./types.ts";

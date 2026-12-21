@@ -5,8 +5,8 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { FaviconFetcherLogic } from "../logic";
+} from "../../core/handlers/types";
+import { FaviconFetcherLogic } from "../logic/favicon-fetcher-logic";
 
 export async function fetchFavicon(
   params: FetchFaviconInput,

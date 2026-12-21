@@ -1,6 +1,6 @@
-import { createBackendServices } from "~/services/index.ts";
-import type { BackendServicesModules } from "~/services/types.ts";
-import type { BackendDatabaseClient } from "~/types/database.ts";
+import { createBackendServices } from "~/features/core/live/backend-services.ts";
+import type { BackendServicesModules } from "~/features/core/services/types.ts";
+import type { BackendDatabaseClient } from "~/features/core/database/database.ts";
 
 export type EdgeServicesModules = BackendServicesModules;
 

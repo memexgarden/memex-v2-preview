@@ -24,7 +24,7 @@ import {
   MEMEX_PUBLIC_ENDPOINT_PATHS,
 } from "@app/common/features/self-hosting/endpoints";
 import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
-import type { BackendDatabase } from "~/types/database";
+import type { BackendDatabase } from "~/features/core/database/database";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

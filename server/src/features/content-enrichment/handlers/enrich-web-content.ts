@@ -11,14 +11,14 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { base64ToBytes } from "@app/common/utils/blob-utils";
 import { decodeHTML } from "@app/common/utils/html-utils";
-import { getGlobalImageAssetPath } from "~/utils/image-url";
+import { getGlobalImageAssetPath } from "~/features/core/utils/image-url";
 import { parseDocument, DomUtils } from "htmlparser2";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
-import { extractHtmlText } from "../../../utils/extract-html-text";
+} from "../../core/utils/deferred-enrichment";
+import { extractHtmlText } from "../../core/utils/extract-html-text";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
 import {
   RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,

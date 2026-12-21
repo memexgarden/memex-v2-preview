@@ -8,7 +8,7 @@ import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import type {
   McpRuntimeWorkflow,
   SharingRuntimeWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type {
   TwitterBotBackendDeps,
   TwitterBotMentionRequestContext,

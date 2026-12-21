@@ -1,8 +1,8 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { captureBackendSentryException } from "../../../runtime/core/process-error-handler";
+} from "../../core/handlers/types";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { verifyStripeSignature } from "./stripe-signature";
 import type { StripeWebhookEvent } from "../logic/entitlements-stripe-webhook-logic";
 

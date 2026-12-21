@@ -3,10 +3,10 @@ import type {
   GetContentEntitiesOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "~/functions/types";
-import { isPublicSharedResourceAccessMode } from "../../../utils/sharing-access";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import { normalizeWebContentEntitiesForResponse } from "../utils/normalize-web-content-entity";
-import { hydrateContentEntityBodies } from "../../../utils/hydrate-content-entity-bodies";
+import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 
 type GetContentEntitiesDeps = {
   storage: Pick<

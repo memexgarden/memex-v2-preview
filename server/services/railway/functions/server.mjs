@@ -8,16 +8,16 @@ import {
   RequestBodyTooLargeError,
   toWebRequest,
   writeWebResponse,
-} from "../../../src/functions/utils/node-http.ts";
+} from "../../../src/features/core/utils/node-http.ts";
 import { normalizeMemexPublicOrigin } from "../../../../common/src/features/self-hosting/endpoints.ts";
-import { resolveApiRouting } from "../../../src/features/self-hosting/api-routing.ts";
+import { resolveApiRouting } from "../../../src/features/self-hosting/runtime/api-routing.ts";
 import {
   mapPublicGatewayApiPath,
   resolveFunctionTier,
   resolvePublicGatewayRoute,
 } from "../../../../common/src/features/self-hosting/public-gateway-routes.ts";
-import { setSafeOutboundTransport } from "../../../src/services/safe-outbound-request-service.ts";
-import { nodePinnedOutboundTransport } from "../../../src/services/safe-outbound-node-transport.ts";
+import { setSafeOutboundTransport } from "../../../src/features/core/services/safe-outbound-request-service.ts";
+import { nodePinnedOutboundTransport } from "../../../src/features/core/utils/safe-outbound-node-transport.ts";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
 import { readProjectJwtConfig, verifyProjectRequest } from "./project-jwt.mjs";
 

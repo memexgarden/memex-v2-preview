@@ -64,11 +64,11 @@ import {
   type YoutubeVideoLikeContentEntity,
 } from "../utils/save-content-entity-shared";
 
-import { getErrorMessage } from "../../../functions/utils/error-message";
+import { getErrorMessage } from "../../core/utils/error-message";
 import { normalizeTwitterProfileEntityForSave } from "../handlers/normalize-twitter-profile-entity-for-save";
 import { stripNullBytes } from "../utils/strip-null-bytes";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
-import { getContentProcessingBillingContext } from "../../../functions/utils/content-processing-billing-context";
+import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import { assertAuthenticatedSaveContentRequest } from "../utils/assert-authenticated-save-content-request";
 import { assertNoNestedUnsavedReferences } from "../utils/assert-no-nested-unsaved-references";
 import { assertSaveContentItemReplayPayload } from "../utils/assert-save-content-item-replay-payload";
@@ -95,7 +95,7 @@ import { hasHydratedRedditMetadata } from "../utils/has-hydrated-reddit-metadata
 import { hasPlayableYoutubeMedia } from "../utils/has-playable-youtube-media";
 import { hasRequestedSaveTags } from "../utils/has-requested-save-tags";
 import { hasYoutubeChannelSeedMetadata } from "../utils/has-youtube-channel-seed-metadata";
-import { invokeEnrichContentAndEnsureSuccess } from "../../../functions/internal-invoke";
+import { invokeEnrichContentAndEnsureSuccess } from "../../cloud-functions/utils/internal-invoke";
 import { invokeEnrichContentFunction } from "../utils/invoke-enrich-content-function";
 import { isContentEntityIndexingDone } from "../utils/is-content-entity-indexing-done";
 import { isDeterministicSharedSegmentSelector } from "../utils/is-deterministic-shared-segment-selector";
@@ -150,7 +150,7 @@ import {
   fetchPublicUrlContent,
   fetchPublicWebPageContent,
 } from "../utils/fetch-public-url-content";
-import type { PageInteractionsRuntimeWorkflow } from "../../../functions/types";
+import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/types";
 import type { SaveContentWorkflowPorts } from "../utils/save-content-workflow-ports";
 export { WebFetchFailedError } from "../utils/save-content-entity-shared";
 export type { FetchedPublicUrlContent } from "../utils/save-content-entity-shared";

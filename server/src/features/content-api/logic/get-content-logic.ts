@@ -10,8 +10,8 @@ import type {
   SaveContentUrlOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { BackendStorageModules } from "../../core/storage/types";
 
 export type GetContentDependencies = {
   storage: {

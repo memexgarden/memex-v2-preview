@@ -1,7 +1,7 @@
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { MediaTranscription } from "@app/common/features/media-transcription/types";
 import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/transcription/billing";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { TranscribeMediaInput, TranscriptionsWorkflow } from "../types";
 
 // Longest stated duration accepted for one request. Larger finite values would

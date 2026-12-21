@@ -5,8 +5,8 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
-import { agentRuntimeServiceAuth } from "~/functions/agent-runtime-service-auth";
+} from "~/features/core/handlers/types";
+import { agentRuntimeServiceAuth } from "~/features/core/handlers/agent-runtime-service-auth";
 import { SharingLogic } from "../logic/sharing-logic";
 
 export const updateSharedLibraryEntryLinkPermissionOptions: FunctionHandlerOptions =

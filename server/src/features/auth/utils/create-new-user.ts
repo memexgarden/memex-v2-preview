@@ -1,4 +1,4 @@
-import { getEnv, isEmulator, requireEnv } from "../../../utils/env";
+import { getEnv, isEmulator, requireEnv } from "../../core/utils/env";
 import jwt from "jsonwebtoken";
 import { UserDoc } from "@app/common/features/users/types";
 import {
@@ -8,11 +8,11 @@ import {
 import { DEFAULT_SPACE_BETWEEN } from "@app/common/utils/item-ordering";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
-import { BackendStorageModules } from "../../../storage/types";
-import { BackendServicesModules } from "../../../services/types";
+import { BackendStorageModules } from "../../core/storage/types";
+import { BackendServicesModules } from "../../core/services/types";
 import type { User } from "@supabase/supabase-js";
-import { getPublicAssetUrl } from "~/utils/image-url";
-import type { BackgroundFunctionTaskTracker } from "../../../functions/types";
+import { getPublicAssetUrl } from "~/features/core/utils/image-url";
+import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
 import type { UsersWorkflow } from "../../users/types";
 import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
 import type { GrantV1Subscriber } from "../../entitlements/types";

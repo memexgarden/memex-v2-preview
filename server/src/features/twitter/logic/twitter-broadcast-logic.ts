@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { VideoMediaEntry } from "@app/common/features/page-interactions/types";
 import { getTwitterBroadcastId } from "@app/common/features/twitter/utils/broadcasts";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import { hasTwitterVideoTranscript } from "../utils/has-twitter-video-transcript";
 
 type TwitterBroadcastLogicProps = BackendLogicProps<never, "twitter">;

@@ -3,10 +3,10 @@ import type {
   EnrichDefaultSummaryInput,
   FunctionHandlerDeps,
   SummarizeForIndexingArgs,
-} from "../../../functions/types";
-import type { ContentEntityRow } from "../../../utils/content-entity";
-import { createOpenRouterChatModelConfig } from "../../../utils/open-router-model-config";
-import { formatTranscriptForSummary } from "../../../utils/transcript-summary-references";
+} from "../../core/handlers/types";
+import type { ContentEntityRow } from "../../core/utils/content-entity";
+import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
+import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type {
   AiExecutionInstructionProfile,

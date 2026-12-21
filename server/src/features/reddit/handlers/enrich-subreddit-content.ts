@@ -7,9 +7,9 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import type { EnrichContentResult } from "../../../functions/utils/deferred-enrichment";
-import type { RedditContentEnrichmentCollaborators } from "../content-enrichment";
+} from "../../core/handlers/types";
+import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
+import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
 
 type EnrichSubredditContentInput = {
   entity_id?: string;

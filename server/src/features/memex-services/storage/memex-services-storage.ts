@@ -4,7 +4,7 @@ import {
   type MemexServicesCredentialKind,
 } from "@app/common/features/memex-services/contracts";
 import type { EncryptedProviderCredential } from "@app/common/features/provider-credentials/types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export type EncryptedMemexServicesCredential = {
   kind: MemexServicesCredentialKind;

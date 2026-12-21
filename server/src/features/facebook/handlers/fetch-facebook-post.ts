@@ -4,7 +4,7 @@ import type {
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import { mapFacebookMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 import { decodeUrl } from "@app/common/utils/url-encoding";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
 import {

@@ -1113,7 +1113,7 @@
     {
       "files": [
         "server/scripts/**/*.{ts,js,mjs}",
-        "server/src/features/media-transcription/runtime/scripts/**/*.mjs",
+        "server/src/features/media-transcription/workers/scripts/**/*.mjs",
         "testing/search-evals/**/*.mjs"
       ],
       "rules": {

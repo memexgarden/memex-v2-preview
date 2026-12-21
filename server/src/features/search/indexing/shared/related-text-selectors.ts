@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../../functions/types";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import { type SelectorType } from "@app/common/features/page-interactions/types";
 import {
   extractExplicitSearchableSelectorContent,

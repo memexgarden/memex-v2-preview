@@ -1,4 +1,4 @@
-import type { SharingInviteServiceInterface } from "./index";
+import type { SharingInviteServiceInterface } from "./types";
 
 export class InstanceAuthSharingInviteService implements SharingInviteServiceInterface {
   constructor(

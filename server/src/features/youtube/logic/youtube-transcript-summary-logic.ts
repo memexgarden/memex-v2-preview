@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { formatTranscriptForSummary } from "../../../utils/transcript-summary-references";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
 import type { SummarizeYoutubeTranscriptInput } from "../types";
 

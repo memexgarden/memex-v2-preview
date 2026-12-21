@@ -37,7 +37,7 @@ export interface YoutubeChannelVideoPage {
   nextPageToken?: string;
 }
 
-export interface YoutubeChannelVideoPageFetchOptions {
+interface YoutubeChannelVideoPageFetchOptions {
   pageToken?: string;
 }
 

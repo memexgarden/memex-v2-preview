@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
+} from "~/features/core/handlers/types";
 import { GetContentReferencesLogic } from "../logic/get-content-references-logic";
 
 export { GetContentReferencesLogic };

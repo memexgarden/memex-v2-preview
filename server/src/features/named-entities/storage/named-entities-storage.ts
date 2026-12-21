@@ -3,7 +3,7 @@ import type {
   NamedEntityExtractionCertainty,
   NamedEntityKind,
 } from "@app/common/features/named-entities/types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 type NamedEntityAliasInsert =
   Database["public"]["Tables"]["named_entity_aliases"]["Insert"];

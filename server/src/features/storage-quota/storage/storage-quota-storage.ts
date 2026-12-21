@@ -1,4 +1,4 @@
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type { StorageQuotaRequest } from "../types";
 
 export class StorageQuotaStorage {

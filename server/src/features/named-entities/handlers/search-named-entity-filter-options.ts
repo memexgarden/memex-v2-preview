@@ -5,7 +5,7 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
+} from "~/features/core/handlers/types";
 import { SearchNamedEntityFilterOptionsLogic } from "../logic/search-named-entity-filter-options-logic";
 
 export interface SearchNamedEntityFilterOptionsPayload {

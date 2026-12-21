@@ -6,13 +6,13 @@ import type {
   XDeveloperCredentialStatus,
 } from "@app/common/features/twitter/x-developer-credentials";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../functions/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { XCredentialSetupLogic } from "./logic/x-credential-setup-logic";
 import type {
   TwitterVideoTranscriptInput,
   TwitterVideoTranscriptLogic,
 } from "./logic/twitter-video-transcript-logic";
-import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
+import type { TwitterContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
 export interface TwitterServiceInterface {
   fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast>;
@@ -64,7 +64,7 @@ export interface TwitterAuthenticatedUserProfile {
   profileBannerUrl?: string | null;
 }
 
-export type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
+export type { TwitterContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
 export type XOwnKeys = {
   // App-only token of the user's app; derived from the API key and secret

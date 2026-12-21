@@ -1,6 +1,6 @@
 {
   "index-content": {
-    "source": "logic/index-content.ts",
+    "source": "handlers/index-content.ts",
     "handler": "indexContent",
     "options": "indexContentOptions",
     "lazy": true

@@ -1,14 +1,14 @@
 import type { ContentBillingWorkflow } from "../../entitlements/types";
-import type { BackendServicesModules } from "../../../services/types";
-import type { BackendStorageModules } from "../../../storage/types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type { MediaTranscriptionResponse } from "../types";
 import type {
   TranscriptionProvider,
   TranscriptionQuality,
 } from "@app/common/features/transcription/types";
 import { getTranscriptionProviderForQuality } from "@app/common/features/transcription/billing";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type MediaTranscriptionDeps = {
   mediaEnrichmentWorkflow: Pick<

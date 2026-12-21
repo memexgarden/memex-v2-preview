@@ -2,7 +2,7 @@ import type { SaveContentFunctionInput } from "@app/common/features/page-interac
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   getSaveContentUrls,
   withMemexGardenContent,

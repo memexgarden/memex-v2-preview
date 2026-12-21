@@ -1,0 +1,30 @@
+type MemexServicesFunctionName =
+  | "connect-self-hosted-instance"
+  | "self-hosted-services"
+  | "get-content"
+  | "prices";
+
+export async function loadMemexServicesHandler(
+  name: MemexServicesFunctionName,
+) {
+  switch (name) {
+    case "connect-self-hosted-instance": {
+      const module =
+        await import("../../memex-services/handlers/connect-self-hosted-instance.js");
+      return module.connectSelfHostedInstance;
+    }
+    case "self-hosted-services": {
+      const module =
+        await import("../../memex-services/handlers/self-hosted-services.js");
+      return module.selfHostedServices;
+    }
+    case "get-content": {
+      const module = await import("../../content-api/handlers/get-content.js");
+      return module.getContent;
+    }
+    case "prices": {
+      const module = await import("../../memex-services/handlers/prices.js");
+      return module.prices;
+    }
+  }
+}

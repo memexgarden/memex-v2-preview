@@ -14,8 +14,9 @@ import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import {
   type createDirectSearchQueries,
   isDirectPgSearchAvailable,
-} from "./pg-direct";
-import type { BackendDatabaseClient } from "../../../types/database";
+} from "../utils/pg-direct";
+import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
 export class SearchStorage {
@@ -28,26 +29,7 @@ export class SearchStorage {
     query: (sql: string) => Promise<{ rows: { ready: boolean }[] }>,
   ): Promise<boolean | undefined> {
     // LISTEN also succeeds on a database that has no publishers yet.
-    const triggers = await query(`
-            SELECT NOT EXISTS (
-                SELECT 1 FROM (VALUES
-                    ('user_content_entities', 'user_content_entities_bump_library_version_insert'),
-                    ('user_content_entities', 'user_content_entities_bump_library_version_update'),
-                    ('user_content_entities', 'user_content_entities_bump_library_version_delete'),
-                    ('user_content_entity_tags', 'search_tag_invalidation'),
-                    ('user_tags', 'search_tag_invalidation'),
-                    ('views', 'search_view_access_invalidation'),
-                    ('shared_resources', 'search_view_access_invalidation'),
-                    ('shared_resource_grants', 'search_view_access_invalidation'),
-                    ('view_read_states', 'search_view_access_invalidation')
-                ) AS expected(relation, name)
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger t
-                    WHERE t.tgrelid = to_regclass('public.' || expected.relation)
-                      AND t.tgname = expected.name AND t.tgenabled IN ('O', 'A')
-                )
-            ) AS ready
-        `);
+    const triggers = await query(LIBRARY_INVALIDATION_TRIGGERS_READY_SQL);
     return triggers.rows[0]?.ready;
   }
 

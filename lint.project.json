@@ -1,1 +1,29 @@
-{}
+{
+  "compositionFiles": [
+    "features/background-workers/workers/dependencies.ts",
+    "features/background-workers/workers/runners/",
+    "features/core/live/",
+    "features/core/tests/setup.ts",
+    "features/core/tests/test-function-services.ts",
+    "features/core/tests/test-services.ts",
+    "features/core/tests/test-workflows.ts"
+  ],
+  "rolesByFeature": {
+    "auto-tagging": ["testing"],
+    "linkedIn": ["testing"],
+    "provider-adapters": ["adapters"],
+    "reddit": ["testing"],
+    "search": ["indexing", "extractors"],
+    "self-hosting": ["runtime"],
+    "subscription-auth": ["adapters"],
+    "tiktok": ["testing"],
+    "twitter": ["testing"],
+    "youtube": ["testing"]
+  },
+  "srcRootFiles": [
+    "runtime/background-workers/index.ts",
+    "runtime/self-hosted/index.ts",
+    "runtime/user-data-migration/index.ts",
+    "server.ts"
+  ]
+}

@@ -1,6 +1,6 @@
 import type { Database, Json } from "@app/common/storage/database.types";
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 type NamedEntityIndexingJobUpdate =
   Database["public"]["Tables"]["named_entity_indexing_jobs"]["Update"];

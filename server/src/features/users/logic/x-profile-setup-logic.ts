@@ -1,12 +1,12 @@
-import { getMemexUserAvatarAssetPath } from "~/utils/user-avatar-url";
+import { getMemexUserAvatarAssetPath } from "~/features/users/utils/user-avatar-url";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   UserDoc,
   UserTwitterProfileMetadata,
 } from "@app/common/features/users/types";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import type { BackendServicesModules } from "../../../services/types";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendStorageModules } from "../../core/storage/types";
 import type {
   SyncXProfileInput,
   SyncXProfileOutput,

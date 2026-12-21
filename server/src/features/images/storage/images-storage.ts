@@ -1,7 +1,7 @@
-import type { ImageRenderTransform } from "~/utils/image-url";
+import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { Json } from "@app/common/storage/database.types";
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
 
 export type ImageContentEntityRow = {
   id: string;

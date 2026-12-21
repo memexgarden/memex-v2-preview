@@ -2,7 +2,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
   SearchRequest,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   StreamSearchLogic,
   type StreamSearchInput,

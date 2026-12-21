@@ -1,6 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import crypto from "node:crypto";
-import { buildOAuth1AuthorizationHeader } from "../../../utils/oauth1-authorization-header";
+import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
 
 import type { CreatePostParams, TwitterBotServiceInterface } from "./types";
 

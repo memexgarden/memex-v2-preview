@@ -2,11 +2,11 @@ import type { AvailablePlansOutput } from "@app/common/features/entitlements/typ
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   resolveAvailablePlanById,
   resolveBillingCatalog,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 
 export { resolveAvailablePlanById, resolveBillingCatalog };
 

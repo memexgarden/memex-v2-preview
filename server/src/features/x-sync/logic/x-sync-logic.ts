@@ -36,10 +36,10 @@ import type {
   XProfilePage,
   XRawRecord,
   XSyncApiServiceInterface,
-} from "../services";
-import type { XSyncConnection, XSyncStorage } from "../storage";
+} from "../services/x-sync-api-service";
+import type { XSyncConnection, XSyncStorage } from "../storage/x-sync-storage";
 import type { UserXApiAccess } from "~/features/twitter/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   buildOwnPostItems,
   buildPostItem,
@@ -48,8 +48,9 @@ import {
   describeError,
   snowflakeForNow,
   toOwnKeyAuth,
-} from "./x-sync-items";
+} from "../utils/x-sync-items";
 
+import { XSyncInsufficientCreditsError } from "../utils/x-sync-insufficient-credits-error";
 const BASELINE_SIZE = 5;
 const LIKES_MIN_PAGE_SIZE = 5;
 const MEMEX_KEY_RUN_ITEM_LIMIT = 50;
@@ -66,13 +67,6 @@ const X_OWNED_READ_USD = 0.001;
 const HOSTED_OWN_KEY_CREDITS_PER_ITEM = 0.5;
 
 type XSyncFeed = SpecialTagType;
-
-export class XSyncInsufficientCreditsError extends Error {
-  constructor() {
-    super("Your credits ran out, so X sync is paused until you add more");
-    this.name = "XSyncInsufficientCreditsError";
-  }
-}
 
 export interface XSyncLogicDeps {
   services: {

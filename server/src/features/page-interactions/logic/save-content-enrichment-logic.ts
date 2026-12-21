@@ -6,8 +6,8 @@ import type {
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { hydrateUnloadedTranscripts } from "../../../utils/hydrate-content-entity-bodies";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { hydrateUnloadedTranscripts } from "../../core/utils/hydrate-content-entity-bodies";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import { getPreferredNumber } from "../utils/get-preferred-number";
 import { getPreferredString } from "../utils/get-preferred-string";

@@ -5,8 +5,9 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
-import { SharedInviteLookupError, SharingLogic } from "../logic/sharing-logic";
+} from "~/features/core/handlers/types";
+import { SharingLogic } from "../logic/sharing-logic";
+import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
 
 export const resolveSharedInviteOptions: FunctionHandlerOptions = {
   anonymousAccessAllowed: true,

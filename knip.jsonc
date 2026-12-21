@@ -104,8 +104,9 @@
         "services/railway/functions/server.mjs",
         "services/cloudflare/*/index.ts",
         // `build-self-hosted-runtime.mjs` bundles these entry points.
-        "src/runtime/core/{process-error-handler,idle-waker}.ts",
-        "src/runtime/background-workers/{index,pdf-document-renderer}.ts",
+        "src/features/core/errors/process-error-handler.ts",
+        "src/features/self-hosting/runtime/core-idle-waker.ts",
+        "src/features/background-workers/workers/pdf-document-renderer.ts",
         "scripts/database/migrate.mjs",
         // `database-copy/run.sh` and `launcher/prepare.mjs` run these.
         "scripts/database/cutover/index.mjs",
@@ -113,7 +114,7 @@
         // The build generates the function entries from
         // `src/features/*/function-routes.json`, which Knip does not read.
         // Add a module here when such a route is its only user.
-        "src/functions/workflows.ts",
+        "src/features/core/live/workflows.ts",
         "src/features/agent-actions/handlers/discover-actions.ts",
         "src/features/ai-billing/handlers/ai-provider-gateway.ts",
         "src/features/ai-chat/handlers/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",

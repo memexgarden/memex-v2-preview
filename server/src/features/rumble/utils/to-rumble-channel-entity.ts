@@ -1,6 +1,6 @@
 import type { RumbleChannelContentEntity } from "@app/common/features/page-interactions/types";
 import { buildRumbleChannelExternalId } from "@app/common/utils/url-utils/rumble-url";
-import type { RumbleChannelData } from "../services";
+import type { RumbleChannelData } from "../types";
 
 export function toRumbleChannelEntity(
   channel: RumbleChannelData,

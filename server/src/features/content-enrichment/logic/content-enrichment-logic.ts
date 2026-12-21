@@ -3,28 +3,27 @@ import type {
   EnrichContentOutput,
 } from "@app/common/features/cloud-functions/services/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  ContentEnrichmentEnricherInput,
-  FunctionHandlerDeps,
-} from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   invokeIndexContentAndEnsureSuccess,
   triggerAutoTagContentBestEffort,
   triggerIndexContentBestEffort,
-} from "../../../functions/internal-invoke";
+} from "../../cloud-functions/utils/internal-invoke";
 import type {
   DeferredEnrichContentResult,
   EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
-import { createDeferredEnrichContentResult } from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
+import { createDeferredEnrichContentResult } from "../../core/utils/deferred-enrichment";
 import { needsRequiredMediaEnrichment } from "../utils/required-media-ready";
 import { transcribeMediaUrlCandidatesWithBilling } from "../utils/transcribe-media-url-candidates-with-billing";
-import { identifyTranscriptSpeakerIds } from "./speaker-identification";
+import { identifyTranscriptSpeakerIds } from "../utils/speaker-identification";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
 import {
   enrichVideoMediaSummaries,
   hasMissingVideoMediaSummaries,
 } from "../utils/enrich-video-media-summaries";
+import { loadWebEnricher } from "../utils/content-enrichment-helpers";
+import type { EnricherHandler } from "../utils/content-enrichment-helpers";
 
 type EnrichableContentType =
   | "annotation"
@@ -86,11 +85,6 @@ const ENRICHABLE_CONTENT_TYPES = new Set<EnrichableContentType>([
   "youtube",
   "youtubeShorts",
 ]);
-
-type EnricherHandler = (
-  payload: ContentEnrichmentEnricherInput,
-  deps: FunctionHandlerDeps,
-) => Promise<EnrichContentResult>;
 
 const ENRICHMENT_DONE_STATUS = "enrichment-done";
 const CONTENT_ENTITY_VISIBILITY_RETRY_ATTEMPTS = 10;
@@ -255,11 +249,6 @@ async function loadContentEntityForEnrichmentOutput(params: {
   }
 
   return null;
-}
-
-async function loadWebEnricher(): Promise<EnricherHandler> {
-  const module = await import("../handlers/enrich-web-content.js");
-  return module.enrichWebContent;
 }
 
 async function loadSelectorEnricher(): Promise<EnricherHandler> {

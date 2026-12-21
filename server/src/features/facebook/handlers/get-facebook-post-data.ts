@@ -14,7 +14,7 @@ import {
   getFacebookVideoIdFromUrl,
   isUnsupportedFacebookStoryUrl,
 } from "@app/common/utils/url-utils/facebook-url";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type FacebookApiObject = Record<string, unknown>;
 

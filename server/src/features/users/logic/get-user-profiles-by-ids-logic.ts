@@ -2,7 +2,7 @@ import type {
   GetUserProfilesByIdsInput,
   GetUserProfilesByIdsOutput,
 } from "@app/common/features/users/cloud-functions/types";
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/storage/types";
 
 const MAX_USER_PROFILES_PER_REQUEST = 100;
 

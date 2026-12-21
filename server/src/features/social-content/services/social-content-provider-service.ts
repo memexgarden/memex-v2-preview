@@ -13,28 +13,31 @@ import type {
 import {
   SocialContentProviderError,
   type SocialContentProviderConfig,
-} from "./provider-config";
+} from "../utils/provider-config";
 import {
   asRecord,
   firstString,
   nextProviderCursor,
   normalizeJsonPayload,
   youtubeUrl,
-} from "./payload-helpers";
-import { operationInput, memexProviderRequest } from "./requests";
-import { acquireThroughTape } from "./provider-response-tape";
-import { toRumbleVideoData, toRumbleChannelData } from "./rumble-payload";
+} from "../utils/payload-helpers";
+import { operationInput, memexProviderRequest } from "../utils/requests";
+import { acquireThroughTape } from "../utils/provider-response-tape";
+import {
+  toRumbleVideoData,
+  toRumbleChannelData,
+} from "../utils/rumble-payload";
 import {
   youtubeChannelInput,
   normalizeYoutubeChannel,
   normalizeYoutubeChannelSearch,
   normalizeYoutubeChannelVideos,
-} from "./youtube-channel-payload";
+} from "../utils/youtube-channel-payload";
 import {
   normalizeYoutubeAudio,
   normalizeYoutubeVideo,
   normalizeTranscript,
-} from "./youtube-transcript-payload";
+} from "../utils/youtube-transcript-payload";
 
 import type {
   SocialContentProviderAcquireOptions,

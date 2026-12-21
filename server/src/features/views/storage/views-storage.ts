@@ -5,7 +5,7 @@ import type {
   ViewEntity,
   ViewScopeV1,
 } from "@app/common/features/views/types";
-import type { BackendDatabaseClient } from "~/types/database";
+import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/constants";
 
 export type ViewRow =

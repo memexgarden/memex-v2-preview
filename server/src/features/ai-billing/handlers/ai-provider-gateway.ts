@@ -1,12 +1,12 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   AiProviderGatewayError,
   createAiProviderGatewayErrorResponse,
-} from "../logic/provider-gateway-contract";
-import { normalizeGatewayChatCompletionBody } from "../logic/ai-provider-gateway";
+} from "../utils/provider-gateway-contract";
+import { normalizeGatewayChatCompletionBody } from "../logic/ai-provider-gateway-logic";
 
 function errorResponse(message: string, status: number): Response {
   return new Response(

@@ -5,7 +5,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { decodeUrl } from "@app/common/utils/url-encoding";
 import { parseInstagramContentUrl } from "@app/common/utils/url-utils/instagram-url";
-import type { RecoverableEnrichContentOutput } from "../../../functions/utils/deferred-enrichment";
+import type { RecoverableEnrichContentOutput } from "../../core/utils/deferred-enrichment";
 
 export function resolveLegacyInstagramPost(params: {
   externalId: string | null;

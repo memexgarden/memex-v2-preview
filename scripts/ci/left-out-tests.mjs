@@ -51,65 +51,65 @@ export const leftOutTests = {
   ],
   stack: [
     ...[
-      "src/features/auto-tagging/ai-prompt-rules.test.ts",
+      "src/features/auto-tagging/handlers/ai-prompt-rules.test.ts",
       "src/features/core/tests/cross-user-row-isolation.test.ts",
-      "src/features/page-interactions/add-note-wait-for-indexing.test.ts",
-      "src/features/page-interactions/content-changes-replay.test.ts",
-      "src/features/page-interactions/content-changes-topic-authorization.test.ts",
-      "src/features/page-interactions/save-pipeline.test.ts",
-      "src/features/search/index-content-authorization.test.ts",
-      "src/features/search/library-removal-search-index.test.ts",
-      "src/features/search/social-backlinks.test.ts",
-      "src/features/users/delete-account-search-index.test.ts",
-      "src/features/views/add-content-to-view-refusal.test.ts",
+      "src/features/page-interactions/handlers/add-note-wait-for-indexing.test.ts",
+      "src/features/page-interactions/handlers/content-changes-replay.test.ts",
+      "src/features/page-interactions/handlers/content-changes-topic-authorization.test.ts",
+      "src/features/page-interactions/handlers/save-pipeline.test.ts",
+      "src/features/search/handlers/index-content-authorization.test.ts",
+      "src/features/search/handlers/library-removal-search-index.test.ts",
+      "src/features/search/handlers/social-backlinks.test.ts",
+      "src/features/users/handlers/delete-account-search-index.test.ts",
+      "src/features/views/handlers/add-content-to-view-refusal.test.ts",
     ].map((file) => ({ file: `server/${file}`, reason: OPENROUTER })),
     {
-      file: "server/src/features/search/sdk-save-and-search.test.ts",
+      file: "server/src/features/search/handlers/sdk-save-and-search.test.ts",
       tests: [
         "saves a page, adds a note and finds it; another account does not find it",
       ],
       reason: OPENROUTER,
     },
     {
-      file: "server/src/features/self-hosting/function-runtime-authorization.test.ts",
+      file: "server/src/features/self-hosting/runtime/function-runtime-authorization.test.ts",
       tests: [
         "refuses worker-only pipeline functions to anonymous callers, users and wrong worker tokens",
       ],
       reason: OPENROUTER,
     },
     {
-      file: "server/src/features/twitter/x-broadcast-replay.test.ts",
+      file: "server/src/features/twitter/handlers/x-broadcast-replay.test.ts",
       reason:
         "needs GROQ_API_KEY, OPENROUTER_API_KEY, MEMEX_MEDIA_TRANSCRIPTION_ENABLED, ffmpeg and X's live broadcast API: it transcribes a real replay. Pull request jobs get no secrets",
     },
     {
-      file: "server/src/features/entitlements/stripe-billing.test.ts",
+      file: "server/src/features/entitlements/handlers/stripe-billing.test.ts",
       reason:
         "needs a Stripe test-mode key and webhook secret. Pull request jobs get no secrets",
     },
     {
-      file: "server/src/features/ai-billing/gateway-billing.test.ts",
+      file: "server/src/features/ai-billing/handlers/gateway-billing.test.ts",
       reason: `${ACCOUNTING_REMOVED}, and needs OPENROUTER_API_KEY`,
     },
     {
-      file: "server/src/features/ai-billing/billing-rpc-access.test.ts",
+      file: "server/src/features/ai-billing/handlers/billing-rpc-access.test.ts",
       tests: [
         "two parallel reservations that together exceed the balance cannot both succeed",
       ],
       reason: ACCOUNTING_REMOVED,
     },
     {
-      file: "server/src/features/storage-quota/upload-api.test.ts",
+      file: "server/src/features/storage-quota/handlers/upload-api.test.ts",
       reason:
         "needs the real upload files in .cache/e2e-round/files, which are not in the repository",
     },
     {
-      file: "server/src/features/self-hosting/launcher-idle-sleep.test.ts",
+      file: "server/src/features/self-hosting/runtime/launcher-idle-sleep.test.ts",
       reason:
         "needs a stack of its own that goes to sleep after one idle minute; pnpm run test:e2e:full runs it",
     },
     {
-      file: "server/src/features/auth/auth-service-guards.test.ts",
+      file: "server/src/features/auth/handlers/auth-service-guards.test.ts",
       tests: [
         "the provider callback and the code exchange refuse requests without a started sign-in",
       ],

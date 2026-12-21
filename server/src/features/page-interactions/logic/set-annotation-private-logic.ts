@@ -3,7 +3,7 @@ import type {
   SetAnnotationPrivateOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/storage/types";
 
 export class SetAnnotationPrivateLogic {
   constructor(

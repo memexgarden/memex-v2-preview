@@ -6,7 +6,7 @@ import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
 } from "~/features/open-router/types";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import { normalizeOutputLanguage } from "../utils/detect-mention-intent";
 import type { TranscriptReplyBlockGroup } from "../utils/build-transcript-replies";
 

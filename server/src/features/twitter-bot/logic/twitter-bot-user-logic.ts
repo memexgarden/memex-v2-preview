@@ -1,6 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { UserInitializationWorkflow } from "../../../functions/types";
+import type { UserInitializationWorkflow } from "../../core/handlers/types";
 import type { TwitterBotBackendDeps, TwitterBotUserInput } from "../types";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 

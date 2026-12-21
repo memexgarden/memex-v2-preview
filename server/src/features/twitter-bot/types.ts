@@ -1,6 +1,6 @@
 import type { UserDoc } from "@app/common/features/users/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../functions/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 export type TwitterBotMentionIntent =
   "annotate" | "transcript" | "summary" | "chapters" | "ignored";

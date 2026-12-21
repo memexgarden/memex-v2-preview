@@ -14,7 +14,7 @@ import {
   getInstagramPostShortcodeFromUrl,
   getInstagramProfileHandleFromUrl,
 } from "@app/common/utils/url-utils/instagram-url";
-import type { InstagramServiceInterface } from "../services";
+import type { InstagramServiceInterface } from "../types";
 
 type InstagramApiObject = Record<string, unknown>;
 

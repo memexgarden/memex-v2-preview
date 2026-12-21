@@ -2,9 +2,8 @@ import { constantTimeEquals } from "./constant-time-equals.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createRoutedDatabaseClient } from "~/features/self-hosting/database-client.ts";
-import { resolveApiRouting } from "~/features/self-hosting/api-routing.ts";
-import { createObjectStorageService } from "~/services/object-storage.ts";
+import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client.ts";
+import { createObjectStorageService } from "~/features/core/live/object-storage.ts";
 import type { Database as EdgeDatabase } from "@app/common/storage/database.types.ts";
 import { createRuntimeConfig } from "@app/common/services/runtime-config.ts";
 import {
@@ -16,13 +15,13 @@ import {
   BACKGROUND_WORKER_USER_ID_HEADER,
   backgroundWorkerFunctionNames,
   backgroundWorkerServiceAuth,
-} from "~/functions/background-worker-service-auth.ts";
-import { getEnv } from "~/utils/env.ts";
-import type { FunctionHandlerDeps } from "~/functions/types.ts";
+} from "~/features/core/handlers/background-worker-service-auth.ts";
+import { getEnv } from "~/features/core/utils/env.ts";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
 import {
   bindSearchHandlerWorkflows,
   createBackendWorkflows,
-} from "~/functions/workflows.ts";
+} from "~/features/core/live/workflows.ts";
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket.ts";
 import type { EdgeStorageModules } from "./storage.ts";
 import type { EdgeBuildMeta, EdgeServicesModules } from "./services.ts";
@@ -32,6 +31,7 @@ import {
   MEMEX_TEST_FIXTURE_BUNDLE_HEADER,
   resolveFixtureBundleId,
 } from "./test-fixtures/headers.ts";
+import { getApiUrl, isEmulator } from "./wrapper-helpers";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   process.env.MEMEX_WEB_APP_ORIGIN?.trim() ||
@@ -97,10 +97,6 @@ const edgeRuntimeDepsByFixture = new Map<
   string | null,
   ReturnType<typeof createEdgeRuntimeDeps>
 >();
-
-function getApiUrl(): string {
-  return resolveApiRouting((name) => process.env[name]).publicUrl;
-}
 
 function getPublishableKey(): string {
   return (
@@ -196,16 +192,6 @@ function getForwardedFunctionInvokeHeaders(params: {
   }
 
   return headers;
-}
-
-function isEmulator(): boolean {
-  const url = getApiUrl();
-  return (
-    url.includes("127.0.0.1") ||
-    url.includes("localhost") ||
-    url.includes("10.0.2.2") ||
-    url.includes("0.0.0.0")
-  );
 }
 
 function isTestMode(): boolean {
@@ -506,7 +492,7 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
           buildOAuthUnauthorizedResponse,
           deriveRequiredScopeFromMethod,
           resolveAuthenticatedRequestUser,
-        } = await import("~/features/mcp-server/oauth.ts");
+        } = await import("~/features/mcp-server/utils/oauth.ts");
         const oauthContext =
           requiresAuth &&
           !options.requireServerVerifiedAuth &&

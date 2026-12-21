@@ -1,8 +1,8 @@
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import type { YoutubeVideoContentType } from "@app/common/features/page-interactions/types";
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
-import type { ContentBodyStorage } from "../../content-bodies/storage";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
+import type { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 
 export type YoutubeContentEntityRow = {
   id: string;

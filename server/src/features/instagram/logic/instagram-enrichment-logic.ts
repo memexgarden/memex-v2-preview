@@ -12,18 +12,18 @@ import type {
 import type {
   FunctionHandlerDeps,
   SocialSaveWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+} from "../../core/utils/deferred-enrichment";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
 import type {
   InstagramAnalyzableMedia,
   InstagramMediaPersistenceInput,
 } from "../types";
-import type { InstagramContentRow } from "../storage";
+import type { InstagramContentRow } from "../storage/instagram-storage";
 import {
   buildInstagramOutput,
   buildInstagramProfileSaveInput,

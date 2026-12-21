@@ -1,6 +1,6 @@
-import { getEnv } from "~/utils/env";
+import { getEnv } from "~/features/core/utils/env";
 import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
-import { OffscreenOAuthDocumentLogic } from "../logic/offscreen-oauth";
+import { OffscreenOAuthDocumentLogic } from "../logic/offscreen-oauth-document-logic";
 
 export async function offscreenOAuth(
   _payload: unknown,

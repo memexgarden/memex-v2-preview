@@ -20,17 +20,17 @@ import type {
   OpenRouterModelCatalogEntry,
 } from "@app/common/features/ai-chat/types";
 import { OpenRouterDecisionTransportError } from "../types";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
 import {
   shouldRetryWithFallback,
   shouldRetryWithRequiredReasoning,
   type ChatRetryPolicy,
-} from "./chat-retry-policy";
+} from "../utils/chat-retry-policy";
 import {
   isTransientTransportError,
   OPENROUTER_CHAT_TRANSPORT_MAX_ATTEMPTS,
-} from "./transport-retry";
+} from "../utils/transport-retry";
 import {
   BillingDispatchPlugin,
   type DispatchResult,

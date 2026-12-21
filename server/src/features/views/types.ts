@@ -7,8 +7,8 @@ import type {
 import type {
   FunctionHandlerDeps,
   SearchWorkflow,
-} from "../../functions/types";
-import type { ViewsLogic } from "./logic";
+} from "../core/handlers/types";
+import type { ViewsLogic } from "./logic/views-logic";
 
 export interface ViewSearchContext {
   userId: string | null;

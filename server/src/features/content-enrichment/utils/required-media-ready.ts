@@ -1,4 +1,4 @@
 export {
   hasRequiredMediaEnrichment,
   needsRequiredMediaEnrichment,
-} from "../../../utils/required-media-ready";
+} from "../../core/utils/required-media-ready";

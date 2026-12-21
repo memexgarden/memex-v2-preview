@@ -1,8 +1,4 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  FunctionHandlerDeps,
-  YoutubeTranscriptDataPorts,
-} from "../../../functions/types";
 import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import type {
@@ -52,17 +48,7 @@ import {
   getYoutubeAudioTranscriptionBilling,
   getYoutubeVideoDurationMs,
 } from "../utils/get-transcript-data";
-
-type YoutubeTranscriptDataDeps = Pick<
-  FunctionHandlerDeps,
-  | "db"
-  | "services"
-  | "storage"
-  | "contentBillingWorkflow"
-  | "mediaEnrichmentWorkflow"
-  | "mediaTranscriptionTimingLogs"
-> &
-  YoutubeTranscriptDataPorts;
+import type { YoutubeTranscriptDataDeps } from "../utils/youtube-transcript-data-helpers";
 
 export class YoutubeTranscriptDataLogic extends Logic<
   YoutubeTranscriptDataDeps,

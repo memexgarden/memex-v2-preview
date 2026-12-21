@@ -6,8 +6,8 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import type { RecoverableEnrichContentOutput } from "../../../functions/utils/deferred-enrichment";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { RecoverableEnrichContentOutput } from "../../core/utils/deferred-enrichment";
 
 export function toLinkedInMetadata(
   metadata: unknown,

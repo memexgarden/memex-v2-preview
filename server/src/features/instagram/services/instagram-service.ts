@@ -1,6 +1,6 @@
-import { fetchRemoteRasterImage } from "../../../services/remote-image-service";
+import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
 import type { InstagramServiceInterface } from "../types";
-import { SafeOutboundRequestService } from "../../../services/safe-outbound-request-service";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 
 export class InstagramService implements InstagramServiceInterface {
   private readonly outbound = new SafeOutboundRequestService((input, init) =>

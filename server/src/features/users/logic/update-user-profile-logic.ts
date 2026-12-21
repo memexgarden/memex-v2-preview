@@ -8,7 +8,7 @@ import {
   type UserProfileSocialLinks,
 } from "@app/common/features/users/types";
 import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/storage/types";
 
 function normalizeDisplayName(displayName: unknown): string | null {
   if (typeof displayName !== "string") {

@@ -3,7 +3,6 @@ import type {
   GetContentReferencesOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type {
-  AnnotationEntity,
   ContentReferenceSharedNoteSource,
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
@@ -16,12 +15,13 @@ import {
   getContentEntityReferenceIds,
 } from "@app/common/features/page-interactions/types";
 import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import type { FunctionHandlerDeps } from "~/functions/types";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import {
   getEffectiveSharedResourceGrantRole,
   isPublicSharedResourceAccessMode,
-} from "../../../utils/sharing-access";
-import type { ContentEntityLookupRow } from "../storage";
+} from "../../core/utils/sharing-access";
+import type { ContentEntityLookupRow } from "../storage/page-interactions-storage";
+import { annotationIsHiddenFromRequester } from "../utils/get-content-references-helpers";
 
 type GetContentReferencesDeps = {
   storage: Pick<
@@ -742,17 +742,6 @@ function getEntityLookupIds(
   entity: ContentReferences["contentEntities"][number],
 ): string[] {
   return entity.id.length > 0 ? [entity.id] : [];
-}
-
-function annotationIsHiddenFromRequester(
-  entity: ContentReferences["contentEntities"][number],
-  requesterUserId: string | null | undefined,
-): entity is AnnotationEntity {
-  return (
-    entity.type === "annotation" &&
-    entity.private === true &&
-    entity.user_id !== requesterUserId
-  );
 }
 
 function filterPrivateSharedNotes(

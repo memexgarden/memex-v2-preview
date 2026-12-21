@@ -1,5 +1,5 @@
 import type { Json } from "@app/common/storage/database.types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export type UserQueryEventStorageInput =
   | {

@@ -2,7 +2,7 @@ import type { YoutubeVideoLikeContentEntity } from "@app/common/features/page-in
 import { getYoutubePreferredTranscript } from "@app/common/features/youtube/utils/media";
 import { youtubeSegmentsToText } from "@app/common/features/youtube/utils/youtube-segments-to-text";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "../../../utils/youtube-transcript";
+import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "../../core/utils/youtube-transcript";
 
 type TranscriptSegmentLike = {
   text: string;

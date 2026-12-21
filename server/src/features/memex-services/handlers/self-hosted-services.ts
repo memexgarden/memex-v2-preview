@@ -7,8 +7,8 @@ import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import type { EmbeddingResponse } from "../../open-router/services/embedding-request";
+} from "../../core/handlers/types";
+import type { EmbeddingResponse } from "../../open-router/utils/embedding-request";
 import type { MemexServicesCaller } from "../logic/memex-services-logic";
 
 const BEARER = /^Bearer\s+(\S+)$/i;

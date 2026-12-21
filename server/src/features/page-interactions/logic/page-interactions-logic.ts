@@ -19,7 +19,7 @@ import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { saveContentEntityFunction } from "./save-content-entity-logic";
 
 type InlineMark = NonNullable<JSONContent["marks"]>[number];

@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
-import {
-  getGlobalImageAssetPath,
-  getPdfImageSelectorStoragePath,
-} from "@app/common/utils/image-url";
+import { getPdfImageSelectorStoragePath } from "@app/common/utils/image-url";
 import {
   buildPdfImageIdentity,
   mapPdfContentIdDeterministicSync,
@@ -16,7 +13,7 @@ import { mapTimestamps } from "@app/common/storage/database-helpers";
 import type {
   PdfIngestionInitializeInput,
   PdfInitializedContentEntity,
-} from "../services";
+} from "../services/pdf-ingestion-runner-service";
 import type {
   PdfLlmUsage,
   PdfRect,
@@ -29,12 +26,16 @@ import type {
   PdfStoredContentEntity,
   PdfClaimedPageRow,
 } from "../types";
+import {
+  PDF_COVER_ASPECT_RATIO,
+  PDF_COVER_WHITE_PIXEL_THRESHOLD,
+  PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_RATIO,
+  PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_PIXELS,
+  PDF_COVER_TOP_WHITESPACE_MIN_RATIO,
+  PDF_COVER_TOP_WHITESPACE_PADDING_PX,
+} from "./pdf-cover-constants";
 
-export {
-  buildPdfImageIdentity,
-  getGlobalImageAssetPath,
-  normalizePdfPublishedAt,
-};
+export { buildPdfImageIdentity };
 
 export const DEFAULT_PDF_VISION_MODEL = "qwen/qwen3.5-flash-02-23";
 export const DEFAULT_PDF_VISION_MODEL_FALLBACK = "qwen/qwen3.6-35b-a3b";
@@ -58,13 +59,6 @@ export const DEFAULT_PDF_SOURCE_STORAGE_BUCKET = "pdf-assets";
 export const LEGACY_PDF_SOURCE_STORAGE_BUCKET = "images";
 export const DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET = "pdf-assets";
 export const DEFAULT_PDF_COVER_STORAGE_BUCKET = "images";
-export const PDF_COVER_ASPECT_RATIO = 16 / 9;
-export const PDF_COVER_WHITE_PIXEL_THRESHOLD = 245;
-export const PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_RATIO = 0.01;
-export const PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_PIXELS = 3;
-export const PDF_COVER_TOP_WHITESPACE_MIN_RATIO = 0.08;
-export const PDF_COVER_TOP_WHITESPACE_PADDING_PX = 24;
-export const PDF_COVER_MAX_TOP_OFFSET_RATIO = 0.35;
 export const MAX_POSITION_VECTOR_METADATA_ENTRIES = 20;
 export const PDF_PAGE_LANE_ACTIVE_LIMIT = 20;
 export const LARGE_PDF_LANE_CHUNK_SIZE = 40;

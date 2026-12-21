@@ -22,9 +22,9 @@ import { ReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-on
 import type {
   FunctionHandlerDeps,
   FunctionRequestContext,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
-import { triggerIndexContentBestEffort } from "../../../functions/internal-invoke";
+import { triggerIndexContentBestEffort } from "../../cloud-functions/utils/internal-invoke";
 
 function normalizeLanguage(language: string): string {
   const normalized = language.trim().toLowerCase();

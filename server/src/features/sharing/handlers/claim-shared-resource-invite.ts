@@ -5,7 +5,7 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
+} from "~/features/core/handlers/types";
 import { ClaimSharedResourceInviteLogic } from "../logic/claim-shared-resource-invite-logic";
 
 export const claimSharedResourceInviteOptions: FunctionHandlerOptions = {

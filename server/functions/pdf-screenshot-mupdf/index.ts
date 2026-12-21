@@ -4,8 +4,8 @@ import {
   type WrapperDeps,
   type WrapperOptions,
 } from "../_shared/wrapper.ts";
-import { createObjectStorageService } from "~/services/object-storage.ts";
-import { backgroundWorkerServiceAuth } from "~/functions/background-worker-service-auth.ts";
+import { createObjectStorageService } from "~/features/core/live/object-storage.ts";
+import { backgroundWorkerServiceAuth } from "~/features/core/handlers/background-worker-service-auth.ts";
 import {
   buildStoragePrefix,
   normalizeDpi,

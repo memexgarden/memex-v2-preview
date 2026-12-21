@@ -5,8 +5,8 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { captureBackendSentryException } from "../../../runtime/core/process-error-handler";
+} from "../../core/handlers/types";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { DeleteContentEntityLogic } from "../logic/delete-content-entity-logic";
 
 export { DeleteContentEntityLogic };

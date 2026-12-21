@@ -11,7 +11,7 @@ import {
   BillingDispatchPlugin,
   type DispatchResult,
 } from "./billing-dispatch-plugin";
-import { isTransientTransportError } from "./transport-retry";
+import { isTransientTransportError } from "../utils/transport-retry";
 
 type OpenRouterEmbeddingLogicDeps = BackendLogicProps<
   never,

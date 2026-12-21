@@ -1,6 +1,6 @@
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
-import { backgroundWorkerServiceAuth } from "../../../functions/background-worker-service-auth";
-import { callInternalCloudFunction } from "../../../functions/utils/internal-call-cloud-function";
+import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { callInternalCloudFunction } from "../utils/internal-call-cloud-function";
 import type {
   TwitterBotBackendDeps,
   TwitterBotMentionRow,

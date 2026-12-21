@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { RailwayDeploymentWebhookEvent } from "../types";
 
 function constantTimeEquals(expected: string, actual: string): boolean {

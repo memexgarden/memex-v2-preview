@@ -1,9 +1,9 @@
-import { getMemexUserAvatarAssetPath } from "~/utils/user-avatar-url";
+import { getMemexUserAvatarAssetPath } from "~/features/users/utils/user-avatar-url";
 import type {
   UploadUserAvatarInput,
   UploadUserAvatarOutput,
 } from "@app/common/features/users/cloud-functions/types";
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/storage/types";
 
 const ALLOWED_AVATAR_MIME_TYPES = new Set([
   "image/png",

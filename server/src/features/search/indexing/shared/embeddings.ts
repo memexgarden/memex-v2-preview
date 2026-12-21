@@ -1,13 +1,13 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { FunctionHandlerDeps } from "../../../../functions/types";
-import { EMBED_MODEL } from "../../constants";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { EMBED_MODEL } from "../../utils/constants";
 import type {
   EmbeddingProcessingIssue,
   PendingEmbedding,
   ResolvedEmbedding,
 } from "./types";
 import { DEFAULT_IN_FILTER_BATCH_SIZE, fetchWithInFilter } from "./in-filter";
-import { getContentEmbeddingConcurrencyLimiter } from "../../logic/content-embedding-concurrency";
+import { getContentEmbeddingConcurrencyLimiter } from "../../utils/content-embedding-concurrency";
 
 const DEFAULT_BATCH_SIZE = 12;
 const DEFAULT_CONCURRENCY = 3;

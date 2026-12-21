@@ -1,6 +1,6 @@
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 const PAGE_SIZE = 1_000;
 

@@ -5,6 +5,7 @@ import {
   type ImageRenderSourceServiceInterface,
 } from "../services/types";
 
+import { ImageRenderError } from "../utils/image-render-error";
 export const IMAGE_SIZE_LIMITS = { min: 1, max: 2000 } as const;
 export const IMAGE_QUALITY_LIMITS = { min: 1, max: 100 } as const;
 export const DEFAULT_IMAGE_QUALITY = 80;
@@ -55,17 +56,6 @@ export type ImageRenderResult =
       vary?: string;
       lastModified?: string;
     };
-
-export class ImageRenderError extends Error {
-  constructor(
-    public readonly httpStatus: number,
-    public readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ImageRenderError";
-  }
-}
 
 const ALLOWED_REQUEST_KEYS = new Set([
   "sourceUrl",

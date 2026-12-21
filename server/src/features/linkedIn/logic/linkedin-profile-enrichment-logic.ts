@@ -6,8 +6,8 @@ import type {
   LinkedInProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   getLinkedInCompanyBannerAssetPath,
   getLinkedInCompanyLogoAssetPath,

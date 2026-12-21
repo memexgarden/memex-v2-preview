@@ -5,4 +5,4 @@ export interface FacebookServiceInterface {
   ): Promise<{ bytes: Uint8Array; contentType: string }>;
 }
 
-export type { FacebookContentEnrichmentCollaborators } from "./content-enrichment";
+export type { FacebookContentEnrichmentCollaborators } from "./utils/content-enrichment";

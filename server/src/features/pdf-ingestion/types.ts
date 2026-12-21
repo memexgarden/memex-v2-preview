@@ -2,7 +2,7 @@ import type { Database, Json } from "@app/common/storage/database.types";
 import type {
   PdfIngestionInitializeInput,
   PdfIngestionInitializeOutput,
-} from "./services";
+} from "./services/pdf-ingestion-runner-service";
 
 export type PdfMetadata = { [key: string]: Json | undefined };
 export type PdfLlmUsage = {

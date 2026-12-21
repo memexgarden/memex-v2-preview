@@ -1,5 +1,5 @@
 import { shouldResolveTikTokShortUrl } from "./should-resolve-tik-tok-short-url";
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 export async function resolveTikTokSourceUrl(
   url: string,

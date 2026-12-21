@@ -21,13 +21,14 @@ import {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,
-} from "../../../functions/utils/deferred-enrichment";
-import type { RedditContentEnrichmentCollaborators } from "../content-enrichment";
-import { preserveLatestVideoEnrichment } from "../../../utils/preserve-latest-video-enrichment";
+} from "../../core/utils/deferred-enrichment";
+import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
+import { preserveLatestVideoEnrichment } from "../../core/utils/preserve-latest-video-enrichment";
+import { toRedditMetadata } from "./enrich-reddit-content-helpers";
 
 type EnrichRedditContentInput = {
   entity_id?: string;
@@ -36,14 +37,6 @@ type EnrichRedditContentInput = {
   skipBilling?: boolean;
   processingRequestId?: string;
 };
-
-function toRedditMetadata(metadata: unknown): Partial<RedditContentEntity> {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-    return {};
-  }
-
-  return metadata as Partial<RedditContentEntity>;
-}
 
 async function ensureSubredditSaved(params: {
   deps: FunctionHandlerDeps;

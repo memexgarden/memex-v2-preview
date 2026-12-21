@@ -10,7 +10,7 @@ import {
   createEmptyXDeveloperCredentials,
   type XDeveloperCredentialStatus,
 } from "@app/common/features/twitter/x-developer-credentials";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { XCredentialSetupServiceInterface } from "../services/types";
 import type {
   ManageXDeveloperCredentialsInput,

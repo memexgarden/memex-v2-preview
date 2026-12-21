@@ -8,15 +8,15 @@ import { type AIModelSelection } from "@app/common/features/entitlements/ai-bill
 import type {
   FunctionHandlerDeps,
   NonStreamingChatRequest,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   AIChatInsufficientCreditsError,
   normalizeAIChatOpenRouterError,
   resolveAIThinkingConfig,
   resolveAIChatTargetModel,
 } from "../utils/ai-chat-models";
-import { CUSTOM_MODEL_KEY_REQUIRED_MESSAGE } from "./provider-gateway-contract";
-import { createOpenRouterChatModelConfig } from "../../../utils/open-router-model-config";
+import { CUSTOM_MODEL_KEY_REQUIRED_MESSAGE } from "../utils/provider-gateway-contract";
+import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 
 export class AiChatLogic {
   constructor(

@@ -13,7 +13,7 @@ import type {
   GetSavedCardOutput,
 } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   signCheckoutLinkToken,
@@ -25,7 +25,7 @@ import {
   resolveBillingPlanByPriceId,
   SAVED_CARD_PAYMENT_SOURCE,
   type BillingCatalogConfig,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 
 const ONBOARDING_CHECKOUT_OFFER_WINDOW_MS = 20 * 60 * 1000;
 const CHECKOUT_LINK_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;

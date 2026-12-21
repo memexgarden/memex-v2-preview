@@ -2,7 +2,7 @@ import type { OpenCheckoutLinkInput, OpenCheckoutLinkOutput } from "../types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 export async function openCheckoutLink(
   payload: OpenCheckoutLinkInput,

@@ -5,8 +5,8 @@ import type {
   RumbleContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { getRumbleChannelExternalIdFromUrl } from "@app/common/utils/url-utils/rumble-url";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   getRumbleChannelAvatarAssetPath,
   getRumbleVideoThumbnailAssetPath,

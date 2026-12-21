@@ -17,7 +17,7 @@ import {
   BILLING_PLAN_CATALOG,
   isCreditPackPlanId,
 } from "@app/common/features/entitlements/plan-catalog";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   buildApiAuthContext,
   buildMcpAuthContext,
@@ -41,11 +41,11 @@ import {
   isRevokeRequest,
   isTokenRequest,
   resolveProtectedResourceMetadataContext,
-} from "../oauth";
+} from "../utils/oauth";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import { registerMemexApp } from "../register-memex-app";
-import { registerMcpToolsFromCatalog } from "../register-tools-from-catalog";
-import { captureBackendSentryException } from "../../../runtime/core/process-error-handler";
+import { registerMemexApp } from "../utils/register-memex-app";
+import { registerMcpToolsFromCatalog } from "../utils/register-tools-from-catalog";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
 const MCP_INSUFFICIENT_CREDITS_ERROR =
   "Insufficient Usage balance for API request. Please top up.";

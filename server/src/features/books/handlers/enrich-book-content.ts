@@ -9,12 +9,15 @@ import {
   isAmazonKindleCoverUrl,
   normalizeKindleCoverUrl,
 } from "@app/common/features/books/kindle-cover";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "~/utils/image-url";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "~/features/core/utils/image-url";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { BooksLogic } from "../logic";
+} from "../../core/handlers/types";
+import { BooksLogic } from "../logic/books-logic";
 
 type EnrichBookContentInput = {
   entity_id?: string;

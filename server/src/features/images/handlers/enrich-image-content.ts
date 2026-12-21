@@ -3,12 +3,12 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
 
 type EnrichImageContentInput = {
   entity_id?: string;

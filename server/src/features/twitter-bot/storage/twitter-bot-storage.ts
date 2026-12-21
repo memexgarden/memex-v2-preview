@@ -1,5 +1,5 @@
 import type { CommonDatabase } from "@app/common/storage/database-client-types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type { TwitterBotMentionIntent, TwitterBotMentionRow } from "../types";
 
 import type {

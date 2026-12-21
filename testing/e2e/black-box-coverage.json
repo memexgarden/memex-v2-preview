@@ -436,7 +436,7 @@
         "ai-prompt-rule": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
-          "note": "refusal path covered in auto-tagging/keyword-rule.e2e.ts; the success path is covered by the backend integration test server/src/features/auto-tagging/ai-prompt-rules.test.ts (this manifest accepts only e2e scenario paths)"
+          "note": "refusal path covered in auto-tagging/keyword-rule.e2e.ts; the success path is covered by the backend integration test server/src/features/auto-tagging/handlers/ai-prompt-rules.test.ts (this manifest accepts only e2e scenario paths)"
         }
       }
     },

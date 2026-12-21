@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { UserXApiAccess } from "../../twitter/types";
-import type { XSyncApiServiceInterface } from "../services";
-import type { XSyncStorage } from "../storage";
+import type { XSyncApiServiceInterface } from "../services/x-sync-api-service";
+import type { XSyncStorage } from "../storage/x-sync-storage";
 
 interface XSyncWebhookLogicDeps {
   services: { xSync: XSyncApiServiceInterface };

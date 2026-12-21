@@ -2,7 +2,7 @@ import type { GetAvailableTagNamesOutput } from "@app/common/features/page-inter
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
+} from "~/features/core/handlers/types";
 
 export async function getAvailableTagNames(
   _payload: Record<string, never>,

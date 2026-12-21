@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { PageInteractionsLogic } from "../logic/page-interactions-logic";
 
 export { PageInteractionsLogic };

@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Json } from "@app/common/storage/database.types";
 import {
@@ -14,7 +14,7 @@ import type {
   PendingEmbedding,
   ResolvedEmbedding,
 } from "../indexing/shared/types";
-import { getContentEmbeddingConcurrencyLimiter } from "./content-embedding-concurrency";
+import { getContentEmbeddingConcurrencyLimiter } from "../utils/content-embedding-concurrency";
 
 export type SyncAndEmbedContentEntityInput = {
   deps: FunctionHandlerDeps;

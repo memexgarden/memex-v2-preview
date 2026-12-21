@@ -1,5 +1,5 @@
-import { fetchRemoteRasterImage } from "../../../services/remote-image-service";
-import { SafeOutboundRequestService } from "../../../services/safe-outbound-request-service";
+import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 
 import type { SocialRemoteImageAsset, SocialServiceInterface } from "../types";
 

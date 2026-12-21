@@ -4,7 +4,7 @@ import type {
   ContentEntity,
   VideoScreenshotSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { BackendStorageModules } from "../../core/storage/types";
 
 function buildOutput(params: {
   rowId: string;

@@ -1,13 +1,12 @@
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
-import { beginForegroundSearch } from "./qdrant-index-warm-up";
-import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
+import { beginForegroundSearch } from "../utils/qdrant-index-warm-up";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
 import {
   type createDirectSearchQueries,
   isDirectPgSearchAvailable,
   type DirectSearchPgTiming,
-} from "../storage/pg-direct";
+} from "../utils/pg-direct";
 import type {
   QdrantCondition,
   QdrantFilter,
@@ -23,30 +22,27 @@ import {
   compileDirectQdrantUserScope,
   compileQdrantSearchScope,
   type QdrantContentScope,
-  type QdrantScopeMode,
-} from "./qdrant-scope";
-import {
-  resolveSearchRetrievalBackend,
-  type SearchRetrievalConfiguration,
-} from "./retrieval-backend";
+} from "../utils/qdrant-scope";
+import { resolveSearchRetrievalBackend } from "../utils/retrieval-backend";
 import {
   computeStrictNamedEntityChunkRequirements,
   type StrictNamedEntityAnchorGroupInput,
   type StrictNamedEntityChunkRequirement,
-} from "./strict-named-entity-filter";
+} from "../utils/strict-named-entity-filter";
 
 import type {
   PreResolvedQdrantSearchScope,
   SearchRetrievalContext,
   SearchRetrievalInput,
   SearchRetrievalTiming,
-} from "./search-retrieval-types";
+} from "../utils/search-retrieval-types";
+import { parseEmbedding } from "../utils/search-retrieval-helpers";
 
 export type {
   PreResolvedQdrantSearchScope,
   SearchRetrievalContext,
   SearchRetrievalTiming,
-} from "./search-retrieval-types";
+} from "../utils/search-retrieval-types";
 
 type SearchRetrievalDeps = BackendLogicProps<"searchQdrant", "search"> & {
   directUserScopeEnabled: boolean;
@@ -131,18 +127,6 @@ export function buildQdrantSearchScopeKey(
       namedEntityEntities,
     }),
   );
-}
-
-function parseEmbedding(value: unknown): number[] | undefined {
-  if (value == null) return undefined;
-  const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
-  if (
-    !Array.isArray(parsed) ||
-    !parsed.every((item) => typeof item === "number" && Number.isFinite(item))
-  ) {
-    throw new Error("Invalid search embedding");
-  }
-  return parsed as number[];
 }
 
 const cosine = (score: number): number => Math.max(-1, Math.min(1, score));

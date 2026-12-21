@@ -395,7 +395,7 @@ the release branch 2026-12-01).
   frames.
 - Real data needed: none (message shapes from real captures).
 - Blockers: `WelcomeLogic` has no test fixture (mobile `setupMobileAppTest` in
-  `src/features/testing/setup.ts` builds only `GlobalUILogic`); needs a fixture
+  `src/features/core/tests/setup.ts` builds only `GlobalUILogic`); needs a fixture
   with fake WebView refs, decided with the harness agent.
 - Priority: P0
 
@@ -633,7 +633,7 @@ RN 0.88 upgrade 2026-12-01; expo-router replaced by direct root mounting
 - Entry point(s): web upgrade/credits UI in the dashboard WebView →
   `MOBILE_UPGRADE_REQUEST` → RevenueCat paywall (`RevenueCatUI.presentPaywall`);
   `MOBILE_RESTORE_PURCHASE_REQUEST` → `restorePurchases`
-  (`src/features/entitlements/services/index.ts`); store sync
+  (`src/features/entitlements/services/types.ts`); store sync
   (`app-store-sync.ts`).
 - Layer: not runnable locally as black-box: needs StoreKit sandbox /
   Play Billing test accounts and a RevenueCat project wired to a local
@@ -709,39 +709,7 @@ native share, instance switch, upgrade).
 
 ## black-box-coverage.json fragment
 
-```json
-{
-  "mobile-bottom-sheet": {
-    "workflows": {
-      "menu-opens-as-bottom-sheet": { "status": "planned" },
-      "native-sheet-swipe-dismiss": { "status": "planned" }
-    }
-  },
-  "mobile-share": {
-    "workflows": {
-      "share-note-or-link-native-sheet": { "status": "planned" },
-      "share-falls-back-on-web": { "status": "planned" }
-    }
-  },
-  "mobile-browser": {
-    "status": "unstable",
-    "note": "In-app browser chrome redesigned 2026-11-29, sidebar moved out of third-party pages 2026-11-30, back-button fixes 2026-12-01. Planned workflows: open-saved-page-in-in-app-browser, in-app-browser-link-navigation, in-app-browser-footer-panels. Native scenarios in testing/e2e/mobile/."
-  },
-  "mobile-sidebar-page": {
-    "status": "unstable",
-    "note": "Separate sidebar WebView and scoped page bridge landed 2026-11-30/12-01. Planned workflows: highlight-and-annotate-page-in-app, tag-page-from-sidebar, ask-ai-about-page-in-app. Native scenarios in testing/e2e/mobile/."
-  },
-  "mobile-saved-page": {
-    "status": "unstable",
-    "note": "Saved screen moved from Expo DOM to a web page on 2026-11-29. Planned workflows: share-url-from-other-app-saves-it, add-note-on-saved-screen, add-tags-on-saved-screen, annotate-from-saved-screen, failed-saves-queue. Native scenarios in testing/e2e/mobile/."
-  }
-}
-```
-
-The boilerplate manifest has no `planned` status yet (allowed: `covered`,
-`unstable` with `issue`). The coordinator converts `planned` when
-scenarios land; feature-level `unstable` needs a beads `issue` id per the
-boilerplate format, which this repo does not use yet.
+Moved to [mobile-black-box-fragment.md](./mobile-black-box-fragment.md).
 
 ## Shared page objects / fixtures needed
 
@@ -783,7 +751,7 @@ Integration fixtures:
 
 - a `WelcomeLogic` test fixture with fake WebView refs that records injected
   scripts and feeds `onMessage` events (none exists;
-  `src/features/testing/setup.ts` builds only `GlobalUILogic`).
+  `src/features/core/tests/setup.ts` builds only `GlobalUILogic`).
 - client `setupLogicTest` (missing in Memex; harness agent).
 
 ## Open questions for Oliver

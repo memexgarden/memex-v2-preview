@@ -1,8 +1,8 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { EmojiDataProxyLogic } from "../logic/proxy";
+} from "../../core/handlers/types";
+import { EmojiDataProxyLogic } from "../logic/emoji-data-proxy-logic";
 
 export async function emojiDataProxy(
   _payload: unknown,

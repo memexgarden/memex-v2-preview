@@ -10,17 +10,18 @@ import path from "path";
 // - function-runtime-authorization counts every processing row for the shared
 //   Sourdough URL since its start; another file's save of that URL counts too.
 const SERIAL_FILES = [
-  "src/features/self-hosting/launcher-idle-sleep.test.ts",
-  "src/features/self-hosting/function-runtime-authorization.test.ts",
+  "src/features/self-hosting/runtime/launcher-idle-sleep.test.ts",
+  "src/features/self-hosting/runtime/function-runtime-authorization.test.ts",
 ];
 // MEMEX_BACKEND_TEST_WORKERS=1 restores the old one-file-at-a-time run.
 const PARALLEL_WORKERS = Number(process.env.MEMEX_BACKEND_TEST_WORKERS || 4);
 const INCLUDE = ["src/**/*.test.ts"];
 const EXCLUDE = ["lib/**/*", "**/node_modules/**"];
 const INCLUDE_SOURCE = [
-  "src/services/test.ts",
-  "src/features/auto-tagging/services/test.ts",
-  "src/features/page-interactions/services/test.ts",
+  "src/features/core/tests/test-services.ts",
+  "src/features/auto-tagging/services/test-auto-tagging-backfill-runner-service.ts",
+  "src/features/page-interactions/services/test-save-content-bulk-import-runner-service.ts",
+  "src/features/page-interactions/services/test-media-transcription-runner-service.ts",
 ];
 
 const resolve = {
@@ -35,7 +36,7 @@ const shared = {
   environment: "node" as const,
   globals: true,
   testTimeout: 30_000,
-  setupFiles: ["src/features/testing/vitest-console-filter.setup.ts"],
+  setupFiles: ["src/features/core/tests/vitest-console-filter.setup.ts"],
   env: {
     ...loadEnv("test", __dirname, ""),
     MEMEX_PUBLIC_ORIGIN: "http://127.0.0.1:54321",

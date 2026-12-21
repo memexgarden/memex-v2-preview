@@ -1,6 +1,6 @@
 import type { UnlinkXProfileOutput } from "@app/common/features/users/cloud-functions/types";
-import type { BackendStorageModules } from "~/storage/types";
-import type { BackendServicesModules } from "~/services/types";
+import type { BackendStorageModules } from "~/features/core/storage/types";
+import type { BackendServicesModules } from "~/features/core/services/types";
 
 type AuthIdentity = {
   id?: string;

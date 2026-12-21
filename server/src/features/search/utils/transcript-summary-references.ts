@@ -1,1 +1,1 @@
-export * from "../../../utils/transcript-summary-references";
+export * from "../../core/utils/transcript-summary-references";

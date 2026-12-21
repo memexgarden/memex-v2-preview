@@ -2,10 +2,10 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { resolveLandingDemoOwnerUserId } from "../../demo-mode/landing-demo";
-import { signInToLandingDemo } from "../services/user-sessions";
-import { getMemexCorsAllowedOrigins } from "../../../utils/web-app-origin";
+} from "../../core/handlers/types";
+import { resolveLandingDemoOwnerUserId } from "../../demo-mode/utils/landing-demo";
+import { signInToLandingDemo } from "../utils/user-sessions";
+import { getMemexCorsAllowedOrigins } from "../../core/utils/web-app-origin";
 
 export const createLandingDemoSessionOptions: FunctionHandlerOptions = {
   requiresAuth: false,

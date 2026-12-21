@@ -10,15 +10,15 @@ import type {
   AiExecutionEvent,
   AiExecutionStartRequest,
 } from "@app/common/features/ai-runtime/executions";
-import { ProviderRuntimeService } from "../../ai-runtime/services";
+import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import type {
   BackendSentryCaptureOptions,
   BackendSentryServiceInterface,
 } from "../../error-handling/types";
-import { setupDatabaseDeps } from "~/functions/utils/setup-deps";
-import type { FunctionHandlerDeps } from "~/functions/types";
-import { createTestBackendServices } from "~/services/test";
-import { TestAutoTaggingBackfillRunnerService } from "../services/test";
+import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { createTestBackendServices } from "~/features/core/tests/test-services";
+import { TestAutoTaggingBackfillRunnerService } from "../services/test-auto-tagging-backfill-runner-service";
 import type { TestBackend, TestUser } from "../../core/tests/api";
 
 export type ClassificationTask = {

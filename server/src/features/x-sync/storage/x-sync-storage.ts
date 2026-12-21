@@ -2,8 +2,8 @@ import type {
   XSyncAuthMode,
   XSyncImportState,
 } from "@app/common/features/x-sync/types";
-import type { BackendDatabaseClient } from "../../../types/database";
-import { decryptToken, encryptToken } from "../../../utils/token-encryption";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 
 const TOKEN_ENCRYPTION = {
   missingKeyMessage:

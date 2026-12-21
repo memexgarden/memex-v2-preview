@@ -14,20 +14,10 @@ import { toRumbleChannelEntity } from "../../rumble/utils/to-rumble-channel-enti
 import { extractMentionedTwitterHandles } from "../../twitter/utils/extract-mentioned-twitter-handles";
 import type { FetchSocialContentDependencies } from "../types";
 
+import { ContentApiError } from "../utils/content-api-error";
 type Entity = Partial<ContentEntity>;
 type Related = FetchedSocialContent["relatedEntities"];
 type Fetched = { entity: Entity; relatedEntities: Related };
-
-export class ContentApiError extends Error {
-  readonly httpStatus = 400;
-  constructor(
-    readonly errorCode: "unsupported_content_type" | "invalid_url",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ContentApiError";
-  }
-}
 
 /**
  * Fetches everything a save of the URL fetches from the social provider,

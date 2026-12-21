@@ -12,10 +12,10 @@ import {
   type SaveContentUrlInput,
   type SaveContentUrlOutput,
 } from "../utils/save-content-entity-shared";
-import type { patchContentProcessingResult } from "../../content-processing/logic/processing-requests";
+import type { patchContentProcessingResult } from "../../content-processing/utils/processing-requests";
 
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { getContentProcessingBillingContext } from "../../../functions/utils/content-processing-billing-context";
+import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import type { PageContentRetrieval } from "../types";
 import { getReturnedContentEntityId } from "../utils/get-returned-content-entity-id";
 import { getUserLibraryEntryForContentId } from "../utils/get-user-library-entry-for-content-id";
@@ -57,7 +57,7 @@ const getFetchedImageFileName = (url: string, mimeType: string): string => {
   return `shared-image.${extensionByMimeType[mimeType] ?? "png"}`;
 };
 
-import type { PageInteractionsRuntimeWorkflow } from "../../../functions/types";
+import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/types";
 
 export type UrlSaveOperations = {
   retrievePage: PageContentRetrieval["retrieve"];

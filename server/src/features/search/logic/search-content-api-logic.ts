@@ -8,7 +8,7 @@ import type {
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { serializeCompactTagEntity } from "@app/common/features/page-interactions";
 import { compileAnnotationWithReferences } from "@app/common/features/annotations";
-import { addContentEntityUrls } from "~/utils/page-interactions";
+import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import type {
   SearchContentLlmReadyOutput,
   SearchContentLightweightOutput,
@@ -22,22 +22,23 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 import { extractTextFromHtml } from "@app/common/utils/html-utils";
-import { getPublicImageUrl } from "~/utils/image-url";
+import { getPublicImageUrl } from "~/features/core/utils/image-url";
 import type {
   FunctionHandlerDeps,
   SearchLogicDeps,
   SearchRequest,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   normalizeSearchError,
   rerankSearchResultsWithLLM,
   runSearchFlow,
   type SearchContentInput,
-} from ".";
-import { buildLlmReadySearchOutput } from "./build-llm-search-output";
+} from "../utils/search-workflow";
+import { buildLlmReadySearchOutput } from "../utils/build-llm-search-output";
 import { buildLightweightSearchOutput } from "../handlers/format-lightweight-search-output";
-import { resolveEffectiveSearchUser } from "./resolve-effective-search-user";
-import { hydrateContentEntityBodies } from "../../../utils/hydrate-content-entity-bodies";
+import { resolveEffectiveSearchUser } from "../utils/resolve-effective-search-user";
+import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
+import { CONTENT_ENTITY_METADATA_EXCLUDED_FIELDS } from "../utils/search-content-api-helpers";
 
 type SearchRemainingUsageBalance = {
   usageBalancePaygMicros: number;
@@ -89,23 +90,6 @@ export { rerankSearchResultsWithLLM };
 
 const SEARCH_RESULT_REQUIRED_FIELDS = ["id", "type"];
 const SNIPPET_TEXT_CHAR_LIMIT = 600;
-const CONTENT_ENTITY_METADATA_EXCLUDED_FIELDS = new Set([
-  "annotations",
-  "created_at",
-  "external_id",
-  "id",
-  "metadata",
-  "reference_content_ids",
-  "resolvedReferences",
-  "searchChunkContext",
-  "searchChunkMatches",
-  "snippetText",
-  "tag_ids",
-  "type",
-  "unsaved",
-  "updated_at",
-  "user_id",
-]);
 
 const normalizeProjectionFields = (fields?: string[]): string[] | undefined => {
   if (!fields || fields.length === 0) {

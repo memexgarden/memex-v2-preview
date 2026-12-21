@@ -5,7 +5,7 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { runHandlerEffect } from "../../core/handlers/handler-effect";
 export { FetchYoutubeTranscriptLogic } from "../logic/fetch-youtube-transcript-logic";
 

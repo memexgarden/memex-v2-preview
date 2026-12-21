@@ -4,14 +4,14 @@ import type {
 } from "@app/common/features/entitlements/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   buildAvailablePlans,
   type BillingCatalogConfig,
   resolveAvailablePlanById,
   resolveBillingPlanByPriceId,
-} from "../billing-catalog";
+} from "../utils/billing-catalog";
 import {
   isLifetimeBillingPlan,
   PAYG_BILLING_PLAN_ID,

@@ -5655,47 +5655,47 @@
         "server/services/database-setup/setup.mjs": {}
       }
     },
-    "server/services/railway/provider-runtime/src/adapters/acp-provider-adapter.ts": {
+    "server/services/railway/provider-runtime/src/features/core/types.ts": {
+      "types": {
+        "RuntimeApprovalCommand": {},
+        "RuntimeConnectionWithSecret": {},
+        "RuntimeExecutionRecord": {}
+      }
+    },
+    "server/services/railway/provider-runtime/src/features/provider-adapters/adapters/acp-provider-adapter.ts": {
       "types": {
         "AcpProviderLaunchConfiguration": {}
       }
     },
-    "server/services/railway/provider-runtime/src/adapters/provider-runtime-adapter.ts": {
+    "server/services/railway/provider-runtime/src/features/provider-adapters/adapters/provider-runtime-adapter.ts": {
       "types": {
         "ProviderSteerCommand": {}
       }
     },
-    "server/services/railway/provider-runtime/src/auth/subscription-credential-logic.ts": {
-      "exports": {
-        "DEFAULT_PRE_CLI_REFRESH_LEAD_MS": {}
-      }
-    },
-    "server/services/railway/provider-runtime/src/execution/mcp-proxy.ts": {
+    "server/services/railway/provider-runtime/src/features/provider-execution/utils/mcp-proxy.ts": {
       "exports": {
         "isLoopbackAddress": {}
       }
     },
-    "server/services/railway/provider-runtime/src/models/model-catalog-policy.ts": {
+    "server/services/railway/provider-runtime/src/features/provider-models/utils/model-catalog-policy.ts": {
       "exports": {
         "cheapestSummaryModel": {}
       }
     },
-    "server/services/railway/provider-runtime/src/state/native-home-bundle.ts": {
+    "server/services/railway/provider-runtime/src/features/provider-state/utils/native-home-bundle.ts": {
       "exports": {
         "claudeCredentialExpiresAt": {},
         "codexCredentialExpiresAt": {}
       }
     },
-    "server/services/railway/provider-runtime/src/state/native-state-home.ts": {
+    "server/services/railway/provider-runtime/src/features/provider-state/utils/native-state-home.ts": {
       "exports": {
         "FileNativeStateCheckpointStore": {}
       }
     },
-    "server/services/railway/provider-runtime/src/types.ts": {
-      "types": {
-        "RuntimeApprovalCommand": {},
-        "RuntimeConnectionWithSecret": {},
-        "RuntimeExecutionRecord": {}
+    "server/services/railway/provider-runtime/src/features/subscription-auth/logic/subscription-credential-logic.ts": {
+      "exports": {
+        "DEFAULT_PRE_CLI_REFRESH_LEAD_MS": {}
       }
     },
     "server/services/railway/storage-gateway/request.mjs": {
@@ -5713,35 +5713,19 @@
         "server/src/features/agent-actions/handlers/get-saved-content-by-url.ts": {}
       }
     },
-    "server/src/features/agent-actions/logic/action-input.ts": {
-      "exports": {
-        "createAnnotationDocument": {}
-      }
-    },
-    "server/src/features/agent-actions/logic/execute-account-actions.ts": {
-      "exports": {
-        "executeAccountAction": {}
-      }
-    },
     "server/src/features/agent-actions/types.ts": {
       "files": {
         "server/src/features/agent-actions/types.ts": {}
       }
     },
-    "server/src/features/ai-billing/logic/direct-open-router-billing.ts": {
+    "server/src/features/agent-actions/utils/action-input.ts": {
       "exports": {
-        "invalidateDirectOpenRouterBillingCacheForUser": {}
+        "createAnnotationDocument": {}
       }
     },
-    "server/src/features/ai-billing/logic/open-router-billing-cache.ts": {
+    "server/src/features/agent-actions/utils/execute-account-actions.ts": {
       "exports": {
-        "DIRECT_OPEN_ROUTER_BILLING_CACHE_MAX_ENTRIES": {},
-        "DIRECT_OPEN_ROUTER_BILLING_CACHE_TTL_MS": {}
-      }
-    },
-    "server/src/features/ai-billing/logic/provider-gateway-contract.ts": {
-      "exports": {
-        "isAiProviderGatewayErrorCode": {}
+        "executeAccountAction": {}
       }
     },
     "server/src/features/ai-billing/utils/ai-chat-models.ts": {
@@ -5753,19 +5737,30 @@
         "isFirstAIChatTurn": {}
       }
     },
-    "server/src/features/ai-chat/constants.ts": {
+    "server/src/features/ai-billing/utils/direct-open-router-billing.ts": {
+      "exports": {
+        "invalidateDirectOpenRouterBillingCacheForUser": {}
+      }
+    },
+    "server/src/features/ai-billing/utils/open-router-billing-cache.ts": {
+      "exports": {
+        "DIRECT_OPEN_ROUTER_BILLING_CACHE_MAX_ENTRIES": {},
+        "DIRECT_OPEN_ROUTER_BILLING_CACHE_TTL_MS": {}
+      }
+    },
+    "server/src/features/ai-billing/utils/provider-gateway-contract.ts": {
+      "exports": {
+        "isAiProviderGatewayErrorCode": {}
+      }
+    },
+    "server/src/features/ai-chat/utils/constants.ts": {
       "files": {
-        "server/src/features/ai-chat/constants.ts": {}
+        "server/src/features/ai-chat/utils/constants.ts": {}
       }
     },
     "server/src/features/annotations/handlers/enrich-annotation-content.ts": {
       "exports": {
         "enrichAnnotationContentOptions": {}
-      }
-    },
-    "server/src/features/assembly-ai/services/index.ts": {
-      "types": {
-        "AssemblyAITranscriptionLimit": {}
       }
     },
     "server/src/features/auth/handlers/cleanup-anonymous-users.ts": {
@@ -5793,19 +5788,9 @@
         "server/src/features/auth/handlers/on-user-deleted.ts": {}
       }
     },
-    "server/src/features/auth/logic/offscreen-oauth.ts": {
+    "server/src/features/auth/logic/offscreen-oauth-document-logic.ts": {
       "files": {
-        "server/src/features/auth/logic/offscreen-oauth.ts": {}
-      }
-    },
-    "server/src/features/auth/offscreen-oauth/runtime.ts": {
-      "files": {
-        "server/src/features/auth/offscreen-oauth/runtime.ts": {}
-      }
-    },
-    "server/src/features/auth/services/user-sessions.ts": {
-      "exports": {
-        "refreshOwnSession": {}
+        "server/src/features/auth/logic/offscreen-oauth-document-logic.ts": {}
       }
     },
     "server/src/features/auth/utils/anonymous-email.ts": {
@@ -5819,6 +5804,16 @@
       "exports": {
         "FEATUREBASE_ANONYMOUS_USER_NAME": {},
         "generateFeaturebaseJWT": {}
+      }
+    },
+    "server/src/features/auth/utils/offscreen-oauth-runtime.ts": {
+      "files": {
+        "server/src/features/auth/utils/offscreen-oauth-runtime.ts": {}
+      }
+    },
+    "server/src/features/auth/utils/user-sessions.ts": {
+      "exports": {
+        "refreshOwnSession": {}
       }
     },
     "server/src/features/auto-tagging/handlers/enqueue-auto-tagging-backfill.ts": {
@@ -5845,30 +5840,9 @@
         "SweepAutoTaggingBackfillOutput": {}
       }
     },
-    "server/src/features/auto-tagging/logic/ai-classification.ts": {
-      "files": {
-        "server/src/features/auto-tagging/logic/ai-classification.ts": {}
-      }
-    },
-    "server/src/features/auto-tagging/logic/index.ts": {
+    "server/src/features/auto-tagging/logic/auto-tagging-logic.ts": {
       "exports": {
         "getPromptUsageMicrosForTasks": {}
-      }
-    },
-    "server/src/features/auto-tagging/logic/jev-classification.ts": {
-      "files": {
-        "server/src/features/auto-tagging/logic/jev-classification.ts": {}
-      }
-    },
-    "server/src/features/auto-tagging/services/index.ts": {
-      "exports": {
-        "AutoTaggingAiService": {}
-      },
-      "types": {
-        "AutoTagClassificationInput": {},
-        "AutoTagClassificationResult": {},
-        "AutoTaggingAiServiceInterface": {},
-        "AutoTaggingChatRunner": {}
       }
     },
     "server/src/features/auto-tagging/testing/ai-prompt-rules.ts": {
@@ -5876,25 +5850,60 @@
         "RecordingSentryService": {}
       }
     },
+    "server/src/features/background-workers/services/background-worker-environment-service.ts": {
+      "types": {
+        "BackgroundWorkerEnvironmentServiceInterface": {}
+      }
+    },
+    "server/src/features/background-workers/types.ts": {
+      "types": {
+        "BackgroundWorkerWorkCheckOutcome": {},
+        "UserDataMigrationRunner": {}
+      }
+    },
+    "server/src/features/background-workers/workers/runners/pdf-ingestion.ts": {
+      "exports": {
+        "finalizePdfIngestionJob": {},
+        "initializePdfIngestionJob": {},
+        "processPdfIngestionPageBatch": {}
+      }
+    },
+    "server/src/features/background-workers/workers/runners/user-data-migration.ts": {
+      "types": {
+        "UserDataMigrationRunner": {}
+      }
+    },
+    "server/src/features/background-workers/workers/runtime.ts": {
+      "exports": {
+        "installBackgroundWorkerProcessErrorHandlers": {},
+        "normalizeBackgroundWorkerProcessError": {}
+      }
+    },
     "server/src/features/blog/handlers/on-blog-webhook.ts": {
       "files": {
         "server/src/features/blog/handlers/on-blog-webhook.ts": {}
       }
     },
-    "server/src/features/books/services/index.ts": {
+    "server/src/features/books/services/google-books-service.ts": {
       "types": {
         "BookProviderMatchConfidence": {}
       }
     },
-    "server/src/features/books/storage/index.ts": {
+    "server/src/features/books/storage/book-storage.ts": {
       "types": {
         "BookIdentityAliasConfidence": {},
         "BookIdentityAliasSource": {}
       }
     },
-    "server/src/features/content-api/logic/replay-memex-garden-content-logic.ts": {
+    "server/src/features/cloud-functions/utils/internal-invoke.ts": {
       "exports": {
-        "MemexGardenNotConnectedError": {}
+        "invokeRegisteredFunctionAndEnsureSuccess": {},
+        "invokeSaveContentEntity": {}
+      }
+    },
+    "server/src/features/cloud-functions/utils/registry.ts": {
+      "exports": {
+        "registeredFunctionKinds": {}
       }
     },
     "server/src/features/content-enrichment/handlers/deferred-enrichment.ts": {
@@ -5912,11 +5921,6 @@
         "extractSocialPreviewImageUrl": {}
       }
     },
-    "server/src/features/content-enrichment/logic/speaker-identification.ts": {
-      "exports": {
-        "extractSpeakerCandidatesFromContext": {}
-      }
-    },
     "server/src/features/content-enrichment/types.ts": {
       "types": {
         "TranscriptionCandidateEmpty": {},
@@ -5928,7 +5932,12 @@
         "hasRequiredMediaEnrichment": {}
       }
     },
-    "server/src/features/content-processing/logic/processing-requests.ts": {
+    "server/src/features/content-enrichment/utils/speaker-identification.ts": {
+      "exports": {
+        "extractSpeakerCandidatesFromContext": {}
+      }
+    },
+    "server/src/features/content-processing/utils/processing-requests.ts": {
       "exports": {
         "findActiveContentProcessingRequest": {},
         "getAiConnectionUnavailableDetails": {},
@@ -5948,9 +5957,35 @@
         "RequestCancelledError": {}
       }
     },
+    "server/src/features/core/handlers/wrapper-types.ts": {
+      "types": {
+        "DatabaseTaskFunction": {},
+        "DatabaseTaskFunctionOptions": {},
+        "EdgeHandler": {},
+        "StreamingResponse": {},
+        "WrapperDeps": {},
+        "WrapperOptions": {}
+      }
+    },
+    "server/src/features/core/live/backend-services.ts": {
+      "exports": {
+        "resolveStripeConfig": {},
+        "resolveXApiConfig": {}
+      }
+    },
+    "server/src/features/core/live/backend-storage.ts": {
+      "exports": {
+        "directSearchQueries": {}
+      }
+    },
     "server/src/features/core/storage/read-query.ts": {
       "files": {
         "server/src/features/core/storage/read-query.ts": {}
+      }
+    },
+    "server/src/features/core/storage/types.ts": {
+      "types": {
+        "BackendStorageModuleDeps": {}
       }
     },
     "server/src/features/core/tests/api.ts": {
@@ -5959,6 +5994,16 @@
         "HttpResult": {},
         "QdrantPoint": {},
         "RealtimeSubscription": {}
+      }
+    },
+    "server/src/features/core/tests/background-task-tracker.ts": {
+      "exports": {
+        "TestBackgroundTaskTracker": {},
+        "registerTestBackgroundTaskTracker": {}
+      },
+      "types": {
+        "BackgroundTaskSnapshot": {},
+        "BackgroundTaskWaitOptions": {}
       }
     },
     "server/src/features/core/tests/index.ts": {
@@ -5972,12 +6017,34 @@
         "@supabase/realtime-js": {}
       }
     },
-    "server/src/features/entitlements/billing-catalog.ts": {
-      "exports": {
-        "BILLING_PLAN_CATALOG": {}
-      },
+    "server/src/features/core/tests/mocks.ts": {
+      "files": {
+        "server/src/features/core/tests/mocks.ts": {}
+      }
+    },
+    "server/src/features/core/tests/setup.ts": {
+      "files": {
+        "server/src/features/core/tests/setup.ts": {}
+      }
+    },
+    "server/src/features/core/utils/deferred-enrichment.ts": {
       "types": {
-        "StripePriceEntitlementCatalogEntry": {}
+        "RecoverableEnrichContentError": {}
+      }
+    },
+    "server/src/features/core/utils/linkedin-activity-url.ts": {
+      "exports": {
+        "getLinkedInActivityUrnFromValue": {}
+      }
+    },
+    "server/src/features/core/utils/required-media-ready.ts": {
+      "exports": {
+        "hasRequiredMediaEnrichment": {}
+      }
+    },
+    "server/src/features/core/utils/runtime-mode.ts": {
+      "files": {
+        "server/src/features/core/utils/runtime-mode.ts": {}
       }
     },
     "server/src/features/entitlements/handlers/get-available-plans.ts": {
@@ -5997,9 +6064,12 @@
         "isModelCreditTopUpUsd": {}
       }
     },
-    "server/src/features/entitlements/services/stripe-api-helpers.ts": {
+    "server/src/features/entitlements/utils/billing-catalog.ts": {
+      "exports": {
+        "BILLING_PLAN_CATALOG": {}
+      },
       "types": {
-        "StripeErrorResponse": {}
+        "StripePriceEntitlementCatalogEntry": {}
       }
     },
     "server/src/features/entitlements/utils/content-billing.ts": {
@@ -6009,6 +6079,11 @@
         "SAVE_INSUFFICIENT_CREDITS_ERROR": {},
         "SAVE_INSUFFICIENT_CREDITS_ERROR_CODE": {},
         "getTranscriptUsageMicrosForDurationSeconds": {}
+      }
+    },
+    "server/src/features/entitlements/utils/stripe-api-helpers.ts": {
+      "types": {
+        "StripeErrorResponse": {}
       }
     },
     "server/src/features/facebook/handlers/fetch-facebook-post.ts": {
@@ -6025,7 +6100,7 @@
         "getFacebookTranscriptSourceUrl": {}
       }
     },
-    "server/src/features/feature-flags/logic/index.ts": {
+    "server/src/features/feature-flags/logic/feature-flags-logic.ts": {
       "exports": {
         "FEATURE_FLAG_ACCESS_ERROR_CODE": {},
         "FeatureFlagsLogic": {},
@@ -6040,11 +6115,6 @@
     "server/src/features/groq/services/groq-speech-to-text-service.ts": {
       "files": {
         "server/src/features/groq/services/groq-speech-to-text-service.ts": {}
-      }
-    },
-    "server/src/features/groq/services/index.ts": {
-      "files": {
-        "server/src/features/groq/services/index.ts": {}
       }
     },
     "server/src/features/groq/services/types.ts": {
@@ -6080,18 +6150,6 @@
         "RequestedImageFormat": {},
         "SupportedOutputFormat": {},
         "SupportedResizeMode": {}
-      }
-    },
-    "server/src/features/images/services/index.ts": {
-      "types": {
-        "ImagesFetchAttempt": {},
-        "ImagesFetchedAsset": {},
-        "ImagesFetchedBase64Asset": {}
-      }
-    },
-    "server/src/features/images/storage/index.ts": {
-      "types": {
-        "ImageContentEntityRow": {}
       }
     },
     "server/src/features/images/utils/storage-object-path.ts": {
@@ -6135,17 +6193,6 @@
         "LinkedInPublicPostFailureReason": {}
       }
     },
-    "server/src/features/linkedIn/services/index.ts": {
-      "types": {
-        "LinkedInCompanyAcquisition": {},
-        "LinkedInPostAcquisition": {}
-      }
-    },
-    "server/src/features/linkedIn/storage/index.ts": {
-      "types": {
-        "LinkedInContentRow": {}
-      }
-    },
     "server/src/features/linkedIn/testing/fixtures.ts": {
       "files": {
         "server/src/features/linkedIn/testing/fixtures.ts": {}
@@ -6155,24 +6202,6 @@
       "exports": {
         "LINKEDIN_PUBLIC_POST_ERROR_CODE": {},
         "LINKEDIN_PUBLIC_POST_ERROR_MESSAGE": {}
-      }
-    },
-    "server/src/features/mcp-server/constants.ts": {
-      "duplicates": {
-        "OAUTH_DEFAULT_SCOPES|MCP_DEFAULT_SCOPES": {},
-        "OAUTH_SCOPE_READ|MCP_SCOPE_READ": {},
-        "OAUTH_SCOPE_WRITE|MCP_SCOPE_WRITE": {}
-      },
-      "exports": {
-        "MCP_ALLOWED_REDIRECT_URIS": {},
-        "MCP_SCOPE_READ": {},
-        "MCP_SCOPE_WRITE": {},
-        "MCP_SERVER_NAME": {},
-        "MCP_SERVER_VERSION": {},
-        "MEMEX_AUTH_RELAY_BASE_URL": {},
-        "OAUTH_DEFAULT_SCOPES": {},
-        "OAUTH_SCOPE_READ": {},
-        "OAUTH_SCOPE_WRITE": {}
       }
     },
     "server/src/features/mcp-server/handlers/index.ts": {
@@ -6192,90 +6221,44 @@
         "resolveSourceProtocolVersion": {}
       }
     },
-    "server/src/features/mcp-server/logic/mcp-server.ts": {
+    "server/src/features/mcp-server/utils/constants.ts": {
+      "duplicates": {
+        "OAUTH_DEFAULT_SCOPES|MCP_DEFAULT_SCOPES": {},
+        "OAUTH_SCOPE_READ|MCP_SCOPE_READ": {},
+        "OAUTH_SCOPE_WRITE|MCP_SCOPE_WRITE": {}
+      },
+      "exports": {
+        "MCP_ALLOWED_REDIRECT_URIS": {},
+        "MCP_SCOPE_READ": {},
+        "MCP_SCOPE_WRITE": {},
+        "MCP_SERVER_NAME": {},
+        "MCP_SERVER_VERSION": {},
+        "MEMEX_AUTH_RELAY_BASE_URL": {},
+        "OAUTH_DEFAULT_SCOPES": {},
+        "OAUTH_SCOPE_READ": {},
+        "OAUTH_SCOPE_WRITE": {}
+      }
+    },
+    "server/src/features/mcp-server/utils/mcp-server-utils.ts": {
+      "files": {
+        "server/src/features/mcp-server/utils/mcp-server-utils.ts": {}
+      }
+    },
+    "server/src/features/mcp-server/utils/mcp-server.ts": {
       "exports": {
         "resolveSourceProtocolVersion": {}
       }
     },
-    "server/src/features/mcp-server/oauth.ts": {
+    "server/src/features/mcp-server/utils/oauth.ts": {
       "exports": {
         "hasRequiredScope": {},
         "resolveMcpAuthenticatedUser": {},
         "resolveOAuthResourceContext": {}
       }
     },
-    "server/src/features/mcp-server/register-tools-from-catalog.ts": {
+    "server/src/features/mcp-server/utils/register-tools-from-catalog.ts": {
       "exports": {
         "buildMcpToolDefinitions": {}
-      }
-    },
-    "server/src/features/mcp-server/storage/index.ts": {
-      "types": {
-        "McpOAuthAgentKind": {}
-      }
-    },
-    "server/src/features/mcp-server/utils.ts": {
-      "files": {
-        "server/src/features/mcp-server/utils.ts": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/groq-chunk-retry.mjs": {
-      "exports": {
-        "transcribeChunkBufferWithGroqRetryEffect": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/groq-section-merge.mjs": {
-      "exports": {
-        "buildSegmentsFromWords": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/groq-section-planner.mjs": {
-      "exports": {
-        "SECTION_MIN_DURATION_MS": {},
-        "SECTION_TAIL_MERGE_MAX_MS": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/hls-section-remux.mjs": {
-      "exports": {
-        "attachStderrLineReader": {},
-        "formatSeconds": {},
-        "parseProgressTimeMs": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/hls-segment-download.mjs": {
-      "exports": {
-        "buildSegmentHlsFfmpegInputEffect": {},
-        "downloadHlsSegmentsToLocalPlaylistEffect": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/hls-streaming-groq.mjs": {
-      "exports": {
-        "transcribeHlsStreamWithGroqEffect": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/local-media-groq.mjs": {
-      "exports": {
-        "transcribeLocalMediaWithGroqEffect": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/public-remote-fetch.mjs": {
-      "exports": {
-        "fetchPublicRemoteUrlEffect": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/scripts/generate-static-synthetic-fixture-playlists.mjs": {
-      "files": {
-        "server/src/features/media-transcription/runtime/scripts/generate-static-synthetic-fixture-playlists.mjs": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/scripts/generate-synthetic-fixture-primitives.mjs": {
-      "files": {
-        "server/src/features/media-transcription/runtime/scripts/generate-synthetic-fixture-primitives.mjs": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/scripts/migrate-fixtures-to-synthetic-hls.mjs": {
-      "files": {
-        "server/src/features/media-transcription/runtime/scripts/migrate-fixtures-to-synthetic-hls.mjs": {}
       }
     },
     "server/src/features/media-transcription/services/media-transcription-service.ts": {
@@ -6288,7 +6271,66 @@
         "MediaTranscriptionSegment": {}
       }
     },
-    "server/src/features/memex-v1-migration/projection.ts": {
+    "server/src/features/media-transcription/workers/groq-chunk-retry.mjs": {
+      "exports": {
+        "transcribeChunkBufferWithGroqRetryEffect": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/groq-section-merge.mjs": {
+      "exports": {
+        "buildSegmentsFromWords": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/groq-section-planner.mjs": {
+      "exports": {
+        "SECTION_MIN_DURATION_MS": {},
+        "SECTION_TAIL_MERGE_MAX_MS": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/hls-section-remux.mjs": {
+      "exports": {
+        "attachStderrLineReader": {},
+        "formatSeconds": {},
+        "parseProgressTimeMs": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/hls-segment-download.mjs": {
+      "exports": {
+        "buildSegmentHlsFfmpegInputEffect": {},
+        "downloadHlsSegmentsToLocalPlaylistEffect": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/hls-streaming-groq.mjs": {
+      "exports": {
+        "transcribeHlsStreamWithGroqEffect": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/local-media-groq.mjs": {
+      "exports": {
+        "transcribeLocalMediaWithGroqEffect": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/public-remote-fetch.mjs": {
+      "exports": {
+        "fetchPublicRemoteUrlEffect": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/scripts/generate-static-synthetic-fixture-playlists.mjs": {
+      "files": {
+        "server/src/features/media-transcription/workers/scripts/generate-static-synthetic-fixture-playlists.mjs": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/scripts/generate-synthetic-fixture-primitives.mjs": {
+      "files": {
+        "server/src/features/media-transcription/workers/scripts/generate-synthetic-fixture-primitives.mjs": {}
+      }
+    },
+    "server/src/features/media-transcription/workers/scripts/migrate-fixtures-to-synthetic-hls.mjs": {
+      "files": {
+        "server/src/features/media-transcription/workers/scripts/migrate-fixtures-to-synthetic-hls.mjs": {}
+      }
+    },
+    "server/src/features/memex-v1-migration/utils/projection.ts": {
       "exports": {
         "buildMemexV1DryRunReport": {},
         "selectRepresentativeProjection": {}
@@ -6299,19 +6341,9 @@
         "NamedEntityCandidate": {}
       }
     },
-    "server/src/features/named-entities/services/index.ts": {
-      "files": {
-        "server/src/features/named-entities/services/index.ts": {}
-      }
-    },
     "server/src/features/named-entities/services/postgres-named-entity-indexing-service.ts": {
       "types": {
         "NamedEntityIndexingServiceInterface": {}
-      }
-    },
-    "server/src/features/named-entities/storage/index.ts": {
-      "files": {
-        "server/src/features/named-entities/storage/index.ts": {}
       }
     },
     "server/src/features/named-entities/storage/qdrant-named-entities-storage.ts": {
@@ -6326,11 +6358,6 @@
       "exports": {
         "OpenRouterDecisionTransportError": {},
         "createOpenRouterChatModelConfig": {}
-      }
-    },
-    "server/src/features/open-router/logic/transport-retry.ts": {
-      "exports": {
-        "waitForTransportRetry": {}
       }
     },
     "server/src/features/open-router/services/open-router-service.ts": {
@@ -6362,14 +6389,19 @@
         "StreamChatResult": {}
       }
     },
-    "server/src/features/paced-queue/storage/index.ts": {
-      "files": {
-        "server/src/features/paced-queue/storage/index.ts": {}
+    "server/src/features/open-router/utils/transport-retry.ts": {
+      "exports": {
+        "waitForTransportRetry": {}
       }
     },
     "server/src/features/paced-queue/storage/paced-queue-storage.ts": {
       "files": {
         "server/src/features/paced-queue/storage/paced-queue-storage.ts": {}
+      }
+    },
+    "server/src/features/paced-queue/utils/paced-queue.ts": {
+      "files": {
+        "server/src/features/paced-queue/utils/paced-queue.ts": {}
       }
     },
     "server/src/features/page-interactions/handlers/delete-content-entity.ts": {
@@ -6546,7 +6578,6 @@
     },
     "server/src/features/pdf-ingestion/logic/pdf-ingestion-logic.ts": {
       "exports": {
-        "PdfInsufficientCreditsError": {},
         "buildPdfCoverTopCrop": {},
         "buildPdfImageIdentity": {},
         "buildPdfImagePositionMetadata": {},
@@ -6586,12 +6617,6 @@
         "MIN_RASTER_AREA": {},
         "MIN_RASTER_HEIGHT": {},
         "MIN_RASTER_WIDTH": {},
-        "PDF_COVER_ASPECT_RATIO": {},
-        "PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_PIXELS": {},
-        "PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_RATIO": {},
-        "PDF_COVER_TOP_WHITESPACE_MIN_RATIO": {},
-        "PDF_COVER_TOP_WHITESPACE_PADDING_PX": {},
-        "PDF_COVER_WHITE_PIXEL_THRESHOLD": {},
         "UUID_PATTERN": {},
         "buildPdfImageIdentity": {},
         "buildPdfImageSelectorContentId": {},
@@ -6616,17 +6641,17 @@
         "truncateErrorMessage": {}
       }
     },
-    "server/src/features/query-tracking/record-user-query-event.ts": {
+    "server/src/features/query-tracking/storage/query-tracking-storage.ts": {
+      "types": {
+        "QueryTrackingStorageInterface": {}
+      }
+    },
+    "server/src/features/query-tracking/utils/record-user-query-event.ts": {
       "exports": {
         "extractQueryTextFromEditorContent": {}
       },
       "types": {
         "UserQueryEventType": {}
-      }
-    },
-    "server/src/features/query-tracking/storage/query-tracking-storage.ts": {
-      "types": {
-        "QueryTrackingStorageInterface": {}
       }
     },
     "server/src/features/reddit/handlers/enrich-reddit-content.ts": {
@@ -6637,11 +6662,6 @@
     "server/src/features/reddit/handlers/enrich-subreddit-content.ts": {
       "exports": {
         "enrichSubredditContentOptions": {}
-      }
-    },
-    "server/src/features/reddit/services/reddit-service.ts": {
-      "exports": {
-        "RedditShareUrlResolutionError": {}
       }
     },
     "server/src/features/reddit/testing/fixtures.ts": {
@@ -6658,11 +6678,6 @@
         "LoadedSubredditFixture": {}
       }
     },
-    "server/src/features/rumble/services/index.ts": {
-      "types": {
-        "RumbleVideoData": {}
-      }
-    },
     "server/src/features/save-content-bulk-import/storage/save-content-bulk-import-storage.ts": {
       "types": {
         "SaveContentBulkImportStorageInterface": {}
@@ -6671,11 +6686,6 @@
     "server/src/features/scrapers/services/scraper-service.ts": {
       "files": {
         "server/src/features/scrapers/services/scraper-service.ts": {}
-      }
-    },
-    "server/src/features/search/constants.ts": {
-      "exports": {
-        "EMBED_ENCODING_FORMAT": {}
       }
     },
     "server/src/features/search/extractors/registry.ts": {
@@ -6757,6 +6767,11 @@
         "extractYoutubeThumbnailDescriptionText": {}
       }
     },
+    "server/src/features/search/handlers/index-content.ts": {
+      "exports": {
+        "setQuotedTweetIndexWaitConfigForTests": {}
+      }
+    },
     "server/src/features/search/handlers/search-content.ts": {
       "exports": {
         "SearchContentApiLogic": {}
@@ -6815,17 +6830,97 @@
         "ContentEntityEmbeddingLogic": {}
       }
     },
-    "server/src/features/search/logic/has-jev-key.ts": {
+    "server/src/features/search/logic/search-content-api-logic.ts": {
+      "exports": {
+        "rerankSearchResultsWithLLM": {},
+        "searchContentApi": {}
+      }
+    },
+    "server/src/features/search/logic/search-retrieval-logic.ts": {
+      "types": {
+        "SearchRetrievalContext": {}
+      }
+    },
+    "server/src/features/search/logic/stream-search-logic.ts": {
+      "exports": {
+        "streamSearch": {}
+      }
+    },
+    "server/src/features/search/storage/qdrant-search-storage.ts": {
+      "exports": {
+        "QDRANT_DENSE_DIMENSIONS": {},
+        "QDRANT_DENSE_QUANTIZATION_CONFIG": {},
+        "QDRANT_DENSE_VECTOR": {},
+        "QDRANT_LEXICAL_VECTOR": {}
+      },
+      "types": {
+        "QdrantCollectionStorageInfo": {},
+        "QdrantMemoryMode": {}
+      }
+    },
+    "server/src/features/search/storage/qdrant-search-sync-storage.ts": {
+      "types": {
+        "QdrantSyncMode": {}
+      }
+    },
+    "server/src/features/search/utils/constants.ts": {
+      "exports": {
+        "EMBED_ENCODING_FORMAT": {}
+      }
+    },
+    "server/src/features/search/utils/has-jev-key.ts": {
       "exports": {
         "hasJevKey": {}
       }
     },
-    "server/src/features/search/logic/index-content.ts": {
-      "exports": {
-        "setQuotedTweetIndexWaitConfigForTests": {}
+    "server/src/features/search/utils/library-invalidation-listener.ts": {
+      "types": {
+        "LibraryInvalidation": {}
       }
     },
-    "server/src/features/search/logic/index.ts": {
+    "server/src/features/search/utils/parent-child-result-grouping.ts": {
+      "files": {
+        "server/src/features/search/utils/parent-child-result-grouping.ts": {}
+      }
+    },
+    "server/src/features/search/utils/pg-direct.ts": {
+      "types": {
+        "DirectBrowseReferencesArgs": {},
+        "DirectBrowseTagRow": {},
+        "DirectLexicalSearchRow": {}
+      }
+    },
+    "server/src/features/search/utils/prepare-search-flow.ts": {
+      "exports": {
+        "prepareSearchFlowEffect": {}
+      }
+    },
+    "server/src/features/search/utils/qdrant-scope.ts": {
+      "exports": {
+        "extractExcludedContentTypesFromScopeExpression": {},
+        "isPureExcludedContentTypeScopeExpression": {}
+      }
+    },
+    "server/src/features/search/utils/search-query-embedding-cache.ts": {
+      "exports": {
+        "persistSearchQueryEmbeddingEffect": {}
+      }
+    },
+    "server/src/features/search/utils/search-rewrite-decision.ts": {
+      "exports": {
+        "classifySearchRewrite": {}
+      },
+      "types": {
+        "SearchRewriteClassificationResult": {},
+        "SearchRewriteDecisionReason": {}
+      }
+    },
+    "server/src/features/search/utils/search-session-store.ts": {
+      "types": {
+        "FilteredView": {}
+      }
+    },
+    "server/src/features/search/utils/search-workflow.ts": {
       "exports": {
         "MAX_RERANK_WINDOW": {},
         "SEMANTIC_ANCHOR_ELIGIBILITY_VERSION": {},
@@ -6860,63 +6955,7 @@
         "SearchResultProjection": {}
       }
     },
-    "server/src/features/search/logic/library-invalidation-listener.ts": {
-      "types": {
-        "LibraryInvalidation": {}
-      }
-    },
-    "server/src/features/search/logic/parent-child-result-grouping.ts": {
-      "files": {
-        "server/src/features/search/logic/parent-child-result-grouping.ts": {}
-      }
-    },
-    "server/src/features/search/logic/prepare-search-flow.ts": {
-      "exports": {
-        "prepareSearchFlowEffect": {}
-      }
-    },
-    "server/src/features/search/logic/qdrant-scope.ts": {
-      "exports": {
-        "extractExcludedContentTypesFromScopeExpression": {},
-        "isPureExcludedContentTypeScopeExpression": {}
-      }
-    },
-    "server/src/features/search/logic/search-content-api-logic.ts": {
-      "exports": {
-        "rerankSearchResultsWithLLM": {},
-        "searchContentApi": {}
-      }
-    },
-    "server/src/features/search/logic/search-query-embedding-cache.ts": {
-      "exports": {
-        "persistSearchQueryEmbeddingEffect": {}
-      }
-    },
-    "server/src/features/search/logic/search-retrieval-logic.ts": {
-      "types": {
-        "SearchRetrievalContext": {}
-      }
-    },
-    "server/src/features/search/logic/search-rewrite-decision.ts": {
-      "exports": {
-        "classifySearchRewrite": {}
-      },
-      "types": {
-        "SearchRewriteClassificationResult": {},
-        "SearchRewriteDecisionReason": {}
-      }
-    },
-    "server/src/features/search/logic/search-session-store.ts": {
-      "types": {
-        "FilteredView": {}
-      }
-    },
-    "server/src/features/search/logic/stream-search-logic.ts": {
-      "exports": {
-        "streamSearch": {}
-      }
-    },
-    "server/src/features/search/logic/strict-named-entity-filter.ts": {
+    "server/src/features/search/utils/strict-named-entity-filter.ts": {
       "exports": {
         "parseStrictQueryToDnfBranches": {}
       },
@@ -6924,45 +6963,21 @@
         "StrictNamedEntityBranchRequirement": {}
       }
     },
-    "server/src/features/search/storage/pg-direct.ts": {
-      "types": {
-        "DirectBrowseReferencesArgs": {},
-        "DirectBrowseTagRow": {},
-        "DirectLexicalSearchRow": {}
-      }
-    },
-    "server/src/features/search/storage/qdrant-search-storage.ts": {
-      "exports": {
-        "QDRANT_DENSE_DIMENSIONS": {},
-        "QDRANT_DENSE_QUANTIZATION_CONFIG": {},
-        "QDRANT_DENSE_VECTOR": {},
-        "QDRANT_LEXICAL_VECTOR": {}
-      },
-      "types": {
-        "QdrantCollectionStorageInfo": {},
-        "QdrantMemoryMode": {}
-      }
-    },
-    "server/src/features/search/storage/qdrant-search-sync-storage.ts": {
-      "types": {
-        "QdrantSyncMode": {}
-      }
-    },
-    "server/src/features/search/storage/qdrant.ts": {
-      "files": {
-        "server/src/features/search/storage/qdrant.ts": {}
-      }
-    },
-    "server/src/features/self-hosting/idle-waker.ts": {
+    "server/src/features/self-hosting/runtime/idle-waker.ts": {
       "types": {
         "IdleWakerCaptureError": {},
         "IdleWakerCaptureErrorOptions": {},
         "IdleWakerWorkerChannel": {}
       }
     },
-    "server/src/features/self-hosting/instance-setup-runtime.ts": {
+    "server/src/features/self-hosting/runtime/instance-setup-runtime.ts": {
       "types": {
         "InstanceSetupRuntime": {}
+      }
+    },
+    "server/src/features/self-hosting/runtime/viewer-proxy-runtime.ts": {
+      "exports": {
+        "VIEWER_PROXY_PATH": {}
       }
     },
     "server/src/features/self-hosting/storage/performance-settings-storage.ts": {
@@ -6970,26 +6985,12 @@
         "PerformanceOperationRequestDocument": {}
       }
     },
-    "server/src/features/self-hosting/viewer-proxy-runtime.ts": {
-      "exports": {
-        "VIEWER_PROXY_PATH": {}
-      }
-    },
-    "server/src/features/sharing/utils.ts": {
+    "server/src/features/sharing/utils/sharing-utils.ts": {
       "exports": {
         "isPublicSharedResourceAccessMode": {}
       }
     },
-    "server/src/features/social-content/services/index.ts": {
-      "exports": {
-        "getSocialContentProviderCapabilities": {}
-      },
-      "types": {
-        "EnvironmentReader": {},
-        "SocialContentProviderConfig": {}
-      }
-    },
-    "server/src/features/social-content/services/provider-response-tape.ts": {
+    "server/src/features/social-content/utils/provider-response-tape.ts": {
       "exports": {
         "providerResponseKey": {}
       }
@@ -6998,36 +6999,6 @@
       "exports": {
         "normalizeSocialAccountHandle": {},
         "uploadRemoteProfileImageAsset": {}
-      }
-    },
-    "server/src/features/testing/background-task-tracker.ts": {
-      "exports": {
-        "TestBackgroundTaskTracker": {},
-        "registerTestBackgroundTaskTracker": {}
-      },
-      "types": {
-        "BackgroundTaskSnapshot": {},
-        "BackgroundTaskWaitOptions": {}
-      }
-    },
-    "server/src/features/testing/mocks.ts": {
-      "files": {
-        "server/src/features/testing/mocks.ts": {}
-      }
-    },
-    "server/src/features/testing/setup.ts": {
-      "files": {
-        "server/src/features/testing/setup.ts": {}
-      }
-    },
-    "server/src/features/testing/workflows.ts": {
-      "files": {
-        "server/src/features/testing/workflows.ts": {}
-      }
-    },
-    "server/src/features/tiktok/index.ts": {
-      "files": {
-        "server/src/features/tiktok/index.ts": {}
       }
     },
     "server/src/features/tiktok/logic/tiktok-video-fetch-logic.ts": {
@@ -7089,16 +7060,6 @@
         "enrichTweetOptions": {}
       }
     },
-    "server/src/features/twitter/services/index.ts": {
-      "exports": {
-        "TwitterService": {}
-      },
-      "types": {
-        "TwitterAuthenticatedUserProfile": {},
-        "TwitterBroadcast": {},
-        "TwitterRemoteImageAsset": {}
-      }
-    },
     "server/src/features/twitter/testing/fixtures.ts": {
       "exports": {
         "RAW_CLOUDFLARE_FIXTURE_PATH": {},
@@ -7143,6 +7104,11 @@
         "buildTwitterMediaBackfillPlan": {}
       }
     },
+    "server/src/features/twitter/utils/download-image.ts": {
+      "files": {
+        "server/src/features/twitter/utils/download-image.ts": {}
+      }
+    },
     "server/src/features/twitter/utils/image-assets.ts": {
       "exports": {
         "analyzeTwitterImageAsset": {},
@@ -7157,11 +7123,6 @@
         "toXOwnKeys": {}
       }
     },
-    "server/src/features/typesafe/index.ts": {
-      "exports": {
-        "OPENROUTER_JEV_MODEL": {}
-      }
-    },
     "server/src/features/typesafe/logic/jev-evaluation-logic.ts": {
       "exports": {
         "OPENROUTER_JEV_MODEL": {}
@@ -7169,8 +7130,7 @@
     },
     "server/src/features/typesafe/services/type-safe-service.ts": {
       "exports": {
-        "DEFAULT_TYPESAFE_MODEL": {},
-        "TypeSafeApiError": {}
+        "DEFAULT_TYPESAFE_MODEL": {}
       }
     },
     "server/src/features/typesafe/services/types.ts": {
@@ -7188,9 +7148,9 @@
         "server/src/features/user-data-migration/logic/user-data-migration-worker-logic.ts": {}
       }
     },
-    "server/src/features/user-data-migration/services/migration-worker-service.ts": {
+    "server/src/features/user-data-migration/services/user-data-migration-worker-service.ts": {
       "files": {
-        "server/src/features/user-data-migration/services/migration-worker-service.ts": {}
+        "server/src/features/user-data-migration/services/user-data-migration-worker-service.ts": {}
       }
     },
     "server/src/features/user-data-migration/types.ts": {
@@ -7198,12 +7158,7 @@
         "server/src/features/user-data-migration/types.ts": {}
       }
     },
-    "server/src/features/users/services/index.ts": {
-      "types": {
-        "UsersRemoteImage": {}
-      }
-    },
-    "server/src/features/views/logic/index.ts": {
+    "server/src/features/views/logic/views-logic.ts": {
       "exports": {
         "normalizeViewScope": {}
       }
@@ -7211,16 +7166,6 @@
     "server/src/features/views/storage/views-storage.ts": {
       "exports": {
         "viewScopeToJson": {}
-      }
-    },
-    "server/src/features/x-sync/logic/x-sync-logic.ts": {
-      "exports": {
-        "XSyncInsufficientCreditsError": {}
-      }
-    },
-    "server/src/features/x-sync/services/x-sync-api-service.ts": {
-      "exports": {
-        "XSyncApiError": {}
       }
     },
     "server/src/features/x-sync/storage/x-sync-storage.ts": {
@@ -7236,22 +7181,6 @@
     "server/src/features/youtube/handlers/fetch-transcript.ts": {
       "exports": {
         "FetchYoutubeTranscriptLogic": {}
-      }
-    },
-    "server/src/features/youtube/services/index.ts": {
-      "exports": {
-        "YoutubeChannelService": {},
-        "YoutubeTranscriptService": {}
-      }
-    },
-    "server/src/features/youtube/services/youtube-channel-service.ts": {
-      "exports": {
-        "YoutubeChannelService": {}
-      }
-    },
-    "server/src/features/youtube/services/youtube-transcript-service.ts": {
-      "exports": {
-        "YoutubeTranscriptService": {}
       }
     },
     "server/src/features/youtube/testing/fixtures.ts": {
@@ -7271,110 +7200,6 @@
         "hasStoredYoutubeSummary": {},
         "hasStoredYoutubeTranscript": {},
         "needsYoutubePostProcessing": {}
-      }
-    },
-    "server/src/functions/internal-invoke.ts": {
-      "exports": {
-        "invokeRegisteredFunctionAndEnsureSuccess": {},
-        "invokeSaveContentEntity": {}
-      }
-    },
-    "server/src/functions/registry.ts": {
-      "exports": {
-        "registeredFunctionKinds": {}
-      }
-    },
-    "server/src/functions/utils/deferred-enrichment.ts": {
-      "types": {
-        "RecoverableEnrichContentError": {}
-      }
-    },
-    "server/src/runtime/background-workers/runners/pdf-ingestion.ts": {
-      "exports": {
-        "finalizePdfIngestionJob": {},
-        "initializePdfIngestionJob": {},
-        "processPdfIngestionPageBatch": {}
-      }
-    },
-    "server/src/runtime/background-workers/runners/user-data-migration.ts": {
-      "types": {
-        "UserDataMigrationRunner": {}
-      }
-    },
-    "server/src/runtime/background-workers/runtime.ts": {
-      "exports": {
-        "installBackgroundWorkerProcessErrorHandlers": {},
-        "normalizeBackgroundWorkerProcessError": {}
-      }
-    },
-    "server/src/runtime/background-workers/services/environment.ts": {
-      "types": {
-        "BackgroundWorkerEnvironmentServiceInterface": {}
-      }
-    },
-    "server/src/runtime/background-workers/types.ts": {
-      "types": {
-        "BackgroundWorkerWorkCheckOutcome": {},
-        "UserDataMigrationRunner": {}
-      }
-    },
-    "server/src/services/index.ts": {
-      "exports": {
-        "resolveStripeConfig": {},
-        "resolveXApiConfig": {}
-      }
-    },
-    "server/src/storage/backend-storage.ts": {
-      "exports": {
-        "directSearchQueries": {}
-      }
-    },
-    "server/src/storage/index.ts": {
-      "exports": {
-        "directSearchQueries": {}
-      },
-      "types": {
-        "BackendStorageDeps": {}
-      }
-    },
-    "server/src/storage/types.ts": {
-      "types": {
-        "BackendStorageModuleDeps": {}
-      }
-    },
-    "server/src/types.ts": {
-      "types": {
-        "DatabaseTaskFunction": {},
-        "DatabaseTaskFunctionOptions": {},
-        "EdgeHandler": {},
-        "StreamingResponse": {},
-        "WrapperDeps": {},
-        "WrapperOptions": {}
-      }
-    },
-    "server/src/utils/download-image.ts": {
-      "files": {
-        "server/src/utils/download-image.ts": {}
-      }
-    },
-    "server/src/utils/linkedin-activity-url.ts": {
-      "exports": {
-        "getLinkedInActivityUrnFromValue": {}
-      }
-    },
-    "server/src/utils/paced-queue.ts": {
-      "files": {
-        "server/src/utils/paced-queue.ts": {}
-      }
-    },
-    "server/src/utils/required-media-ready.ts": {
-      "exports": {
-        "hasRequiredMediaEnrichment": {}
-      }
-    },
-    "server/src/utils/runtime-mode.ts": {
-      "files": {
-        "server/src/utils/runtime-mode.ts": {}
       }
     },
     "testing/e2e/evidence.ts": {

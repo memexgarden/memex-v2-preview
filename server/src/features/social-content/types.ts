@@ -2,7 +2,7 @@ import type { MemexSocialProviderCapabilities } from "@app/common/features/self-
 import {
   resolveSocialContentProviderConfig,
   type EnvironmentReader,
-} from "./services/provider-config";
+} from "./utils/provider-config";
 
 export function getSocialContentProviderCapabilities(
   readEnvironment?: EnvironmentReader,

@@ -3,8 +3,8 @@ import type {
   ChatThreadEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { hydrateContentEntityBodies } from "../../../utils/hydrate-content-entity-bodies";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 
 export interface AgentThreadListOptions {
   query?: string;

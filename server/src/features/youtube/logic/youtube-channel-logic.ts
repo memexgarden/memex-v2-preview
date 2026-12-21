@@ -7,7 +7,7 @@ import type {
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 export type EnrichYoutubeChannelContentInput = {
   entity_id?: string;

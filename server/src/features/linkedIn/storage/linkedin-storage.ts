@@ -1,4 +1,4 @@
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export interface LinkedInContentRow {
   id: string;

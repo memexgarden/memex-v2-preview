@@ -5,9 +5,9 @@ import type {
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { getGlobalImageAssetPath } from "~/utils/image-url";
-import type { BackendLogicProps } from "../../../functions/types";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+import { getGlobalImageAssetPath } from "~/features/core/utils/image-url";
+import type { BackendLogicProps } from "../../core/handlers/types";
+import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import {
   hasTranscript,
   isNonEmptyString,

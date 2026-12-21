@@ -1,8 +1,8 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
-import { agentRuntimeServiceAuth } from "../../../functions/agent-runtime-service-auth";
+} from "~/features/core/handlers/types";
+import { agentRuntimeServiceAuth } from "../../core/handlers/agent-runtime-service-auth";
 import { GetContentEntitiesLogic } from "../logic/get-content-entities-logic";
 
 export { GetContentEntitiesLogic };

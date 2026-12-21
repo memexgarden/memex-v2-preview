@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { GetPdfSearchSnippetsLogic } from "../logic/get-pdf-search-snippets-logic";
 
 export { GetPdfSearchSnippetsLogic };

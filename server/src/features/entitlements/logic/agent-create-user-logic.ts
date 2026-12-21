@@ -3,9 +3,9 @@ import type { AgentCreateUserInput, AgentCreateUserOutput } from "../types";
 import type {
   BackendLogicProps,
   UserInitializationWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
-import { ensureMcpApiKey } from "../../users/logic/ensure-mcp-api-key";
+import { ensureMcpApiKey } from "../../users/utils/ensure-mcp-api-key";
 
 export const AGENT_CREATE_USER_RECOVERY_HINT =
   "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings.";

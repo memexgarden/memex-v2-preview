@@ -9,9 +9,9 @@ import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url
 import type {
   BackendLogicProps,
   SharingRuntimeWorkflow,
-} from "../../../functions/types";
-import type { BackendStorageModules } from "../../../storage/types";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+} from "../../core/handlers/types";
+import type { BackendStorageModules } from "../../core/storage/types";
+import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import {
   mapTranscriptSegments,
   mapEmptyTranscriptSegments,

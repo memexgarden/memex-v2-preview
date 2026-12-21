@@ -1,8 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ImageMediaEntry } from "@app/common/features/page-interactions/types";
 import type { BackendLogicProps } from "../../core/logic/types";
-import type { RedditRemoteAsset } from "../services";
-import type { RedditStorageInterface } from "../storage";
+import type { RedditRemoteAsset } from "../types";
+import type { RedditStorageInterface } from "../storage/reddit-storage";
 import {
   getRedditMediaAssetPath,
   getRedditVideoAssetPath,

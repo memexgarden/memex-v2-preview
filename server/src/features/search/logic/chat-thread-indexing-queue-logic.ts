@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "~/features/core/logic/types";
-import { getErrorMessage } from "../../../functions/utils/error-message";
+import { getErrorMessage } from "../../core/utils/error-message";
 import type { IndexContentResult } from "../indexing/shared/types";
 import type { ChatThreadIndexingJob } from "../storage/chat-thread-indexing-storage";
 

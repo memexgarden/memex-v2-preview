@@ -1,5 +1,5 @@
-import { backendLogger } from "../../../runtime/core/backend-logger";
-import { mapWithConcurrency } from "./twitter-bot-map-with-concurrency";
+import { backendLogger } from "../../core/live/backend-logger";
+import { mapWithConcurrency } from "../utils/twitter-bot-map-with-concurrency";
 import type {
   StructuredVideoSummary,
   StructuredVideoSummaryPoint,
@@ -12,7 +12,7 @@ import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/u
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
 import { jsonrepair } from "jsonrepair";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
@@ -21,11 +21,11 @@ import {
   appendFooterToLastReply,
   chunkReplyUnits,
 } from "../utils/build-transcript-replies";
+import type { BuildSummaryRepliesResult, SummaryReplyInput } from "./types";
 import type {
-  BuildSummaryRepliesResult,
-  SummaryReplyInput,
-  TranslateRepliesInput,
-} from "./types";
+  LogTiming,
+  SummaryReplyDeps,
+} from "../utils/twitter-bot-summary-reply-helpers";
 
 const DEFAULT_MAX_REPLY_LENGTH = Number.MAX_SAFE_INTEGER;
 const SUMMARY_REPLY_CHARACTER_LIMIT = 20_000;
@@ -72,8 +72,6 @@ type SourceTweetChapterMarker = {
 type StructuredVideoSummaryCandidate = StructuredVideoSummaryPoint & {
   interestingness_reason: string;
 };
-
-type LogTiming = (message: string, details: Record<string, unknown>) => void;
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
@@ -1233,12 +1231,6 @@ Return ONLY a valid JSON document.
     billingContext: params.billingContext,
   });
 }
-
-type SummaryReplyDeps = {
-  openRouter: OpenRouterServiceInterface;
-  logTiming: LogTiming;
-  translateReplies(input: TranslateRepliesInput): Promise<string[]>;
-};
 
 async function buildSummaryReplies(
   params: SummaryReplyInput & SummaryReplyDeps,

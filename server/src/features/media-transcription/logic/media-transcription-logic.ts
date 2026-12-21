@@ -1,11 +1,11 @@
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   failCurrentContentProcessingStage,
   markContentProcessingStageCompleted,
   markContentProcessingStageRunning,
   markContentProcessingStageSkipped,
-} from "../../content-processing/logic/processing-requests";
+} from "../../content-processing/utils/processing-requests";
 import {
   MEDIA_TRANSCRIPTION_SOURCE,
   getMediaTranscriptionPayloadMetadata,
@@ -15,7 +15,7 @@ import {
 import type {
   MediaTranscriptionProcessingRequest,
   MediaTranscriptionStorageInterface,
-} from "../storage";
+} from "../storage/media-transcription-storage";
 
 const SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES = [MEDIA_TRANSCRIPTION_SOURCE];
 // Attempts inside one run. Failed requests are final afterwards; sweeps never

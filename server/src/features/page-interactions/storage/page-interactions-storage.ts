@@ -12,10 +12,13 @@ import type { CommonStorageModuleDeps } from "@app/common/storage/types";
 import type { Database, Json } from "@app/common/storage/database.types";
 import { hasInlineContentBodies } from "@app/common/features/content-bodies/utils";
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ContentBodyStorage } from "../../content-bodies/storage";
-
-type ContentEntityRow = Database["public"]["Tables"]["content_entities"]["Row"];
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
+import type {
+  ContentEntityRow,
+  StoredEntityWithStatus,
+  StoredQuotedEntity,
+} from "../utils/page-interactions-helpers";
 type ContentEntityInsert =
   Database["public"]["Tables"]["content_entities"]["Insert"];
 type ContentProcessingRequestRow =
@@ -61,10 +64,6 @@ export type MediaTranscriptionRequestStorageRow = Pick<
 >;
 
 type MetadataRecord = Record<string, unknown>;
-type StoredEntityWithStatus<T> = T & { status?: string };
-type StoredQuotedEntity<T> = StoredEntityWithStatus<T> & {
-  external_id: ContentEntityRow["external_id"];
-};
 
 function isMetadataRecord(value: unknown): value is MetadataRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);

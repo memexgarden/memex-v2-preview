@@ -1,9 +1,9 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { backgroundWorkerServiceAuth } from "../../../functions/background-worker-service-auth";
-import { runAutoTaggingForContentEntity } from "../logic/run-auto-tagging";
+} from "../../core/handlers/types";
+import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { runAutoTaggingForContentEntity } from "../utils/run-auto-tagging";
 
 export type AutoTagContentInput = {
   content_entity_id?: string;

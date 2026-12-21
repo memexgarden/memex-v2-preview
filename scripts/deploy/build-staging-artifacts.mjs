@@ -57,11 +57,13 @@ export async function buildRuntimeComponent(outDir) {
     absWorkingDir: repoRoot,
     entryPoints: {
       server: "server/src/runtime/self-hosted/index.ts",
-      "core-error-handler": "server/src/runtime/core/process-error-handler.ts",
-      "core-idle-waker": "server/src/runtime/core/idle-waker.ts",
+      "core-error-handler":
+        "server/src/features/core/errors/process-error-handler.ts",
+      "core-idle-waker":
+        "server/src/features/self-hosting/runtime/core-idle-waker.ts",
       workers: "server/src/runtime/background-workers/index.ts",
       "pdf-document-renderer":
-        "server/src/runtime/background-workers/pdf-document-renderer.ts",
+        "server/src/features/background-workers/workers/pdf-document-renderer.ts",
       "provider-runtime":
         "server/services/railway/provider-runtime/src/server.ts",
       migrate: "server/scripts/database/migrate.mjs",

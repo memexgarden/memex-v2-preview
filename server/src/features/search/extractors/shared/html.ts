@@ -1,5 +1,5 @@
 import type { HtmlChunk } from "@app/common/features/page-interactions/html-parsing";
-export { extractHtmlText } from "../../../../utils/extract-html-text";
+export { extractHtmlText } from "../../../core/utils/extract-html-text";
 
 export async function extractHtmlChunks(html: string): Promise<HtmlChunk[]> {
   if (!html || typeof html !== "string") {

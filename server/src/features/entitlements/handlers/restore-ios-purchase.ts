@@ -2,7 +2,7 @@ import type { RestoreIOSPurchaseOutput } from "@app/common/features/entitlements
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 export async function restoreIOSPurchase(
   _payload: Record<string, never>,

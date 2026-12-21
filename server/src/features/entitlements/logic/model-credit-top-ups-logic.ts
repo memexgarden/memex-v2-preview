@@ -5,8 +5,8 @@ import {
   USD_MICROS_PER_USD,
 } from "@app/common/features/entitlements/ai-billing";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
-import type { StripeModelCreditPaymentContext } from "../services";
+import type { BackendLogicProps } from "../../core/handlers/types";
+import type { StripeModelCreditPaymentContext } from "../services/types";
 import type {
   ModelCreditStripeEventResult,
   ModelCreditTopUpMetadata,

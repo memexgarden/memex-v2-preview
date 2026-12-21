@@ -1,8 +1,8 @@
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import { hashSecretToken } from "@app/common/utils/secret-token";
-import type { ImageRenderTransform } from "~/utils/image-url";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../../utils/sharing-access";
+import type { ImageRenderTransform } from "~/features/core/utils/image-url";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../core/utils/sharing-access";
 import { isCanonicalStorageObjectSegment } from "../utils/storage-object-path";
 
 type StorageAsset = { bucket: string; path: string };

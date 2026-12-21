@@ -3,13 +3,13 @@ import type {
   ExecuteMemexActionInput,
   ExecuteMemexActionOutput,
 } from "@app/common/features/agent-actions";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { resolveAuthenticatedRequestUser } from "../../mcp-server/oauth";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { resolveAuthenticatedRequestUser } from "../../mcp-server/utils/oauth";
 import {
   executeAccountActionWorkflow,
   isAccountActionId,
-} from "./execute-account-actions";
-import { executeActionWorkflow } from "./execute-action";
+} from "../utils/execute-account-actions";
+import { executeActionWorkflow } from "../utils/execute-action";
 
 export class AgentActionsLogic {
   constructor(private readonly deps: FunctionHandlerDeps) {}

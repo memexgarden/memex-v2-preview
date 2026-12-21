@@ -2,7 +2,7 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 type EnrichAnnotationContentInput = {
   entity_id?: string;

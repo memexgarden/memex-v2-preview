@@ -1,6 +1,6 @@
 import type { OpenRouterModelCatalogEntry } from "@app/common/features/ai-chat/types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type { AiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
 
 export class AIModelCatalogStorage {

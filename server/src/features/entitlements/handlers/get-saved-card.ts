@@ -2,7 +2,7 @@ import type { GetSavedCardOutput } from "../types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 export async function getSavedCard(
   _payload: Record<string, never>,

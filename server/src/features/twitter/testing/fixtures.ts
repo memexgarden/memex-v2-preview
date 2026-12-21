@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import type { MediaTranscriptionResponse } from "~/features/media-transcription/services";
+import type { MediaTranscriptionResponse } from "~/features/media-transcription/types";
 import {
   normalizeTwttrApiTweetPayload,
   normalizeTwttrApiUserPayload,
-} from "../services/normalize-twttrapi-payload";
+} from "../utils/normalize-twttrapi-payload";
 import { parseTwitterProfilePayload } from "../utils/parse-twitter-profile-payload";
 
 const TEST_DIR = __dirname;

@@ -3,12 +3,12 @@ import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import {
   getPublicAssetUrl,
   type ImageRenderProfileId,
-} from "~/utils/image-url";
-import type { BackendServicesModules } from "../../../services/types";
-import type { ImagesStorageInterface } from "../storage";
+} from "~/features/core/utils/image-url";
+import type { BackendServicesModules } from "../../core/services/types";
+import type { ImagesStorageInterface } from "../storage/images-storage";
 import type { ImagesFetchAttempt } from "../services/types";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
-import { getContentProcessingBillingContext } from "../../../functions/utils/content-processing-billing-context";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
+import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import type { ImageAnalysisInput, ImageAnalysisResult } from "../types";
 
 function normalizeMimeType(value: string | null): string {

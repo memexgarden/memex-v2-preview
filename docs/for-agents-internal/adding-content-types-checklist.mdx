@@ -29,7 +29,7 @@ Code anchors:
 - the `save-content-entity`, `enrich-content` and `index-content` routes in the `function-routes.json` of their features
 - `server/src/features/page-interactions/handlers/save-content-entity.ts`
 - `server/src/features/content-enrichment/handlers/enrich-content.ts`
-- `server/src/features/search/logic/index-content-worker.ts`
+- `server/src/features/search/utils/index-content-worker.ts`
 
 ## Checklist
 
@@ -81,7 +81,7 @@ Trigger and status anchors:
 
 ### 4) Indexing step (canonical search chunks + Qdrant indexing)
 
-- [ ] Register the type in `loadHandler` in `server/src/features/search/logic/index-content-worker.ts`.
+- [ ] Register the type in `loadHandler` in `server/src/features/search/utils/index-content-worker.ts`.
 - [ ] Add handler implementation in `server/src/features/search/indexing/handlers/<type>.ts`.
 - [ ] Ensure the handler persists canonical `content_search_chunks` (and `content_search_chunk_anchors` where applicable) and enqueues embeddings so Qdrant receives the lexical payload and dense vectors.
 - [ ] Verify indexing runs only after enrichment completion logic for this type.

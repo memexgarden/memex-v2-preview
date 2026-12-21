@@ -2,8 +2,8 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
   SearchRequest,
-} from "../../../functions/types";
-import { agentRuntimeServiceAuth } from "../../../functions/agent-runtime-service-auth";
+} from "../../core/handlers/types";
+import { agentRuntimeServiceAuth } from "../../core/handlers/agent-runtime-service-auth";
 import type {
   SearchContentApiInput,
   SearchContentApiOutput,

@@ -16,7 +16,7 @@ import {
   getContentEntityUrl,
   getReferencedContentEntityUrl,
 } from "@app/common/features/page-interactions/utils";
-import type { FunctionHandlerDeps } from "~/functions/types";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { getContentEntities } from "./get-content-entities-logic";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";

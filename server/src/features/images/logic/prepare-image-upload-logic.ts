@@ -3,7 +3,7 @@ import type {
   PrepareImageUploadOutput,
 } from "@app/common/features/images/functions/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type { ImagesStorageInterface } from "../storage";
+import type { ImagesStorageInterface } from "../storage/images-storage";
 
 const IMAGE_STORAGE_BUCKET = "images";
 

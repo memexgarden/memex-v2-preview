@@ -1,5 +1,5 @@
-import type { FunctionHandlerDeps } from "../../../../functions/types";
-import type { ContentEntityRow } from "../../../../utils/content-entity";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import type { ContentEntityRow } from "../../../core/utils/content-entity";
 import { fetchWithInFilter } from "./in-filter";
 import type { IndexContentPayload, NormalizedIndexRequest } from "./types";
 

@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { FetchImageProxyInput, FetchImageProxyOutput } from "../types";
 
 export async function fetchImageProxy(

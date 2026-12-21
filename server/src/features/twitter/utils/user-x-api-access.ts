@@ -9,7 +9,7 @@ import {
   type XOwnKeys,
   type XOwnKeysServiceInterface,
 } from "../types";
-import type { XDeveloperCredentialStorageInterface } from "../storage/x-developer-credentials";
+import type { XDeveloperCredentialStorageInterface } from "../storage/x-developer-credential-storage";
 
 // The single place that decides whose X API keys a per-user request uses.
 // Every X API call made for a user must go through resolveUserXApiAccess; see

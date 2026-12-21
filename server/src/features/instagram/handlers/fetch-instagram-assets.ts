@@ -1,4 +1,4 @@
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 
 export const getInstagramMediaAssetPath = (assetId: string): string =>
   getGlobalImageAssetStoragePath(assetId);

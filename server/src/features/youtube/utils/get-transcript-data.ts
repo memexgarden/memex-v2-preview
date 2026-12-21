@@ -20,10 +20,10 @@ import {
   normalizeLocalizedTranscriptMap,
   normalizeLocalizedSummaryMap,
 } from "@app/common/features/youtube/utils/localized-metadata";
-import type { MediaTranscriptionResponse } from "../../media-transcription/services";
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
-import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "~/utils/youtube-transcript";
+import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "~/features/core/utils/youtube-transcript";
 
 export function normalizeLanguage(language: string): string {
   const normalized = language.trim().toLowerCase();

@@ -1,4 +1,4 @@
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export type MediaTranscriptionProcessingRequest = {
   id: string;

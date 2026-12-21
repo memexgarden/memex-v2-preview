@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   AiActionAuthorizationStatus,
   ModelCreditActivity,

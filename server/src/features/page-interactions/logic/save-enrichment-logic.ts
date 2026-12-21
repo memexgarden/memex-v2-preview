@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   PageInteractionsRuntimeWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { invokeEnrichContentFunction } from "../utils/invoke-enrich-content-function";

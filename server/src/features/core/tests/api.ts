@@ -19,7 +19,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type pg from "pg";
 import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";
-import type { BackendDatabase } from "~/types/database";
+import type { BackendDatabase } from "~/features/core/database/database";
 import {
   createDataClient,
   createDatabase,

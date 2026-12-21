@@ -14,7 +14,7 @@ import {
   getLinkedInActivityIdFromValue,
   getLinkedInActivityPostUrlFromValue,
 } from "../utils/activity-url";
-import type { LinkedInServiceInterface } from "../services";
+import type { LinkedInServiceInterface } from "../types";
 import {
   LinkedInPublicPostFetchError,
   type LinkedInPublicPostFailureReason,

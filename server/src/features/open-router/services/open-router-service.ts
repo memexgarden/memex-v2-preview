@@ -4,22 +4,22 @@ import type {
   OpenRouterModelCatalogEntry,
   OpenRouterModelSummary,
 } from "@app/common/features/ai-chat/types";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
-import type { MemexServicesOpenRouter } from "../../memex-services/services/create-memex-services-client";
+import type { MemexServicesOpenRouter } from "../../memex-services/utils/create-memex-services-client";
 import {
   InvalidSearchRewriteResponseError,
   parseChatSearchNeedResponse,
   parseChatSearchPlannerResponse,
   parseSearchRewriteResponse,
-} from "./chat-response-parsers";
+} from "../utils/chat-response-parsers";
 import {
   isOpenRouterModelsApiRecord,
   mapOpenRouterModelCatalogEntry,
-} from "./model-catalog-mapper";
-import { postOpenRouter } from "./post-open-router";
+} from "../utils/model-catalog-mapper";
+import { postOpenRouter } from "../utils/post-open-router";
 import { parseTypeSafeResponse } from "../../typesafe/services/evaluation/types";
-import { SEARCH_REWRITE_SYSTEM_PROMPT } from "./search-rewrite-prompt";
+import { SEARCH_REWRITE_SYSTEM_PROMPT } from "../utils/search-rewrite-prompt";
 import type {
   ChatSearchNeedDecision,
   OpenRouterBillingContext,
@@ -43,19 +43,18 @@ import {
 import {
   createRequestAbortController,
   DEFAULT_OPEN_ROUTER_REQUEST_TIMEOUT_MS,
-} from "./request-abort-controller";
+} from "../utils/request-abort-controller";
 import {
   assertOpenRouterResponseOk,
   getOpenRouterErrorMessage,
   type OpenRouterErrorPayload,
-} from "./response-error";
+} from "../utils/response-error";
 
 export type {
   ChatSearchNeedDecision,
   OpenRouterBillingContext,
   OpenRouterBillingDispatch,
   OpenRouterChatBillingGateway,
-  OpenRouterChatModelConfig,
   OpenRouterChatOptions,
   OpenRouterDecisionOptions,
   OpenRouterDecisionResult,
@@ -63,14 +62,12 @@ export type {
   OpenRouterMessage,
   OpenRouterProviderRouting,
   OpenRouterProxyChatOptions,
-  OpenRouterServiceInterface,
   OpenRouterUsageMetadata,
   SearchRewriteFallbackInfo,
   SearchRewriteResult,
   StreamChatResult,
 } from "../types";
 export {
-  OpenRouterApiError,
   QUERY_REWRITE_MODEL,
   QUERY_REWRITE_FALLBACK_MODEL,
   resolveQueryRewriteModel,

@@ -68,7 +68,7 @@ import type {
   UpdateVisitedSharedSearchLinkAliasOutput,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import type { FunctionHandlerDeps } from "~/functions/types";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import {
   DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE,
   DEFAULT_SHARED_RESOURCE_GRANT_ROLE,
@@ -81,8 +81,9 @@ import {
   resolveSharedLibraryEntryAccess,
   resolveSharedResourceAccess,
   resolveSharedSearchAccess,
-} from "../utils";
+} from "../utils/sharing-utils";
 
+import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
 type SharedResourceRow =
   Database["public"]["Tables"]["shared_resources"]["Row"];
 type ShareableContentEntity = {
@@ -239,16 +240,6 @@ function isOwnedChatThreadSummarySelector(
 
   const selector = entity as SelectorEntity;
   return selector.selector_type === "summary" && entity.user_id === ownerUserId;
-}
-
-export class SharedInviteLookupError extends Error {
-  constructor(
-    message: string,
-    readonly errorCode:
-      "SHARED_INVITE_KEY_REQUIRED" | "SHARED_INVITE_NOT_FOUND",
-  ) {
-    super(message);
-  }
 }
 
 export class SharingLogic {

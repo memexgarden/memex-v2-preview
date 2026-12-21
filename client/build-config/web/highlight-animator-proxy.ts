@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   fetchViewerProxyResource,
   ViewerProxyError,
-} from "../../../server/src/features/self-hosting/viewer-proxy-runtime";
+} from "../../../server/src/features/self-hosting/runtime/viewer-proxy-runtime";
 import type { DevRoute } from "./dev-route";
 
 // These dev routes serve fetched pages on the app origin. They use the same

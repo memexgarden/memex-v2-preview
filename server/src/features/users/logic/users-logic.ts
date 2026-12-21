@@ -1,4 +1,4 @@
-import type { BackendStorageModules } from "~/storage/types";
+import type { BackendStorageModules } from "~/features/core/storage/types";
 
 type UserStorage = BackendStorageModules["user"];
 

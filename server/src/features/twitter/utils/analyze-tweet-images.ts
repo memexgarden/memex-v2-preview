@@ -1,6 +1,6 @@
-import { downloadImageAsBase64 } from "../../../utils/download-image";
-import type { BackendServicesModules } from "../../../services/types";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+import { downloadImageAsBase64 } from "./download-image";
+import type { BackendServicesModules } from "../../core/services/types";
+import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
 
 export interface AnalyzeTweetImagesResult {
   [imageUrl: string]: { description: string };

@@ -1,9 +1,6 @@
 import type { BuildChapterRepliesResult, ChapterReplyInput } from "./types";
-import { mapWithConcurrency } from "./twitter-bot-map-with-concurrency";
-import type {
-  StructuredVideoChapter,
-  StructuredVideoChapters,
-} from "@app/common/features/page-interactions/types";
+import { mapWithConcurrency } from "../utils/twitter-bot-map-with-concurrency";
+import type { StructuredVideoChapters } from "@app/common/features/page-interactions/types";
 import {
   normalizeStructuredVideoChapter,
   normalizeStructuredVideoChapters,
@@ -12,7 +9,7 @@ import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/u
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
 import { jsonrepair } from "jsonrepair";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
@@ -21,6 +18,8 @@ import {
   appendFooterToLastReply,
   chunkReplyUnits,
 } from "../utils/build-transcript-replies";
+import { getChapterCandidatePayloadLength } from "../utils/twitter-bot-chapter-reply-helpers";
+import type { StructuredVideoChapterCandidate } from "../utils/twitter-bot-chapter-reply-helpers";
 
 const CHAPTER_MODEL = "qwen/qwen3.5-flash-02-23";
 const CHAPTER_REPLY_CHARACTER_LIMIT = 20_000;
@@ -40,10 +39,6 @@ type ChapterPromptWindow = {
   analysisStart: number;
   analysisEnd: number;
   text: string;
-};
-
-type StructuredVideoChapterCandidate = StructuredVideoChapter & {
-  boundary_reason: string;
 };
 
 function normalizeWhitespace(value: string): string {
@@ -424,12 +419,6 @@ Rules:
   }
 
   return chapters;
-}
-
-function getChapterCandidatePayloadLength(
-  candidates: StructuredVideoChapterCandidate[],
-): number {
-  return JSON.stringify(candidates).length;
 }
 
 function groupChapterCandidatesByHour(

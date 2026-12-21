@@ -1,9 +1,9 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import { preserveLatestVideoEnrichment } from "../../../utils/preserve-latest-video-enrichment";
+import { preserveLatestVideoEnrichment } from "../../core/utils/preserve-latest-video-enrichment";
 import type {
   AvatarMediaEntry,
   ImageMediaEntry,
@@ -15,7 +15,7 @@ import type {
 import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
 import { extractMentionedTwitterHandles } from "../utils/extract-mentioned-twitter-handles";
-import { saveLinkedTweetArticles } from "../logic/save-linked-tweet-articles";
+import { saveLinkedTweetArticles } from "../utils/save-linked-tweet-articles";
 import {
   hasMissingTwitterVideoTranscripts,
   type TwitterSpeakerContext,
@@ -28,9 +28,10 @@ import { resolveUserXApiAccess } from "../utils/user-x-api-access";
 import type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,
-} from "../../../functions/utils/deferred-enrichment";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+} from "../../core/utils/deferred-enrichment";
+import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
+import { toTwitterMetadata } from "./enrich-tweet-helpers";
 
 type EnrichTweetInput = {
   entity_id?: string;
@@ -53,14 +54,6 @@ type MentionedTwitterProfilesResult = {
   profiles: NonNullable<TwitterSpeakerContext["mentionedProfiles"]>;
   updated: boolean;
 };
-
-function toTwitterMetadata(metadata: unknown): Partial<TweetContentEntity> {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-    return {};
-  }
-
-  return metadata as Partial<TweetContentEntity>;
-}
 
 function mapTwitterProfileSpeakerCandidate(params: {
   handle: string;

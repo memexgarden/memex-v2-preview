@@ -1,7 +1,5 @@
-import {
-  PdfSourceFetchError,
-  type PageInteractionsServiceInterface,
-} from "../services";
+import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_PDF_CONTENT_LENGTH_BYTES = 150 * 1024 * 1024;

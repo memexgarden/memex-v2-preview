@@ -1,8 +1,8 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { backgroundWorkerServiceAuth } from "../../../functions/background-worker-service-auth";
+} from "../../core/handlers/types";
+import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
 import type { ProcessPdfEmbeddingsInput } from "../logic/process-pdf-embeddings-logic";
 
 export type { ProcessPdfEmbeddingsInput };

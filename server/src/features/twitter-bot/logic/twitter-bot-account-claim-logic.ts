@@ -2,7 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import type {
   SearchWorkflow,
   UserInitializationWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
 import type {

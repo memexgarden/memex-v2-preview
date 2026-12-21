@@ -2,7 +2,7 @@ import type { CurrentBillingSummary } from "@app/common/features/entitlements/ty
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 
 export async function getCurrentBillingSummary(
   _payload: Record<string, never>,

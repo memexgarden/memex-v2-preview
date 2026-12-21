@@ -3,9 +3,9 @@ import type {
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { getContentEntityUrl } from "~/utils/page-interactions";
+import { getContentEntityUrl } from "~/features/core/utils/page-interactions";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type AsyncFailureInboxDeps = {
   storage: {

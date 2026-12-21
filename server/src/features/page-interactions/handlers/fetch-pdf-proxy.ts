@@ -1,14 +1,14 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   FetchPdfProxyLogic,
   fetchValidatedPdfSourceBytes,
   resolveAndValidatePdfProxyUrl,
 } from "../logic/fetch-pdf-proxy-logic";
 
-import { PdfSourceFetchError } from "../services";
+import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 
 export { FetchPdfProxyLogic, fetchValidatedPdfSourceBytes };
 

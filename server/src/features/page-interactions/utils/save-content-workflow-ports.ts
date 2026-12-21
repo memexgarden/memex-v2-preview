@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 import type {
   FetchedPublicUrlContent,
   FunctionHandlerDeps,

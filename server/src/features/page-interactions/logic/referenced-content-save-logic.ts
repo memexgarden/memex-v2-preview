@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
   type ContentEntity,
@@ -14,7 +14,7 @@ import type {
 import {
   areLinkedInPostIdentitiesEqual,
   getLinkedInActivityIdFromValue,
-} from "~/utils/linkedin-activity-url";
+} from "~/features/core/utils/linkedin-activity-url";
 import { getAnnotationSelectorUnsavedReferences } from "../utils/get-annotation-selector-unsaved-references";
 import { getNonSelectorUnsavedReferences } from "../utils/get-non-selector-unsaved-references";
 import { remapSaveContentPayloadReferences } from "../utils/remap-save-content-payload-references";

@@ -1,5 +1,5 @@
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { SafeOutboundRequestService } from "../../../services/safe-outbound-request-service";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 import { isSvgDocument } from "../utils/raster-image";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 

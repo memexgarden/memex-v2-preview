@@ -22,7 +22,6 @@ import {
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
 import {
   normalizeLocalizedTranscriptMap,
-  selectPreferredLocalizedValue,
   selectPreferredLocalizedTranscriptValue,
 } from "@app/common/features/youtube/utils/localized-metadata";
 import {
@@ -31,7 +30,7 @@ import {
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
 } from "@app/common/features/youtube/utils/media";
-import { hydrateContentEntityBodies } from "../../../utils/hydrate-content-entity-bodies";
+import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 import {
   appendFooterToLastReply,
   buildTranscriptBlockGroups,
@@ -47,8 +46,8 @@ import type {
   TwitterBotMentionLogicDeps,
   TwitterBotMentionWorkflows,
 } from "./types";
-import { isStaleProcessingMention } from "./is-stale-processing-mention";
-import { schedulePostReplyFinalization } from "./schedule-post-reply-finalization";
+import { isStaleProcessingMention } from "../utils/is-stale-processing-mention";
+import { schedulePostReplyFinalization } from "../utils/schedule-post-reply-finalization";
 import type {
   ProcessTwitterMentionInput,
   ProcessTwitterMentionResult,
@@ -57,6 +56,7 @@ import type {
   TwitterBotMentionRequestContext,
 } from "../types";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
+import { hasReadyYoutubeMediaReference } from "../utils/process-twitter-mention-helpers";
 
 const LAST_REPLY_FOOTER =
   "Save, search & summarize what you read/watch online :\nmemex.garden/dashboard";
@@ -151,15 +151,6 @@ function toFiniteOffset(value: unknown): number {
     }
   }
   return 0;
-}
-
-function hasReadyYoutubeMediaReference(
-  media: TweetContentEntity["media"],
-): boolean {
-  return extractTwitterYoutubeMediaEntries(media).some(
-    (entry) =>
-      typeof entry.asset_id === "string" && entry.asset_id.trim().length > 0,
-  );
 }
 
 function hasTranscribableMediaCandidate(

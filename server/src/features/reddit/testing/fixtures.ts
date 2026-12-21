@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type {
   Reddit3PostResponse,
   Reddit60SubredditAboutResponse,
-} from "../services";
+} from "../types";
 
 const TEST_DIR = __dirname;
 

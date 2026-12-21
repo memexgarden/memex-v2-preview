@@ -3,8 +3,8 @@ import {
   mapCanonicalChunkAnchorContentIdDeterministic,
   mapContentSearchChunkIdDeterministic,
 } from "@app/common/features/page-interactions";
-import { resolvePdfImageSelectorContentIdFromSourceRef } from "~/utils/image-url";
-import { getContentIdForUrl } from "~/utils/page-interactions";
+import { resolvePdfImageSelectorContentIdFromSourceRef } from "~/features/core/utils/image-url";
+import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import {
   buildChatThreadMessageChunks,
@@ -90,7 +90,8 @@ import {
   type SelectorChunkSpec,
 } from "./selector-chunks";
 import type { PendingEmbedding } from "./types";
-import type { FunctionHandlerDeps } from "../../../../functions/types";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { formatStringList } from "./canonical-chunks-helpers";
 
 const MAX_PDF_CHUNK_CHARS = 3000;
 const TRANSCRIPT_CHUNK_MAX_CHARS = 3000;
@@ -518,16 +519,6 @@ function getFirstRowString(
   }
 
   return "";
-}
-
-function formatStringList(value: unknown): string {
-  return Array.isArray(value)
-    ? value
-        .filter((item): item is string => typeof item === "string")
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .join(", ")
-    : "";
 }
 
 function formatContentTypeContext(contentType: string): string {

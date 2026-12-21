@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { QueueAutomationState } from "../../../utils/paced-queue";
+import type { QueueAutomationState } from "../utils/paced-queue";
 
 export class PacedQueueStorage<TCursor = string | null> {
   constructor(private readonly filePath: string) {}

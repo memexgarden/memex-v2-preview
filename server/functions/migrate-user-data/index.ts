@@ -41,7 +41,9 @@ import {
 // their table at each write; Postgres checks the columns.
 import type { Json, TablesInsert } from "@app/common/storage/database.types.ts";
 import { UUID_NAMESPACE } from "../../../common/src/features/ids/uuid-namespace.ts";
-import { indexContent } from "~/features/search/logic/index-content.ts";
+import { indexContent } from "~/features/search/handlers/index-content.ts";
+import { legacyLookupKey } from "./index-helpers";
+import type { LegacyLibraryLookup } from "./index-helpers";
 
 const MIGRATION_SETTINGS_KEY = "firestoreMigrationV1";
 const MIGRATION_EXECUTION_KEY = "firestoreMigrationV1Execution";
@@ -1170,16 +1172,6 @@ function chunkValues<T>(values: T[], size: number): T[][] {
     out.push(values.slice(i, i + size));
   }
   return out;
-}
-
-type LegacyLibraryLookup = {
-  legacyId: string;
-  typeHint?: string | null;
-};
-
-function legacyLookupKey(entry: LegacyLibraryLookup): string {
-  const typeHint = entry.typeHint ?? "";
-  return `${typeHint}|${entry.legacyId}`;
 }
 
 function normalizeLegacyReferenceId(candidate: unknown): string | null {

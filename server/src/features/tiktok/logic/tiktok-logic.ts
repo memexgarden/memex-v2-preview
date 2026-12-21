@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   TiktokContentEntity,
   ImageMediaEntry,
@@ -19,14 +19,14 @@ import type {
   TiktokEnrichmentWorkflow,
 } from "../types";
 import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
   type RecoverableEnrichContentOutput,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
 
-import { analyzeTiktokMedia } from "./analyze-tiktok-media";
+import { analyzeTiktokMedia } from "../utils/analyze-tiktok-media";
 
 type TiktokEnrichmentDeps = Pick<
   FunctionHandlerDeps,

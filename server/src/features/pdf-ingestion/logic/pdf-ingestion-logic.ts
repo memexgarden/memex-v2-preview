@@ -1,23 +1,15 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
-import type {
-  SaveContentInput,
-  SaveContentOutput,
-  PdfSourceStorageReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import type {
-  OpenRouterMessage,
-  OpenRouterServiceInterface,
-} from "~/features/open-router/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { OpenRouterMessage } from "~/features/open-router/types";
 import type {
   PdfIngestionInitializeInput,
   PdfIngestionInitializeOutput,
-} from "../services";
+} from "../services/pdf-ingestion-runner-service";
 import type { PdfIngestionServiceInterface } from "../services/pdf-ingestion-service";
-import type { SafeOutboundRequestServiceInterface } from "../../../services/safe-outbound-request-service";
-import type { PdfIngestionStorageInterface } from "../storage";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/safe-outbound-request-service";
+import type { PdfIngestionStorageInterface } from "../storage/pdf-ingestion-storage";
 import type {
   PdfMetadata,
   PdfLlmUsage,
@@ -92,13 +84,13 @@ import {
   PDF_METADATA_EXTRACTION_PAGE_LIMIT,
   PDF_METADATA_EXTRACTION_MAX_CHARS,
   PDF_GENERATED_ABSTRACT_TARGET_WORDS,
-  getGlobalImageAssetPath,
-  normalizePdfPublishedAt,
   pdfMetadataObject,
 } from "../utils";
+import { getGlobalImageAssetPath } from "@app/common/utils/image-url";
+import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
 
+import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
 export {
-  buildPdfImageIdentity,
   buildPdfImagePositionMetadata,
   buildPdfImageSelectorContentId,
   buildPdfImageStorageObjectPath,
@@ -110,6 +102,7 @@ export {
   buildPdfPageProcessingPlan,
   getCanonicalPdfContentEntityIdFromSourcePath,
 } from "../utils";
+export { buildPdfImageIdentity } from "@app/common/utils/pdf-image-identity";
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 const PDF_SOURCE_MAX_BYTES = 150 * 1024 * 1024;
@@ -119,7 +112,11 @@ import type {
   PdfIndexContentDispatch,
   PdfOpenRouterChat,
   PdfSaveContentEntity,
-} from "./pdf-ingestion-logic-types";
+} from "../utils/pdf-ingestion-logic-types";
+import type {
+  PdfSavedCover,
+  PdfLoadedSource,
+} from "../utils/pdf-ingestion-helpers";
 
 export type {
   PdfAutoTagContentDispatch,
@@ -149,13 +146,6 @@ export type PdfIngestionLogicDeps = BackendLogicProps<
 type PdfStageDependencies = {
   triggerIndexContent?: PdfIndexContentDispatch;
   triggerAutoTagContent?: PdfAutoTagContentDispatch;
-};
-type PdfSavedCover = {
-  storageBucket: string;
-  storagePath: string;
-  width: number;
-  height: number;
-  crop: PdfRenderedCover["crop"];
 };
 export type PdfUploadCoverOptions = PdfStageDependencies & {
   contentEntityId: string;
@@ -222,22 +212,6 @@ export type PdfLaneOptions = {
   applyPageOutcomes(input: PdfPageOutcomes): Promise<void>;
   pageJobMaxAttempts: number;
 };
-type PdfLoadedSource =
-  | {
-      sourceKind: "storage";
-      sourceStorage: PdfSourceStorageReference;
-      sourceBytes: Uint8Array;
-      sourceUrl?: undefined;
-    }
-  | { sourceKind: "url"; sourceUrl: string; sourceBytes: Uint8Array };
-
-export class PdfInsufficientCreditsError extends Error {
-  errorCode = "SAVE_CONTENT_INSUFFICIENT_CREDITS";
-  constructor() {
-    super("Not enough credits to save this PDF");
-    this.name = "PdfInsufficientCreditsError";
-  }
-}
 
 export class PdfIngestionLogic extends Logic<
   PdfIngestionLogicDeps,

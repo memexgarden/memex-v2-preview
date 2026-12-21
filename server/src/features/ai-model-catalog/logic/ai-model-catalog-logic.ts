@@ -1,5 +1,5 @@
-import type { BackendServicesModules } from "../../../services/types";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendStorageModules } from "../../core/storage/types";
 import type { AiIqServiceInterface } from "../types";
 
 export class AIModelCatalogLogic {

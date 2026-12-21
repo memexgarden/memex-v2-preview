@@ -1,5 +1,5 @@
-import { SafeOutboundRequestService } from "../../../services/safe-outbound-request-service";
-import type { SafeOutboundResponse } from "../../../utils/outbound-request-safety";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundResponse } from "../../core/utils/outbound-request-safety";
 import { LinkedInPublicPostFetchError } from "../types";
 import type {
   LinkedInPostAcquisition,

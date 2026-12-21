@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { invokeEnrichContentAndEnsureSuccess } from "../../../functions/internal-invoke";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import { invokeEnrichContentAndEnsureSuccess } from "../../cloud-functions/utils/internal-invoke";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 export function ensureContentEntityRequiredEnrichment(params: {
   deps: FunctionHandlerDeps;

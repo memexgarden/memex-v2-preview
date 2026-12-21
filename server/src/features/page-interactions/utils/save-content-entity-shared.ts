@@ -154,7 +154,7 @@ import {
   detectContentType,
   getAbsoluteLinkedInPostUrlFromRelativeUrl,
   getContentIdForUrl,
-} from "~/utils/page-interactions";
+} from "~/features/core/utils/page-interactions";
 export {
   detectContentType,
   getAbsoluteLinkedInPostUrlFromRelativeUrl,
@@ -201,17 +201,17 @@ import { generateUUID } from "@app/common/utils/generate-uuid";
 export { generateUUID };
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
 export { isDemoUserId };
-import { getEnv } from "../../../utils/env";
+import { getEnv } from "../../core/utils/env";
 export { getEnv };
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 export type { FunctionHandlerDeps, FunctionHandlerOptions };
 import {
   invokeEnrichContentAndEnsureSuccess,
   triggerAutoTagContentBestEffort,
-} from "../../../functions/internal-invoke";
+} from "../../cloud-functions/utils/internal-invoke";
 export { invokeEnrichContentAndEnsureSuccess, triggerAutoTagContentBestEffort };
 import {
   extractTwitterVideoMediaEntries,
@@ -235,7 +235,7 @@ export {
 };
 import { resolveMediaRangeTextFromYoutubeEntity } from "./media-range-selector-text";
 export { resolveMediaRangeTextFromYoutubeEntity };
-import { getErrorMessage } from "../../../functions/utils/error-message";
+import { getErrorMessage } from "../../core/utils/error-message";
 export { getErrorMessage };
 import { normalizeWebContentEntityForResponse } from "./normalize-web-content-entity";
 export { normalizeWebContentEntityForResponse };

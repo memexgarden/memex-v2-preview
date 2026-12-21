@@ -9,7 +9,7 @@ import type {
   markContentProcessingPipelineCompleted,
   markContentProcessingStageCompleted,
   waitForContentProcessingStage,
-} from "../../content-processing/logic/processing-requests";
+} from "../../content-processing/utils/processing-requests";
 
 import { dedupeFetchedEntities } from "../utils/dedupe-fetched-entities";
 import { extractAnnotationRelationshipIdsFromContent } from "../utils/extract-annotation-relationship-ids-from-content";
@@ -20,7 +20,7 @@ import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import type {
   FunctionHandlerDeps,
   PageInteractionsRuntimeWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 
 type WithoutDeps<Operation extends (input: never) => unknown> = (

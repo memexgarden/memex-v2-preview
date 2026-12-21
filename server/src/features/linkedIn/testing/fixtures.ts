@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { MediaTranscriptionResponse } from "../../media-transcription/services";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 
 const TEST_DIR = __dirname;
 

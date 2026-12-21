@@ -14,9 +14,9 @@ import {
 import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
-import type { ContentBillingWorkflow } from "../../../functions/types";
-import type { EmbeddingResponse } from "../../open-router/services/embedding-request";
-import { MemexServicesError } from "../errors";
+import type { ContentBillingWorkflow } from "../../core/handlers/types";
+import type { EmbeddingResponse } from "../../open-router/utils/embedding-request";
+import { MemexServicesError } from "../utils/errors";
 import type { MemexServicesStorage } from "../storage/memex-services-storage";
 
 // One request costs Memex money before it is charged, so its size has a limit.

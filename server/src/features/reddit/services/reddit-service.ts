@@ -6,7 +6,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
 import { decodeHTML } from "@app/common/utils/html-utils";
-import { SafeOutboundRequestService } from "../../../services/safe-outbound-request-service";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type {
   RedditFetchResponse,
@@ -21,16 +21,15 @@ import type {
   UnsavedSubredditContentEntity,
 } from "../types";
 
+import { RedditShareUrlResolutionError } from "../utils/reddit-share-url-resolution-error";
 export type {
   RedditFetchResponse,
   Reddit3RateLimitInfo,
   Reddit3PostResponse,
   FetchRedditPostByUrlResult,
   RedditSubredditInfoResponse,
-  Reddit60SubredditAboutResponse,
   FetchSubredditByNameResult,
   RedditRemoteAsset,
-  RedditServiceInterface,
   UnsavedRedditContentEntity,
   UnsavedSubredditContentEntity,
 } from "../types";
@@ -64,18 +63,6 @@ function sniffRedditVideoMimeType(bytes: Uint8Array): string | null {
   if (startsWithBytes(4, [0x66, 0x74, 0x79, 0x70])) return "video/mp4";
   if (startsWithBytes(0, [0x1a, 0x45, 0xdf, 0xa3])) return "video/webm";
   return null;
-}
-
-export class RedditShareUrlResolutionError extends Error {
-  readonly code = "WEB_FETCH_FAILED";
-
-  constructor(
-    message: string,
-    public readonly status?: number,
-  ) {
-    super(message);
-    this.name = "RedditShareUrlResolutionError";
-  }
 }
 
 function isRedditHostname(hostname: string): boolean {

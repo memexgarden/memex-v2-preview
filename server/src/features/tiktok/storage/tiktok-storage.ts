@@ -1,5 +1,5 @@
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
 
 export interface TiktokContentEntityRow {
   id: string;

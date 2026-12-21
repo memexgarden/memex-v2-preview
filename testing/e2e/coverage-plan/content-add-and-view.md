@@ -31,11 +31,11 @@ dashboard file picker accepts `application/pdf,.pdf,image/*` only
 (`client/src/features/dashboard/ui/overlays/dashboard-file-drop-overlay.tsx:141`).
 
 Provider legend: **free-net** = direct public fetch, needs internet only;
-**social** = social provider adapter (`server/src/features/social-content/services/provider-config.ts`,
+**social** = social provider adapter (`server/src/features/social-content/utils/provider-config.ts`,
 mode `memex` needs `MEMEX_SOCIAL_API_KEY`, mode `socialcrawl` needs
 `SOCIALCRAWL_API_KEY`; both paid external APIs); **OR** = OpenRouter (paid,
 `OPENROUTER_API_KEY`); **STT** = media transcription worker
-(`server/src/features/media-transcription/runtime/server.mjs`, runs locally on
+(`server/src/features/media-transcription/workers/server.mjs`, runs locally on
 the background-workers port but calls xAI / Groq speech-to-text, paid).
 
 | Type                                       | How a user adds it                                                | Save/fetch                                                                         | Enrichment                                                                                         | Viewer (`/read?contentId=`)                                           |
@@ -68,19 +68,19 @@ pipeline (`pdf_ingestion_jobs`).
 
 ### What runs on localhost
 
-| Stage                                | Provider                                                                | Paid / external      | Runs on an isolated localhost namespace?                                                                                                                             |
-| ------------------------------------ | ----------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web page fetch                       | direct HTTPS fetch                                                      | free, needs internet | yes                                                                                                                                                                  |
-| PDF bytes upload + metadata          | local object storage, client XMP parse                                  | free                 | yes                                                                                                                                                                  |
-| PDF page extraction (text/vision)    | OR vision model                                                         | **paid**             | only with `OPENROUTER_API_KEY` (in `server/.env.local`)                                                                                                              |
-| Image upload                         | local object storage                                                    | free                 | yes                                                                                                                                                                  |
-| Image description                    | OR vision                                                               | **paid**             | only with OR key                                                                                                                                                     |
-| Social fetch (YouTube, X, Reddit, …) | social provider                                                         | **paid** external    | only if namespace sets `MEMEX_SOCIAL_PROVIDER_MODE=socialcrawl` (key in `.env.local`) or `MEMEX_SOCIAL_API_KEY`; default mode `memex` without key → `not_configured` |
-| YouTube transcript                   | social `youtube-transcript`                                             | **paid**             | as above                                                                                                                                                             |
-| Generate transcript from audio       | social `youtube-audio` + STT (xAI/Groq)                                 | **paid** ×2          | needs social key + `GROQ_API_KEY`/`XAI_API_KEY`                                                                                                                      |
-| Default summary                      | user's connected provider runtime, else OR qwen                         | **paid** (OR)        | with OR key                                                                                                                                                          |
-| Embeddings                           | OR `google/gemini-embedding-2` (`server/src/utils/embedding-config.ts`) | **paid**             | with OR key; without it `indexing_status` fails                                                                                                                      |
-| Qdrant writes, selectors, chunks     | local Qdrant/Postgres                                                   | free                 | yes                                                                                                                                                                  |
+| Stage                                | Provider                                                                              | Paid / external      | Runs on an isolated localhost namespace?                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web page fetch                       | direct HTTPS fetch                                                                    | free, needs internet | yes                                                                                                                                                                  |
+| PDF bytes upload + metadata          | local object storage, client XMP parse                                                | free                 | yes                                                                                                                                                                  |
+| PDF page extraction (text/vision)    | OR vision model                                                                       | **paid**             | only with `OPENROUTER_API_KEY` (in `server/.env.local`)                                                                                                              |
+| Image upload                         | local object storage                                                                  | free                 | yes                                                                                                                                                                  |
+| Image description                    | OR vision                                                                             | **paid**             | only with OR key                                                                                                                                                     |
+| Social fetch (YouTube, X, Reddit, …) | social provider                                                                       | **paid** external    | only if namespace sets `MEMEX_SOCIAL_PROVIDER_MODE=socialcrawl` (key in `.env.local`) or `MEMEX_SOCIAL_API_KEY`; default mode `memex` without key → `not_configured` |
+| YouTube transcript                   | social `youtube-transcript`                                                           | **paid**             | as above                                                                                                                                                             |
+| Generate transcript from audio       | social `youtube-audio` + STT (xAI/Groq)                                               | **paid** ×2          | needs social key + `GROQ_API_KEY`/`XAI_API_KEY`                                                                                                                      |
+| Default summary                      | user's connected provider runtime, else OR qwen                                       | **paid** (OR)        | with OR key                                                                                                                                                          |
+| Embeddings                           | OR `google/gemini-embedding-2` (`server/src/features/core/utils/embedding-config.ts`) | **paid**             | with OR key; without it `indexing_status` fails                                                                                                                      |
+| Qdrant writes, selectors, chunks     | local Qdrant/Postgres                                                                 | free                 | yes                                                                                                                                                                  |
 
 ---
 
@@ -610,114 +610,7 @@ Stability: stable (6 commits)
 
 ## black-box-coverage.json fragment
 
-```json
-{
-  "content-viewer": {
-    "status": "unstable",
-    "note": "Viewer isolation and page bridge reworked 2026-11-30/12-01; planned workflows: read-saved-web-page, read-pdf, pdf-highlight-and-screenshot, watch-youtube-in-viewer, unsupported-type-shows-placeholder"
-  },
-  "reader-sidebar": {
-    "workflows": {
-      "transcript-loads-or-recovers": { "status": "planned" },
-      "export-transcript-selection": { "status": "planned" },
-      "add-transcript-reference-to-note": { "status": "planned" }
-    }
-  },
-  "transcript-display": {
-    "workflows": { "search-and-seek-transcript": { "status": "planned" } }
-  },
-  "video": { "workflows": { "use-mini-player": { "status": "planned" } } },
-  "youtube": {
-    "workflows": {
-      "youtube-snapshot": { "status": "planned" },
-      "youtube-add-note-and-speed": { "status": "planned" },
-      "youtube-summarize": { "status": "planned" }
-    }
-  },
-  "media-transcription": {
-    "status": "unstable",
-    "note": "X video transcription fixes 2026-11-23/24 not yet deployed; planned workflow: transcribe-social-video"
-  },
-  "image-support": {
-    "workflows": {
-      "uploaded-and-remote-images-render": { "status": "planned" }
-    }
-  },
-  "save-outbox": {
-    "workflows": { "failed-save-replays-later": { "status": "planned" } }
-  },
-  "arxiv": {
-    "workflows": {
-      "extension-arxiv-save-and-view": { "status": "planned" }
-    }
-  },
-  "browser-pdf-viewer": {
-    "workflows": {
-      "extension-chrome-pdf-viewer-button": { "status": "planned" }
-    }
-  },
-  "cloud-functions": {
-    "status": "not-applicable",
-    "reason": "Internal function transport without UI; covered by save workflows"
-  },
-  "content-extraction": {
-    "status": "not-applicable",
-    "reason": "Extension extraction service without UI; covered by extension-save-page"
-  },
-  "pdf-metadata": {
-    "status": "not-applicable",
-    "reason": "PDF metadata parsing utility; covered by upload-pdf-file"
-  },
-  "images": {
-    "status": "not-applicable",
-    "reason": "file-to-base64 utility only"
-  },
-  "image-compression": {
-    "status": "not-applicable",
-    "reason": "Upload compression helper; covered by upload-image-file"
-  },
-  "svg-renderer": {
-    "status": "not-applicable",
-    "reason": "No importer outside the folder; likely unused"
-  }
-}
-```
-
-Entry-point workflows for the owning folders (merge with the dashboard,
-search and in-page-ui plans):
-
-```json
-{
-  "dashboard": {
-    "workflows": {
-      "add-single-url": { "status": "planned" },
-      "add-url-with-tags": { "status": "planned" },
-      "add-multiple-urls": { "status": "planned" },
-      "add-url-per-content-type": { "status": "planned" },
-      "upload-pdf-file": { "status": "planned" },
-      "upload-image-file": { "status": "planned" },
-      "drop-files-on-dashboard": { "status": "planned" },
-      "retry-or-remove-failed-import": { "status": "planned" },
-      "saved-content-becomes-searchable": { "status": "planned" },
-      "processing-failure-is-visible": { "status": "planned" },
-      "image-gets-description": { "status": "planned" },
-      "pdf-pages-ingested": { "status": "planned" }
-    }
-  },
-  "search": {
-    "workflows": { "add-url-from-search-field": { "status": "planned" } }
-  },
-  "in-page-ui": {
-    "workflows": { "extension-save-page": { "status": "planned" } }
-  }
-}
-```
-
-Mobile (`mobile-share-url`, `mobile-share-image`) belong to the mobile
-touchpoint, which has no `client/src/features/` key; track them in the mobile
-config.
-
----
+Moved to [content-add-and-view-black-box-fragment.md](./content-add-and-view-black-box-fragment.md).
 
 ## Shared page objects and fixtures needed
 

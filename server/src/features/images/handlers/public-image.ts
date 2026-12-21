@@ -1,7 +1,7 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { PublicImageLogic } from "../logic/public-image-logic";
 
 export async function publicImage(

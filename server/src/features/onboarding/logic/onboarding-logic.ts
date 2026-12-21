@@ -3,7 +3,7 @@ import type { UsageEntitlement } from "@app/common/features/entitlements/storage
 import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import { normalizeOnboardingPath } from "@app/common/features/onboarding/utils";
-import type { BackendLogicProps } from "~/functions/types";
+import type { BackendLogicProps } from "~/features/core/handlers/types";
 import type { UsersAccountLogic } from "~/features/users/types";
 
 type OnboardingLogicDeps = BackendLogicProps & {

@@ -1,8 +1,8 @@
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import type { EnrichContentResult } from "../../../functions/utils/deferred-enrichment";
+} from "../../core/handlers/types";
+import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
 import type { EnrichLinkedInProfileContentInput } from "../logic/linkedin-profile-enrichment-logic";
 
 export async function enrichLinkedInProfileContent(

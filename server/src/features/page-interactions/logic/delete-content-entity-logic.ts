@@ -6,7 +6,7 @@ import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import type {
   FunctionHandlerDeps,
   PageInteractionsRuntimeWorkflow,
-} from "~/functions/types";
+} from "~/features/core/handlers/types";
 
 const EMPTY_DELETE_RESULT: DeleteContentEntityOutput = {
   deletedAnnotationContentIds: [],

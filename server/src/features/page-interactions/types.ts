@@ -3,7 +3,7 @@ import type {
   TypeSafeEvaluation,
   TypeSafeQuestions,
 } from "../typesafe/services/types";
-import type { getContentProcessingBillingContext } from "../../functions/utils/content-processing-billing-context";
+import type { getContentProcessingBillingContext } from "../core/utils/content-processing-billing-context";
 import type {
   EnrichContentInput,
   EnrichContentOutput,

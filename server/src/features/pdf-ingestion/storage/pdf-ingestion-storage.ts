@@ -1,7 +1,7 @@
 import type { Database } from "@app/common/storage/database.types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type { PdfMetadata } from "../types";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/services/object-storage-service";
 
 type Tables = Database["public"]["Tables"];
 type Functions = Database["public"]["Functions"];

@@ -2,7 +2,7 @@ import type { MediaTranscription } from "@app/common/features/media-transcriptio
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { TranscribeMediaInput } from "../types";
 
 export async function transcribeMedia(

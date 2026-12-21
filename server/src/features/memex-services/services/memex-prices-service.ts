@@ -10,8 +10,12 @@ import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints"
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+interface MemexPricesServiceInterface {
+  fetchPrices(): Effect.Effect<MemexPrices, Error>;
+}
+
 /** The prices that memex.garden publishes; they need no account. */
-export class MemexPricesService {
+export class MemexPricesService implements MemexPricesServiceInterface {
   constructor(private readonly hostedOrigin: string) {}
 
   fetchPrices(): Effect.Effect<MemexPrices, Error> {

@@ -16,7 +16,7 @@ import {
   mapSharedSegmentContentIdDeterministic,
 } from "@app/common/features/page-interactions/id-policy";
 import type { CommonJson } from "@app/common/storage/database-client-types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type SavedContentEntity = ContentEntity & {
   contentEntityId: string;

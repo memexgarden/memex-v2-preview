@@ -1,8 +1,8 @@
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 import type { WrapperDeps } from "@shared/wrapper.ts";
 import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import type { TwitterContentEnrichmentCollaborators } from "../content-enrichment";
+import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
 
 type AnalyzeImageServices = WrapperDeps["services"];
 

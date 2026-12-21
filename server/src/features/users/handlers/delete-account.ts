@@ -2,7 +2,7 @@ import type { DeleteUserAccountInput, DeleteUserAccountOutput } from "./types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
+} from "~/features/core/handlers/types";
 
 export const deleteUserAccountOptions: FunctionHandlerOptions = {
   requiresAuth: true,

@@ -4,13 +4,13 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/config.ts";
-import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/function-runtime.ts";
-import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/static-web.ts";
+import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
+import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/runtime/function-runtime.ts";
+import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/runtime/static-web.ts";
 import {
   toWebRequest,
   writeWebResponse,
-} from "../../../server/src/functions/utils/node-http.ts";
+} from "../../../server/src/features/core/utils/node-http.ts";
 import { createDatabaseTemplate, openTestDatabase } from "./database.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";

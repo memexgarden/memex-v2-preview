@@ -3,7 +3,7 @@ import type {
   TwitterProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { getContentIdForUrl } from "~/utils/page-interactions";
+import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
 
 function isNonEmptyString(value: unknown): value is string {

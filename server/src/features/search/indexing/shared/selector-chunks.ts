@@ -10,7 +10,7 @@ import { mapContentSearchChunkIdDeterministic } from "@app/common/features/page-
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { PendingEmbedding } from "./types";
-import type { FunctionHandlerDeps } from "../../../../functions/types";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 
 import {
   SEARCH_CHUNK_STRATEGY_KEY,

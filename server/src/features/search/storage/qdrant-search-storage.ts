@@ -1,4 +1,5 @@
-import { getEnv } from "../../../utils/env";
+import { getEnv } from "../../core/utils/env";
+import { record } from "../utils/qdrant-search-helpers";
 
 export const QDRANT_DENSE_DIMENSIONS = 1536;
 export const QDRANT_DENSE_VECTOR = "dense";
@@ -127,13 +128,6 @@ const PAYLOAD_INDEXES: Record<
   chunk_type: "keyword",
   user_ids: "uuid",
 };
-
-function record(value: unknown, label: string): Record<string, unknown> {
-  if (typeof value !== "object" || value == null || Array.isArray(value)) {
-    throw new Error(`Invalid Qdrant ${label}`);
-  }
-  return value as Record<string, unknown>;
-}
 
 function optionalRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value == null || Array.isArray(value)) {

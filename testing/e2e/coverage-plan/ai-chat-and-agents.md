@@ -36,7 +36,7 @@ runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts
   - prompt templates: `user_prompt_templates` (`id, user_id, data, deleted_at`), mirrored in IndexedDB `memex-prompt-templates`.
 - Credits: Memex does not pay for chat models. A custom model needs the user's
   own subscription or OpenRouter key
-  (`server/src/features/ai-billing/logic/provider-gateway-contract.ts`).
+  (`server/src/features/ai-billing/utils/provider-gateway-contract.ts`).
 - The PGlite E2E app (`testing/e2e/pglite/start-app.ts`) has no provider
   runtime (`PROVIDER_RUNTIME_URL` = app origin) and rejects every outbound
   request (`External E2E request`). **No AI chat workflow can run there.** AI

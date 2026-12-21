@@ -3,7 +3,7 @@ import { parseTwitterProfilePayload } from "../utils/parse-twitter-profile-paylo
 import {
   normalizeTwttrApiTweetPayload,
   normalizeTwttrApiUserPayload,
-} from "./normalize-twttrapi-payload";
+} from "../utils/normalize-twttrapi-payload";
 
 import type {
   TwitterAuthenticatedUserProfile,

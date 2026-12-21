@@ -2,7 +2,7 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import type { PublicWebDetectionEvidence } from "@app/common/features/page-interactions/public-web-detection";
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type { PageRetrievalEvaluation, PageRetrievalRequest } from "../types";
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 import { cleanHtmlForSave } from "../utils/clean-html-for-save";
 import {
   compareBrowserAndFetchedHtml,
@@ -24,6 +24,7 @@ import {
   type WebFetchFailureReason,
 } from "../utils/save-content-entity-shared";
 import type { FetchPublicUrlContentOperation } from "../utils/save-content-workflow-ports";
+import { getUrlWithoutQueryValues } from "../utils/page-content-retrieval-helpers";
 
 const PAGE_VALIDATION_TIMEOUT_MS = 10_000;
 const FIRECRAWL_LOADING_WAIT_MS = 2_000;
@@ -131,17 +132,6 @@ function roundScore(score: number | null | undefined): number | undefined {
 function getDomain(url: string | undefined): string | null {
   try {
     return url ? new URL(url).hostname : null;
-  } catch {
-    return null;
-  }
-}
-
-function getUrlWithoutQueryValues(url: string | undefined): string | null {
-  try {
-    if (!url) return null;
-    const parsed = new URL(url);
-    const keys = Array.from(new Set(parsed.searchParams.keys()));
-    return `${parsed.origin}${parsed.pathname}${keys.length > 0 ? `?${keys.map((key) => `${key}=`).join("&")}` : ""}`;
   } catch {
     return null;
   }

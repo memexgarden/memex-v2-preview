@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import type { PrefetchedXProfile } from "@app/common/features/page-interactions/cloud-functions/types";
-import { buildOAuth1AuthorizationHeader } from "../../../utils/oauth1-authorization-header";
+import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
 
+import { XSyncApiError } from "../utils/x-sync-api-error";
 const API_BASE_URL = "https://api.x.com";
 
 const POST_QUERY = {
@@ -106,16 +107,6 @@ export interface XPageParams {
   xUserId: string;
   maxResults: number;
   paginationToken?: string;
-}
-
-export class XSyncApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "XSyncApiError";
-  }
 }
 
 function asRecord(value: unknown): XRawRecord | null {

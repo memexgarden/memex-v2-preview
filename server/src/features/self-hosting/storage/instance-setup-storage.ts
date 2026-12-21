@@ -15,7 +15,7 @@ import {
   parseEnvFile,
   updateEnvironment,
 } from "../../../../launcher/storage-environment.mjs";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import {
   EMBEDDED_CHUNK_ROLES_BY_TYPE,
   UNEMBEDDED_CHUNK_ROLES,

@@ -6,17 +6,18 @@ import type {
   StripeSavedCard,
   StripeSavedCardChargeResult,
   StripeServiceInterface,
-} from "./index";
+} from "./types";
 import {
   createStripeAgenticPayment,
   type StripeAgenticPaymentOptions,
-} from "./stripe-agentic-payment";
+} from "../utils/stripe-agentic-payment";
 import {
   STRIPE_MODEL_CREDIT_METADATA_KEYS,
   STRIPE_MODEL_CREDIT_TOP_UP_KIND,
-} from "./stripe-model-credit-metadata";
+} from "../utils/stripe-model-credit-metadata";
 import {
   escapeStripeSearchString,
+  fetchStripeJson,
   normalizeStripePriceId,
   ONGOING_STRIPE_SUBSCRIPTION_STATUSES,
   parseStripeErrorMessage,
@@ -34,7 +35,7 @@ import {
   type StripePriceResponse,
   type StripeSubscriptionResponse,
   type StripeSubscriptionSearchResponse,
-} from "./stripe-api-helpers";
+} from "../utils/stripe-api-helpers";
 
 export class StripeService implements StripeServiceInterface {
   successRedirectUrl: string;
@@ -59,25 +60,6 @@ export class StripeService implements StripeServiceInterface {
     return {
       Authorization: `Bearer ${this.config.secretKey}`,
     };
-  }
-
-  private async fetchStripeJson<T>(
-    path: string,
-    init?: RequestInit,
-  ): Promise<T> {
-    const response = await fetch(`https://api.stripe.com/v1/${path}`, {
-      ...init,
-      signal: init?.signal ?? AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `Stripe API error: ${response.status} ${response.statusText} ${errorText}`,
-      );
-    }
-
-    return (await response.json()) as T;
   }
 
   private async createCheckoutSession(
@@ -134,7 +116,7 @@ export class StripeService implements StripeServiceInterface {
   private async fetchStripePrice(
     priceId: string,
   ): Promise<StripePriceResponse> {
-    return this.fetchStripeJson<StripePriceResponse>(
+    return fetchStripeJson<StripePriceResponse>(
       `prices/${encodeURIComponent(priceId)}`,
       {
         method: "GET",
@@ -165,17 +147,16 @@ export class StripeService implements StripeServiceInterface {
         searchParams.set("page", nextPage);
       }
 
-      const payload =
-        await this.fetchStripeJson<StripeSubscriptionSearchResponse>(
-          `subscriptions/search?${searchParams.toString()}`,
-          {
-            method: "GET",
-            headers: {
-              ...this.authHeader,
-              "Stripe-Version": STRIPE_API_VERSION,
-            },
+      const payload = await fetchStripeJson<StripeSubscriptionSearchResponse>(
+        `subscriptions/search?${searchParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            ...this.authHeader,
+            "Stripe-Version": STRIPE_API_VERSION,
           },
-        );
+        },
+      );
 
       for (const subscription of payload.data ?? []) {
         if (
@@ -202,7 +183,7 @@ export class StripeService implements StripeServiceInterface {
       throw new Error("subscriptionId must be provided");
     }
 
-    await this.fetchStripeJson<unknown>(
+    await fetchStripeJson<unknown>(
       `subscriptions/${encodeURIComponent(normalizedSubscriptionId)}`,
       {
         method: "DELETE",
@@ -242,7 +223,7 @@ export class StripeService implements StripeServiceInterface {
     const searchParams = new URLSearchParams();
     searchParams.set("email", normalizedEmail);
     searchParams.set("limit", "1");
-    const customers = await this.fetchStripeJson<StripeCustomerListResponse>(
+    const customers = await fetchStripeJson<StripeCustomerListResponse>(
       `customers?${searchParams.toString()}`,
       {
         method: "GET",
@@ -268,7 +249,7 @@ export class StripeService implements StripeServiceInterface {
       if (startingAfter) {
         searchParams.set("starting_after", startingAfter);
       }
-      const customers = await this.fetchStripeJson<StripeCustomerListResponse>(
+      const customers = await fetchStripeJson<StripeCustomerListResponse>(
         `customers?${searchParams.toString()}`,
         {
           method: "GET",
@@ -467,7 +448,7 @@ export class StripeService implements StripeServiceInterface {
       throw new Error("chargeId must be provided");
     }
 
-    const charge = await this.fetchStripeJson<StripeChargeResponse>(
+    const charge = await fetchStripeJson<StripeChargeResponse>(
       `charges/${encodeURIComponent(normalizedChargeId)}`,
       {
         method: "GET",
@@ -534,7 +515,7 @@ export class StripeService implements StripeServiceInterface {
       throw new Error("chargeId must be provided");
     }
 
-    const charge = await this.fetchStripeJson<StripeChargeResponse>(
+    const charge = await fetchStripeJson<StripeChargeResponse>(
       `charges/${encodeURIComponent(normalizedChargeId)}`,
       {
         method: "GET",
@@ -574,7 +555,7 @@ export class StripeService implements StripeServiceInterface {
     if (!normalizedDisputeId) {
       throw new Error("disputeId must be provided");
     }
-    const dispute = await this.fetchStripeJson<StripeDisputeResponse>(
+    const dispute = await fetchStripeJson<StripeDisputeResponse>(
       `disputes/${encodeURIComponent(normalizedDisputeId)}`,
       {
         method: "GET",
@@ -626,7 +607,7 @@ export class StripeService implements StripeServiceInterface {
       body.set("email", options.email.trim());
     }
     body.set("metadata[user_id]", options.userId);
-    const customer = await this.fetchStripeJson<StripeCustomerResponse>(
+    const customer = await fetchStripeJson<StripeCustomerResponse>(
       "customers",
       {
         method: "POST",
@@ -648,7 +629,7 @@ export class StripeService implements StripeServiceInterface {
   /** The card saved most recently to the customer, or null when none is saved. */
   async getSavedCard(customerId: string): Promise<StripeSavedCard | null> {
     const paymentMethods =
-      await this.fetchStripeJson<StripePaymentMethodListResponse>(
+      await fetchStripeJson<StripePaymentMethodListResponse>(
         `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
         {
           method: "GET",
@@ -736,7 +717,7 @@ export class StripeService implements StripeServiceInterface {
 
   async getCheckoutSessionPriceIds(sessionId: string): Promise<string[]> {
     const payload =
-      await this.fetchStripeJson<StripeCheckoutSessionLineItemsResponse>(
+      await fetchStripeJson<StripeCheckoutSessionLineItemsResponse>(
         `checkout/sessions/${encodeURIComponent(sessionId)}/line_items?limit=10`,
         {
           method: "GET",
@@ -754,7 +735,7 @@ export class StripeService implements StripeServiceInterface {
   }
 
   async getSubscriptionPriceIds(subscriptionId: string): Promise<string[]> {
-    const payload = await this.fetchStripeJson<StripeSubscriptionResponse>(
+    const payload = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(subscriptionId)}`,
       {
         method: "GET",
@@ -775,7 +756,7 @@ export class StripeService implements StripeServiceInterface {
     subscriptionId: string;
     returnUrl: string;
   }): Promise<{ portalUrl: string }> {
-    const subscription = await this.fetchStripeJson<StripeSubscriptionResponse>(
+    const subscription = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(options.subscriptionId)}`,
       {
         method: "GET",
@@ -795,7 +776,7 @@ export class StripeService implements StripeServiceInterface {
       customer: customerId,
       return_url: options.returnUrl,
     });
-    const session = await this.fetchStripeJson<StripeCheckoutSessionResponse>(
+    const session = await fetchStripeJson<StripeCheckoutSessionResponse>(
       "billing_portal/sessions",
       {
         method: "POST",
@@ -815,7 +796,7 @@ export class StripeService implements StripeServiceInterface {
   }
 
   async getSubscriptionUserId(subscriptionId: string): Promise<string | null> {
-    const payload = await this.fetchStripeJson<StripeSubscriptionResponse>(
+    const payload = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(subscriptionId)}`,
       {
         method: "GET",

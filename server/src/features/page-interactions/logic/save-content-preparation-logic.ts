@@ -18,8 +18,8 @@ import {
 import type {
   FunctionHandlerDeps,
   PageInteractionsRuntimeWorkflow,
-} from "../../../functions/types";
-import { extractHtmlText } from "../../../utils/extract-html-text";
+} from "../../core/handlers/types";
+import { extractHtmlText } from "../../core/utils/extract-html-text";
 import {
   WebFetchFailedError,
   type PageContentRetrieval,

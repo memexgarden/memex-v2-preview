@@ -9,9 +9,9 @@ import {
   selectPreferredLocalizedTranscriptValue,
 } from "@app/common/features/youtube/utils/localized-metadata";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
-import type { BackendStorageModules } from "../../../storage/types";
-import type { ContentSummaryWorkflow } from "../../../functions/types";
-import { formatTranscriptForSummary } from "../../../utils/transcript-summary-references";
+import type { BackendStorageModules } from "../../core/storage/types";
+import type { ContentSummaryWorkflow } from "../../core/handlers/types";
+import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
 
 type VideoSummaryCarrier = Extract<MediaEntry, { type: "video" }>;
 

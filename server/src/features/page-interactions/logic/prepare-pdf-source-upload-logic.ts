@@ -2,7 +2,7 @@ import type {
   PreparePdfSourceUploadInput,
   PreparePdfSourceUploadOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { BackendStorageModules } from "../../../storage/types";
+import type { BackendStorageModules } from "../../core/storage/types";
 import { mapPdfTemporaryUploadIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 
 const PDF_SOURCE_STORAGE_BUCKET = "pdf-assets";

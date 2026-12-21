@@ -1,7 +1,7 @@
 import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
 import type { NamedEntityKind } from "@app/common/features/named-entities/types";
 import type { NamedEntityQueryMention } from "@app/common/features/named-entities/query";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendLogicProps } from "../../core/logic/types";
 import type {
   TypeSafeEvaluateOptions,

@@ -1,10 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { getInstagramMediaAssetPath } from "../handlers/fetch-instagram-assets";
 import type { InstagramMediaPersistenceInput } from "../types";
-import type { InstagramServiceInterface } from "../services";
-import type { InstagramStorage } from "../storage";
+import type { InstagramServiceInterface } from "../types";
+import type { InstagramStorage } from "../storage/instagram-storage";
 
 type InstagramAssetsLogicDeps = {
   services: Pick<FunctionHandlerDeps["services"], "backendSentry"> & {

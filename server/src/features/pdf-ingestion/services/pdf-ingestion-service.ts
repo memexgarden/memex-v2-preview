@@ -1,7 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { Client } from "pg";
 import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
-import { backgroundWorkerServiceAuth } from "../../../functions/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
 
 export type PdfIngestionServiceConfig = {
   logger: LoggerServiceInterface;
@@ -21,7 +21,27 @@ export type PdfAutoTagDispatchInput = {
   processingRequestId?: string;
 };
 
-export class PdfIngestionService {
+export interface PdfIngestionServiceInterface {
+  dispatchIndexContent(
+    contentEntityId: string,
+  ): ReturnType<PdfIngestionService["dispatchIndexContent"]>;
+  dispatchAutoTagContent(
+    input: PdfAutoTagDispatchInput,
+  ): ReturnType<PdfIngestionService["dispatchAutoTagContent"]>;
+  startNotifications(input: {
+    channel: string;
+    onNotification(payload: string): void;
+    onError(error: Error): void;
+    onEnd(): void;
+  }): Promise<() => Promise<void>>;
+  startInterval(
+    callback: () => void,
+    intervalMs: number,
+  ): ReturnType<typeof setInterval>;
+  stopInterval(handle: ReturnType<typeof setInterval>): void;
+}
+
+export class PdfIngestionService implements PdfIngestionServiceInterface {
   private readonly logger: LoggerServiceInterface;
   private readonly functionsUrl: string;
   private readonly backgroundWorkerServiceToken: string;
@@ -193,8 +213,3 @@ export class PdfIngestionService {
     });
   }
 }
-
-export type PdfIngestionServiceInterface = Pick<
-  PdfIngestionService,
-  keyof PdfIngestionService
->;

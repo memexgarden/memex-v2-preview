@@ -5,8 +5,8 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "~/functions/types";
-import { CurrentUserSettingsLogic } from "../logic/current-user-settings";
+} from "~/features/core/handlers/types";
+import { CurrentUserSettingsLogic } from "../logic/current-user-settings-logic";
 
 export const getCurrentUserSettingsOptions: FunctionHandlerOptions = {
   demoAccess: "read",

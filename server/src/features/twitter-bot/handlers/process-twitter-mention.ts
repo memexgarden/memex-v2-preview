@@ -1,5 +1,5 @@
 import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
-import { backgroundWorkerServiceAuth } from "../../../functions/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
 import type { ProcessTwitterMentionInput } from "../types";
 
 export type { ProcessTwitterMentionInput };

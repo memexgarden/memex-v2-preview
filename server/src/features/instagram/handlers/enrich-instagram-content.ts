@@ -2,8 +2,8 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import type { EnrichContentResult } from "../../../functions/utils/deferred-enrichment";
+} from "../../core/handlers/types";
+import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
 import type { EnrichInstagramContentInput } from "../logic/instagram-enrichment-logic";
 
 export async function enrichInstagramContent(

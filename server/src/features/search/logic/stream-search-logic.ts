@@ -1,12 +1,12 @@
 import {
   compactStreamChunkMatchContextsByResultId,
   filterDefinedChunkContextsByResultId,
-} from "./stream-chunk-contexts";
+} from "../utils/stream-chunk-contexts";
 import type {
   FunctionHandlerDeps,
   SearchLogicDeps,
   SearchRequest,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   compactSearchResultEntity,
   type DeferredSearchChunkContexts,
@@ -14,13 +14,13 @@ import {
   normalizeSearchError,
   runSearchFlow,
   type SearchFlowInput,
-} from ".";
+} from "../utils/search-workflow";
 import {
   isReadOnlyDemoSearch,
   resolveEffectiveSearchUser,
-} from "./resolve-effective-search-user";
-import { streamLibraryBrowse } from "./library-browse";
-import { warmUpSearchConnections } from "./stream-search-warm-up";
+} from "../utils/resolve-effective-search-user";
+import { streamLibraryBrowse } from "../utils/library-browse";
+import { warmUpSearchConnections } from "../utils/stream-search-warm-up";
 import type {
   SearchChunkContextsByResultId,
   SearchChunkMatchContextsByResultId,
@@ -33,7 +33,7 @@ import {
   resolveSearchRequestId,
   type SearchServerPhaseTimings,
   startSearchServerRequest,
-} from "./search-server-timing";
+} from "../utils/search-server-timing";
 
 export type StreamSearchInput = SearchFlowInput & {
   streamLibraryBrowse?: boolean;

@@ -10,7 +10,7 @@ import type {
 import type {
   BackendLogicProps,
   FunctionHandlerDeps,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   normalizeNamedEntityText,
   type NamedEntityExtractionCertainty,
@@ -28,7 +28,6 @@ import type {
   ResolvedMentionsResult,
   ResolveNamedEntityMentionsParams,
   SkippedMention,
-  SkippedNamedEntityMentionReason,
 } from "../types";
 import {
   buildExtractionBatches,
@@ -52,14 +51,15 @@ import {
   type AmbiguousCandidateResolutionRequest,
   type NamedEntityCandidate,
   type ResolverContext,
-} from "./named-entities-resolution-types";
+} from "../utils/named-entities-resolution-types";
 import {
   clearNamedEntityAssociations,
   persistNamedEntityResolution,
   refreshUserNamedEntityRollupsForContent,
-} from "./named-entities-persistence";
+} from "../utils/named-entities-persistence";
+import { truncateText } from "../utils/named-entities-helpers";
 
-export type { NamedEntityCandidate } from "./named-entities-resolution-types";
+export type { NamedEntityCandidate } from "../utils/named-entities-resolution-types";
 
 type NamedEntitiesLogicProps = BackendLogicProps<
   "namedEntities" | "namedEntitiesQdrant",
@@ -977,16 +977,6 @@ function buildTextAroundMention(params: {
   const prefix = start > 0 ? "...\n" : "";
   const suffix = end < params.text.length ? "\n..." : "";
   return `${prefix}${params.text.slice(start, end)}${suffix}`;
-}
-
-function truncateText(text: string, maxChars: number): string {
-  if (text.length <= maxChars) {
-    return text;
-  }
-
-  const headLength = Math.floor(maxChars * 0.7);
-  const tailLength = maxChars - headLength;
-  return `${text.slice(0, headLength)}\n...\n${text.slice(-tailLength)}`;
 }
 
 async function findOrCreateNamedEntityByPrimaryAlias(params: {

@@ -10,6 +10,7 @@ import {
 } from "./evaluation/types";
 import { DEFAULT_TYPESAFE_MODEL } from "../types";
 
+import { TypeSafeApiError } from "../utils/type-safe-api-error";
 export { DEFAULT_TYPESAFE_MODEL } from "../types";
 
 export interface TypeSafeServiceConfig {
@@ -20,16 +21,6 @@ export interface TypeSafeServiceConfig {
   maxAttempts?: number;
   fetch?: typeof globalThis.fetch;
   onRetry?: (error: TypeSafeApiError, attempt: number) => void;
-}
-
-export class TypeSafeApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly retryAfterMs?: number,
-  ) {
-    super(`TypeSafe evaluation failed (HTTP ${status})`);
-    this.name = "TypeSafeApiError";
-  }
 }
 
 function positiveInteger(value: number, name: string): number {

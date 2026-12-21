@@ -7,8 +7,8 @@ import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
-import { ContentApiError } from "../logic/fetch-social-content-logic";
+} from "../../core/handlers/types";
+import { ContentApiError } from "../utils/content-api-error";
 
 const MODES: readonly ContentApiMode[] = ["fetch", "save"];
 

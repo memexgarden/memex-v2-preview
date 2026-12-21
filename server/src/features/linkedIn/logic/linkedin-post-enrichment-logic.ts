@@ -14,17 +14,17 @@ import type {
   FunctionHandlerDeps,
   LinkedInTranscribeMedia,
   LinkedInUploadRemoteImage,
-} from "../../../functions/types";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
+} from "../../core/handlers/types";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";
 import {
   getLinkedInAuthorAvatarAssetPath,
   getLinkedInMediaAssetPath,
 } from "../utils/image-assets";
-import { getErrorMessage } from "../../../functions/utils/error-message";
+import { getErrorMessage } from "../../core/utils/error-message";
 import {
   buildLinkedInContentOutput,
   buildLinkedInProfileSaveEntity,

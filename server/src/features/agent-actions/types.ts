@@ -1,1 +1,1 @@
-export { agentRuntimeServiceAuth } from "../../functions/agent-runtime-service-auth";
+export { agentRuntimeServiceAuth } from "../core/handlers/agent-runtime-service-auth";

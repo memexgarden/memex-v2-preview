@@ -1,8 +1,7 @@
 import { isAiProviderGatewayErrorCode } from "@app/common/features/entitlements/ai-billing";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../core/logic/types";
 import type { SearchRerankCandidateSummary } from "./types";
-import { toRerankPromptCandidates } from "./rerank-prompt-candidates";
+import { toRerankPromptCandidates } from "../utils/rerank-prompt-candidates";
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
@@ -12,8 +11,9 @@ import {
   type AiRuntimeModel,
   type AiRuntimeProvider,
 } from "@app/common/features/ai-runtime";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { createOpenRouterChatModelConfig } from "../../../utils/open-router-model-config";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
+import type { SearchRerankLogicDeps } from "../utils/search-rerank-helpers";
 
 export const MAX_RERANK_WINDOW = 100;
 const RERANK_TIMEOUT_MS = 10_000;
@@ -36,14 +36,6 @@ export type SearchRerankModelSelection =
     };
 
 type SearchRerankRequest = Pick<FunctionHandlerDeps, "request" | "userId">;
-
-type SearchRerankLogicDeps = BackendLogicProps<
-  never,
-  "backendSentry" | "logger" | "openRouter" | "providerRuntime"
-> & {
-  aiBillingWorkflow: FunctionHandlerDeps["aiBillingWorkflow"];
-  executeProviderRuntimeTask: FunctionHandlerDeps["searchRuntimeWorkflow"]["executeProviderRuntimeTask"];
-};
 
 export type SearchRerankDeps = SearchRerankRequest & {
   searchWorkflow: Pick<

@@ -4,8 +4,8 @@ import type { SelectorEntity } from "@app/common/features/page-interactions/type
 import {
   getGlobalImageAssetPath,
   getPdfImageSelectorStoragePath,
-} from "~/utils/image-url";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+} from "~/features/core/utils/image-url";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 const PDF_IMAGE_SELECTOR_STORAGE_BUCKET = "pdf-assets";
 

@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
   SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY,
@@ -29,7 +29,7 @@ import type {
   failCurrentContentProcessingStage,
   markContentProcessingPipelineCompleted,
   patchContentProcessingResult,
-} from "../../content-processing/logic/processing-requests";
+} from "../../content-processing/utils/processing-requests";
 
 type ProcessingOperation<Operation extends (input: never) => unknown> = (
   input: Omit<Parameters<Operation>[0], "deps">,

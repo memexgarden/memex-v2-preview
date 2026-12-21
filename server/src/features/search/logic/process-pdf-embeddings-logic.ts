@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Json } from "@app/common/storage/database.types";
 import {

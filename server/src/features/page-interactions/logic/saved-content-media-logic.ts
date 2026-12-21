@@ -3,7 +3,7 @@ import { isDurationPricedVideo } from "@app/common/features/entitlements/constan
 import type {
   FunctionHandlerDeps,
   TranscribeSavedContentMedia,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import { mediaEntryHasStoredTranscript } from "../utils/has-stored-transcript";
 import { getMediaDurationMs } from "../utils/media-transcription-processing-queue";
 

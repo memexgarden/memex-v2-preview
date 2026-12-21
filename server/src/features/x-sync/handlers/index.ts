@@ -6,7 +6,7 @@ import type {
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import type { WrapperOptions } from "@shared/wrapper.ts";
 
 // The path segment after x-sync-webhook names the connection whose own X app

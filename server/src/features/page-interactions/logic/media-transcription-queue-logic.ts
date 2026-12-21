@@ -1,4 +1,4 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   MEDIA_TRANSCRIPTION_SOURCE,
   getMediaTranscriptionDedupeKey,

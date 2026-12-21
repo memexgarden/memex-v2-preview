@@ -14,8 +14,8 @@ export {
   SAVE_INSUFFICIENT_CREDITS_ERROR_CODE,
   SaveInsufficientCreditsError,
 };
-import type { BackendStorageModules } from "../../../storage/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { BackendStorageModules } from "../../core/storage/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 export const ENTITLEMENTS_UNAVAILABLE_ERROR =
   "Could not verify your credits right now. Please retry in a moment or contact support if it keeps happening.";

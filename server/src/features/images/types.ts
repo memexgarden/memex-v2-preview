@@ -4,9 +4,9 @@ import type {
   UploadImageInput,
   UploadImageOutput,
 } from "@app/common/features/images/functions/types";
-import type { BackendServicesModules } from "../../services/types";
-import type { ImageRenderProfileId } from "../../utils/image-url";
-import type { FunctionHandlerDeps } from "../../functions/types";
+import type { BackendServicesModules } from "../core/services/types";
+import type { ImageRenderProfileId } from "../core/utils/image-url";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 export interface FetchImageProxyInput {
   url: string;

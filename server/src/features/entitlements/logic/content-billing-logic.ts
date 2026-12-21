@@ -10,7 +10,7 @@ import {
   hasSufficientUsageBalanceMicros,
   normalizeUsageMicros,
 } from "@app/common/features/entitlements/utils/usage-balance";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { XCredentialStatusLogic } from "../../twitter/logic/x-credential-status-logic";
 import type { UsersAccountLogic } from "../../users/types";
 import {

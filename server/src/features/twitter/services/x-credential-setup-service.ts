@@ -3,7 +3,7 @@ import type {
   XCredentialSetupEnvelope,
   XCredentialSetupSaveInput,
 } from "@app/common/features/twitter/credential-setup";
-import { decryptToken, encryptToken } from "../../../utils/token-encryption";
+import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 import type { XCredentialSetupServiceInterface } from "./types";
 
 const SETUP_LIFETIME_MS = 10 * 60 * 1000;

@@ -4,4 +4,4 @@ export {
   type EnrichContentResult,
   type RecoverableEnrichContentError,
   type RecoverableEnrichContentOutput,
-} from "../../../functions/utils/deferred-enrichment";
+} from "../../core/utils/deferred-enrichment";

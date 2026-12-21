@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { MediaTranscriptionResponse } from "../../media-transcription/services";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import type {
   TranscriptSegment,
   YoutubeVideoInfo,
 } from "@app/common/features/youtube/types";
-import type { YoutubeChannelInfo } from "../services";
+import type { YoutubeChannelInfo } from "../types";
 
 const TEST_DIR = __dirname;
 

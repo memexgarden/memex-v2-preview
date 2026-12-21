@@ -2,7 +2,7 @@ import type {
   GetPdfSearchSnippetsInput,
   GetPdfSearchSnippetsOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 export class GetPdfSearchSnippetsLogic {
   constructor(
