@@ -1,6 +1,7 @@
 # Template updates
 
-Shared Git history is optional. Merge required template pull requests first.
+Sync only from template `main`. Shared Git history is optional. Merge
+required template pull requests into `main` first.
 [Sync](../../../docs/agents/sync.md) explains the state.
 
 ## Review the plan
