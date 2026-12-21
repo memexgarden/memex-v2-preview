@@ -1,84 +1,119 @@
 # Automated release pipeline
 
-Every merge into `main` runs `.github/workflows/release.yml` and ships only the targets whose inputs changed since their last successful deployment. The merged pull request is the release approval.
+Every merge into `main` runs `.github/workflows/release.yml`. It ships only the
+targets whose inputs changed since their last successful release. The merged
+pull request is the approval: no release step waits for a person.
 
-## How it works and why
+Mobile releases and the local mobile review are in
+[Mobile release pipeline](release-pipeline-mobile.md).
 
-1. **Content-addressed target hashes (`scripts/deploy/release/target-hashes.mjs`)**: Each target has a deterministic input hash computed at the merged commit SHA (`--ref <sha>`). Unrelated edits (docs, tests, other touchpoints) do not change a target's hash, so unchanged targets do not re-ship.
-   - `backend` combines all staging component hashes from `scripts/deploy/staging-components.mjs` (`web`, `runtime`, `functions`, `auth`, `storageGateway`, `restGateway`, `migrations`, `infra`) plus hosted Cloudflare/Railway service configs and web SEO/finalizer scripts.
-   - `mobile-native-ios` and `mobile-native-android` use `createFingerprintAsync` from `@expo/fingerprint` with options sourced only from `client/touchpoints/mobile/fingerprint.config.js`, so CI planning matches Expo `runtimeVersion: { policy: "fingerprint" }`.
-   - `mobile-ota-ios` and `mobile-ota-android` hash `MOBILE_APP_BUNDLE_PATHSPECS` from `scripts/deploy/release/mobile-inputs.mjs`.
-   - `extension`, `obsidian`, `sdk`, `plugin-claude`, `plugin-chatgpt`, and `plugin-grok` hash the build and packaging inputs of each touchpoint.
-2. **GitHub Deployments ledger (`scripts/deploy/release/ledger.mjs`)**: Live state is stored in GitHub Deployments on this repository under environment `release/<targetId>` with payload `{ "hash": "...", "sha": "..." }`. The latest deployment whose current status is `success` is the live state. Failed runs record nothing, so the next merge retries automatically without manual intervention.
-3. **Pure planning (`scripts/deploy/release/plan.mjs`)**: Compares current hashes against the ledger and filters by the repository variable `RELEASE_TARGETS`. If `mobile-native-<platform>` is scheduled in a run, `mobile-ota-<platform>` is dropped because the native build already contains the updated JS bundle.
-4. **Backend-first ordering (`.github/workflows/release.yml`)**: `concurrency: { group: release-main, cancel-in-progress: false }` serializes releases so deployments cannot race. `backend` runs first by dispatching `release-backend.yml` in the private `memexgarden/memex-ops` repository, finding the run by its `run-name` (`backend release <request_id>`), watching it to completion, and recording `backend` only on success. All other release workflows run after `backend` succeeds or is skipped.
-5. **Release-time store versions (`scripts/deploy/release/set-release-versions.mjs`)**: Store versions are computed from `GITHUB_RUN_NUMBER` and the UTC date in the CI workspace only and are never committed back to `main`. Each callee runs `set-release-versions.mjs --targets <ids>` followed by `pnpm run sync:release-version` before building.
-6. **Workflow and script protection (`.github/CODEOWNERS`)**: Changes to `/.github/workflows/`, `/scripts/deploy/`, and `/.github/CODEOWNERS` require review from `@blackforestboi`. All release jobs run on GitHub-hosted runners (`ubuntu-latest` / `macos-*`), never on shared self-hosted CI runners.
+## How a merge becomes a release
 
-## Target table
+1. **Target hashes** (`scripts/deploy/release/target-hashes.mjs`). Each target
+   gets a hash of its inputs at the merged commit. A change to docs, tests or
+   another touchpoint leaves the hash alone, so the target does not ship.
+   - `backend` combines the staging component hashes from
+     `scripts/deploy/staging-components.mjs` with the hosted service configs.
+   - `mobile-native-*` uses the Expo fingerprint, and `mobile-ota-*` hashes
+     the app bundle inputs. See the mobile document.
+   - The other targets hash the build and packaging inputs of their
+     touchpoint.
+2. **Ledger** (`scripts/deploy/release/ledger.mjs`). The live state of each
+   target is a GitHub Deployment in environment `release/<targetId>` with the
+   payload `{ "hash", "sha" }`. A target is recorded only after it ships, so a
+   failed release is retried by the next merge.
+3. **Plan** (`scripts/deploy/release/plan.mjs`). Compares the hashes with the
+   ledger and keeps the targets listed in `RELEASE_TARGETS`. When
+   `mobile-native-<platform>` ships, `mobile-ota-<platform>` is dropped,
+   because the store build already contains the bundle.
+4. **Backend first.** One release runs at a time (`concurrency: release-main`).
+   The `backend` job starts `release-backend.yml` in the private operations
+   repository (`OPS_REPOSITORY`), finds the run by its name
+   `backend release <request_id>`, and waits for it. The other targets start
+   after the backend succeeded or was skipped.
+5. **Versions** (`scripts/deploy/release/set-release-versions.mjs`). Store
+   versions come from `GITHUB_RUN_NUMBER` and the UTC date at release time and
+   are never committed. Each release job runs it, then
+   `pnpm run sync:release-version`.
+6. **Protection.** `.github/CODEOWNERS` requires the owner's review for
+   `/.github/workflows/`, `/scripts/deploy/` and `CODEOWNERS` itself. Release
+   jobs run on GitHub-hosted runners only.
 
-| Target ID               | Built and deployed by                                                | Workflow file                                                                                           | Input hash source                                                       | Release-time version format                                               |
-| ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `backend`               | Migrations, hosted backend services, hosted web/edge via `memex-ops` | Caller job in `.github/workflows/release.yml`; worker `memex-ops/.github/workflows/release-backend.yml` | Staging component hashes + `infra` + Cloudflare/Railway service configs | Git commit SHA (no store version)                                         |
-| `mobile-ota-ios`        | EAS Update (iOS)                                                     | `.github/workflows/release-mobile-ota.yml`                                                              | `MOBILE_APP_BUNDLE_PATHSPECS` (excluding `*.android.*`)                 | Runtime fingerprint (no store version)                                    |
-| `mobile-ota-android`    | EAS Update (Android)                                                 | `.github/workflows/release-mobile-ota.yml`                                                              | `MOBILE_APP_BUNDLE_PATHSPECS` (excluding `*.ios.*`)                     | Runtime fingerprint (no store version)                                    |
-| `mobile-native-ios`     | macOS runner build + App Store submit                                | `.github/workflows/release-mobile-native.yml`                                                           | `@expo/fingerprint` (`platforms: ["ios"]`)                              | Marketing `YYYY.M.D` + build number from `GITHUB_RUN_NUMBER`              |
-| `mobile-native-android` | Runner build + Google Play production track (100% rollout)           | `.github/workflows/release-mobile-native.yml`                                                           | `@expo/fingerprint` (`platforms: ["android"]`)                          | `versionName` `YYYY.M.D` + `versionCode` integer from `GITHUB_RUN_NUMBER` |
-| `extension`             | Chrome Web Store                                                     | `.github/workflows/release-extension.yml`                                                               | Extension sources, `client/src`, `common`, build scripts, static assets | `YYYY.M.D.<run>` (each part <= 65535)                                     |
-| `obsidian`              | GitHub release on `memexgarden/memex-obsidian`                       | `.github/workflows/release-obsidian.yml`                                                                | Obsidian sources, `client/src`, `common`, fonts, packaging script       | Strict semver `YYYY.M.<day*10000+run>`                                    |
-| `sdk`                   | npm `memex-sdk`                                                      | `.github/workflows/release-sdk.yml`                                                                     | `client/touchpoints/sdk`, root tsconfigs, lockfile                      | Strict semver `YYYY.M.<day*10000+run>`                                    |
-| `plugin-claude`         | Push to `memexgarden/memex-claude`                                   | `.github/workflows/release-agent-plugins.yml`                                                           | Claude plugin folder, shared agent-plugin source, marketplace manifest  | Strict semver `YYYY.M.<day*10000+run>`                                    |
-| `plugin-chatgpt`        | Push to `memexgarden/memex-chatgpt`                                  | `.github/workflows/release-agent-plugins.yml`                                                           | ChatGPT plugin folder, shared agent-plugin source, marketplace manifest | Strict semver `YYYY.M.<day*10000+run>`                                    |
-| `plugin-grok`           | Push to `memexgarden/memex-grok`                                     | `.github/workflows/release-agent-plugins.yml`                                                           | Grok plugin folder, shared agent-plugin source, adapter packager        | Strict semver `YYYY.M.<day*10000+run>`                                    |
+## Targets
 
-## Rollout switch (`RELEASE_TARGETS`)
+| Target                  | Ships to                                          | Workflow                       |
+| ----------------------- | ------------------------------------------------- | ------------------------------ |
+| `backend`               | Migrations, hosted services, web and edge         | `release.yml` + ops repository |
+| `mobile-ota-ios`        | EAS Update, iOS                                   | `release-mobile-ota.yml`       |
+| `mobile-ota-android`    | EAS Update, Android                               | `release-mobile-ota.yml`       |
+| `mobile-native-ios`     | App Store, submitted for review, released at once | `release-mobile-native.yml`    |
+| `mobile-native-android` | Google Play production track at 100%              | `release-mobile-native.yml`    |
+| `extension`             | Chrome Web Store                                  | `release-extension.yml`        |
+| `obsidian`              | GitHub release of `memexgarden/memex-obsidian`    | `release-obsidian.yml`         |
+| `sdk`                   | npm `memex-sdk` with trusted publishing           | `release-sdk.yml`              |
+| `plugin-claude`         | `memexgarden/memex-claude`                        | `release-agent-plugins.yml`    |
+| `plugin-chatgpt`        | `memexgarden/memex-chatgpt`                       | `release-agent-plugins.yml`    |
+| `plugin-grok`           | `memexgarden/memex-grok` and the xAI marketplace  | `release-agent-plugins.yml`    |
 
-Repository variable `RELEASE_TARGETS` holds a comma-separated list of target IDs that are allowed to ship on merges to `main`.
+## Rollout switch
 
-- Empty or unset: nothing ships. The `plan` job still runs and prints which targets changed.
-- Partial rollout (for example `sdk,obsidian,plugin-claude`): only listed targets ship when their hash differs from the ledger.
-- Full rollout: `backend,mobile-ota-ios,mobile-ota-android,mobile-native-ios,mobile-native-android,extension,obsidian,sdk,plugin-claude,plugin-chatgpt,plugin-grok`.
-- Unknown target IDs fail the `plan` job immediately so typos are caught instead of silently ignored.
+The repository variable `RELEASE_TARGETS` lists the target IDs that may ship,
+separated by commas.
 
-## Setup checklist (secrets and variables — names only)
+- Empty: nothing ships. The plan job still shows which targets changed.
+- Some IDs: only those ship. Add a target once its credentials are set up.
+- An unknown ID fails the plan job.
 
-### Public product repository (`memexgarden/memex-v2-preview`)
+## Backend
 
-- [ ] Configure GitHub Environment `production`.
-- [ ] Configure branch protection on `main` to require CODEOWNERS review (`@blackforestboi` for `/.github/workflows/`, `/scripts/deploy/`, `/.github/CODEOWNERS`).
-- [ ] Repository variable `RELEASE_TARGETS`: start empty and add target IDs as each target's credentials are configured.
-- [ ] Environment secret `MEMEX_OPS_DISPATCH_TOKEN`: fine-grained PAT or GitHub App token with Actions write/read permission on `memexgarden/memex-ops` so `release.yml` can dispatch and watch `release-backend.yml`.
-- [ ] Built-in `GITHUB_TOKEN` (no setup needed): granted `deployments: read` in `plan`, `deployments: write` in release jobs, and `id-token: write` for callees that use OIDC.
+The ops workflow checks that the product commit is on `main`, joins the
+tailnet as `tag:memex-release-ci`, and runs `pnpm run deploy:backend -- --ci`.
+The deploy script signs in to the Railway MCP with a GitHub OIDC token
+(audience `railway-ops-mcp`) instead of Touch ID. The MCP accepts that token
+only from the ops repository's release workflow on `main` and only for the
+release tools. Every backend change redeploys all services and waits until
+each deployment is live. Then the workflow deploys web and edge and checks the
+public health URL.
 
-### Operations repository (`memexgarden/memex-ops`, private)
+When a backend release changes the MCP tools (`mcp-tools-hash.mjs`), the run
+summary asks for a rescan of the Memex plugin at
+https://platform.openai.com/plugins. OpenAI has no API for it; without the
+rescan ChatGPT picks up the change at its next daily scan.
 
-- [ ] Repository or environment variable `RAILWAY_OPS_MCP_URL`
-- [ ] Secret `TS_OAUTH_CLIENT_ID`
-- [ ] Secret `TS_OAUTH_SECRET`
+## Agent plugins
 
-<!-- WORKSTREAM_SECTIONS_START -->
+`release-agent-plugins.yml` validates each plugin, pushes it to its release
+repository and creates a GitHub release. The ChatGPT plugin's directory listing needs a manual ZIP upload in
+OpenAI's dashboard when skills or metadata change, and the run summary links
+it. The Grok plugin is one package for Grok Build and Grok Bot; the job opens
+a pull request on `xai-org/plugin-marketplace` that pins the new commit.
 
-## Workstream B1: Mobile native fingerprint and config
+## Setup
 
-<!-- LEAD_FILL: Workstream B1 details (`fingerprint.config.js`, `runtimeVersion: { policy: "fingerprint" }`, any variables/secrets) -->
+Secrets go in the `production` environment of the product repository.
 
-## Workstream B2: Mobile native build and store submission
+| Name                                                                              | For                           |
+| --------------------------------------------------------------------------------- | ----------------------------- |
+| `MEMEX_OPS_DISPATCH_TOKEN`                                                        | Start and watch backend runs  |
+| `EXPO_TOKEN`                                                                      | Mobile                        |
+| `EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY`                                           | Signing over-the-air updates  |
+| `EXPO_UPDATES_CODE_SIGNING_CERTIFICATE`                                           | Signing over-the-air updates  |
+| `E2E_OPENROUTER_API_KEY`                                                          | Release build check           |
+| iOS and Android signing and store secrets                                         | See the mobile document       |
+| `CHROME_WEB_STORE_CLIENT_ID`, `_CLIENT_SECRET`, `_REFRESH_TOKEN`, `_EXTENSION_ID` | Extension                     |
+| `OBSIDIAN_RELEASE_REPO_PUSH_TOKEN`                                                | Obsidian                      |
+| `PLUGIN_RELEASE_REPO_PUSH_TOKEN`                                                  | Agent plugins                 |
+| `XAI_MARKETPLACE_PR_TOKEN`                                                        | Grok marketplace pull request |
 
-<!-- LEAD_FILL: Workstream B2 details (`release-mobile-native.yml`, fastlane metadata paths, iOS/Android signing and store secrets/variables) -->
+Repository variables: `RELEASE_TARGETS`, `OPS_REPOSITORY`, and optionally
+`CHROME_WEB_STORE_PUBLISHER_ID`, `CHROME_WEB_STORE_API_VERSION` and
+`CHROME_WEB_STORE_DEPLOY_PERCENTAGE`. The SDK needs no secret: register the
+release workflow as a trusted publisher of `memex-sdk` on npm, and make
+`repository.url` in `client/touchpoints/sdk/package.json` name this
+repository.
 
-## Workstream C: Mobile OTA updates and release notes check
-
-<!-- LEAD_FILL: Workstream C details (`release-mobile-ota.yml`, `mobile-inputs.mjs`, `check-release-notes.mjs`, EAS secrets/variables) -->
-
-## Workstream D: Chrome extension, Obsidian plugin, and SDK
-
-<!-- LEAD_FILL: Workstream D details (`release-extension.yml`, `release-obsidian.yml`, `release-sdk.yml`, Chrome Web Store / GitHub release / npm secrets/variables) -->
-
-## Workstream E1 and E2: Agent plugins and ChatGPT/Grok packaging
-
-<!-- LEAD_FILL: Workstream E1/E2 details (`release-agent-plugins.yml`, plugin repo push credentials, ChatGPT rename and unified Grok package) -->
-
-## Ops workstream: Hosted backend release and OIDC Railway MCP
-
-<!-- LEAD_FILL: Ops workstream details (`memex-ops/.github/workflows/release-backend.yml`, non-interactive `deploy-backend.mjs`, OIDC principal checks in `railway-ops-mcp`) -->
-<!-- WORKSTREAM_SECTIONS_END -->
+The operations repository needs `PRODUCT_REPOSITORY`, `RAILWAY_OPS_MCP_URL`,
+`MEMEX_PUBLIC_HEALTH_URL`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`,
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The Railway MCP needs the
+principal in `MCP_GITHUB_OIDC_PRINCIPALS`, and the tailnet policy must let
+`tag:memex-release-ci` reach it.
