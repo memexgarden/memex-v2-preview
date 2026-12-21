@@ -88,30 +88,48 @@ export class BrowserSharePageObject {
   }
 
   async #openIosShareSheet(): Promise<void> {
-    // On a fresh iOS 26 simulator, Safari's first open shows a TipView popover
+    // On a fresh iOS 26 simulator, Safari's first open shows a popover
     // ("View Bookmarks, Share Menu and Open Tabs") that hides the toolbar.
-    const tipClose = this.#screen
-      .getByTestId("TipView")
+    const tipClose = this.#device
+      .locator("role=popover")
+      .filter({ hasText: /Share Menu/ })
       .getByRole("button", "Close");
-    // On iOS 26 "Page Menu" is PageFormatMenuButton and does not hold Share;
-    // the menu with Share is MoreMenuButton ("More" on iOS 26, "Page Menu" on
-    // iOS 27).
-    const moreMenu = this.#screen.getByTestId("MoreMenuButton");
-    await moreMenu.or(tipClose).first().waitFor({
+    // On iOS 26 Share lives under "More" ("Page Menu" opens PageFormatMenu
+    // without Share); on iOS 27 there is no "More" button and Share lives
+    // under "Page Menu".
+    const moreButton = this.#screen.getByRole("button", {
+      name: "More",
+      exact: true,
+    });
+    const pageMenuButton = this.#screen.getByRole("button", {
+      name: "Page Menu",
+      exact: true,
+    });
+    await moreButton.or(pageMenuButton).or(tipClose).first().waitFor({
       state: "visible",
       timeout: 15_000,
     });
     if (await tipClose.isVisible()) {
       await tipClose.tap();
+      await moreButton.or(pageMenuButton).first().waitFor({
+        state: "visible",
+        timeout: 15_000,
+      });
     }
-    await moreMenu.tap();
-    await this.#screen.getByTestId("ShareButton").tap();
+    if (await moreButton.last().isVisible()) {
+      await moreButton.last().tap();
+    } else {
+      await pageMenuButton.last().tap();
+    }
+    await this.#screen
+      .getByRole("button", { name: "Share", exact: true })
+      .tap();
   }
 
   /**
    * iOS renders the share sheet in a remote view whose XCTest frames start at
    * (0,0) instead of screen coordinates, so a plain tap on the cell lands on
-   * the page behind the sheet. Read the remote container's screen frame and
+   * the page behind the sheet. Read the hosting popover's screen frame and
    * translate the cell's center into screen coordinates (or tap directly when
    * XCTest already reports screen coordinates).
    */
@@ -124,8 +142,9 @@ export class BrowserSharePageObject {
       .locator("role=collection")
       .filter({ has: memexCell })
       .boundingBox();
-    const container = await this.#screen
-      .getByTestId("ShareSheet.RemoteContainerView")
+    const container = await this.#device
+      .locator("role=popover")
+      .filter({ has: memexCell })
       .boundingBox();
     if (!cell || !sheet || !container) {
       throw new Error(
