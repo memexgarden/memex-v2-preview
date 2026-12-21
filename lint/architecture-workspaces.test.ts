@@ -130,3 +130,44 @@ test("resolves a workspace package that node_modules links", async (context) => 
   );
   assert.equal(resolveImport(importer, "react"), null);
 });
+
+test("resolves an alias from an inherited baseUrl and a package export from its target", async (context) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "lint-workspaces-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const write = async (file: string, content: unknown) => {
+    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await writeFile(path.join(root, file), JSON.stringify(content));
+  };
+  // The parent config sets baseUrl and the child config sets paths.
+  await write("client/tsconfig.base.json", {
+    compilerOptions: { baseUrl: "./src" },
+  });
+  await write("client/tsconfig.json", {
+    extends: "./tsconfig.base",
+    compilerOptions: { paths: { "~/*": ["*"] } },
+  });
+  await write("common/package.json", {
+    name: "@app/common",
+    exports: {
+      "./notes": {
+        types: "./src/features/notes/index.ts",
+        default: "./dist/features/notes/index.js",
+      },
+    },
+  });
+  await mkdir(path.join(root, "node_modules/@app"), { recursive: true });
+  await symlink(
+    path.join(root, "common"),
+    path.join(root, "node_modules/@app/common"),
+  );
+  const importer = path.join(root, "client/src/features/notes/ui/view.ts");
+
+  assert.equal(
+    resolveImport(importer, "~/features/tags/types"),
+    path.join(root, "client/src/features/tags/types"),
+  );
+  assert.equal(
+    resolveImport(importer, "@app/common/notes"),
+    path.join(root, "common/src/features/notes/index.ts"),
+  );
+});
