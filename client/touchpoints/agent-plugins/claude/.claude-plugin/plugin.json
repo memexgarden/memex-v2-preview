@@ -1,16 +1,16 @@
 {
-    "name": "memex-garden",
-    "displayName": "Memex",
-    "version": "2026.10.24",
-    "description": "Search and save your Memex library with Claude.",
-    "author": {
-        "name": "Memex"
-    },
-    "homepage": "https://docs.memex.garden/for-agents/claude-plugin",
-    "repository": "https://github.com/memexgarden/memex-claude",
-    "icon": "./.claude-plugin/icon.webp",
-    "privacyPolicyUrl": "https://memex.garden/privacy/",
-    "documentationUrl": "https://docs.memex.garden/for-agents/claude-plugin",
-    "termsOfServiceUrl": "https://memex.garden/terms/",
-    "keywords": ["memex", "mcp", "search", "knowledge-management"]
+  "name": "memex-garden",
+  "displayName": "Memex",
+  "version": "2026.10.24",
+  "description": "Search and save your Memex library with Claude.",
+  "author": {
+    "name": "Memex"
+  },
+  "homepage": "https://docs.memex.garden/for-agents/claude-plugin",
+  "repository": "https://github.com/memexgarden/memex-claude",
+  "icon": "./.claude-plugin/icon.webp",
+  "privacyPolicyUrl": "https://memex.garden/privacy/",
+  "documentationUrl": "https://docs.memex.garden/for-agents/claude-plugin",
+  "termsOfServiceUrl": "https://memex.garden/terms/",
+  "keywords": ["memex", "mcp", "search", "knowledge-management"]
 }

@@ -1,7 +1,7 @@
 ---
-title: 'Testing logic classes'
-description: 'How coding agents should write and verify logic class tests in Memex V2'
-icon: 'flask'
+title: "Testing logic classes"
+description: "How coding agents should write and verify logic class tests in Memex V2"
+icon: "flask"
 ---
 
 Use this guide when a change to a `Logic` class needs a test, as
@@ -34,8 +34,8 @@ Use the real foundations from `@app/common/features/core/logic/logic`,
 ## Core testing approach
 
 - Write integration-style tests, using real Storage modules and mocked Service classes.
-    - Real storage modules implies running on a real local backend.
-    - Some service classes, like for auth, may use the real implementation which should also run on the real local backend.
+  - Real storage modules implies running on a real local backend.
+  - Some service classes, like for auth, may use the real implementation which should also run on the real local backend.
 - General test case structure should be focused on one (or, in special cases, multiple) logic class method calls, asserting UI and DB states both before and after the method calls. The assertions describe the expected mutations that result from the logic class methods.
 - Mock only true external boundaries (which should almost always be abstracted away by Service classes).
 - If you must mock things out other than external boundaries, please always check in with the user and ask for confirmation
@@ -51,18 +51,18 @@ Keep the assertion structure consistent before and after the method call.
 ### Avoid this
 
 ```ts
-const initialState = { ...logic.state }
+const initialState = { ...logic.state };
 
-expect(logic.state.tab).toEqual('notes')
-expect(logic.state.searchQuery).toBeUndefined()
+expect(logic.state.tab).toEqual("notes");
+expect(logic.state.searchQuery).toBeUndefined();
 
-await logic.setSearchMode('test query')
+await logic.setSearchMode("test query");
 
 expect(logic.state).toEqual({
-    ...initialState,
-    tab: 'search',
-    searchQuery: 'test query',
-})
+  ...initialState,
+  tab: "search",
+  searchQuery: "test query",
+});
 ```
 
 **BAD:** Only 2 specific keys are asserted before the call, while the entire state space is covered in the post-call assertion.
@@ -70,21 +70,21 @@ expect(logic.state).toEqual({
 ### Do this instead
 
 ```ts
-const initialState = { ...logic.state }
+const initialState = { ...logic.state };
 
 expect(logic.state).toEqual({
-    ...initialState,
-    tab: 'notes',
-    searchQuery: undefined,
-})
+  ...initialState,
+  tab: "notes",
+  searchQuery: undefined,
+});
 
-await logic.setSearchMode('test query')
+await logic.setSearchMode("test query");
 
 expect(logic.state).toEqual({
-    ...initialState,
-    tab: 'search',
-    searchQuery: 'test query',
-})
+  ...initialState,
+  tab: "search",
+  searchQuery: "test query",
+});
 ```
 
 **GOOD:** The entire state space is covered in both assertions.
@@ -144,21 +144,21 @@ Do not choose these as the first response to a fixture problem:
 Example:
 
 ```ts
-it('should embed stuff', async () => {
-    const { deps, logic } = await setupTest()
+it("should embed stuff", async () => {
+  const { deps, logic } = await setupTest();
 
-    const embeddingFixture = [0.1, 0.2, 0.3] // Store this from a live endpoint response.
-    deps.services.openRouter.setMockResponse(
-        'generateEmbedding',
-        embeddingFixture,
-    )
+  const embeddingFixture = [0.1, 0.2, 0.3]; // Store this from a live endpoint response.
+  deps.services.openRouter.setMockResponse(
+    "generateEmbedding",
+    embeddingFixture,
+  );
 
-    expect(logic.state).toEqual({ embedding: null })
+  expect(logic.state).toEqual({ embedding: null });
 
-    await logic.doStuffThatResultsInEmbeddingGen()
+  await logic.doStuffThatResultsInEmbeddingGen();
 
-    expect(logic.state).toEqual({ embedding: embeddingFixture })
-})
+  expect(logic.state).toEqual({ embedding: embeddingFixture });
+});
 ```
 
 ## Expected console output in tests
@@ -185,36 +185,36 @@ Example (`withExpectedConsoleCalls`):
 
 ```ts
 await withExpectedConsoleCalls({
-    expectations: [
-        {
-            id: 'save-failure',
-            method: 'error',
-            messageStartsWith: 'Failed to save image to Memex:',
-            argsMatch: (args) =>
-                args[1] instanceof Error && args[1].message === 'upload failed',
-        },
-    ],
-    run: async () => {
-        await logic.saveImage()
-        expect(logic.state.loadState).toBe('error')
+  expectations: [
+    {
+      id: "save-failure",
+      method: "error",
+      messageStartsWith: "Failed to save image to Memex:",
+      argsMatch: (args) =>
+        args[1] instanceof Error && args[1].message === "upload failed",
     },
-})
+  ],
+  run: async () => {
+    await logic.saveImage();
+    expect(logic.state.loadState).toBe("error");
+  },
+});
 ```
 
 Example (`installExpectedConsoleCallTracker`):
 
 ```ts
 const expectedConsoleCalls = installExpectedConsoleCallTracker([
-    {
-        id: 'retry-warning',
-        method: 'warn',
-        messageStartsWith: '[media-transcription] retrying',
-    },
-])
+  {
+    id: "retry-warning",
+    method: "warn",
+    messageStartsWith: "[media-transcription] retrying",
+  },
+]);
 
-await service.transcribeMediaUrl('https://example.com/video.mp4')
-expectedConsoleCalls.assertExpectedCalls()
-expect(expectedConsoleCalls.getCallCount('retry-warning')).toBe(1)
+await service.transcribeMediaUrl("https://example.com/video.mp4");
+expectedConsoleCalls.assertExpectedCalls();
+expect(expectedConsoleCalls.getCallCount("retry-warning")).toBe(1);
 ```
 
 ## Waiting for detached background work
@@ -228,15 +228,15 @@ Example:
 
 ```ts
 const context = await setupWebExtensionTest({
-    setupTestUser: true,
-    useDirectFunctionInvocation: true,
-})
+  setupTestUser: true,
+  useDirectFunctionInvocation: true,
+});
 
-await logic.saveCurrentPage()
-await context.backgroundTasks.waitForFunction('index-content')
+await logic.saveCurrentPage();
+await context.backgroundTasks.waitForFunction("index-content");
 
-const indexedRows = await storageClient.from('content_entities').select('id')
-expect(indexedRows.data).toHaveLength(1)
+const indexedRows = await storageClient.from("content_entities").select("id");
+expect(indexedRows.data).toHaveLength(1);
 ```
 
 Why this exists:
@@ -247,44 +247,44 @@ Why this exists:
 ## Example: initialization test
 
 ```ts
-it('should initialize and set up event listeners', async () => {
-    const { logic } = await setupTest({ skipInitialize: true })
-    const initialState = { ...logic.state }
+it("should initialize and set up event listeners", async () => {
+  const { logic } = await setupTest({ skipInitialize: true });
+  const initialState = { ...logic.state };
 
-    expect(logic.state).toEqual(initialState)
+  expect(logic.state).toEqual(initialState);
 
-    await logic.initialize()
+  await logic.initialize();
 
-    expect(logic.state).toEqual({
-        ...initialState,
-        loadState: 'success',
-    })
-})
+  expect(logic.state).toEqual({
+    ...initialState,
+    loadState: "success",
+  });
+});
 ```
 
 ## Example: state transition test
 
 ```ts
-it('should search for items', async () => {
-    const { logic } = await setupTest()
-    const initialState = { ...logic.state }
+it("should search for items", async () => {
+  const { logic } = await setupTest();
+  const initialState = { ...logic.state };
 
-    expect(logic.state).toEqual({
-        ...initialState,
-        searchState: 'pristine',
-        query: '',
-        resultIds: [],
-    })
+  expect(logic.state).toEqual({
+    ...initialState,
+    searchState: "pristine",
+    query: "",
+    resultIds: [],
+  });
 
-    await logic.search('test query')
+  await logic.search("test query");
 
-    expect(logic.state).toEqual({
-        ...initialState,
-        searchState: 'success',
-        query: 'test query',
-        resultIds: ['123', '456'],
-    })
-})
+  expect(logic.state).toEqual({
+    ...initialState,
+    searchState: "success",
+    query: "test query",
+    resultIds: ["123", "456"],
+  });
+});
 ```
 
 ## Before you hand off

@@ -1,1 +1,1 @@
-export { AnnotationDownloadLogic } from '../ui/annotation-download-logic'
+export { AnnotationDownloadLogic } from "../ui/annotation-download-logic";

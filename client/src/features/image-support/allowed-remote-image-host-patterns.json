@@ -1,11 +1,11 @@
 [
-    "https://unavatar.io/*",
-    "https://*.twimg.com/*",
-    "https://*.redd.it/*",
-    "https://*.redditmedia.com/*",
-    "https://*.ytimg.com/*",
-    "https://img.youtube.com/*",
-    "https://covers.openlibrary.org/*",
-    "https://*.googleusercontent.com/*",
-    "https://*.ggpht.com/*"
+  "https://unavatar.io/*",
+  "https://*.twimg.com/*",
+  "https://*.redd.it/*",
+  "https://*.redditmedia.com/*",
+  "https://*.ytimg.com/*",
+  "https://img.youtube.com/*",
+  "https://covers.openlibrary.org/*",
+  "https://*.googleusercontent.com/*",
+  "https://*.ggpht.com/*"
 ]

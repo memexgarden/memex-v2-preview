@@ -1,23 +1,23 @@
 {
-    "extends": "../tsconfig.json",
-    "compilerOptions": {
-        "lib": ["DOM", "DOM.Iterable", "ESNext", "WebWorker"],
-        "sourceMap": true,
-        "jsx": "react-jsx",
-        "baseUrl": "./",
-        "paths": {
-            "@/*": ["src/*"],
-            "@app/common/*": ["../common/src/*"]
-        },
-        "types": ["chrome-types", "vitest/globals"],
-        "forceConsistentCasingInFileNames": false,
-        "noImplicitAny": true
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["DOM", "DOM.Iterable", "ESNext", "WebWorker"],
+    "sourceMap": true,
+    "jsx": "react-jsx",
+    "baseUrl": "./",
+    "paths": {
+      "@/*": ["src/*"],
+      "@app/common/*": ["../common/src/*"]
     },
-    "include": ["src", "vite-env.d.ts"],
-    "exclude": [
-        "src/features/help/featurebase-sdk.js",
-        "src/features/icons/services/generated-icons.ts",
-        "**/vendored/**"
-    ],
-    "references": [{ "path": "../common" }]
+    "types": ["chrome-types", "vitest/globals"],
+    "forceConsistentCasingInFileNames": false,
+    "noImplicitAny": true
+  },
+  "include": ["src", "vite-env.d.ts"],
+  "exclude": [
+    "src/features/help/featurebase-sdk.js",
+    "src/features/icons/services/generated-icons.ts",
+    "**/vendored/**"
+  ],
+  "references": [{ "path": "../common" }]
 }

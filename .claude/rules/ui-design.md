@@ -1,8 +1,8 @@
 ---
 paths:
-    - 'client/src/**/*.tsx'
-    - 'client/src/**/*.css'
-    - 'common/src/**/*.tsx'
+  - "client/src/**/*.tsx"
+  - "client/src/**/*.css"
+  - "common/src/**/*.tsx"
 ---
 
 # UI work: gate

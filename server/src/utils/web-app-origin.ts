@@ -1,34 +1,34 @@
 import {
-    DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
-    HOSTED_MEMEX_PUBLIC_ORIGIN,
-    normalizeMemexPublicOrigin,
-} from '@app/common/features/self-hosting/endpoints'
-import { getEnv, isEmulator } from './env'
+  DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
+  HOSTED_MEMEX_PUBLIC_ORIGIN,
+  normalizeMemexPublicOrigin,
+} from "@app/common/features/self-hosting/endpoints";
+import { getEnv, isEmulator } from "./env";
 
 export function getConfiguredMemexWebAppOrigin(): string {
-    return (
-        getEnv('MEMEX_PUBLIC_ORIGIN').trim() ||
-        getEnv('MEMEX_WEB_APP_ORIGIN').trim()
-    )
+  return (
+    getEnv("MEMEX_PUBLIC_ORIGIN").trim() ||
+    getEnv("MEMEX_WEB_APP_ORIGIN").trim()
+  );
 }
 
 export function getDefaultMemexWebAppOrigin(): string {
-    return isEmulator()
-        ? DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN
-        : HOSTED_MEMEX_PUBLIC_ORIGIN
+  return isEmulator()
+    ? DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN
+    : HOSTED_MEMEX_PUBLIC_ORIGIN;
 }
 
 export function getMemexWebAppOrigin(): string {
-    const configuredOrigin = getConfiguredMemexWebAppOrigin()
-    if (configuredOrigin) {
-        return normalizeMemexPublicOrigin(configuredOrigin)
-    }
+  const configuredOrigin = getConfiguredMemexWebAppOrigin();
+  if (configuredOrigin) {
+    return normalizeMemexPublicOrigin(configuredOrigin);
+  }
 
-    return getDefaultMemexWebAppOrigin()
+  return getDefaultMemexWebAppOrigin();
 }
 
 export function getMemexCorsAllowedOrigins(): string[] {
-    return Array.from(
-        new Set([getMemexWebAppOrigin(), HOSTED_MEMEX_PUBLIC_ORIGIN, '*']),
-    )
+  return Array.from(
+    new Set([getMemexWebAppOrigin(), HOSTED_MEMEX_PUBLIC_ORIGIN, "*"]),
+  );
 }

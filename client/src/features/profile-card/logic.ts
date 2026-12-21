@@ -1,4 +1,4 @@
 export {
-    ProfileCardLogic,
-    type ProfileCardLogicDependencies,
-} from './ui/profile-card-logic'
+  ProfileCardLogic,
+  type ProfileCardLogicDependencies,
+} from "./ui/profile-card-logic";

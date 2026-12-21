@@ -1,1 +1,1 @@
-declare var process: NodeJS.Process
+declare var process: NodeJS.Process;

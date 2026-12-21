@@ -1,34 +1,34 @@
 {
-    "id": "article-writing",
-    "title": "Article Writing",
-    "description": "Help agents turn Memex sources, tagged examples, notes, transcripts, images, PDFs, and URLs into structured long-form articles in a consistent voice.",
-    "seoTitle": "AI Article Writing With Sources and Brand Voice | Memex Skill",
-    "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to write articles, guides, newsletters, and tutorials from saved sources, tagged references, direct URLs, transcripts, OCR, and voice examples.",
-    "seoKeywords": [
-        "AI article writing with sources",
-        "write blog posts from research notes",
-        "turn videos and tweets into articles",
-        "AI newsletter writing from saved sources",
-        "Memex skill for long form writing"
-    ],
-    "faq": [
-        {
-            "question": "How can I write an article from saved research sources?",
-            "answer": "Use this skill to make the agent search Memex for tagged source material, prioritize the strongest references, fetch full content where needed, and build the article around evidence, examples, and source-backed claims."
-        },
-        {
-            "question": "Can an AI agent turn videos, tweets, Reddit posts, images, or PDFs into an article?",
-            "answer": "Yes. Pass direct URLs or Memex tags to the agent, ask it to index the material through Memex, then use the returned structured data, transcripts, image analysis, and PDF OCR as source material for the draft."
-        },
-        {
-            "question": "What tags should I use for AI article source material in Memex?",
-            "answer": "Use tags that separate source intent from voice, such as #article-source, #source-marketing, #source-research, #source-customer, or a campaign-specific tag so the agent can find the right evidence before drafting."
-        },
-        {
-            "question": "How do I make AI-written articles sound like my brand?",
-            "answer": "Save strong examples of your brand voice in Memex, tag them with labels like #my-voice or #voice-marketing, and ask the agent to extract a short style profile before drafting the article."
-        }
-    ],
-    "tags": ["marketing", "research", "writing"],
-    "featured": true
+  "id": "article-writing",
+  "title": "Article Writing",
+  "description": "Help agents turn Memex sources, tagged examples, notes, transcripts, images, PDFs, and URLs into structured long-form articles in a consistent voice.",
+  "seoTitle": "AI Article Writing With Sources and Brand Voice | Memex Skill",
+  "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to write articles, guides, newsletters, and tutorials from saved sources, tagged references, direct URLs, transcripts, OCR, and voice examples.",
+  "seoKeywords": [
+    "AI article writing with sources",
+    "write blog posts from research notes",
+    "turn videos and tweets into articles",
+    "AI newsletter writing from saved sources",
+    "Memex skill for long form writing"
+  ],
+  "faq": [
+    {
+      "question": "How can I write an article from saved research sources?",
+      "answer": "Use this skill to make the agent search Memex for tagged source material, prioritize the strongest references, fetch full content where needed, and build the article around evidence, examples, and source-backed claims."
+    },
+    {
+      "question": "Can an AI agent turn videos, tweets, Reddit posts, images, or PDFs into an article?",
+      "answer": "Yes. Pass direct URLs or Memex tags to the agent, ask it to index the material through Memex, then use the returned structured data, transcripts, image analysis, and PDF OCR as source material for the draft."
+    },
+    {
+      "question": "What tags should I use for AI article source material in Memex?",
+      "answer": "Use tags that separate source intent from voice, such as #article-source, #source-marketing, #source-research, #source-customer, or a campaign-specific tag so the agent can find the right evidence before drafting."
+    },
+    {
+      "question": "How do I make AI-written articles sound like my brand?",
+      "answer": "Save strong examples of your brand voice in Memex, tag them with labels like #my-voice or #voice-marketing, and ask the agent to extract a short style profile before drafting the article."
+    }
+  ],
+  "tags": ["marketing", "research", "writing"],
+  "featured": true
 }

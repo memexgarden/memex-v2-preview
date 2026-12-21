@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    listVisitedSharedSearchLinks,
-    listVisitedSharedSearchLinksOptions,
-} from '../_shared/vendored/server-src/features/sharing/functions/list-visited-shared-search-links.ts'
+  listVisitedSharedSearchLinks,
+  listVisitedSharedSearchLinksOptions,
+} from "../_shared/vendored/server-src/features/sharing/functions/list-visited-shared-search-links.ts";
 
 const handler = createFunctionHandler(
-    listVisitedSharedSearchLinksOptions,
-    listVisitedSharedSearchLinks,
-)
+  listVisitedSharedSearchLinksOptions,
+  listVisitedSharedSearchLinks,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

@@ -1,4 +1,4 @@
-import { ReferencedContentForLLM, ReferencedHtmlElement } from '../ui/types'
+import { ReferencedContentForLLM, ReferencedHtmlElement } from "../ui/types";
 
 /**
  * Converts reference data to YAML format optimized for LLM processing.
@@ -71,97 +71,95 @@ import { ReferencedContentForLLM, ReferencedHtmlElement } from '../ui/types'
  * //   comment: "This section explains the fundamental concepts"
  */
 export function convertReferencesToYAML(
-    referencesDataForLLMmessage: ReferencedContentForLLM,
-    indentLevel: number = 0,
+  referencesDataForLLMmessage: ReferencedContentForLLM,
+  indentLevel: number = 0,
 ): string[] {
-    const indent = '  '.repeat(indentLevel)
-    const promptRefToken = (refId: number | string) => `{{ref-${refId}}}`
+  const indent = "  ".repeat(indentLevel);
+  const promptRefToken = (refId: number | string) => `{{ref-${refId}}}`;
 
-    return referencesDataForLLMmessage.map((ref) => {
-        const content = ref.content
-        let entry: string
+  return referencesDataForLLMmessage.map((ref) => {
+    const content = ref.content;
+    let entry: string;
 
-        switch (content.type) {
-            case 'page': {
-                entry = `${indent}- type: ${content.type}\n`
-                entry += `${indent}  title: ${JSON.stringify(content.pageTitle)}\n`
-                entry += `${indent}  elements:\n`
-                entry += content.elements
-                    .map(
-                        (element: ReferencedHtmlElement) =>
-                            `${indent}    - ${promptRefToken(element.refId)}\n${indent}      ${element.type}: ${JSON.stringify(
-                                element.text,
-                            )}`,
-                    )
-                    .join('\n')
-                break
-            }
+    switch (content.type) {
+      case "page": {
+        entry = `${indent}- type: ${content.type}\n`;
+        entry += `${indent}  title: ${JSON.stringify(content.pageTitle)}\n`;
+        entry += `${indent}  elements:\n`;
+        entry += content.elements
+          .map(
+            (element: ReferencedHtmlElement) =>
+              `${indent}    - ${promptRefToken(element.refId)}\n${indent}      ${element.type}: ${JSON.stringify(
+                element.text,
+              )}`,
+          )
+          .join("\n");
+        break;
+      }
 
-            case 'tweet': {
-                entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`
-                entry += `${indent}  author: ${JSON.stringify(content.author_name)}\n`
-                entry += `${indent}  content: ${JSON.stringify(content.tweetText)}\n`
-                entry += `${indent}  Attached Descriptions (reference as valid images):\n`
-                entry += Object.entries(content.imageAnalysis)
-                    .map(
-                        ([_, analysis], i) =>
-                            `${indent}    - image ${i}: ${JSON.stringify(analysis.description)}`,
-                    )
-                    .join('\n')
-                break
-            }
+      case "tweet": {
+        entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`;
+        entry += `${indent}  author: ${JSON.stringify(content.author_name)}\n`;
+        entry += `${indent}  content: ${JSON.stringify(content.tweetText)}\n`;
+        entry += `${indent}  Attached Descriptions (reference as valid images):\n`;
+        entry += Object.entries(content.imageAnalysis)
+          .map(
+            ([_, analysis], i) =>
+              `${indent}    - image ${i}: ${JSON.stringify(analysis.description)}`,
+          )
+          .join("\n");
+        break;
+      }
 
-            case 'youtube-full-video':
-            case 'youtube-highlight': {
-                entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`
-                entry += `${indent}  title: ${JSON.stringify(content.videoTitle)}\n`
-                entry += `${indent}  segments:\n`
-                entry += content.segments
-                    .map((segment) =>
-                        [
-                            `${indent}    - ${promptRefToken(segment.refId)}`,
-                            ...(segment.speakerName
-                                ? [
-                                      `${indent}      speaker: ${JSON.stringify(
-                                          segment.speakerName,
-                                      )}`,
-                                  ]
-                                : []),
-                            `${indent}      text: ${JSON.stringify(
-                                segment.text,
-                            )}`,
-                        ].join('\n'),
-                    )
-                    .join('\n')
-                break
-            }
+      case "youtube-full-video":
+      case "youtube-highlight": {
+        entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`;
+        entry += `${indent}  title: ${JSON.stringify(content.videoTitle)}\n`;
+        entry += `${indent}  segments:\n`;
+        entry += content.segments
+          .map((segment) =>
+            [
+              `${indent}    - ${promptRefToken(segment.refId)}`,
+              ...(segment.speakerName
+                ? [
+                    `${indent}      speaker: ${JSON.stringify(
+                      segment.speakerName,
+                    )}`,
+                  ]
+                : []),
+              `${indent}      text: ${JSON.stringify(segment.text)}`,
+            ].join("\n"),
+          )
+          .join("\n");
+        break;
+      }
 
-            case 'text-selector': {
-                entry = `${indent}- ${promptRefToken(ref.refId)}\n`
-                entry += `${indent}  content: ${JSON.stringify(content.highlightText)}`
-                break
-            }
+      case "text-selector": {
+        entry = `${indent}- ${promptRefToken(ref.refId)}\n`;
+        entry += `${indent}  content: ${JSON.stringify(content.highlightText)}`;
+        break;
+      }
 
-            case 'annotation': {
-                entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`
-                entry += `${indent}  comment: ${JSON.stringify(content.text)}`
-                break
-            }
+      case "annotation": {
+        entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`;
+        entry += `${indent}  comment: ${JSON.stringify(content.text)}`;
+        break;
+      }
 
-            case 'ai-chat-message': {
-                entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`
-                entry += `${indent}  title: ${JSON.stringify(content.threadTitle)}\n`
-                entry += `${indent}  messageNumber: ${content.messageNumber}\n`
-                entry += `${indent}  content: ${JSON.stringify(content.content)}`
-                break
-            }
+      case "ai-chat-message": {
+        entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`;
+        entry += `${indent}  title: ${JSON.stringify(content.threadTitle)}\n`;
+        entry += `${indent}  messageNumber: ${content.messageNumber}\n`;
+        entry += `${indent}  content: ${JSON.stringify(content.content)}`;
+        break;
+      }
 
-            default: {
-                entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`
-                entry += `${indent}  content: ${JSON.stringify(content)}`
-            }
-        }
+      default: {
+        entry = `${indent}- ${promptRefToken(ref.refId)}\n${indent}  type: ${content.type}\n`;
+        entry += `${indent}  content: ${JSON.stringify(content)}`;
+      }
+    }
 
-        return entry
-    })
+    return entry;
+  });
 }

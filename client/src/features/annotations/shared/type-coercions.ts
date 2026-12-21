@@ -9,36 +9,36 @@
  */
 
 export function toBoolean(value: unknown): boolean {
-    if (typeof value === 'string') {
-        if (value.trim().toLocaleLowerCase() === 'false') {
-            // "false", "False", " false", "FALSE" all return false
-            return false
-        }
+  if (typeof value === "string") {
+    if (value.trim().toLocaleLowerCase() === "false") {
+      // "false", "False", " false", "FALSE" all return false
+      return false;
     }
-    const numericalVal = Number(value)
-    if (!isNaN(numericalVal)) {
-        return Boolean(numericalVal)
-    }
-    // Any non-numerical or falsely string should return true, otherwise return false
-    return typeof value === 'string'
+  }
+  const numericalVal = Number(value);
+  if (!isNaN(numericalVal)) {
+    return Boolean(numericalVal);
+  }
+  // Any non-numerical or falsely string should return true, otherwise return false
+  return typeof value === "string";
 }
 
 /**
  * Returns either an integer or NaN
  */
 export function toInteger(value: string): number {
-    return parseInt(value)
+  return parseInt(value);
 }
 
 /**
  * Returns either the value if it's an object or an empty object
  */
 export function toObject(value: unknown): object {
-    if (typeof value === 'object' && value !== null) {
-        return value
-    }
-    // Don't attempt to fix the values, just ensure type correctness
-    return {}
+  if (typeof value === "object" && value !== null) {
+    return value;
+  }
+  // Don't attempt to fix the values, just ensure type correctness
+  return {};
 }
 
 /**
@@ -46,8 +46,8 @@ export function toObject(value: unknown): object {
  * value undefined, null or otherwise falsely.
  */
 export function toString(value: unknown): string {
-    if (value && typeof value.toString === 'function') {
-        return value.toString()
-    }
-    return ''
+  if (value && typeof value.toString === "function") {
+    return value.toString();
+  }
+  return "";
 }

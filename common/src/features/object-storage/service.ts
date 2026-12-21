@@ -1,1 +1,1 @@
-export * from './services/object-storage-service'
+export * from "./services/object-storage-service";

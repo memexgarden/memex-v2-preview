@@ -1,13 +1,13 @@
 ---
-title: 'SDK'
-description: 'Install and use the memex-sdk package for the public Memex REST API'
+title: "SDK"
+description: "Install and use the memex-sdk package for the public Memex REST API"
 ---
 
 Use `memex-sdk` when you want a typed npm client for the public Memex REST API instead of calling the endpoints manually.
 
 <Warning>
-    `memex-sdk` is currently in beta. The SDK surface and API response shapes
-    will likely change as the Memex API evolves.
+  `memex-sdk` is currently in beta. The SDK surface and API response shapes will
+  likely change as the Memex API evolves.
 </Warning>
 
 ## Install
@@ -38,11 +38,11 @@ Use `saveContentEntity` for new URL saves:
 
 ```ts
 await client.saveContentEntity({
-    data: {
-        url: 'https://example.com/article',
-    },
-    tags: ['research'],
-})
+  data: {
+    url: "https://example.com/article",
+  },
+  tags: ["research"],
+});
 ```
 
 Use `saveContentByUrl` when you have a flat URL payload.
@@ -50,16 +50,16 @@ Use `saveContentByUrl` when you have a flat URL payload.
 ## Basic usage
 
 ```ts
-import { MemexClient } from 'memex-sdk'
+import { MemexClient } from "memex-sdk";
 
 const client = new MemexClient({
-    apiKey: process.env.MEMEX_API_KEY,
-})
+  apiKey: process.env.MEMEX_API_KEY,
+});
 
 const searchResult = await client.search({
-    query: 'vector databases',
-    limit: 5,
-})
+  query: "vector databases",
+  limit: 5,
+});
 ```
 
 ## Search modes
@@ -74,27 +74,27 @@ The SDK follows the same search contract as the REST API:
 
 ```ts
 const llmReady = await client.search({
-    query: 'context mode',
-})
+  query: "context mode",
+});
 
 const raw = await client.search({
-    query: 'context mode',
-    raw: true,
-    includeNotes: true,
-})
+  query: "context mode",
+  raw: true,
+  includeNotes: true,
+});
 
 const llmReadyViewSearch = await client.search({
-    viewIds: ['view_id'],
-    query: 'vector database benchmarks',
-    raw: false,
-})
+  viewIds: ["view_id"],
+  query: "vector database benchmarks",
+  raw: false,
+});
 
 const fullViewSearch = await client.search({
-    viewIds: ['view_id'],
-    query: 'vector database benchmarks',
-    raw: true,
-    includeNotes: true,
-})
+  viewIds: ["view_id"],
+  query: "vector database benchmarks",
+  raw: true,
+  includeNotes: true,
+});
 ```
 
 For the full shape details, including compact `user_notes`/`media` fields and raw `referencesByResultId`, see [Response shape](/general/response-shape).
@@ -108,21 +108,21 @@ For most SDK calls, use either:
 
 ```ts
 const client = new MemexClient({
-    bearerToken: process.env.MEMEX_BEARER_TOKEN,
-})
+  bearerToken: process.env.MEMEX_BEARER_TOKEN,
+});
 ```
 
 `agentCreateUser` is different. It requires `x-agent-service-token`:
 
 ```ts
 const created = await client.agentCreateUser(
-    {
-        targetUserEmail: 'user@example.com',
-    },
-    {
-        agentServiceToken: process.env.MEMEX_AGENT_SERVICE_TOKEN!,
-    },
-)
+  {
+    targetUserEmail: "user@example.com",
+  },
+  {
+    agentServiceToken: process.env.MEMEX_AGENT_SERVICE_TOKEN!,
+  },
+);
 ```
 
 ## Error handling
@@ -130,16 +130,16 @@ const created = await client.agentCreateUser(
 The SDK throws `MemexApiError` for non-2xx responses and preserves the parsed response body when possible.
 
 ```ts
-import { MemexApiError } from 'memex-sdk'
+import { MemexApiError } from "memex-sdk";
 
 try {
-    await client.search({
-        query: 'vector databases',
-    })
+  await client.search({
+    query: "vector databases",
+  });
 } catch (error) {
-    if (error instanceof MemexApiError) {
-        console.error(error.status, error.errorCode, error.responseBody)
-    }
+  if (error instanceof MemexApiError) {
+    console.error(error.status, error.errorCode, error.responseBody);
+  }
 }
 ```
 

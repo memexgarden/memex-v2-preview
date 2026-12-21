@@ -1,1 +1,1 @@
-export * from './ai-model-catalog-storage'
+export * from "./ai-model-catalog-storage";

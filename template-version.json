@@ -1,1184 +1,1184 @@
 {
-    "template": "https://github.com/memexgarden/vibecoding-boilerplate",
-    "commit": "0a8bddc9e68990226824d6f00b5d2b1dc3b30ada",
-    "skipped": [
-        {
-            "commit": "c86ca7ee37ae72f0befa1bdfedc906cc0dddabfe",
-            "subject": "Add the authenticator code step and a two-factor setup page to the client",
-            "reason": "Memex uses its AuthGlobalPlugin over the Memex auth service and has no template login page, session gate or routes for the client two-factor step."
-        },
-        {
-            "commit": "5e5e06b1418d384e94d543586c8ed12959223f2b",
-            "subject": "Align the two-factor pages with their sibling pages",
-            "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
-        },
-        {
-            "commit": "6d812237d0ef7322b769161d9d7970de24fc8eb0",
-            "subject": "Give the two-factor lock refusal its wait",
-            "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
-        },
-        {
-            "commit": "3b1f4df94b3e9534043def4dcfec786ad6b3496e",
-            "subject": "Fix the other local review findings",
-            "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
-        },
-        {
-            "commit": "c961a91165134099429bd7c87d537091c9a9dcd0",
-            "subject": "Make the two-factor lock in its test with wrong codes",
-            "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
-        },
-        {
-            "commit": "a32c14858cd7cae2a57642c830300310d352e157",
-            "subject": "Fix the findings of agent review 1",
-            "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
-        },
-        {
-            "commit": "1b88abaec006fb4235d45cec6e06735ec63fa38d",
-            "subject": "Add the MIT licence",
-            "reason": "It adds the MIT licence of the template. Memex takes a licence when it opens its source."
-        },
-        {
-            "commit": "2c8661c455c0dd6780076a8e8a080f545d5df960",
-            "subject": "Name Literary Machines, PBC as the copyright holder",
-            "reason": "It names the copyright holder in the template's MIT licence, which Memex does not take yet."
-        }
-    ],
-    "ownPaths": [
-        {
-            "path": "AGENTS.md",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".gitattributes",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".prettierignore",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "knip.jsonc",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "docs/agents/README.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/code-architecture.md",
-            "reason": "Memex merges the template's document with the rules of its own runtimes (the Background layer of the web extension, extension messaging, Expo native) and leaves out the template's HTTP server stack."
-        },
-        {
-            "path": "docs/agents/decisions.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/setup.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/testing.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/database.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/ci.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/agent-scripts.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/project-hooks.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": ".oxlintrc.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".agents/skills/add-feature/",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".agents/skills/babysit-pr/",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".agents/skills/leaving-pr-comments/",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".agents/skills/make-commits/",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".agents/skills/unslop/",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".agents/skills/write-black-box-test/",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": ".agents/skills/write-integration-test/",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".claude/settings.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".codex/hooks.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".github/workflows/ci.yml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/agent-review-claude.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-codex.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-generated.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-label.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-local.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-plan.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-script-findings.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-verdict-accept.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-verdict-first.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-verdict-followup.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-verdict-lines.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-verdict-rules.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/agent-review-workflow.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-migrations.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/check-migrations.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-staged-file-size.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-staged-secrets.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-template-owned-files.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/issues-init.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/migration-files.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/sync-template-adopt.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-fixtures.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/sync-template-finish.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-left-out.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-own-paths.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-owned-files.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-package.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-target.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. Its fixtures (scripts/sync-template-fixtures.ts) are left out too."
-        },
-        {
-            "path": "scripts/pr-ready-ci.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. It tests .github/workflows/ci.yml, which Memex leaves out."
-        },
-        {
-            "path": "scripts/external-http-replay.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. It tests the template's server AI service, which Memex does not have."
-        },
-        {
-            "path": "scripts/tsconfig.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "server/src/features/core/database/pglite-database.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/tests/api.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "server/src/features/core/tests/browser-transport.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/full-application.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/global-setup.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/screen-steps.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/screen-capture.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/tsconfig.json",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/color-scheme/services/browser-color-scheme-service.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/color-scheme/services/types.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "scripts/coss-style-guide.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/registry.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-vendor-source.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/vendor-registry.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "workflows/workflow-check-vendor.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "workflows/workflow-install-vendor.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/vendor-source-tools.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-coss-css.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/coss-css.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-coss.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "workflows/workflow-check-coss.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "workflows/workflow-pr-ready.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/pr-ship.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "workflows/workflow-pr-ship.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/mutate-black-box-test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/mutate-black-box-test.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "workflows/workflow-black-box-mutate.yaml",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/eval-verify.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/issues-join.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "workflows/workflow-issues-join.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/ui-add.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": ".claude/skills/add-feature",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".claude/skills/babysit-pr",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".claude/skills/leaving-pr-comments",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".claude/skills/make-commits",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".claude/skills/unslop",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".claude/skills/write-black-box-test",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": ".claude/skills/write-integration-test",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".nvmrc",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".prettierrc.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "docs/agents/evals.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/hosting.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/recipes/route-classes.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "docs/agents/ui-screens.md",
-            "reason": "Memex keeps its existing agent documentation."
-        },
-        {
-            "path": "client/src/features/core/ui/signed-in-user.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "scripts/check-live-start.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/check-node-version.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/check-pnpm-version.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-pnpm-version.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/create-migration.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/create-migration.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/dev-database.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/server-imports.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/ui-screens-coverage.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/ui-screens-coverage.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/ui-screens.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/ui-screens.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/workflows.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "workflows/workflow-sync-template.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "workflows/workflow-ui-screens.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "scripts/check-template-paths.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/routes.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": ".env.example",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".gitignore",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".swamp.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".vscode/extensions.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".vscode/settings.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": ".zed/settings.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "server/package.json",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/ai/",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/auth/",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/compose-app.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/database-names.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/database.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/deployment.json",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/migration-hashes.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/migration.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/migrations.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/migrations/1791175625-create-set-updated-at-function.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/postgres-database.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/database/standard-columns.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/errors/app-error.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/evals/",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/handlers/",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/live/config.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/live/index.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/logic/lifecycle.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/logic/migration-logic.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/logic/types.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/scripts/eval-command.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/scripts/eval-verify-command.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/scripts/migrate.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/server/api.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/server/http-app.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/server/start.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/services/json-logger-service.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/storage/migration-storage.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/storage/types.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/core/tests/index.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "server/src/features/core/types.ts",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/src/features/health/",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "server/tsconfig.json",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "common/package.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "common/src/features/core/types/web-platform.d.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "common/src/features/core/utils/app-name.ts",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "common/tsconfig.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "client/index.html",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/package.json",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/playwright.config.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/playwright.screens.config.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/api/client/access-events.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/api/client/api-client.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/api/client/api-client.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/auth/black-box-tests/auth.screens.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/auth/black-box-tests/session.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/auth/black-box-tests/sign-in-page-object.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/auth/black-box-tests/sign-up-page-object.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/auth/black-box-tests/sign-up.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/auth/types.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/auth/ui/auth-context.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/auth/ui/auth-logic.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/auth/ui/auth-logic.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/auth/ui/login-page.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/auth/ui/session-gate.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/auth/ui/sign-up-page.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/app-shell-page-object.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/app-shell.screens.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/black-box-test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/live/index.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/core/storage/types.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/core/tests/backend-http.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/built-app-visit.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/built-app.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/color-scheme.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/origins.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/screens.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/database-schema.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/full-application.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/index.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/memory-key-value-store.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/test-owner.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/types.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/window-focus/services/browser-window-focus-service.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/window-focus/services/fake-window-focus-service.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/features/window-focus/services/types.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/src/main.tsx",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "client/vite.config.ts",
-            "reason": "Memex keeps its app shell and workspace implementation."
-        },
-        {
-            "path": "package.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "pnpm-lock.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "pnpm-workspace.yaml",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "tsconfig.base.json",
-            "reason": "Memex keeps its existing project tooling and configuration."
-        },
-        {
-            "path": "lint/black-box-screens.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/project-options.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/ui-foundation.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/vendor-source.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/page-spacing.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/testing-plugin.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/architecture-plugin.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/stack-plugin.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "lint/lint-fixture.ts",
-            "reason": "Test helper for the template lint tests; Memex has not adopted the template test suite because its tests are opt-in."
-        },
-        {
-            "path": "lint/lint-test-helpers.ts",
-            "reason": "Test helper for the template lint tests; Memex has not adopted the template test suite because its tests are opt-in."
-        },
-        {
-            "path": "client/src/features/component-library/black-box-tests/",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/component-library/ui/component-library-logic.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/logic/latest-request.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/logic/use-logic.test.tsx",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/error-history-logic.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/errors-logic.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/errors-logic-delivery.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/errors-logic.ts",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/error-tracking-provider.tsx",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/error-history-sheet.tsx",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "client/src/features/core/ui/registry/errors/errors-sidebar-entry.tsx",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "docs/agents/error-tracking.md",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "server/src/features/errors/",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "server/src/features/core/database/migrations/",
-            "reason": "Memex keeps its own backend architecture."
-        },
-        {
-            "path": "client/src/features/errors/",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "client/src/features/core/ui/errors-logic.ts",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "client/src/features/core/ui/error-tracking-provider.tsx",
-            "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
-        },
-        {
-            "path": "docs/agents/decisions/",
-            "reason": "Memex takes only the template's UI Logic, UI components and their tooling; these are template backend or general engineering decisions."
-        },
-        {
-            "path": "client/src/features/auth/ui/auth-logic-session-capture.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/errors-mobile.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/errors-page-object.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/errors.screens.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/black-box-tests/errors.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/audio-rendering.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/error-capture.spec.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/coss-css-page.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/error-history-logic.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/errors-logic-delivery.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/errors-logic.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/check-starter.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/sync-template-commit.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "scripts/ui-entry-points.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
-        },
-        {
-            "path": "client/src/features/core/ui/app.css",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "scripts/check-black-box-coverage.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/logic/use-logic-activity.test.tsx",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/api-change-routes.test.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/ui/global-logic.test.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/ui/keep-alive-outlet.test.tsx",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/test-backend-server.test.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/external-http-replay.unit.test.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/component-library/screens/component-library.screens.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/component-library-page-object.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/component-library.spec.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/containers.spec.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/sortable-list.spec.ts",
-            "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
-        },
-        {
-            "path": "client/src/features/component-library/ui/standard-part-examples.tsx",
-            "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
-        },
-        {
-            "path": "client/src/features/core/ui/coss/chat/",
-            "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
-        },
-        {
-            "path": "client/src/features/core/ui/coss/popover.tsx",
-            "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
-        },
-        {
-            "path": "testing/e2e/e2e.config.ts",
-            "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
-        },
-        {
-            "path": "client/src/features/core/tests/access.test.ts",
-            "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
-        },
-        {
-            "path": "client/src/features/core/tests/browser/responsive-dialog.spec.ts",
-            "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
-        },
-        {
-            "path": "lint/responsive-dialog.test.ts",
-            "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
-        },
-        {
-            "path": "common/src/features/core/services/console-logger-service.ts",
-            "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
-        },
-        {
-            "path": "common/src/features/core/services/types.ts",
-            "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
-        },
-        {
-            "path": "client/src/features/core/logic/dom-host.ts",
-            "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
-        },
-        {
-            "path": "client/src/features/core/logic/observe-resize.ts",
-            "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
-        },
-        {
-            "path": "client/src/features/core/logic/react-types.ts",
-            "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
-        },
-        {
-            "path": "scripts/checks/check-touched-file-size.mjs",
-            "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
-        },
-        {
-            "path": "scripts/sync-template-groups.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. Its fixtures (scripts/sync-template-fixtures.ts) are left out too."
-        },
-        {
-            "path": "client/src/features/core/ui/coss/menu.tsx",
-            "reason": "Trial, candidate for the template: MenuPopup, MenuGroup and MenuRadioGroup space rows with gap-1 (MenuSeparator drops its margin); a selected MenuRadioItem gets bg-input and font-medium, darkened by an accent layer while highlighted; MenuRadioItem takes an optional icon shown where the check mark goes while the row is not selected. Phone sheet rows (responsive-menu), select, context-menu and checkbox rows stay stock on purpose"
-        },
-        {
-            "path": "scripts/sync-template-black-box-schedule.test.ts",
-            "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. Its fixtures (scripts/sync-template-fixtures.ts) are left out too."
-        },
-        {
-            "path": ".agents/core/AGENTS.md",
-            "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-        },
-        {
-            "path": ".agents/core/deployment/install-memex.md",
-            "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-        },
-        {
-            "path": ".agents/core/deployment/references/linux-systemd.md",
-            "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-        },
-        {
-            "path": ".agents/core/deployment/references/railway.md",
-            "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-        },
-        {
-            "path": ".agents/core/development/memex-change.md",
-            "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-        },
-        {
-            "path": ".agents/core/development/sync-source.md",
-            "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-        }
-    ]
+  "template": "https://github.com/memexgarden/vibecoding-boilerplate",
+  "commit": "0a8bddc9e68990226824d6f00b5d2b1dc3b30ada",
+  "skipped": [
+    {
+      "commit": "c86ca7ee37ae72f0befa1bdfedc906cc0dddabfe",
+      "subject": "Add the authenticator code step and a two-factor setup page to the client",
+      "reason": "Memex uses its AuthGlobalPlugin over the Memex auth service and has no template login page, session gate or routes for the client two-factor step."
+    },
+    {
+      "commit": "5e5e06b1418d384e94d543586c8ed12959223f2b",
+      "subject": "Align the two-factor pages with their sibling pages",
+      "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
+    },
+    {
+      "commit": "6d812237d0ef7322b769161d9d7970de24fc8eb0",
+      "subject": "Give the two-factor lock refusal its wait",
+      "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
+    },
+    {
+      "commit": "3b1f4df94b3e9534043def4dcfec786ad6b3496e",
+      "subject": "Fix the other local review findings",
+      "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
+    },
+    {
+      "commit": "c961a91165134099429bd7c87d537091c9a9dcd0",
+      "subject": "Make the two-factor lock in its test with wrong codes",
+      "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
+    },
+    {
+      "commit": "a32c14858cd7cae2a57642c830300310d352e157",
+      "subject": "Fix the findings of agent review 1",
+      "reason": "Follow-up to skipped c86ca7e: Memex has no template client two-factor UI."
+    },
+    {
+      "commit": "1b88abaec006fb4235d45cec6e06735ec63fa38d",
+      "subject": "Add the MIT licence",
+      "reason": "It adds the MIT licence of the template. Memex takes a licence when it opens its source."
+    },
+    {
+      "commit": "2c8661c455c0dd6780076a8e8a080f545d5df960",
+      "subject": "Name Literary Machines, PBC as the copyright holder",
+      "reason": "It names the copyright holder in the template's MIT licence, which Memex does not take yet."
+    }
+  ],
+  "ownPaths": [
+    {
+      "path": "AGENTS.md",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".gitattributes",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".prettierignore",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "knip.jsonc",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "docs/agents/README.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/code-architecture.md",
+      "reason": "Memex merges the template's document with the rules of its own runtimes (the Background layer of the web extension, extension messaging, Expo native) and leaves out the template's HTTP server stack."
+    },
+    {
+      "path": "docs/agents/decisions.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/setup.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/testing.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/database.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/ci.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/agent-scripts.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/project-hooks.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": ".oxlintrc.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".agents/skills/add-feature/",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".agents/skills/babysit-pr/",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".agents/skills/leaving-pr-comments/",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".agents/skills/make-commits/",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".agents/skills/unslop/",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".agents/skills/write-black-box-test/",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": ".agents/skills/write-integration-test/",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".claude/settings.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".codex/hooks.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/agent-review-claude.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-codex.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-generated.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-label.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-local.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-plan.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-script-findings.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-verdict-accept.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-verdict-first.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-verdict-followup.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-verdict-lines.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-verdict-rules.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/agent-review-workflow.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-migrations.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/check-migrations.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-staged-file-size.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-staged-secrets.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-template-owned-files.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/issues-init.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/migration-files.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/sync-template-adopt.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-fixtures.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/sync-template-finish.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-left-out.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-own-paths.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-owned-files.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-package.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-target.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. Its fixtures (scripts/sync-template-fixtures.ts) are left out too."
+    },
+    {
+      "path": "scripts/pr-ready-ci.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. It tests .github/workflows/ci.yml, which Memex leaves out."
+    },
+    {
+      "path": "scripts/external-http-replay.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. It tests the template's server AI service, which Memex does not have."
+    },
+    {
+      "path": "scripts/tsconfig.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "server/src/features/core/database/pglite-database.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/tests/api.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "server/src/features/core/tests/browser-transport.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/full-application.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/global-setup.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/screen-steps.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/screen-capture.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/tsconfig.json",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/color-scheme/services/browser-color-scheme-service.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/color-scheme/services/types.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "scripts/coss-style-guide.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/registry.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-vendor-source.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/vendor-registry.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "workflows/workflow-check-vendor.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "workflows/workflow-install-vendor.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/vendor-source-tools.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-coss-css.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/coss-css.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-coss.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "workflows/workflow-check-coss.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "workflows/workflow-pr-ready.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/pr-ship.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "workflows/workflow-pr-ship.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/mutate-black-box-test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/mutate-black-box-test.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "workflows/workflow-black-box-mutate.yaml",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/eval-verify.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/issues-join.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "workflows/workflow-issues-join.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/ui-add.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": ".claude/skills/add-feature",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".claude/skills/babysit-pr",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".claude/skills/leaving-pr-comments",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".claude/skills/make-commits",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".claude/skills/unslop",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".claude/skills/write-black-box-test",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": ".claude/skills/write-integration-test",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".nvmrc",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".prettierrc.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "docs/agents/evals.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/hosting.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/recipes/route-classes.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "docs/agents/ui-screens.md",
+      "reason": "Memex keeps its existing agent documentation."
+    },
+    {
+      "path": "client/src/features/core/ui/signed-in-user.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "scripts/check-live-start.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/check-node-version.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/check-pnpm-version.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-pnpm-version.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/create-migration.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/create-migration.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/dev-database.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/server-imports.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/ui-screens-coverage.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/ui-screens-coverage.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/ui-screens.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/ui-screens.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/workflows.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "workflows/workflow-sync-template.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "workflows/workflow-ui-screens.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "scripts/check-template-paths.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/routes.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": ".env.example",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".gitignore",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".swamp.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".vscode/extensions.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".vscode/settings.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": ".zed/settings.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "server/package.json",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/ai/",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/auth/",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/compose-app.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/database-names.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/database.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/deployment.json",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/migration-hashes.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/migration.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/migrations.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/migrations/1791175625-create-set-updated-at-function.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/postgres-database.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/database/standard-columns.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/errors/app-error.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/evals/",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/handlers/",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/live/config.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/live/index.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/logic/lifecycle.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/logic/migration-logic.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/logic/types.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/scripts/eval-command.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/scripts/eval-verify-command.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/scripts/migrate.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/server/api.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/server/http-app.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/server/start.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/services/json-logger-service.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/storage/migration-storage.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/storage/types.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/core/tests/index.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "server/src/features/core/types.ts",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/src/features/health/",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "server/tsconfig.json",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "common/package.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "common/src/features/core/types/web-platform.d.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "common/src/features/core/utils/app-name.ts",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "common/tsconfig.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "client/index.html",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/package.json",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/playwright.config.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/playwright.screens.config.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/api/client/access-events.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/api/client/api-client.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/api/client/api-client.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/auth/black-box-tests/auth.screens.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/auth/black-box-tests/session.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/auth/black-box-tests/sign-in-page-object.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/auth/black-box-tests/sign-up-page-object.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/auth/black-box-tests/sign-up.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/auth/types.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/auth/ui/auth-context.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/auth/ui/auth-logic.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/auth/ui/auth-logic.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/auth/ui/login-page.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/auth/ui/session-gate.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/auth/ui/sign-up-page.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/app-shell-page-object.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/app-shell.screens.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/black-box-test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/live/index.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/core/storage/types.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/core/tests/backend-http.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/built-app-visit.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/built-app.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/color-scheme.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/origins.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/screens.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/database-schema.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/full-application.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/index.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/memory-key-value-store.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/test-owner.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/types.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/window-focus/services/browser-window-focus-service.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/window-focus/services/fake-window-focus-service.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/features/window-focus/services/types.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/src/main.tsx",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "client/vite.config.ts",
+      "reason": "Memex keeps its app shell and workspace implementation."
+    },
+    {
+      "path": "package.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "tsconfig.base.json",
+      "reason": "Memex keeps its existing project tooling and configuration."
+    },
+    {
+      "path": "lint/black-box-screens.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/project-options.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/ui-foundation.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/vendor-source.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/page-spacing.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/testing-plugin.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/architecture-plugin.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/stack-plugin.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "lint/lint-fixture.ts",
+      "reason": "Test helper for the template lint tests; Memex has not adopted the template test suite because its tests are opt-in."
+    },
+    {
+      "path": "lint/lint-test-helpers.ts",
+      "reason": "Test helper for the template lint tests; Memex has not adopted the template test suite because its tests are opt-in."
+    },
+    {
+      "path": "client/src/features/component-library/black-box-tests/",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/component-library/ui/component-library-logic.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/logic/latest-request.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/logic/use-logic.test.tsx",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/error-history-logic.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/errors-logic.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/errors-logic-delivery.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/errors-logic.ts",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/error-tracking-provider.tsx",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/error-history-sheet.tsx",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "client/src/features/core/ui/registry/errors/errors-sidebar-entry.tsx",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "docs/agents/error-tracking.md",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "server/src/features/errors/",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "server/src/features/core/database/migrations/",
+      "reason": "Memex keeps its own backend architecture."
+    },
+    {
+      "path": "client/src/features/errors/",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "client/src/features/core/ui/errors-logic.ts",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "client/src/features/core/ui/error-tracking-provider.tsx",
+      "reason": "UI Logic and components follow the template, but Memex has no template backend: these connect error history to the template's errors API."
+    },
+    {
+      "path": "docs/agents/decisions/",
+      "reason": "Memex takes only the template's UI Logic, UI components and their tooling; these are template backend or general engineering decisions."
+    },
+    {
+      "path": "client/src/features/auth/ui/auth-logic-session-capture.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/errors-mobile.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/errors-page-object.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/errors.screens.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/black-box-tests/errors.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/audio-rendering.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/error-capture.spec.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/coss-css-page.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/error-history-logic.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/errors-logic-delivery.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/errors-logic.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/check-starter.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/sync-template-commit.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "scripts/ui-entry-points.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files."
+    },
+    {
+      "path": "client/src/features/core/ui/app.css",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "scripts/check-black-box-coverage.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/logic/use-logic-activity.test.tsx",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/api-change-routes.test.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/ui/global-logic.test.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/ui/keep-alive-outlet.test.tsx",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/test-backend-server.test.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/external-http-replay.unit.test.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/component-library/screens/component-library.screens.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/component-library-page-object.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/component-library.spec.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/containers.spec.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/sortable-list.spec.ts",
+      "reason": "Memex keeps its per-chunk app.css, its rebuilt black-box coverage check, and its own test setup; these template tests need the template test backend that Memex does not have."
+    },
+    {
+      "path": "client/src/features/component-library/ui/standard-part-examples.tsx",
+      "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
+    },
+    {
+      "path": "client/src/features/core/ui/coss/chat/",
+      "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
+    },
+    {
+      "path": "client/src/features/core/ui/coss/popover.tsx",
+      "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
+    },
+    {
+      "path": "testing/e2e/e2e.config.ts",
+      "reason": "Preserve Memex chat removal, popover padding and E2E clipboard permissions"
+    },
+    {
+      "path": "client/src/features/core/tests/access.test.ts",
+      "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
+    },
+    {
+      "path": "client/src/features/core/tests/browser/responsive-dialog.spec.ts",
+      "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
+    },
+    {
+      "path": "lint/responsive-dialog.test.ts",
+      "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
+    },
+    {
+      "path": "common/src/features/core/services/console-logger-service.ts",
+      "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
+    },
+    {
+      "path": "common/src/features/core/services/types.ts",
+      "reason": "Memex keeps its opt-in testing workflow and preserves full structured fields in ConsoleLoggerService for workers and dev logs."
+    },
+    {
+      "path": "client/src/features/core/logic/dom-host.ts",
+      "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
+    },
+    {
+      "path": "client/src/features/core/logic/observe-resize.ts",
+      "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
+    },
+    {
+      "path": "client/src/features/core/logic/react-types.ts",
+      "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
+    },
+    {
+      "path": "scripts/checks/check-touched-file-size.mjs",
+      "reason": "Memex helpers and checks that the template does not have. They sit in paths that the template owns."
+    },
+    {
+      "path": "scripts/sync-template-groups.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. Its fixtures (scripts/sync-template-fixtures.ts) are left out too."
+    },
+    {
+      "path": "client/src/features/core/ui/coss/menu.tsx",
+      "reason": "Trial, candidate for the template: MenuPopup, MenuGroup and MenuRadioGroup space rows with gap-1 (MenuSeparator drops its margin); a selected MenuRadioItem gets bg-input and font-medium, darkened by an accent layer while highlighted; MenuRadioItem takes an optional icon shown where the check mark goes while the row is not selected. Phone sheet rows (responsive-menu), select, context-menu and checkbox rows stay stock on purpose"
+    },
+    {
+      "path": "scripts/sync-template-black-box-schedule.test.ts",
+      "reason": "Memex keeps its own tests and test harness: it follows the template's testing approach, not the template's test files. Its fixtures (scripts/sync-template-fixtures.ts) are left out too."
+    },
+    {
+      "path": ".agents/core/AGENTS.md",
+      "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    },
+    {
+      "path": ".agents/core/deployment/install-memex.md",
+      "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    },
+    {
+      "path": ".agents/core/deployment/references/linux-systemd.md",
+      "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    },
+    {
+      "path": ".agents/core/deployment/references/railway.md",
+      "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    },
+    {
+      "path": ".agents/core/development/memex-change.md",
+      "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    },
+    {
+      "path": ".agents/core/development/sync-source.md",
+      "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    }
+  ]
 }

@@ -1,11 +1,11 @@
-import type { ContentScriptServices, ContentScriptServicesDeps } from './types'
-import { RedditContentScriptLogic } from '@/features/reddit/content-script'
-import { TwitterContentScriptLogic } from '@/features/twitter/content-script'
-import { FacebookContentScriptLogic } from '@/features/facebook/content-script'
-import { YoutubeShortsContentScriptLogic } from '@/features/youtube/content-script'
-import { InstagramContentScriptLogic } from '@/features/instagram/content-script'
-import { RedditHttpService } from '@/features/reddit/services/http'
-import { buildUIServices } from './ui-services'
+import type { ContentScriptServices, ContentScriptServicesDeps } from "./types";
+import { RedditContentScriptLogic } from "@/features/reddit/content-script";
+import { TwitterContentScriptLogic } from "@/features/twitter/content-script";
+import { FacebookContentScriptLogic } from "@/features/facebook/content-script";
+import { YoutubeShortsContentScriptLogic } from "@/features/youtube/content-script";
+import { InstagramContentScriptLogic } from "@/features/instagram/content-script";
+import { RedditHttpService } from "@/features/reddit/services/http";
+import { buildUIServices } from "./ui-services";
 
 /**
  * The UI services plus the site logic that the global UI logic uses on every
@@ -13,23 +13,23 @@ import { buildUIServices } from './ui-services'
  * TikTok, arXiv, LinkedIn) is added by the caller.
  */
 export function setupBaseContentScriptServices(
-    _deps: Omit<ContentScriptServicesDeps, 'getServices'>,
+  _deps: Omit<ContentScriptServicesDeps, "getServices">,
 ): ContentScriptServices {
-    const deps: ContentScriptServicesDeps = {
-        ..._deps,
-        getServices: () => services,
-    }
-    const fetchImpl = globalThis.fetch.bind(globalThis)
-    const services: ContentScriptServices = {
-        ...buildUIServices(deps),
-        twitter: new TwitterContentScriptLogic(deps),
-        reddit: new RedditContentScriptLogic(
-            deps,
-            new RedditHttpService(fetchImpl),
-        ),
-        facebook: new FacebookContentScriptLogic(deps),
-        youtubeShorts: new YoutubeShortsContentScriptLogic(deps),
-        instagram: new InstagramContentScriptLogic(deps),
-    }
-    return services
+  const deps: ContentScriptServicesDeps = {
+    ..._deps,
+    getServices: () => services,
+  };
+  const fetchImpl = globalThis.fetch.bind(globalThis);
+  const services: ContentScriptServices = {
+    ...buildUIServices(deps),
+    twitter: new TwitterContentScriptLogic(deps),
+    reddit: new RedditContentScriptLogic(
+      deps,
+      new RedditHttpService(fetchImpl),
+    ),
+    facebook: new FacebookContentScriptLogic(deps),
+    youtubeShorts: new YoutubeShortsContentScriptLogic(deps),
+    instagram: new InstagramContentScriptLogic(deps),
+  };
+  return services;
 }

@@ -1,2 +1,2 @@
-export { LinkedInStorage } from './linkedin-storage'
-export type { LinkedInContentRow } from './linkedin-storage'
+export { LinkedInStorage } from "./linkedin-storage";
+export type { LinkedInContentRow } from "./linkedin-storage";

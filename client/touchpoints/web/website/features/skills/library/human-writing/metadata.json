@@ -1,39 +1,39 @@
 {
-    "id": "human-writing",
-    "title": "Human Writing",
-    "description": "Help agents draft and edit writing that sounds like a real person by grounding style choices in your Memex voice examples.",
-    "seoTitle": "How to Make AI Write More Like a Human | Memex Skill",
-    "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to make AI writing sound more human by retrieving your saved voice examples, tagged references, and source material.",
-    "seoKeywords": [
-        "how to make AI write more like a human",
-        "AI human writing prompt for Claude",
-        "make ChatGPT sound less like AI",
-        "make AI English sound natural",
-        "use saved writing examples as AI style guide",
-        "Memex skill for human sounding AI writing"
-    ],
-    "faq": [
-        {
-            "question": "How do I make AI writing sound more human?",
-            "answer": "Use this skill to make the agent retrieve real writing samples from Memex, compare the draft against those examples, and revise for concrete wording, natural rhythm, specific details, and fewer generic AI phrases."
-        },
-        {
-            "question": "Can an AI agent copy my writing style from Memex?",
-            "answer": "Yes. Save examples of your preferred writing in Memex, tag them with labels like #my-voice or #voice-marketing, then tell the agent to search those tags before drafting or editing."
-        },
-        {
-            "question": "What Memex tags should I use for AI writing style examples?",
-            "answer": "Start with #my-voice for general voice examples, then add workflow-specific tags such as #voice-marketing, #voice-sales, #voice-social, or #voice-product so agents can find the right tone for the job."
-        },
-        {
-            "question": "How do I stop Claude or Codex from writing generic marketing copy?",
-            "answer": "Ask the agent to use this skill, retrieve your tagged Memex examples, and run the draft through the human-writing checklist before finalizing. The checklist pushes the agent toward specific claims, plain language, and source-backed wording."
-        },
-        {
-            "question": "Why does AI English sound too formal?",
-            "answer": "AI often defaults to complete sentences, stiff transitions, and maximum politeness. This skill tells the agent to match the audience, use natural connectors, allow fragments where appropriate, and learn the register from your Memex examples."
-        }
-    ],
-    "tags": ["marketing", "writing"],
-    "featured": true
+  "id": "human-writing",
+  "title": "Human Writing",
+  "description": "Help agents draft and edit writing that sounds like a real person by grounding style choices in your Memex voice examples.",
+  "seoTitle": "How to Make AI Write More Like a Human | Memex Skill",
+  "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to make AI writing sound more human by retrieving your saved voice examples, tagged references, and source material.",
+  "seoKeywords": [
+    "how to make AI write more like a human",
+    "AI human writing prompt for Claude",
+    "make ChatGPT sound less like AI",
+    "make AI English sound natural",
+    "use saved writing examples as AI style guide",
+    "Memex skill for human sounding AI writing"
+  ],
+  "faq": [
+    {
+      "question": "How do I make AI writing sound more human?",
+      "answer": "Use this skill to make the agent retrieve real writing samples from Memex, compare the draft against those examples, and revise for concrete wording, natural rhythm, specific details, and fewer generic AI phrases."
+    },
+    {
+      "question": "Can an AI agent copy my writing style from Memex?",
+      "answer": "Yes. Save examples of your preferred writing in Memex, tag them with labels like #my-voice or #voice-marketing, then tell the agent to search those tags before drafting or editing."
+    },
+    {
+      "question": "What Memex tags should I use for AI writing style examples?",
+      "answer": "Start with #my-voice for general voice examples, then add workflow-specific tags such as #voice-marketing, #voice-sales, #voice-social, or #voice-product so agents can find the right tone for the job."
+    },
+    {
+      "question": "How do I stop Claude or Codex from writing generic marketing copy?",
+      "answer": "Ask the agent to use this skill, retrieve your tagged Memex examples, and run the draft through the human-writing checklist before finalizing. The checklist pushes the agent toward specific claims, plain language, and source-backed wording."
+    },
+    {
+      "question": "Why does AI English sound too formal?",
+      "answer": "AI often defaults to complete sentences, stiff transitions, and maximum politeness. This skill tells the agent to match the audience, use natural connectors, allow fragments where appropriate, and learn the register from your Memex examples."
+    }
+  ],
+  "tags": ["marketing", "writing"],
+  "featured": true
 }

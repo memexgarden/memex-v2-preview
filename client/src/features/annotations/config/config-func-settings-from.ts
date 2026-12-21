@@ -1,9 +1,9 @@
-import { hasOwn } from '../shared/has-own'
+import { hasOwn } from "../shared/has-own";
 
 type HypothesisWindowProps = {
-    /** Function that returns configuration for the Hypothesis client */
-    hypothesisConfig?: () => Record<string, unknown>
-}
+  /** Function that returns configuration for the Hypothesis client */
+  hypothesisConfig?: () => Record<string, unknown>;
+};
 
 /**
  * Return an object containing config settings from window.hypothesisConfig().
@@ -23,18 +23,18 @@ type HypothesisWindowProps = {
  * @return Any config settings returned by hypothesisConfig()
  */
 export function configFuncSettingsFrom(
-    window_: Window & HypothesisWindowProps,
+  window_: Window & HypothesisWindowProps,
 ): Record<string, unknown> {
-    if (!hasOwn(window_, 'hypothesisConfig')) {
-        return {}
-    }
+  if (!hasOwn(window_, "hypothesisConfig")) {
+    return {};
+  }
 
-    if (typeof window_.hypothesisConfig !== 'function') {
-        const docs =
-            'https://h.readthedocs.io/projects/client/en/latest/publishers/config/#window.hypothesisConfig'
-        console.warn('hypothesisConfig must be a function, see: ' + docs)
-        return {}
-    }
+  if (typeof window_.hypothesisConfig !== "function") {
+    const docs =
+      "https://h.readthedocs.io/projects/client/en/latest/publishers/config/#window.hypothesisConfig";
+    console.warn("hypothesisConfig must be a function, see: " + docs);
+    return {};
+  }
 
-    return window_.hypothesisConfig()
+  return window_.hypothesisConfig();
 }

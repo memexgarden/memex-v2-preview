@@ -1,20 +1,20 @@
 import type {
-    GetSharedSearchScopeInput,
-    GetSharedSearchScopeOutput,
-} from '@app/common/features/sharing/types'
+  GetSharedSearchScopeInput,
+  GetSharedSearchScopeOutput,
+} from "@app/common/features/sharing/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '~/functions/types'
-import { SharingLogic } from '../logic/sharing-logic'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "~/functions/types";
+import { SharingLogic } from "../logic/sharing-logic";
 
 export const getSharedSearchScopeOptions: FunctionHandlerOptions = {
-    anonymousAccessAllowed: true,
-}
+  anonymousAccessAllowed: true,
+};
 
 export async function getSharedSearchScope(
-    input: GetSharedSearchScopeInput,
-    deps: FunctionHandlerDeps,
+  input: GetSharedSearchScopeInput,
+  deps: FunctionHandlerDeps,
 ): Promise<GetSharedSearchScopeOutput> {
-    return new SharingLogic(deps).getSharedSearchScope(input)
+  return new SharingLogic(deps).getSharedSearchScope(input);
 }

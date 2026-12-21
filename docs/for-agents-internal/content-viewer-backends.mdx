@@ -1,7 +1,7 @@
 ---
-title: 'Content viewer backends'
-description: 'How to add a new backend module to the content viewer'
-icon: 'layers-3'
+title: "Content viewer backends"
+description: "How to add a new backend module to the content viewer"
+icon: "layers-3"
 ---
 
 Use this guide when you want to add support for a new content type in the viewer, such as web pages or EPUBs.
@@ -19,24 +19,24 @@ The shell stays generic. It resolves a backend, asks it to load a document, and 
 ## Add a backend
 
 1. Create `client/src/features/content-viewer/backends/<name>/resolve.ts`.
-    - Load or resolve the document for the content type.
-    - Return `{ entity, sourceUrl, document }`.
-    - Keep backend-specific loading, extraction, and persistence here.
+   - Load or resolve the document for the content type.
+   - Return `{ entity, sourceUrl, document }`.
+   - Keep backend-specific loading, extraction, and persistence here.
 2. Create `client/src/features/content-viewer/backends/<name>/renderer.tsx`.
-    - Accept `ViewerBackendRenderProps`.
-    - Render the resolved document.
-    - Call `onDocumentRendered()` when the document is ready for highlight scrolling.
+   - Accept `ViewerBackendRenderProps`.
+   - Render the resolved document.
+   - Call `onDocumentRendered()` when the document is ready for highlight scrolling.
 3. Create `client/src/features/content-viewer/backends/<name>/index.ts`.
-    - Export a `ViewerBackend`.
-    - Set `key`, `supportedContentTypes`, `capabilities`, `matches`, `resolveDocument`, and `DocumentRenderer`.
-    - Mark one backend `isFallback: true` if it should handle broad default cases.
+   - Export a `ViewerBackend`.
+   - Set `key`, `supportedContentTypes`, `capabilities`, `matches`, `resolveDocument`, and `DocumentRenderer`.
+   - Mark one backend `isFallback: true` if it should handle broad default cases.
 4. Register the backend in `client/src/features/content-viewer/registry.ts`.
-    - Put more specific matches before fallback matches.
-    - Keep the registry ordered so the first explicit match wins.
+   - Put more specific matches before fallback matches.
+   - Keep the registry ordered so the first explicit match wins.
 5. Add the tests that the change's risk calls for.
-    - Add a backend selection test.
-    - Add a resolver test.
-    - Add a renderer smoke test if the backend has document readiness logic.
+   - Add a backend selection test.
+   - Add a resolver test.
+   - Add a renderer smoke test if the backend has document readiness logic.
 
 ## Widen dependencies when needed
 

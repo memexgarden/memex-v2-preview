@@ -1,135 +1,135 @@
 {
-    "result": {
-        "data": {
-            "user": {
-                "result": {
-                    "__typename": "User",
-                    "affiliates_highlighted_label": {},
-                    "avatar": {
-                        "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
+  "result": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "affiliates_highlighted_label": {},
+          "avatar": {
+            "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
+          },
+          "business_account": {},
+          "core": {
+            "created_at": "Mon Jan 22 16:56:03 +0000 2018",
+            "name": "Oliver Sauter",
+            "screen_name": "oli_tools"
+          },
+          "creator_subscriptions_count": 0,
+          "dm_permissions": {
+            "can_dm": true
+          },
+          "has_graduated_access": true,
+          "has_hidden_subscriptions_on_profile": false,
+          "highlights_info": {
+            "can_highlight_tweets": true,
+            "highlighted_tweets": "3"
+          },
+          "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
+          "is_blue_verified": true,
+          "is_profile_translatable": false,
+          "legacy": {
+            "default_profile": true,
+            "default_profile_image": false,
+            "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
+            "entities": {
+              "description": {
+                "urls": [
+                  {
+                    "display_url": "Taxing.app",
+                    "expanded_url": "http://Taxing.app",
+                    "indices": [84, 107],
+                    "url": "https://t.co/899VjOPpeV"
+                  },
+                  {
+                    "display_url": "Becomingsound.app",
+                    "expanded_url": "http://Becomingsound.app",
+                    "indices": [115, 138],
+                    "url": "https://t.co/7bLoZqww13"
+                  }
+                ]
+              },
+              "url": {
+                "urls": [
+                  {
+                    "display_url": "oli.tools",
+                    "expanded_url": "https://oli.tools",
+                    "indices": [0, 23],
+                    "url": "https://t.co/i2uVjhEpd2"
+                  }
+                ]
+              }
+            },
+            "fast_followers_count": 0,
+            "favourites_count": 9418,
+            "follow_request_sent": false,
+            "followers_count": 2096,
+            "friends_count": 1842,
+            "has_custom_timelines": true,
+            "is_translator": false,
+            "listed_count": 77,
+            "media_count": 584,
+            "normal_followers_count": 2096,
+            "notifications": false,
+            "pinned_tweet_ids_str": ["2003467669782032737"],
+            "possibly_sensitive": false,
+            "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
+            "profile_interstitial_type": "",
+            "statuses_count": 5076,
+            "translator_type": "none",
+            "url": "https://t.co/i2uVjhEpd2",
+            "want_retweets": false,
+            "withheld_in_countries": []
+          },
+          "legacy_extended_profile": {},
+          "location": {
+            "location": "Berlin"
+          },
+          "media_permissions": {
+            "can_media_tag": true
+          },
+          "parody_commentary_fan_label": "None",
+          "premium_gifting_eligible": false,
+          "privacy": {
+            "protected": false
+          },
+          "profile_image_shape": "Circle",
+          "relationship_perspectives": {
+            "blocked_by": false,
+            "blocking": false,
+            "followed_by": false,
+            "following": false,
+            "muting": false
+          },
+          "rest_id": "955484212932562944",
+          "super_follow_eligible": false,
+          "super_followed_by": false,
+          "super_following": false,
+          "tipjar_settings": {},
+          "user_seed_tweet_count": 0,
+          "verification": {
+            "verified": false
+          },
+          "verification_info": {
+            "is_identity_verified": false,
+            "reason": {
+              "description": {
+                "entities": [
+                  {
+                    "from_index": 26,
+                    "ref": {
+                      "url": "https://help.twitter.com/managing-your-account/about-twitter-verified-accounts",
+                      "url_type": "ExternalUrl"
                     },
-                    "business_account": {},
-                    "core": {
-                        "created_at": "Mon Jan 22 16:56:03 +0000 2018",
-                        "name": "Oliver Sauter",
-                        "screen_name": "oli_tools"
-                    },
-                    "creator_subscriptions_count": 0,
-                    "dm_permissions": {
-                        "can_dm": true
-                    },
-                    "has_graduated_access": true,
-                    "has_hidden_subscriptions_on_profile": false,
-                    "highlights_info": {
-                        "can_highlight_tweets": true,
-                        "highlighted_tweets": "3"
-                    },
-                    "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
-                    "is_blue_verified": true,
-                    "is_profile_translatable": false,
-                    "legacy": {
-                        "default_profile": true,
-                        "default_profile_image": false,
-                        "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
-                        "entities": {
-                            "description": {
-                                "urls": [
-                                    {
-                                        "display_url": "Taxing.app",
-                                        "expanded_url": "http://Taxing.app",
-                                        "indices": [84, 107],
-                                        "url": "https://t.co/899VjOPpeV"
-                                    },
-                                    {
-                                        "display_url": "Becomingsound.app",
-                                        "expanded_url": "http://Becomingsound.app",
-                                        "indices": [115, 138],
-                                        "url": "https://t.co/7bLoZqww13"
-                                    }
-                                ]
-                            },
-                            "url": {
-                                "urls": [
-                                    {
-                                        "display_url": "oli.tools",
-                                        "expanded_url": "https://oli.tools",
-                                        "indices": [0, 23],
-                                        "url": "https://t.co/i2uVjhEpd2"
-                                    }
-                                ]
-                            }
-                        },
-                        "fast_followers_count": 0,
-                        "favourites_count": 9418,
-                        "follow_request_sent": false,
-                        "followers_count": 2096,
-                        "friends_count": 1842,
-                        "has_custom_timelines": true,
-                        "is_translator": false,
-                        "listed_count": 77,
-                        "media_count": 584,
-                        "normal_followers_count": 2096,
-                        "notifications": false,
-                        "pinned_tweet_ids_str": ["2003467669782032737"],
-                        "possibly_sensitive": false,
-                        "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
-                        "profile_interstitial_type": "",
-                        "statuses_count": 5076,
-                        "translator_type": "none",
-                        "url": "https://t.co/i2uVjhEpd2",
-                        "want_retweets": false,
-                        "withheld_in_countries": []
-                    },
-                    "legacy_extended_profile": {},
-                    "location": {
-                        "location": "Berlin"
-                    },
-                    "media_permissions": {
-                        "can_media_tag": true
-                    },
-                    "parody_commentary_fan_label": "None",
-                    "premium_gifting_eligible": false,
-                    "privacy": {
-                        "protected": false
-                    },
-                    "profile_image_shape": "Circle",
-                    "relationship_perspectives": {
-                        "blocked_by": false,
-                        "blocking": false,
-                        "followed_by": false,
-                        "following": false,
-                        "muting": false
-                    },
-                    "rest_id": "955484212932562944",
-                    "super_follow_eligible": false,
-                    "super_followed_by": false,
-                    "super_following": false,
-                    "tipjar_settings": {},
-                    "user_seed_tweet_count": 0,
-                    "verification": {
-                        "verified": false
-                    },
-                    "verification_info": {
-                        "is_identity_verified": false,
-                        "reason": {
-                            "description": {
-                                "entities": [
-                                    {
-                                        "from_index": 26,
-                                        "ref": {
-                                            "url": "https://help.twitter.com/managing-your-account/about-twitter-verified-accounts",
-                                            "url_type": "ExternalUrl"
-                                        },
-                                        "to_index": 36
-                                    }
-                                ],
-                                "text": "This account is verified. Learn more"
-                            },
-                            "verified_since_msec": "1760614504705"
-                        }
-                    }
-                }
+                    "to_index": 36
+                  }
+                ],
+                "text": "This account is verified. Learn more"
+              },
+              "verified_since_msec": "1760614504705"
             }
+          }
         }
+      }
     }
+  }
 }

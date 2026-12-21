@@ -1,76 +1,76 @@
 {
-    "numFound": 8,
-    "start": 0,
-    "numFoundExact": true,
-    "docs": [
-        {
-            "alternate_names": ["Nguyen Nhat Anh"],
-            "key": "OL6997681A",
-            "name": "Nhật Ánh Nguyễn",
-            "top_subjects": [
-                "Vietnamese fiction",
-                "Vietnamese literature",
-                "Juvenile fiction",
-                "21st century",
-                "Fiction",
-                "Children",
-                "Boys",
-                "21st century",
-                "Dogs",
-                "Quảng Nam (Province), Vietnam"
-            ],
-            "top_work": "Ticket to Childhood",
-            "type": "author",
-            "work_count": 43
-        },
-        {
-            "key": "OL9289835A",
-            "name": "Nguyễn Nhật Ánh",
-            "top_work": "Cảm Ơn Người Lớn",
-            "type": "author",
-            "work_count": 5
-        },
-        {
-            "key": "OL705545A",
-            "name": "Nguyẽ̂n, Nhật Ánh.",
-            "top_work": "Bí mật của một võ sĩ",
-            "type": "author",
-            "work_count": 4
-        },
-        {
-            "key": "OL10402156A",
-            "name": "Nguyen Nhat Anh",
-            "top_work": "I See Yellow Flowers in the Green Grass",
-            "type": "author",
-            "work_count": 1
-        },
-        {
-            "key": "OL15323750A",
-            "name": "Nguyen Nhat Anh ",
-            "top_work": "NU Sinh ",
-            "type": "author",
-            "work_count": 1
-        },
-        {
-            "key": "OL9161239A",
-            "name": "Nguyen nhat anh",
-            "top_work": "Di Qua Hoa Cuc",
-            "type": "author",
-            "work_count": 1
-        },
-        {
-            "key": "OL4982450A",
-            "name": "Nhật Ánh Nguyễn",
-            "top_work": "Người Quảng đi ăn mì quảng",
-            "type": "author",
-            "work_count": 2
-        },
-        {
-            "key": "OL6961443A",
-            "name": "Nhật Ánh Nguyẽ̂n",
-            "top_work": "Đảo mộng mơ",
-            "type": "author",
-            "work_count": 1
-        }
-    ]
+  "numFound": 8,
+  "start": 0,
+  "numFoundExact": true,
+  "docs": [
+    {
+      "alternate_names": ["Nguyen Nhat Anh"],
+      "key": "OL6997681A",
+      "name": "Nhật Ánh Nguyễn",
+      "top_subjects": [
+        "Vietnamese fiction",
+        "Vietnamese literature",
+        "Juvenile fiction",
+        "21st century",
+        "Fiction",
+        "Children",
+        "Boys",
+        "21st century",
+        "Dogs",
+        "Quảng Nam (Province), Vietnam"
+      ],
+      "top_work": "Ticket to Childhood",
+      "type": "author",
+      "work_count": 43
+    },
+    {
+      "key": "OL9289835A",
+      "name": "Nguyễn Nhật Ánh",
+      "top_work": "Cảm Ơn Người Lớn",
+      "type": "author",
+      "work_count": 5
+    },
+    {
+      "key": "OL705545A",
+      "name": "Nguyẽ̂n, Nhật Ánh.",
+      "top_work": "Bí mật của một võ sĩ",
+      "type": "author",
+      "work_count": 4
+    },
+    {
+      "key": "OL10402156A",
+      "name": "Nguyen Nhat Anh",
+      "top_work": "I See Yellow Flowers in the Green Grass",
+      "type": "author",
+      "work_count": 1
+    },
+    {
+      "key": "OL15323750A",
+      "name": "Nguyen Nhat Anh ",
+      "top_work": "NU Sinh ",
+      "type": "author",
+      "work_count": 1
+    },
+    {
+      "key": "OL9161239A",
+      "name": "Nguyen nhat anh",
+      "top_work": "Di Qua Hoa Cuc",
+      "type": "author",
+      "work_count": 1
+    },
+    {
+      "key": "OL4982450A",
+      "name": "Nhật Ánh Nguyễn",
+      "top_work": "Người Quảng đi ăn mì quảng",
+      "type": "author",
+      "work_count": 2
+    },
+    {
+      "key": "OL6961443A",
+      "name": "Nhật Ánh Nguyẽ̂n",
+      "top_work": "Đảo mộng mơ",
+      "type": "author",
+      "work_count": 1
+    }
+  ]
 }

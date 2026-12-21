@@ -1,9 +1,9 @@
 class MobileOfflineAssetService {
-    constructor(fetchImpl) {
-        this.fetchImpl = fetchImpl
-    }
+  constructor(fetchImpl) {
+    this.fetchImpl = fetchImpl;
+  }
 
-    fetch(request, init) {
-        return this.fetchImpl(request, init)
-    }
+  fetch(request, init) {
+    return this.fetchImpl(request, init);
+  }
 }

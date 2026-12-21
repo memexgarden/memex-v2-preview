@@ -1,1 +1,1 @@
-export * from '../utils/xmp'
+export * from "../utils/xmp";

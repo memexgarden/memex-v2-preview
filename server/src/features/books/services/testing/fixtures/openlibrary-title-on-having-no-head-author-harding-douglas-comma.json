@@ -1,89 +1,84 @@
 {
-    "numFound": 2,
-    "start": 0,
-    "numFoundExact": true,
-    "num_found": 2,
-    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
-    "q": "",
-    "offset": null,
-    "docs": [
-        {
-            "author_key": ["OL3055173A"],
-            "author_name": ["Douglas E. Harding"],
+  "numFound": 2,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 2,
+  "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+  "q": "",
+  "offset": null,
+  "docs": [
+    {
+      "author_key": ["OL3055173A"],
+      "author_name": ["Douglas E. Harding"],
+      "cover_i": 923956,
+      "edition_key": ["OL8658698M"],
+      "first_publish_year": 2002,
+      "isbn": ["9781878019196", "1878019198"],
+      "key": "/works/OL8882128W",
+      "language": ["eng"],
+      "number_of_pages_median": 123,
+      "publisher": ["Inner Directions Foundation"],
+      "title": "On Having No Head",
+      "subject": [
+        "Spiritual life",
+        "Zen Buddhism",
+        "Enlightenment (Zen Buddhism)"
+      ],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL8658698M",
+            "title": "On Having No Head",
+            "subtitle": "Zen and the Rediscovery of the Obvious",
             "cover_i": 923956,
-            "edition_key": ["OL8658698M"],
-            "first_publish_year": 2002,
-            "isbn": ["9781878019196", "1878019198"],
-            "key": "/works/OL8882128W",
             "language": ["eng"],
-            "number_of_pages_median": 123,
             "publisher": ["Inner Directions Foundation"],
+            "isbn": ["9781878019196", "1878019198"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL3967840A"],
+      "author_name": ["Douglas Edison Harding"],
+      "cover_i": 10165408,
+      "edition_key": ["OL28233964M", "OL37684208M"],
+      "first_publish_year": 2013,
+      "isbn": ["1908774061", "9781908774064", "1914316258", "9781914316258"],
+      "key": "/works/OL20853045W",
+      "language": ["eng"],
+      "number_of_pages_median": 124,
+      "publisher": ["The Shollond Trust", "Shollond Trust"],
+      "title": "On Having No Head",
+      "subject": [
+        "Spiritual life",
+        "Zen Buddhism",
+        "Enlightenment (Zen Buddhism)",
+        "Vie spirituelle",
+        "Bouddhisme zen",
+        "Illumination (Bouddhisme Zen)",
+        "Spirituelle Erfahrung",
+        "Zen-Buddhismus",
+        "Erleuchtung",
+        "Meditation"
+      ],
+      "editions": {
+        "numFound": 2,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL37684208M",
             "title": "On Having No Head",
-            "subject": [
-                "Spiritual life",
-                "Zen Buddhism",
-                "Enlightenment (Zen Buddhism)"
-            ],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL8658698M",
-                        "title": "On Having No Head",
-                        "subtitle": "Zen and the Rediscovery of the Obvious",
-                        "cover_i": 923956,
-                        "language": ["eng"],
-                        "publisher": ["Inner Directions Foundation"],
-                        "isbn": ["9781878019196", "1878019198"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL3967840A"],
-            "author_name": ["Douglas Edison Harding"],
-            "cover_i": 10165408,
-            "edition_key": ["OL28233964M", "OL37684208M"],
-            "first_publish_year": 2013,
-            "isbn": [
-                "1908774061",
-                "9781908774064",
-                "1914316258",
-                "9781914316258"
-            ],
-            "key": "/works/OL20853045W",
             "language": ["eng"],
-            "number_of_pages_median": 124,
-            "publisher": ["The Shollond Trust", "Shollond Trust"],
-            "title": "On Having No Head",
-            "subject": [
-                "Spiritual life",
-                "Zen Buddhism",
-                "Enlightenment (Zen Buddhism)",
-                "Vie spirituelle",
-                "Bouddhisme zen",
-                "Illumination (Bouddhisme Zen)",
-                "Spirituelle Erfahrung",
-                "Zen-Buddhismus",
-                "Erleuchtung",
-                "Meditation"
-            ],
-            "editions": {
-                "numFound": 2,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL37684208M",
-                        "title": "On Having No Head",
-                        "language": ["eng"],
-                        "publisher": ["Shollond Trust"],
-                        "isbn": ["9781914316258", "1914316258"]
-                    }
-                ]
-            }
-        }
-    ]
+            "publisher": ["Shollond Trust"],
+            "isbn": ["9781914316258", "1914316258"]
+          }
+        ]
+      }
+    }
+  ]
 }

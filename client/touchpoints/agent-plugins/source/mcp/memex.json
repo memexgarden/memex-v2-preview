@@ -1,4 +1,4 @@
 {
-    "type": "http",
-    "url": "https://memex.garden/api/mcp"
+  "type": "http",
+  "url": "https://memex.garden/api/mcp"
 }

@@ -203,35 +203,35 @@ knows what the change is for. So each change of the owner has an entry in
 
 ```json
 {
-    "id": "2026-12-03_reading_time_badge",
-    "status": "active",
-    "title": "Reading time on result cards",
-    "intendedOutcome": "Each saved page in the dashboard shows its reading time, so I can pick short reads.",
-    "effectiveChanges": {
-        "summary": "A reading-time badge on result cards, computed from the stored word count.",
-        "files": [
-            "client/src/features/reading-time/",
-            "client/src/features/search/ui/result-cards/save-type.ts"
-        ],
-        "migrations": [],
-        "dependencies": [],
-        "settings": []
-    },
-    "architecturalChoices": [
-        "Reads the word count that the save pipeline stores; it adds no column."
+  "id": "2026-12-03_reading_time_badge",
+  "status": "active",
+  "title": "Reading time on result cards",
+  "intendedOutcome": "Each saved page in the dashboard shows its reading time, so I can pick short reads.",
+  "effectiveChanges": {
+    "summary": "A reading-time badge on result cards, computed from the stored word count.",
+    "files": [
+      "client/src/features/reading-time/",
+      "client/src/features/search/ui/result-cards/save-type.ts"
     ],
-    "invariants": ["Every result card of a saved page shows a reading time."],
-    "checks": [
-        {
-            "name": "badge on result cards",
-            "proves": "A saved page shows its reading time on the dashboard.",
-            "command": ["pnpm", "run", "test:instance:reading-time"]
-        }
-    ],
-    "basedOn": "<full SHA of the Memex commit in memex-version.json>",
-    "history": [
-        { "date": "2026-12-03", "event": "created", "note": "First version." }
-    ]
+    "migrations": [],
+    "dependencies": [],
+    "settings": []
+  },
+  "architecturalChoices": [
+    "Reads the word count that the save pipeline stores; it adds no column."
+  ],
+  "invariants": ["Every result card of a saved page shows a reading time."],
+  "checks": [
+    {
+      "name": "badge on result cards",
+      "proves": "A saved page shows its reading time on the dashboard.",
+      "command": ["pnpm", "run", "test:instance:reading-time"]
+    }
+  ],
+  "basedOn": "<full SHA of the Memex commit in memex-version.json>",
+  "history": [
+    { "date": "2026-12-03", "event": "created", "note": "First version." }
+  ]
 }
 ```
 

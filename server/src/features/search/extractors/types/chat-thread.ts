@@ -1,5 +1,5 @@
 export {
-    extractChatThreadEmbeddingTexts,
-    extractChatThreadFallbackEmbedText,
-    extractChatThreadFtsText,
-} from '../shared/chat'
+  extractChatThreadEmbeddingTexts,
+  extractChatThreadFallbackEmbedText,
+  extractChatThreadFtsText,
+} from "../shared/chat";

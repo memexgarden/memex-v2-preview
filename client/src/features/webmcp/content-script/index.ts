@@ -1,1 +1,1 @@
-export { ContentPageSiteToolsLogic } from './content-page-site-tools-logic'
+export { ContentPageSiteToolsLogic } from "./content-page-site-tools-logic";

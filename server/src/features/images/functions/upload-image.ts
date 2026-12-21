@@ -1,22 +1,22 @@
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '../../../functions/types'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../../functions/types";
 import type {
-    UploadImageInput,
-    UploadImageOutput,
-} from '@app/common/features/images/functions/types'
+  UploadImageInput,
+  UploadImageOutput,
+} from "@app/common/features/images/functions/types";
 
 export async function uploadImage(
-    input: UploadImageInput,
-    deps: FunctionHandlerDeps,
+  input: UploadImageInput,
+  deps: FunctionHandlerDeps,
 ): Promise<UploadImageOutput> {
-    if (!deps.userId) {
-        throw new Error('User must be authenticated')
-    }
-    return deps.uploadImageWorkflow(input, deps)
+  if (!deps.userId) {
+    throw new Error("User must be authenticated");
+  }
+  return deps.uploadImageWorkflow(input, deps);
 }
 
 export const uploadImageOptions: FunctionHandlerOptions = {
-    requiresAuth: true,
-}
+  requiresAuth: true,
+};

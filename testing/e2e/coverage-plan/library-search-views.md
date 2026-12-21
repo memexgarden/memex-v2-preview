@@ -816,134 +816,134 @@ Not-applicable: icon registry and source icons (presentation only).
 
 ```json
 {
-    "dashboard": {
-        "workflows": {
-            "open-library": { "status": "planned" },
-            "empty-library": { "status": "planned" },
-            "route-switching": { "status": "planned" },
-            "restore-dashboard-state": { "status": "planned" },
-            "open-view-deep-link": { "status": "planned" },
-            "drop-files-on-dashboard": { "status": "planned" },
-            "import-kindle-clippings-drop": { "status": "planned" },
-            "save-anywhere-prompt": { "status": "planned" },
-            "app-update-button": { "status": "planned" },
-            "unsaved-settings-guard": { "status": "planned" },
-            "mobile-dashboard-shell": {
-                "status": "unstable",
-                "note": "phone chrome reworked 2026-11-29..12-01"
-            }
-        }
-    },
-    "search": {
-        "workflows": {
-            "keyword-search": { "status": "planned" },
-            "ai-search": { "status": "planned" },
-            "ask-from-search": { "status": "planned" },
-            "filter-by-content-type": { "status": "planned" },
-            "filter-by-tags": { "status": "planned" },
-            "filter-by-time": { "status": "planned" },
-            "filter-by-domain-and-entities": { "status": "planned" },
-            "list-grid-and-preview": { "status": "planned" },
-            "infinite-scroll": { "status": "planned" },
-            "keyboard-navigation": { "status": "planned" },
-            "open-result": { "status": "planned" },
-            "card-actions": { "status": "planned" },
-            "bulk-select-and-act": { "status": "planned" },
-            "drop-content-on-folder-or-tag": { "status": "planned" },
-            "search-in-scope": { "status": "planned" },
-            "share-search-link": { "status": "planned" },
-            "import-url-from-search-bar": { "status": "planned" },
-            "reference-search-overlay": { "status": "planned" },
-            "mobile-share-inbox": { "status": "planned" }
-        }
-    },
-    "views": {
-        "workflows": {
-            "create-view": { "status": "planned" },
-            "ai-filter-view": { "status": "planned" },
-            "edit-view": { "status": "planned" },
-            "delete-view": { "status": "planned" },
-            "select-and-search-view": { "status": "planned" },
-            "share-view": { "status": "planned" },
-            "join-shared-view": { "status": "planned" },
-            "add-view-to-ask": { "status": "planned" },
-            "favourite-view": { "status": "planned" }
-        }
-    },
-    "search-performance": {
-        "workflows": { "recent-searches-recorded": { "status": "planned" } }
-    },
-    "notes-list": {
-        "workflows": {
-            "notes-panel-for-result": { "status": "planned" },
-            "shared-note-sources": { "status": "planned" },
-            "named-entity-associations": { "status": "planned" }
-        }
-    },
-    "global-ui-state": {
-        "workflows": {
-            "content-changes-across-tabs": {
-                "status": "unstable",
-                "note": "Realtime pause/idle behaviour changed 2026-12-08"
-            },
-            "processing-status-updates": { "status": "planned" }
-        }
-    },
-    "keyboard-shortcuts": {
-        "workflows": { "global-hotkeys": { "status": "planned" } }
-    },
-    "ui-scrollbars": {
-        "workflows": { "hide-scrollbars-setting": { "status": "planned" } }
-    },
-    "content-entity-actions": {
-        "status": "not-applicable",
-        "reason": "Overlay wrappers for result cards; covered by search card-actions."
-    },
-    "action-menu": {
-        "status": "not-applicable",
-        "reason": "Generic actions menu button; covered by search card-actions."
-    },
-    "contextual-actions": {
-        "status": "not-applicable",
-        "reason": "Layout part (phone footer, ribbon, header); covered by the screens that use it."
-    },
-    "resource-picker": {
-        "status": "not-applicable",
-        "reason": "Shared row list; its workflows are the filter, view and tag workflows."
-    },
-    "library-resources": {
-        "status": "not-applicable",
-        "reason": "Background module without UI; covered by views share-view and filter sidebar lists."
-    },
-    "boot-prefetch": {
-        "status": "not-applicable",
-        "reason": "Boot request de-duplication; a regression shows as a failed dashboard open-library."
-    },
-    "window-scroll": {
-        "status": "not-applicable",
-        "reason": "Scroll service; covered by search infinite-scroll and keyword-search."
-    },
-    "favicons": {
-        "status": "not-applicable",
-        "reason": "Cosmetic favicon lookup for cards with an icon fallback."
-    },
-    "icons": {
-        "status": "not-applicable",
-        "reason": "Icon registry, presentation only."
-    },
-    "component-library": {
-        "status": "not-applicable",
-        "reason": "Developer component gallery at /components."
-    },
-    "core": {
-        "status": "not-applicable",
-        "reason": "Shared UI parts and logic runtime; build checks live in core/tests/browser."
-    },
-    "ui-components": {
-        "status": "not-applicable",
-        "reason": "Shared presentational parts."
-    },
-    "testing": { "status": "not-applicable", "reason": "Test utilities." }
+  "dashboard": {
+    "workflows": {
+      "open-library": { "status": "planned" },
+      "empty-library": { "status": "planned" },
+      "route-switching": { "status": "planned" },
+      "restore-dashboard-state": { "status": "planned" },
+      "open-view-deep-link": { "status": "planned" },
+      "drop-files-on-dashboard": { "status": "planned" },
+      "import-kindle-clippings-drop": { "status": "planned" },
+      "save-anywhere-prompt": { "status": "planned" },
+      "app-update-button": { "status": "planned" },
+      "unsaved-settings-guard": { "status": "planned" },
+      "mobile-dashboard-shell": {
+        "status": "unstable",
+        "note": "phone chrome reworked 2026-11-29..12-01"
+      }
+    }
+  },
+  "search": {
+    "workflows": {
+      "keyword-search": { "status": "planned" },
+      "ai-search": { "status": "planned" },
+      "ask-from-search": { "status": "planned" },
+      "filter-by-content-type": { "status": "planned" },
+      "filter-by-tags": { "status": "planned" },
+      "filter-by-time": { "status": "planned" },
+      "filter-by-domain-and-entities": { "status": "planned" },
+      "list-grid-and-preview": { "status": "planned" },
+      "infinite-scroll": { "status": "planned" },
+      "keyboard-navigation": { "status": "planned" },
+      "open-result": { "status": "planned" },
+      "card-actions": { "status": "planned" },
+      "bulk-select-and-act": { "status": "planned" },
+      "drop-content-on-folder-or-tag": { "status": "planned" },
+      "search-in-scope": { "status": "planned" },
+      "share-search-link": { "status": "planned" },
+      "import-url-from-search-bar": { "status": "planned" },
+      "reference-search-overlay": { "status": "planned" },
+      "mobile-share-inbox": { "status": "planned" }
+    }
+  },
+  "views": {
+    "workflows": {
+      "create-view": { "status": "planned" },
+      "ai-filter-view": { "status": "planned" },
+      "edit-view": { "status": "planned" },
+      "delete-view": { "status": "planned" },
+      "select-and-search-view": { "status": "planned" },
+      "share-view": { "status": "planned" },
+      "join-shared-view": { "status": "planned" },
+      "add-view-to-ask": { "status": "planned" },
+      "favourite-view": { "status": "planned" }
+    }
+  },
+  "search-performance": {
+    "workflows": { "recent-searches-recorded": { "status": "planned" } }
+  },
+  "notes-list": {
+    "workflows": {
+      "notes-panel-for-result": { "status": "planned" },
+      "shared-note-sources": { "status": "planned" },
+      "named-entity-associations": { "status": "planned" }
+    }
+  },
+  "global-ui-state": {
+    "workflows": {
+      "content-changes-across-tabs": {
+        "status": "unstable",
+        "note": "Realtime pause/idle behaviour changed 2026-12-08"
+      },
+      "processing-status-updates": { "status": "planned" }
+    }
+  },
+  "keyboard-shortcuts": {
+    "workflows": { "global-hotkeys": { "status": "planned" } }
+  },
+  "ui-scrollbars": {
+    "workflows": { "hide-scrollbars-setting": { "status": "planned" } }
+  },
+  "content-entity-actions": {
+    "status": "not-applicable",
+    "reason": "Overlay wrappers for result cards; covered by search card-actions."
+  },
+  "action-menu": {
+    "status": "not-applicable",
+    "reason": "Generic actions menu button; covered by search card-actions."
+  },
+  "contextual-actions": {
+    "status": "not-applicable",
+    "reason": "Layout part (phone footer, ribbon, header); covered by the screens that use it."
+  },
+  "resource-picker": {
+    "status": "not-applicable",
+    "reason": "Shared row list; its workflows are the filter, view and tag workflows."
+  },
+  "library-resources": {
+    "status": "not-applicable",
+    "reason": "Background module without UI; covered by views share-view and filter sidebar lists."
+  },
+  "boot-prefetch": {
+    "status": "not-applicable",
+    "reason": "Boot request de-duplication; a regression shows as a failed dashboard open-library."
+  },
+  "window-scroll": {
+    "status": "not-applicable",
+    "reason": "Scroll service; covered by search infinite-scroll and keyword-search."
+  },
+  "favicons": {
+    "status": "not-applicable",
+    "reason": "Cosmetic favicon lookup for cards with an icon fallback."
+  },
+  "icons": {
+    "status": "not-applicable",
+    "reason": "Icon registry, presentation only."
+  },
+  "component-library": {
+    "status": "not-applicable",
+    "reason": "Developer component gallery at /components."
+  },
+  "core": {
+    "status": "not-applicable",
+    "reason": "Shared UI parts and logic runtime; build checks live in core/tests/browser."
+  },
+  "ui-components": {
+    "status": "not-applicable",
+    "reason": "Shared presentational parts."
+  },
+  "testing": { "status": "not-applicable", "reason": "Test utilities." }
 }
 ```
 

@@ -173,24 +173,24 @@ not exist. The JSON has this shape, with no other fields:
 
 ```json
 {
-    "chunk": "{{CHUNK}}",
-    "findings": [
-        {
-            "rule": "code-architecture",
-            "file": "path/from/the/repository/root.ts",
-            "line": 12,
-            "quote": "one to three lines, copied exactly",
-            "explanation": "which rule, which section, and why"
-        }
-    ],
-    "notes": [
-        {
-            "file": "path/from/the/repository/root.ts",
-            "line": 40,
-            "quote": "one to three lines, copied exactly",
-            "explanation": "what the problem is"
-        }
-    ]
+  "chunk": "{{CHUNK}}",
+  "findings": [
+    {
+      "rule": "code-architecture",
+      "file": "path/from/the/repository/root.ts",
+      "line": 12,
+      "quote": "one to three lines, copied exactly",
+      "explanation": "which rule, which section, and why"
+    }
+  ],
+  "notes": [
+    {
+      "file": "path/from/the/repository/root.ts",
+      "line": 40,
+      "quote": "one to three lines, copied exactly",
+      "explanation": "what the problem is"
+    }
+  ]
 }
 ```
 

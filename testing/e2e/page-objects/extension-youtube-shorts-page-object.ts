@@ -1,4 +1,4 @@
-import type { Locator, Screen } from 'e2e'
+import type { Locator, Screen } from "e2e";
 
 /**
  * A real youtube.com/shorts/<id> page with the extension installed. The
@@ -7,43 +7,42 @@ import type { Locator, Screen } from 'e2e'
  * UI.
  */
 export class ExtensionYoutubeShortsPageObject {
-    readonly like: Locator
-    readonly rejectCookies: Locator
-    readonly savingNotification: Locator
-    readonly savedNotification: Locator
-    readonly anySaveNotification: Locator
+  readonly like: Locator;
+  readonly rejectCookies: Locator;
+  readonly savingNotification: Locator;
+  readonly savedNotification: Locator;
+  readonly anySaveNotification: Locator;
 
-    constructor(screen: Screen, inPage: Locator) {
-        this.like = screen
-            .getByRole('button', { name: /^like this video/i })
-            .first()
-        this.rejectCookies = screen
-            .getByRole('button', {
-                name: /^Reject (all$|the use of cookies)/i,
-            })
-            .first()
-        this.savingNotification = inPage.getByText(
-            'Saving YouTube Short to Memex',
-            { exact: true },
-        )
-        this.savedNotification = inPage.getByText(
-            'Saved YouTube Short to Memex',
-            { exact: true },
-        )
-        this.anySaveNotification = this.savedNotification.or(
-            this.savingNotification,
-        )
-    }
+  constructor(screen: Screen, inPage: Locator) {
+    this.like = screen
+      .getByRole("button", { name: /^like this video/i })
+      .first();
+    this.rejectCookies = screen
+      .getByRole("button", {
+        name: /^Reject (all$|the use of cookies)/i,
+      })
+      .first();
+    this.savingNotification = inPage.getByText(
+      "Saving YouTube Short to Memex",
+      { exact: true },
+    );
+    this.savedNotification = inPage.getByText("Saved YouTube Short to Memex", {
+      exact: true,
+    });
+    this.anySaveNotification = this.savedNotification.or(
+      this.savingNotification,
+    );
+  }
 
-    // YouTube asks only signed-out visitors from the EU.
-    async declineCookiesIfAsked(): Promise<void> {
-        const shown = await this.rejectCookies
-            .waitFor({ state: 'visible', timeout: 10_000 })
-            .then(() => true)
-            .catch(() => false)
-        if (shown) {
-            await this.rejectCookies.tap()
-            await this.rejectCookies.waitFor({ state: 'hidden' })
-        }
+  // YouTube asks only signed-out visitors from the EU.
+  async declineCookiesIfAsked(): Promise<void> {
+    const shown = await this.rejectCookies
+      .waitFor({ state: "visible", timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (shown) {
+      await this.rejectCookies.tap();
+      await this.rejectCookies.waitFor({ state: "hidden" });
     }
+  }
 }

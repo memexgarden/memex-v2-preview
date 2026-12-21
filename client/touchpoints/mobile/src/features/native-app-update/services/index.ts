@@ -1,1 +1,1 @@
-export * from './native-app-update-service'
+export * from "./native-app-update-service";

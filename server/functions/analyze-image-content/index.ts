@@ -1,17 +1,17 @@
 /// <reference lib="deno.ns" />
-import { Buffer } from 'node:buffer'
+import { Buffer } from "node:buffer";
 if (globalThis.Buffer === undefined) {
-    globalThis.Buffer = Buffer
+  globalThis.Buffer = Buffer;
 }
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    analyzeImageContent,
-    analyzeImageContentOptions,
-} from '../_shared/vendored/server-src/features/images/functions/analyze-image-content.ts'
+  analyzeImageContent,
+  analyzeImageContentOptions,
+} from "../_shared/vendored/server-src/features/images/functions/analyze-image-content.ts";
 
 const handler = createFunctionHandler(
-    analyzeImageContentOptions,
-    analyzeImageContent,
-)
+  analyzeImageContentOptions,
+  analyzeImageContent,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

@@ -1,1 +1,1 @@
-export { useAppContext } from './ui/app-context'
+export { useAppContext } from "./ui/app-context";

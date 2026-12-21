@@ -1,5 +1,5 @@
 export function getSaveContentProcessingRequestSource(
-    _payload: unknown,
+  _payload: unknown,
 ): string | undefined {
-    return undefined
+  return undefined;
 }

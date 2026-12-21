@@ -1,7 +1,7 @@
 ---
-title: 'Writing code'
-description: 'Code-writing conventions for clarity, comments, naming, and dependencies'
-icon: 'pen-tool'
+title: "Writing code"
+description: "Code-writing conventions for clarity, comments, naming, and dependencies"
+icon: "pen-tool"
 ---
 
 Use this guide for day-to-day implementation choices.
@@ -108,8 +108,8 @@ If the user should see an error, still surface it in the UI or persist it durabl
 - Consider testability and ease-of-testing when writing your code.
 - Plan and add that test coverage with the change, choosing tests by risk ([testing](../agents/testing.md#choose-the-test-by-risk)).
 - Avoid writing unit tests for Service and Storage classes.
-    - Storage classes will be covered as part of testing Logic classes.
-    - Service classes should usually have dedicated test/fake implementations used by Logic tests, since they mostly wrap external services which should not be accessed in normal tests.
+  - Storage classes will be covered as part of testing Logic classes.
+  - Service classes should usually have dedicated test/fake implementations used by Logic tests, since they mostly wrap external services which should not be accessed in normal tests.
 - Do not add tests that depend on shelling out to raw database CLIs like `psql`; use the database client and test harness instead.
 - See `testing-logic-classes.mdx` for more specific.
 

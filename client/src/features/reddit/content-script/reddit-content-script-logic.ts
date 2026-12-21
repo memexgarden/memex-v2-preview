@@ -1,75 +1,73 @@
-import type { ContentScriptServicesDeps } from '@/services/content-script/types'
-import type { RedditContentEntity } from '@app/common/features/page-interactions/types'
-import type { RedditHttpServiceInterface } from '../services/http'
-import { isMemexUrl } from '@/utils/memex-url-utils'
+import type { ContentScriptServicesDeps } from "@/services/content-script/types";
+import type { RedditContentEntity } from "@app/common/features/page-interactions/types";
+import type { RedditHttpServiceInterface } from "../services/http";
+import { isMemexUrl } from "@/utils/memex-url-utils";
 
 export class RedditContentScriptLogic {
-    constructor(
-        public deps: ContentScriptServicesDeps,
-        private readonly httpService: RedditHttpServiceInterface,
-    ) {
-        this.setup()
+  constructor(
+    public deps: ContentScriptServicesDeps,
+    private readonly httpService: RedditHttpServiceInterface,
+  ) {
+    this.setup();
+  }
+
+  private setup() {
+    // Continue if the full URL contains `reddit.com` or is a Memex URL.
+    const url = window.location.href;
+    const isReddit = url.includes("reddit.com");
+    const isMemex = isMemexUrl(url);
+
+    if (!isReddit && !isMemex) {
+      return;
     }
 
-    private setup() {
-        // Continue if the full URL contains `reddit.com` or is a Memex URL.
-        const url = window.location.href
-        const isReddit = url.includes('reddit.com')
-        const isMemex = isMemexUrl(url)
-
-        if (!isReddit && !isMemex) {
-            return
+    this.deps.document.addEventListener(
+      "click",
+      async (event) => {
+        const target = event.target as HTMLElement;
+        const button = target.closest(
+          'button[data-testid*="reddit-bookmark"]',
+        ) as HTMLElement;
+        if (!button) {
+          return;
         }
 
-        this.deps.document.addEventListener(
-            'click',
-            async (event) => {
-                const target = event.target as HTMLElement
-                const button = target.closest(
-                    'button[data-testid*="reddit-bookmark"]',
-                ) as HTMLElement
-                if (!button) {
-                    return
-                }
+        const post = target.closest('[data-testid="reddit-post"]');
+        if (!post) {
+          return;
+        }
 
-                const post = target.closest('[data-testid="reddit-post"]')
-                if (!post) {
-                    return
-                }
+        const statusLink = post.querySelector('a[href*="/comments/"]');
+        const permalink = (statusLink as HTMLAnchorElement)?.href;
 
-                const statusLink = post.querySelector('a[href*="/comments/"]')
-                const permalink = (statusLink as HTMLAnchorElement)?.href
+        if (!permalink) {
+          return;
+        }
 
-                if (!permalink) {
-                    return
-                }
+        const redditPost = await this.getPostDataByPermalink(permalink);
 
-                const redditPost = await this.getPostDataByPermalink(permalink)
-
-                try {
-                    await this.deps.bgModules.pageInteractions.createPageFromData(
-                        {
-                            data: {
-                                ...redditPost,
-                                url: permalink,
-                            },
-                        },
-                    )
-                } catch (error) {
-                    console.error('Memex: Failed to save reddit post:', error)
-                }
+        try {
+          await this.deps.bgModules.pageInteractions.createPageFromData({
+            data: {
+              ...redditPost,
+              url: permalink,
             },
-            true,
-        )
-    }
+          });
+        } catch (error) {
+          console.error("Memex: Failed to save reddit post:", error);
+        }
+      },
+      true,
+    );
+  }
 
-    async getPostData(postId: string): Promise<RedditContentEntity> {
-        return this.httpService.getPostData(postId)
-    }
+  async getPostData(postId: string): Promise<RedditContentEntity> {
+    return this.httpService.getPostData(postId);
+  }
 
-    async getPostDataByPermalink(
-        permalink: string,
-    ): Promise<RedditContentEntity> {
-        return this.httpService.getPostDataByPermalink(permalink)
-    }
+  async getPostDataByPermalink(
+    permalink: string,
+  ): Promise<RedditContentEntity> {
+    return this.httpService.getPostDataByPermalink(permalink);
+  }
 }

@@ -1,5 +1,5 @@
 export {
-    LocalStorageStorage,
-    type BrowserStorageArea,
-    type LocalStorageStorageInterface,
-} from '../storage'
+  LocalStorageStorage,
+  type BrowserStorageArea,
+  type LocalStorageStorageInterface,
+} from "../storage";

@@ -1,12 +1,12 @@
-import type { ImageRenderProfileId } from '@app/common/utils/image-url'
+import type { ImageRenderProfileId } from "@app/common/utils/image-url";
 
 export interface ImageHttpFetchResult {
-    bytesBase64: string
-    mimeType: string
+  bytesBase64: string;
+  mimeType: string;
 }
 
 export interface ImageHttpServiceInterface {
-    getFetchUrl(url: string, profile?: ImageRenderProfileId): string
-    assertCacheAccess(url: string): Promise<void>
-    fetchImage(url: string): Promise<ImageHttpFetchResult>
+  getFetchUrl(url: string, profile?: ImageRenderProfileId): string;
+  assertCacheAccess(url: string): Promise<void>;
+  fetchImage(url: string): Promise<ImageHttpFetchResult>;
 }

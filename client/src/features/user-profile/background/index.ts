@@ -1,1 +1,1 @@
-export { UserProfileBackground, type Deps } from './user-profile-background'
+export { UserProfileBackground, type Deps } from "./user-profile-background";

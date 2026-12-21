@@ -1,1 +1,1 @@
-export { reportAsyncEnrichmentIssue } from '../../../utils/async-enrichment-error-reporting'
+export { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";

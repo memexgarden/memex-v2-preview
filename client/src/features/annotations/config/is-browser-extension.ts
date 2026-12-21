@@ -3,5 +3,5 @@
  * a browser extension, false if it's one embedded in a website.
  */
 export function isBrowserExtension(url: string): boolean {
-    return !(url.startsWith('http://') || url.startsWith('https://'))
+  return !(url.startsWith("http://") || url.startsWith("https://"));
 }

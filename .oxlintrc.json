@@ -1,1226 +1,1195 @@
 {
-    "$schema": "./node_modules/oxlint/configuration_schema.json",
-    "plugins": [
-        "typescript",
-        "unicorn",
-        "oxc",
-        "react",
-        "jsx-a11y",
-        "import",
-        "node"
-    ],
-    "jsPlugins": [
-        "./lint/architecture-plugin.ts",
-        "./lint/testing-plugin.ts",
-        "eslint-plugin-react-compiler",
-        {
-            "name": "memex",
-            "specifier": "./scripts/checks/oxlint-code-plugin.mjs"
-        },
-        {
-            "name": "memex-logic",
-            "specifier": "./scripts/checks/oxlint-logic-rules.mjs"
-        },
-        {
-            "name": "stack",
-            "specifier": "./scripts/checks/oxlint-stack-plugin.mjs"
-        },
-        {
-            "name": "memex-ui",
-            "specifier": "./scripts/checks/oxlint-ui-plugin.mjs"
-        }
-    ],
-    "categories": {
-        "correctness": "error",
-        "suspicious": "warn"
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "jsx-a11y",
+    "import",
+    "node"
+  ],
+  "jsPlugins": [
+    "./lint/architecture-plugin.ts",
+    "./lint/testing-plugin.ts",
+    "eslint-plugin-react-compiler",
+    {
+      "name": "memex",
+      "specifier": "./scripts/checks/oxlint-code-plugin.mjs"
     },
-    "env": {
-        "builtin": true
+    {
+      "name": "memex-logic",
+      "specifier": "./scripts/checks/oxlint-logic-rules.mjs"
     },
-    "rules": {
-        "no-constant-condition": [
-            "error",
-            {
-                "checkLoops": "allExceptWhileTrue"
-            }
-        ],
-        "no-empty": "error",
-        "no-extra-boolean-cast": ["error", {}],
-        "no-fallthrough": "error",
-        "no-invalid-regexp": ["error", {}],
-        "no-prototype-builtins": "error",
-        "no-regex-spaces": "error",
-        "no-unexpected-multiline": "error",
-        "typescript/ban-ts-comment": "error",
-        "no-array-constructor": "error",
-        "typescript/no-explicit-any": "error",
-        "typescript/no-namespace": "error",
-        "typescript/no-require-imports": "error",
-        "typescript/no-unnecessary-type-constraint": "error",
-        "typescript/no-unsafe-function-type": "error",
-        "react/jsx-no-comment-textnodes": "error",
-        "react/no-unknown-property": "error",
-        "react/require-render-return": "error",
-        "unicorn/filename-case": [
-            "error",
-            {
-                "case": "kebabCase"
-            }
-        ],
-        "react/jsx-pascal-case": "error",
-        "no-console": [
-            "error",
-            {
-                "allow": ["warn", "error"]
-            }
-        ],
-        "memex/no-find-dom-node": "error",
-        "memex/no-target-blank": "error",
-        "memex/no-deprecated-react": "error",
-        "memex/no-octal": "error",
-        "memex/no-dupe-args": "error",
-        "no-restricted-imports": [
-            "error",
-            {
-                "patterns": [
-                    {
-                        "group": ["framer-motion", "framer-motion/**"],
-                        "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                    },
-                    {
-                        "group": ["@base-ui/**", "@floating-ui/**"],
-                        "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
-                    },
-                    {
-                        "group": ["frimousse", "frimousse/**"],
-                        "message": "Use the shared EmojiPicker, not frimousse directly."
-                    },
-                    {
-                        "group": [
-                            "react-aria-components",
-                            "react-aria-components/**"
-                        ],
-                        "message": "react-aria-components is reserved for the shared search date field adapter."
-                    }
-                ]
-            }
-        ],
-        "unicorn/require-module-specifiers": "off",
-        "react/react-in-jsx-scope": "off",
+    {
+      "name": "stack",
+      "specifier": "./scripts/checks/oxlint-stack-plugin.mjs"
+    },
+    {
+      "name": "memex-ui",
+      "specifier": "./scripts/checks/oxlint-ui-plugin.mjs"
+    }
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": {
+    "builtin": true
+  },
+  "rules": {
+    "no-constant-condition": [
+      "error",
+      {
+        "checkLoops": "allExceptWhileTrue"
+      }
+    ],
+    "no-empty": "error",
+    "no-extra-boolean-cast": ["error", {}],
+    "no-fallthrough": "error",
+    "no-invalid-regexp": ["error", {}],
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "no-unexpected-multiline": "error",
+    "typescript/ban-ts-comment": "error",
+    "no-array-constructor": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "react/jsx-no-comment-textnodes": "error",
+    "react/no-unknown-property": "error",
+    "react/require-render-return": "error",
+    "unicorn/filename-case": [
+      "error",
+      {
+        "case": "kebabCase"
+      }
+    ],
+    "react/jsx-pascal-case": "error",
+    "no-console": [
+      "error",
+      {
+        "allow": ["warn", "error"]
+      }
+    ],
+    "memex/no-find-dom-node": "error",
+    "memex/no-target-blank": "error",
+    "memex/no-deprecated-react": "error",
+    "memex/no-octal": "error",
+    "memex/no-dupe-args": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["framer-motion", "framer-motion/**"],
+            "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+          },
+          {
+            "group": ["@base-ui/**", "@floating-ui/**"],
+            "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
+          },
+          {
+            "group": ["frimousse", "frimousse/**"],
+            "message": "Use the shared EmojiPicker, not frimousse directly."
+          },
+          {
+            "group": ["react-aria-components", "react-aria-components/**"],
+            "message": "react-aria-components is reserved for the shared search date field adapter."
+          }
+        ]
+      }
+    ],
+    "unicorn/require-module-specifiers": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "import/no-cycle": "warn",
+    "architecture/global-plugin-imports": "error",
+    "architecture/own-storage": [
+      "warn",
+      {
+        "propsTypes": ["BackendLogicProps", "FrontendLogicProps"],
+        "exemptFeatures": ["core"]
+      }
+    ],
+    "architecture/handler-dependencies": [
+      "error",
+      {
+        "serviceCollections": ["BackendServices"],
+        "storageCollections": ["BackendStorage"],
+        "coreServices": ["logger"],
+        "sessionFiles": [
+          "features/auth/handlers/require-session.ts",
+          "features/auth/handlers/require-trusted-origin.ts"
+        ]
+      }
+    ],
+    "architecture/transaction-scope": [
+      "error",
+      {
+        "coreServices": ["logger"]
+      }
+    ],
+    "architecture/log-messages": "error",
+    "architecture/logic-inputs": "error",
+    "architecture/logic-signal": "warn",
+    "architecture/logic-self-initialize": "error",
+    "architecture/api-writes": "error",
+    "architecture/api-reads": "error",
+    "architecture/cache-map-reads": "warn",
+    "architecture/removed-names": "warn",
+    "stack/logic-deps": "error",
+    "stack/effect-reason": "error",
+    "stack/render-handler-logic": "warn",
+    "stack/context-logic-state": "warn",
+    "testing/ui-logic-tested": "error",
+    "testing/logic-tests": [
+      "warn",
+      {
+        "fixtureFile": "features/core/tests/full-application.ts",
+        "fixtureName": "setupLogicTest",
+        "forbiddenFiles": ["features/core/tests/index.ts"],
+        "forbiddenPackages": [
+          "server/testing",
+          "react",
+          "react-dom",
+          "@testing-library/react",
+          "@testing-library/dom"
+        ]
+      }
+    ],
+    "testing/no-fixed-date-in-expect": "error",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css"]
+      }
+    ],
+    "preserve-caught-error": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/require-post-message-target-origin": "warn",
+    "no-unused-vars": "off",
+    "jsx-a11y/control-has-associated-label": "warn",
+    "unicorn/consistent-function-scoping": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "unicorn/no-useless-spread": "warn",
+    "no-shadow": "off",
+    "unicorn/no-new-array": "warn",
+    "react/style-prop-object": "warn",
+    "no-underscore-dangle": "off",
+    "unicorn/no-array-reverse": "warn",
+    "unicorn/no-useless-fallback-in-spread": "off",
+    "jsx-a11y/no-noninteractive-tabindex": "warn",
+    "react/set-state-in-effect": "warn",
+    "no-unmodified-loop-condition": "warn",
+    "jsx-a11y/no-autofocus": "warn",
+    "import/no-named-as-default-member": "warn",
+    "unicorn/no-useless-length-check": "warn",
+    "unicorn/prefer-add-event-listener": "off",
+    "no-unneeded-ternary": "warn",
+    "jsx-a11y/anchor-has-content": "warn",
+    "jsx-a11y/label-has-associated-control": "warn",
+    "react/exhaustive-effect-dependencies": "warn",
+    "jsx-a11y/no-noninteractive-element-interactions": "warn",
+    "jsx-a11y/no-static-element-interactions": "warn",
+    "react/capitalized-calls": "warn",
+    "jsx-a11y/click-events-have-key-events": "warn",
+    "react/incompatible-library": "warn",
+    "jsx-a11y/role-supports-aria-props": "warn",
+    "import/no-named-as-default": "warn",
+    "no-new": "warn",
+    "jsx-a11y/interactive-supports-focus": "warn",
+    "react/iframe-missing-sandbox": "warn",
+    "jsx-a11y/anchor-is-valid": "warn",
+    "react/refs": "warn",
+    "jsx-a11y/heading-has-content": "off",
+    "typescript/no-extraneous-class": "warn",
+    "jsx-a11y/no-redundant-roles": "warn",
+    "no-useless-concat": "warn",
+    "react/no-unstable-nested-components": "warn",
+    "unicorn/no-empty-file": "warn",
+    "unicorn/prefer-string-starts-ends-with": "warn",
+    "jsx-a11y/alt-text": "warn",
+    "import/namespace": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["client/**/*.{js,mjs,cjs,ts,jsx,tsx}"],
+      "excludeFiles": ["client/touchpoints/{sdk,self-hosting}/**"],
+      "env": {
+        "browser": true
+      },
+      "rules": {}
+    },
+    {
+      "files": ["common/**/*.{js,mjs,ts}"],
+      "env": {
+        "node": true,
+        "browser": true
+      },
+      "rules": {}
+    },
+    {
+      "files": [
+        "server/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "scripts/**",
+        "testing/**",
+        ".agents/hooks/**"
+      ],
+      "env": {
+        "node": true
+      },
+      "rules": {
+        "react/rules-of-hooks": "off"
+      }
+    },
+    {
+      "files": [
+        "client/{build-config,vite-plugins}/**",
+        "client/touchpoints/**/*.mjs"
+      ],
+      "env": {
+        "node": true
+      },
+      "rules": {}
+    },
+    {
+      "files": ["testing/search-evals/speed/dashboard-navigation.mjs"],
+      "env": {
+        "browser": true
+      },
+      "rules": {}
+    },
+    {
+      "files": ["client/touchpoints/web/edge/cloudflare-pages-worker.js"],
+      "globals": {
+        "MEMEX_HOSTED_APP_ASSET_PATHS": "readonly"
+      },
+      "rules": {}
+    },
+    {
+      "files": ["client/touchpoints/web/mobile-dashboard-offline-runtime.js"],
+      "globals": {
+        "MobileOfflineCacheStorage": "readonly",
+        "MobileOfflineAssetService": "readonly",
+        "MobileOfflineBackground": "readonly"
+      },
+      "rules": {}
+    },
+    {
+      "files": ["**/*.{js,mjs,cjs,jsx}"],
+      "rules": {
+        "no-undef": "error",
+        "no-redeclare": "error"
+      }
+    },
+    {
+      "files": ["**/*.{ts,tsx}"],
+      "rules": {
+        "no-var": "error",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
+        "memex/return-await": "error",
+        "memex/naming-convention": "error"
+      }
+    },
+    {
+      "files": ["client/touchpoints/mobile/**/*.{js,mjs,cjs,ts,jsx,tsx}"],
+      "globals": {
+        "exports": "readonly",
+        "global": "readonly",
+        "module": "readonly",
+        "require": "readonly",
+        "__DEV__": "readonly"
+      },
+      "rules": {
         "react/rules-of-hooks": "error",
         "react/exhaustive-deps": "warn",
-        "import/no-cycle": "warn",
-        "architecture/global-plugin-imports": "error",
-        "architecture/own-storage": [
-            "warn",
-            {
-                "propsTypes": ["BackendLogicProps", "FrontendLogicProps"],
-                "exemptFeatures": ["core"]
-            }
-        ],
-        "architecture/handler-dependencies": [
-            "error",
-            {
-                "serviceCollections": ["BackendServices"],
-                "storageCollections": ["BackendStorage"],
-                "coreServices": ["logger"],
-                "sessionFiles": [
-                    "features/auth/handlers/require-session.ts",
-                    "features/auth/handlers/require-trusted-origin.ts"
-                ]
-            }
-        ],
-        "architecture/transaction-scope": [
-            "error",
-            {
-                "coreServices": ["logger"]
-            }
-        ],
-        "architecture/log-messages": "error",
-        "architecture/logic-inputs": "error",
-        "architecture/logic-signal": "warn",
-        "architecture/logic-self-initialize": "error",
-        "architecture/api-writes": "error",
-        "architecture/api-reads": "error",
-        "architecture/cache-map-reads": "warn",
-        "architecture/removed-names": "warn",
-        "stack/logic-deps": "error",
-        "stack/effect-reason": "error",
-        "stack/render-handler-logic": "warn",
-        "stack/context-logic-state": "warn",
-        "testing/ui-logic-tested": "error",
-        "testing/logic-tests": [
-            "warn",
-            {
-                "fixtureFile": "features/core/tests/full-application.ts",
-                "fixtureName": "setupLogicTest",
-                "forbiddenFiles": ["features/core/tests/index.ts"],
-                "forbiddenPackages": [
-                    "server/testing",
-                    "react",
-                    "react-dom",
-                    "@testing-library/react",
-                    "@testing-library/dom"
-                ]
-            }
-        ],
-        "testing/no-fixed-date-in-expect": "error",
-        "import/no-unassigned-import": [
-            "warn",
-            {
-                "allow": ["**/*.css"]
-            }
-        ],
-        "preserve-caught-error": "off",
-        "unicorn/no-array-sort": "off",
-        "unicorn/require-post-message-target-origin": "warn",
-        "no-unused-vars": "off",
-        "jsx-a11y/control-has-associated-label": "warn",
-        "unicorn/consistent-function-scoping": "off",
-        "jsx-a11y/prefer-tag-over-role": "off",
-        "unicorn/no-useless-spread": "warn",
-        "no-shadow": "off",
-        "unicorn/no-new-array": "warn",
-        "react/style-prop-object": "warn",
-        "no-underscore-dangle": "off",
-        "unicorn/no-array-reverse": "warn",
-        "unicorn/no-useless-fallback-in-spread": "off",
-        "jsx-a11y/no-noninteractive-tabindex": "warn",
-        "react/set-state-in-effect": "warn",
-        "no-unmodified-loop-condition": "warn",
-        "jsx-a11y/no-autofocus": "warn",
-        "import/no-named-as-default-member": "warn",
-        "unicorn/no-useless-length-check": "warn",
-        "unicorn/prefer-add-event-listener": "off",
-        "no-unneeded-ternary": "warn",
-        "jsx-a11y/anchor-has-content": "warn",
-        "jsx-a11y/label-has-associated-control": "warn",
-        "react/exhaustive-effect-dependencies": "warn",
-        "jsx-a11y/no-noninteractive-element-interactions": "warn",
-        "jsx-a11y/no-static-element-interactions": "warn",
-        "react/capitalized-calls": "warn",
-        "jsx-a11y/click-events-have-key-events": "warn",
-        "react/incompatible-library": "warn",
-        "jsx-a11y/role-supports-aria-props": "warn",
+        "import/namespace": "error",
+        "import/export": "error",
+        "memex/use-dom-exports": "error",
+        "memex/no-env-var-destructuring": "error",
+        "memex/no-dynamic-env-var": "error",
+        "memex/no-export-all-conflict": "error",
+        "memex/no-unresolved": "error",
         "import/no-named-as-default": "warn",
-        "no-new": "warn",
-        "jsx-a11y/interactive-supports-focus": "warn",
-        "react/iframe-missing-sandbox": "warn",
-        "jsx-a11y/anchor-is-valid": "warn",
-        "react/refs": "warn",
-        "jsx-a11y/heading-has-content": "off",
-        "typescript/no-extraneous-class": "warn",
-        "jsx-a11y/no-redundant-roles": "warn",
-        "no-useless-concat": "warn",
-        "react/no-unstable-nested-components": "warn",
-        "unicorn/no-empty-file": "warn",
-        "unicorn/prefer-string-starts-ends-with": "warn",
-        "jsx-a11y/alt-text": "warn",
-        "import/namespace": "warn"
+        "memex/no-named-as-default-member": "warn",
+        "import/no-duplicates": "warn",
+        "import/first": "warn",
+        "no-extend-native": "warn",
+        "no-extra-bind": "warn",
+        "react/no-this-in-sfc": "warn",
+        "no-var": "error",
+        "eqeqeq": ["warn", "smart"],
+        "unicode-bom": ["warn", "never"]
+      }
     },
-    "overrides": [
-        {
-            "files": ["client/**/*.{js,mjs,cjs,ts,jsx,tsx}"],
-            "excludeFiles": ["client/touchpoints/{sdk,self-hosting}/**"],
-            "env": {
-                "browser": true
-            },
-            "rules": {}
-        },
-        {
-            "files": ["common/**/*.{js,mjs,ts}"],
-            "env": {
-                "node": true,
-                "browser": true
-            },
-            "rules": {}
-        },
-        {
-            "files": [
-                "server/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "scripts/**",
-                "testing/**",
-                ".agents/hooks/**"
-            ],
-            "env": {
-                "node": true
-            },
-            "rules": {
-                "react/rules-of-hooks": "off"
-            }
-        },
-        {
-            "files": [
-                "client/{build-config,vite-plugins}/**",
-                "client/touchpoints/**/*.mjs"
-            ],
-            "env": {
-                "node": true
-            },
-            "rules": {}
-        },
-        {
-            "files": ["testing/search-evals/speed/dashboard-navigation.mjs"],
-            "env": {
-                "browser": true
-            },
-            "rules": {}
-        },
-        {
-            "files": ["client/touchpoints/web/edge/cloudflare-pages-worker.js"],
-            "globals": {
-                "MEMEX_HOSTED_APP_ASSET_PATHS": "readonly"
-            },
-            "rules": {}
-        },
-        {
-            "files": [
-                "client/touchpoints/web/mobile-dashboard-offline-runtime.js"
-            ],
-            "globals": {
-                "MobileOfflineCacheStorage": "readonly",
-                "MobileOfflineAssetService": "readonly",
-                "MobileOfflineBackground": "readonly"
-            },
-            "rules": {}
-        },
-        {
-            "files": ["**/*.{js,mjs,cjs,jsx}"],
-            "rules": {
-                "no-undef": "error",
-                "no-redeclare": "error"
-            }
-        },
-        {
-            "files": ["**/*.{ts,tsx}"],
-            "rules": {
-                "no-var": "error",
-                "prefer-rest-params": "error",
-                "prefer-spread": "error",
-                "memex/return-await": "error",
-                "memex/naming-convention": "error"
-            }
-        },
-        {
-            "files": ["client/touchpoints/mobile/**/*.{js,mjs,cjs,ts,jsx,tsx}"],
-            "globals": {
-                "exports": "readonly",
-                "global": "readonly",
-                "module": "readonly",
-                "require": "readonly",
-                "__DEV__": "readonly"
-            },
-            "rules": {
-                "react/rules-of-hooks": "error",
-                "react/exhaustive-deps": "warn",
-                "import/namespace": "error",
-                "import/export": "error",
-                "memex/use-dom-exports": "error",
-                "memex/no-env-var-destructuring": "error",
-                "memex/no-dynamic-env-var": "error",
-                "memex/no-export-all-conflict": "error",
-                "memex/no-unresolved": "error",
-                "import/no-named-as-default": "warn",
-                "memex/no-named-as-default-member": "warn",
-                "import/no-duplicates": "warn",
-                "import/first": "warn",
-                "no-extend-native": "warn",
-                "no-extra-bind": "warn",
-                "react/no-this-in-sfc": "warn",
-                "no-var": "error",
-                "eqeqeq": ["warn", "smart"],
-                "unicode-bom": ["warn", "never"]
-            }
-        },
-        {
-            "files": [
-                "client/touchpoints/mobile/**/{babel.config,metro.config}.js",
-                "client/touchpoints/mobile/plugins/**"
-            ],
-            "env": {
-                "node": true
-            },
-            "rules": {}
-        },
-        {
-            "files": ["client/touchpoints/mobile/**/*.{ts,tsx}"],
-            "rules": {
-                "typescript/array-type": [
-                    "warn",
-                    {
-                        "default": "array"
-                    }
+    {
+      "files": [
+        "client/touchpoints/mobile/**/{babel.config,metro.config}.js",
+        "client/touchpoints/mobile/plugins/**"
+      ],
+      "env": {
+        "node": true
+      },
+      "rules": {}
+    },
+    {
+      "files": ["client/touchpoints/mobile/**/*.{ts,tsx}"],
+      "rules": {
+        "typescript/array-type": [
+          "warn",
+          {
+            "default": "array"
+          }
+        ],
+        "typescript/consistent-type-assertions": [
+          "warn",
+          {
+            "assertionStyle": "as",
+            "objectLiteralTypeAssertions": "allow"
+          }
+        ],
+        "no-redeclare": [
+          "warn",
+          {
+            "builtinGlobals": false
+          }
+        ],
+        "no-useless-constructor": "warn",
+        "typescript/no-require-imports": [
+          "error",
+          {
+            "allow": [
+              "\\.(aac|aiff|avif|bmp|caf|db|gif|heic|html|jpeg|jpg|json|m4a|m4v|mov|mp3|mp4|mpeg|mpg|otf|pdf|png|psd|svg|ttf|wav|webm|webp|xml|yaml|yml|zip)$"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "client/src/**/*.{ts,tsx,js,jsx}",
+        "client/touchpoints/{web,extension,in-page-runtimes,obsidian}/**/*.{ts,tsx,js,jsx}"
+      ],
+      "excludeFiles": ["**/*.{test,spec}.{ts,tsx}", "**/tests/**"],
+      "rules": {
+        "stack/vendor-imports": [
+          "warn",
+          {
+            "vendors": [
+              {
+                "packages": ["better-auth"],
+                "allowedIn": ["^features/[^/]+/services/"],
+                "where": "a Service implementation"
+              },
+              {
+                "packages": ["kysely", "pg", "@electric-sql/pglite"],
+                "allowedIn": [
+                  "^features/[^/]+/storage/",
+                  "^features/core/database/"
                 ],
-                "typescript/consistent-type-assertions": [
-                    "warn",
-                    {
-                        "assertionStyle": "as",
-                        "objectLiteralTypeAssertions": "allow"
-                    }
+                "where": "Storage classes and core/database"
+              },
+              {
+                "workspace": "server",
+                "packages": ["hono", "@hono/node-server"],
+                "allowedIn": [
+                  "^features/[^/]+/handlers/",
+                  "^features/core/server/",
+                  "^features/core/tests/"
                 ],
-                "no-redeclare": [
-                    "warn",
-                    {
-                        "builtinGlobals": false
-                    }
+                "where": "handlers and core/server"
+              },
+              {
+                "workspace": "server",
+                "packages": ["@hono/zod-validator"],
+                "allowedIn": ["^features/core/handlers/"],
+                "where": "core/handlers, in the shared validator() helper"
+              },
+              {
+                "workspace": "client",
+                "packages": ["hono"],
+                "allowedIn": ["^features/api/"],
+                "where": "the API client"
+              },
+              {
+                "packages": ["react", "react-dom", "react-router"],
+                "allowedIn": [
+                  "^(touchpoints/.+/)?features/([^/]+/)+ui/.*\\.(tsx|d\\.ts)$",
+                  "^features/core/logic/",
+                  "^touchpoints/[^/]+/([^/]+/)?[^/]+\\.tsx$",
+                  "^[a-z]+-scripts?/[^/]+\\.tsx$",
+                  "(^|/)main\\.tsx$"
                 ],
-                "no-useless-constructor": "warn",
-                "typescript/no-require-imports": [
-                    "error",
-                    {
-                        "allow": [
-                            "\\.(aac|aiff|avif|bmp|caf|db|gif|heic|html|jpeg|jpg|json|m4a|m4v|mov|mp3|mp4|mpeg|mpg|otf|pdf|png|psd|svg|ttf|wav|webm|webp|xml|yaml|yml|zip)$"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "client/src/**/*.{ts,tsx,js,jsx}",
-                "client/touchpoints/{web,extension,in-page-runtimes,obsidian}/**/*.{ts,tsx,js,jsx}"
-            ],
-            "excludeFiles": ["**/*.{test,spec}.{ts,tsx}", "**/tests/**"],
-            "rules": {
-                "stack/vendor-imports": [
-                    "warn",
-                    {
-                        "vendors": [
-                            {
-                                "packages": ["better-auth"],
-                                "allowedIn": ["^features/[^/]+/services/"],
-                                "where": "a Service implementation"
-                            },
-                            {
-                                "packages": [
-                                    "kysely",
-                                    "pg",
-                                    "@electric-sql/pglite"
-                                ],
-                                "allowedIn": [
-                                    "^features/[^/]+/storage/",
-                                    "^features/core/database/"
-                                ],
-                                "where": "Storage classes and core/database"
-                            },
-                            {
-                                "workspace": "server",
-                                "packages": ["hono", "@hono/node-server"],
-                                "allowedIn": [
-                                    "^features/[^/]+/handlers/",
-                                    "^features/core/server/",
-                                    "^features/core/tests/"
-                                ],
-                                "where": "handlers and core/server"
-                            },
-                            {
-                                "workspace": "server",
-                                "packages": ["@hono/zod-validator"],
-                                "allowedIn": ["^features/core/handlers/"],
-                                "where": "core/handlers, in the shared validator() helper"
-                            },
-                            {
-                                "workspace": "client",
-                                "packages": ["hono"],
-                                "allowedIn": ["^features/api/"],
-                                "where": "the API client"
-                            },
-                            {
-                                "packages": [
-                                    "react",
-                                    "react-dom",
-                                    "react-router"
-                                ],
-                                "allowedIn": [
-                                    "^(touchpoints/.+/)?features/([^/]+/)+ui/.*\\.(tsx|d\\.ts)$",
-                                    "^features/core/logic/",
-                                    "^touchpoints/[^/]+/([^/]+/)?[^/]+\\.tsx$",
-                                    "^[a-z]+-scripts?/[^/]+\\.tsx$",
-                                    "(^|/)main\\.tsx$"
-                                ],
-                                "where": "ui/ folders, core/logic, and entry or provider files"
-                            }
-                        ]
-                    }
-                ],
-                "stack/no-component-state": [
-                    "warn",
-                    {
-                        "hooks": [
-                            "useState",
-                            "useReducer",
-                            "useActionState",
-                            "useOptimistic"
-                        ]
-                    }
-                ],
-                "stack/page-imports": "warn",
-                "stack/coss-typography": "warn",
-                "stack/page-classes": [
-                    "warn",
-                    {
-                        "spacing": [
-                            "0",
-                            "0.5",
-                            "1",
-                            "1.5",
-                            "2",
-                            "2.5",
-                            "3",
-                            "3.5",
-                            "4",
-                            "6",
-                            "8"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/touchpoints/sdk/**",
-                "client/touchpoints/self-hosting/**",
-                "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-                "**/{__tests__,tests,testing}/**",
-                "**/services/test.{ts,tsx}"
-            ],
-            "rules": {
-                "memex-logic/no-legacy-logic-api": "error",
-                "memex-logic/no-retired-logic-imports": "error",
-                "memex-logic/no-abort-signal-any": "error",
-                "memex-logic/no-manual-logic-inputs": "error"
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "server/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/touchpoints/sdk/**",
-                "client/touchpoints/self-hosting/**",
-                "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-                "**/{__tests__,tests,testing}/**",
-                "**/services/test.{ts,tsx}",
-                "**/services/**/tests.{ts,tsx}"
-            ],
-            "rules": {
-                "stack/no-effect-runner": "error"
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/touchpoints/sdk/**",
-                "client/touchpoints/self-hosting/**",
-                "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-                "**/{__tests__,tests,testing}/**",
-                "**/services/test.{ts,tsx}",
-                "common/src/features/core/**",
-                "client/src/features/core/logic/**",
-                "client/touchpoints/mobile/src/features/core/logic/use-native-logic.ts"
-            ],
-            "rules": {
-                "memex-logic/no-manual-memoization": "error",
-                "memex-logic/no-unstable-logic-deps": "error"
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/touchpoints/sdk/**",
-                "client/touchpoints/self-hosting/**",
-                "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-                "**/{__tests__,tests,testing}/**",
-                "**/services/test.{ts,tsx}",
-                "client/src/features/core/logic/observe-resize.ts",
-                "client/src/features/core/ui/{coss,registry,project-registry,vendor}/**"
-            ],
-            "rules": {
-                "memex-logic/no-raw-resize-observer": "error",
-                "memex-logic/no-member-ref": "error"
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/touchpoints/sdk/**",
-                "client/touchpoints/self-hosting/**",
-                "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-                "**/{__tests__,tests,testing}/**",
-                "**/services/test.{ts,tsx}",
-                "client/{src,touchpoints/mobile/src}/features/core/logic/**"
-            ],
-            "rules": {
-                "memex-logic/effect-needs-reason": "error",
-                "memex-logic/logic-render-reads": "error",
-                "memex-logic/no-render-scope-logic": "warn"
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/touchpoints/sdk/**",
-                "client/touchpoints/self-hosting/**",
-                "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-                "**/{__tests__,tests,testing}/**",
-                "**/services/test.{ts,tsx}",
-                "client/touchpoints/mobile/**"
-            ],
-            "rules": {
-                "memex-logic/no-render-global-state": "error"
-            }
-        },
-        {
-            "files": ["client/**/*.{js,mjs,cjs,jsx,ts,tsx}"],
-            "excludeFiles": [
-                "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
-                "client/src/features/help/ui/memex-menu-overlay.tsx",
-                "client/touchpoints/web/website/features/landing-page-chrome/ui/index.tsx"
-            ],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "paths": [
-                            {
-                                "name": "@/features/core/ui/coss/menu",
-                                "message": "Use @/features/core/ui/components/responsive-menu."
-                            },
-                            {
-                                "name": "@/features/core/ui/coss/select",
-                                "message": "Use @/features/core/ui/components/responsive-select."
-                            }
-                        ],
-                        "patterns": [
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": ["@base-ui/**", "@floating-ui/**"],
-                                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
-                            },
-                            {
-                                "group": ["frimousse", "frimousse/**"],
-                                "message": "Use the shared EmojiPicker, not frimousse directly."
-                            },
-                            {
-                                "group": [
-                                    "react-aria-components",
-                                    "react-aria-components/**"
-                                ],
-                                "message": "react-aria-components is reserved for the shared search date field adapter."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["client/src/**/*.{js,jsx,ts,tsx}"],
-            "excludeFiles": [
-                "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
-                "client/src/features/help/ui/memex-menu-overlay.tsx",
-                "**/*.test.{ts,tsx}",
-                "**/{tests,testing}/**"
-            ],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "paths": [
-                            {
-                                "name": "@/features/core/ui/coss/menu",
-                                "message": "Use @/features/core/ui/components/responsive-menu."
-                            },
-                            {
-                                "name": "@/features/core/ui/coss/select",
-                                "message": "Use @/features/core/ui/components/responsive-select."
-                            }
-                        ],
-                        "patterns": [
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": ["@base-ui/**", "@floating-ui/**"],
-                                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
-                            },
-                            {
-                                "group": ["frimousse", "frimousse/**"],
-                                "message": "Use the shared EmojiPicker, not frimousse directly."
-                            },
-                            {
-                                "group": [
-                                    "react-aria-components",
-                                    "react-aria-components/**"
-                                ],
-                                "message": "react-aria-components is reserved for the shared search date field adapter."
-                            },
-                            {
-                                "regex": "^(?:server|@app/server)(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:\\.\\./)+server(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Frontend and common code must not import Node.js built-ins."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["common/src/**/*.{js,jsx,ts,tsx}"],
-            "excludeFiles": ["**/*.test.{ts,tsx}", "**/{tests,testing}/**"],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "patterns": [
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": ["@base-ui/**", "@floating-ui/**"],
-                                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
-                            },
-                            {
-                                "group": ["frimousse", "frimousse/**"],
-                                "message": "Use the shared EmojiPicker, not frimousse directly."
-                            },
-                            {
-                                "group": [
-                                    "react-aria-components",
-                                    "react-aria-components/**"
-                                ],
-                                "message": "react-aria-components is reserved for the shared search date field adapter."
-                            },
-                            {
-                                "regex": "^(?:server|@app/server)(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:\\.\\./)+server(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Frontend and common code must not import Node.js built-ins."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["client/src/**"],
-            "rules": {
-                "stack/encode-api-params": "error"
-            }
-        },
-        {
-            "files": [
-                "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
-                "client/src/features/icons/{icon,provider}.tsx"
-            ],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "patterns": [
-                            {
-                                "regex": "^(?:server|@app/server)(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:\\.\\./)+server(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Frontend and common code must not import Node.js built-ins."
-                            },
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": ["frimousse", "frimousse/**"],
-                                "message": "Use the shared EmojiPicker, not frimousse directly."
-                            },
-                            {
-                                "group": [
-                                    "react-aria-components",
-                                    "react-aria-components/**"
-                                ],
-                                "message": "react-aria-components is reserved for the shared search date field adapter."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "client/src/features/core/ui/components/emoji-picker/**/*.{ts,tsx}"
-            ],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "paths": [
-                            {
-                                "name": "@/features/core/ui/coss/menu",
-                                "message": "Use @/features/core/ui/components/responsive-menu."
-                            },
-                            {
-                                "name": "@/features/core/ui/coss/select",
-                                "message": "Use @/features/core/ui/components/responsive-select."
-                            }
-                        ],
-                        "patterns": [
-                            {
-                                "regex": "^(?:server|@app/server)(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:\\.\\./)+server(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Frontend and common code must not import Node.js built-ins."
-                            },
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": [
-                                    "react-aria-components",
-                                    "react-aria-components/**"
-                                ],
-                                "message": "react-aria-components is reserved for the shared search date field adapter."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "client/src/features/search/ui/search-container/search-date-field{,-logic,.styles}.{ts,tsx}"
-            ],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "paths": [
-                            {
-                                "name": "@/features/core/ui/coss/menu",
-                                "message": "Use @/features/core/ui/components/responsive-menu."
-                            },
-                            {
-                                "name": "@/features/core/ui/coss/select",
-                                "message": "Use @/features/core/ui/components/responsive-select."
-                            }
-                        ],
-                        "patterns": [
-                            {
-                                "regex": "^(?:server|@app/server)(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:\\.\\./)+server(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Frontend and common code must not import Node.js built-ins."
-                            },
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": ["@base-ui/**", "@floating-ui/**"],
-                                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
-                            },
-                            {
-                                "group": ["frimousse", "frimousse/**"],
-                                "message": "Use the shared EmojiPicker, not frimousse directly."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
-                "client/src/features/icons/{icon,provider}.tsx"
-            ],
-            "excludeFiles": [
-                "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
-                "client/src/features/help/ui/memex-menu-overlay.tsx",
-                "client/touchpoints/web/website/features/landing-page-chrome/ui/index.tsx",
-                "client/src/features/core/ui/components/emoji-picker/**"
-            ],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "paths": [
-                            {
-                                "name": "@/features/core/ui/coss/menu",
-                                "message": "Use @/features/core/ui/components/responsive-menu."
-                            },
-                            {
-                                "name": "@/features/core/ui/coss/select",
-                                "message": "Use @/features/core/ui/components/responsive-select."
-                            }
-                        ],
-                        "patterns": [
-                            {
-                                "regex": "^(?:server|@app/server)(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:\\.\\./)+server(?:/|$)",
-                                "message": "Frontend and common code must not import the backend workspace."
-                            },
-                            {
-                                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Frontend and common code must not import Node.js built-ins."
-                            },
-                            {
-                                "group": ["framer-motion", "framer-motion/**"],
-                                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
-                            },
-                            {
-                                "group": ["frimousse", "frimousse/**"],
-                                "message": "Use the shared EmojiPicker, not frimousse directly."
-                            },
-                            {
-                                "group": [
-                                    "react-aria-components",
-                                    "react-aria-components/**"
-                                ],
-                                "message": "react-aria-components is reserved for the shared search date field adapter."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
-            ],
-            "excludeFiles": [
-                "client/src/features/core/ui/{coss,registry}/**",
-                "client/src/features/component-library/**",
-                "client/src/features/core/ui/error*",
-                "client/src/features/icons/index.ts"
-            ],
-            "rules": {
-                "memex-ui/no-lucide-import": "error",
-                "memex-ui/no-icon-namespace": "error"
-            }
-        },
-        {
-            "files": [
-                "client/src/**/*.{js,jsx,ts,tsx}",
-                "client/touchpoints/{web,extension,in-page-runtimes,obsidian}/**/*.{js,jsx,ts,tsx}",
-                "common/**/*.{js,jsx,ts,tsx}"
-            ],
-            "rules": {
-                "memex-ui/no-browser-dialog": "error",
-                "memex-ui/no-raw-dialog-popup": "error",
-                "memex-ui/no-floating-dom": "error",
-                "memex-ui/no-native-control": "error",
-                "memex-ui/no-native-input": "error"
-            }
-        },
-        {
-            "files": [
-                "client/src/**/*styles.{ts,tsx}",
-                "client/touchpoints/{web,extension,in-page-runtimes,obsidian}/**/*styles.{ts,tsx}",
-                "common/**/*styles.{ts,tsx}"
-            ],
-            "rules": {
-                "memex-ui/no-color-literal": "error"
-            }
-        },
-        {
-            "files": [
-                "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
-                "client/src/features/icons/{icon,provider}.tsx"
-            ],
-            "rules": {
-                "memex-ui/no-native-control": "off",
-                "memex-ui/no-native-input": "off"
-            }
-        },
-        {
-            "files": [
-                "client/src/features/global-ui-state/ui/full-screen-overlay/frame.tsx",
-                "client/src/features/dashboard/ui/overlays/dashboard-file-drop-overlay.tsx"
-            ],
-            "rules": {
-                "memex-ui/no-raw-dialog-popup": "off"
-            }
-        },
-        {
-            "files": [
-                "client/src/features/core/ui/components/overlay/selection-position.ts"
-            ],
-            "rules": {
-                "memex-ui/no-floating-dom": "off"
-            }
-        },
-        {
-            "files": ["client/src/features/core/ui/components/**/*.{ts,tsx}"],
-            "rules": {
-                "jsx-a11y/alt-text": "error",
-                "jsx-a11y/anchor-has-content": "error",
-                "jsx-a11y/anchor-is-valid": "error",
-                "jsx-a11y/aria-activedescendant-has-tabindex": "error",
-                "jsx-a11y/aria-props": "error",
-                "jsx-a11y/aria-proptypes": "error",
-                "jsx-a11y/aria-role": "error",
-                "jsx-a11y/aria-unsupported-elements": "error",
-                "jsx-a11y/autocomplete-valid": "error",
-                "jsx-a11y/click-events-have-key-events": "error",
-                "jsx-a11y/heading-has-content": "error",
-                "jsx-a11y/html-has-lang": "error",
-                "jsx-a11y/iframe-has-title": "error",
-                "jsx-a11y/img-redundant-alt": "error",
-                "jsx-a11y/interactive-supports-focus": [
-                    "error",
-                    {
-                        "tabbable": [
-                            "button",
-                            "checkbox",
-                            "link",
-                            "searchbox",
-                            "spinbutton",
-                            "switch",
-                            "textbox"
-                        ]
-                    }
-                ],
-                "jsx-a11y/label-has-associated-control": "error",
-                "jsx-a11y/media-has-caption": "error",
-                "jsx-a11y/mouse-events-have-key-events": "error",
-                "jsx-a11y/no-access-key": "error",
-                "jsx-a11y/no-autofocus": "error",
-                "jsx-a11y/no-distracting-elements": "error",
-                "jsx-a11y/no-interactive-element-to-noninteractive-role": [
-                    "error",
-                    {
-                        "tr": ["none", "presentation"],
-                        "canvas": ["img"]
-                    }
-                ],
-                "jsx-a11y/no-noninteractive-element-interactions": [
-                    "error",
-                    {
-                        "handlers": [
-                            "onClick",
-                            "onError",
-                            "onLoad",
-                            "onMouseDown",
-                            "onMouseUp",
-                            "onKeyPress",
-                            "onKeyDown",
-                            "onKeyUp"
-                        ],
-                        "alert": ["onKeyUp", "onKeyDown", "onKeyPress"],
-                        "body": ["onError", "onLoad"],
-                        "dialog": ["onKeyUp", "onKeyDown", "onKeyPress"],
-                        "iframe": ["onError", "onLoad"],
-                        "img": ["onError", "onLoad"]
-                    }
-                ],
-                "jsx-a11y/no-noninteractive-element-to-interactive-role": [
-                    "error",
-                    {
-                        "ul": [
-                            "listbox",
-                            "menu",
-                            "menubar",
-                            "radiogroup",
-                            "tablist",
-                            "tree",
-                            "treegrid"
-                        ],
-                        "ol": [
-                            "listbox",
-                            "menu",
-                            "menubar",
-                            "radiogroup",
-                            "tablist",
-                            "tree",
-                            "treegrid"
-                        ],
-                        "li": [
-                            "menuitem",
-                            "menuitemradio",
-                            "menuitemcheckbox",
-                            "option",
-                            "row",
-                            "tab",
-                            "treeitem"
-                        ],
-                        "table": ["grid"],
-                        "td": ["gridcell"],
-                        "fieldset": ["radiogroup", "presentation"]
-                    }
-                ],
-                "jsx-a11y/no-noninteractive-tabindex": [
-                    "error",
-                    {
-                        "tags": [],
-                        "roles": ["tabpanel"],
-                        "allowExpressionValues": true
-                    }
-                ],
-                "jsx-a11y/no-redundant-roles": "error",
-                "jsx-a11y/no-static-element-interactions": [
-                    "error",
-                    {
-                        "allowExpressionValues": true,
-                        "handlers": [
-                            "onClick",
-                            "onMouseDown",
-                            "onMouseUp",
-                            "onKeyPress",
-                            "onKeyDown",
-                            "onKeyUp"
-                        ]
-                    }
-                ],
-                "jsx-a11y/role-has-required-aria-props": "error",
-                "jsx-a11y/role-supports-aria-props": "error",
-                "jsx-a11y/scope": "error",
-                "jsx-a11y/tabindex-no-positive": "error"
-            }
-        },
-        {
-            "files": ["**/*.test.{ts,tsx}"],
-            "rules": {
-                "typescript/no-explicit-any": "off",
-                "unicorn/filename-case": "off",
-                "no-empty": "off"
-            }
-        },
-        {
-            "files": [
-                "server/scripts/**/*.{ts,js,mjs}",
-                "server/src/features/media-transcription/runtime/scripts/**/*.mjs",
-                "testing/search-evals/**/*.mjs"
-            ],
-            "rules": {
-                "typescript/no-explicit-any": "off",
-                "no-console": "off"
-            }
-        },
-        {
-            "files": [
-                "scripts/*.ts",
-                "lint/**",
-                ".agents/hooks/**",
-                "testing/e2e/{mobile,scripts}/**"
-            ],
-            "rules": {
-                "no-console": "off"
-            }
-        },
-        {
-            "files": ["lint/**", "scripts/{check-react-compiler,pr-ready}.ts"],
-            "rules": {
-                "memex/naming-convention": "off"
-            }
-        },
-        {
-            "files": ["lint/ui-rules.ts"],
-            "rules": {
-                "no-empty": "off"
-            }
-        },
-        {
-            "files": ["server/functions/_shared/test-fixtures/**"],
-            "rules": {
-                "no-loss-of-precision": "off"
-            }
-        },
-        {
-            "files": [
-                "client/touchpoints/mobile/**/*.{js,mjs,cjs,ts,jsx,tsx}",
-                "{client,common}/**/*.{test,spec}.{ts,tsx}"
-            ],
-            "rules": {
-                "react-compiler/react-compiler": "error"
-            }
-        }
-    ],
-    "ignorePatterns": [
-        "**/vite.config.js",
-        "**/vite.config.ts",
-        "client/build-config/**",
-        "**/prepare-deploy.js",
-        "client/touchpoints/extension/scripts/run-dev-build.mjs",
-        "**/*.d.ts",
-        "**/vendored/**",
-        "**/files/vendor/**",
-        "client/src/features/core/ui/coss/**",
-        ".agents/hooks/**",
-        "client/src/features/core/ui/registry/**",
-        "client/src/features/core/ui/vendor/**",
+                "where": "ui/ folders, core/logic, and entry or provider files"
+              }
+            ]
+          }
+        ],
+        "stack/no-component-state": [
+          "warn",
+          {
+            "hooks": [
+              "useState",
+              "useReducer",
+              "useActionState",
+              "useOptimistic"
+            ]
+          }
+        ],
+        "stack/page-imports": "warn",
+        "stack/coss-typography": "warn",
+        "stack/page-classes": [
+          "warn",
+          {
+            "spacing": [
+              "0",
+              "0.5",
+              "1",
+              "1.5",
+              "2",
+              "2.5",
+              "3",
+              "3.5",
+              "4",
+              "6",
+              "8"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/touchpoints/sdk/**",
+        "client/touchpoints/self-hosting/**",
+        "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
+        "**/{__tests__,tests,testing}/**",
+        "**/services/test.{ts,tsx}"
+      ],
+      "rules": {
+        "memex-logic/no-legacy-logic-api": "error",
+        "memex-logic/no-retired-logic-imports": "error",
+        "memex-logic/no-abort-signal-any": "error",
+        "memex-logic/no-manual-logic-inputs": "error"
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "server/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/touchpoints/sdk/**",
+        "client/touchpoints/self-hosting/**",
+        "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
+        "**/{__tests__,tests,testing}/**",
+        "**/services/test.{ts,tsx}",
+        "**/services/**/tests.{ts,tsx}"
+      ],
+      "rules": {
+        "stack/no-effect-runner": "error"
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/touchpoints/sdk/**",
+        "client/touchpoints/self-hosting/**",
+        "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
+        "**/{__tests__,tests,testing}/**",
+        "**/services/test.{ts,tsx}",
+        "common/src/features/core/**",
         "client/src/features/core/logic/**",
-        "client/src/features/core/services/**",
-        "client/src/features/core/ui/frontend-app-context.tsx",
-        "client/src/features/core/ui/error-boundary.tsx",
-        "client/src/features/core/ui/error-fallbacks.tsx",
+        "client/touchpoints/mobile/src/features/core/logic/use-native-logic.ts"
+      ],
+      "rules": {
+        "memex-logic/no-manual-memoization": "error",
+        "memex-logic/no-unstable-logic-deps": "error"
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/touchpoints/sdk/**",
+        "client/touchpoints/self-hosting/**",
+        "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
+        "**/{__tests__,tests,testing}/**",
+        "**/services/test.{ts,tsx}",
+        "client/src/features/core/logic/observe-resize.ts",
+        "client/src/features/core/ui/{coss,registry,project-registry,vendor}/**"
+      ],
+      "rules": {
+        "memex-logic/no-raw-resize-observer": "error",
+        "memex-logic/no-member-ref": "error"
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/touchpoints/sdk/**",
+        "client/touchpoints/self-hosting/**",
+        "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
+        "**/{__tests__,tests,testing}/**",
+        "**/services/test.{ts,tsx}",
+        "client/{src,touchpoints/mobile/src}/features/core/logic/**"
+      ],
+      "rules": {
+        "memex-logic/effect-needs-reason": "error",
+        "memex-logic/logic-render-reads": "error",
+        "memex-logic/no-render-scope-logic": "warn"
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/touchpoints/sdk/**",
+        "client/touchpoints/self-hosting/**",
+        "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
+        "**/{__tests__,tests,testing}/**",
+        "**/services/test.{ts,tsx}",
+        "client/touchpoints/mobile/**"
+      ],
+      "rules": {
+        "memex-logic/no-render-global-state": "error"
+      }
+    },
+    {
+      "files": ["client/**/*.{js,mjs,cjs,jsx,ts,tsx}"],
+      "excludeFiles": [
+        "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
+        "client/src/features/help/ui/memex-menu-overlay.tsx",
+        "client/touchpoints/web/website/features/landing-page-chrome/ui/index.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/features/core/ui/coss/menu",
+                "message": "Use @/features/core/ui/components/responsive-menu."
+              },
+              {
+                "name": "@/features/core/ui/coss/select",
+                "message": "Use @/features/core/ui/components/responsive-select."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["@base-ui/**", "@floating-ui/**"],
+                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
+              },
+              {
+                "group": ["frimousse", "frimousse/**"],
+                "message": "Use the shared EmojiPicker, not frimousse directly."
+              },
+              {
+                "group": ["react-aria-components", "react-aria-components/**"],
+                "message": "react-aria-components is reserved for the shared search date field adapter."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["client/src/**/*.{js,jsx,ts,tsx}"],
+      "excludeFiles": [
+        "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
+        "client/src/features/help/ui/memex-menu-overlay.tsx",
+        "**/*.test.{ts,tsx}",
+        "**/{tests,testing}/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/features/core/ui/coss/menu",
+                "message": "Use @/features/core/ui/components/responsive-menu."
+              },
+              {
+                "name": "@/features/core/ui/coss/select",
+                "message": "Use @/features/core/ui/components/responsive-select."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["@base-ui/**", "@floating-ui/**"],
+                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
+              },
+              {
+                "group": ["frimousse", "frimousse/**"],
+                "message": "Use the shared EmojiPicker, not frimousse directly."
+              },
+              {
+                "group": ["react-aria-components", "react-aria-components/**"],
+                "message": "react-aria-components is reserved for the shared search date field adapter."
+              },
+              {
+                "regex": "^(?:server|@app/server)(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:\\.\\./)+server(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                "message": "Frontend and common code must not import Node.js built-ins."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["common/src/**/*.{js,jsx,ts,tsx}"],
+      "excludeFiles": ["**/*.test.{ts,tsx}", "**/{tests,testing}/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["@base-ui/**", "@floating-ui/**"],
+                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
+              },
+              {
+                "group": ["frimousse", "frimousse/**"],
+                "message": "Use the shared EmojiPicker, not frimousse directly."
+              },
+              {
+                "group": ["react-aria-components", "react-aria-components/**"],
+                "message": "react-aria-components is reserved for the shared search date field adapter."
+              },
+              {
+                "regex": "^(?:server|@app/server)(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:\\.\\./)+server(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                "message": "Frontend and common code must not import Node.js built-ins."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["client/src/**"],
+      "rules": {
+        "stack/encode-api-params": "error"
+      }
+    },
+    {
+      "files": [
+        "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
+        "client/src/features/icons/{icon,provider}.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:server|@app/server)(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:\\.\\./)+server(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                "message": "Frontend and common code must not import Node.js built-ins."
+              },
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["frimousse", "frimousse/**"],
+                "message": "Use the shared EmojiPicker, not frimousse directly."
+              },
+              {
+                "group": ["react-aria-components", "react-aria-components/**"],
+                "message": "react-aria-components is reserved for the shared search date field adapter."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "client/src/features/core/ui/components/emoji-picker/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/features/core/ui/coss/menu",
+                "message": "Use @/features/core/ui/components/responsive-menu."
+              },
+              {
+                "name": "@/features/core/ui/coss/select",
+                "message": "Use @/features/core/ui/components/responsive-select."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^(?:server|@app/server)(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:\\.\\./)+server(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                "message": "Frontend and common code must not import Node.js built-ins."
+              },
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["react-aria-components", "react-aria-components/**"],
+                "message": "react-aria-components is reserved for the shared search date field adapter."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "client/src/features/search/ui/search-container/search-date-field{,-logic,.styles}.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/features/core/ui/coss/menu",
+                "message": "Use @/features/core/ui/components/responsive-menu."
+              },
+              {
+                "name": "@/features/core/ui/coss/select",
+                "message": "Use @/features/core/ui/components/responsive-select."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^(?:server|@app/server)(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:\\.\\./)+server(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                "message": "Frontend and common code must not import Node.js built-ins."
+              },
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["@base-ui/**", "@floating-ui/**"],
+                "message": "Feature code must use the shared UI layer, never Base UI or Floating UI directly."
+              },
+              {
+                "group": ["frimousse", "frimousse/**"],
+                "message": "Use the shared EmojiPicker, not frimousse directly."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
+        "client/src/features/icons/{icon,provider}.tsx"
+      ],
+      "excludeFiles": [
+        "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
+        "client/src/features/help/ui/memex-menu-overlay.tsx",
+        "client/touchpoints/web/website/features/landing-page-chrome/ui/index.tsx",
+        "client/src/features/core/ui/components/emoji-picker/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/features/core/ui/coss/menu",
+                "message": "Use @/features/core/ui/components/responsive-menu."
+              },
+              {
+                "name": "@/features/core/ui/coss/select",
+                "message": "Use @/features/core/ui/components/responsive-select."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^(?:server|@app/server)(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:\\.\\./)+server(?:/|$)",
+                "message": "Frontend and common code must not import the backend workspace."
+              },
+              {
+                "regex": "^(?:node:|(?:_http_agent|_http_client|_http_common|_http_incoming|_http_outgoing|_http_server|_tls_common|_tls_wrap|assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                "message": "Frontend and common code must not import Node.js built-ins."
+              },
+              {
+                "group": ["framer-motion", "framer-motion/**"],
+                "message": "Import Motion APIs from @/features/ui-animation which sets the bundling per target."
+              },
+              {
+                "group": ["frimousse", "frimousse/**"],
+                "message": "Use the shared EmojiPicker, not frimousse directly."
+              },
+              {
+                "group": ["react-aria-components", "react-aria-components/**"],
+                "message": "react-aria-components is reserved for the shared search date field adapter."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "client/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "common/**/*.{js,mjs,cjs,ts,jsx,tsx}"
+      ],
+      "excludeFiles": [
+        "client/src/features/core/ui/{coss,registry}/**",
         "client/src/features/component-library/**",
-        "client/src/features/connection/**",
-        "testing/performance/**",
-        "common/src/features/core/logic/logic.ts",
-        "common/src/features/core/logic/logic-plugin.ts",
-        "common/src/features/core/events/event-emitter.ts",
-        "common/src/features/core/services/**",
-        "common/src/features/core/errors/**",
-        "common/src/features/core/utils/log-level.ts",
-        "**/vitest.config.ts",
-        "**/featurebase-sdk.js",
-        "**/featurebase-boot.js",
-        "**/featurebase-show.js"
-    ]
+        "client/src/features/core/ui/error*",
+        "client/src/features/icons/index.ts"
+      ],
+      "rules": {
+        "memex-ui/no-lucide-import": "error",
+        "memex-ui/no-icon-namespace": "error"
+      }
+    },
+    {
+      "files": [
+        "client/src/**/*.{js,jsx,ts,tsx}",
+        "client/touchpoints/{web,extension,in-page-runtimes,obsidian}/**/*.{js,jsx,ts,tsx}",
+        "common/**/*.{js,jsx,ts,tsx}"
+      ],
+      "rules": {
+        "memex-ui/no-browser-dialog": "error",
+        "memex-ui/no-raw-dialog-popup": "error",
+        "memex-ui/no-floating-dom": "error",
+        "memex-ui/no-native-control": "error",
+        "memex-ui/no-native-input": "error"
+      }
+    },
+    {
+      "files": [
+        "client/src/**/*styles.{ts,tsx}",
+        "client/touchpoints/{web,extension,in-page-runtimes,obsidian}/**/*styles.{ts,tsx}",
+        "common/**/*styles.{ts,tsx}"
+      ],
+      "rules": {
+        "memex-ui/no-color-literal": "error"
+      }
+    },
+    {
+      "files": [
+        "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
+        "client/src/features/icons/{icon,provider}.tsx"
+      ],
+      "rules": {
+        "memex-ui/no-native-control": "off",
+        "memex-ui/no-native-input": "off"
+      }
+    },
+    {
+      "files": [
+        "client/src/features/global-ui-state/ui/full-screen-overlay/frame.tsx",
+        "client/src/features/dashboard/ui/overlays/dashboard-file-drop-overlay.tsx"
+      ],
+      "rules": {
+        "memex-ui/no-raw-dialog-popup": "off"
+      }
+    },
+    {
+      "files": [
+        "client/src/features/core/ui/components/overlay/selection-position.ts"
+      ],
+      "rules": {
+        "memex-ui/no-floating-dom": "off"
+      }
+    },
+    {
+      "files": ["client/src/features/core/ui/components/**/*.{ts,tsx}"],
+      "rules": {
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-has-content": "error",
+        "jsx-a11y/anchor-is-valid": "error",
+        "jsx-a11y/aria-activedescendant-has-tabindex": "error",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/aria-role": "error",
+        "jsx-a11y/aria-unsupported-elements": "error",
+        "jsx-a11y/autocomplete-valid": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/heading-has-content": "error",
+        "jsx-a11y/html-has-lang": "error",
+        "jsx-a11y/iframe-has-title": "error",
+        "jsx-a11y/img-redundant-alt": "error",
+        "jsx-a11y/interactive-supports-focus": [
+          "error",
+          {
+            "tabbable": [
+              "button",
+              "checkbox",
+              "link",
+              "searchbox",
+              "spinbutton",
+              "switch",
+              "textbox"
+            ]
+          }
+        ],
+        "jsx-a11y/label-has-associated-control": "error",
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/mouse-events-have-key-events": "error",
+        "jsx-a11y/no-access-key": "error",
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-distracting-elements": "error",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": [
+          "error",
+          {
+            "tr": ["none", "presentation"],
+            "canvas": ["img"]
+          }
+        ],
+        "jsx-a11y/no-noninteractive-element-interactions": [
+          "error",
+          {
+            "handlers": [
+              "onClick",
+              "onError",
+              "onLoad",
+              "onMouseDown",
+              "onMouseUp",
+              "onKeyPress",
+              "onKeyDown",
+              "onKeyUp"
+            ],
+            "alert": ["onKeyUp", "onKeyDown", "onKeyPress"],
+            "body": ["onError", "onLoad"],
+            "dialog": ["onKeyUp", "onKeyDown", "onKeyPress"],
+            "iframe": ["onError", "onLoad"],
+            "img": ["onError", "onLoad"]
+          }
+        ],
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": [
+          "error",
+          {
+            "ul": [
+              "listbox",
+              "menu",
+              "menubar",
+              "radiogroup",
+              "tablist",
+              "tree",
+              "treegrid"
+            ],
+            "ol": [
+              "listbox",
+              "menu",
+              "menubar",
+              "radiogroup",
+              "tablist",
+              "tree",
+              "treegrid"
+            ],
+            "li": [
+              "menuitem",
+              "menuitemradio",
+              "menuitemcheckbox",
+              "option",
+              "row",
+              "tab",
+              "treeitem"
+            ],
+            "table": ["grid"],
+            "td": ["gridcell"],
+            "fieldset": ["radiogroup", "presentation"]
+          }
+        ],
+        "jsx-a11y/no-noninteractive-tabindex": [
+          "error",
+          {
+            "tags": [],
+            "roles": ["tabpanel"],
+            "allowExpressionValues": true
+          }
+        ],
+        "jsx-a11y/no-redundant-roles": "error",
+        "jsx-a11y/no-static-element-interactions": [
+          "error",
+          {
+            "allowExpressionValues": true,
+            "handlers": [
+              "onClick",
+              "onMouseDown",
+              "onMouseUp",
+              "onKeyPress",
+              "onKeyDown",
+              "onKeyUp"
+            ]
+          }
+        ],
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/role-supports-aria-props": "error",
+        "jsx-a11y/scope": "error",
+        "jsx-a11y/tabindex-no-positive": "error"
+      }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "typescript/no-explicit-any": "off",
+        "unicorn/filename-case": "off",
+        "no-empty": "off"
+      }
+    },
+    {
+      "files": [
+        "server/scripts/**/*.{ts,js,mjs}",
+        "server/src/features/media-transcription/runtime/scripts/**/*.mjs",
+        "testing/search-evals/**/*.mjs"
+      ],
+      "rules": {
+        "typescript/no-explicit-any": "off",
+        "no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/*.ts",
+        "lint/**",
+        ".agents/hooks/**",
+        "testing/e2e/{mobile,scripts}/**"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["lint/**", "scripts/{check-react-compiler,pr-ready}.ts"],
+      "rules": {
+        "memex/naming-convention": "off"
+      }
+    },
+    {
+      "files": ["lint/ui-rules.ts"],
+      "rules": {
+        "no-empty": "off"
+      }
+    },
+    {
+      "files": ["server/functions/_shared/test-fixtures/**"],
+      "rules": {
+        "no-loss-of-precision": "off"
+      }
+    },
+    {
+      "files": [
+        "client/touchpoints/mobile/**/*.{js,mjs,cjs,ts,jsx,tsx}",
+        "{client,common}/**/*.{test,spec}.{ts,tsx}"
+      ],
+      "rules": {
+        "react-compiler/react-compiler": "error"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/vite.config.js",
+    "**/vite.config.ts",
+    "client/build-config/**",
+    "**/prepare-deploy.js",
+    "client/touchpoints/extension/scripts/run-dev-build.mjs",
+    "**/*.d.ts",
+    "**/vendored/**",
+    "**/files/vendor/**",
+    "client/src/features/core/ui/coss/**",
+    ".agents/hooks/**",
+    "client/src/features/core/ui/registry/**",
+    "client/src/features/core/ui/vendor/**",
+    "client/src/features/core/logic/**",
+    "client/src/features/core/services/**",
+    "client/src/features/core/ui/frontend-app-context.tsx",
+    "client/src/features/core/ui/error-boundary.tsx",
+    "client/src/features/core/ui/error-fallbacks.tsx",
+    "client/src/features/component-library/**",
+    "client/src/features/connection/**",
+    "testing/performance/**",
+    "common/src/features/core/logic/logic.ts",
+    "common/src/features/core/logic/logic-plugin.ts",
+    "common/src/features/core/events/event-emitter.ts",
+    "common/src/features/core/services/**",
+    "common/src/features/core/errors/**",
+    "common/src/features/core/utils/log-level.ts",
+    "**/vitest.config.ts",
+    "**/featurebase-sdk.js",
+    "**/featurebase-boot.js",
+    "**/featurebase-show.js"
+  ]
 }

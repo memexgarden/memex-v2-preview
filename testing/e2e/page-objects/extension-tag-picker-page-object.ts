@@ -1,4 +1,4 @@
-import type { Locator } from 'e2e'
+import type { Locator } from "e2e";
 
 /**
  * The tag picker the extension's "Add Tags" action (or Alt+T) opens over a
@@ -8,60 +8,60 @@ import type { Locator } from 'e2e'
  * never asserts.
  */
 export class ExtensionTagPickerPageObject {
-    readonly picker: Locator
-    readonly searchField: Locator
+  readonly picker: Locator;
+  readonly searchField: Locator;
 
-    constructor(readonly inPage: Locator) {
-        this.picker = inPage.getByRole('dialog').filter({
-            hasText: /Last Used/,
-        })
-        this.searchField = inPage.getByRole('textbox', {
-            name: 'Search or add tags',
-            exact: true,
-        })
-    }
+  constructor(readonly inPage: Locator) {
+    this.picker = inPage.getByRole("dialog").filter({
+      hasText: /Last Used/,
+    });
+    this.searchField = inPage.getByRole("textbox", {
+      name: "Search or add tags",
+      exact: true,
+    });
+  }
 
-    /** The option that creates a tag with this name. */
-    createTagOption(name: string): Locator {
-        return this.inPage.getByRole('treeitem', {
-            name: `Create Tag "${name}"`,
-            exact: true,
-        })
-    }
+  /** The option that creates a tag with this name. */
+  createTagOption(name: string): Locator {
+    return this.inPage.getByRole("treeitem", {
+      name: `Create Tag "${name}"`,
+      exact: true,
+    });
+  }
 
-    /** The row of an existing tag, selected or not. */
-    tag(name: string): Locator {
-        return this.inPage.getByRole('treeitem', {
-            name: new RegExp(`^${escapeRegExp(name)}( Selected)?$`),
-        })
-    }
+  /** The row of an existing tag, selected or not. */
+  tag(name: string): Locator {
+    return this.inPage.getByRole("treeitem", {
+      name: new RegExp(`^${escapeRegExp(name)}( Selected)?$`),
+    });
+  }
 
-    /** The row of a tag the page carries. */
-    selectedTag(name: string): Locator {
-        return this.inPage.getByRole('treeitem', {
-            name: `${name} Selected`,
-            exact: true,
-        })
-    }
+  /** The row of a tag the page carries. */
+  selectedTag(name: string): Locator {
+    return this.inPage.getByRole("treeitem", {
+      name: `${name} Selected`,
+      exact: true,
+    });
+  }
 
-    /** Types a new tag name and creates it with Enter. */
-    async createTag(name: string): Promise<void> {
-        await this.searchField.fill(name)
-        await this.createTagOption(name).waitFor({ state: 'visible' })
-        await this.searchField.press('Enter')
-    }
+  /** Types a new tag name and creates it with Enter. */
+  async createTag(name: string): Promise<void> {
+    await this.searchField.fill(name);
+    await this.createTagOption(name).waitFor({ state: "visible" });
+    await this.searchField.press("Enter");
+  }
 
-    /** Searches for an existing tag and picks it. */
-    async pickTag(name: string): Promise<void> {
-        await this.searchField.fill(name)
-        await this.tag(name).tap()
-    }
+  /** Searches for an existing tag and picks it. */
+  async pickTag(name: string): Promise<void> {
+    await this.searchField.fill(name);
+    await this.tag(name).tap();
+  }
 
-    async close(): Promise<void> {
-        await this.searchField.press('Escape')
-    }
+  async close(): Promise<void> {
+    await this.searchField.press("Escape");
+  }
 }
 
 function escapeRegExp(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

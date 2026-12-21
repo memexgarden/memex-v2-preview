@@ -1,10 +1,10 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    enrichContent,
-    enrichContentOptions,
-} from '../_shared/vendored/server-src/features/content-enrichment/functions/enrich-content.ts'
+  enrichContent,
+  enrichContentOptions,
+} from "../_shared/vendored/server-src/features/content-enrichment/functions/enrich-content.ts";
 
-const handler = createFunctionHandler(enrichContentOptions, enrichContent)
+const handler = createFunctionHandler(enrichContentOptions, enrichContent);
 
-Deno.serve(handler)
+Deno.serve(handler);

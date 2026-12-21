@@ -1,240 +1,240 @@
 {
-    "kind": "books#volumes",
-    "totalItems": 3,
-    "items": [
-        {
-            "kind": "books#volume",
-            "id": "p1heDgAAQBAJ",
-            "etag": "vIqKq1JFwQg",
-            "selfLink": "https://www.googleapis.com/books/v1/volumes/p1heDgAAQBAJ",
-            "volumeInfo": {
-                "title": "Designing Data-Intensive Applications",
-                "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
-                "authors": ["Martin Kleppmann"],
-                "publisher": "\"O'Reilly Media, Inc.\"",
-                "publishedDate": "2017-03-16",
-                "description": "Data is at the center of many challenges in system design today. Difficult issues need to be figured out, such as scalability, consistency, reliability, efficiency, and maintainability. In addition, we have an overwhelming variety of tools, including relational databases, NoSQL datastores, stream or batch processors, and message brokers. What are the right choices for your application? How do you make sense of all these buzzwords? In this practical and comprehensive guide, author Martin Kleppmann helps you navigate this diverse landscape by examining the pros and cons of various technologies for processing and storing data. Software keeps changing, but the fundamental principles remain the same. With this book, software engineers and architects will learn how to apply those ideas in practice, and how to make full use of data in modern applications. Peer under the hood of the systems you already use, and learn how to use and operate them more effectively Make informed decisions by identifying the strengths and weaknesses of different tools Navigate the trade-offs around consistency, scalability, fault tolerance, and complexity Understand the distributed systems research upon which modern databases are built Peek behind the scenes of major online services, and learn from their architectures",
-                "industryIdentifiers": [
-                    {
-                        "type": "ISBN_13",
-                        "identifier": "9781491903100"
-                    },
-                    {
-                        "type": "ISBN_10",
-                        "identifier": "1491903104"
-                    }
-                ],
-                "readingModes": {
-                    "text": true,
-                    "image": true
-                },
-                "pageCount": 662,
-                "printType": "BOOK",
-                "categories": ["Computers"],
-                "averageRating": 5,
-                "ratingsCount": 1,
-                "maturityRating": "NOT_MATURE",
-                "allowAnonLogging": true,
-                "contentVersion": "1.29.32.0.preview.3",
-                "panelizationSummary": {
-                    "containsEpubBubbles": false,
-                    "containsImageBubbles": false
-                },
-                "imageLinks": {
-                    "smallThumbnail": "http://books.google.com/books/content?id=p1heDgAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
-                    "thumbnail": "http://books.google.com/books/content?id=p1heDgAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
-                },
-                "language": "en",
-                "previewLink": "http://books.google.com.vn/books?id=p1heDgAAQBAJ&printsec=frontcover&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&cd=1&source=gbs_api",
-                "infoLink": "http://books.google.com.vn/books?id=p1heDgAAQBAJ&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&source=gbs_api",
-                "canonicalVolumeLink": "https://books.google.com/books/about/Designing_Data_Intensive_Applications.html?hl=&id=p1heDgAAQBAJ"
-            },
-            "saleInfo": {
-                "country": "VN",
-                "saleability": "NOT_FOR_SALE",
-                "isEbook": false
-            },
-            "accessInfo": {
-                "country": "VN",
-                "viewability": "PARTIAL",
-                "embeddable": true,
-                "publicDomain": false,
-                "textToSpeechPermission": "ALLOWED",
-                "epub": {
-                    "isAvailable": true
-                },
-                "pdf": {
-                    "isAvailable": true
-                },
-                "webReaderLink": "http://play.google.com/books/reader?id=p1heDgAAQBAJ&hl=&source=gbs_api",
-                "accessViewStatus": "SAMPLE",
-                "quoteSharingAllowed": false
-            },
-            "searchInfo": {
-                "textSnippet": "Software keeps changing, but the fundamental principles remain the same. With this book, software engineers and architects will learn how to apply those ideas in practice, and how to make full use of data in modern applications."
-            }
+  "kind": "books#volumes",
+  "totalItems": 3,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "p1heDgAAQBAJ",
+      "etag": "vIqKq1JFwQg",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/p1heDgAAQBAJ",
+      "volumeInfo": {
+        "title": "Designing Data-Intensive Applications",
+        "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
+        "authors": ["Martin Kleppmann"],
+        "publisher": "\"O'Reilly Media, Inc.\"",
+        "publishedDate": "2017-03-16",
+        "description": "Data is at the center of many challenges in system design today. Difficult issues need to be figured out, such as scalability, consistency, reliability, efficiency, and maintainability. In addition, we have an overwhelming variety of tools, including relational databases, NoSQL datastores, stream or batch processors, and message brokers. What are the right choices for your application? How do you make sense of all these buzzwords? In this practical and comprehensive guide, author Martin Kleppmann helps you navigate this diverse landscape by examining the pros and cons of various technologies for processing and storing data. Software keeps changing, but the fundamental principles remain the same. With this book, software engineers and architects will learn how to apply those ideas in practice, and how to make full use of data in modern applications. Peer under the hood of the systems you already use, and learn how to use and operate them more effectively Make informed decisions by identifying the strengths and weaknesses of different tools Navigate the trade-offs around consistency, scalability, fault tolerance, and complexity Understand the distributed systems research upon which modern databases are built Peek behind the scenes of major online services, and learn from their architectures",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781491903100"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1491903104"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": true
         },
-        {
-            "kind": "books#volume",
-            "id": "mNvBEQAAQBAJ",
-            "etag": "Nwl29mWpkA0",
-            "selfLink": "https://www.googleapis.com/books/v1/volumes/mNvBEQAAQBAJ",
-            "volumeInfo": {
-                "title": "Designing Data-Intensive Applications",
-                "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
-                "authors": ["Martin Kleppmann", "Chris Riccomini"],
-                "publisher": "\"O'Reilly Media, Inc.\"",
-                "publishedDate": "2026-02-17",
-                "description": "Data is at the center of many challenges in system design today. Difficult issues such as scalability, consistency, reliability, efficiency, and maintainability need to be resolved. In addition, there's an overwhelming variety of systems, including relational databases, NoSQL datastores, data warehouses, and data lakes. There are cloud services, on-premises services, and embedded databases. What are the right choices for your application? How do you make sense of all these buzzwords? In this second edition, authors Martin Kleppmann and Chris Riccomini build on the foundation laid in the acclaimed first edition, integrating new technologies and emerging trends. You'll be guided through the maze of decisions and trade-offs involved in building a modern data system, learn how to choose the right tools for your needs, and understand the fundamentals of distributed systems. Peer under the hood of the systems you already use, and learn to use them more effectively Make informed decisions by identifying the strengths and weaknesses of different tools Learn how major cloud services are designed for scalability, fault tolerance, and consistency Understand the core principles upon which modern databases are built",
-                "industryIdentifiers": [
-                    {
-                        "type": "ISBN_13",
-                        "identifier": "9781098119034"
-                    },
-                    {
-                        "type": "ISBN_10",
-                        "identifier": "1098119037"
-                    }
-                ],
-                "readingModes": {
-                    "text": false,
-                    "image": true
-                },
-                "pageCount": 673,
-                "printType": "BOOK",
-                "categories": ["Computers"],
-                "maturityRating": "NOT_MATURE",
-                "allowAnonLogging": false,
-                "contentVersion": "0.0.1.0.preview.1",
-                "panelizationSummary": {
-                    "containsEpubBubbles": false,
-                    "containsImageBubbles": false
-                },
-                "imageLinks": {
-                    "smallThumbnail": "http://books.google.com/books/content?id=mNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
-                    "thumbnail": "http://books.google.com/books/content?id=mNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
-                },
-                "language": "en",
-                "previewLink": "http://books.google.com.vn/books?id=mNvBEQAAQBAJ&printsec=frontcover&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&cd=2&source=gbs_api",
-                "infoLink": "http://books.google.com.vn/books?id=mNvBEQAAQBAJ&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&source=gbs_api",
-                "canonicalVolumeLink": "https://books.google.com/books/about/Designing_Data_Intensive_Applications.html?hl=&id=mNvBEQAAQBAJ"
-            },
-            "saleInfo": {
-                "country": "VN",
-                "saleability": "NOT_FOR_SALE",
-                "isEbook": false
-            },
-            "accessInfo": {
-                "country": "VN",
-                "viewability": "PARTIAL",
-                "embeddable": true,
-                "publicDomain": false,
-                "textToSpeechPermission": "ALLOWED",
-                "epub": {
-                    "isAvailable": false
-                },
-                "pdf": {
-                    "isAvailable": true
-                },
-                "webReaderLink": "http://play.google.com/books/reader?id=mNvBEQAAQBAJ&hl=&source=gbs_api",
-                "accessViewStatus": "SAMPLE",
-                "quoteSharingAllowed": false
-            },
-            "searchInfo": {
-                "textSnippet": "How do you make sense of all these buzzwords? In this second edition, authors Martin Kleppmann and Chris Riccomini build on the foundation laid in the acclaimed first edition, integrating new technologies and emerging trends."
-            }
+        "pageCount": 662,
+        "printType": "BOOK",
+        "categories": ["Computers"],
+        "averageRating": 5,
+        "ratingsCount": 1,
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "1.29.32.0.preview.3",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
         },
-        {
-            "kind": "books#volume",
-            "id": "tNvBEQAAQBAJ",
-            "etag": "Z2E7fMAs42o",
-            "selfLink": "https://www.googleapis.com/books/v1/volumes/tNvBEQAAQBAJ",
-            "volumeInfo": {
-                "title": "Designing Data-Intensive Applications",
-                "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
-                "authors": ["Martin Kleppmann", "Chris Riccomini"],
-                "publisher": "\"O'Reilly Media, Inc.\"",
-                "publishedDate": "2026-02-17",
-                "description": "Data is at the center of many challenges in system design today. Difficult issues such as scalability, consistency, reliability, efficiency, and maintainability need to be resolved. In addition, there's an overwhelming variety of systems, including relational databases, NoSQL datastores, data warehouses, and data lakes. There are cloud services, on-premises services, and embedded databases. What are the right choices for your application? How do you make sense of all these buzzwords? In this second edition, authors Martin Kleppmann and Chris Riccomini build on the foundation laid in the acclaimed first edition, integrating new technologies and emerging trends. You'll be guided through the maze of decisions and trade-offs involved in building a modern data system, learn how to choose the right tools for your needs, and understand the fundamentals of distributed systems. Peer under the hood of the systems you already use, and learn to use them more effectively Make informed decisions by identifying the strengths and weaknesses of different tools Learn how major cloud services are designed for scalability, fault tolerance, and consistency Understand the core principles upon which modern databases are built",
-                "industryIdentifiers": [
-                    {
-                        "type": "ISBN_13",
-                        "identifier": "9781098119027"
-                    },
-                    {
-                        "type": "ISBN_10",
-                        "identifier": "1098119029"
-                    }
-                ],
-                "readingModes": {
-                    "text": true,
-                    "image": true
-                },
-                "pageCount": 741,
-                "printType": "BOOK",
-                "categories": ["Computers"],
-                "maturityRating": "NOT_MATURE",
-                "allowAnonLogging": true,
-                "contentVersion": "1.2.3.0.preview.3",
-                "panelizationSummary": {
-                    "containsEpubBubbles": false,
-                    "containsImageBubbles": false
-                },
-                "imageLinks": {
-                    "smallThumbnail": "http://books.google.com/books/content?id=tNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
-                    "thumbnail": "http://books.google.com/books/content?id=tNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
-                },
-                "language": "en",
-                "previewLink": "http://books.google.com.vn/books?id=tNvBEQAAQBAJ&pg=PP2&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&cd=3&source=gbs_api",
-                "infoLink": "https://play.google.com/store/books/details?id=tNvBEQAAQBAJ&source=gbs_api",
-                "canonicalVolumeLink": "https://play.google.com/store/books/details?id=tNvBEQAAQBAJ"
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=p1heDgAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=p1heDgAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.com.vn/books?id=p1heDgAAQBAJ&printsec=frontcover&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&cd=1&source=gbs_api",
+        "infoLink": "http://books.google.com.vn/books?id=p1heDgAAQBAJ&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/Designing_Data_Intensive_Applications.html?hl=&id=p1heDgAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "VN",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "VN",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true
+        },
+        "pdf": {
+          "isAvailable": true
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=p1heDgAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "Software keeps changing, but the fundamental principles remain the same. With this book, software engineers and architects will learn how to apply those ideas in practice, and how to make full use of data in modern applications."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "mNvBEQAAQBAJ",
+      "etag": "Nwl29mWpkA0",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/mNvBEQAAQBAJ",
+      "volumeInfo": {
+        "title": "Designing Data-Intensive Applications",
+        "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
+        "authors": ["Martin Kleppmann", "Chris Riccomini"],
+        "publisher": "\"O'Reilly Media, Inc.\"",
+        "publishedDate": "2026-02-17",
+        "description": "Data is at the center of many challenges in system design today. Difficult issues such as scalability, consistency, reliability, efficiency, and maintainability need to be resolved. In addition, there's an overwhelming variety of systems, including relational databases, NoSQL datastores, data warehouses, and data lakes. There are cloud services, on-premises services, and embedded databases. What are the right choices for your application? How do you make sense of all these buzzwords? In this second edition, authors Martin Kleppmann and Chris Riccomini build on the foundation laid in the acclaimed first edition, integrating new technologies and emerging trends. You'll be guided through the maze of decisions and trade-offs involved in building a modern data system, learn how to choose the right tools for your needs, and understand the fundamentals of distributed systems. Peer under the hood of the systems you already use, and learn to use them more effectively Make informed decisions by identifying the strengths and weaknesses of different tools Learn how major cloud services are designed for scalability, fault tolerance, and consistency Understand the core principles upon which modern databases are built",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781098119034"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1098119037"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": true
+        },
+        "pageCount": 673,
+        "printType": "BOOK",
+        "categories": ["Computers"],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "0.0.1.0.preview.1",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=mNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=mNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.com.vn/books?id=mNvBEQAAQBAJ&printsec=frontcover&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&cd=2&source=gbs_api",
+        "infoLink": "http://books.google.com.vn/books?id=mNvBEQAAQBAJ&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/Designing_Data_Intensive_Applications.html?hl=&id=mNvBEQAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "VN",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "VN",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": true
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=mNvBEQAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "How do you make sense of all these buzzwords? In this second edition, authors Martin Kleppmann and Chris Riccomini build on the foundation laid in the acclaimed first edition, integrating new technologies and emerging trends."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "tNvBEQAAQBAJ",
+      "etag": "Z2E7fMAs42o",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/tNvBEQAAQBAJ",
+      "volumeInfo": {
+        "title": "Designing Data-Intensive Applications",
+        "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
+        "authors": ["Martin Kleppmann", "Chris Riccomini"],
+        "publisher": "\"O'Reilly Media, Inc.\"",
+        "publishedDate": "2026-02-17",
+        "description": "Data is at the center of many challenges in system design today. Difficult issues such as scalability, consistency, reliability, efficiency, and maintainability need to be resolved. In addition, there's an overwhelming variety of systems, including relational databases, NoSQL datastores, data warehouses, and data lakes. There are cloud services, on-premises services, and embedded databases. What are the right choices for your application? How do you make sense of all these buzzwords? In this second edition, authors Martin Kleppmann and Chris Riccomini build on the foundation laid in the acclaimed first edition, integrating new technologies and emerging trends. You'll be guided through the maze of decisions and trade-offs involved in building a modern data system, learn how to choose the right tools for your needs, and understand the fundamentals of distributed systems. Peer under the hood of the systems you already use, and learn to use them more effectively Make informed decisions by identifying the strengths and weaknesses of different tools Learn how major cloud services are designed for scalability, fault tolerance, and consistency Understand the core principles upon which modern databases are built",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781098119027"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1098119029"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": true
+        },
+        "pageCount": 741,
+        "printType": "BOOK",
+        "categories": ["Computers"],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "1.2.3.0.preview.3",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=tNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=tNvBEQAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.com.vn/books?id=tNvBEQAAQBAJ&pg=PP2&dq=intitle:Designing+Data-Intensive+Applications%2Binauthor:Martin+Kleppmann&hl=&cd=3&source=gbs_api",
+        "infoLink": "https://play.google.com/store/books/details?id=tNvBEQAAQBAJ&source=gbs_api",
+        "canonicalVolumeLink": "https://play.google.com/store/books/details?id=tNvBEQAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "VN",
+        "saleability": "FOR_SALE",
+        "isEbook": true,
+        "listPrice": {
+          "amount": 705522,
+          "currencyCode": "VND"
+        },
+        "retailPrice": {
+          "amount": 493865,
+          "currencyCode": "VND"
+        },
+        "buyLink": "https://play.google.com/store/books/details?id=tNvBEQAAQBAJ&rdid=book-tNvBEQAAQBAJ&rdot=1&source=gbs_api",
+        "offers": [
+          {
+            "finskyOfferType": 1,
+            "listPrice": {
+              "amountInMicros": 705522000000,
+              "currencyCode": "VND"
             },
-            "saleInfo": {
-                "country": "VN",
-                "saleability": "FOR_SALE",
-                "isEbook": true,
-                "listPrice": {
-                    "amount": 705522,
-                    "currencyCode": "VND"
-                },
-                "retailPrice": {
-                    "amount": 493865,
-                    "currencyCode": "VND"
-                },
-                "buyLink": "https://play.google.com/store/books/details?id=tNvBEQAAQBAJ&rdid=book-tNvBEQAAQBAJ&rdot=1&source=gbs_api",
-                "offers": [
-                    {
-                        "finskyOfferType": 1,
-                        "listPrice": {
-                            "amountInMicros": 705522000000,
-                            "currencyCode": "VND"
-                        },
-                        "retailPrice": {
-                            "amountInMicros": 493865000000,
-                            "currencyCode": "VND"
-                        }
-                    }
-                ]
-            },
-            "accessInfo": {
-                "country": "VN",
-                "viewability": "PARTIAL",
-                "embeddable": true,
-                "publicDomain": false,
-                "textToSpeechPermission": "ALLOWED",
-                "epub": {
-                    "isAvailable": true
-                },
-                "pdf": {
-                    "isAvailable": true
-                },
-                "webReaderLink": "http://play.google.com/books/reader?id=tNvBEQAAQBAJ&hl=&source=gbs_api",
-                "accessViewStatus": "SAMPLE",
-                "quoteSharingAllowed": false
-            },
-            "searchInfo": {
-                "textSnippet": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems Martin \u003cb\u003eKleppmann\u003c/b\u003e, Chris Riccomini. Praise for Designing \u003cb\u003eData-Intensive Applications\u003c/b\u003e Designing \u003cb\u003eData-Intensive Applications\u003c/b\u003e has become the Bible of distributed systems&nbsp;..."
+            "retailPrice": {
+              "amountInMicros": 493865000000,
+              "currencyCode": "VND"
             }
-        }
-    ]
+          }
+        ]
+      },
+      "accessInfo": {
+        "country": "VN",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true
+        },
+        "pdf": {
+          "isAvailable": true
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=tNvBEQAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems Martin \u003cb\u003eKleppmann\u003c/b\u003e, Chris Riccomini. Praise for Designing \u003cb\u003eData-Intensive Applications\u003c/b\u003e Designing \u003cb\u003eData-Intensive Applications\u003c/b\u003e has become the Bible of distributed systems&nbsp;..."
+      }
+    }
+  ]
 }

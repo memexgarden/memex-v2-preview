@@ -1,22 +1,22 @@
 {
-    "extends": "../tsconfig.json",
-    "compilerOptions": {
-        "lib": ["ESNext"],
-        "module": "NodeNext",
-        "moduleResolution": "nodenext",
-        "skipLibCheck": true,
-        "types": ["node"],
-        "paths": {
-            "~/*": ["./src/*"],
-            "@app/common/*": ["../common/src/*"],
-            "@shared/*": ["./functions/_shared/*"]
-        },
-        "outDir": "lib",
-        "rootDir": "..",
-        "allowImportingTsExtensions": false,
-        "noEmit": false
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "module": "NodeNext",
+    "moduleResolution": "nodenext",
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "~/*": ["./src/*"],
+      "@app/common/*": ["../common/src/*"],
+      "@shared/*": ["./functions/_shared/*"]
     },
-    "include": ["src"],
-    "exclude": ["**/vendored/**"],
-    "references": [{ "path": "../common" }]
+    "outDir": "lib",
+    "rootDir": "..",
+    "allowImportingTsExtensions": false,
+    "noEmit": false
+  },
+  "include": ["src"],
+  "exclude": ["**/vendored/**"],
+  "references": [{ "path": "../common" }]
 }

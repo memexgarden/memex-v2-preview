@@ -1,6 +1,6 @@
 export {
-    extractMemexReferenceIdsFromJSONContent,
-    findAnnotationTargetReferenceId,
-    getAnnotationReferenceContentIds,
-    jsonContentHasMemexReferenceId,
-} from '@app/common/utils/reference-content-ids'
+  extractMemexReferenceIdsFromJSONContent,
+  findAnnotationTargetReferenceId,
+  getAnnotationReferenceContentIds,
+  jsonContentHasMemexReferenceId,
+} from "@app/common/utils/reference-content-ids";

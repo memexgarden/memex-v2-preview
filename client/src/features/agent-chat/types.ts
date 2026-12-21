@@ -1,4 +1,4 @@
 export type AIChatComposerEvent = {
-    type: 'openRouterKeyManagerOpened'
-    editorId: string
-}
+  type: "openRouterKeyManagerOpened";
+  editorId: string;
+};

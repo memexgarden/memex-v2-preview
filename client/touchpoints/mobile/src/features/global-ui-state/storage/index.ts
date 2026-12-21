@@ -1,1 +1,1 @@
-export * from './shell-theme-storage'
+export * from "./shell-theme-storage";

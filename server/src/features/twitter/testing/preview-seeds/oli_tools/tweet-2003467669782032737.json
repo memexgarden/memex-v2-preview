@@ -1,371 +1,368 @@
 {
-    "result": {
-        "tweetResult": {
+  "result": {
+    "tweetResult": {
+      "result": {
+        "__typename": "Tweet",
+        "core": {
+          "user_results": {
             "result": {
-                "__typename": "Tweet",
-                "core": {
-                    "user_results": {
-                        "result": {
-                            "__typename": "User",
-                            "affiliates_highlighted_label": {},
-                            "avatar": {
-                                "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
-                            },
-                            "core": {
-                                "created_at": "Mon Jan 22 16:56:03 +0000 2018",
-                                "name": "Oliver Sauter",
-                                "screen_name": "oli_tools"
-                            },
-                            "dm_permissions": {
-                                "can_dm": true
-                            },
-                            "follow_request_sent": false,
-                            "has_graduated_access": true,
-                            "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
-                            "is_blue_verified": true,
-                            "legacy": {
-                                "default_profile": true,
-                                "default_profile_image": false,
-                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
-                                "entities": {
-                                    "description": {
-                                        "urls": [
-                                            {
-                                                "display_url": "Taxing.app",
-                                                "expanded_url": "http://Taxing.app",
-                                                "indices": [84, 107],
-                                                "url": "https://t.co/899VjOPpeV"
-                                            },
-                                            {
-                                                "display_url": "Becomingsound.app",
-                                                "expanded_url": "http://Becomingsound.app",
-                                                "indices": [115, 138],
-                                                "url": "https://t.co/7bLoZqww13"
-                                            }
-                                        ]
-                                    },
-                                    "url": {
-                                        "urls": [
-                                            {
-                                                "display_url": "oli.tools",
-                                                "expanded_url": "https://oli.tools",
-                                                "indices": [0, 23],
-                                                "url": "https://t.co/i2uVjhEpd2"
-                                            }
-                                        ]
-                                    }
-                                },
-                                "fast_followers_count": 0,
-                                "favourites_count": 9418,
-                                "follow_request_sent": false,
-                                "followers_count": 2096,
-                                "friends_count": 1842,
-                                "has_custom_timelines": true,
-                                "is_translator": false,
-                                "listed_count": 77,
-                                "media_count": 584,
-                                "normal_followers_count": 2096,
-                                "notifications": false,
-                                "pinned_tweet_ids_str": ["2003467669782032737"],
-                                "possibly_sensitive": false,
-                                "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
-                                "profile_interstitial_type": "",
-                                "statuses_count": 5076,
-                                "translator_type": "none",
-                                "url": "https://t.co/i2uVjhEpd2",
-                                "want_retweets": false,
-                                "withheld_in_countries": []
-                            },
-                            "location": {
-                                "location": "Berlin"
-                            },
-                            "media_permissions": {
-                                "can_media_tag": true
-                            },
-                            "parody_commentary_fan_label": "None",
-                            "privacy": {
-                                "protected": false
-                            },
-                            "profile_bio": {
-                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13"
-                            },
-                            "profile_description_language": "en",
-                            "profile_image_shape": "Circle",
-                            "relationship_perspectives": {
-                                "blocked_by": false,
-                                "blocking": false,
-                                "followed_by": false,
-                                "following": false,
-                                "muting": false
-                            },
-                            "rest_id": "955484212932562944",
-                            "super_follow_eligible": false,
-                            "super_followed_by": false,
-                            "super_following": false,
-                            "tipjar_settings": {},
-                            "verification": {
-                                "verified": false
-                            }
-                        }
-                    }
+              "__typename": "User",
+              "affiliates_highlighted_label": {},
+              "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
+              },
+              "core": {
+                "created_at": "Mon Jan 22 16:56:03 +0000 2018",
+                "name": "Oliver Sauter",
+                "screen_name": "oli_tools"
+              },
+              "dm_permissions": {
+                "can_dm": true
+              },
+              "follow_request_sent": false,
+              "has_graduated_access": true,
+              "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
+              "is_blue_verified": true,
+              "legacy": {
+                "default_profile": true,
+                "default_profile_image": false,
+                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
+                "entities": {
+                  "description": {
+                    "urls": [
+                      {
+                        "display_url": "Taxing.app",
+                        "expanded_url": "http://Taxing.app",
+                        "indices": [84, 107],
+                        "url": "https://t.co/899VjOPpeV"
+                      },
+                      {
+                        "display_url": "Becomingsound.app",
+                        "expanded_url": "http://Becomingsound.app",
+                        "indices": [115, 138],
+                        "url": "https://t.co/7bLoZqww13"
+                      }
+                    ]
+                  },
+                  "url": {
+                    "urls": [
+                      {
+                        "display_url": "oli.tools",
+                        "expanded_url": "https://oli.tools",
+                        "indices": [0, 23],
+                        "url": "https://t.co/i2uVjhEpd2"
+                      }
+                    ]
+                  }
                 },
-                "edit_control": {
-                    "edit_control_initial": {
-                        "edit_tweet_ids": [
-                            "2003467108730962298",
-                            "2003467669782032737"
-                        ],
-                        "editable_until_msecs": "1766502355000",
-                        "edits_remaining": "4",
-                        "is_edit_eligible": false
-                    },
-                    "initial_tweet_id": "2003467108730962298"
-                },
-                "grok_analysis_button": true,
-                "has_birdwatch_notes": false,
-                "is_translatable": false,
-                "legacy": {
-                    "bookmark_count": 2,
-                    "bookmarked": false,
-                    "conversation_id_str": "2003467669782032737",
-                    "created_at": "Tue Dec 23 14:08:09 +0000 2025",
-                    "display_text_range": [0, 284],
-                    "entities": {
-                        "hashtags": [
-                            {
-                                "indices": [35, 43],
-                                "text": "shipmas"
-                            }
-                        ],
-                        "media": [
-                            {
-                                "additional_media_info": {
-                                    "monetizable": false
-                                },
-                                "allow_download_status": {
-                                    "allow_download": true
-                                },
-                                "display_url": "pic.x.com/4v4osNyVoP",
-                                "expanded_url": "https://x.com/oli_tools/status/2003467669782032737/video/1",
-                                "ext_media_availability": {
-                                    "status": "Available"
-                                },
-                                "id_str": "2003396771217547264",
-                                "indices": [285, 308],
-                                "media_key": "13_2003396771217547264",
-                                "media_results": {
-                                    "result": {
-                                        "media_key": "13_2003396771217547264"
-                                    }
-                                },
-                                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2003396771217547264/img/fGd0eySXB4me_qQM.jpg",
-                                "original_info": {
-                                    "focus_rects": [],
-                                    "height": 1080,
-                                    "width": 1920
-                                },
-                                "sizes": {
-                                    "large": {
-                                        "h": 1080,
-                                        "resize": "fit",
-                                        "w": 1920
-                                    },
-                                    "medium": {
-                                        "h": 675,
-                                        "resize": "fit",
-                                        "w": 1200
-                                    },
-                                    "small": {
-                                        "h": 383,
-                                        "resize": "fit",
-                                        "w": 680
-                                    },
-                                    "thumb": {
-                                        "h": 150,
-                                        "resize": "crop",
-                                        "w": 150
-                                    }
-                                },
-                                "type": "video",
-                                "url": "https://t.co/4v4osNyVoP",
-                                "video_info": {
-                                    "aspect_ratio": [16, 9],
-                                    "duration_millis": 131666,
-                                    "variants": [
-                                        {
-                                            "content_type": "application/x-mpegURL",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/pl/YNk88XCfV94zexHm.m3u8?v=784"
-                                        },
-                                        {
-                                            "bitrate": 256000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/480x270/u-GqkhbeTn0KOBaw.mp4"
-                                        },
-                                        {
-                                            "bitrate": 832000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/640x360/S9uQ1vwGyWC_kZC6.mp4"
-                                        },
-                                        {
-                                            "bitrate": 2176000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1280x720/Q8MN0LNJcunFl5Xk.mp4"
-                                        },
-                                        {
-                                            "bitrate": 10368000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1920x1080/mCmGP4_fMSp4KjAC.mp4"
-                                        }
-                                    ]
-                                }
-                            }
-                        ],
-                        "symbols": [],
-                        "timestamps": [],
-                        "urls": [],
-                        "user_mentions": []
-                    },
-                    "extended_entities": {
-                        "media": [
-                            {
-                                "additional_media_info": {
-                                    "monetizable": false
-                                },
-                                "allow_download_status": {
-                                    "allow_download": true
-                                },
-                                "display_url": "pic.x.com/4v4osNyVoP",
-                                "expanded_url": "https://x.com/oli_tools/status/2003467669782032737/video/1",
-                                "ext_media_availability": {
-                                    "status": "Available"
-                                },
-                                "id_str": "2003396771217547264",
-                                "indices": [285, 308],
-                                "media_key": "13_2003396771217547264",
-                                "media_results": {
-                                    "result": {
-                                        "media_key": "13_2003396771217547264"
-                                    }
-                                },
-                                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2003396771217547264/img/fGd0eySXB4me_qQM.jpg",
-                                "original_info": {
-                                    "focus_rects": [],
-                                    "height": 1080,
-                                    "width": 1920
-                                },
-                                "sizes": {
-                                    "large": {
-                                        "h": 1080,
-                                        "resize": "fit",
-                                        "w": 1920
-                                    },
-                                    "medium": {
-                                        "h": 675,
-                                        "resize": "fit",
-                                        "w": 1200
-                                    },
-                                    "small": {
-                                        "h": 383,
-                                        "resize": "fit",
-                                        "w": 680
-                                    },
-                                    "thumb": {
-                                        "h": 150,
-                                        "resize": "crop",
-                                        "w": 150
-                                    }
-                                },
-                                "type": "video",
-                                "url": "https://t.co/4v4osNyVoP",
-                                "video_info": {
-                                    "aspect_ratio": [16, 9],
-                                    "duration_millis": 131666,
-                                    "variants": [
-                                        {
-                                            "content_type": "application/x-mpegURL",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/pl/YNk88XCfV94zexHm.m3u8?v=784"
-                                        },
-                                        {
-                                            "bitrate": 256000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/480x270/u-GqkhbeTn0KOBaw.mp4"
-                                        },
-                                        {
-                                            "bitrate": 832000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/640x360/S9uQ1vwGyWC_kZC6.mp4"
-                                        },
-                                        {
-                                            "bitrate": 2176000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1280x720/Q8MN0LNJcunFl5Xk.mp4"
-                                        },
-                                        {
-                                            "bitrate": 10368000,
-                                            "content_type": "video/mp4",
-                                            "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1920x1080/mCmGP4_fMSp4KjAC.mp4"
-                                        }
-                                    ]
-                                }
-                            }
-                        ]
-                    },
-                    "favorite_count": 8,
-                    "favorited": false,
-                    "full_text": "We rebuilt Memex, just in time for #shipmas\nThis time focused on a singular workflow: \n\n&gt;&gt;&gt; Support creators to quickly understand and capture valuable content and fully utilise their curations when writing in other tools\n\n👉 Save anything you come across (Web, Video, Tweets, https://t.co/4v4osNyVoP",
-                    "id_str": "2003467669782032737",
-                    "is_quote_status": false,
-                    "lang": "en",
-                    "possibly_sensitive": false,
-                    "possibly_sensitive_editable": true,
-                    "quote_count": 0,
-                    "reply_count": 7,
-                    "retweet_count": 0,
-                    "retweeted": false,
-                    "user_id_str": "955484212932562944"
-                },
-                "note_tweet": {
-                    "is_expandable": true,
-                    "note_tweet_results": {
-                        "result": {
-                            "entity_set": {
-                                "hashtags": [
-                                    {
-                                        "indices": [35, 43],
-                                        "text": "shipmas"
-                                    }
-                                ],
-                                "symbols": [],
-                                "timestamps": [],
-                                "urls": [],
-                                "user_mentions": []
-                            },
-                            "id": "Tm90ZVR3ZWV0OjIwMDM0Njc2Njk2NTE5OTI1NzY=",
-                            "media": {
-                                "inline_media": []
-                            },
-                            "richtext": {
-                                "richtext_tags": []
-                            },
-                            "text": "We rebuilt Memex, just in time for #shipmas\nThis time focused on a singular workflow: \n\n>>> Support creators to quickly understand and capture valuable content and fully utilise their curations when writing in other tools\n\n👉 Save anything you come across (Web, Video, Tweets, PDF, Images)\n👉 Summarize and chat with everything\n👉 Query everything via MCP servers in ChatGPT and others to help you draft content you saved/annotated\n\nI believe the AI slop future belongs to taste makers - the antidote to shitty content. Let's build tools for them."
-                        }
-                    }
-                },
-                "previous_counts": {
-                    "bookmark_count": 0,
-                    "favorite_count": 0,
-                    "quote_count": 0,
-                    "reply_count": 0,
-                    "retweet_count": 0
-                },
-                "rest_id": "2003467669782032737",
-                "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
-                "unmention_data": {},
-                "views": {
-                    "count": "3874",
-                    "state": "EnabledWithCount"
-                }
+                "fast_followers_count": 0,
+                "favourites_count": 9418,
+                "follow_request_sent": false,
+                "followers_count": 2096,
+                "friends_count": 1842,
+                "has_custom_timelines": true,
+                "is_translator": false,
+                "listed_count": 77,
+                "media_count": 584,
+                "normal_followers_count": 2096,
+                "notifications": false,
+                "pinned_tweet_ids_str": ["2003467669782032737"],
+                "possibly_sensitive": false,
+                "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
+                "profile_interstitial_type": "",
+                "statuses_count": 5076,
+                "translator_type": "none",
+                "url": "https://t.co/i2uVjhEpd2",
+                "want_retweets": false,
+                "withheld_in_countries": []
+              },
+              "location": {
+                "location": "Berlin"
+              },
+              "media_permissions": {
+                "can_media_tag": true
+              },
+              "parody_commentary_fan_label": "None",
+              "privacy": {
+                "protected": false
+              },
+              "profile_bio": {
+                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13"
+              },
+              "profile_description_language": "en",
+              "profile_image_shape": "Circle",
+              "relationship_perspectives": {
+                "blocked_by": false,
+                "blocking": false,
+                "followed_by": false,
+                "following": false,
+                "muting": false
+              },
+              "rest_id": "955484212932562944",
+              "super_follow_eligible": false,
+              "super_followed_by": false,
+              "super_following": false,
+              "tipjar_settings": {},
+              "verification": {
+                "verified": false
+              }
             }
+          }
+        },
+        "edit_control": {
+          "edit_control_initial": {
+            "edit_tweet_ids": ["2003467108730962298", "2003467669782032737"],
+            "editable_until_msecs": "1766502355000",
+            "edits_remaining": "4",
+            "is_edit_eligible": false
+          },
+          "initial_tweet_id": "2003467108730962298"
+        },
+        "grok_analysis_button": true,
+        "has_birdwatch_notes": false,
+        "is_translatable": false,
+        "legacy": {
+          "bookmark_count": 2,
+          "bookmarked": false,
+          "conversation_id_str": "2003467669782032737",
+          "created_at": "Tue Dec 23 14:08:09 +0000 2025",
+          "display_text_range": [0, 284],
+          "entities": {
+            "hashtags": [
+              {
+                "indices": [35, 43],
+                "text": "shipmas"
+              }
+            ],
+            "media": [
+              {
+                "additional_media_info": {
+                  "monetizable": false
+                },
+                "allow_download_status": {
+                  "allow_download": true
+                },
+                "display_url": "pic.x.com/4v4osNyVoP",
+                "expanded_url": "https://x.com/oli_tools/status/2003467669782032737/video/1",
+                "ext_media_availability": {
+                  "status": "Available"
+                },
+                "id_str": "2003396771217547264",
+                "indices": [285, 308],
+                "media_key": "13_2003396771217547264",
+                "media_results": {
+                  "result": {
+                    "media_key": "13_2003396771217547264"
+                  }
+                },
+                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2003396771217547264/img/fGd0eySXB4me_qQM.jpg",
+                "original_info": {
+                  "focus_rects": [],
+                  "height": 1080,
+                  "width": 1920
+                },
+                "sizes": {
+                  "large": {
+                    "h": 1080,
+                    "resize": "fit",
+                    "w": 1920
+                  },
+                  "medium": {
+                    "h": 675,
+                    "resize": "fit",
+                    "w": 1200
+                  },
+                  "small": {
+                    "h": 383,
+                    "resize": "fit",
+                    "w": 680
+                  },
+                  "thumb": {
+                    "h": 150,
+                    "resize": "crop",
+                    "w": 150
+                  }
+                },
+                "type": "video",
+                "url": "https://t.co/4v4osNyVoP",
+                "video_info": {
+                  "aspect_ratio": [16, 9],
+                  "duration_millis": 131666,
+                  "variants": [
+                    {
+                      "content_type": "application/x-mpegURL",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/pl/YNk88XCfV94zexHm.m3u8?v=784"
+                    },
+                    {
+                      "bitrate": 256000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/480x270/u-GqkhbeTn0KOBaw.mp4"
+                    },
+                    {
+                      "bitrate": 832000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/640x360/S9uQ1vwGyWC_kZC6.mp4"
+                    },
+                    {
+                      "bitrate": 2176000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1280x720/Q8MN0LNJcunFl5Xk.mp4"
+                    },
+                    {
+                      "bitrate": 10368000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1920x1080/mCmGP4_fMSp4KjAC.mp4"
+                    }
+                  ]
+                }
+              }
+            ],
+            "symbols": [],
+            "timestamps": [],
+            "urls": [],
+            "user_mentions": []
+          },
+          "extended_entities": {
+            "media": [
+              {
+                "additional_media_info": {
+                  "monetizable": false
+                },
+                "allow_download_status": {
+                  "allow_download": true
+                },
+                "display_url": "pic.x.com/4v4osNyVoP",
+                "expanded_url": "https://x.com/oli_tools/status/2003467669782032737/video/1",
+                "ext_media_availability": {
+                  "status": "Available"
+                },
+                "id_str": "2003396771217547264",
+                "indices": [285, 308],
+                "media_key": "13_2003396771217547264",
+                "media_results": {
+                  "result": {
+                    "media_key": "13_2003396771217547264"
+                  }
+                },
+                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2003396771217547264/img/fGd0eySXB4me_qQM.jpg",
+                "original_info": {
+                  "focus_rects": [],
+                  "height": 1080,
+                  "width": 1920
+                },
+                "sizes": {
+                  "large": {
+                    "h": 1080,
+                    "resize": "fit",
+                    "w": 1920
+                  },
+                  "medium": {
+                    "h": 675,
+                    "resize": "fit",
+                    "w": 1200
+                  },
+                  "small": {
+                    "h": 383,
+                    "resize": "fit",
+                    "w": 680
+                  },
+                  "thumb": {
+                    "h": 150,
+                    "resize": "crop",
+                    "w": 150
+                  }
+                },
+                "type": "video",
+                "url": "https://t.co/4v4osNyVoP",
+                "video_info": {
+                  "aspect_ratio": [16, 9],
+                  "duration_millis": 131666,
+                  "variants": [
+                    {
+                      "content_type": "application/x-mpegURL",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/pl/YNk88XCfV94zexHm.m3u8?v=784"
+                    },
+                    {
+                      "bitrate": 256000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/480x270/u-GqkhbeTn0KOBaw.mp4"
+                    },
+                    {
+                      "bitrate": 832000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/640x360/S9uQ1vwGyWC_kZC6.mp4"
+                    },
+                    {
+                      "bitrate": 2176000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1280x720/Q8MN0LNJcunFl5Xk.mp4"
+                    },
+                    {
+                      "bitrate": 10368000,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/amplify_video/2003396771217547264/vid/avc1/1920x1080/mCmGP4_fMSp4KjAC.mp4"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "favorite_count": 8,
+          "favorited": false,
+          "full_text": "We rebuilt Memex, just in time for #shipmas\nThis time focused on a singular workflow: \n\n&gt;&gt;&gt; Support creators to quickly understand and capture valuable content and fully utilise their curations when writing in other tools\n\n👉 Save anything you come across (Web, Video, Tweets, https://t.co/4v4osNyVoP",
+          "id_str": "2003467669782032737",
+          "is_quote_status": false,
+          "lang": "en",
+          "possibly_sensitive": false,
+          "possibly_sensitive_editable": true,
+          "quote_count": 0,
+          "reply_count": 7,
+          "retweet_count": 0,
+          "retweeted": false,
+          "user_id_str": "955484212932562944"
+        },
+        "note_tweet": {
+          "is_expandable": true,
+          "note_tweet_results": {
+            "result": {
+              "entity_set": {
+                "hashtags": [
+                  {
+                    "indices": [35, 43],
+                    "text": "shipmas"
+                  }
+                ],
+                "symbols": [],
+                "timestamps": [],
+                "urls": [],
+                "user_mentions": []
+              },
+              "id": "Tm90ZVR3ZWV0OjIwMDM0Njc2Njk2NTE5OTI1NzY=",
+              "media": {
+                "inline_media": []
+              },
+              "richtext": {
+                "richtext_tags": []
+              },
+              "text": "We rebuilt Memex, just in time for #shipmas\nThis time focused on a singular workflow: \n\n>>> Support creators to quickly understand and capture valuable content and fully utilise their curations when writing in other tools\n\n👉 Save anything you come across (Web, Video, Tweets, PDF, Images)\n👉 Summarize and chat with everything\n👉 Query everything via MCP servers in ChatGPT and others to help you draft content you saved/annotated\n\nI believe the AI slop future belongs to taste makers - the antidote to shitty content. Let's build tools for them."
+            }
+          }
+        },
+        "previous_counts": {
+          "bookmark_count": 0,
+          "favorite_count": 0,
+          "quote_count": 0,
+          "reply_count": 0,
+          "retweet_count": 0
+        },
+        "rest_id": "2003467669782032737",
+        "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+        "unmention_data": {},
+        "views": {
+          "count": "3874",
+          "state": "EnabledWithCount"
         }
+      }
     }
+  }
 }

@@ -1,10 +1,10 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    getView,
-    getViewOptions,
-} from '../_shared/vendored/server-src/features/views/functions/index.ts'
+  getView,
+  getViewOptions,
+} from "../_shared/vendored/server-src/features/views/functions/index.ts";
 
-const handler = createFunctionHandler(getViewOptions, getView)
+const handler = createFunctionHandler(getViewOptions, getView);
 
-Deno.serve(handler)
+Deno.serve(handler);

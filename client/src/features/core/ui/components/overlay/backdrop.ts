@@ -1,10 +1,10 @@
 interface BackdropPointerEvent {
-    target: EventTarget | null
-    currentTarget: EventTarget | null
+  target: EventTarget | null;
+  currentTarget: EventTarget | null;
 }
 
 interface BackdropClickEvent extends BackdropPointerEvent {
-    nativeEvent: Event
+  nativeEvent: Event;
 }
 
 /**
@@ -14,18 +14,18 @@ interface BackdropClickEvent extends BackdropPointerEvent {
  * spread those on the backdrop element.
  */
 export class OverlayBackdrop {
-    private pressStarted = false
+  private pressStarted = false;
 
-    constructor(private readonly dismiss: (event: Event) => void) {}
+  constructor(private readonly dismiss: (event: Event) => void) {}
 
-    onPointerDownCapture = (event: BackdropPointerEvent): void => {
-        this.pressStarted = event.target === event.currentTarget
-    }
+  onPointerDownCapture = (event: BackdropPointerEvent): void => {
+    this.pressStarted = event.target === event.currentTarget;
+  };
 
-    onClick = (event: BackdropClickEvent): void => {
-        const pressStarted = this.pressStarted
-        this.pressStarted = false
-        if (pressStarted && event.target === event.currentTarget)
-            this.dismiss(event.nativeEvent)
-    }
+  onClick = (event: BackdropClickEvent): void => {
+    const pressStarted = this.pressStarted;
+    this.pressStarted = false;
+    if (pressStarted && event.target === event.currentTarget)
+      this.dismiss(event.nativeEvent);
+  };
 }

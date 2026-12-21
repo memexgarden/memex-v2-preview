@@ -1,1 +1,1 @@
-export { SharedViewWelcome } from './ui'
+export { SharedViewWelcome } from "./ui";

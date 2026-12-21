@@ -1,17 +1,17 @@
 {
-    "$schema": "https://railway.com/railway.schema.json",
-    "build": {
-        "builder": "RAILPACK",
-        "buildCommand": "node server/launcher/cli.mjs install caddy --mode railway --cache-dir /app/.memex-programs"
-    },
-    "deploy": {
-        "startCommand": "/bin/sh server/launcher/exec.sh gateway --mode railway --service-env-only --cache-dir /app/.memex-programs",
-        "sleepApplication": false,
-        "restartPolicyType": "ALWAYS",
-        "multiRegionConfig": {
-            "europe-west4-drams3a": {
-                "numReplicas": 1
-            }
-        }
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "node server/launcher/cli.mjs install caddy --mode railway --cache-dir /app/.memex-programs"
+  },
+  "deploy": {
+    "startCommand": "/bin/sh server/launcher/exec.sh gateway --mode railway --service-env-only --cache-dir /app/.memex-programs",
+    "sleepApplication": false,
+    "restartPolicyType": "ALWAYS",
+    "multiRegionConfig": {
+      "europe-west4-drams3a": {
+        "numReplicas": 1
+      }
     }
+  }
 }

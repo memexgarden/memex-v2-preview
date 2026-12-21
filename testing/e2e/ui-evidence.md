@@ -23,7 +23,7 @@ fixture (web and extension `test`, `evidence.ts`); without `E2E_EVIDENCE`
 the call does nothing:
 
 ```ts
-await evidence.capture('ribbon-open', ribbon.notesWithCount(2)) // notes-tab.e2e.ts
+await evidence.capture("ribbon-open", ribbon.notesWithCount(2)); // notes-tab.e2e.ts
 ```
 
 The workflow of a fix (extension scenarios):

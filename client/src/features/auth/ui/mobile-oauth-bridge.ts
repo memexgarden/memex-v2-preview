@@ -1,1 +1,1 @@
-export * from '@app/common/features/auth/mobile-oauth-bridge'
+export * from "@app/common/features/auth/mobile-oauth-bridge";

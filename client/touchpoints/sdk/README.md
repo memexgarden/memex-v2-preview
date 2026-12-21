@@ -22,16 +22,16 @@ pnpm add memex-sdk
 ## Usage
 
 ```ts
-import { MemexClient } from 'memex-sdk'
+import { MemexClient } from "memex-sdk";
 
 const client = new MemexClient({
-    apiKey: process.env.MEMEX_API_KEY,
-})
+  apiKey: process.env.MEMEX_API_KEY,
+});
 
 const result = await client.search({
-    query: 'vector databases',
-    limit: 5,
-})
+  query: "vector databases",
+  limit: 5,
+});
 ```
 
 ## Auth

@@ -1,1 +1,1 @@
-export { TikTokContentScriptLogic } from './tiktok-content-script-logic'
+export { TikTokContentScriptLogic } from "./tiktok-content-script-logic";

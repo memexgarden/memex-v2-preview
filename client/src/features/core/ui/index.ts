@@ -1,1 +1,1 @@
-export { useFrontendApp } from './frontend-app-context.js'
+export { useFrontendApp } from "./frontend-app-context.js";

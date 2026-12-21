@@ -1,5 +1,5 @@
 export type {
-    RumbleChannelData,
-    RumbleServiceInterface,
-    RumbleVideoData,
-} from '../types'
+  RumbleChannelData,
+  RumbleServiceInterface,
+  RumbleVideoData,
+} from "../types";

@@ -1,506 +1,494 @@
 {
-    "categories": {
-        "correctness": "off"
+  "categories": {
+    "correctness": "off"
+  },
+  "jsPlugins": [
+    "@shadcn/lint",
+    {
+      "name": "stack",
+      "specifier": "./oxlint-stack-plugin.mjs"
     },
-    "jsPlugins": [
-        "@shadcn/lint",
-        {
-            "name": "stack",
-            "specifier": "./oxlint-stack-plugin.mjs"
-        },
-        {
-            "name": "composition",
-            "specifier": "./ui-composition.mjs"
-        }
-    ],
-    "settings": {
-        "shadcn": {
-            "ui": "@/features/core/ui/coss",
-            "componentImports": [
-                "(?:^|/)core/ui/(?:coss|registry|project-registry|components)(?:/|$)"
-            ],
-            "note": "See docs/agents/ui-patterns.md and /components#patterns."
-        }
-    },
-    "overrides": [
-        {
-            "files": ["**/features/agent-chat/ui/timeline/*.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": [
-                            "live-activity-focus",
-                            "live-activity-focus-counter",
-                            "live-activity-focus-aligned",
-                            "live-tool-shine"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/help/featurebase-sdk.js"],
-            "rules": {
-                "shadcn/no-unknown-classes": "off"
-            }
-        },
-        {
-            "files": ["**/features/editor/editor-wrapper-class-name.ts"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": ["memex-editor-wrapper"]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/editor/ui/nodes.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": [
-                            "memex-reference",
-                            "memex-reference-favicon",
-                            "memex-reference-icon",
-                            "memex-reference-pill",
-                            "memex-reference-pill--big-content",
-                            "memex-reference-pill--big-text-selector",
-                            "memex-reference-pill--big-youtube",
-                            "memex-reference-pill--small-content",
-                            "memex-reference-pill--small-image",
-                            "memex-reference-pill--small-text-selector",
-                            "memex-reference-pill--tag",
-                            "memex-reference-pill__text-selection",
-                            "memex-reference-title"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/editor/ui/static-content.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": [
-                            "ProseMirror",
-                            "composer-tiptap",
-                            "memex-editor",
-                            "tiptap",
-                            "user"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/editor/ui/static-document-content.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": [
-                            "block-math-error",
-                            "block-math-inner",
-                            "inline-math-error",
-                            "node-image",
-                            "node-memex-block-reference",
-                            "node-memex-inline-reference",
-                            "node-memex-inline-user",
-                            "react-renderer",
-                            "search-highlight",
-                            "tableWrapper",
-                            "tiptap-mathematics-render"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/search/ui/**/*.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": [
-                            "f3-PublicationPreviewFrame",
-                            "f3-ShrunkFooter",
-                            "f3-SocialMediaPreviewGridContainer",
-                            "f3-SocialTitle",
-                            "f3-TagsFooterContent",
-                            "f3-ThumbnailContainer",
-                            "f3-TwitterProfileBannerContainer",
-                            "result-card-collapsed-content",
-                            "result-card-frame",
-                            "result-card-header-tags",
-                            "result-card-select-button",
-                            "result-card-text-section",
-                            "result-card-video-tags"
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "**/features/core/ui/error-fallbacks.tsx",
-                "**/touchpoints/web/app-routes.tsx"
-            ],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": ["ui-page-content"]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/transcript-display/ui/index.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": ["transcript-item"]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/touchpoints/obsidian/result-card-block.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": ["memex-obsidian-result-card-block"]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/video/ui/mini-player/index.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": [
-                            "drag-handle",
-                            "mini-player-action-button",
-                            "mini-player-close-button"
-                        ]
-                    }
-                ],
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Button$",
-                                "allow": [
-                                    "layout",
-                                    "drag-handle",
-                                    "mini-player-action-button",
-                                    "mini-player-close-button"
-                                ]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/in-page-ui/ui/youtube-injections/index.tsx"],
-            "rules": {
-                "shadcn/no-unknown-classes": [
-                    "error",
-                    {
-                        "allow": ["ytp-button"]
-                    }
-                ],
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Button$",
-                                "allow": ["layout", "ytp-button"]
-                            },
-                            {
-                                "pattern": "^CollapsiblePanel$",
-                                "allow": [
-                                    "layout",
-                                    "motion-reduce:transition-none"
-                                ]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/search/ui/result-cards/selection-mode.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^OverlayButton$",
-                                "allow": ["layout", "result-card-select-button"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/ui-components/ui/result-card-frame.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^CardPanel$",
-                                "allow": ["layout", "gap-2", "p-1", "p-3"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/core/ui/mobile-sheet-button.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Button$",
-                                "allow": ["layout", "gap-3", "py-2"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "**/features/agent-chat/ui/timeline/agent-run-activity.tsx"
-            ],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^AccordionTrigger$",
-                                "allow": [
-                                    "layout",
-                                    "py-1",
-                                    "font-normal",
-                                    "gap-1.5"
-                                ]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "**/features/core/ui/components/rules-designer/index.tsx"
-            ],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^InputGroupInput$",
-                                "allow": ["layout", "font-mono"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "**/features/core/ui/components/supported-content-pills/index.tsx"
-            ],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Toggle$",
-                                "allow": [
-                                    "layout",
-                                    "bg-transparent",
-                                    "dark:bg-transparent",
-                                    "opacity-48",
-                                    "grayscale"
-                                ]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": [
-                "**/features/external-agent-handoff/ui/agent-plugin-setup/index.tsx"
-            ],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Empty$",
-                                "allow": ["layout", "p-0"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/settings/ui/pages/blocklist-row.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^ScrollArea$",
-                                "allow": ["layout", "rounded-lg", "border"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/self-hosting/ui/choice-row.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Label$",
-                                "allow": [
-                                    "layout",
-                                    "gap-2",
-                                    "rounded-lg",
-                                    "border",
-                                    "p-3",
-                                    "hover:bg-accent/50",
-                                    "has-data-checked:border-primary/48",
-                                    "has-data-checked:bg-accent/50"
-                                ]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/mobile-bottom-sheet/ui/index.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^DrawerPanel$",
-                                "allow": ["layout", "p-0"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["**/features/auto-tagging/ui/rule-list.tsx"],
-            "rules": {
-                "shadcn/no-restyle": [
-                    "error",
-                    {
-                        "allow": ["layout"],
-                        "contracts": [
-                            {
-                                "pattern": "^Button$",
-                                "allow": ["layout", "rounded-2xl"]
-                            }
-                        ]
-                    }
-                ]
-            }
-        }
-    ],
-    "rules": {
-        "shadcn/no-unknown-classes": "error",
-        "shadcn/no-raw-colors": "error",
-        "shadcn/require-static-classes": "error",
-        "shadcn/no-arbitrary-values": "error",
-        "shadcn/no-restyle": [
-            "error",
-            {
-                "allow": ["layout"],
-                "contracts": [
-                    {
-                        "pattern": "^Form$",
-                        "allow": ["layout", "gap-*"]
-                    },
-                    {
-                        "pattern": "^TagPillGroup$",
-                        "allow": ["layout", "gap-*"]
-                    }
-                ]
-            }
-        ],
-        "stack/page-imports": "error",
-        "stack/coss-typography": "error",
-        "stack/page-classes": [
-            "error",
-            {
-                "spacing": [
-                    "0",
-                    "0.5",
-                    "1",
-                    "1.5",
-                    "2",
-                    "2.5",
-                    "3",
-                    "3.5",
-                    "4",
-                    "6",
-                    "8"
-                ]
-            }
-        ],
-        "composition/ui": "error"
+    {
+      "name": "composition",
+      "specifier": "./ui-composition.mjs"
     }
+  ],
+  "settings": {
+    "shadcn": {
+      "ui": "@/features/core/ui/coss",
+      "componentImports": [
+        "(?:^|/)core/ui/(?:coss|registry|project-registry|components)(?:/|$)"
+      ],
+      "note": "See docs/agents/ui-patterns.md and /components#patterns."
+    }
+  },
+  "overrides": [
+    {
+      "files": ["**/features/agent-chat/ui/timeline/*.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "live-activity-focus",
+              "live-activity-focus-counter",
+              "live-activity-focus-aligned",
+              "live-tool-shine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/help/featurebase-sdk.js"],
+      "rules": {
+        "shadcn/no-unknown-classes": "off"
+      }
+    },
+    {
+      "files": ["**/features/editor/editor-wrapper-class-name.ts"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": ["memex-editor-wrapper"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/editor/ui/nodes.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "memex-reference",
+              "memex-reference-favicon",
+              "memex-reference-icon",
+              "memex-reference-pill",
+              "memex-reference-pill--big-content",
+              "memex-reference-pill--big-text-selector",
+              "memex-reference-pill--big-youtube",
+              "memex-reference-pill--small-content",
+              "memex-reference-pill--small-image",
+              "memex-reference-pill--small-text-selector",
+              "memex-reference-pill--tag",
+              "memex-reference-pill__text-selection",
+              "memex-reference-title"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/editor/ui/static-content.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "ProseMirror",
+              "composer-tiptap",
+              "memex-editor",
+              "tiptap",
+              "user"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/editor/ui/static-document-content.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "block-math-error",
+              "block-math-inner",
+              "inline-math-error",
+              "node-image",
+              "node-memex-block-reference",
+              "node-memex-inline-reference",
+              "node-memex-inline-user",
+              "react-renderer",
+              "search-highlight",
+              "tableWrapper",
+              "tiptap-mathematics-render"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/search/ui/**/*.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "f3-PublicationPreviewFrame",
+              "f3-ShrunkFooter",
+              "f3-SocialMediaPreviewGridContainer",
+              "f3-SocialTitle",
+              "f3-TagsFooterContent",
+              "f3-ThumbnailContainer",
+              "f3-TwitterProfileBannerContainer",
+              "result-card-collapsed-content",
+              "result-card-frame",
+              "result-card-header-tags",
+              "result-card-select-button",
+              "result-card-text-section",
+              "result-card-video-tags"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/features/core/ui/error-fallbacks.tsx",
+        "**/touchpoints/web/app-routes.tsx"
+      ],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": ["ui-page-content"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/transcript-display/ui/index.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": ["transcript-item"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/touchpoints/obsidian/result-card-block.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": ["memex-obsidian-result-card-block"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/video/ui/mini-player/index.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "drag-handle",
+              "mini-player-action-button",
+              "mini-player-close-button"
+            ]
+          }
+        ],
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Button$",
+                "allow": [
+                  "layout",
+                  "drag-handle",
+                  "mini-player-action-button",
+                  "mini-player-close-button"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/in-page-ui/ui/youtube-injections/index.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": ["ytp-button"]
+          }
+        ],
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Button$",
+                "allow": ["layout", "ytp-button"]
+              },
+              {
+                "pattern": "^CollapsiblePanel$",
+                "allow": ["layout", "motion-reduce:transition-none"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/search/ui/result-cards/selection-mode.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^OverlayButton$",
+                "allow": ["layout", "result-card-select-button"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/ui-components/ui/result-card-frame.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^CardPanel$",
+                "allow": ["layout", "gap-2", "p-1", "p-3"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/core/ui/mobile-sheet-button.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Button$",
+                "allow": ["layout", "gap-3", "py-2"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/agent-chat/ui/timeline/agent-run-activity.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^AccordionTrigger$",
+                "allow": ["layout", "py-1", "font-normal", "gap-1.5"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/core/ui/components/rules-designer/index.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^InputGroupInput$",
+                "allow": ["layout", "font-mono"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/features/core/ui/components/supported-content-pills/index.tsx"
+      ],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Toggle$",
+                "allow": [
+                  "layout",
+                  "bg-transparent",
+                  "dark:bg-transparent",
+                  "opacity-48",
+                  "grayscale"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/features/external-agent-handoff/ui/agent-plugin-setup/index.tsx"
+      ],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Empty$",
+                "allow": ["layout", "p-0"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/settings/ui/pages/blocklist-row.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^ScrollArea$",
+                "allow": ["layout", "rounded-lg", "border"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/self-hosting/ui/choice-row.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Label$",
+                "allow": [
+                  "layout",
+                  "gap-2",
+                  "rounded-lg",
+                  "border",
+                  "p-3",
+                  "hover:bg-accent/50",
+                  "has-data-checked:border-primary/48",
+                  "has-data-checked:bg-accent/50"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/mobile-bottom-sheet/ui/index.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^DrawerPanel$",
+                "allow": ["layout", "p-0"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/features/auto-tagging/ui/rule-list.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              {
+                "pattern": "^Button$",
+                "allow": ["layout", "rounded-2xl"]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "rules": {
+    "shadcn/no-unknown-classes": "error",
+    "shadcn/no-raw-colors": "error",
+    "shadcn/require-static-classes": "error",
+    "shadcn/no-arbitrary-values": "error",
+    "shadcn/no-restyle": [
+      "error",
+      {
+        "allow": ["layout"],
+        "contracts": [
+          {
+            "pattern": "^Form$",
+            "allow": ["layout", "gap-*"]
+          },
+          {
+            "pattern": "^TagPillGroup$",
+            "allow": ["layout", "gap-*"]
+          }
+        ]
+      }
+    ],
+    "stack/page-imports": "error",
+    "stack/coss-typography": "error",
+    "stack/page-classes": [
+      "error",
+      {
+        "spacing": [
+          "0",
+          "0.5",
+          "1",
+          "1.5",
+          "2",
+          "2.5",
+          "3",
+          "3.5",
+          "4",
+          "6",
+          "8"
+        ]
+      }
+    ],
+    "composition/ui": "error"
+  }
 }

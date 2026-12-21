@@ -1,4 +1,4 @@
 /// <reference lib="deno.ns" />
-import type { EdgeServicesModules } from './services.ts'
+import type { EdgeServicesModules } from "./services.ts";
 
-export type BackendServicesModules = EdgeServicesModules
+export type BackendServicesModules = EdgeServicesModules;

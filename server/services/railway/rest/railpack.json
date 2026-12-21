@@ -1,15 +1,15 @@
 {
-    "$schema": "https://schema.railpack.com",
-    "provider": "node",
-    "packages": {
-        "node": "24"
+  "$schema": "https://schema.railpack.com",
+  "provider": "node",
+  "packages": {
+    "node": "24"
+  },
+  "buildAptPackages": ["...", "xz-utils"],
+  "deploy": {
+    "variables": {
+      "MEMEX_LAUNCHER_MODE": "railway",
+      "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs"
     },
-    "buildAptPackages": ["...", "xz-utils"],
-    "deploy": {
-        "variables": {
-            "MEMEX_LAUNCHER_MODE": "railway",
-            "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs"
-        },
-        "startCommand": "/bin/sh server/launcher/exec.sh rest --mode railway --service-env-only --cache-dir /app/.memex-programs"
-    }
+    "startCommand": "/bin/sh server/launcher/exec.sh rest --mode railway --service-env-only --cache-dir /app/.memex-programs"
+  }
 }

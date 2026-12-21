@@ -1,1 +1,1 @@
-export * from './mcp-app-composer-service'
+export * from "./mcp-app-composer-service";

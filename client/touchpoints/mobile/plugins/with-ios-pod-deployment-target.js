@@ -1,9 +1,9 @@
 /* oxlint-disable typescript/no-require-imports */
-const fs = require('fs/promises')
-const path = require('path')
-const { withDangerousMod } = require('expo/config-plugins')
+const fs = require("fs/promises");
+const path = require("path");
+const { withDangerousMod } = require("expo/config-plugins");
 
-const MARKER = '# memex: raise pod deployment targets'
+const MARKER = "# memex: raise pod deployment targets";
 
 // Xcode rejects pods that declare an iOS version older than it supports, so
 // raise every such pod target to the app's own deployment target.
@@ -17,41 +17,41 @@ const RUBY_SNIPPET = `    ${MARKER}
         end
       end
     end
-`
+`;
 
 async function ensurePodDeploymentTarget(podfilePath) {
-    const contents = await fs.readFile(podfilePath, 'utf8')
+  const contents = await fs.readFile(podfilePath, "utf8");
 
-    if (contents.includes(MARKER)) {
-        return
-    }
+  if (contents.includes(MARKER)) {
+    return;
+  }
 
-    // After react_native_post_install, so its settings cannot lower them again.
-    const postInstallCall = /^ *react_native_post_install\([\s\S]*?^ *\)\n/m
-    const match = contents.match(postInstallCall)
-    if (!match) {
-        throw new Error(
-            `Unable to locate react_native_post_install in ${podfilePath}`,
-        )
-    }
+  // After react_native_post_install, so its settings cannot lower them again.
+  const postInstallCall = /^ *react_native_post_install\([\s\S]*?^ *\)\n/m;
+  const match = contents.match(postInstallCall);
+  if (!match) {
+    throw new Error(
+      `Unable to locate react_native_post_install in ${podfilePath}`,
+    );
+  }
 
-    const next = contents.replace(
-        postInstallCall,
-        () => `${match[0]}\n${RUBY_SNIPPET}`,
-    )
-    await fs.writeFile(podfilePath, next, 'utf8')
+  const next = contents.replace(
+    postInstallCall,
+    () => `${match[0]}\n${RUBY_SNIPPET}`,
+  );
+  await fs.writeFile(podfilePath, next, "utf8");
 }
 
 module.exports = function withIosPodDeploymentTarget(config) {
-    return withDangerousMod(config, [
-        'ios',
-        async (config) => {
-            const podfilePath = path.join(
-                config.modRequest.platformProjectRoot,
-                'Podfile',
-            )
-            await ensurePodDeploymentTarget(podfilePath)
-            return config
-        },
-    ])
-}
+  return withDangerousMod(config, [
+    "ios",
+    async (config) => {
+      const podfilePath = path.join(
+        config.modRequest.platformProjectRoot,
+        "Podfile",
+      );
+      await ensurePodDeploymentTarget(podfilePath);
+      return config;
+    },
+  ]);
+};

@@ -1,68 +1,68 @@
 {
-    "result": {
-        "data": {
-            "user": {
-                "result": {
-                    "__typename": "User",
-                    "avatar": {
-                        "image_url": "https://pbs.twimg.com/profile_images/1974998523805421568/0K2jK_mC_normal.jpg"
-                    },
-                    "core": {
-                        "created_at": "Tue Dec 03 21:31:03 +0000 2013",
-                        "name": "Andrew Yang🧢⬆️🇺🇸",
-                        "screen_name": "AndrewYang"
-                    },
-                    "id": "VXNlcjowMDAwMDAwMDAx",
-                    "legacy": {
-                        "default_profile": true,
-                        "default_profile_image": false,
-                        "description": "Entrepreneur, Anti-Poverty, UBI, Human-Centered Economy, founder @fwd_party @humanityforward CEO @joinnoblemobile get paid to use your phone less #math",
-                        "entities": {
-                            "description": {
-                                "urls": []
-                            },
-                            "url": {
-                                "urls": [
-                                    {
-                                        "display_url": "andrewyang.com",
-                                        "expanded_url": "http://andrewyang.com",
-                                        "indices": [0, 23],
-                                        "url": "https://t.co/zFopttihzc"
-                                    }
-                                ]
-                            }
-                        },
-                        "fast_followers_count": 0,
-                        "favourites_count": 12401,
-                        "follow_request_sent": false,
-                        "followers_count": 1773057,
-                        "friends_count": 9779,
-                        "has_custom_timelines": true,
-                        "is_translator": false,
-                        "listed_count": 6373,
-                        "media_count": 5497,
-                        "normal_followers_count": 1773057,
-                        "notifications": false,
-                        "pinned_tweet_ids_str": ["1967943573158105554"],
-                        "possibly_sensitive": false,
-                        "profile_banner_url": "https://pbs.twimg.com/profile_banners/0000000001/1758016805",
-                        "profile_interstitial_type": "",
-                        "statuses_count": 42155,
-                        "translator_type": "none",
-                        "url": "https://t.co/zFopttihzc",
-                        "want_retweets": false,
-                        "withheld_in_countries": []
-                    },
-                    "location": {
-                        "location": "United States"
-                    },
-                    "profile_image_shape": "Circle",
-                    "rest_id": "0000000001",
-                    "verification": {
-                        "verified": false
-                    }
-                }
-            }
+  "result": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "avatar": {
+            "image_url": "https://pbs.twimg.com/profile_images/1974998523805421568/0K2jK_mC_normal.jpg"
+          },
+          "core": {
+            "created_at": "Tue Dec 03 21:31:03 +0000 2013",
+            "name": "Andrew Yang🧢⬆️🇺🇸",
+            "screen_name": "AndrewYang"
+          },
+          "id": "VXNlcjowMDAwMDAwMDAx",
+          "legacy": {
+            "default_profile": true,
+            "default_profile_image": false,
+            "description": "Entrepreneur, Anti-Poverty, UBI, Human-Centered Economy, founder @fwd_party @humanityforward CEO @joinnoblemobile get paid to use your phone less #math",
+            "entities": {
+              "description": {
+                "urls": []
+              },
+              "url": {
+                "urls": [
+                  {
+                    "display_url": "andrewyang.com",
+                    "expanded_url": "http://andrewyang.com",
+                    "indices": [0, 23],
+                    "url": "https://t.co/zFopttihzc"
+                  }
+                ]
+              }
+            },
+            "fast_followers_count": 0,
+            "favourites_count": 12401,
+            "follow_request_sent": false,
+            "followers_count": 1773057,
+            "friends_count": 9779,
+            "has_custom_timelines": true,
+            "is_translator": false,
+            "listed_count": 6373,
+            "media_count": 5497,
+            "normal_followers_count": 1773057,
+            "notifications": false,
+            "pinned_tweet_ids_str": ["1967943573158105554"],
+            "possibly_sensitive": false,
+            "profile_banner_url": "https://pbs.twimg.com/profile_banners/0000000001/1758016805",
+            "profile_interstitial_type": "",
+            "statuses_count": 42155,
+            "translator_type": "none",
+            "url": "https://t.co/zFopttihzc",
+            "want_retweets": false,
+            "withheld_in_countries": []
+          },
+          "location": {
+            "location": "United States"
+          },
+          "profile_image_shape": "Circle",
+          "rest_id": "0000000001",
+          "verification": {
+            "verified": false
+          }
         }
+      }
     }
+  }
 }

@@ -1,59 +1,59 @@
 {
-    "numFound": 2,
-    "start": 0,
-    "numFoundExact": true,
-    "num_found": 2,
-    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
-    "q": "",
-    "offset": null,
-    "docs": [
-        {
-            "author_key": ["OL6997681A"],
-            "author_name": ["Nhật Ánh Nguyễn"],
-            "edition_key": ["OL45264855M"],
-            "first_publish_year": 2007,
-            "key": "/works/OL33360022W",
-            "language": ["vie"],
-            "number_of_pages_median": 185,
-            "publisher": ["Nhà xuất bản Trẻ"],
+  "numFound": 2,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 2,
+  "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+  "q": "",
+  "offset": null,
+  "docs": [
+    {
+      "author_key": ["OL6997681A"],
+      "author_name": ["Nhật Ánh Nguyễn"],
+      "edition_key": ["OL45264855M"],
+      "first_publish_year": 2007,
+      "key": "/works/OL33360022W",
+      "language": ["vie"],
+      "number_of_pages_median": 185,
+      "publisher": ["Nhà xuất bản Trẻ"],
+      "title": "Chuyện cổ tích dành cho người lớn",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL45264855M",
             "title": "Chuyện cổ tích dành cho người lớn",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL45264855M",
-                        "title": "Chuyện cổ tích dành cho người lớn",
-                        "language": ["vie"],
-                        "publisher": ["Nhà xuất bản Trẻ"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL705545A"],
-            "author_name": ["Nguyẽ̂n, Nhật Ánh."],
-            "edition_key": ["OL1385510M"],
-            "first_publish_year": 1987,
-            "key": "/works/OL3890573W",
             "language": ["vie"],
-            "number_of_pages_median": 143,
-            "publisher": ["Trẻ"],
+            "publisher": ["Nhà xuất bản Trẻ"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL705545A"],
+      "author_name": ["Nguyẽ̂n, Nhật Ánh."],
+      "edition_key": ["OL1385510M"],
+      "first_publish_year": 1987,
+      "key": "/works/OL3890573W",
+      "language": ["vie"],
+      "number_of_pages_median": 143,
+      "publisher": ["Trẻ"],
+      "title": "Chuyện cỏ̂ tích dành cho người lớn",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL1385510M",
             "title": "Chuyện cỏ̂ tích dành cho người lớn",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL1385510M",
-                        "title": "Chuyện cỏ̂ tích dành cho người lớn",
-                        "language": ["vie"],
-                        "publisher": ["Trẻ"]
-                    }
-                ]
-            }
-        }
-    ]
+            "language": ["vie"],
+            "publisher": ["Trẻ"]
+          }
+        ]
+      }
+    }
+  ]
 }

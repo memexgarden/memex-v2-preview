@@ -1,1 +1,1 @@
-export { WebExtensionBackground } from './web-extension-background'
+export { WebExtensionBackground } from "./web-extension-background";

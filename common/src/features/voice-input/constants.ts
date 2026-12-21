@@ -20,4 +20,4 @@ When processing a refinement, perform the following tasks:
 5. **Improve clarity and readability**
    - Remove unnecessary stop words and fillers where doing so does not change the meaning.
    - Clean up the structure and organize the text into clear paragraphs.
-   - Make the text more legible while remaining faithful to the original instructions and content.`
+   - Make the text more legible while remaining faithful to the original instructions and content.`;

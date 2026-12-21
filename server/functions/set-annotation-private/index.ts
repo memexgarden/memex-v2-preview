@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    setAnnotationPrivate,
-    setAnnotationPrivateOptions,
-} from '../_shared/vendored/server-src/features/page-interactions/functions/set-annotation-private.ts'
+  setAnnotationPrivate,
+  setAnnotationPrivateOptions,
+} from "../_shared/vendored/server-src/features/page-interactions/functions/set-annotation-private.ts";
 
 const handler = createFunctionHandler(
-    setAnnotationPrivateOptions,
-    setAnnotationPrivate,
-)
+  setAnnotationPrivateOptions,
+  setAnnotationPrivate,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

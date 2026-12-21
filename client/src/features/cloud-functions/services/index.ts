@@ -1,1 +1,1 @@
-export * from './cloud-functions-service'
+export * from "./cloud-functions-service";

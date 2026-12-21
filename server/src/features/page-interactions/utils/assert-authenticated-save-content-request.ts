@@ -1,9 +1,9 @@
-import { type FunctionHandlerDeps } from './save-content-entity-shared'
+import { type FunctionHandlerDeps } from "./save-content-entity-shared";
 
 export function assertAuthenticatedSaveContentRequest(
-    deps: FunctionHandlerDeps,
+  deps: FunctionHandlerDeps,
 ): void {
-    if (!deps.userId) {
-        throw new Error('Authentication required')
-    }
+  if (!deps.userId) {
+    throw new Error("Authentication required");
+  }
 }

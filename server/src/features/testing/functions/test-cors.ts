@@ -1,15 +1,15 @@
-import type { WrapperDeps, WrapperOptions } from '@shared/wrapper.ts'
+import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
 
 export async function testCors(
-    _payload: unknown,
-    deps: WrapperDeps,
+  _payload: unknown,
+  deps: WrapperDeps,
 ): Promise<Response> {
-    const { request } = deps
-    const url = new URL(request.url)
-    const mode = url.searchParams.get('mode')
+  const { request } = deps;
+  const url = new URL(request.url);
+  const mode = url.searchParams.get("mode");
 
-    if (mode === 'bridge') {
-        const html = `
+  if (mode === "bridge") {
+    const html = `
 <html>
   <body>
     <script>
@@ -48,23 +48,23 @@ export async function testCors(
     </div>
   </body>
 </html>
-                `.trim()
+                `.trim();
 
-        return new Response(html, {
-            status: 200,
-            headers: { 'Content-Type': 'text/html' },
-        })
-    }
+    return new Response(html, {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    });
+  }
 
-    return new Response(JSON.stringify({ status: 'success' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-    })
+  return new Response(JSON.stringify({ status: "success" }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 export const testCorsOptions: WrapperOptions = {
-    cors: {
-        allowedOrigins: ['*'],
-        allowCredentials: false,
-    },
-}
+  cors: {
+    allowedOrigins: ["*"],
+    allowCredentials: false,
+  },
+};

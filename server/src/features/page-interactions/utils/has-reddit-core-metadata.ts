@@ -1,13 +1,13 @@
-import { type RedditContentEntity } from './save-content-entity-shared'
+import { type RedditContentEntity } from "./save-content-entity-shared";
 
-import { isNonEmptyString } from './is-non-empty-string'
+import { isNonEmptyString } from "./is-non-empty-string";
 
 export function hasRedditCoreMetadata(
-    entity: Partial<RedditContentEntity>,
+  entity: Partial<RedditContentEntity>,
 ): boolean {
-    return (
-        isNonEmptyString(entity.author_name) &&
-        isNonEmptyString(entity.author_handle) &&
-        isNonEmptyString(entity.permalink)
-    )
+  return (
+    isNonEmptyString(entity.author_name) &&
+    isNonEmptyString(entity.author_handle) &&
+    isNonEmptyString(entity.permalink)
+  );
 }

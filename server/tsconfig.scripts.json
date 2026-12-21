@@ -1,33 +1,33 @@
 {
-    "extends": "./tsconfig.json",
-    "compilerOptions": {
-        "module": "ESNext",
-        "moduleResolution": "bundler",
-        "lib": ["ESNext", "DOM"],
-        "skipLibCheck": true,
-        "strict": true,
-        "noImplicitAny": true,
-        "paths": {
-            "~/*": ["./src/*"],
-            "@app/common/*": ["../common/src/*"],
-            "@shared/wrapper.ts": ["./src/types/shared-wrapper.d.ts"]
-        }
-    },
-    "include": [
-        "scripts/**/*.ts",
-        "scripts/**/*.d.ts",
-        "../testing/search-evals/**/*.ts"
-    ],
-    "exclude": [
-        "scripts/one-off/**",
-        "scripts/**/*.test.ts",
-        "scripts/**/*.test.tsx",
-        "scripts/**/*.spec.ts",
-        "scripts/**/*.spec.tsx",
-        "../testing/search-evals/**/*.test.ts",
-        "../testing/search-evals/**/*.test.tsx",
-        "../testing/search-evals/**/*.spec.ts",
-        "../testing/search-evals/**/*.spec.tsx"
-    ],
-    "references": []
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM"],
+    "skipLibCheck": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "paths": {
+      "~/*": ["./src/*"],
+      "@app/common/*": ["../common/src/*"],
+      "@shared/wrapper.ts": ["./src/types/shared-wrapper.d.ts"]
+    }
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "scripts/**/*.d.ts",
+    "../testing/search-evals/**/*.ts"
+  ],
+  "exclude": [
+    "scripts/one-off/**",
+    "scripts/**/*.test.ts",
+    "scripts/**/*.test.tsx",
+    "scripts/**/*.spec.ts",
+    "scripts/**/*.spec.tsx",
+    "../testing/search-evals/**/*.test.ts",
+    "../testing/search-evals/**/*.test.tsx",
+    "../testing/search-evals/**/*.spec.ts",
+    "../testing/search-evals/**/*.spec.tsx"
+  ],
+  "references": []
 }

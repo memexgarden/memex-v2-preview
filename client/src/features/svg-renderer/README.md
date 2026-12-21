@@ -32,10 +32,10 @@ A reusable React component for rendering SVG files with dynamic color customizat
 ### Basic Usage
 
 ```tsx
-import { SvgRenderer } from '@/features/svg-renderer'
+import { SvgRenderer } from "@/features/svg-renderer";
 
 function MyComponent() {
-    return <SvgRenderer src="/icons/heart.svg" size="medium" alt="Heart icon" />
+  return <SvgRenderer src="/icons/heart.svg" size="medium" alt="Heart icon" />;
 }
 ```
 
@@ -43,11 +43,11 @@ function MyComponent() {
 
 ```tsx
 <SvgRenderer
-    src="/icons/star.svg"
-    size="large"
-    fillColor="#ff6b6b"
-    strokeColor="#4ecdc4"
-    alt="Colored star"
+  src="/icons/star.svg"
+  size="large"
+  fillColor="#ff6b6b"
+  strokeColor="#4ecdc4"
+  alt="Colored star"
 />
 ```
 
@@ -55,10 +55,10 @@ function MyComponent() {
 
 ```tsx
 <SvgRenderer
-    src="/icons/logo.svg"
-    width="100px"
-    height="50px"
-    alt="Company logo"
+  src="/icons/logo.svg"
+  width="100px"
+  height="50px"
+  alt="Company logo"
 />
 ```
 
@@ -79,12 +79,12 @@ function MyComponent() {
 
 ```tsx
 <SvgRenderer
-    src="/icons/arrow.svg"
-    size="medium"
-    fillColor="#333"
-    className="my-custom-svg"
-    style={{ cursor: 'pointer', margin: '10px' }}
-    alt="Arrow icon"
+  src="/icons/arrow.svg"
+  size="medium"
+  fillColor="#333"
+  className="my-custom-svg"
+  style={{ cursor: "pointer", margin: "10px" }}
+  alt="Arrow icon"
 />
 ```
 

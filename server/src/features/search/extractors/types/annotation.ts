@@ -1,11 +1,11 @@
-import { extractAnnotationCompiledText } from '../shared/annotation'
+import { extractAnnotationCompiledText } from "../shared/annotation";
 
 export function extractAnnotationFtsText(row: Record<string, unknown>): string {
-    return extractAnnotationCompiledText(row)
+  return extractAnnotationCompiledText(row);
 }
 
 export function extractAnnotationEmbedText(
-    row: Record<string, unknown>,
+  row: Record<string, unknown>,
 ): string {
-    return extractAnnotationCompiledText(row)
+  return extractAnnotationCompiledText(row);
 }

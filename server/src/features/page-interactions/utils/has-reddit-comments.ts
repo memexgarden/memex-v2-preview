@@ -1,9 +1,9 @@
-import { type RedditContentEntity } from './save-content-entity-shared'
+import { type RedditContentEntity } from "./save-content-entity-shared";
 
 export function hasRedditComments(
-    entity: Partial<RedditContentEntity>,
+  entity: Partial<RedditContentEntity>,
 ): entity is RedditContentEntity & {
-    comments: NonNullable<RedditContentEntity['comments']>
+  comments: NonNullable<RedditContentEntity["comments"]>;
 } {
-    return Array.isArray(entity.comments)
+  return Array.isArray(entity.comments);
 }

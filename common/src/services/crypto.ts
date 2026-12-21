@@ -1,1 +1,1 @@
-export { CryptoService, type CryptoServiceInterface } from './crypto-service'
+export { CryptoService, type CryptoServiceInterface } from "./crypto-service";

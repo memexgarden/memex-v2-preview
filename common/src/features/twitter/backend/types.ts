@@ -1,7 +1,7 @@
-import { TweetContentEntity } from '../../page-interactions/types'
+import { TweetContentEntity } from "../../page-interactions/types";
 
 export type FetchTweetInput = {
-    tweetId: string
-}
+  tweetId: string;
+};
 
-export type FetchTweetOutput = TweetContentEntity
+export type FetchTweetOutput = TweetContentEntity;

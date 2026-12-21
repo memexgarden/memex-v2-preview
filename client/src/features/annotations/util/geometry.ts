@@ -1,9 +1,9 @@
 export function intersectRects(rectA: DOMRect, rectB: DOMRect) {
-    const left = Math.max(rectA.left, rectB.left)
-    const right = Math.min(rectA.right, rectB.right)
-    const top = Math.max(rectA.top, rectB.top)
-    const bottom = Math.min(rectA.bottom, rectB.bottom)
-    return new DOMRect(left, top, right - left, bottom - top)
+  const left = Math.max(rectA.left, rectB.left);
+  const right = Math.min(rectA.right, rectB.right);
+  const top = Math.max(rectA.top, rectB.top);
+  const bottom = Math.min(rectA.bottom, rectB.bottom);
+  return new DOMRect(left, top, right - left, bottom - top);
 }
 
 /**
@@ -14,7 +14,7 @@ export function intersectRects(rectA: DOMRect, rectB: DOMRect) {
  * hidden element.
  */
 export function rectIsEmpty(rect: DOMRect) {
-    return rect.width <= 0 || rect.height <= 0
+  return rect.width <= 0 || rect.height <= 0;
 }
 
 /**
@@ -29,44 +29,44 @@ export function rectIsEmpty(rect: DOMRect) {
  * The inputs must be normalized such that b >= a and d >= c.
  */
 function linesOverlap(a: number, b: number, c: number, d: number) {
-    const maxStart = Math.max(a, c)
-    const minEnd = Math.min(b, d)
-    return maxStart < minEnd
+  const maxStart = Math.max(a, c);
+  const minEnd = Math.min(b, d);
+  return maxStart < minEnd;
 }
 
 /**
  * Return true if the intersection of `rectB` and `rectA` is non-empty.
  */
 export function rectIntersects(rectA: DOMRect, rectB: DOMRect) {
-    if (rectIsEmpty(rectA) || rectIsEmpty(rectB)) {
-        return false
-    }
+  if (rectIsEmpty(rectA) || rectIsEmpty(rectB)) {
+    return false;
+  }
 
-    return (
-        linesOverlap(rectA.left, rectA.right, rectB.left, rectB.right) &&
-        linesOverlap(rectA.top, rectA.bottom, rectB.top, rectB.bottom)
-    )
+  return (
+    linesOverlap(rectA.left, rectA.right, rectB.left, rectB.right) &&
+    linesOverlap(rectA.top, rectA.bottom, rectB.top, rectB.bottom)
+  );
 }
 
 export function rectContains(rectA: DOMRect, rectB: DOMRect) {
-    if (rectIsEmpty(rectA) || rectIsEmpty(rectB)) {
-        return false
-    }
+  if (rectIsEmpty(rectA) || rectIsEmpty(rectB)) {
+    return false;
+  }
 
-    return (
-        rectB.left >= rectA.left &&
-        rectB.right <= rectA.right &&
-        rectB.top >= rectA.top &&
-        rectB.bottom <= rectA.bottom
-    )
+  return (
+    rectB.left >= rectA.left &&
+    rectB.right <= rectA.right &&
+    rectB.top >= rectA.top &&
+    rectB.bottom <= rectA.bottom
+  );
 }
 
 export function rectsOverlapVertically(a: DOMRect, b: DOMRect) {
-    return linesOverlap(a.top, a.bottom, b.top, b.bottom)
+  return linesOverlap(a.top, a.bottom, b.top, b.bottom);
 }
 
 export function rectsOverlapHorizontally(a: DOMRect, b: DOMRect) {
-    return linesOverlap(a.left, a.right, b.left, b.right)
+  return linesOverlap(a.left, a.right, b.left, b.right);
 }
 
 /**
@@ -77,23 +77,23 @@ export function rectsOverlapHorizontally(a: DOMRect, b: DOMRect) {
  * rect.
  */
 export function unionRects(a: DOMRect, b: DOMRect) {
-    if (rectIsEmpty(a)) {
-        return b
-    } else if (rectIsEmpty(b)) {
-        return a
-    }
+  if (rectIsEmpty(a)) {
+    return b;
+  } else if (rectIsEmpty(b)) {
+    return a;
+  }
 
-    const left = Math.min(a.left, b.left)
-    const top = Math.min(a.top, b.top)
-    const right = Math.max(a.right, b.right)
-    const bottom = Math.max(a.bottom, b.bottom)
+  const left = Math.min(a.left, b.left);
+  const top = Math.min(a.top, b.top);
+  const right = Math.max(a.right, b.right);
+  const bottom = Math.max(a.bottom, b.bottom);
 
-    return new DOMRect(left, top, right - left, bottom - top)
+  return new DOMRect(left, top, right - left, bottom - top);
 }
 
 export function rectCenter(rect: DOMRect) {
-    return new DOMPoint(
-        (rect.left + rect.right) / 2,
-        (rect.top + rect.bottom) / 2,
-    )
+  return new DOMPoint(
+    (rect.left + rect.right) / 2,
+    (rect.top + rect.bottom) / 2,
+  );
 }

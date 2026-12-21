@@ -1,27 +1,27 @@
 import {
-    getNativeRuntimeService,
-    type MobilePlatform,
-} from '../services/native-runtime-service'
+  getNativeRuntimeService,
+  type MobilePlatform,
+} from "../services/native-runtime-service";
 
-export type { MobilePlatform } from '../services/native-runtime-service'
+export type { MobilePlatform } from "../services/native-runtime-service";
 
 export const shouldUseProductionBackend = (): boolean =>
-    getNativeRuntimeService().shouldUseProductionBackend()
+  getNativeRuntimeService().shouldUseProductionBackend();
 
 export const getNativeMobileApiUrl = (platform: MobilePlatform): string =>
-    getNativeRuntimeService().getNativeMobileApiUrl(platform)
+  getNativeRuntimeService().getNativeMobileApiUrl(platform);
 
 export const getNativeMobileFunctionsUrl = (platform: MobilePlatform): string =>
-    getNativeRuntimeService().getNativeMobileFunctionsUrl(platform)
+  getNativeRuntimeService().getNativeMobileFunctionsUrl(platform);
 
 export const getNativeMobilePublishableKey = (): string =>
-    getNativeRuntimeService().getNativeMobilePublishableKey()
+  getNativeRuntimeService().getNativeMobilePublishableKey();
 
 export const getNativeMobileGoogleWebClientId = (): string =>
-    getNativeRuntimeService().getNativeMobileGoogleWebClientId()
+  getNativeRuntimeService().getNativeMobileGoogleWebClientId();
 
 export const getNativeMobileGoogleIosClientId = (): string =>
-    getNativeRuntimeService().getNativeMobileGoogleIosClientId()
+  getNativeRuntimeService().getNativeMobileGoogleIosClientId();
 
 export const isExpoGoApp = (): boolean =>
-    getNativeRuntimeService().isExpoGoApp()
+  getNativeRuntimeService().isExpoGoApp();

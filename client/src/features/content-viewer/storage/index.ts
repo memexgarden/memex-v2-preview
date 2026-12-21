@@ -1,18 +1,18 @@
-export { ContentViewerFilesStorage } from './content-viewer-files-storage'
+export { ContentViewerFilesStorage } from "./content-viewer-files-storage";
 export type {
-    CachedContentViewerFile,
-    ContentViewerFilesStorageInterface,
-} from './types'
+  CachedContentViewerFile,
+  ContentViewerFilesStorageInterface,
+} from "./types";
 
 export function buildContentViewerFileCacheKey(params: {
-    contentType: string
-    scope: string
-    value: string
+  contentType: string;
+  scope: string;
+  value: string;
 }): string {
-    return [
-        'content-viewer-file',
-        params.contentType,
-        params.scope,
-        params.value,
-    ].join(':')
+  return [
+    "content-viewer-file",
+    params.contentType,
+    params.scope,
+    params.value,
+  ].join(":");
 }

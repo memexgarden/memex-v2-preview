@@ -1,37 +1,37 @@
-import type { BackgroundModuleRemoteInterface } from '@/background-worker/common'
-import type { ResultTemplateMetadata } from '@app/common/features/result-templates'
+import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { ResultTemplateMetadata } from "@app/common/features/result-templates";
 
 export type ComposerAttachment = {
-    type: 'text'
-    text: string
-    _meta: {
-        'openai/title': string
-        'memex/contentId': string
-    }
-}
+  type: "text";
+  text: string;
+  _meta: {
+    "openai/title": string;
+    "memex/contentId": string;
+  };
+};
 
 export type ComposerContext = {
-    available: boolean
-    content: ComposerAttachment[]
-}
+  available: boolean;
+  content: ComposerAttachment[];
+};
 
 export interface ComposerServiceInterface {
-    getContext(): Promise<ComposerContext>
-    updateContext(content: ComposerAttachment[]): Promise<void>
+  getContext(): Promise<ComposerContext>;
+  updateContext(content: ComposerAttachment[]): Promise<void>;
 }
 
 export type ComposerReference = {
-    id: string
-    title: string
+  id: string;
+  title: string;
 } & (
-    | { kind?: 'content'; metadata: ResultTemplateMetadata }
-    | { kind: 'search'; sourceUrl: string; text: string }
-)
+  | { kind?: "content"; metadata: ResultTemplateMetadata }
+  | { kind: "search"; sourceUrl: string; text: string }
+);
 
-export type ChatGptComposerEvent = { type: 'nothing' }
+export type ChatGptComposerEvent = { type: "nothing" };
 
 export interface ChatGptComposerRemoteInterface extends BackgroundModuleRemoteInterface<ChatGptComposerEvent> {
-    hasHostConnection(): Promise<boolean>
-    isAvailable(): Promise<boolean>
-    addReference(reference: ComposerReference): Promise<void>
+  hasHostConnection(): Promise<boolean>;
+  isAvailable(): Promise<boolean>;
+  addReference(reference: ComposerReference): Promise<void>;
 }

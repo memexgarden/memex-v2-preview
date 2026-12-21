@@ -1,22 +1,22 @@
 import {
-    BrowserServiceWorkerService,
-    type ServiceWorkerServiceInterface,
-} from './services/browser-service-worker-service'
-import { unregisterViewerProxyServiceWorkers } from './unregister-viewer-proxy-service-workers'
+  BrowserServiceWorkerService,
+  type ServiceWorkerServiceInterface,
+} from "./services/browser-service-worker-service";
+import { unregisterViewerProxyServiceWorkers } from "./unregister-viewer-proxy-service-workers";
 
 function createBrowserServiceWorkerService():
-    | ServiceWorkerServiceInterface
-    | undefined {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-        return
-    }
+  | ServiceWorkerServiceInterface
+  | undefined {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    return;
+  }
 
-    return new BrowserServiceWorkerService(navigator.serviceWorker)
+  return new BrowserServiceWorkerService(navigator.serviceWorker);
 }
 
 export function startViewerProxyServiceWorkerCleanup(): void {
-    const serviceWorkers = createBrowserServiceWorkerService()
-    if (serviceWorkers) {
-        unregisterViewerProxyServiceWorkers(serviceWorkers)
-    }
+  const serviceWorkers = createBrowserServiceWorkerService();
+  if (serviceWorkers) {
+    unregisterViewerProxyServiceWorkers(serviceWorkers);
+  }
 }

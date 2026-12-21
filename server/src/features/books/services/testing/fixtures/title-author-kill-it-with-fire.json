@@ -1,76 +1,76 @@
 {
-    "kind": "books#volumes",
-    "totalItems": 1,
-    "items": [
-        {
-            "kind": "books#volume",
-            "id": "oHUgEAAAQBAJ",
-            "etag": "V5hV4xrA7Y4",
-            "selfLink": "https://www.googleapis.com/books/v1/volumes/oHUgEAAAQBAJ",
-            "volumeInfo": {
-                "title": "Kill It with Fire",
-                "subtitle": "Manage Aging Computer Systems (and Future Proof Modern Ones)",
-                "authors": ["Marianne Bellotti"],
-                "publisher": "No Starch Press",
-                "publishedDate": "2021-03-17",
-                "description": "Kill It with Fire chronicles the challenges of dealing with aging computer systems, along with sound modernization strategies. How to survive a legacy apocalypse “Kill it with fire,” the typical first reaction to a legacy system falling into obsolescence, is a knee-jerk approach that often burns through tons of money and time only to result in a less efficient solution. This book offers a far more forgiving modernization framework, laying out smart value-add strategies and proven techniques that work equally well for ancient systems and brand-new ones. Renowned for restoring some of the world’s oldest, messiest computer networks to operational excellence, software engineering expert Marianne Bellotti distills key lessons and insights from her experience into practical, research-backed guidance to help you determine when and how to modernize. With witty, engaging prose, Bellotti explains why new doesn’t always mean better, weaving in illuminating case studies and anecdotes from her work in the field. You’ll learn: Where to focus your maintenance efforts for maximum impact and value How to pick the right modernization solutions for your specific needs and keep your plans on track How to assess whether your migrations will add value before you invest in them What to consider before moving data to the cloud How to determine when a project is finished Packed with resources, exercises, and flexible frameworks for organizations of all ages and sizes, Kill It with Fire will give you a vested interest in your technology’s future.",
-                "industryIdentifiers": [
-                    {
-                        "type": "ISBN_13",
-                        "identifier": "9781718501188"
-                    },
-                    {
-                        "type": "ISBN_10",
-                        "identifier": "1718501188"
-                    }
-                ],
-                "readingModes": {
-                    "text": false,
-                    "image": false
-                },
-                "pageCount": 250,
-                "printType": "BOOK",
-                "categories": ["Computers"],
-                "maturityRating": "NOT_MATURE",
-                "allowAnonLogging": false,
-                "contentVersion": "0.2.3.0.preview.0",
-                "panelizationSummary": {
-                    "containsEpubBubbles": false,
-                    "containsImageBubbles": false
-                },
-                "imageLinks": {
-                    "smallThumbnail": "http://books.google.com/books/content?id=oHUgEAAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
-                    "thumbnail": "http://books.google.com/books/content?id=oHUgEAAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
-                },
-                "language": "en",
-                "previewLink": "http://books.google.com.vn/books?id=oHUgEAAAQBAJ&pg=PA14&dq=intitle:Kill+It+with+Fire%2Binauthor:Marianne+Bellotti&hl=&cd=1&source=gbs_api",
-                "infoLink": "http://books.google.com.vn/books?id=oHUgEAAAQBAJ&dq=intitle:Kill+It+with+Fire%2Binauthor:Marianne+Bellotti&hl=&source=gbs_api",
-                "canonicalVolumeLink": "https://books.google.com/books/about/Kill_It_with_Fire.html?hl=&id=oHUgEAAAQBAJ"
-            },
-            "saleInfo": {
-                "country": "VN",
-                "saleability": "NOT_FOR_SALE",
-                "isEbook": false
-            },
-            "accessInfo": {
-                "country": "VN",
-                "viewability": "PARTIAL",
-                "embeddable": true,
-                "publicDomain": false,
-                "textToSpeechPermission": "ALLOWED",
-                "epub": {
-                    "isAvailable": false
-                },
-                "pdf": {
-                    "isAvailable": false
-                },
-                "webReaderLink": "http://play.google.com/books/reader?id=oHUgEAAAQBAJ&hl=&source=gbs_api",
-                "accessViewStatus": "SAMPLE",
-                "quoteSharingAllowed": false
-            },
-            "searchInfo": {
-                "textSnippet": "Manage Aging Computer Systems (and Future Proof Modern Ones) Marianne \u003cb\u003eBellotti\u003c/b\u003e. industry . If you want a quick demonstration of \u003cb\u003ethat\u003c/b\u003e , look up your real cellular data usage and compare \u003cb\u003eit\u003c/b\u003e to what limits you are paying for monthly . Most&nbsp;..."
-            }
-        }
-    ]
+  "kind": "books#volumes",
+  "totalItems": 1,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "oHUgEAAAQBAJ",
+      "etag": "V5hV4xrA7Y4",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/oHUgEAAAQBAJ",
+      "volumeInfo": {
+        "title": "Kill It with Fire",
+        "subtitle": "Manage Aging Computer Systems (and Future Proof Modern Ones)",
+        "authors": ["Marianne Bellotti"],
+        "publisher": "No Starch Press",
+        "publishedDate": "2021-03-17",
+        "description": "Kill It with Fire chronicles the challenges of dealing with aging computer systems, along with sound modernization strategies. How to survive a legacy apocalypse “Kill it with fire,” the typical first reaction to a legacy system falling into obsolescence, is a knee-jerk approach that often burns through tons of money and time only to result in a less efficient solution. This book offers a far more forgiving modernization framework, laying out smart value-add strategies and proven techniques that work equally well for ancient systems and brand-new ones. Renowned for restoring some of the world’s oldest, messiest computer networks to operational excellence, software engineering expert Marianne Bellotti distills key lessons and insights from her experience into practical, research-backed guidance to help you determine when and how to modernize. With witty, engaging prose, Bellotti explains why new doesn’t always mean better, weaving in illuminating case studies and anecdotes from her work in the field. You’ll learn: Where to focus your maintenance efforts for maximum impact and value How to pick the right modernization solutions for your specific needs and keep your plans on track How to assess whether your migrations will add value before you invest in them What to consider before moving data to the cloud How to determine when a project is finished Packed with resources, exercises, and flexible frameworks for organizations of all ages and sizes, Kill It with Fire will give you a vested interest in your technology’s future.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781718501188"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1718501188"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": false
+        },
+        "pageCount": 250,
+        "printType": "BOOK",
+        "categories": ["Computers"],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "0.2.3.0.preview.0",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=oHUgEAAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=oHUgEAAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.com.vn/books?id=oHUgEAAAQBAJ&pg=PA14&dq=intitle:Kill+It+with+Fire%2Binauthor:Marianne+Bellotti&hl=&cd=1&source=gbs_api",
+        "infoLink": "http://books.google.com.vn/books?id=oHUgEAAAQBAJ&dq=intitle:Kill+It+with+Fire%2Binauthor:Marianne+Bellotti&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/Kill_It_with_Fire.html?hl=&id=oHUgEAAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "VN",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "VN",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=oHUgEAAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "Manage Aging Computer Systems (and Future Proof Modern Ones) Marianne \u003cb\u003eBellotti\u003c/b\u003e. industry . If you want a quick demonstration of \u003cb\u003ethat\u003c/b\u003e , look up your real cellular data usage and compare \u003cb\u003eit\u003c/b\u003e to what limits you are paying for monthly . Most&nbsp;..."
+      }
+    }
+  ]
 }

@@ -1,15 +1,15 @@
 import {
-    getLastPointerDownViewportY,
-    initializeBrowserDeviceInfoTracking,
-} from '../device-info'
-import type { PointerTrackingServiceInterface } from './types'
+  getLastPointerDownViewportY,
+  initializeBrowserDeviceInfoTracking,
+} from "../device-info";
+import type { PointerTrackingServiceInterface } from "./types";
 
 export class BrowserPointerTrackingService implements PointerTrackingServiceInterface {
-    start(): void {
-        initializeBrowserDeviceInfoTracking()
-    }
+  start(): void {
+    initializeBrowserDeviceInfoTracking();
+  }
 
-    getLastPointerDownViewportY(): number | null {
-        return getLastPointerDownViewportY()
-    }
+  getLastPointerDownViewportY(): number | null {
+    return getLastPointerDownViewportY();
+  }
 }

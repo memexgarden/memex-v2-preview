@@ -1,37 +1,34 @@
-import { Logic } from '@app/common/features/core/logic/logic'
-import type { MemexEditorProps } from '@/features/editor/types'
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { MemexEditorProps } from "@/features/editor/types";
 
 export type AnnotationEditorReferenceSearchStateChange = NonNullable<
-    MemexEditorProps['onReferenceSearchStateChange']
->
+  MemexEditorProps["onReferenceSearchStateChange"]
+>;
 
-export type AnnotationEditorLogicDependencies = Record<string, never>
-export type AnnotationEditorLogicState = Record<string, never>
+export type AnnotationEditorLogicDependencies = Record<string, never>;
+export type AnnotationEditorLogicState = Record<string, never>;
 
 export class AnnotationEditorLogic extends Logic<
-    AnnotationEditorLogicDependencies,
-    AnnotationEditorLogicState
+  AnnotationEditorLogicDependencies,
+  AnnotationEditorLogicState
 > {
-    constructor(deps: AnnotationEditorLogicDependencies) {
-        super({
-            deps,
-            initialState: {},
-        })
-    }
+  constructor(deps: AnnotationEditorLogicDependencies) {
+    super({
+      deps,
+      initialState: {},
+    });
+  }
 
-    getEditorProps(
-        props: Omit<
-            MemexEditorProps,
-            'context' | 'onReferenceSearchStateChange'
-        >,
-        onReferenceSearchStateChange:
-            | AnnotationEditorReferenceSearchStateChange
-            | undefined,
-    ): MemexEditorProps {
-        return {
-            ...props,
-            context: 'notes',
-            onReferenceSearchStateChange,
-        }
-    }
+  getEditorProps(
+    props: Omit<MemexEditorProps, "context" | "onReferenceSearchStateChange">,
+    onReferenceSearchStateChange:
+      | AnnotationEditorReferenceSearchStateChange
+      | undefined,
+  ): MemexEditorProps {
+    return {
+      ...props,
+      context: "notes",
+      onReferenceSearchStateChange,
+    };
+  }
 }

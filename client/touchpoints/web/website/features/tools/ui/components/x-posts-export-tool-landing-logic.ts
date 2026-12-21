@@ -1,38 +1,38 @@
-import { Logic } from '@app/common/features/core/logic/logic'
-import type { TaskState } from '@app/common/features/core/logic/logic'
-import { copyTextToClipboard } from '@/utils/clipboard'
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { TaskState } from "@app/common/features/core/logic/logic";
+import { copyTextToClipboard } from "@/utils/clipboard";
 import {
-    buildSerializedClipboardServiceSource,
-    type ClipboardServiceInterface,
-} from '@/services/clipboard'
+  buildSerializedClipboardServiceSource,
+  type ClipboardServiceInterface,
+} from "@/services/clipboard";
 
-export type XPostsExportFormat = 'urls' | 'embeds'
+export type XPostsExportFormat = "urls" | "embeds";
 
-const DEFAULT_POST_COUNT = 50
-const MIN_POST_COUNT = 1
-const MAX_POST_COUNT = 1000
+const DEFAULT_POST_COUNT = 50;
+const MIN_POST_COUNT = 1;
+const MAX_POST_COUNT = 1000;
 
 export function getNormalizedXPostCount(value: string): number {
-    const parsedValue = Number.parseInt(value, 10)
+  const parsedValue = Number.parseInt(value, 10);
 
-    if (!Number.isFinite(parsedValue)) {
-        return DEFAULT_POST_COUNT
-    }
+  if (!Number.isFinite(parsedValue)) {
+    return DEFAULT_POST_COUNT;
+  }
 
-    return Math.min(MAX_POST_COUNT, Math.max(MIN_POST_COUNT, parsedValue))
+  return Math.min(MAX_POST_COUNT, Math.max(MIN_POST_COUNT, parsedValue));
 }
 
 export function buildTopXPostsConsoleScript(input: {
-    postCount: number
-    format: XPostsExportFormat
+  postCount: number;
+  format: XPostsExportFormat;
 }): string {
-    const postCount = Math.min(
-        MAX_POST_COUNT,
-        Math.max(MIN_POST_COUNT, input.postCount),
-    )
-    const outputMode = input.format === 'embeds' ? 'embeds' : 'urls'
+  const postCount = Math.min(
+    MAX_POST_COUNT,
+    Math.max(MIN_POST_COUNT, input.postCount),
+  );
+  const outputMode = input.format === "embeds" ? "embeds" : "urls";
 
-    return `(async () => {
+  return `(async () => {
   const targetCount = ${postCount};
   const outputMode = "${outputMode}";
   const maxScrolls = 80;
@@ -114,74 +114,74 @@ ${buildSerializedClipboardServiceSource()}
   }
 
   return output;
-})();`
+})();`;
 }
 
 type XPostsExportToolLandingLogicProps = {
-    clipboardService: ClipboardServiceInterface
-}
+  clipboardService: ClipboardServiceInterface;
+};
 
 export class XPostsExportToolLandingLogic extends Logic<
-    { initialInputs: XPostsExportToolLandingLogicProps },
-    {
-        postCountValue: string
-        status: string | null
-        copyState: TaskState
-        copyError: string | null
-    }
+  { initialInputs: XPostsExportToolLandingLogicProps },
+  {
+    postCountValue: string;
+    status: string | null;
+    copyState: TaskState;
+    copyError: string | null;
+  }
 > {
-    constructor(deps: { initialInputs: XPostsExportToolLandingLogicProps }) {
-        super({
-            deps,
+  constructor(deps: { initialInputs: XPostsExportToolLandingLogicProps }) {
+    super({
+      deps,
 
-            initialState: {
-                postCountValue: String(DEFAULT_POST_COUNT),
-                status: null,
-                copyError: null,
-                copyState: 'pristine',
-            },
-        })
-    }
+      initialState: {
+        postCountValue: String(DEFAULT_POST_COUNT),
+        status: null,
+        copyError: null,
+        copyState: "pristine",
+      },
+    });
+  }
 
-    get postCount(): number {
-        return getNormalizedXPostCount(this.state.postCountValue)
-    }
+  get postCount(): number {
+    return getNormalizedXPostCount(this.state.postCountValue);
+  }
 
-    setPostCount = (value: string): void => {
-        const numericValue = value.replace(/\D/g, '')
-        const parsedValue = Number.parseInt(numericValue, 10)
+  setPostCount = (value: string): void => {
+    const numericValue = value.replace(/\D/g, "");
+    const parsedValue = Number.parseInt(numericValue, 10);
 
+    this.setState({
+      postCountValue:
+        Number.isFinite(parsedValue) && parsedValue > MAX_POST_COUNT
+          ? String(MAX_POST_COUNT)
+          : numericValue,
+      status: null,
+      copyError: null,
+    });
+  };
+
+  copySnippet = async (format: XPostsExportFormat): Promise<void> => {
+    this.setState({ status: null, copyError: null });
+
+    await this.executeTask("copy", async () => {
+      try {
+        await copyTextToClipboard(
+          this.currentInputs.clipboardService,
+          buildTopXPostsConsoleScript({
+            postCount: this.postCount,
+            format,
+          }),
+        );
         this.setState({
-            postCountValue:
-                Number.isFinite(parsedValue) && parsedValue > MAX_POST_COUNT
-                    ? String(MAX_POST_COUNT)
-                    : numericValue,
-            status: null,
-            copyError: null,
-        })
-    }
-
-    copySnippet = async (format: XPostsExportFormat): Promise<void> => {
-        this.setState({ status: null, copyError: null })
-
-        await this.executeTask('copy', async () => {
-            try {
-                await copyTextToClipboard(
-                    this.currentInputs.clipboardService,
-                    buildTopXPostsConsoleScript({
-                        postCount: this.postCount,
-                        format,
-                    }),
-                )
-                this.setState({
-                    status:
-                        format === 'embeds'
-                            ? 'Copied embed HTML snippet'
-                            : 'Copied URL list snippet',
-                })
-            } catch {
-                throw new Error('Could not copy the snippet.')
-            }
-        })
-    }
+          status:
+            format === "embeds"
+              ? "Copied embed HTML snippet"
+              : "Copied URL list snippet",
+        });
+      } catch {
+        throw new Error("Could not copy the snippet.");
+      }
+    });
+  };
 }

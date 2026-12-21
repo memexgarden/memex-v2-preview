@@ -1,4 +1,4 @@
 export {
-    parseNamedEntitySearchEvidence,
-    type NamedEntitySearchEvidence,
-} from './types'
+  parseNamedEntitySearchEvidence,
+  type NamedEntitySearchEvidence,
+} from "./types";

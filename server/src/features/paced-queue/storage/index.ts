@@ -1,1 +1,1 @@
-export * from './paced-queue-storage'
+export * from "./paced-queue-storage";

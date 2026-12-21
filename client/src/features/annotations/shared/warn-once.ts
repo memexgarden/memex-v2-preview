@@ -1,4 +1,4 @@
-const shownWarnings = new Set<string>()
+const shownWarnings = new Set<string>();
 
 /**
  * Log a warning if it has not already been reported.
@@ -12,14 +12,14 @@ const shownWarnings = new Set<string>()
  *   has been logged before.
  */
 export function warnOnce(...args: unknown[]) {
-    const key = args.join()
-    if (shownWarnings.has(key)) {
-        return
-    }
-    console.warn(...args)
-    shownWarnings.add(key)
+  const key = args.join();
+  if (shownWarnings.has(key)) {
+    return;
+  }
+  console.warn(...args);
+  shownWarnings.add(key);
 }
 
 warnOnce.reset = () => {
-    shownWarnings.clear()
-}
+  shownWarnings.clear();
+};

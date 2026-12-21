@@ -1,112 +1,112 @@
 {
-    "version": 1,
-    "presets": {
-        "empty": {
-            "name": "E2E Seeded Empty",
-            "pages": []
+  "version": 1,
+  "presets": {
+    "empty": {
+      "name": "E2E Seeded Empty",
+      "pages": []
+    },
+    "library": {
+      "name": "E2E Seeded Library",
+      "pages": [
+        "https://en.wikipedia.org/wiki/Photosynthesis",
+        "https://en.wikipedia.org/wiki/Tardigrade",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418"
+      ]
+    },
+    "libraryTagged": {
+      "name": "E2E Seeded Tagged Library",
+      "pages": [
+        "https://en.wikipedia.org/wiki/Photosynthesis",
+        "https://en.wikipedia.org/wiki/Tardigrade",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418"
+      ],
+      "tags": [
+        {
+          "name": "Biology",
+          "urls": [
+            "https://en.wikipedia.org/wiki/Photosynthesis",
+            "https://en.wikipedia.org/wiki/Tardigrade"
+          ]
         },
-        "library": {
-            "name": "E2E Seeded Library",
-            "pages": [
-                "https://en.wikipedia.org/wiki/Photosynthesis",
-                "https://en.wikipedia.org/wiki/Tardigrade",
-                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418"
-            ]
+        {
+          "name": "Animals",
+          "urls": ["https://en.wikipedia.org/wiki/Tardigrade"]
         },
-        "libraryTagged": {
-            "name": "E2E Seeded Tagged Library",
-            "pages": [
-                "https://en.wikipedia.org/wiki/Photosynthesis",
-                "https://en.wikipedia.org/wiki/Tardigrade",
-                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418"
-            ],
-            "tags": [
-                {
-                    "name": "Biology",
-                    "urls": [
-                        "https://en.wikipedia.org/wiki/Photosynthesis",
-                        "https://en.wikipedia.org/wiki/Tardigrade"
-                    ]
-                },
-                {
-                    "name": "Animals",
-                    "urls": ["https://en.wikipedia.org/wiki/Tardigrade"]
-                },
-                {
-                    "name": "Plants",
-                    "urls": ["https://en.wikipedia.org/wiki/Photosynthesis"]
-                }
-            ],
-            "views": [
-                {
-                    "title": "Science reading",
-                    "tag": "Biology"
-                },
-                {
-                    "title": "Green things",
-                    "tag": "Plants"
-                }
-            ]
-        },
-        "libraryFour": {
-            "name": "E2E Seeded Four Pages",
-            "pages": [
-                "https://en.wikipedia.org/wiki/Photosynthesis",
-                "https://en.wikipedia.org/wiki/Tardigrade",
-                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418",
-                "https://en.wikipedia.org/wiki/Mitochondrion"
-            ]
-        },
-        "singlePhoto": {
-            "name": "E2E Seeded Single Photo",
-            "pages": ["https://en.wikipedia.org/wiki/Photosynthesis"]
-        },
-        "otherReader": {
-            "name": "Other Reader",
-            "pages": ["https://en.wikipedia.org/wiki/Tardigrade"],
-            "views": [
-                {
-                    "title": "Private shelf",
-                    "type": "library"
-                }
-            ]
-        },
-        "cooking": {
-            "name": "E2E Seeded Cooking",
-            "pages": [
-                "https://en.wikipedia.org/wiki/Kefir",
-                "https://en.wikipedia.org/wiki/Sourdough"
-            ]
-        },
-        "libraryPdf": {
-            "lazy": true,
-            "name": "E2E Seeded PDF Library",
-            "pages": [
-                "https://en.wikipedia.org/wiki/Tardigrade",
-                "https://arxiv.org/pdf/1706.03762v7"
-            ]
-        },
-        "librarySixteen": {
-            "lazy": true,
-            "name": "E2E Seeded Sixteen Pages",
-            "pages": [
-                "https://en.wikipedia.org/wiki/Photosynthesis",
-                "https://en.wikipedia.org/wiki/Tardigrade",
-                "https://en.wikipedia.org/wiki/Mitochondrion",
-                "https://en.wikipedia.org/wiki/Chlorophyll",
-                "https://en.wikipedia.org/wiki/Ribosome",
-                "https://en.wikipedia.org/wiki/Enzyme",
-                "https://en.wikipedia.org/wiki/Bacteria",
-                "https://en.wikipedia.org/wiki/Virus",
-                "https://en.wikipedia.org/wiki/Fungus",
-                "https://en.wikipedia.org/wiki/Algae",
-                "https://en.wikipedia.org/wiki/Lichen",
-                "https://en.wikipedia.org/wiki/Moss",
-                "https://en.wikipedia.org/wiki/Fern",
-                "https://en.wikipedia.org/wiki/Pollination",
-                "https://en.wikipedia.org/wiki/Seed",
-                "https://en.wikipedia.org/wiki/Root"
-            ]
+        {
+          "name": "Plants",
+          "urls": ["https://en.wikipedia.org/wiki/Photosynthesis"]
         }
+      ],
+      "views": [
+        {
+          "title": "Science reading",
+          "tag": "Biology"
+        },
+        {
+          "title": "Green things",
+          "tag": "Plants"
+        }
+      ]
+    },
+    "libraryFour": {
+      "name": "E2E Seeded Four Pages",
+      "pages": [
+        "https://en.wikipedia.org/wiki/Photosynthesis",
+        "https://en.wikipedia.org/wiki/Tardigrade",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/418",
+        "https://en.wikipedia.org/wiki/Mitochondrion"
+      ]
+    },
+    "singlePhoto": {
+      "name": "E2E Seeded Single Photo",
+      "pages": ["https://en.wikipedia.org/wiki/Photosynthesis"]
+    },
+    "otherReader": {
+      "name": "Other Reader",
+      "pages": ["https://en.wikipedia.org/wiki/Tardigrade"],
+      "views": [
+        {
+          "title": "Private shelf",
+          "type": "library"
+        }
+      ]
+    },
+    "cooking": {
+      "name": "E2E Seeded Cooking",
+      "pages": [
+        "https://en.wikipedia.org/wiki/Kefir",
+        "https://en.wikipedia.org/wiki/Sourdough"
+      ]
+    },
+    "libraryPdf": {
+      "lazy": true,
+      "name": "E2E Seeded PDF Library",
+      "pages": [
+        "https://en.wikipedia.org/wiki/Tardigrade",
+        "https://arxiv.org/pdf/1706.03762v7"
+      ]
+    },
+    "librarySixteen": {
+      "lazy": true,
+      "name": "E2E Seeded Sixteen Pages",
+      "pages": [
+        "https://en.wikipedia.org/wiki/Photosynthesis",
+        "https://en.wikipedia.org/wiki/Tardigrade",
+        "https://en.wikipedia.org/wiki/Mitochondrion",
+        "https://en.wikipedia.org/wiki/Chlorophyll",
+        "https://en.wikipedia.org/wiki/Ribosome",
+        "https://en.wikipedia.org/wiki/Enzyme",
+        "https://en.wikipedia.org/wiki/Bacteria",
+        "https://en.wikipedia.org/wiki/Virus",
+        "https://en.wikipedia.org/wiki/Fungus",
+        "https://en.wikipedia.org/wiki/Algae",
+        "https://en.wikipedia.org/wiki/Lichen",
+        "https://en.wikipedia.org/wiki/Moss",
+        "https://en.wikipedia.org/wiki/Fern",
+        "https://en.wikipedia.org/wiki/Pollination",
+        "https://en.wikipedia.org/wiki/Seed",
+        "https://en.wikipedia.org/wiki/Root"
+      ]
     }
+  }
 }

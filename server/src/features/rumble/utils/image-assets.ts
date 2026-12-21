@@ -1,9 +1,9 @@
-import { getGlobalImageAssetStoragePath } from '~/utils/image-url'
+import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
 
 /** A video's thumbnail is a global image asset keyed by the video's entity id. */
 export const getRumbleVideoThumbnailAssetPath = (assetId: string): string =>
-    getGlobalImageAssetStoragePath(assetId)
+  getGlobalImageAssetStoragePath(assetId);
 
 export const getRumbleChannelAvatarAssetPath = (
-    channelContentId: string,
-): string => `avatars/rumble-channel/${channelContentId.trim()}`
+  channelContentId: string,
+): string => `avatars/rumble-channel/${channelContentId.trim()}`;

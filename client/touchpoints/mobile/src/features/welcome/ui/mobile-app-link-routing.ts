@@ -1,1 +1,1 @@
-export * from '../utils/mobile-app-link-routing'
+export * from "../utils/mobile-app-link-routing";

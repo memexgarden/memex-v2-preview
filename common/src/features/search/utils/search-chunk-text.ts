@@ -9,13 +9,13 @@
  * ```
  */
 export function requireSearchChunkText(row: {
-    id?: string
-    text: string | null
+  id?: string;
+  text: string | null;
 }): string {
-    if (row.text == null) {
-        throw new Error(
-            `Search chunk ${row.id ?? '(unknown)'} returned no text from chunk_text`,
-        )
-    }
-    return row.text
+  if (row.text == null) {
+    throw new Error(
+      `Search chunk ${row.id ?? "(unknown)"} returned no text from chunk_text`,
+    );
+  }
+  return row.text;
 }

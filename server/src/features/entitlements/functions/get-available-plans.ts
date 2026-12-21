@@ -1,24 +1,24 @@
-import type { AvailablePlansOutput } from '@app/common/features/entitlements/types'
+import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '../../../functions/types'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../../functions/types";
 import {
-    resolveAvailablePlanById,
-    resolveBillingCatalog,
-} from '../billing-catalog'
+  resolveAvailablePlanById,
+  resolveBillingCatalog,
+} from "../billing-catalog";
 
-export { resolveAvailablePlanById, resolveBillingCatalog }
+export { resolveAvailablePlanById, resolveBillingCatalog };
 
 export async function getAvailablePlans(
-    _payload: Record<string, never>,
-    deps: FunctionHandlerDeps,
+  _payload: Record<string, never>,
+  deps: FunctionHandlerDeps,
 ): Promise<AvailablePlansOutput> {
-    return deps.availablePlansWorkflow.getAvailablePlans()
+  return deps.availablePlansWorkflow.getAvailablePlans();
 }
 
 export const getAvailablePlansOptions: FunctionHandlerOptions = {
-    requiresAuth: false,
-}
+  requiresAuth: false,
+};
 
-export type { AvailablePlansOutput }
+export type { AvailablePlansOutput };

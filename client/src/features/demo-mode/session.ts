@@ -1,4 +1,4 @@
 export {
-    isAuthSessionPayload,
-    parseLandingDemoSessionResponse,
-} from '@app/common/features/demo-mode/types'
+  isAuthSessionPayload,
+  parseLandingDemoSessionResponse,
+} from "@app/common/features/demo-mode/types";

@@ -1,1 +1,1 @@
-export * from './query-tracking-storage'
+export * from "./query-tracking-storage";

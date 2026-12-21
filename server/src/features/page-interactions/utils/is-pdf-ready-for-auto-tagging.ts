@@ -1,9 +1,9 @@
-import { type ContentEntity } from './save-content-entity-shared'
+import { type ContentEntity } from "./save-content-entity-shared";
 
-import { isContentEntityIndexingDone } from './is-content-entity-indexing-done'
+import { isContentEntityIndexingDone } from "./is-content-entity-indexing-done";
 
 export function isPdfReadyForAutoTagging(
-    entity: Partial<ContentEntity>,
+  entity: Partial<ContentEntity>,
 ): boolean {
-    return isContentEntityIndexingDone(entity)
+  return isContentEntityIndexingDone(entity);
 }

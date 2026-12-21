@@ -1,12 +1,12 @@
 import {
-    buildOffscreenOAuthRuntimeSource,
-    type OffscreenOAuthRuntimeConfig,
-} from '../offscreen-oauth/runtime'
+  buildOffscreenOAuthRuntimeSource,
+  type OffscreenOAuthRuntimeConfig,
+} from "../offscreen-oauth/runtime";
 
 export class OffscreenOAuthDocumentLogic {
-    buildDocument(config: OffscreenOAuthRuntimeConfig): string {
-        const runtimeSource = buildOffscreenOAuthRuntimeSource(config)
-        return `<!doctype html>
+  buildDocument(config: OffscreenOAuthRuntimeConfig): string {
+    const runtimeSource = buildOffscreenOAuthRuntimeSource(config);
+    return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -16,6 +16,6 @@ export class OffscreenOAuthDocumentLogic {
   <body>
     <script type="module">${runtimeSource}</script>
   </body>
-</html>`
-    }
+</html>`;
+  }
 }

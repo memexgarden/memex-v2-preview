@@ -1,4 +1,4 @@
 export {
-    getCurrentViewerYoutubeInjectionIntegration,
-    subscribeToViewerYoutubeInjectionIntegration,
-} from './youtube-injection-integration'
+  getCurrentViewerYoutubeInjectionIntegration,
+  subscribeToViewerYoutubeInjectionIntegration,
+} from "./youtube-injection-integration";

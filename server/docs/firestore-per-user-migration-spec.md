@@ -42,12 +42,12 @@
 ### 1. `users/{uid}` -> `user_profiles` and `user_public_profiles`
 
 - Map:
-    - `user_profiles.id` is the authenticated Memex user ID.
-    - `email`, `picture`, and legacy `featurebaseJwtToken` go in `user_profiles`. The token column is `featurebase_jwt_token`.
-    - The legacy `name` goes in `user_public_profiles.display_name`.
-    - `settings` JSON
-    - `entitlements` set later from `entitlements/current`
-    - `created_at`, `updated_at` from Firestore if present, else now
+  - `user_profiles.id` is the authenticated Memex user ID.
+  - `email`, `picture`, and legacy `featurebaseJwtToken` go in `user_profiles`. The token column is `featurebase_jwt_token`.
+  - The legacy `name` goes in `user_public_profiles.display_name`.
+  - `settings` JSON
+  - `entitlements` set later from `entitlements/current`
+  - `created_at`, `updated_at` from Firestore if present, else now
 
 ### 2. `users/{uid}/entitlements/current` -> `user_profiles.entitlements`
 
@@ -56,11 +56,11 @@
 ### 3. `users/{uid}/contentEntities/{id}` (non-selector types) -> `content_entities` + `user_content_entities`
 
 - Insert one `content_entities` row per doc:
-    - `id = mapped UUID`
-    - `type`
-    - `user_id` for user-owned content types
-    - `external_id = legacy id`
-    - `metadata = doc minus structural fields`
+  - `id = mapped UUID`
+  - `type`
+  - `user_id` for user-owned content types
+  - `external_id = legacy id`
+  - `metadata = doc minus structural fields`
 - Insert one `user_content_entities` row linking this user to the content entity.
 - Old `tagIds` are collected for later insertion into `user_content_entity_tags`.
 - Old `referenceContentIds` are collected for later insertion into `user_content_entity_references`.
@@ -81,8 +81,8 @@
 
 - Lookup key: YouTube content entity `external_id` (`youtubeId`).
 - Merge into `content_entities.metadata` under language-keyed maps:
-    - `transcript: { "<lang>": TranscriptSegment[] }`
-    - `summary: { "<lang>": string }`
+  - `transcript: { "<lang>": TranscriptSegment[] }`
+  - `summary: { "<lang>": string }`
 - Legacy scalar transcript/summary metadata is coerced into the map form before merge.
 - Malformed language docs are skipped with warnings; migration continues.
 
@@ -145,15 +145,15 @@ Phases that process collections read and write one page at a time. After each st
 ## Runtime Orchestration (Edge-safe)
 
 - The edge function supports 3 actions:
-    - `start`: initialize resumable migration state.
-    - `status`: read current migration state/progress.
-    - `process`: execute one bounded chunk and persist checkpoint.
+  - `start`: initialize resumable migration state.
+  - `status`: read current migration state/progress.
+  - `process`: execute one bounded chunk and persist checkpoint.
 - Checkpoints are stored in `user_profiles.settings.firestoreMigrationV1`.
 - The process is resumable/idempotent:
-    - The worker resumes from the last checkpoint independently of the app session.
-    - Re-running `process` keeps progressing phase-by-phase until `complete`.
+  - The worker resumes from the last checkpoint independently of the app session.
+  - Re-running `process` keeps progressing phase-by-phase until `complete`.
 - Phases:
-    - `profile -> tags -> folders -> assets -> content -> threads -> prompts -> relations -> entitlements -> recreateAnnotationText -> indexing -> complete`
+  - `profile -> tags -> folders -> assets -> content -> threads -> prompts -> relations -> entitlements -> recreateAnnotationText -> indexing -> complete`
 - The migration worker calls `start` and `process`. The app can call `status` to read progress when it opens or resumes.
 
 ## Test Strategy
@@ -163,6 +163,6 @@ Phases that process collections read and write one page at a time. After each st
 Ready-made assets:
 
 - Fixture JSON:
-    - `server/functions/migrate-user-data/fixtures/sample-user.json`
-    - Includes representative `contentEntities` for: `web`, `youtube`, `twitter`, `reddit`, `linkedin`, `pdf`, `image`, `transcribedMedia`, and `annotation` (with nested selector).
-    - Also includes sample legacy embeddings to verify they remain unmigrated.
+  - `server/functions/migrate-user-data/fixtures/sample-user.json`
+  - Includes representative `contentEntities` for: `web`, `youtube`, `twitter`, `reddit`, `linkedin`, `pdf`, `image`, `transcribedMedia`, and `annotation` (with nested selector).
+  - Also includes sample legacy embeddings to verify they remain unmigrated.

@@ -1,9 +1,9 @@
 export class CloudflareAssetsService {
-    constructor(assetsBinding) {
-        this.assetsBinding = assetsBinding
-    }
+  constructor(assetsBinding) {
+    this.assetsBinding = assetsBinding;
+  }
 
-    fetch(request) {
-        return this.assetsBinding.fetch(request)
-    }
+  fetch(request) {
+    return this.assetsBinding.fetch(request);
+  }
 }

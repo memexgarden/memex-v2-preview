@@ -18,9 +18,9 @@ File Map
 Core Concepts
 
 - Storage vs runtime:
-    - Storage content uses `memex-reference` nodes (normalized via `normalizeDocForStorage`).
-    - Runtime content uses `memex-inline-reference` and `memex-block-reference`.
-    - `convertStorageContentToRuntime` bridges storage to runtime on load.
+  - Storage content uses `memex-reference` nodes (normalized via `normalizeDocForStorage`).
+  - Runtime content uses `memex-inline-reference` and `memex-block-reference`.
+  - `convertStorageContentToRuntime` bridges storage to runtime on load.
 - Reference attrs are stored on the node; in runtime they are split by node type and
   rendered via NodeViews in `nodes.tsx`.
 
@@ -30,11 +30,11 @@ Editor Lifecycle
 - On create: logic receives `setEditor`, and `onEditorReady` fires.
 - On destroy: logic clears the editor reference.
 - Content updates:
-    - `content` prop is converted to runtime and used for initial render.
-    - Logic updates `initialContent` when it has runtime content. It replaces
-      different content in a live read-only editor after the initial command
-      finishes. It does so only when no bootstrap task is running, streaming
-      is off, and the editor is inactive.
+  - `content` prop is converted to runtime and used for initial render.
+  - Logic updates `initialContent` when it has runtime content. It replaces
+    different content in a live read-only editor after the initial command
+    finishes. It does so only when no bootstrap task is running, streaming
+    is off, and the editor is inactive.
 
 Logic State (MemexEditorLogic)
 
@@ -49,23 +49,23 @@ Key Event Routing (Centralized)
 
 - `keydown` events are intercepted in `index.tsx` and passed to logic.
 - If mention/tag picker is active:
-    - Arrow keys / Enter / Escape are forwarded to the respective popup via events.
-    - Escape emits a close event.
+  - Arrow keys / Enter / Escape are forwarded to the respective popup via events.
+  - Escape emits a close event.
 - If no popup is active:
-    - Cmd/Ctrl+Enter confirms edit.
-    - Escape calls the host's `onCancel` callback. The imperative `cancelEdit`
-      method resets the editor to `initialContent` when it is available.
+  - Cmd/Ctrl+Enter confirms edit.
+  - Escape calls the host's `onCancel` callback. The imperative `cancelEdit`
+    method resets the editor to `initialContent` when it is available.
 
 Reference Insertion
 
 - `insertReferenceContent` uses storage attributes, the editor role, and the
   editor context to choose the node type.
-    - Chat inserts inline references. Notes also use inline nodes for single
-      YouTube timestamps and certain references to content other than the
-      current note source: pages, views, chat threads, and chat messages.
-    - For the other cases, `buildReferenceRuntime` selects the node type.
-      Images and YouTube screenshots use block nodes. Drawings and tags use
-      inline nodes. The editor role determines the type for other references.
+  - Chat inserts inline references. Notes also use inline nodes for single
+    YouTube timestamps and certain references to content other than the
+    current note source: pages, views, chat threads, and chat messages.
+  - For the other cases, `buildReferenceRuntime` selects the node type.
+    Images and YouTube screenshots use block nodes. Drawings and tags use
+    inline nodes. The editor role determines the type for other references.
 - Optional `rangeToDelete` (used by mention/tag suggestion selection).
 - Logic tries the preferred range, the captured current selection, and the
   last known selection in that order. It uses the end of the document if none
@@ -82,15 +82,15 @@ Mention & Tag Picker Flow
 - Logic listens for events matching `editorId` and updates popup state.
 - `index.tsx` renders popups based on logic state.
 - On selection:
-    - The suggestion plugin key provides the replacement range.
-    - Logic inserts the reference, removing the trigger text range.
+  - The suggestion plugin key provides the replacement range.
+  - Logic inserts the reference, removing the trigger text range.
 
 Image Handling
 
 - Paste/Drop intercepts images:
-    - From clipboard files.
-    - From non-empty dropped image files. Logic can use an extracted image URL
-      as metadata. A drop with only a recognized image URL inserts no image.
+  - From clipboard files.
+  - From non-empty dropped image files. Logic can use an extracted image URL
+    as metadata. A drop with only a recognized image URL inserts no image.
 - Logic inserts a local object URL reference node immediately, then uploads the file.
 - On upload success, node attrs are updated to a public URL.
 - On upload failure, node attrs are updated with `comment: "Upload failed"`.

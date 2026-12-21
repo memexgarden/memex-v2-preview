@@ -1,17 +1,17 @@
 /// <reference lib="deno.ns" />
-import { Buffer } from 'node:buffer'
+import { Buffer } from "node:buffer";
 if (globalThis.Buffer === undefined) {
-    globalThis.Buffer = Buffer
+  globalThis.Buffer = Buffer;
 }
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    selfHostedServices,
-    selfHostedServicesOptions,
-} from '../_shared/vendored/server-src/features/memex-services/functions/self-hosted-services.ts'
+  selfHostedServices,
+  selfHostedServicesOptions,
+} from "../_shared/vendored/server-src/features/memex-services/functions/self-hosted-services.ts";
 
 const handler = createFunctionHandler(
-    selfHostedServicesOptions,
-    selfHostedServices,
-)
+  selfHostedServicesOptions,
+  selfHostedServices,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

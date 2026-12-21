@@ -1,3 +1,3 @@
 export function isBrowserTouchDevice(windowObject: Window = window): boolean {
-    return windowObject.navigator.maxTouchPoints > 0
+  return windowObject.navigator.maxTouchPoints > 0;
 }

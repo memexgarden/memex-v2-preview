@@ -1,1 +1,1 @@
-export { AgentChatBackground } from './agent-chat-background'
+export { AgentChatBackground } from "./agent-chat-background";

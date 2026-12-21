@@ -1,22 +1,22 @@
 import type {
-    FetchTweetInput,
-    FetchTweetOutput,
-} from '@app/common/features/twitter/backend/types'
+  FetchTweetInput,
+  FetchTweetOutput,
+} from "@app/common/features/twitter/backend/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '../../../functions/types'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../../functions/types";
 
 export async function fetchTweet(
-    payload: FetchTweetInput,
-    deps: FunctionHandlerDeps,
+  payload: FetchTweetInput,
+  deps: FunctionHandlerDeps,
 ): Promise<FetchTweetOutput> {
-    const { tweetId } = payload
-    if (!tweetId) {
-        throw new Error('tweetId is required')
-    }
+  const { tweetId } = payload;
+  if (!tweetId) {
+    throw new Error("tweetId is required");
+  }
 
-    return deps.twitterWorkflow.fetchTweet(tweetId, deps.userId)
+  return deps.twitterWorkflow.fetchTweet(tweetId, deps.userId);
 }
 
-export const fetchTweetOptions: FunctionHandlerOptions = { requiresAuth: true }
+export const fetchTweetOptions: FunctionHandlerOptions = { requiresAuth: true };

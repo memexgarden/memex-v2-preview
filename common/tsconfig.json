@@ -1,25 +1,25 @@
 {
-    "extends": "../tsconfig.json",
-    "compilerOptions": {
-        "jsx": "react-jsx",
-        "composite": true,
-        "outDir": "../build/tsc/common",
-        "declaration": true,
-        "emitDeclarationOnly": true,
-        "noEmit": false,
-        "resolveJsonModule": true,
-        "types": ["vite/client"],
-        "paths": {
-            "@/*": ["../client/src/*"],
-            "@app/common/*": ["./src/*"]
-        }
-    },
-    "include": ["src/**/*", "src/**/*.json"],
-    "exclude": [
-        "**/vendored/**",
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "**/*.spec.ts",
-        "**/*.spec.tsx"
-    ]
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "composite": true,
+    "outDir": "../build/tsc/common",
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false,
+    "resolveJsonModule": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@/*": ["../client/src/*"],
+      "@app/common/*": ["./src/*"]
+    }
+  },
+  "include": ["src/**/*", "src/**/*.json"],
+  "exclude": [
+    "**/vendored/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx"
+  ]
 }

@@ -3,16 +3,16 @@
  * the signed-in user (RLS applies). Used when the call is not the action
  * under test.
  */
-import { PageInteractionsStorage } from '@app/common/features/page-interactions/storage'
-import { UsersStorage } from '@app/common/features/users/storage'
-import { SETTINGS_CONFIG } from '@app/common/features/users/types'
-import type { CommonDataClient } from '@app/common/storage/database-client-types'
-import { generateUUID } from '@app/common/utils/generate-uuid'
-import type { TestUser } from './api'
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage";
+import { UsersStorage } from "@app/common/features/users/storage";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import { generateUUID } from "@app/common/utils/generate-uuid";
+import type { TestUser } from "./api";
 
 function storageDeps(user: TestUser): { storage: CommonDataClient } {
-    // The test client is the same supabase-js client type the app passes.
-    return { storage: user.client as unknown as CommonDataClient }
+  // The test client is the same supabase-js client type the app passes.
+  return { storage: user.client as unknown as CommonDataClient };
 }
 
 /**
@@ -21,15 +21,15 @@ function storageDeps(user: TestUser): { storage: CommonDataClient } {
  * `mcpServer` settings with `setUserSettings`.
  */
 export async function generateTestApiKey(user: TestUser): Promise<string> {
-    const users = new UsersStorage(storageDeps(user))
-    const stored = await users.getUserSettingsForSettingsRoute(user.id)
-    const settings = structuredClone(stored ?? SETTINGS_CONFIG)
-    const apiKey = generateUUID()
-    settings.mcpServer.config = { ...settings.mcpServer.config, apiKey }
-    await users.setUserSettings(user.id, settings, {
-        preserveSensitiveSettings: true,
-    })
-    return apiKey
+  const users = new UsersStorage(storageDeps(user));
+  const stored = await users.getUserSettingsForSettingsRoute(user.id);
+  const settings = structuredClone(stored ?? SETTINGS_CONFIG);
+  const apiKey = generateUUID();
+  settings.mcpServer.config = { ...settings.mcpServer.config, apiKey };
+  await users.setUserSettings(user.id, settings, {
+    preserveSensitiveSettings: true,
+  });
+  return apiKey;
 }
 
 /**
@@ -37,15 +37,15 @@ export async function generateTestApiKey(user: TestUser): Promise<string> {
  * (`PageInteractionsStorage.createTagEntity`).
  */
 export async function createTestTag(
-    user: TestUser,
-    name: string,
+  user: TestUser,
+  name: string,
 ): Promise<string> {
-    const pageInteractions = new PageInteractionsStorage(storageDeps(user))
-    const { id } = await pageInteractions.createTagEntity(
-        { id: generateUUID(), name } as Parameters<
-            PageInteractionsStorage['createTagEntity']
-        >[0],
-        user.id,
-    )
-    return id
+  const pageInteractions = new PageInteractionsStorage(storageDeps(user));
+  const { id } = await pageInteractions.createTagEntity(
+    { id: generateUUID(), name } as Parameters<
+      PageInteractionsStorage["createTagEntity"]
+    >[0],
+    user.id,
+  );
+  return id;
 }

@@ -1,1 +1,1 @@
-export * from '@app/common/features/ui-environment/host-environment'
+export * from "@app/common/features/ui-environment/host-environment";

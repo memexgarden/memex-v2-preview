@@ -1,2 +1,2 @@
-export type { AppContextType } from '~/features/core/ui/native-app-context'
-export type { GlobalUILogic, GlobalUIState } from './ui/logic'
+export type { AppContextType } from "~/features/core/ui/native-app-context";
+export type { GlobalUILogic, GlobalUIState } from "./ui/logic";

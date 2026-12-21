@@ -1,1 +1,1 @@
-export { ensureExtensionOffscreenRuntime } from './background'
+export { ensureExtensionOffscreenRuntime } from "./background";

@@ -1,1 +1,1 @@
-export * from './xai-speech-to-text-service'
+export * from "./xai-speech-to-text-service";

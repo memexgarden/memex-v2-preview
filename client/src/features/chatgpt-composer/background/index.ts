@@ -1,1 +1,1 @@
-export * from './chat-gpt-composer-background'
+export * from "./chat-gpt-composer-background";

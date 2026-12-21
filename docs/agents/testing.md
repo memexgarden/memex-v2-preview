@@ -90,9 +90,9 @@ permission.
 
 1. Make a list of all functional changes that happened in the completed portion of work.
 2. For those functional changes, ask:
-    - Which workflows and scenarios need test coverage?
-    - Which edge cases matter for the changed behavior?
-    - What are the acceptance criteria for each scenario?
+   - Which workflows and scenarios need test coverage?
+   - Which edge cases matter for the changed behavior?
+   - What are the acceptance criteria for each scenario?
 3. Implement the tests that the risk calls for, following `docs/for-agents-internal/testing-logic-classes.mdx` for Logic classes. Existing scenarios broken by a UI change in this task are updated (preserving what they check) and reported.
 4. Run only the tests that were created or directly affected by the change. Do not run broader suites because nearby tests exist.
 5. Report the targeted test results.
@@ -127,38 +127,38 @@ permission.
 Run commands from repo root unless noted.
 
 - Extension:
-    - `pnpm run dev:ext`
-    - `pnpm run build:ext`
-    - `pnpm run lint:ext`
-    - `pnpm run check:ext`
-    - `pnpm run check:ext:tests`
-    - `pnpm run test:ext`
+  - `pnpm run dev:ext`
+  - `pnpm run build:ext`
+  - `pnpm run lint:ext`
+  - `pnpm run check:ext`
+  - `pnpm run check:ext:tests`
+  - `pnpm run test:ext`
 - Backend:
-    - `pnpm run dev:backend`
-    - `pnpm run lint:backend`
-    - `pnpm run check:backend`
-    - `pnpm run check:backend:tests`
-    - `pnpm run test:backend`
+  - `pnpm run dev:backend`
+  - `pnpm run lint:backend`
+  - `pnpm run check:backend`
+  - `pnpm run check:backend:tests`
+  - `pnpm run test:backend`
 - Mobile:
-    - `pnpm run lint:mobile`
-    - `pnpm run check:mobile`
-    - `pnpm run check:mobile:tests`
-    - `pnpm run test:mobile`
+  - `pnpm run lint:mobile`
+  - `pnpm run check:mobile`
+  - `pnpm run check:mobile:tests`
+  - `pnpm run test:mobile`
 - Common:
-    - `pnpm run lint:common`
-    - `pnpm run check:common`
-    - `pnpm run check:common:tests`
+  - `pnpm run lint:common`
+  - `pnpm run check:common`
+  - `pnpm run check:common:tests`
 - Database:
-    - `pnpm run db:start`
-    - `pnpm run db:reset`
-    - `pnpm run gen:database:types`
+  - `pnpm run db:start`
+  - `pnpm run db:reset`
+  - `pnpm run gen:database:types`
 - Isolated test backends and UI end-to-end tests (details in `testing/e2e/README.md`):
-    - `pnpm run e2e:ns up|down|destroy|status|env|list <ns> [--port-offset <N>]`
-    - `pnpm run e2e:ns run <ns> <scenario files>`
-    - `pnpm run test:e2e:extension` / `pnpm run test:e2e:extension:rerun [<files>]`
-    - `pnpm exec e2e run --config e2e.mobile.config.ts <files>` (native mobile, env in the README)
-    - `cd server && MEMEX_TEST_NAMESPACE=<ns> pnpm exec vitest run <file>` (backend integration)
-    - `pnpm run ui-e2e:check`, `pnpm run check:black-box-coverage`
+  - `pnpm run e2e:ns up|down|destroy|status|env|list <ns> [--port-offset <N>]`
+  - `pnpm run e2e:ns run <ns> <scenario files>`
+  - `pnpm run test:e2e:extension` / `pnpm run test:e2e:extension:rerun [<files>]`
+  - `pnpm exec e2e run --config e2e.mobile.config.ts <files>` (native mobile, env in the README)
+  - `cd server && MEMEX_TEST_NAMESPACE=<ns> pnpm exec vitest run <file>` (backend integration)
+  - `pnpm run ui-e2e:check`, `pnpm run check:black-box-coverage`
 
 Full test harness commands like `pnpm run test:ext` or `pnpm run test:backend` must only be considered after the task is otherwise complete, and only after the user has explicitly requested a full run and then confirmed again when asked a second time.
 

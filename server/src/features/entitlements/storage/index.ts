@@ -1,1 +1,1 @@
-export * from './entitlements-storage'
+export * from "./entitlements-storage";

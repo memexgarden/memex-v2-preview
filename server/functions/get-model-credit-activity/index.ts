@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    authenticatedModelBillingOptions,
-    getModelCreditActivity,
-} from '../_shared/vendored/server-src/features/ai-billing/functions/model-billing.ts'
+  authenticatedModelBillingOptions,
+  getModelCreditActivity,
+} from "../_shared/vendored/server-src/features/ai-billing/functions/model-billing.ts";
 
 Deno.serve(
-    createFunctionHandler(
-        authenticatedModelBillingOptions,
-        getModelCreditActivity,
-    ),
-)
+  createFunctionHandler(
+    authenticatedModelBillingOptions,
+    getModelCreditActivity,
+  ),
+);

@@ -1,128 +1,126 @@
 import {
-    waitForPageLoad,
-    waitForYouTubeTitle,
-} from '@/content-script/services/cache/utils/extract-page-metadata'
-import type { GlobalUIBrowserServiceInterface } from './types'
+  waitForPageLoad,
+  waitForYouTubeTitle,
+} from "@/content-script/services/cache/utils/extract-page-metadata";
+import type { GlobalUIBrowserServiceInterface } from "./types";
 
 const CONTENT_CHANGES_ACTIVITY_EVENTS = [
-    'pointerdown',
-    'keydown',
-    'wheel',
-    'scroll',
-    'touchstart',
-] as const
+  "pointerdown",
+  "keydown",
+  "wheel",
+  "scroll",
+  "touchstart",
+] as const;
 
 type WindowWithNativeBridge = Window & {
-    ReactNativeWebView?: {
-        postMessage?: (message: string) => void
-    }
-}
+  ReactNativeWebView?: {
+    postMessage?: (message: string) => void;
+  };
+};
 
 export class BrowserGlobalUIService implements GlobalUIBrowserServiceInterface {
-    getCurrentPageSourceUrlOverride(): string | null {
-        const sourceUrl = document
-            .querySelector<HTMLMetaElement>('meta[name="memex-source-url"]')
-            ?.content?.trim()
+  getCurrentPageSourceUrlOverride(): string | null {
+    const sourceUrl = document
+      .querySelector<HTMLMetaElement>('meta[name="memex-source-url"]')
+      ?.content?.trim();
 
-        if (!sourceUrl) {
-            return null
-        }
-
-        try {
-            return new URL(sourceUrl).toString()
-        } catch {
-            return null
-        }
+    if (!sourceUrl) {
+      return null;
     }
 
-    readonly waitForPageLoad = waitForPageLoad
-    readonly waitForYouTubeTitle = waitForYouTubeTitle
-
-    hasWindow(): boolean {
-        return typeof window !== 'undefined'
+    try {
+      return new URL(sourceUrl).toString();
+    } catch {
+      return null;
     }
+  }
 
-    hasDocument(): boolean {
-        return typeof document !== 'undefined'
-    }
+  readonly waitForPageLoad = waitForPageLoad;
+  readonly waitForYouTubeTitle = waitForYouTubeTitle;
 
-    getCurrentUrl(): string {
-        return window.location.href
-    }
+  hasWindow(): boolean {
+    return typeof window !== "undefined";
+  }
 
-    openNewTab(url: string): void {
-        window.open(url, '_blank')
-    }
+  hasDocument(): boolean {
+    return typeof document !== "undefined";
+  }
 
-    getNativeMessageSender(): ((message: string) => void) | undefined {
-        const bridge = (window as WindowWithNativeBridge).ReactNativeWebView
-        const postMessage = bridge?.postMessage
-        if (typeof postMessage === 'function') {
-            return postMessage.bind(bridge)
-        }
-    }
+  getCurrentUrl(): string {
+    return window.location.href;
+  }
 
-    listenToWindowEvent(
-        eventName: string,
-        listener: (event: Event) => void,
-    ): () => void {
-        window.addEventListener(eventName, listener)
-        return () => window.removeEventListener(eventName, listener)
-    }
+  openNewTab(url: string): void {
+    window.open(url, "_blank");
+  }
 
-    isDocumentHidden(): boolean {
-        return this.hasDocument() && document.visibilityState === 'hidden'
+  getNativeMessageSender(): ((message: string) => void) | undefined {
+    const bridge = (window as WindowWithNativeBridge).ReactNativeWebView;
+    const postMessage = bridge?.postMessage;
+    if (typeof postMessage === "function") {
+      return postMessage.bind(bridge);
     }
+  }
 
-    isDocumentVisibleOrFocused(): boolean {
-        return document.visibilityState === 'visible' || document.hasFocus()
-    }
+  listenToWindowEvent(
+    eventName: string,
+    listener: (event: Event) => void,
+  ): () => void {
+    window.addEventListener(eventName, listener);
+    return () => window.removeEventListener(eventName, listener);
+  }
 
-    listenToContentChangesActivity(params: {
-        onVisibilityChange: () => void
-        onUserActivity: () => void
-    }): () => void {
-        const { onVisibilityChange, onUserActivity } = params
-        document.addEventListener('visibilitychange', onVisibilityChange)
-        for (const eventName of CONTENT_CHANGES_ACTIVITY_EVENTS) {
-            document.addEventListener(eventName, onUserActivity, {
-                capture: true,
-                passive: true,
-            })
-        }
-        return () => {
-            document.removeEventListener('visibilitychange', onVisibilityChange)
-            for (const eventName of CONTENT_CHANGES_ACTIVITY_EVENTS) {
-                document.removeEventListener(eventName, onUserActivity, {
-                    capture: true,
-                })
-            }
-        }
-    }
+  isDocumentHidden(): boolean {
+    return this.hasDocument() && document.visibilityState === "hidden";
+  }
 
-    listenToVisibilityAndFocus(listener: () => void): () => void {
-        document.addEventListener('visibilitychange', listener)
-        window.addEventListener('focus', listener)
-        return () => {
-            document.removeEventListener('visibilitychange', listener)
-            window.removeEventListener('focus', listener)
-        }
-    }
+  isDocumentVisibleOrFocused(): boolean {
+    return document.visibilityState === "visible" || document.hasFocus();
+  }
 
-    listenToKeydown(listener: (event: KeyboardEvent) => void): () => void {
-        document.addEventListener('keydown', listener, true)
-        return () => document.removeEventListener('keydown', listener, true)
+  listenToContentChangesActivity(params: {
+    onVisibilityChange: () => void;
+    onUserActivity: () => void;
+  }): () => void {
+    const { onVisibilityChange, onUserActivity } = params;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    for (const eventName of CONTENT_CHANGES_ACTIVITY_EVENTS) {
+      document.addEventListener(eventName, onUserActivity, {
+        capture: true,
+        passive: true,
+      });
     }
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      for (const eventName of CONTENT_CHANGES_ACTIVITY_EVENTS) {
+        document.removeEventListener(eventName, onUserActivity, {
+          capture: true,
+        });
+      }
+    };
+  }
 
-    addBeforeUnloadListener(
-        listener: (event: BeforeUnloadEvent) => void,
-    ): void {
-        window.addEventListener('beforeunload', listener)
-    }
+  listenToVisibilityAndFocus(listener: () => void): () => void {
+    document.addEventListener("visibilitychange", listener);
+    window.addEventListener("focus", listener);
+    return () => {
+      document.removeEventListener("visibilitychange", listener);
+      window.removeEventListener("focus", listener);
+    };
+  }
 
-    removeBeforeUnloadListener(
-        listener: (event: BeforeUnloadEvent) => void,
-    ): void {
-        window.removeEventListener('beforeunload', listener)
-    }
+  listenToKeydown(listener: (event: KeyboardEvent) => void): () => void {
+    document.addEventListener("keydown", listener, true);
+    return () => document.removeEventListener("keydown", listener, true);
+  }
+
+  addBeforeUnloadListener(listener: (event: BeforeUnloadEvent) => void): void {
+    window.addEventListener("beforeunload", listener);
+  }
+
+  removeBeforeUnloadListener(
+    listener: (event: BeforeUnloadEvent) => void,
+  ): void {
+    window.removeEventListener("beforeunload", listener);
+  }
 }

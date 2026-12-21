@@ -1,315 +1,298 @@
 {
-    "numFound": 38,
-    "start": 0,
-    "numFoundExact": true,
-    "num_found": 38,
-    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
-    "q": "",
-    "offset": null,
-    "docs": [
-        {
-            "author_key": ["OL26783A", "OL13006104A", "OL3995539A"],
-            "author_name": [
-                "Tolstoy, Leo, graf, 1828-1910",
-                "Lew Nikolajewitsch Tolstoi",
-                "Ulrike Koch"
-            ],
-            "edition_key": [
-                "OL48750100M",
-                "OL48744251M",
-                "OL48744241M",
-                "OL48733142M"
-            ],
-            "first_publish_year": 2016,
-            "isbn": [
-                "3734502578",
-                "3734508657",
-                "3734502586",
-                "9783734502583",
-                "3734508649",
-                "9783734502576",
-                "9783734508653",
-                "9783734508646"
-            ],
-            "key": "/works/OL36073991W",
+  "numFound": 38,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 38,
+  "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+  "q": "",
+  "offset": null,
+  "docs": [
+    {
+      "author_key": ["OL26783A", "OL13006104A", "OL3995539A"],
+      "author_name": [
+        "Tolstoy, Leo, graf, 1828-1910",
+        "Lew Nikolajewitsch Tolstoi",
+        "Ulrike Koch"
+      ],
+      "edition_key": [
+        "OL48750100M",
+        "OL48744251M",
+        "OL48744241M",
+        "OL48733142M"
+      ],
+      "first_publish_year": 2016,
+      "isbn": [
+        "3734502578",
+        "3734508657",
+        "3734502586",
+        "9783734502583",
+        "3734508649",
+        "9783734502576",
+        "9783734508653",
+        "9783734508646"
+      ],
+      "key": "/works/OL36073991W",
+      "language": ["rus"],
+      "publisher": ["tredition Verlag"],
+      "title": "Anna Karenina",
+      "editions": {
+        "numFound": 4,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL48750100M",
+            "title": "Anna Karenina",
             "language": ["rus"],
             "publisher": ["tredition Verlag"],
-            "title": "Anna Karenina",
-            "editions": {
-                "numFound": 4,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL48750100M",
-                        "title": "Anna Karenina",
-                        "language": ["rus"],
-                        "publisher": ["tredition Verlag"],
-                        "isbn": ["9783734508646", "3734508649"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL55585897M"],
-            "first_publish_year": 2017,
-            "isbn": ["9781975665807", "1975665805"],
-            "key": "/works/OL40905135W",
-            "language": ["eng"],
-            "number_of_pages_median": 604,
-            "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9783734508646", "3734508649"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL55585897M"],
+      "first_publish_year": 2017,
+      "isbn": ["9781975665807", "1975665805"],
+      "key": "/works/OL40905135W",
+      "language": ["eng"],
+      "number_of_pages_median": 604,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Karenina by Leo Tolstoy",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL55585897M",
             "title": "Anna Karenina by Leo Tolstoy",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL55585897M",
-                        "title": "Anna Karenina by Leo Tolstoy",
-                        "language": ["eng"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781975665807", "1975665805"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL47001446M"],
-            "first_publish_year": 1952,
-            "key": "/works/OL34668773W",
-            "publisher": ["panstwowy instytut wydawniczy"],
+            "language": ["eng"],
+            "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781975665807", "1975665805"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL47001446M"],
+      "first_publish_year": 1952,
+      "key": "/works/OL34668773W",
+      "publisher": ["panstwowy instytut wydawniczy"],
+      "title": "Anna Karenina",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL47001446M",
             "title": "Anna Karenina",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL47001446M",
-                        "title": "Anna Karenina",
-                        "publisher": ["panstwowy instytut wydawniczy"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+            "publisher": ["panstwowy instytut wydawniczy"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "cover_i": 12327215,
+      "edition_key": ["OL35620068M"],
+      "first_publish_year": 2014,
+      "isbn": ["9788497941648", "8497941640"],
+      "key": "/works/OL26380516W",
+      "number_of_pages_median": 496,
+      "publisher": ["Edimat Libros"],
+      "title": "Anna Karenina",
+      "subject": [
+        "Married people, fiction",
+        "Literature and fiction, historical fiction"
+      ],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL35620068M",
+            "title": "Anna Karenina",
             "cover_i": 12327215,
-            "edition_key": ["OL35620068M"],
-            "first_publish_year": 2014,
-            "isbn": ["9788497941648", "8497941640"],
-            "key": "/works/OL26380516W",
-            "number_of_pages_median": 496,
             "publisher": ["Edimat Libros"],
+            "isbn": ["9788497941648", "8497941640"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL55205389M"],
+      "first_publish_year": 2016,
+      "isbn": ["9781537549057", "1537549057"],
+      "key": "/works/OL40605737W",
+      "language": ["spa"],
+      "number_of_pages_median": 584,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Karenina",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL55205389M",
             "title": "Anna Karenina",
-            "subject": [
-                "Married people, fiction",
-                "Literature and fiction, historical fiction"
-            ],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL35620068M",
-                        "title": "Anna Karenina",
-                        "cover_i": 12327215,
-                        "publisher": ["Edimat Libros"],
-                        "isbn": ["9788497941648", "8497941640"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL55205389M"],
-            "first_publish_year": 2016,
-            "isbn": ["9781537549057", "1537549057"],
-            "key": "/works/OL40605737W",
             "language": ["spa"],
-            "number_of_pages_median": 584,
             "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781537549057", "1537549057"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL55219707M"],
+      "first_publish_year": 2017,
+      "isbn": ["9781975762155", "1975762150"],
+      "key": "/works/OL40617015W",
+      "language": ["eng"],
+      "number_of_pages_median": 668,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Karenina",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL55219707M",
             "title": "Anna Karenina",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL55205389M",
-                        "title": "Anna Karenina",
-                        "language": ["spa"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781537549057", "1537549057"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL55219707M"],
-            "first_publish_year": 2017,
-            "isbn": ["9781975762155", "1975762150"],
-            "key": "/works/OL40617015W",
+            "subtitle": "By Leo Tolstoy - Illustrated",
             "language": ["eng"],
-            "number_of_pages_median": 668,
             "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781975762155", "1975762150"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL55810492M"],
+      "first_publish_year": 2017,
+      "isbn": ["1548158895", "9781548158897"],
+      "key": "/works/OL41079375W",
+      "language": ["eng"],
+      "number_of_pages_median": 450,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Karenina",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL55810492M",
             "title": "Anna Karenina",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL55219707M",
-                        "title": "Anna Karenina",
-                        "subtitle": "By Leo Tolstoy - Illustrated",
-                        "language": ["eng"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781975762155", "1975762150"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL55810492M"],
-            "first_publish_year": 2017,
-            "isbn": ["1548158895", "9781548158897"],
-            "key": "/works/OL41079375W",
+            "subtitle": "Part II",
             "language": ["eng"],
-            "number_of_pages_median": 450,
             "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781548158897", "1548158895"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL54548606M"],
+      "first_publish_year": 2010,
+      "isbn": ["1450559433", "9781450559430"],
+      "key": "/works/OL40078258W",
+      "language": ["eng"],
+      "number_of_pages_median": 484,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Karenina",
+      "subject": [
+        "Continental european fiction (fictional works by one author)",
+        "Married people, fiction"
+      ],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL54548606M",
             "title": "Anna Karenina",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL55810492M",
-                        "title": "Anna Karenina",
-                        "subtitle": "Part II",
-                        "language": ["eng"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781548158897", "1548158895"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL54548606M"],
-            "first_publish_year": 2010,
-            "isbn": ["1450559433", "9781450559430"],
-            "key": "/works/OL40078258W",
+            "subtitle": "Premium Edition",
             "language": ["eng"],
-            "number_of_pages_median": 484,
             "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781450559430", "1450559433"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A", "OL8381345A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910", "Constance Gamett"],
+      "edition_key": ["OL55411649M"],
+      "first_publish_year": 2018,
+      "isbn": ["9781986940108", "1986940101"],
+      "key": "/works/OL40767782W",
+      "language": ["eng"],
+      "number_of_pages_median": 754,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Karenina",
+      "subject": [
+        "Married people, fiction",
+        "Literature and fiction, historical fiction"
+      ],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL55411649M",
             "title": "Anna Karenina",
-            "subject": [
-                "Continental european fiction (fictional works by one author)",
-                "Married people, fiction"
-            ],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL54548606M",
-                        "title": "Anna Karenina",
-                        "subtitle": "Premium Edition",
-                        "language": ["eng"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781450559430", "1450559433"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A", "OL8381345A"],
-            "author_name": [
-                "Tolstoy, Leo, graf, 1828-1910",
-                "Constance Gamett"
-            ],
-            "edition_key": ["OL55411649M"],
-            "first_publish_year": 2018,
-            "isbn": ["9781986940108", "1986940101"],
-            "key": "/works/OL40767782W",
             "language": ["eng"],
-            "number_of_pages_median": 754,
             "publisher": ["CreateSpace Independent Publishing Platform"],
-            "title": "Anna Karenina",
-            "subject": [
-                "Married people, fiction",
-                "Literature and fiction, historical fiction"
-            ],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL55411649M",
-                        "title": "Anna Karenina",
-                        "language": ["eng"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781986940108", "1986940101"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL26783A"],
-            "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
-            "edition_key": ["OL54595811M"],
-            "first_publish_year": 2013,
-            "isbn": ["9781490369952", "1490369953"],
-            "key": "/works/OL40116347W",
-            "language": ["gre"],
-            "number_of_pages_median": 198,
-            "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781986940108", "1986940101"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL26783A"],
+      "author_name": ["Tolstoy, Leo, graf, 1828-1910"],
+      "edition_key": ["OL54595811M"],
+      "first_publish_year": 2013,
+      "isbn": ["9781490369952", "1490369953"],
+      "key": "/works/OL40116347W",
+      "language": ["gre"],
+      "number_of_pages_median": 198,
+      "publisher": ["CreateSpace Independent Publishing Platform"],
+      "title": "Anna Kapenina (Anna Karenina - Greek Edition)",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL54595811M",
             "title": "Anna Kapenina (Anna Karenina - Greek Edition)",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL54595811M",
-                        "title": "Anna Kapenina (Anna Karenina - Greek Edition)",
-                        "language": ["gre"],
-                        "publisher": [
-                            "CreateSpace Independent Publishing Platform"
-                        ],
-                        "isbn": ["9781490369952", "1490369953"]
-                    }
-                ]
-            }
-        }
-    ]
+            "language": ["gre"],
+            "publisher": ["CreateSpace Independent Publishing Platform"],
+            "isbn": ["9781490369952", "1490369953"]
+          }
+        ]
+      }
+    }
+  ]
 }

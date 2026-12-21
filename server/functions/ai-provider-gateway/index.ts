@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    aiProviderGateway,
-    aiProviderGatewayOptions,
-} from '../_shared/vendored/server-src/features/ai-billing/functions/ai-provider-gateway.ts'
+  aiProviderGateway,
+  aiProviderGatewayOptions,
+} from "../_shared/vendored/server-src/features/ai-billing/functions/ai-provider-gateway.ts";
 
 const handler = createFunctionHandler(
-    aiProviderGatewayOptions,
-    aiProviderGateway,
-)
+  aiProviderGatewayOptions,
+  aiProviderGateway,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

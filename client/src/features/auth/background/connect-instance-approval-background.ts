@@ -1,13 +1,13 @@
-import type { ConnectSelfHostedInstanceRequest } from '@app/common/features/memex-services/contracts'
-import type { AuthStorage } from '../storage/auth-storage'
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from './types'
+import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/contracts";
+import type { AuthStorage } from "../storage/auth-storage";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "./types";
 
-export type { ConnectInstanceApprovalBackgroundRemoteInterface }
+export type { ConnectInstanceApprovalBackgroundRemoteInterface };
 
 const toApprovedInstance = ({
-    instanceId,
-    instanceOrigin,
-}: ConnectSelfHostedInstanceRequest) => `${instanceId} ${instanceOrigin}`
+  instanceId,
+  instanceOrigin,
+}: ConnectSelfHostedInstanceRequest) => `${instanceId} ${instanceOrigin}`;
 
 /**
  * A sign-in on the connect page, or one click of a person who is already signed
@@ -18,19 +18,17 @@ const toApprovedInstance = ({
  * does not see the approval.
  */
 export class ConnectInstanceApprovalBackground implements ConnectInstanceApprovalBackgroundRemoteInterface {
-    constructor(private readonly storage: AuthStorage) {}
+  constructor(private readonly storage: AuthStorage) {}
 
-    approve(request: ConnectSelfHostedInstanceRequest): void {
-        this.storage.setApprovedInstance(toApprovedInstance(request))
-    }
+  approve(request: ConnectSelfHostedInstanceRequest): void {
+    this.storage.setApprovedInstance(toApprovedInstance(request));
+  }
 
-    revoke(request: ConnectSelfHostedInstanceRequest): void {
-        if (this.isApproved(request)) this.storage.clearApprovedInstance()
-    }
+  revoke(request: ConnectSelfHostedInstanceRequest): void {
+    if (this.isApproved(request)) this.storage.clearApprovedInstance();
+  }
 
-    isApproved(request: ConnectSelfHostedInstanceRequest): boolean {
-        return (
-            this.storage.getApprovedInstance() === toApprovedInstance(request)
-        )
-    }
+  isApproved(request: ConnectSelfHostedInstanceRequest): boolean {
+    return this.storage.getApprovedInstance() === toApprovedInstance(request);
+  }
 }

@@ -1,16 +1,16 @@
-import type { RpcTransport } from '@/features/web-extension-rpc/types'
+import type { RpcTransport } from "@/features/web-extension-rpc/types";
 
 export interface MobileSidebarPageBridgeTransport extends RpcTransport {
-    rejectPendingCalls(error: Error): void
+  rejectPendingCalls(error: Error): void;
 }
 
 export interface MobileSidebarPageRuntime {
-    transport: MobileSidebarPageBridgeTransport
-    startTransport(getDocumentKey: () => string | null): void
-    stopTransport(): void
-    messaging: MobileSidebarMessagingServiceInterface
+  transport: MobileSidebarPageBridgeTransport;
+  startTransport(getDocumentKey: () => string | null): void;
+  stopTransport(): void;
+  messaging: MobileSidebarMessagingServiceInterface;
 }
 
 export interface MobileSidebarMessagingServiceInterface {
-    postMessage(message: { type: string }): void
+  postMessage(message: { type: string }): void;
 }

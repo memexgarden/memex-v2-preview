@@ -1,2 +1,2 @@
-export { extractTextFromTiptapJSON } from './util/extract-text-from-tiptap'
-export { compileAnnotationWithReferences } from './util/compile-annotation-text'
+export { extractTextFromTiptapJSON } from "./util/extract-text-from-tiptap";
+export { compileAnnotationWithReferences } from "./util/compile-annotation-text";

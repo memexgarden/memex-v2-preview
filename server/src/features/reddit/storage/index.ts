@@ -1,1 +1,1 @@
-export * from './reddit-storage'
+export * from "./reddit-storage";

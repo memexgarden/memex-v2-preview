@@ -1,1 +1,1 @@
-export { MemexThemeProvider } from './ui/memex-theme-provider'
+export { MemexThemeProvider } from "./ui/memex-theme-provider";

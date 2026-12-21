@@ -30,10 +30,10 @@ Run each command in its own long-running terminal from the repository root:
 2. `pnpm run dev:web` — Vite web runtime on port `3002`.
 3. Metro with the explicit local-backend profile:
 
-    ```bash
-    MOBILE_LOCAL_BACKEND_HOST=127.0.0.1 \
-      node client/touchpoints/mobile/scripts/run-expo-command.mjs --local-backend start --dev-client
-    ```
+   ```bash
+   MOBILE_LOCAL_BACKEND_HOST=127.0.0.1 \
+     node client/touchpoints/mobile/scripts/run-expo-command.mjs --local-backend start --dev-client
+   ```
 
 Set the host on the command line. Do not use an unverified `.env.local` value or rely on its precedence. Confirm that the local profile resolves the dashboard and API endpoints to the host reached through `127.0.0.1`; stop if it resolves to production or an unexpected host.
 

@@ -1,23 +1,23 @@
-import { Logic } from '@app/common/features/core/logic/logic'
+import { Logic } from "@app/common/features/core/logic/logic";
 
 export class ResponsiveDialogExamplesLogic extends Logic<
-    object,
-    { isOpen: boolean }
+  object,
+  { isOpen: boolean }
 > {
-    constructor(deps: object) {
-        super({ deps, initialState: { isOpen: false } })
-    }
+  constructor(deps: object) {
+    super({ deps, initialState: { isOpen: false } });
+  }
 
-    open = () => {
-        this.setState({ isOpen: true })
-    }
+  open = () => {
+    this.setState({ isOpen: true });
+  };
 
-    close = () => {
-        this.setState({ isOpen: false })
-    }
+  close = () => {
+    this.setState({ isOpen: false });
+  };
 
-    submit = (event: { preventDefault(): void }) => {
-        event.preventDefault()
-        this.close()
-    }
+  submit = (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    this.close();
+  };
 }

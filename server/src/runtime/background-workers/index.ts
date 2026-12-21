@@ -1,40 +1,40 @@
-import path from 'node:path'
-import { applyBackendNetworkDefaults } from '../../../launcher/network-defaults.mjs'
-import { setSafeOutboundTransport } from '../../services/safe-outbound-request-service'
-import { nodePinnedOutboundTransport } from '../../services/safe-outbound-node-transport'
-import { BackgroundWorkerEnvironmentService } from './services/environment'
-import { startBackgroundWorkersRuntime } from './runtime'
+import path from "node:path";
+import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
+import { setSafeOutboundTransport } from "../../services/safe-outbound-request-service";
+import { nodePinnedOutboundTransport } from "../../services/safe-outbound-node-transport";
+import { BackgroundWorkerEnvironmentService } from "./services/environment";
+import { startBackgroundWorkersRuntime } from "./runtime";
 
 async function main(): Promise<void> {
-    applyBackendNetworkDefaults()
-    setSafeOutboundTransport(nodePinnedOutboundTransport)
-    const repositoryRoot =
-        process.env.MEMEX_BACKEND_REPO_ROOT ??
-        path.resolve(__dirname, '../../../..')
-    const environment = new BackgroundWorkerEnvironmentService(repositoryRoot)
-    if (!process.env.MEMEX_RUNTIME_MODE) environment.initializeEnvironment()
-    const runners = [
-        ...environment.getEnabledRunnerNames(),
-        'pdf-ingestion',
-        'auto-tagging-backfill',
-        'named-entity-indexing',
-        ...(process.env.QDRANT_SYNC_ENABLED === 'true'
-            ? ['qdrant-search-sync']
-            : []),
-        'save-content-bulk-import',
-        'x-history-import',
-        'media-transcription',
-        'chat-thread-indexing',
-        'x-sync-sweep',
-        'model-catalog-refresh',
-        'content-body-cleanup',
-        'content-indexing-resume',
-    ]
-    environment.setEnabledRunnerNames(runners)
-    await startBackgroundWorkersRuntime()
+  applyBackendNetworkDefaults();
+  setSafeOutboundTransport(nodePinnedOutboundTransport);
+  const repositoryRoot =
+    process.env.MEMEX_BACKEND_REPO_ROOT ??
+    path.resolve(__dirname, "../../../..");
+  const environment = new BackgroundWorkerEnvironmentService(repositoryRoot);
+  if (!process.env.MEMEX_RUNTIME_MODE) environment.initializeEnvironment();
+  const runners = [
+    ...environment.getEnabledRunnerNames(),
+    "pdf-ingestion",
+    "auto-tagging-backfill",
+    "named-entity-indexing",
+    ...(process.env.QDRANT_SYNC_ENABLED === "true"
+      ? ["qdrant-search-sync"]
+      : []),
+    "save-content-bulk-import",
+    "x-history-import",
+    "media-transcription",
+    "chat-thread-indexing",
+    "x-sync-sweep",
+    "model-catalog-refresh",
+    "content-body-cleanup",
+    "content-indexing-resume",
+  ];
+  environment.setEnabledRunnerNames(runners);
+  await startBackgroundWorkersRuntime();
 }
 
 void main().catch((error: unknown) => {
-    console.error('[background-workers] startup failed', error)
-    process.exit(1)
-})
+  console.error("[background-workers] startup failed", error);
+  process.exit(1);
+});

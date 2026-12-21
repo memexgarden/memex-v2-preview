@@ -1,8 +1,8 @@
 export interface ObsidianExternalUrlServiceInterface {
-    openWithAnchor(url: string): boolean
-    openInHost(url: string): Promise<boolean>
+  openWithAnchor(url: string): boolean;
+  openInHost(url: string): Promise<boolean>;
 }
 
 export interface ObsidianSignInIdServiceInterface {
-    generate(): string
+  generate(): string;
 }

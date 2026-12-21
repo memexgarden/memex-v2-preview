@@ -1,55 +1,55 @@
-import { writeFile } from 'node:fs/promises'
-import { format } from 'prettier'
-import { MEMEX_ACTION_CATALOG } from '../../common/src/features/agent-actions/catalog'
+import { writeFile } from "node:fs/promises";
+import { format } from "prettier";
+import { MEMEX_ACTION_CATALOG } from "../../common/src/features/agent-actions/catalog";
 
 const outputPath = new URL(
-    '../../docs/for-agents/action-catalog.mdx',
-    import.meta.url,
-)
+  "../../docs/for-agents/action-catalog.mdx",
+  import.meta.url,
+);
 
 function formatBindings(
-    bindings: (typeof MEMEX_ACTION_CATALOG)[number]['bindings'],
+  bindings: (typeof MEMEX_ACTION_CATALOG)[number]["bindings"],
 ): string {
-    return Object.entries(bindings)
-        .map(([surface, name]) => `${surface}: \`${name}\``)
-        .join('<br />')
+  return Object.entries(bindings)
+    .map(([surface, name]) => `${surface}: \`${name}\``)
+    .join("<br />");
 }
 
 function formatApproval(
-    approval: (typeof MEMEX_ACTION_CATALOG)[number]['approval'],
+  approval: (typeof MEMEX_ACTION_CATALOG)[number]["approval"],
 ): string {
-    if (typeof approval === 'string') return approval
+  if (typeof approval === "string") return approval;
 
-    return Object.entries(approval)
-        .map(([surface, mode]) => `${surface}: ${mode}`)
-        .join('<br />')
+  return Object.entries(approval)
+    .map(([surface, mode]) => `${surface}: ${mode}`)
+    .join("<br />");
 }
 
 // A bare | inside a cell would start a new column.
-const escapeCell = (text: string) => text.replaceAll('|', '\\|')
+const escapeCell = (text: string) => text.replaceAll("|", "\\|");
 
 const formatRow = (action: (typeof MEMEX_ACTION_CATALOG)[number]) =>
-    `| \`${action.id}\` | ${escapeCell(action.title)} | ${escapeCell(action.inputSummary)} | ${formatBindings(action.bindings)} | ${action.effect} | ${formatApproval(action.approval)} |`
+  `| \`${action.id}\` | ${escapeCell(action.title)} | ${escapeCell(action.inputSummary)} | ${formatBindings(action.bindings)} | ${action.effect} | ${formatApproval(action.approval)} |`;
 
 // One table per action group: Prettier pads every row of a table to its widest
 // cell, so one long row in a single table grows the whole page.
 const actionGroups = new Map<
-    string,
-    Array<(typeof MEMEX_ACTION_CATALOG)[number]>
->()
+  string,
+  Array<(typeof MEMEX_ACTION_CATALOG)[number]>
+>();
 for (const action of MEMEX_ACTION_CATALOG) {
-    const group = action.id.split('.')[0] ?? action.id
-    actionGroups.set(group, [...(actionGroups.get(group) ?? []), action])
+  const group = action.id.split(".")[0] ?? action.id;
+  actionGroups.set(group, [...(actionGroups.get(group) ?? []), action]);
 }
 const actionTables = [...actionGroups]
-    .map(
-        ([group, actions]) => `### ${group}
+  .map(
+    ([group, actions]) => `### ${group}
 
 | Action ID | Purpose | Input | Runtime binding | Effect | Approval |
 | --- | --- | --- | --- | --- | --- |
-${actions.map(formatRow).join('\n')}`,
-    )
-    .join('\n\n')
+${actions.map(formatRow).join("\n")}`,
+  )
+  .join("\n\n");
 
 const contents = `---
 title: 'Action catalog'
@@ -94,9 +94,9 @@ ${actionTables}
 - The catalogue helps an agent choose tools. It never grants permission and does not replace server-side authorization.
 
 The in-product agent uses the same catalogue before each run to register only the small set of typed tools relevant to its workflow and request. This keeps normal chat turns from carrying unrelated tool schemas.
-`
+`;
 
 await writeFile(
-    outputPath,
-    await format(contents, { filepath: outputPath.pathname }),
-)
+  outputPath,
+  await format(contents, { filepath: outputPath.pathname }),
+);

@@ -52,53 +52,52 @@ Existing secrets may be revealable or available only when first generated. Do no
 
 ```javascript
 async function sealMemexXCredentials(setup, credentials) {
-    if (Date.parse(setup.expiresAt) <= Date.now()) {
-        throw new Error('Prepare a fresh Memex X credential setup')
-    }
-    const encode = (buffer) =>
-        btoa(String.fromCharCode(...new Uint8Array(buffer)))
-    const decode = (value) =>
-        Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
-            .buffer
-    const receiver = await crypto.subtle.importKey(
-        'spki',
-        decode(setup.publicKey),
-        { name: 'ECDH', namedCurve: 'P-256' },
-        false,
-        [],
-    )
-    const sender = await crypto.subtle.generateKey(
-        { name: 'ECDH', namedCurve: 'P-256' },
-        true,
-        ['deriveKey'],
-    )
-    const key = await crypto.subtle.deriveKey(
-        { name: 'ECDH', public: receiver },
-        sender.privateKey,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['encrypt'],
-    )
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const ciphertext = await crypto.subtle.encrypt(
-        {
-            name: 'AES-GCM',
-            iv,
-            additionalData: new TextEncoder().encode(setup.setupToken),
-        },
-        key,
-        new TextEncoder().encode(JSON.stringify(credentials)),
-    )
-    return {
-        setupToken: setup.setupToken,
-        encryptedCredentials: {
-            publicKey: encode(
-                await crypto.subtle.exportKey('spki', sender.publicKey),
-            ),
-            iv: encode(iv.buffer),
-            ciphertext: encode(ciphertext),
-        },
-    }
+  if (Date.parse(setup.expiresAt) <= Date.now()) {
+    throw new Error("Prepare a fresh Memex X credential setup");
+  }
+  const encode = (buffer) =>
+    btoa(String.fromCharCode(...new Uint8Array(buffer)));
+  const decode = (value) =>
+    Uint8Array.from(atob(value), (character) => character.charCodeAt(0)).buffer;
+  const receiver = await crypto.subtle.importKey(
+    "spki",
+    decode(setup.publicKey),
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    [],
+  );
+  const sender = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveKey"],
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "ECDH", public: receiver },
+    sender.privateKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv,
+      additionalData: new TextEncoder().encode(setup.setupToken),
+    },
+    key,
+    new TextEncoder().encode(JSON.stringify(credentials)),
+  );
+  return {
+    setupToken: setup.setupToken,
+    encryptedCredentials: {
+      publicKey: encode(
+        await crypto.subtle.exportKey("spki", sender.publicKey),
+      ),
+      iv: encode(iv.buffer),
+      ciphertext: encode(ciphertext),
+    },
+  };
 }
 ```
 

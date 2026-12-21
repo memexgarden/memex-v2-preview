@@ -5,55 +5,53 @@
 // on each `media[i]` entry. Readers that need a body ask for it explicitly and
 // get it back in its old place (`html`, `full_text`, `media[i].transcript`).
 
-export const CONTENT_BODIES_STORAGE_BUCKET = 'content-bodies'
+export const CONTENT_BODIES_STORAGE_BUCKET = "content-bodies";
 
-export type ContentBodyKind = 'html' | 'full-text' | 'transcript'
+export type ContentBodyKind = "html" | "full-text" | "transcript";
 
 export interface ContentBodyRef {
-    // Object name in the content-bodies bucket:
-    // `<content entity id>/<kind>/<sha256>.<extension>`.
-    path: string
-    bytes: number
-    sha256: string
+  // Object name in the content-bodies bucket:
+  // `<content entity id>/<kind>/<sha256>.<extension>`.
+  path: string;
+  bytes: number;
+  sha256: string;
 }
 
 export interface TranscriptBodyRef extends ContentBodyRef {
-    // Languages with at least one segment in the stored body, for existence
-    // checks without loading it. Empty when the transcript has no segments.
-    languages: string[]
+  // Languages with at least one segment in the stored body, for existence
+  // checks without loading it. Empty when the transcript has no segments.
+  languages: string[];
 }
 
 export interface ContentBodyHydrationOptions {
-    // Loads `html` and `full_text` from `html_ref` and `full_text_ref`.
-    html?: boolean
-    // Loads `media[i].transcript` from `media[i].transcript_ref`.
-    transcripts?: boolean
+  // Loads `html` and `full_text` from `html_ref` and `full_text_ref`.
+  html?: boolean;
+  // Loads `media[i].transcript` from `media[i].transcript_ref`.
+  transcripts?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isContentBodyRef(value: unknown): value is ContentBodyRef {
-    return (
-        isRecord(value) &&
-        typeof value.path === 'string' &&
-        typeof value.sha256 === 'string' &&
-        typeof value.bytes === 'number'
-    )
+  return (
+    isRecord(value) &&
+    typeof value.path === "string" &&
+    typeof value.sha256 === "string" &&
+    typeof value.bytes === "number"
+  );
 }
 
 export function isTranscriptBodyRef(
-    value: unknown,
+  value: unknown,
 ): value is TranscriptBodyRef {
-    return (
-        isRecord(value) &&
-        Array.isArray(value.languages) &&
-        isContentBodyRef(value)
-    )
+  return (
+    isRecord(value) && Array.isArray(value.languages) && isContentBodyRef(value)
+  );
 }
 
 // True when a stored transcript has at least one segment.
 export function transcriptRefHasSegments(value: unknown): boolean {
-    return isTranscriptBodyRef(value) && value.languages.length > 0
+  return isTranscriptBodyRef(value) && value.languages.length > 0;
 }

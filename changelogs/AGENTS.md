@@ -24,14 +24,14 @@ Write valid JSON with exactly these top-level fields unless extra fields are exp
 
 ```json
 {
-    "date": "2026-05-26",
-    "files": [
-        "backend/src/features/search/functions/process-content-embeddings.ts"
-    ],
-    "summary": "Brief summary of the change.",
-    "breakingChanges": "Important APIs, assumptions, data contracts, or processing flows that changed. Use an empty string when there are none.",
-    "userFacingImprovements": "Description of improvements users will notice. Use an empty string when there are none.",
-    "refactors": "Description of code cleanup or refactors included. Use an empty string when there are none."
+  "date": "2026-05-26",
+  "files": [
+    "backend/src/features/search/functions/process-content-embeddings.ts"
+  ],
+  "summary": "Brief summary of the change.",
+  "breakingChanges": "Important APIs, assumptions, data contracts, or processing flows that changed. Use an empty string when there are none.",
+  "userFacingImprovements": "Description of improvements users will notice. Use an empty string when there are none.",
+  "refactors": "Description of code cleanup or refactors included. Use an empty string when there are none."
 }
 ```
 

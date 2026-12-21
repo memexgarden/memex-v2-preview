@@ -1,1 +1,1 @@
-export * from './library-resource-storage'
+export * from "./library-resource-storage";

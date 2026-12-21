@@ -1,18 +1,18 @@
-export type { ResolvedImageProps } from './ui/resolved-image'
+export type { ResolvedImageProps } from "./ui/resolved-image";
 
 export type ResolvedImageCandidateStatus =
-    | 'idle'
-    | 'loading'
-    | 'ready'
-    | 'unavailable'
+  | "idle"
+  | "loading"
+  | "ready"
+  | "unavailable";
 
 export type UnavailableImageRetryOptions = {
-    maxAttempts: number
-    intervalMs: number
-}
+  maxAttempts: number;
+  intervalMs: number;
+};
 
 export type ResolvedImageCandidateChange = {
-    source?: string
-    resolvedSrc?: string
-    status: ResolvedImageCandidateStatus
-}
+  source?: string;
+  resolvedSrc?: string;
+  status: ResolvedImageCandidateStatus;
+};

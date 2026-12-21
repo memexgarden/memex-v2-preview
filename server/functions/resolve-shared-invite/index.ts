@@ -1,12 +1,12 @@
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    resolveSharedInvite,
-    resolveSharedInviteOptions,
-} from '../_shared/vendored/server-src/features/sharing/functions/resolve-shared-invite.ts'
+  resolveSharedInvite,
+  resolveSharedInviteOptions,
+} from "../_shared/vendored/server-src/features/sharing/functions/resolve-shared-invite.ts";
 
 const handler = createFunctionHandler(
-    resolveSharedInviteOptions,
-    resolveSharedInvite,
-)
+  resolveSharedInviteOptions,
+  resolveSharedInvite,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

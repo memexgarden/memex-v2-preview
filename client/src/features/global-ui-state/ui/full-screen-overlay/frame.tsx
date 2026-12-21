@@ -1,19 +1,19 @@
 import {
-    Dialog,
-    DialogPortal,
-    DialogPrimitive,
-} from '@/features/core/ui/coss/dialog'
-import { OverlayDialog } from '@/features/core/ui/components/overlay-dialog'
-import type { useOverlay } from '@/features/core/ui/components/overlay'
-import type { FullScreenOverlayRegistry } from '.'
-import type { FullScreenOverlayState } from './state'
+  Dialog,
+  DialogPortal,
+  DialogPrimitive,
+} from "@/features/core/ui/coss/dialog";
+import { OverlayDialog } from "@/features/core/ui/components/overlay-dialog";
+import type { useOverlay } from "@/features/core/ui/components/overlay";
+import type { FullScreenOverlayRegistry } from ".";
+import type { FullScreenOverlayState } from "./state";
 
 export interface FullScreenOverlayFrameProps {
-    overlay: NonNullable<FullScreenOverlayState>
-    binding: ReturnType<typeof useOverlay>
-    content: FullScreenOverlayRegistry[string] | undefined
-    /** False where the host page keeps its focus and scroll (in-page UI). */
-    modal: boolean
+  overlay: NonNullable<FullScreenOverlayState>;
+  binding: ReturnType<typeof useOverlay>;
+  content: FullScreenOverlayRegistry[string] | undefined;
+  /** False where the host page keeps its focus and scroll (in-page UI). */
+  modal: boolean;
 }
 
 /**
@@ -24,48 +24,40 @@ export interface FullScreenOverlayFrameProps {
  * Hosts bind with `closeOnClickOutside` set for a dismissible dialog.
  */
 export function FullScreenOverlayFrame({
-    overlay,
-    binding,
-    content: Content,
-    modal,
+  overlay,
+  binding,
+  content: Content,
+  modal,
 }: FullScreenOverlayFrameProps) {
-    const content = Content ? <Content {...overlay.props} /> : null
+  const content = Content ? <Content {...overlay.props} /> : null;
 
-    if (overlay.isClickThrough) {
-        return (
-            <Dialog
-                {...binding.rootProps}
-                modal={false}
-                disablePointerDismissal
-            >
-                <DialogPortal {...binding.portalProps}>
-                    <div
-                        data-memex-overlay="true"
-                        className="pointer-events-none fixed inset-0 z-50"
-                    >
-                        <DialogPrimitive.Popup
-                            {...binding.popupProps}
-                            {...binding.focusProps}
-                            initialFocus={false}
-                            aria-label={'Memex dialog'}
-                            data-memex-overlay="true"
-                            className="pointer-events-auto outline-none"
-                        >
-                            {content}
-                        </DialogPrimitive.Popup>
-                    </div>
-                </DialogPortal>
-            </Dialog>
-        )
-    }
-
+  if (overlay.isClickThrough) {
     return (
-        <OverlayDialog
-            binding={binding}
-            modal={modal}
-            aria-label="Memex dialog"
-        >
-            {content}
-        </OverlayDialog>
-    )
+      <Dialog {...binding.rootProps} modal={false} disablePointerDismissal>
+        <DialogPortal {...binding.portalProps}>
+          <div
+            data-memex-overlay="true"
+            className="pointer-events-none fixed inset-0 z-50"
+          >
+            <DialogPrimitive.Popup
+              {...binding.popupProps}
+              {...binding.focusProps}
+              initialFocus={false}
+              aria-label={"Memex dialog"}
+              data-memex-overlay="true"
+              className="pointer-events-auto outline-none"
+            >
+              {content}
+            </DialogPrimitive.Popup>
+          </div>
+        </DialogPortal>
+      </Dialog>
+    );
+  }
+
+  return (
+    <OverlayDialog binding={binding} modal={modal} aria-label="Memex dialog">
+      {content}
+    </OverlayDialog>
+  );
 }

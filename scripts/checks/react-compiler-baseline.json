@@ -1,8 +1,8 @@
 [
-    "client/src/features/agent-chat/ui/thread-history-list.tsx › ThreadHistoryVirtualItems — Use of incompatible library",
-    "client/src/features/core/ui/coss/lib/composer-editor.ts › ComposerEditorProvider — Cannot access refs during render",
-    "client/src/features/core/ui/coss/lib/composer-editor.ts › useComposerInputLayout — This value cannot be modified",
-    "client/src/features/core/ui/coss/use-composer-editor.ts › useComposerEditor — Cannot access refs during render",
-    "client/src/features/resource-picker/ui/index.tsx › ResourcePickerVirtualRows — Use of incompatible library",
-    "client/src/features/search/ui/search-container/results-virtual-layout.tsx › useSearchResultsVirtualLayout — Use of incompatible library"
+  "client/src/features/agent-chat/ui/thread-history-list.tsx › ThreadHistoryVirtualItems — Use of incompatible library",
+  "client/src/features/core/ui/coss/lib/composer-editor.ts › ComposerEditorProvider — Cannot access refs during render",
+  "client/src/features/core/ui/coss/lib/composer-editor.ts › useComposerInputLayout — This value cannot be modified",
+  "client/src/features/core/ui/coss/use-composer-editor.ts › useComposerEditor — Cannot access refs during render",
+  "client/src/features/resource-picker/ui/index.tsx › ResourcePickerVirtualRows — Use of incompatible library",
+  "client/src/features/search/ui/search-container/results-virtual-layout.tsx › useSearchResultsVirtualLayout — Use of incompatible library"
 ]

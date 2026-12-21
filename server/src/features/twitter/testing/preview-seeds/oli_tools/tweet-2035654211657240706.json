@@ -1,406 +1,406 @@
 {
-    "result": {
-        "tweetResult": {
+  "result": {
+    "tweetResult": {
+      "result": {
+        "__typename": "Tweet",
+        "core": {
+          "user_results": {
             "result": {
-                "__typename": "Tweet",
-                "core": {
-                    "user_results": {
-                        "result": {
-                            "__typename": "User",
-                            "affiliates_highlighted_label": {},
-                            "avatar": {
-                                "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
-                            },
-                            "core": {
-                                "created_at": "Mon Jan 22 16:56:03 +0000 2018",
-                                "name": "Oliver Sauter",
-                                "screen_name": "oli_tools"
-                            },
-                            "dm_permissions": {
-                                "can_dm": true
-                            },
-                            "follow_request_sent": false,
-                            "has_graduated_access": true,
-                            "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
-                            "is_blue_verified": true,
-                            "legacy": {
-                                "default_profile": true,
-                                "default_profile_image": false,
-                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
-                                "entities": {
-                                    "description": {
-                                        "urls": [
-                                            {
-                                                "display_url": "Taxing.app",
-                                                "expanded_url": "http://Taxing.app",
-                                                "indices": [84, 107],
-                                                "url": "https://t.co/899VjOPpeV"
-                                            },
-                                            {
-                                                "display_url": "Becomingsound.app",
-                                                "expanded_url": "http://Becomingsound.app",
-                                                "indices": [115, 138],
-                                                "url": "https://t.co/7bLoZqww13"
-                                            }
-                                        ]
-                                    },
-                                    "url": {
-                                        "urls": [
-                                            {
-                                                "display_url": "oli.tools",
-                                                "expanded_url": "https://oli.tools",
-                                                "indices": [0, 23],
-                                                "url": "https://t.co/i2uVjhEpd2"
-                                            }
-                                        ]
-                                    }
-                                },
-                                "fast_followers_count": 0,
-                                "favourites_count": 9418,
-                                "follow_request_sent": false,
-                                "followers_count": 2096,
-                                "friends_count": 1842,
-                                "has_custom_timelines": true,
-                                "is_translator": false,
-                                "listed_count": 77,
-                                "media_count": 584,
-                                "normal_followers_count": 2096,
-                                "notifications": false,
-                                "pinned_tweet_ids_str": ["2003467669782032737"],
-                                "possibly_sensitive": false,
-                                "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
-                                "profile_interstitial_type": "",
-                                "statuses_count": 5076,
-                                "translator_type": "none",
-                                "url": "https://t.co/i2uVjhEpd2",
-                                "want_retweets": false,
-                                "withheld_in_countries": []
-                            },
-                            "location": {
-                                "location": "Berlin"
-                            },
-                            "media_permissions": {
-                                "can_media_tag": true
-                            },
-                            "parody_commentary_fan_label": "None",
-                            "privacy": {
-                                "protected": false
-                            },
-                            "profile_bio": {
-                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13"
-                            },
-                            "profile_description_language": "en",
-                            "profile_image_shape": "Circle",
-                            "relationship_perspectives": {
-                                "blocked_by": false,
-                                "blocking": false,
-                                "followed_by": false,
-                                "following": false,
-                                "muting": false
-                            },
-                            "rest_id": "955484212932562944",
-                            "super_follow_eligible": false,
-                            "super_followed_by": false,
-                            "super_following": false,
-                            "tipjar_settings": {},
-                            "verification": {
-                                "verified": false
-                            }
-                        }
-                    }
+              "__typename": "User",
+              "affiliates_highlighted_label": {},
+              "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
+              },
+              "core": {
+                "created_at": "Mon Jan 22 16:56:03 +0000 2018",
+                "name": "Oliver Sauter",
+                "screen_name": "oli_tools"
+              },
+              "dm_permissions": {
+                "can_dm": true
+              },
+              "follow_request_sent": false,
+              "has_graduated_access": true,
+              "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
+              "is_blue_verified": true,
+              "legacy": {
+                "default_profile": true,
+                "default_profile_image": false,
+                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
+                "entities": {
+                  "description": {
+                    "urls": [
+                      {
+                        "display_url": "Taxing.app",
+                        "expanded_url": "http://Taxing.app",
+                        "indices": [84, 107],
+                        "url": "https://t.co/899VjOPpeV"
+                      },
+                      {
+                        "display_url": "Becomingsound.app",
+                        "expanded_url": "http://Becomingsound.app",
+                        "indices": [115, 138],
+                        "url": "https://t.co/7bLoZqww13"
+                      }
+                    ]
+                  },
+                  "url": {
+                    "urls": [
+                      {
+                        "display_url": "oli.tools",
+                        "expanded_url": "https://oli.tools",
+                        "indices": [0, 23],
+                        "url": "https://t.co/i2uVjhEpd2"
+                      }
+                    ]
+                  }
                 },
-                "edit_control": {
-                    "edit_tweet_ids": ["2035654211657240706"],
-                    "editable_until_msecs": "1774176359000",
-                    "edits_remaining": "5",
-                    "is_edit_eligible": true
-                },
-                "grok_analysis_button": true,
-                "has_birdwatch_notes": false,
-                "is_translatable": false,
-                "legacy": {
-                    "bookmark_count": 0,
-                    "bookmarked": false,
-                    "conversation_id_str": "2035654211657240706",
-                    "created_at": "Sun Mar 22 09:45:59 +0000 2026",
-                    "display_text_range": [0, 113],
-                    "entities": {
-                        "hashtags": [],
-                        "media": [
-                            {
-                                "allow_download_status": {
-                                    "allow_download": true
-                                },
-                                "display_url": "pic.x.com/g6f2KxTbwL",
-                                "expanded_url": "https://x.com/oli_tools/status/2035654211657240706/photo/1",
-                                "ext_media_availability": {
-                                    "status": "Available"
-                                },
-                                "features": {
-                                    "large": {
-                                        "faces": [
-                                            {
-                                                "h": 201,
-                                                "w": 201,
-                                                "x": 795,
-                                                "y": 391
-                                            }
-                                        ]
-                                    },
-                                    "medium": {
-                                        "faces": [
-                                            {
-                                                "h": 117,
-                                                "w": 117,
-                                                "x": 466,
-                                                "y": 229
-                                            }
-                                        ]
-                                    },
-                                    "orig": {
-                                        "faces": [
-                                            {
-                                                "h": 209,
-                                                "w": 209,
-                                                "x": 827,
-                                                "y": 407
-                                            }
-                                        ]
-                                    },
-                                    "small": {
-                                        "faces": [
-                                            {
-                                                "h": 66,
-                                                "w": 66,
-                                                "x": 264,
-                                                "y": 130
-                                            }
-                                        ]
-                                    }
-                                },
-                                "id_str": "2035654155290005505",
-                                "indices": [114, 137],
-                                "media_key": "3_2035654155290005505",
-                                "media_results": {
-                                    "result": {
-                                        "media_key": "3_2035654155290005505"
-                                    }
-                                },
-                                "media_url_https": "https://pbs.twimg.com/media/HEAYqzub0AE99Lf.jpg",
-                                "original_info": {
-                                    "focus_rects": [
-                                        {
-                                            "h": 1192,
-                                            "w": 2128,
-                                            "x": 0,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 1300,
-                                            "x": 254,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 1140,
-                                            "x": 334,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 650,
-                                            "x": 579,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 2128,
-                                            "x": 0,
-                                            "y": 0
-                                        }
-                                    ],
-                                    "height": 1300,
-                                    "width": 2128
-                                },
-                                "sizes": {
-                                    "large": {
-                                        "h": 1251,
-                                        "resize": "fit",
-                                        "w": 2048
-                                    },
-                                    "medium": {
-                                        "h": 733,
-                                        "resize": "fit",
-                                        "w": 1200
-                                    },
-                                    "small": {
-                                        "h": 415,
-                                        "resize": "fit",
-                                        "w": 680
-                                    },
-                                    "thumb": {
-                                        "h": 150,
-                                        "resize": "crop",
-                                        "w": 150
-                                    }
-                                },
-                                "type": "photo",
-                                "url": "https://t.co/g6f2KxTbwL"
-                            }
-                        ],
-                        "symbols": [],
-                        "timestamps": [],
-                        "urls": [],
-                        "user_mentions": []
-                    },
-                    "extended_entities": {
-                        "media": [
-                            {
-                                "allow_download_status": {
-                                    "allow_download": true
-                                },
-                                "display_url": "pic.x.com/g6f2KxTbwL",
-                                "expanded_url": "https://x.com/oli_tools/status/2035654211657240706/photo/1",
-                                "ext_media_availability": {
-                                    "status": "Available"
-                                },
-                                "features": {
-                                    "large": {
-                                        "faces": [
-                                            {
-                                                "h": 201,
-                                                "w": 201,
-                                                "x": 795,
-                                                "y": 391
-                                            }
-                                        ]
-                                    },
-                                    "medium": {
-                                        "faces": [
-                                            {
-                                                "h": 117,
-                                                "w": 117,
-                                                "x": 466,
-                                                "y": 229
-                                            }
-                                        ]
-                                    },
-                                    "orig": {
-                                        "faces": [
-                                            {
-                                                "h": 209,
-                                                "w": 209,
-                                                "x": 827,
-                                                "y": 407
-                                            }
-                                        ]
-                                    },
-                                    "small": {
-                                        "faces": [
-                                            {
-                                                "h": 66,
-                                                "w": 66,
-                                                "x": 264,
-                                                "y": 130
-                                            }
-                                        ]
-                                    }
-                                },
-                                "id_str": "2035654155290005505",
-                                "indices": [114, 137],
-                                "media_key": "3_2035654155290005505",
-                                "media_results": {
-                                    "result": {
-                                        "media_key": "3_2035654155290005505"
-                                    }
-                                },
-                                "media_url_https": "https://pbs.twimg.com/media/HEAYqzub0AE99Lf.jpg",
-                                "original_info": {
-                                    "focus_rects": [
-                                        {
-                                            "h": 1192,
-                                            "w": 2128,
-                                            "x": 0,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 1300,
-                                            "x": 254,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 1140,
-                                            "x": 334,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 650,
-                                            "x": 579,
-                                            "y": 0
-                                        },
-                                        {
-                                            "h": 1300,
-                                            "w": 2128,
-                                            "x": 0,
-                                            "y": 0
-                                        }
-                                    ],
-                                    "height": 1300,
-                                    "width": 2128
-                                },
-                                "sizes": {
-                                    "large": {
-                                        "h": 1251,
-                                        "resize": "fit",
-                                        "w": 2048
-                                    },
-                                    "medium": {
-                                        "h": 733,
-                                        "resize": "fit",
-                                        "w": 1200
-                                    },
-                                    "small": {
-                                        "h": 415,
-                                        "resize": "fit",
-                                        "w": 680
-                                    },
-                                    "thumb": {
-                                        "h": 150,
-                                        "resize": "crop",
-                                        "w": 150
-                                    }
-                                },
-                                "type": "photo",
-                                "url": "https://t.co/g6f2KxTbwL"
-                            }
-                        ]
-                    },
-                    "favorite_count": 1,
-                    "favorited": false,
-                    "full_text": "&gt; Be me\n&gt; tell AI to build onboarding process sending user to youtube video\n&gt; implements redirect to.... https://t.co/g6f2KxTbwL",
-                    "id_str": "2035654211657240706",
-                    "is_quote_status": false,
-                    "lang": "en",
-                    "possibly_sensitive": false,
-                    "possibly_sensitive_editable": true,
-                    "quote_count": 0,
-                    "reply_count": 0,
-                    "retweet_count": 0,
-                    "retweeted": false,
-                    "user_id_str": "955484212932562944"
-                },
-                "rest_id": "2035654211657240706",
-                "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
-                "unmention_data": {},
-                "views": {
-                    "count": "52",
-                    "state": "EnabledWithCount"
-                }
+                "fast_followers_count": 0,
+                "favourites_count": 9418,
+                "follow_request_sent": false,
+                "followers_count": 2096,
+                "friends_count": 1842,
+                "has_custom_timelines": true,
+                "is_translator": false,
+                "listed_count": 77,
+                "media_count": 584,
+                "normal_followers_count": 2096,
+                "notifications": false,
+                "pinned_tweet_ids_str": ["2003467669782032737"],
+                "possibly_sensitive": false,
+                "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
+                "profile_interstitial_type": "",
+                "statuses_count": 5076,
+                "translator_type": "none",
+                "url": "https://t.co/i2uVjhEpd2",
+                "want_retweets": false,
+                "withheld_in_countries": []
+              },
+              "location": {
+                "location": "Berlin"
+              },
+              "media_permissions": {
+                "can_media_tag": true
+              },
+              "parody_commentary_fan_label": "None",
+              "privacy": {
+                "protected": false
+              },
+              "profile_bio": {
+                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13"
+              },
+              "profile_description_language": "en",
+              "profile_image_shape": "Circle",
+              "relationship_perspectives": {
+                "blocked_by": false,
+                "blocking": false,
+                "followed_by": false,
+                "following": false,
+                "muting": false
+              },
+              "rest_id": "955484212932562944",
+              "super_follow_eligible": false,
+              "super_followed_by": false,
+              "super_following": false,
+              "tipjar_settings": {},
+              "verification": {
+                "verified": false
+              }
             }
+          }
+        },
+        "edit_control": {
+          "edit_tweet_ids": ["2035654211657240706"],
+          "editable_until_msecs": "1774176359000",
+          "edits_remaining": "5",
+          "is_edit_eligible": true
+        },
+        "grok_analysis_button": true,
+        "has_birdwatch_notes": false,
+        "is_translatable": false,
+        "legacy": {
+          "bookmark_count": 0,
+          "bookmarked": false,
+          "conversation_id_str": "2035654211657240706",
+          "created_at": "Sun Mar 22 09:45:59 +0000 2026",
+          "display_text_range": [0, 113],
+          "entities": {
+            "hashtags": [],
+            "media": [
+              {
+                "allow_download_status": {
+                  "allow_download": true
+                },
+                "display_url": "pic.x.com/g6f2KxTbwL",
+                "expanded_url": "https://x.com/oli_tools/status/2035654211657240706/photo/1",
+                "ext_media_availability": {
+                  "status": "Available"
+                },
+                "features": {
+                  "large": {
+                    "faces": [
+                      {
+                        "h": 201,
+                        "w": 201,
+                        "x": 795,
+                        "y": 391
+                      }
+                    ]
+                  },
+                  "medium": {
+                    "faces": [
+                      {
+                        "h": 117,
+                        "w": 117,
+                        "x": 466,
+                        "y": 229
+                      }
+                    ]
+                  },
+                  "orig": {
+                    "faces": [
+                      {
+                        "h": 209,
+                        "w": 209,
+                        "x": 827,
+                        "y": 407
+                      }
+                    ]
+                  },
+                  "small": {
+                    "faces": [
+                      {
+                        "h": 66,
+                        "w": 66,
+                        "x": 264,
+                        "y": 130
+                      }
+                    ]
+                  }
+                },
+                "id_str": "2035654155290005505",
+                "indices": [114, 137],
+                "media_key": "3_2035654155290005505",
+                "media_results": {
+                  "result": {
+                    "media_key": "3_2035654155290005505"
+                  }
+                },
+                "media_url_https": "https://pbs.twimg.com/media/HEAYqzub0AE99Lf.jpg",
+                "original_info": {
+                  "focus_rects": [
+                    {
+                      "h": 1192,
+                      "w": 2128,
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 1300,
+                      "x": 254,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 1140,
+                      "x": 334,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 650,
+                      "x": 579,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 2128,
+                      "x": 0,
+                      "y": 0
+                    }
+                  ],
+                  "height": 1300,
+                  "width": 2128
+                },
+                "sizes": {
+                  "large": {
+                    "h": 1251,
+                    "resize": "fit",
+                    "w": 2048
+                  },
+                  "medium": {
+                    "h": 733,
+                    "resize": "fit",
+                    "w": 1200
+                  },
+                  "small": {
+                    "h": 415,
+                    "resize": "fit",
+                    "w": 680
+                  },
+                  "thumb": {
+                    "h": 150,
+                    "resize": "crop",
+                    "w": 150
+                  }
+                },
+                "type": "photo",
+                "url": "https://t.co/g6f2KxTbwL"
+              }
+            ],
+            "symbols": [],
+            "timestamps": [],
+            "urls": [],
+            "user_mentions": []
+          },
+          "extended_entities": {
+            "media": [
+              {
+                "allow_download_status": {
+                  "allow_download": true
+                },
+                "display_url": "pic.x.com/g6f2KxTbwL",
+                "expanded_url": "https://x.com/oli_tools/status/2035654211657240706/photo/1",
+                "ext_media_availability": {
+                  "status": "Available"
+                },
+                "features": {
+                  "large": {
+                    "faces": [
+                      {
+                        "h": 201,
+                        "w": 201,
+                        "x": 795,
+                        "y": 391
+                      }
+                    ]
+                  },
+                  "medium": {
+                    "faces": [
+                      {
+                        "h": 117,
+                        "w": 117,
+                        "x": 466,
+                        "y": 229
+                      }
+                    ]
+                  },
+                  "orig": {
+                    "faces": [
+                      {
+                        "h": 209,
+                        "w": 209,
+                        "x": 827,
+                        "y": 407
+                      }
+                    ]
+                  },
+                  "small": {
+                    "faces": [
+                      {
+                        "h": 66,
+                        "w": 66,
+                        "x": 264,
+                        "y": 130
+                      }
+                    ]
+                  }
+                },
+                "id_str": "2035654155290005505",
+                "indices": [114, 137],
+                "media_key": "3_2035654155290005505",
+                "media_results": {
+                  "result": {
+                    "media_key": "3_2035654155290005505"
+                  }
+                },
+                "media_url_https": "https://pbs.twimg.com/media/HEAYqzub0AE99Lf.jpg",
+                "original_info": {
+                  "focus_rects": [
+                    {
+                      "h": 1192,
+                      "w": 2128,
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 1300,
+                      "x": 254,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 1140,
+                      "x": 334,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 650,
+                      "x": 579,
+                      "y": 0
+                    },
+                    {
+                      "h": 1300,
+                      "w": 2128,
+                      "x": 0,
+                      "y": 0
+                    }
+                  ],
+                  "height": 1300,
+                  "width": 2128
+                },
+                "sizes": {
+                  "large": {
+                    "h": 1251,
+                    "resize": "fit",
+                    "w": 2048
+                  },
+                  "medium": {
+                    "h": 733,
+                    "resize": "fit",
+                    "w": 1200
+                  },
+                  "small": {
+                    "h": 415,
+                    "resize": "fit",
+                    "w": 680
+                  },
+                  "thumb": {
+                    "h": 150,
+                    "resize": "crop",
+                    "w": 150
+                  }
+                },
+                "type": "photo",
+                "url": "https://t.co/g6f2KxTbwL"
+              }
+            ]
+          },
+          "favorite_count": 1,
+          "favorited": false,
+          "full_text": "&gt; Be me\n&gt; tell AI to build onboarding process sending user to youtube video\n&gt; implements redirect to.... https://t.co/g6f2KxTbwL",
+          "id_str": "2035654211657240706",
+          "is_quote_status": false,
+          "lang": "en",
+          "possibly_sensitive": false,
+          "possibly_sensitive_editable": true,
+          "quote_count": 0,
+          "reply_count": 0,
+          "retweet_count": 0,
+          "retweeted": false,
+          "user_id_str": "955484212932562944"
+        },
+        "rest_id": "2035654211657240706",
+        "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+        "unmention_data": {},
+        "views": {
+          "count": "52",
+          "state": "EnabledWithCount"
         }
+      }
     }
+  }
 }

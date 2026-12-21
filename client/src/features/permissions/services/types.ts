@@ -1,4 +1,4 @@
 export interface PermissionsServiceInterface {
-    hasFullPageAccess(): Promise<boolean>
-    hasScriptingAccess(): Promise<boolean>
+  hasFullPageAccess(): Promise<boolean>;
+  hasScriptingAccess(): Promise<boolean>;
 }

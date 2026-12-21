@@ -1,57 +1,57 @@
-import { Logic } from '@app/common/features/core/logic/logic'
+import { Logic } from "@app/common/features/core/logic/logic";
 
 export interface DashboardAddContentPanelLogicState {
-    shouldAutoFocusTextArea: boolean
+  shouldAutoFocusTextArea: boolean;
 }
 
 export class DashboardAddContentPanelLogic extends Logic<
-    { initialInputs: { isMobile: boolean } },
-    DashboardAddContentPanelLogicState
+  { initialInputs: { isMobile: boolean } },
+  DashboardAddContentPanelLogicState
 > {
-    private autoFocusTimer: number | null = null
+  private autoFocusTimer: number | null = null;
 
-    constructor(deps: { initialInputs: { isMobile: boolean } }) {
-        const props = deps.initialInputs
+  constructor(deps: { initialInputs: { isMobile: boolean } }) {
+    const props = deps.initialInputs;
 
-        super({
-            deps,
+    super({
+      deps,
 
-            initialState: { shouldAutoFocusTextArea: !props.isMobile },
-        })
+      initialState: { shouldAutoFocusTextArea: !props.isMobile },
+    });
+  }
+
+  protected async onInitialize(): Promise<void> {
+    this.scheduleTextAreaAutoFocus();
+  }
+
+  protected onInputsChange(previous: { isMobile: boolean }): void {
+    if (previous.isMobile !== this.currentInputs.isMobile) {
+      this.scheduleTextAreaAutoFocus();
+    }
+  }
+
+  private scheduleTextAreaAutoFocus(): void {
+    this.clearAutoFocusTimer();
+    if (!this.currentInputs.isMobile) {
+      this.setState({ shouldAutoFocusTextArea: true });
+      return;
     }
 
-    protected async onInitialize(): Promise<void> {
-        this.scheduleTextAreaAutoFocus()
-    }
+    this.setState({ shouldAutoFocusTextArea: false });
+    this.autoFocusTimer = window.setTimeout(() => {
+      this.autoFocusTimer = null;
+      this.setState({ shouldAutoFocusTextArea: true });
+    }, 20);
+  }
 
-    protected onInputsChange(previous: { isMobile: boolean }): void {
-        if (previous.isMobile !== this.currentInputs.isMobile) {
-            this.scheduleTextAreaAutoFocus()
-        }
-    }
+  protected async onCleanup(): Promise<void> {
+    this.clearAutoFocusTimer();
+  }
 
-    private scheduleTextAreaAutoFocus(): void {
-        this.clearAutoFocusTimer()
-        if (!this.currentInputs.isMobile) {
-            this.setState({ shouldAutoFocusTextArea: true })
-            return
-        }
-
-        this.setState({ shouldAutoFocusTextArea: false })
-        this.autoFocusTimer = window.setTimeout(() => {
-            this.autoFocusTimer = null
-            this.setState({ shouldAutoFocusTextArea: true })
-        }, 20)
+  private clearAutoFocusTimer() {
+    if (this.autoFocusTimer != null) {
+      window.clearTimeout(this.autoFocusTimer);
+      this.autoFocusTimer = null;
     }
-
-    protected async onCleanup(): Promise<void> {
-        this.clearAutoFocusTimer()
-    }
-
-    private clearAutoFocusTimer() {
-        if (this.autoFocusTimer != null) {
-            window.clearTimeout(this.autoFocusTimer)
-            this.autoFocusTimer = null
-        }
-    }
+  }
 }

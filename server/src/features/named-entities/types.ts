@@ -1,92 +1,92 @@
 import type {
-    NamedEntityExtractionCertainty,
-    NamedEntityKind,
-} from '@app/common/features/named-entities/types'
+  NamedEntityExtractionCertainty,
+  NamedEntityKind,
+} from "@app/common/features/named-entities/types";
 
-export type ExtractionClass = 'small' | 'medium' | 'huge'
+export type ExtractionClass = "small" | "medium" | "huge";
 
 export type ExtractionUnit = {
-    unitId: string
-    text: string
-    searchChunkId?: string
-    selectorContentEntityId?: string
-    metadata?: Record<string, unknown>
-}
+  unitId: string;
+  text: string;
+  searchChunkId?: string;
+  selectorContentEntityId?: string;
+  metadata?: Record<string, unknown>;
+};
 
 export type ExtractedMention = {
-    unitId: string
-    mentionText: string
-    canonicalNameGuess: string
-    kind: NamedEntityKind
-    extractionCertainty: NamedEntityExtractionCertainty
-}
+  unitId: string;
+  mentionText: string;
+  canonicalNameGuess: string;
+  kind: NamedEntityKind;
+  extractionCertainty: NamedEntityExtractionCertainty;
+};
 
 export type NamedEntityExtractionPlan = {
-    units: ExtractionUnit[]
-    selectedUnits: ExtractionUnit[]
-    unitsById: Map<string, ExtractionUnit>
-    batches: ExtractionUnit[][]
-    extractionClass: ExtractionClass
-    chunkCount: number
-    totalChars: number
-    selectedChars: number
-    prefilterSkippedUnits: number
-    prefilterSkipReasons: Record<string, number>
-}
+  units: ExtractionUnit[];
+  selectedUnits: ExtractionUnit[];
+  unitsById: Map<string, ExtractionUnit>;
+  batches: ExtractionUnit[][];
+  extractionClass: ExtractionClass;
+  chunkCount: number;
+  totalChars: number;
+  selectedChars: number;
+  prefilterSkippedUnits: number;
+  prefilterSkipReasons: Record<string, number>;
+};
 
 export type NamedEntityBatchLimits = {
-    maxBatchChars?: number
-    maxBatchUnits?: number
-}
+  maxBatchChars?: number;
+  maxBatchUnits?: number;
+};
 
 export type NamedEntityExtractionChunk = {
-    type: string
-    text: string
-    metadata?: Record<string, unknown>
-    sourceContentEntityId?: string
-    searchChunkId?: string
-}
+  type: string;
+  text: string;
+  metadata?: Record<string, unknown>;
+  sourceContentEntityId?: string;
+  searchChunkId?: string;
+};
 
 export type SkippedNamedEntityMentionReason =
-    | 'ambiguous'
-    | 'insufficient_context'
-    | 'low_confidence'
+  | "ambiguous"
+  | "insufficient_context"
+  | "low_confidence";
 
 export type ResolvedMention = ExtractedMention & {
-    namedEntityId: string
-    canonicalName: string
-}
+  namedEntityId: string;
+  canonicalName: string;
+};
 
 export type SkippedMention = ExtractedMention & {
-    skipReason: SkippedNamedEntityMentionReason
-    candidateNamedEntityIds: string[]
-    resolverRationale?: string
-}
+  skipReason: SkippedNamedEntityMentionReason;
+  candidateNamedEntityIds: string[];
+  resolverRationale?: string;
+};
 
 export type ResolvedMentionsResult = {
-    resolvedMentions: ResolvedMention[]
-    skippedMentions: SkippedMention[]
-}
+  resolvedMentions: ResolvedMention[];
+  skippedMentions: SkippedMention[];
+};
 
 export type ResolveNamedEntityMentionsParams = {
-    userId: string
-    contentRow: Record<string, unknown>
-    mentions: ExtractedMention[]
-    unitsById: Map<string, ExtractionUnit>
-}
+  userId: string;
+  contentRow: Record<string, unknown>;
+  mentions: ExtractedMention[];
+  unitsById: Map<string, ExtractionUnit>;
+};
 
 export type PersistNamedEntityResolutionParams = {
-    userId: string
-    contentEntityId: string
-    contentRow: Record<string, unknown>
-    unitsById: Map<string, ExtractionUnit>
-    resolvedMentions: ResolvedMention[]
-    skippedMentions: SkippedMention[]
-}
+  userId: string;
+  contentEntityId: string;
+  contentRow: Record<string, unknown>;
+  unitsById: Map<string, ExtractionUnit>;
+  resolvedMentions: ResolvedMention[];
+  skippedMentions: SkippedMention[];
+};
 
 export interface NamedEntityResolutionWorkflow {
-    resolveMentions(
-        params: ResolveNamedEntityMentionsParams,
-    ): Promise<ResolvedMentionsResult>
-    persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>
+  resolveMentions(
+    params: ResolveNamedEntityMentionsParams,
+  ): Promise<ResolvedMentionsResult>;
+  persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
 }

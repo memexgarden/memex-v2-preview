@@ -1,1 +1,1 @@
-export { SvgRenderer } from './ui'
+export { SvgRenderer } from "./ui";

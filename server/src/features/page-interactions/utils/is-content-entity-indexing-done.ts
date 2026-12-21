@@ -1,9 +1,9 @@
-import { type ContentEntity } from './save-content-entity-shared'
+import { type ContentEntity } from "./save-content-entity-shared";
 
-import { hasIndexingDoneStatus } from './has-indexing-done-status'
+import { hasIndexingDoneStatus } from "./has-indexing-done-status";
 
 export function isContentEntityIndexingDone(
-    entity: Partial<ContentEntity> | null | undefined,
+  entity: Partial<ContentEntity> | null | undefined,
 ): boolean {
-    return hasIndexingDoneStatus(entity)
+  return hasIndexingDoneStatus(entity);
 }

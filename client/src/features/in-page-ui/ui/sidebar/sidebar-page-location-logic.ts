@@ -1,40 +1,39 @@
-import { Logic } from '@app/common/features/core/logic/logic'
-import { isTwitterHomeTimelineUrl } from '@/features/core/utils/twitter-timeline-url'
-import type { SidebarLogicDependencies } from './logic-state'
+import { Logic } from "@app/common/features/core/logic/logic";
+import { isTwitterHomeTimelineUrl } from "@/features/core/utils/twitter-timeline-url";
+import type { SidebarLogicDependencies } from "./logic-state";
 
 interface SidebarPageLocationState {
-    pageHref: string
-    documentTitle: string
-    isTwitterHomeTimelinePage: boolean
-    isContentViewerRoute: boolean
+  pageHref: string;
+  documentTitle: string;
+  isTwitterHomeTimelinePage: boolean;
+  isContentViewerRoute: boolean;
 }
 
 interface SidebarPageLocationInputs {
-    mobileBrowserUrl?: string
+  mobileBrowserUrl?: string;
 }
 
 function readPageLocation(
-    globalLogic: SidebarLogicDependencies['globalLogic'],
+  globalLogic: SidebarLogicDependencies["globalLogic"],
 ): SidebarPageLocationState {
-    // The mobile sidebar view is a Memex page next to the page it works on:
-    // the app reports that page's URL and title.
-    const externalPage = globalLogic.getExternalCurrentPage()
-    if (externalPage) {
-        return {
-            pageHref: externalPage.url,
-            documentTitle: externalPage.title,
-            isTwitterHomeTimelinePage: false,
-            isContentViewerRoute: false,
-        }
-    }
-    const { href, pathname } = window.location
+  // The mobile sidebar view is a Memex page next to the page it works on:
+  // the app reports that page's URL and title.
+  const externalPage = globalLogic.getExternalCurrentPage();
+  if (externalPage) {
     return {
-        pageHref: href,
-        documentTitle: document.title,
-        isTwitterHomeTimelinePage: isTwitterHomeTimelineUrl(),
-        isContentViewerRoute:
-            pathname === '/read' || pathname.startsWith('/read/'),
-    }
+      pageHref: externalPage.url,
+      documentTitle: externalPage.title,
+      isTwitterHomeTimelinePage: false,
+      isContentViewerRoute: false,
+    };
+  }
+  const { href, pathname } = window.location;
+  return {
+    pageHref: href,
+    documentTitle: document.title,
+    isTwitterHomeTimelinePage: isTwitterHomeTimelineUrl(),
+    isContentViewerRoute: pathname === "/read" || pathname.startsWith("/read/"),
+  };
 }
 
 /**
@@ -46,31 +45,31 @@ function readPageLocation(
  * next to it.
  */
 export class SidebarPageLocationLogic extends Logic<
-    {
-        globalLogic: SidebarLogicDependencies['globalLogic']
-        initialInputs: SidebarPageLocationInputs
-    },
-    SidebarPageLocationState
+  {
+    globalLogic: SidebarLogicDependencies["globalLogic"];
+    initialInputs: SidebarPageLocationInputs;
+  },
+  SidebarPageLocationState
 > {
-    constructor(deps: {
-        globalLogic: SidebarLogicDependencies['globalLogic']
-        initialInputs: SidebarPageLocationInputs
-    }) {
-        super({ deps, initialState: readPageLocation(deps.globalLogic) })
-    }
+  constructor(deps: {
+    globalLogic: SidebarLogicDependencies["globalLogic"];
+    initialInputs: SidebarPageLocationInputs;
+  }) {
+    super({ deps, initialState: readPageLocation(deps.globalLogic) });
+  }
 
-    protected async onInitialize(): Promise<void> {
-        this.registerCleanup(
-            this.deps.globalLogic.subscribe(() => this.syncPageLocation()),
-        )
-        this.syncPageLocation()
-    }
+  protected async onInitialize(): Promise<void> {
+    this.registerCleanup(
+      this.deps.globalLogic.subscribe(() => this.syncPageLocation()),
+    );
+    this.syncPageLocation();
+  }
 
-    protected onInputsChange(): void {
-        this.syncPageLocation()
-    }
+  protected onInputsChange(): void {
+    this.syncPageLocation();
+  }
 
-    private syncPageLocation(): void {
-        this.setState(readPageLocation(this.deps.globalLogic))
-    }
+  private syncPageLocation(): void {
+    this.setState(readPageLocation(this.deps.globalLogic));
+  }
 }

@@ -1,3 +1,3 @@
-import type { ExtUIEvent } from '@/ui-scripts/types'
+import type { ExtUIEvent } from "@/ui-scripts/types";
 
-export type OptionsScriptEvent = ExtUIEvent
+export type OptionsScriptEvent = ExtUIEvent;

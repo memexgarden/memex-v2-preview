@@ -1,20 +1,20 @@
-export type SearchRetrievalBackend = 'qdrant'
+export type SearchRetrievalBackend = "qdrant";
 
 export interface SearchRetrievalConfiguration {
-    collection?: string
+  collection?: string;
 }
 
 /** Text and semantic retrieval use Qdrant for every account. */
 export function resolveSearchRetrievalBackend(
-    _userId: string,
-    _configuration: SearchRetrievalConfiguration,
+  _userId: string,
+  _configuration: SearchRetrievalConfiguration,
 ): SearchRetrievalBackend {
-    return 'qdrant'
+  return "qdrant";
 }
 
 export function searchRetrievalIdentity(
-    _userId: string,
-    configuration: SearchRetrievalConfiguration,
+  _userId: string,
+  configuration: SearchRetrievalConfiguration,
 ): string {
-    return `qdrant:${configuration.collection?.trim() || 'memex_search_v1'}`
+  return `qdrant:${configuration.collection?.trim() || "memex_search_v1"}`;
 }

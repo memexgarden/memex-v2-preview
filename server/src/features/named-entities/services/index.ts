@@ -1,1 +1,1 @@
-export * from './postgres-named-entity-indexing-service'
+export * from "./postgres-named-entity-indexing-service";

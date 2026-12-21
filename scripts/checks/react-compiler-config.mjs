@@ -1,1 +1,1 @@
-export const reactCompilerEnvironment = {}
+export const reactCompilerEnvironment = {};

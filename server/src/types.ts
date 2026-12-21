@@ -1,33 +1,33 @@
-import type { BackendStorageModules } from './storage/types'
-import type { BackendServicesModules } from './services/types'
-import type { BackendDatabaseClient } from '~/types/database'
+import type { BackendStorageModules } from "./storage/types";
+import type { BackendServicesModules } from "./services/types";
+import type { BackendDatabaseClient } from "~/types/database";
 import type {
-    WrapperDeps,
-    WrapperOptions,
-    EdgeHandler,
-} from '@shared/wrapper.ts'
+  WrapperDeps,
+  WrapperOptions,
+  EdgeHandler,
+} from "@shared/wrapper.ts";
 
-export type { WrapperDeps, WrapperOptions, EdgeHandler }
+export type { WrapperDeps, WrapperOptions, EdgeHandler };
 
 export interface StreamingResponse {
-    sendChunk: (chunk: unknown) => void
+  sendChunk: (chunk: unknown) => void;
 }
 
 export type BackendContext = Omit<
-    WrapperDeps,
-    'request' | 'userId' | 'getApiUrl'
->
+  WrapperDeps,
+  "request" | "userId" | "getApiUrl"
+>;
 
 export type DatabaseTaskFunctionOptions = {
-    runtimeOptions?: {
-        memory?: string
-    }
-}
+  runtimeOptions?: {
+    memory?: string;
+  };
+};
 
 export type DatabaseTaskFunction<Input extends { userId: string }> = (deps: {
-    userId: string
-    db: BackendDatabaseClient
-    storage: BackendStorageModules
-    services: BackendServicesModules
-    getServerTimestamp: () => number
-}) => (input: Input) => Promise<void>
+  userId: string;
+  db: BackendDatabaseClient;
+  storage: BackendStorageModules;
+  services: BackendServicesModules;
+  getServerTimestamp: () => number;
+}) => (input: Input) => Promise<void>;

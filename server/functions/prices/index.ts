@@ -1,14 +1,14 @@
 /// <reference lib="deno.ns" />
-import { Buffer } from 'node:buffer'
+import { Buffer } from "node:buffer";
 if (globalThis.Buffer === undefined) {
-    globalThis.Buffer = Buffer
+  globalThis.Buffer = Buffer;
 }
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    prices,
-    pricesOptions,
-} from '../_shared/vendored/server-src/features/memex-services/functions/prices.ts'
+  prices,
+  pricesOptions,
+} from "../_shared/vendored/server-src/features/memex-services/functions/prices.ts";
 
-const handler = createFunctionHandler(pricesOptions, prices)
+const handler = createFunctionHandler(pricesOptions, prices);
 
-Deno.serve(handler)
+Deno.serve(handler);

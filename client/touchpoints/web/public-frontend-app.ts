@@ -1,26 +1,26 @@
-import { createPublicFrontendApp } from '@/features/app-runtime/create-public-frontend-app'
-import { createAppRuntimeConfig } from '@/services/shared/runtime-config'
+import { createPublicFrontendApp } from "@/features/app-runtime/create-public-frontend-app";
+import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 
 export function createPublicWebRuntime(
-    runtimeConfig = createAppRuntimeConfig(),
+  runtimeConfig = createAppRuntimeConfig(),
 ) {
-    return createPublicFrontendApp({ runtimeConfig })
+  return createPublicFrontendApp({ runtimeConfig });
 }
 
 const browserRuntime =
-    typeof window === 'undefined' ? null : createPublicWebRuntime()
+  typeof window === "undefined" ? null : createPublicWebRuntime();
 if (browserRuntime) {
-    browserRuntime.start()
-    window.addEventListener('pagehide', (event) => {
-        if (!event.persisted) browserRuntime.dispose()
-    })
+  browserRuntime.start();
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) browserRuntime.dispose();
+  });
 }
 export function getPublicWebRuntime() {
-    if (!browserRuntime)
-        throw new Error('SSR must supply its request-scoped frontend App')
-    return browserRuntime
+  if (!browserRuntime)
+    throw new Error("SSR must supply its request-scoped frontend App");
+  return browserRuntime;
 }
 
 export function getPublicWebApp() {
-    return getPublicWebRuntime().app
+  return getPublicWebRuntime().app;
 }

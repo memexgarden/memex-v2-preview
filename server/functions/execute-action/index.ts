@@ -1,10 +1,10 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    executeAction,
-    executeActionOptions,
-} from '../_shared/vendored/server-src/features/agent-actions/functions/execute-action.ts'
+  executeAction,
+  executeActionOptions,
+} from "../_shared/vendored/server-src/features/agent-actions/functions/execute-action.ts";
 
-const handler = createFunctionHandler(executeActionOptions, executeAction)
+const handler = createFunctionHandler(executeActionOptions, executeAction);
 
-Deno.serve(handler)
+Deno.serve(handler);

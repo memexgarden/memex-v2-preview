@@ -1,18 +1,18 @@
-import type { BackgroundModuleRemoteInterfaces } from '@/background-worker/types'
-import type { ExtensionUninstallBridgeServiceInterface } from './services/types'
+import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { ExtensionUninstallBridgeServiceInterface } from "./services/types";
 export function requestInstalledExtensionSelfUninstall(params: {
-    bridgeService: ExtensionUninstallBridgeServiceInterface
-    timeoutMs?: number
+  bridgeService: ExtensionUninstallBridgeServiceInterface;
+  timeoutMs?: number;
 }): Promise<void> {
-    return params.bridgeService.requestSelfUninstall({
-        timeoutMs: params.timeoutMs,
-    })
+  return params.bridgeService.requestSelfUninstall({
+    timeoutMs: params.timeoutMs,
+  });
 }
 export function setupInstalledExtensionSelfUninstallBridge(params: {
-    bgModules: BackgroundModuleRemoteInterfaces
-    bridgeService: ExtensionUninstallBridgeServiceInterface
+  bgModules: BackgroundModuleRemoteInterfaces;
+  bridgeService: ExtensionUninstallBridgeServiceInterface;
 }): () => void {
-    return params.bridgeService.setupSelfUninstallBridge(() =>
-        params.bgModules.settings.uninstallSelf(),
-    )
+  return params.bridgeService.setupSelfUninstallBridge(() =>
+    params.bgModules.settings.uninstallSelf(),
+  );
 }

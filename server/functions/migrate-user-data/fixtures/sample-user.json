@@ -1,782 +1,773 @@
 {
-    "dryRun": true,
-    "legacyFirebaseUid": "bN23ZDmP6bbdgC8Q4AQCzs9k93u1",
-    "sourceOverride": {
-        "userDoc": {
+  "dryRun": true,
+  "legacyFirebaseUid": "bN23ZDmP6bbdgC8Q4AQCzs9k93u1",
+  "sourceOverride": {
+    "userDoc": {
+      "data": {
+        "email": "fixture-user@example.com",
+        "name": "Fixture User",
+        "picture": "https://example.com/avatar.png",
+        "featurebaseJwtToken": "fixture-featurebase-token",
+        "settings": {
+          "inpageUi": [
+            {
+              "id": "sidebarTrigger",
+              "label": "Sidebar trigger",
+              "config": {
+                "enabled": true,
+                "blocklist": []
+              }
+            }
+          ]
+        },
+        "createdAt": 1704067200000,
+        "updatedAt": 1706745600000
+      },
+      "createTime": "2024-01-01T00:00:00.000Z",
+      "updateTime": "2024-02-01T00:00:00.000Z"
+    },
+    "entitlementsDoc": {
+      "data": {
+        "status": "active",
+        "creditsPAYG": 120,
+        "creditsSubscription": 10,
+        "createdAt": 1704067200000,
+        "updatedAt": 1706745600000
+      }
+    },
+    "tags": [
+      {
+        "id": "tag_work",
+        "data": {
+          "name": "Work",
+          "createdAt": 1704067200000,
+          "updatedAt": 1706745600000
+        }
+      },
+      {
+        "id": "tag_ai",
+        "data": {
+          "name": "AI",
+          "createdAt": 1704067200000,
+          "updatedAt": 1706745600000
+        }
+      },
+      {
+        "id": "tag_media",
+        "data": {
+          "name": "Media",
+          "createdAt": 1704067200000,
+          "updatedAt": 1706745600000
+        }
+      },
+      {
+        "id": "tag_delta",
+        "data": {
+          "name": "Delta Tag",
+          "createdAt": 1707004800000,
+          "updatedAt": 1707004800000
+        }
+      }
+    ],
+    "tagFolders": [
+      {
+        "id": "folder_root",
+        "data": {
+          "name": "Root Folder",
+          "parentId": "",
+          "createdAt": 1704067200000,
+          "updatedAt": 1706745600000
+        },
+        "folderMembers": [
+          {
+            "id": "tag_work",
             "data": {
-                "email": "fixture-user@example.com",
-                "name": "Fixture User",
-                "picture": "https://example.com/avatar.png",
-                "featurebaseJwtToken": "fixture-featurebase-token",
-                "settings": {
-                    "inpageUi": [
-                        {
-                            "id": "sidebarTrigger",
-                            "label": "Sidebar trigger",
-                            "config": {
-                                "enabled": true,
-                                "blocklist": []
-                            }
+              "id": "tag_work",
+              "type": "tag",
+              "position": 1,
+              "createdAt": 1706745600000,
+              "updatedAt": 1706745600000
+            }
+          },
+          {
+            "id": "tag_ai",
+            "data": {
+              "id": "tag_ai",
+              "type": "tag",
+              "position": 2,
+              "createdAt": 1706745600000,
+              "updatedAt": 1706745600000
+            }
+          },
+          {
+            "id": "folder_social",
+            "data": {
+              "id": "folder_social",
+              "type": "folder",
+              "position": 3,
+              "createdAt": 1706745600000,
+              "updatedAt": 1706745600000
+            }
+          }
+        ]
+      },
+      {
+        "id": "folder_social",
+        "data": {
+          "name": "Social",
+          "parentId": "folder_root",
+          "createdAt": 1704067200100,
+          "updatedAt": 1706745600100
+        },
+        "folderMembers": [
+          {
+            "id": "tag_media",
+            "data": {
+              "id": "tag_media",
+              "type": "tag",
+              "position": 1,
+              "createdAt": 1706745600100,
+              "updatedAt": 1706745600100
+            }
+          }
+        ]
+      },
+      {
+        "id": "folder_delta",
+        "data": {
+          "name": "Delta Folder",
+          "parentId": "folder_root",
+          "createdAt": 1707005800000,
+          "updatedAt": 1707005800000
+        },
+        "folderMembers": [
+          {
+            "id": "tag_delta",
+            "data": {
+              "id": "tag_delta",
+              "type": "tag",
+              "position": 1,
+              "createdAt": 1707005800000,
+              "updatedAt": 1707005800000
+            }
+          }
+        ]
+      }
+    ],
+    "contentEntities": [
+      {
+        "id": "web_page_1",
+        "data": {
+          "type": "web",
+          "title": "Memex Migration Guide",
+          "fullUrl": "https://memex.garden/migration",
+          "normalizedUrl": "memex.garden/migration",
+          "fullText": "Migration notes and implementation details.",
+          "tagIds": ["tag_work", "tag_ai"],
+          "createdAt": 1704067200000,
+          "updatedAt": 1706745600000
+        },
+        "embeddings": [
+          {
+            "id": "main",
+            "data": {
+              "embedding": [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08],
+              "createdAt": 1706745600000,
+              "updatedAt": 1706745600000
+            }
+          }
+        ]
+      },
+      {
+        "id": "youtube_video_1",
+        "data": {
+          "type": "youtube",
+          "title": "Database Migration Deep Dive",
+          "url": "https://www.youtube.com/watch?v=abc123",
+          "description": "Detailed migration walkthrough.",
+          "tagIds": ["tag_ai"],
+          "createdAt": 1704068200000,
+          "updatedAt": 1706746600000
+        },
+        "embeddings": [
+          {
+            "id": "main",
+            "data": {
+              "embedding": [0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18],
+              "createdAt": 1706746600000,
+              "updatedAt": 1706746600000
+            }
+          }
+        ]
+      },
+      {
+        "id": "twitter_post_1",
+        "data": {
+          "type": "twitter",
+          "text": "Postgres migration day 🚀",
+          "authorHandle": "@memex",
+          "authorName": "Memex",
+          "url": "https://twitter.com/memex/status/1",
+          "tagIds": ["tag_media"],
+          "createdAt": 1704069200000,
+          "updatedAt": 1706747600000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "reddit_post_1",
+        "data": {
+          "type": "reddit",
+          "title": "Migrating from Firestore to Postgres",
+          "text": "Anyone done per-user live migration?",
+          "subredditName": "webdev",
+          "authorName": "u/memex_user",
+          "url": "https://reddit.com/r/webdev/comments/xyz",
+          "tagIds": ["tag_work"],
+          "createdAt": 1704070200000,
+          "updatedAt": 1706748600000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "linkedin_post_1",
+        "data": {
+          "type": "linkedin",
+          "text": "Shipping a resilient migration plan.",
+          "authorName": "Memex Team",
+          "url": "https://linkedin.com/posts/memex-1",
+          "tagIds": ["tag_work"],
+          "createdAt": 1704071200000,
+          "updatedAt": 1706749600000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "pdf_doc_1",
+        "data": {
+          "type": "pdf",
+          "title": "Migration Architecture",
+          "url": "https://example.com/architecture.pdf",
+          "keywords": "migration,postgres,database",
+          "author": "Memex",
+          "tagIds": ["tag_work"],
+          "createdAt": 1704072200000,
+          "updatedAt": 1706750600000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "image_1",
+        "data": {
+          "type": "image",
+          "description": "Schema diagram screenshot",
+          "sourceTitle": "Migration board",
+          "originalUrl": "https://example.com/schema.png",
+          "tagIds": ["tag_media"],
+          "createdAt": 1704073200000,
+          "updatedAt": 1706751600000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "transcribed_media_1",
+        "data": {
+          "type": "transcribedMedia",
+          "description": "Weekly migration planning call",
+          "sourceTitle": "Planning Sync",
+          "url": "https://example.com/audio/1",
+          "tagIds": ["tag_media", "tag_ai"],
+          "createdAt": 1704074200000,
+          "updatedAt": 1706752600000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "annotation_1",
+        "data": {
+          "type": "annotation",
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Great migration notes"
+                  },
+                  {
+                    "type": "memex-reference",
+                    "attrs": {
+                      "contentId": "web_page_1",
+                      "selectorId": "selector_1",
+                      "tagId": "tag_work",
+                      "imageId": "image_1"
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": " and include the video context."
+                  },
+                  {
+                    "type": "memex-reference",
+                    "attrs": {
+                      "contentId": "youtube_video_1",
+                      "selectorId": "selector_1",
+                      "tagId": "tag_ai",
+                      "imageId": "image_1"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Cross-link to the Reddit discussion."
+                  },
+                  {
+                    "type": "memex-reference",
+                    "attrs": {
+                      "contentId": "reddit_post_1",
+                      "selectorId": "selector_1",
+                      "tagId": "tag_media",
+                      "imageId": "image_1"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "comment": "Need to port this to Postgres",
+          "highlightText": "migration notes",
+          "referenceContentIds": ["web_page_1", "youtube_video_1"],
+          "tagIds": ["tag_work"],
+          "selectors": {
+            "selector_1": {
+              "selectorId": "selector_1",
+              "contentId": "web_page_1",
+              "type": "text-selector",
+              "quote": "migration notes",
+              "color": 1,
+              "start": 42,
+              "end": 57
+            }
+          },
+          "createdAt": 1704153600000,
+          "updatedAt": 1706832000000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "steipete.me--posts--2025--shipping-at-inference-speed",
+        "data": {
+          "type": "web",
+          "title": "Shipping at Inference-Speed",
+          "fullUrl": "https://steipete.me/posts/2025/shipping-at-inference-speed",
+          "normalizedUrl": "steipete.me/posts/2025/shipping-at-inference-speed",
+          "fullText": "Cross-reference projects all the time.",
+          "createdAt": 1704154600000,
+          "updatedAt": 1706833000000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "HN5Q4ZuljvJKL5raLcq4",
+        "data": {
+          "type": "annotation",
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "I cross-reference projects all the time."
+                  }
+                ]
+              },
+              {
+                "type": "memex-reference",
+                "attrs": {
+                  "contentId": "steipete.me--posts--2025--shipping-at-inference-speed"
+                }
+              }
+            ]
+          },
+          "comment": "I cross-reference projects all the time.",
+          "highlightText": "cross-reference projects",
+          "referenceContentIds": [
+            "steipete.me--posts--2025--shipping-at-inference-speed"
+          ],
+          "selectors": {
+            "524bc134": {
+              "selectorId": "524bc134",
+              "contentId": "steipete.me--posts--2025--shipping-at-inference-speed",
+              "type": "text-selector",
+              "quote": "cross-reference projects",
+              "color": 1,
+              "start": 12256,
+              "end": 12561
+            }
+          },
+          "createdAt": 1704155600000,
+          "updatedAt": 1706834000000
+        },
+        "embeddings": []
+      },
+      {
+        "id": "chat_thread_entity_1",
+        "data": {
+          "type": "chatThread",
+          "title": "Inline Chat Thread Entity",
+          "contentId": "web_page_1",
+          "createdAt": 1704075200000,
+          "updatedAt": 1706753600000,
+          "tagIds": ["tag_ai"]
+        },
+        "embeddings": []
+      }
+    ],
+    "sharedDataYoutubeTranscriptLanguageDocs": [
+      {
+        "id": "en",
+        "youtubeId": "youtube_video_1",
+        "data": {
+          "summary": "English summary for the migration deep dive video.",
+          "transcript": [
+            {
+              "text": "Welcome to the migration deep dive in English.",
+              "offset": 0,
+              "duration": 8
+            },
+            {
+              "text": "We cover sharedData transcript migration into Postgres.",
+              "offset": 8,
+              "duration": 9
+            }
+          ],
+          "createdAt": 1704068200000,
+          "updatedAt": 1706746600000
+        }
+      },
+      {
+        "id": "de",
+        "youtubeId": "youtube_video_1",
+        "data": {
+          "summary": "Deutsche Zusammenfassung fuer den Migrationsleitfaden.",
+          "transcript": [
+            {
+              "text": "Willkommen zur deutschen Einfuehrung in die Migration.",
+              "offset": 0,
+              "duration": 8
+            },
+            {
+              "text": "Wir speichern Transkripte sprachspezifisch im Metadatenobjekt.",
+              "offset": 8,
+              "duration": 9
+            }
+          ],
+          "createdAt": 1704068200000,
+          "updatedAt": 1706746600000
+        }
+      }
+    ],
+    "contentSourceEntities": [
+      {
+        "id": "web_page_1",
+        "data": {
+          "contentId": "web_page_1",
+          "type": "web",
+          "fullHtml": "<html><body><h1>Memex Migration Guide</h1></body></html>",
+          "createdAt": 1704067200000,
+          "updatedAt": 1706745600000
+        }
+      },
+      {
+        "id": "youtube_video_1",
+        "data": {
+          "contentId": "youtube_video_1",
+          "type": "youtube",
+          "transcript": "Welcome to the migration deep dive...",
+          "createdAt": 1704068200000,
+          "updatedAt": 1706746600000
+        }
+      }
+    ],
+    "aiChatThreads": [
+      {
+        "id": "thread_legacy_1",
+        "data": {
+          "title": "Migration Thread",
+          "contentId": "web_page_1",
+          "createdAt": 1704240000000,
+          "updatedAt": 1706918400000
+        },
+        "messages": [
+          {
+            "id": "msg_1",
+            "data": {
+              "id": 1,
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "How should we migrate this user?"
+                      },
+                      {
+                        "type": "memex-reference",
+                        "attrs": {
+                          "contentId": "web_page_1",
+                          "selectorId": "selector_1",
+                          "tagId": "tag_ai",
+                          "imageId": "image_1"
                         }
+                      },
+                      {
+                        "type": "memex-reference",
+                        "attrs": {
+                          "contentId": "youtube_video_1",
+                          "selectorId": "selector_1",
+                          "tagId": "tag_work",
+                          "imageId": "image_1"
+                        }
+                      }
                     ]
-                },
-                "createdAt": 1704067200000,
-                "updatedAt": 1706745600000
-            },
-            "createTime": "2024-01-01T00:00:00.000Z",
-            "updateTime": "2024-02-01T00:00:00.000Z"
-        },
-        "entitlementsDoc": {
+                  }
+                ]
+              },
+              "createdAt": 1704240000000,
+              "updatedAt": 1704240000000
+            }
+          },
+          {
+            "id": "msg_2",
             "data": {
-                "status": "active",
-                "creditsPAYG": 120,
-                "creditsSubscription": 10,
-                "createdAt": 1704067200000,
-                "updatedAt": 1706745600000
+              "id": 2,
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Use deterministic IDs and upserts"
+                      },
+                      {
+                        "type": "memex-reference",
+                        "attrs": {
+                          "contentId": "annotation_1",
+                          "selectorId": "selector_1",
+                          "tagId": "tag_work",
+                          "imageId": "image_1"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "createdAt": 1704243600000,
+              "updatedAt": 1704243600000
             }
+          }
+        ]
+      },
+      {
+        "id": "thread_segments_page",
+        "data": {
+          "title": "Page Segment Thread",
+          "contentId": "web_page_1",
+          "createdAt": 1704247200000,
+          "updatedAt": 1704248200000
         },
-        "tags": [
-            {
-                "id": "tag_work",
-                "data": {
-                    "name": "Work",
-                    "createdAt": 1704067200000,
-                    "updatedAt": 1706745600000
-                }
-            },
-            {
-                "id": "tag_ai",
-                "data": {
-                    "name": "AI",
-                    "createdAt": 1704067200000,
-                    "updatedAt": 1706745600000
-                }
-            },
-            {
-                "id": "tag_media",
-                "data": {
-                    "name": "Media",
-                    "createdAt": 1704067200000,
-                    "updatedAt": 1706745600000
-                }
-            },
-            {
-                "id": "tag_delta",
-                "data": {
-                    "name": "Delta Tag",
-                    "createdAt": 1707004800000,
-                    "updatedAt": 1707004800000
-                }
-            }
-        ],
-        "tagFolders": [
-            {
-                "id": "folder_root",
-                "data": {
-                    "name": "Root Folder",
-                    "parentId": "",
-                    "createdAt": 1704067200000,
-                    "updatedAt": 1706745600000
-                },
-                "folderMembers": [
-                    {
-                        "id": "tag_work",
-                        "data": {
-                            "id": "tag_work",
-                            "type": "tag",
-                            "position": 1,
-                            "createdAt": 1706745600000,
-                            "updatedAt": 1706745600000
-                        }
-                    },
-                    {
-                        "id": "tag_ai",
-                        "data": {
-                            "id": "tag_ai",
-                            "type": "tag",
-                            "position": 2,
-                            "createdAt": 1706745600000,
-                            "updatedAt": 1706745600000
-                        }
-                    },
-                    {
-                        "id": "folder_social",
-                        "data": {
-                            "id": "folder_social",
-                            "type": "folder",
-                            "position": 3,
-                            "createdAt": 1706745600000,
-                            "updatedAt": 1706745600000
-                        }
-                    }
+        "messages": [
+          {
+            "id": "msg_ps_1",
+            "data": {
+              "id": 1,
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Page segment references."
+                      }
+                    ]
+                  }
                 ]
-            },
-            {
-                "id": "folder_social",
-                "data": {
-                    "name": "Social",
-                    "parentId": "folder_root",
-                    "createdAt": 1704067200100,
-                    "updatedAt": 1706745600100
+              },
+              "selectors": {
+                "page_seg_selector_1": {
+                  "id": "page_seg_selector_1",
+                  "type": "page-segment",
+                  "contentId": "web_page_1",
+                  "start": 10,
+                  "end": 48
                 },
-                "folderMembers": [
-                    {
-                        "id": "tag_media",
-                        "data": {
-                            "id": "tag_media",
-                            "type": "tag",
-                            "position": 1,
-                            "createdAt": 1706745600100,
-                            "updatedAt": 1706745600100
-                        }
-                    }
-                ]
-            },
-            {
-                "id": "folder_delta",
-                "data": {
-                    "name": "Delta Folder",
-                    "parentId": "folder_root",
-                    "createdAt": 1707005800000,
-                    "updatedAt": 1707005800000
-                },
-                "folderMembers": [
-                    {
-                        "id": "tag_delta",
-                        "data": {
-                            "id": "tag_delta",
-                            "type": "tag",
-                            "position": 1,
-                            "createdAt": 1707005800000,
-                            "updatedAt": 1707005800000
-                        }
-                    }
-                ]
-            }
-        ],
-        "contentEntities": [
-            {
-                "id": "web_page_1",
-                "data": {
-                    "type": "web",
-                    "title": "Memex Migration Guide",
-                    "fullUrl": "https://memex.garden/migration",
-                    "normalizedUrl": "memex.garden/migration",
-                    "fullText": "Migration notes and implementation details.",
-                    "tagIds": ["tag_work", "tag_ai"],
-                    "createdAt": 1704067200000,
-                    "updatedAt": 1706745600000
-                },
-                "embeddings": [
-                    {
-                        "id": "main",
-                        "data": {
-                            "embedding": [
-                                0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08
-                            ],
-                            "createdAt": 1706745600000,
-                            "updatedAt": 1706745600000
-                        }
-                    }
-                ]
-            },
-            {
-                "id": "youtube_video_1",
-                "data": {
-                    "type": "youtube",
-                    "title": "Database Migration Deep Dive",
-                    "url": "https://www.youtube.com/watch?v=abc123",
-                    "description": "Detailed migration walkthrough.",
-                    "tagIds": ["tag_ai"],
-                    "createdAt": 1704068200000,
-                    "updatedAt": 1706746600000
-                },
-                "embeddings": [
-                    {
-                        "id": "main",
-                        "data": {
-                            "embedding": [
-                                0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18
-                            ],
-                            "createdAt": 1706746600000,
-                            "updatedAt": 1706746600000
-                        }
-                    }
-                ]
-            },
-            {
-                "id": "twitter_post_1",
-                "data": {
-                    "type": "twitter",
-                    "text": "Postgres migration day 🚀",
-                    "authorHandle": "@memex",
-                    "authorName": "Memex",
-                    "url": "https://twitter.com/memex/status/1",
-                    "tagIds": ["tag_media"],
-                    "createdAt": 1704069200000,
-                    "updatedAt": 1706747600000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "reddit_post_1",
-                "data": {
-                    "type": "reddit",
-                    "title": "Migrating from Firestore to Postgres",
-                    "text": "Anyone done per-user live migration?",
-                    "subredditName": "webdev",
-                    "authorName": "u/memex_user",
-                    "url": "https://reddit.com/r/webdev/comments/xyz",
-                    "tagIds": ["tag_work"],
-                    "createdAt": 1704070200000,
-                    "updatedAt": 1706748600000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "linkedin_post_1",
-                "data": {
-                    "type": "linkedin",
-                    "text": "Shipping a resilient migration plan.",
-                    "authorName": "Memex Team",
-                    "url": "https://linkedin.com/posts/memex-1",
-                    "tagIds": ["tag_work"],
-                    "createdAt": 1704071200000,
-                    "updatedAt": 1706749600000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "pdf_doc_1",
-                "data": {
-                    "type": "pdf",
-                    "title": "Migration Architecture",
-                    "url": "https://example.com/architecture.pdf",
-                    "keywords": "migration,postgres,database",
-                    "author": "Memex",
-                    "tagIds": ["tag_work"],
-                    "createdAt": 1704072200000,
-                    "updatedAt": 1706750600000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "image_1",
-                "data": {
-                    "type": "image",
-                    "description": "Schema diagram screenshot",
-                    "sourceTitle": "Migration board",
-                    "originalUrl": "https://example.com/schema.png",
-                    "tagIds": ["tag_media"],
-                    "createdAt": 1704073200000,
-                    "updatedAt": 1706751600000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "transcribed_media_1",
-                "data": {
-                    "type": "transcribedMedia",
-                    "description": "Weekly migration planning call",
-                    "sourceTitle": "Planning Sync",
-                    "url": "https://example.com/audio/1",
-                    "tagIds": ["tag_media", "tag_ai"],
-                    "createdAt": 1704074200000,
-                    "updatedAt": 1706752600000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "annotation_1",
-                "data": {
-                    "type": "annotation",
-                    "content": {
-                        "type": "doc",
-                        "content": [
-                            {
-                                "type": "paragraph",
-                                "content": [
-                                    {
-                                        "type": "text",
-                                        "text": "Great migration notes"
-                                    },
-                                    {
-                                        "type": "memex-reference",
-                                        "attrs": {
-                                            "contentId": "web_page_1",
-                                            "selectorId": "selector_1",
-                                            "tagId": "tag_work",
-                                            "imageId": "image_1"
-                                        }
-                                    },
-                                    {
-                                        "type": "text",
-                                        "text": " and include the video context."
-                                    },
-                                    {
-                                        "type": "memex-reference",
-                                        "attrs": {
-                                            "contentId": "youtube_video_1",
-                                            "selectorId": "selector_1",
-                                            "tagId": "tag_ai",
-                                            "imageId": "image_1"
-                                        }
-                                    }
-                                ]
-                            },
-                            {
-                                "type": "paragraph",
-                                "content": [
-                                    {
-                                        "type": "text",
-                                        "text": "Cross-link to the Reddit discussion."
-                                    },
-                                    {
-                                        "type": "memex-reference",
-                                        "attrs": {
-                                            "contentId": "reddit_post_1",
-                                            "selectorId": "selector_1",
-                                            "tagId": "tag_media",
-                                            "imageId": "image_1"
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    "comment": "Need to port this to Postgres",
-                    "highlightText": "migration notes",
-                    "referenceContentIds": ["web_page_1", "youtube_video_1"],
-                    "tagIds": ["tag_work"],
-                    "selectors": {
-                        "selector_1": {
-                            "selectorId": "selector_1",
-                            "contentId": "web_page_1",
-                            "type": "text-selector",
-                            "quote": "migration notes",
-                            "color": 1,
-                            "start": 42,
-                            "end": 57
-                        }
-                    },
-                    "createdAt": 1704153600000,
-                    "updatedAt": 1706832000000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "steipete.me--posts--2025--shipping-at-inference-speed",
-                "data": {
-                    "type": "web",
-                    "title": "Shipping at Inference-Speed",
-                    "fullUrl": "https://steipete.me/posts/2025/shipping-at-inference-speed",
-                    "normalizedUrl": "steipete.me/posts/2025/shipping-at-inference-speed",
-                    "fullText": "Cross-reference projects all the time.",
-                    "createdAt": 1704154600000,
-                    "updatedAt": 1706833000000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "HN5Q4ZuljvJKL5raLcq4",
-                "data": {
-                    "type": "annotation",
-                    "content": {
-                        "type": "doc",
-                        "content": [
-                            {
-                                "type": "paragraph",
-                                "content": [
-                                    {
-                                        "type": "text",
-                                        "text": "I cross-reference projects all the time."
-                                    }
-                                ]
-                            },
-                            {
-                                "type": "memex-reference",
-                                "attrs": {
-                                    "contentId": "steipete.me--posts--2025--shipping-at-inference-speed"
-                                }
-                            }
-                        ]
-                    },
-                    "comment": "I cross-reference projects all the time.",
-                    "highlightText": "cross-reference projects",
-                    "referenceContentIds": [
-                        "steipete.me--posts--2025--shipping-at-inference-speed"
-                    ],
-                    "selectors": {
-                        "524bc134": {
-                            "selectorId": "524bc134",
-                            "contentId": "steipete.me--posts--2025--shipping-at-inference-speed",
-                            "type": "text-selector",
-                            "quote": "cross-reference projects",
-                            "color": 1,
-                            "start": 12256,
-                            "end": 12561
-                        }
-                    },
-                    "createdAt": 1704155600000,
-                    "updatedAt": 1706834000000
-                },
-                "embeddings": []
-            },
-            {
-                "id": "chat_thread_entity_1",
-                "data": {
-                    "type": "chatThread",
-                    "title": "Inline Chat Thread Entity",
-                    "contentId": "web_page_1",
-                    "createdAt": 1704075200000,
-                    "updatedAt": 1706753600000,
-                    "tagIds": ["tag_ai"]
-                },
-                "embeddings": []
-            }
-        ],
-        "sharedDataYoutubeTranscriptLanguageDocs": [
-            {
-                "id": "en",
-                "youtubeId": "youtube_video_1",
-                "data": {
-                    "summary": "English summary for the migration deep dive video.",
-                    "transcript": [
-                        {
-                            "text": "Welcome to the migration deep dive in English.",
-                            "offset": 0,
-                            "duration": 8
-                        },
-                        {
-                            "text": "We cover sharedData transcript migration into Postgres.",
-                            "offset": 8,
-                            "duration": 9
-                        }
-                    ],
-                    "createdAt": 1704068200000,
-                    "updatedAt": 1706746600000
+                "thread_text_selector_1": {
+                  "id": "thread_text_selector_1",
+                  "type": "text-selector",
+                  "contentId": "web_page_1",
+                  "quote": "Migration notes"
                 }
-            },
-            {
-                "id": "de",
-                "youtubeId": "youtube_video_1",
-                "data": {
-                    "summary": "Deutsche Zusammenfassung fuer den Migrationsleitfaden.",
-                    "transcript": [
-                        {
-                            "text": "Willkommen zur deutschen Einfuehrung in die Migration.",
-                            "offset": 0,
-                            "duration": 8
-                        },
-                        {
-                            "text": "Wir speichern Transkripte sprachspezifisch im Metadatenobjekt.",
-                            "offset": 8,
-                            "duration": 9
-                        }
-                    ],
-                    "createdAt": 1704068200000,
-                    "updatedAt": 1706746600000
+              },
+              "referenceContentIds": ["web_page_1", "page_seg_selector_1"],
+              "llmReferences": {
+                "0": {
+                  "id": "web_page_1"
                 }
+              },
+              "createdAt": 1704247200000,
+              "updatedAt": 1704247200000
             }
-        ],
-        "contentSourceEntities": [
-            {
-                "id": "web_page_1",
-                "data": {
-                    "contentId": "web_page_1",
-                    "type": "web",
-                    "fullHtml": "<html><body><h1>Memex Migration Guide</h1></body></html>",
-                    "createdAt": 1704067200000,
-                    "updatedAt": 1706745600000
-                }
-            },
-            {
-                "id": "youtube_video_1",
-                "data": {
-                    "contentId": "youtube_video_1",
-                    "type": "youtube",
-                    "transcript": "Welcome to the migration deep dive...",
-                    "createdAt": 1704068200000,
-                    "updatedAt": 1706746600000
-                }
-            }
-        ],
-        "aiChatThreads": [
-            {
-                "id": "thread_legacy_1",
-                "data": {
-                    "title": "Migration Thread",
-                    "contentId": "web_page_1",
-                    "createdAt": 1704240000000,
-                    "updatedAt": 1706918400000
-                },
-                "messages": [
-                    {
-                        "id": "msg_1",
-                        "data": {
-                            "id": 1,
-                            "content": {
-                                "type": "doc",
-                                "content": [
-                                    {
-                                        "type": "paragraph",
-                                        "content": [
-                                            {
-                                                "type": "text",
-                                                "text": "How should we migrate this user?"
-                                            },
-                                            {
-                                                "type": "memex-reference",
-                                                "attrs": {
-                                                    "contentId": "web_page_1",
-                                                    "selectorId": "selector_1",
-                                                    "tagId": "tag_ai",
-                                                    "imageId": "image_1"
-                                                }
-                                            },
-                                            {
-                                                "type": "memex-reference",
-                                                "attrs": {
-                                                    "contentId": "youtube_video_1",
-                                                    "selectorId": "selector_1",
-                                                    "tagId": "tag_work",
-                                                    "imageId": "image_1"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            "createdAt": 1704240000000,
-                            "updatedAt": 1704240000000
-                        }
-                    },
-                    {
-                        "id": "msg_2",
-                        "data": {
-                            "id": 2,
-                            "content": {
-                                "type": "doc",
-                                "content": [
-                                    {
-                                        "type": "paragraph",
-                                        "content": [
-                                            {
-                                                "type": "text",
-                                                "text": "Use deterministic IDs and upserts"
-                                            },
-                                            {
-                                                "type": "memex-reference",
-                                                "attrs": {
-                                                    "contentId": "annotation_1",
-                                                    "selectorId": "selector_1",
-                                                    "tagId": "tag_work",
-                                                    "imageId": "image_1"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            "createdAt": 1704243600000,
-                            "updatedAt": 1704243600000
-                        }
-                    }
+          },
+          {
+            "id": "msg_ps_2",
+            "data": {
+              "id": 2,
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Unsaved reference entry."
+                      }
+                    ]
+                  }
                 ]
-            },
-            {
-                "id": "thread_segments_page",
-                "data": {
-                    "title": "Page Segment Thread",
-                    "contentId": "web_page_1",
-                    "createdAt": 1704247200000,
-                    "updatedAt": 1704248200000
-                },
-                "messages": [
-                    {
-                        "id": "msg_ps_1",
-                        "data": {
-                            "id": 1,
-                            "content": {
-                                "type": "doc",
-                                "content": [
-                                    {
-                                        "type": "paragraph",
-                                        "content": [
-                                            {
-                                                "type": "text",
-                                                "text": "Page segment references."
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            "selectors": {
-                                "page_seg_selector_1": {
-                                    "id": "page_seg_selector_1",
-                                    "type": "page-segment",
-                                    "contentId": "web_page_1",
-                                    "start": 10,
-                                    "end": 48
-                                },
-                                "thread_text_selector_1": {
-                                    "id": "thread_text_selector_1",
-                                    "type": "text-selector",
-                                    "contentId": "web_page_1",
-                                    "quote": "Migration notes"
-                                }
-                            },
-                            "referenceContentIds": [
-                                "web_page_1",
-                                "page_seg_selector_1"
-                            ],
-                            "llmReferences": {
-                                "0": {
-                                    "id": "web_page_1"
-                                }
-                            },
-                            "createdAt": 1704247200000,
-                            "updatedAt": 1704247200000
-                        }
-                    },
-                    {
-                        "id": "msg_ps_2",
-                        "data": {
-                            "id": 2,
-                            "content": {
-                                "type": "doc",
-                                "content": [
-                                    {
-                                        "type": "paragraph",
-                                        "content": [
-                                            {
-                                                "type": "text",
-                                                "text": "Unsaved reference entry."
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            "unsavedContentReferences": [
-                                {
-                                    "id": "unsaved_thread_web_1",
-                                    "type": "web",
-                                    "title": "Unsaved Web Reference",
-                                    "url": "https://example.com/unsaved-web",
-                                    "normalizedUrl": "example.com/unsaved-web"
-                                }
-                            ],
-                            "llmReferences": {
-                                "1": {
-                                    "id": "unsaved_thread_web_1"
-                                }
-                            },
-                            "createdAt": 1704248200000,
-                            "updatedAt": 1704248200000
-                        }
-                    }
-                ]
-            },
-            {
-                "id": "thread_segments_youtube",
-                "data": {
-                    "title": "YouTube Segment Thread",
-                    "createdAt": 1707007200000,
-                    "updatedAt": 1707008200000
-                },
-                "messages": [
-                    {
-                        "id": "msg_yt_1",
-                        "data": {
-                            "id": 1,
-                            "content": {
-                                "type": "doc",
-                                "content": [
-                                    {
-                                        "type": "paragraph",
-                                        "content": [
-                                            {
-                                                "type": "text",
-                                                "text": "YouTube segments in chat thread."
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            "selectors": {
-                                "youtube_seg_selector_1": {
-                                    "id": "youtube_seg_selector_1",
-                                    "type": "youtube-segment",
-                                    "contentId": "youtube_video_1",
-                                    "startTime": 5,
-                                    "endTime": 12
-                                },
-                                "youtube_range_selector_1": {
-                                    "id": "youtube_range_selector_1",
-                                    "type": "youtube-range-selector",
-                                    "contentId": "youtube_video_1",
-                                    "startTime": 14,
-                                    "endTime": 28
-                                }
-                            },
-                            "referenceContentIds": [
-                                "youtube_video_1",
-                                "youtube_seg_selector_1"
-                            ],
-                            "unsaved_content_references": {
-                                "unsaved_thread_linkedin_1": {
-                                    "id": "unsaved_thread_linkedin_1",
-                                    "type": "linkedin",
-                                    "text": "Unsaved LinkedIn reference",
-                                    "url": "https://linkedin.com/posts/unsaved-thread-1"
-                                }
-                            },
-                            "llmReferences": {
-                                "0": {
-                                    "id": "youtube_video_1"
-                                },
-                                "1": {
-                                    "id": "unsaved_thread_linkedin_1"
-                                }
-                            },
-                            "createdAt": 1707007200000,
-                            "updatedAt": 1707007200000
-                        }
-                    }
-                ]
-            }
-        ],
-        "promptTemplates": [
-            {
-                "id": "prompt-template-1",
-                "data": {
-                    "id": "prompt-template-1",
-                    "title": "Summarize",
-                    "promptText": "Summarize this content with key takeaways.",
-                    "orderPos": 1,
-                    "icon": "sparkles",
-                    "createdAt": 1704326400000,
-                    "updatedAt": 1707004800000
+              },
+              "unsavedContentReferences": [
+                {
+                  "id": "unsaved_thread_web_1",
+                  "type": "web",
+                  "title": "Unsaved Web Reference",
+                  "url": "https://example.com/unsaved-web",
+                  "normalizedUrl": "example.com/unsaved-web"
                 }
+              ],
+              "llmReferences": {
+                "1": {
+                  "id": "unsaved_thread_web_1"
+                }
+              },
+              "createdAt": 1704248200000,
+              "updatedAt": 1704248200000
             }
-        ],
-        "expectedReferenceEdges": [
-            {
-                "sourceLegacyId": "steipete.me--posts--2025--shipping-at-inference-speed",
-                "targetLegacyId": "HN5Q4ZuljvJKL5raLcq4"
-            },
-            {
-                "sourceLegacyId": "HN5Q4ZuljvJKL5raLcq4",
-                "targetLegacyId": "524bc134"
-            },
-            {
-                "sourceLegacyId": "524bc134",
-                "targetLegacyId": "steipete.me--posts--2025--shipping-at-inference-speed"
+          }
+        ]
+      },
+      {
+        "id": "thread_segments_youtube",
+        "data": {
+          "title": "YouTube Segment Thread",
+          "createdAt": 1707007200000,
+          "updatedAt": 1707008200000
+        },
+        "messages": [
+          {
+            "id": "msg_yt_1",
+            "data": {
+              "id": 1,
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "YouTube segments in chat thread."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "selectors": {
+                "youtube_seg_selector_1": {
+                  "id": "youtube_seg_selector_1",
+                  "type": "youtube-segment",
+                  "contentId": "youtube_video_1",
+                  "startTime": 5,
+                  "endTime": 12
+                },
+                "youtube_range_selector_1": {
+                  "id": "youtube_range_selector_1",
+                  "type": "youtube-range-selector",
+                  "contentId": "youtube_video_1",
+                  "startTime": 14,
+                  "endTime": 28
+                }
+              },
+              "referenceContentIds": [
+                "youtube_video_1",
+                "youtube_seg_selector_1"
+              ],
+              "unsaved_content_references": {
+                "unsaved_thread_linkedin_1": {
+                  "id": "unsaved_thread_linkedin_1",
+                  "type": "linkedin",
+                  "text": "Unsaved LinkedIn reference",
+                  "url": "https://linkedin.com/posts/unsaved-thread-1"
+                }
+              },
+              "llmReferences": {
+                "0": {
+                  "id": "youtube_video_1"
+                },
+                "1": {
+                  "id": "unsaved_thread_linkedin_1"
+                }
+              },
+              "createdAt": 1707007200000,
+              "updatedAt": 1707007200000
             }
-        ],
-        "excludeDerivedReferenceContentIdsForLegacyIds": [
-            "HN5Q4ZuljvJKL5raLcq4"
-        ],
-        "unknownCollections": []
-    }
+          }
+        ]
+      }
+    ],
+    "promptTemplates": [
+      {
+        "id": "prompt-template-1",
+        "data": {
+          "id": "prompt-template-1",
+          "title": "Summarize",
+          "promptText": "Summarize this content with key takeaways.",
+          "orderPos": 1,
+          "icon": "sparkles",
+          "createdAt": 1704326400000,
+          "updatedAt": 1707004800000
+        }
+      }
+    ],
+    "expectedReferenceEdges": [
+      {
+        "sourceLegacyId": "steipete.me--posts--2025--shipping-at-inference-speed",
+        "targetLegacyId": "HN5Q4ZuljvJKL5raLcq4"
+      },
+      {
+        "sourceLegacyId": "HN5Q4ZuljvJKL5raLcq4",
+        "targetLegacyId": "524bc134"
+      },
+      {
+        "sourceLegacyId": "524bc134",
+        "targetLegacyId": "steipete.me--posts--2025--shipping-at-inference-speed"
+      }
+    ],
+    "excludeDerivedReferenceContentIdsForLegacyIds": ["HN5Q4ZuljvJKL5raLcq4"],
+    "unknownCollections": []
+  }
 }

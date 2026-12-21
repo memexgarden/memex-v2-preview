@@ -5,29 +5,28 @@
  * overwrite newer state. Requests also stop when the owning Logic cleans up.
  */
 export class LatestRequest {
-    private controller: AbortController | undefined
+  private controller: AbortController | undefined;
 
-    constructor(private readonly ownerSignal: AbortSignal) {}
+  constructor(private readonly ownerSignal: AbortSignal) {}
 
-    /** Cancel the previous request and return the signal for a new one. */
-    start(): AbortSignal {
-        this.cancel()
-        const controller = new AbortController()
-        this.controller = controller
-        if (this.ownerSignal.aborted) {
-            controller.abort()
-        } else {
-            this.ownerSignal.addEventListener(
-                'abort',
-                () => controller.abort(),
-                { once: true, signal: controller.signal },
-            )
-        }
-        return controller.signal
+  /** Cancel the previous request and return the signal for a new one. */
+  start(): AbortSignal {
+    this.cancel();
+    const controller = new AbortController();
+    this.controller = controller;
+    if (this.ownerSignal.aborted) {
+      controller.abort();
+    } else {
+      this.ownerSignal.addEventListener("abort", () => controller.abort(), {
+        once: true,
+        signal: controller.signal,
+      });
     }
+    return controller.signal;
+  }
 
-    cancel(): void {
-        this.controller?.abort()
-        this.controller = undefined
-    }
+  cancel(): void {
+    this.controller?.abort();
+    this.controller = undefined;
+  }
 }

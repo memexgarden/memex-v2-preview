@@ -1,2 +1,2 @@
 /** 900KB */
-export const MAX_CHUNK_SIZE = 900 * 1024
+export const MAX_CHUNK_SIZE = 900 * 1024;

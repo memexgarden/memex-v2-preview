@@ -1,1 +1,1 @@
-export * from '@/utils/save-pdf-url'
+export * from "@/utils/save-pdf-url";

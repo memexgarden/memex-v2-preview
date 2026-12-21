@@ -1,739 +1,740 @@
 import type {
-    PersistedContentEntityType,
-    WebContentType,
-} from '@app/common/features/content-entity-types/types'
-import type { JSONContent } from '@app/common/types/tiptap-json-content'
-import type { AIThinkingLevel } from '@app/common/features/prompt-templates/storage/types'
-import type { DBDocument } from '@app/common/storage/types'
-import type { VideoMetadata } from '../media-transcription/types'
+  PersistedContentEntityType,
+  WebContentType,
+} from "@app/common/features/content-entity-types/types";
+import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
+import type { DBDocument } from "@app/common/storage/types";
+import type { VideoMetadata } from "../media-transcription/types";
 import type {
-    SpeakerIdsMap,
-    TranscriptSegment,
-} from '../transcript-display/types'
+  SpeakerIdsMap,
+  TranscriptSegment,
+} from "../transcript-display/types";
 import type {
-    LocalizedStructuredVideoChapterData,
-    LocalizedStructuredVideoSummaryData,
-} from '@app/common/features/video-summary/types'
+  LocalizedStructuredVideoChapterData,
+  LocalizedStructuredVideoSummaryData,
+} from "@app/common/features/video-summary/types";
 
-import type { ContentBodyRef, TranscriptBodyRef } from '../content-bodies/types'
-import type { TranscriptSegment as YoutubeTranscriptSegment } from '../youtube/types'
-import type { OpenRouterMessage } from '@app/common/features/ai-chat/types'
-import type { SpecialTagType, TagType } from './constants'
+import type {
+  ContentBodyRef,
+  TranscriptBodyRef,
+} from "../content-bodies/types";
+import type { TranscriptSegment as YoutubeTranscriptSegment } from "../youtube/types";
+import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
+import type { SpecialTagType, TagType } from "./constants";
 export {
-    getSpecialTagTypeFromTag,
-    X_BOOKMARK_FOLDER_TAG_TYPE,
-} from './constants'
-export type { TwitterSaveType } from './constants'
+  getSpecialTagTypeFromTag,
+  X_BOOKMARK_FOLDER_TAG_TYPE,
+} from "./constants";
+export type { TwitterSaveType } from "./constants";
 import type {
-    PublicWebDetectionEvidence,
-    PublicWebScope,
-} from './public-web-detection'
-import type { PublicUserProfile } from '../users/cloud-functions/types'
+  PublicWebDetectionEvidence,
+  PublicWebScope,
+} from "./public-web-detection";
+import type { PublicUserProfile } from "../users/cloud-functions/types";
 import type {
-    AgentRun,
-    AgentRunApproval,
-    AgentRunArtifact,
-    AgentRunEvent,
-} from '../agent-runs/types'
-import type { AiRuntimeProvider } from '@app/common/features/ai-runtime/types'
+  AgentRun,
+  AgentRunApproval,
+  AgentRunArtifact,
+  AgentRunEvent,
+} from "../agent-runs/types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 
 export type {
-    SpeakerIdentityCandidate,
-    SpeakerIdentityCandidates,
-    SpeakerIdentityConfidence,
-    SpeakerIdentitySocialHandle,
-    SpeakerIdsMap,
-} from '../transcript-display/types'
+  SpeakerIdentityCandidate,
+  SpeakerIdentityCandidates,
+  SpeakerIdentityConfidence,
+  SpeakerIdentitySocialHandle,
+  SpeakerIdsMap,
+} from "../transcript-display/types";
 export type {
-    StructuredVideoChapter,
-    StructuredVideoChapters,
-    StructuredVideoSummary,
-    StructuredVideoSummaryEvidenceFragment,
-    StructuredVideoSummaryPoint,
-    StructuredVideoSummarySignalTag,
-} from '@app/common/features/video-summary/types'
+  StructuredVideoChapter,
+  StructuredVideoChapters,
+  StructuredVideoSummary,
+  StructuredVideoSummaryEvidenceFragment,
+  StructuredVideoSummaryPoint,
+  StructuredVideoSummarySignalTag,
+} from "@app/common/features/video-summary/types";
 
 export {
-    isPersistedContentEntityType,
-    parsePersistedContentEntityTypes,
-    PERSISTED_CONTENT_ENTITY_TYPES,
-    PERSISTED_CONTENT_ENTITY_TYPES_DOC,
-    type PersistedContentEntityType,
-    type WebContentType,
-} from '@app/common/features/content-entity-types/types'
+  isPersistedContentEntityType,
+  parsePersistedContentEntityTypes,
+  PERSISTED_CONTENT_ENTITY_TYPES,
+  PERSISTED_CONTENT_ENTITY_TYPES_DOC,
+  type PersistedContentEntityType,
+  type WebContentType,
+} from "@app/common/features/content-entity-types/types";
 
 export type SearchRetrievalExecutor = (params: {
-    rpcName: 'lexical_search_v2' | 'hybrid_search_v2'
-    payload: Record<string, unknown>
-}) => Promise<unknown>
+  rpcName: "lexical_search_v2" | "hybrid_search_v2";
+  payload: Record<string, unknown>;
+}) => Promise<unknown>;
 
 export type ContentEntity = (
-    | PageEntity
-    | SubstackPostEntity
-    | PdfContentEntity
-    | AnnotationEntity
-    | ImageContentEntity
-    | TweetContentEntity
-    | TwitterProfileContentEntity
-    | InstagramContentEntity
-    | InstagramProfileContentEntity
-    | LinkedInProfileContentEntity
-    | LinkedInCompanyContentEntity
-    | SubstackPublicationContentEntity
-    | YoutubeChannelContentEntity
-    | FacebookContentEntity
-    | YoutubeContentEntity
-    | YoutubeShortsContentEntity
-    | TiktokContentEntity
-    | RumbleContentEntity
-    | RumbleChannelContentEntity
-    | BookContentEntity
-    | AudiobookContentEntity
-    | LinkedInContentEntity
-    | RedditContentEntity
-    | SubredditContentEntity
-    | ChatGPTContentEntity
-    | ClaudeContentEntity
-    | TranscribedMediaContentEntity
-    | ChatThreadEntity
-    | SelectorEntity
+  | PageEntity
+  | SubstackPostEntity
+  | PdfContentEntity
+  | AnnotationEntity
+  | ImageContentEntity
+  | TweetContentEntity
+  | TwitterProfileContentEntity
+  | InstagramContentEntity
+  | InstagramProfileContentEntity
+  | LinkedInProfileContentEntity
+  | LinkedInCompanyContentEntity
+  | SubstackPublicationContentEntity
+  | YoutubeChannelContentEntity
+  | FacebookContentEntity
+  | YoutubeContentEntity
+  | YoutubeShortsContentEntity
+  | TiktokContentEntity
+  | RumbleContentEntity
+  | RumbleChannelContentEntity
+  | BookContentEntity
+  | AudiobookContentEntity
+  | LinkedInContentEntity
+  | RedditContentEntity
+  | SubredditContentEntity
+  | ChatGPTContentEntity
+  | ClaudeContentEntity
+  | TranscribedMediaContentEntity
+  | ChatThreadEntity
+  | SelectorEntity
 ) & {
-    unsaved?: boolean
-    tag_ratings?: Record<TagEntity['id'], number | null>
-}
+  unsaved?: boolean;
+  tag_ratings?: Record<TagEntity["id"], number | null>;
+};
 
 export type InternalContentType =
-    | 'annotation'
-    | 'image'
-    | 'transcribedMedia'
-    | 'selector'
-    | 'chatThread'
+  | "annotation"
+  | "image"
+  | "transcribedMedia"
+  | "selector"
+  | "chatThread";
 
-export type ContentType = WebContentType | InternalContentType
+export type ContentType = WebContentType | InternalContentType;
 
 export type SelectorType =
-    | 'text_selector'
-    | 'media_range'
-    | 'video_screenshot'
-    | 'transcript_chunk'
-    | 'text_chunk'
-    | 'title'
-    | 'description'
-    | 'summary'
-    | 'image_description'
-    | 'image'
-    | 'drawing'
+  | "text_selector"
+  | "media_range"
+  | "video_screenshot"
+  | "transcript_chunk"
+  | "text_chunk"
+  | "title"
+  | "description"
+  | "summary"
+  | "image_description"
+  | "image"
+  | "drawing";
 
 export type AutoGeneratedSelectorType =
-    | 'transcript_chunk'
-    | 'text_chunk'
-    | 'title'
-    | 'description'
-    | 'summary'
-    | 'image_description'
+  | "transcript_chunk"
+  | "text_chunk"
+  | "title"
+  | "description"
+  | "summary"
+  | "image_description";
 
-export type VideoTranscriptSelectorType = 'transcript_chunk'
+export type VideoTranscriptSelectorType = "transcript_chunk";
 
 const VIDEO_TRANSCRIPT_SELECTOR_TYPE_SET = new Set<VideoTranscriptSelectorType>(
-    ['transcript_chunk'],
-)
+  ["transcript_chunk"],
+);
 
 const AUTO_GENERATED_SELECTOR_TYPE_SET = new Set<AutoGeneratedSelectorType>([
-    'transcript_chunk',
-    'text_chunk',
-    'title',
-    'description',
-    'summary',
-    'image_description',
-])
+  "transcript_chunk",
+  "text_chunk",
+  "title",
+  "description",
+  "summary",
+  "image_description",
+]);
 
 export function isVideoTranscriptSelectorType(
-    value: unknown,
+  value: unknown,
 ): value is VideoTranscriptSelectorType {
-    return (
-        typeof value === 'string' &&
-        VIDEO_TRANSCRIPT_SELECTOR_TYPE_SET.has(
-            value as VideoTranscriptSelectorType,
-        )
-    )
+  return (
+    typeof value === "string" &&
+    VIDEO_TRANSCRIPT_SELECTOR_TYPE_SET.has(value as VideoTranscriptSelectorType)
+  );
 }
 
 export function isAutoGeneratedSelectorType(
-    value: unknown,
+  value: unknown,
 ): value is AutoGeneratedSelectorType {
-    return (
-        typeof value === 'string' &&
-        AUTO_GENERATED_SELECTOR_TYPE_SET.has(value as AutoGeneratedSelectorType)
-    )
+  return (
+    typeof value === "string" &&
+    AUTO_GENERATED_SELECTOR_TYPE_SET.has(value as AutoGeneratedSelectorType)
+  );
 }
 
 interface ContentEntityBase<
-    T extends ContentType,
-    ExternalId extends string | null = string,
+  T extends ContentType,
+  ExternalId extends string | null = string,
 > extends DBDocument {
-    type: T
-    user_id?: string
-    external_id?: ExternalId
-    url?: string
-    tag_ids?: TagEntity['id'][]
-    tag_ratings?: Record<TagEntity['id'], number | null>
-    reference_content_ids?: DBDocument['id'][]
-    // Stored page bodies live in object storage. `html` and `full_text` are
-    // only present when a reader asked for them (see content-bodies/types).
-    html_ref?: ContentBodyRef | null
-    full_text_ref?: ContentBodyRef | null
+  type: T;
+  user_id?: string;
+  external_id?: ExternalId;
+  url?: string;
+  tag_ids?: TagEntity["id"][];
+  tag_ratings?: Record<TagEntity["id"], number | null>;
+  reference_content_ids?: DBDocument["id"][];
+  // Stored page bodies live in object storage. `html` and `full_text` are
+  // only present when a reader asked for them (see content-bodies/types).
+  html_ref?: ContentBodyRef | null;
+  full_text_ref?: ContentBodyRef | null;
 }
 
-export interface PageEntity extends ContentEntityBase<'web'> {
-    title: string
-    url: string
-    normalized_url: string
-    canonical_url?: string
-    favicon_url?: string
-    description?: string
-    image_url?: string
-    keywords?: string
-    author?: string
-    published_at?: number
-    isPaywalled?: boolean
-    public_web_scope?: PublicWebScope
-    public_web_detection_evidence?: PublicWebDetectionEvidence[]
-    html?: string
-    full_text?: string
-    summary?: string
+export interface PageEntity extends ContentEntityBase<"web"> {
+  title: string;
+  url: string;
+  normalized_url: string;
+  canonical_url?: string;
+  favicon_url?: string;
+  description?: string;
+  image_url?: string;
+  keywords?: string;
+  author?: string;
+  published_at?: number;
+  isPaywalled?: boolean;
+  public_web_scope?: PublicWebScope;
+  public_web_detection_evidence?: PublicWebDetectionEvidence[];
+  html?: string;
+  full_text?: string;
+  summary?: string;
 }
 
-export interface SubstackPostEntity extends ContentEntityBase<'substack'> {
-    title: string
-    url: string
-    normalized_url: string
-    canonical_url?: string
-    favicon_url?: string
-    description?: string
-    image_url?: string
-    keywords?: string
-    author?: string
-    published_at?: number
-    isPaywalled?: boolean
-    public_web_scope?: PublicWebScope
-    public_web_detection_evidence?: PublicWebDetectionEvidence[]
-    html?: string
-    full_text?: string
-    summary?: string
+export interface SubstackPostEntity extends ContentEntityBase<"substack"> {
+  title: string;
+  url: string;
+  normalized_url: string;
+  canonical_url?: string;
+  favicon_url?: string;
+  description?: string;
+  image_url?: string;
+  keywords?: string;
+  author?: string;
+  published_at?: number;
+  isPaywalled?: boolean;
+  public_web_scope?: PublicWebScope;
+  public_web_detection_evidence?: PublicWebDetectionEvidence[];
+  html?: string;
+  full_text?: string;
+  summary?: string;
 }
 
-export interface ClaudeContentEntity extends ContentEntityBase<'claude'> {
-    title: string
-    url: string
-    normalized_url: string
-    canonical_url?: string
-    favicon_url?: string
-    description?: string
-    image_url?: string
-    keywords?: string
-    author?: string
-    published_at?: number
-    html?: string
-    full_text?: string
+export interface ClaudeContentEntity extends ContentEntityBase<"claude"> {
+  title: string;
+  url: string;
+  normalized_url: string;
+  canonical_url?: string;
+  favicon_url?: string;
+  description?: string;
+  image_url?: string;
+  keywords?: string;
+  author?: string;
+  published_at?: number;
+  html?: string;
+  full_text?: string;
 }
 
-export interface ChatGPTContentEntity extends ContentEntityBase<'chatgpt'> {
-    title: string
-    url: string
-    normalized_url: string
-    canonical_url?: string
-    favicon_url?: string
-    description?: string
-    image_url?: string
-    keywords?: string
-    author?: string
-    published_at?: number
-    html?: string
-    full_text?: string
+export interface ChatGPTContentEntity extends ContentEntityBase<"chatgpt"> {
+  title: string;
+  url: string;
+  normalized_url: string;
+  canonical_url?: string;
+  favicon_url?: string;
+  description?: string;
+  image_url?: string;
+  keywords?: string;
+  author?: string;
+  published_at?: number;
+  html?: string;
+  full_text?: string;
 }
 
-export interface PdfContentEntity extends ContentEntityBase<'pdf'> {
-    title: string
-    keywords?: string
-    authors?: string[]
-    abstract?: string
-    abstract_source?: 'explicit' | 'generated'
-    published_at?: number
-    image_url?: string
-    url: string
-    canonical_fingerprint?: string
-    page_count?: number
-    source_urls?: string[]
+export interface PdfContentEntity extends ContentEntityBase<"pdf"> {
+  title: string;
+  keywords?: string;
+  authors?: string[];
+  abstract?: string;
+  abstract_source?: "explicit" | "generated";
+  published_at?: number;
+  image_url?: string;
+  url: string;
+  canonical_fingerprint?: string;
+  page_count?: number;
+  source_urls?: string[];
 }
 
-export type PdfDocumentSourceType = 'remote' | 'local'
+export type PdfDocumentSourceType = "remote" | "local";
 
 export interface PdfDocumentPage {
-    pageNumber: number
-    text: string
+  pageNumber: number;
+  text: string;
 }
 
 export interface PdfDocumentSource {
-    sourceType: PdfDocumentSourceType
-    url?: string
+  sourceType: PdfDocumentSourceType;
+  url?: string;
 }
 
-export interface AnnotationEntity extends ContentEntityBase<'annotation'> {
-    content: JSONContent
-    text: string
-    private?: boolean
+export interface AnnotationEntity extends ContentEntityBase<"annotation"> {
+  content: JSONContent;
+  text: string;
+  private?: boolean;
 }
 
-export interface ImageContentEntity extends ContentEntityBase<'image'> {
-    description: string
-    original_url?: string
-    is_reference?: boolean
-    source_url?: string
-    source_title?: string
-    asset_id?: string
-    storage_path?: string
-    mime_type?: string
+export interface ImageContentEntity extends ContentEntityBase<"image"> {
+  description: string;
+  original_url?: string;
+  is_reference?: boolean;
+  source_url?: string;
+  source_title?: string;
+  asset_id?: string;
+  storage_path?: string;
+  mime_type?: string;
 }
 
 export interface TweetLink {
-    /** The t.co short link as X put it in the text. */
-    short_url: string
-    expanded_url: string
-    display_url?: string
-    /**
-     * `media` links stand for an attached photo or video and are not in
-     * `text`; `quote` links point at the quoted post.
-     */
-    kind?: 'media' | 'quote' | 'link'
-    media_key?: string
-    media_type?: 'photo' | 'video' | 'animated_gif'
-    /** Code point offsets of the link in the text as X returned it. */
-    start?: number
-    end?: number
+  /** The t.co short link as X put it in the text. */
+  short_url: string;
+  expanded_url: string;
+  display_url?: string;
+  /**
+   * `media` links stand for an attached photo or video and are not in
+   * `text`; `quote` links point at the quoted post.
+   */
+  kind?: "media" | "quote" | "link";
+  media_key?: string;
+  media_type?: "photo" | "video" | "animated_gif";
+  /** Code point offsets of the link in the text as X returned it. */
+  start?: number;
+  end?: number;
 }
 
 export interface TweetContentEntity extends ContentEntityBase<
-    'twitter',
-    string | null
+  "twitter",
+  string | null
 > {
-    author_id?: string
-    author_name: string
-    author_handle: string
-    author_profile_image_url?: string
-    author_verified?: boolean
-    author_verified_type?: string
-    title?: string
-    text: string
-    quote_tweet?: string
-    published_at?: number
-    save_type?: 'like' | 'retweet' | 'bookmark'
-    media: TweetMediaEntry[]
-    links?: TweetLink[]
+  author_id?: string;
+  author_name: string;
+  author_handle: string;
+  author_profile_image_url?: string;
+  author_verified?: boolean;
+  author_verified_type?: string;
+  title?: string;
+  text: string;
+  quote_tweet?: string;
+  published_at?: number;
+  save_type?: "like" | "retweet" | "bookmark";
+  media: TweetMediaEntry[];
+  links?: TweetLink[];
 }
 
 interface ImageLikeMediaEntryBase {
-    asset_id?: string
-    original_url?: string
-    storage_path?: string
-    description?: string
+  asset_id?: string;
+  original_url?: string;
+  storage_path?: string;
+  description?: string;
 }
 
 export interface ImageMediaEntry extends ImageLikeMediaEntryBase {
-    type: 'image'
+  type: "image";
 }
 
 export interface AvatarMediaEntry extends ImageLikeMediaEntryBase {
-    type: 'avatar'
+  type: "avatar";
 }
 
 export interface BannerMediaEntry extends ImageLikeMediaEntryBase {
-    type: 'banner'
+  type: "banner";
 }
 
 export type VideoTranscriptMap = {
-    [language: string]: TranscriptSegment[] | SpeakerIdsMap | undefined
-    en?: TranscriptSegment[]
-    speakerIds?: SpeakerIdsMap
-}
+  [language: string]: TranscriptSegment[] | SpeakerIdsMap | undefined;
+  en?: TranscriptSegment[];
+  speakerIds?: SpeakerIdsMap;
+};
 
 export interface VideoMediaEntry {
-    type: 'video'
-    asset_id?: string
-    original_url?: string
-    audio_url?: string
-    audio_file?: {
-        asset_id?: string
-        original_url?: string
-    }
-    duration?: number
-    duration_ms?: number
-    thumbnail?: ImageMediaEntry
-    // Loaded only when a reader asked for transcripts; stored in object
-    // storage and referenced by `transcript_ref`.
-    transcript?: VideoTranscriptMap
-    transcript_ref?: TranscriptBodyRef
-    transcript_status?: 'available' | 'empty' | 'unavailable' | 'failed'
-    transcript_error?: string
-    summary?: Record<string, string>
-    summary_data?: LocalizedStructuredVideoSummaryData
-    chapter_data?: LocalizedStructuredVideoChapterData
+  type: "video";
+  asset_id?: string;
+  original_url?: string;
+  audio_url?: string;
+  audio_file?: {
+    asset_id?: string;
+    original_url?: string;
+  };
+  duration?: number;
+  duration_ms?: number;
+  thumbnail?: ImageMediaEntry;
+  // Loaded only when a reader asked for transcripts; stored in object
+  // storage and referenced by `transcript_ref`.
+  transcript?: VideoTranscriptMap;
+  transcript_ref?: TranscriptBodyRef;
+  transcript_status?: "available" | "empty" | "unavailable" | "failed";
+  transcript_error?: string;
+  summary?: Record<string, string>;
+  summary_data?: LocalizedStructuredVideoSummaryData;
+  chapter_data?: LocalizedStructuredVideoChapterData;
 }
 
 export interface TweetYoutubeMediaEntry {
-    type: 'youtube'
-    asset_id?: string
-    original_url?: string
+  type: "youtube";
+  asset_id?: string;
+  original_url?: string;
 }
 
 export type MediaEntry =
-    | ImageMediaEntry
-    | AvatarMediaEntry
-    | BannerMediaEntry
-    | VideoMediaEntry
-    | TweetYoutubeMediaEntry
+  | ImageMediaEntry
+  | AvatarMediaEntry
+  | BannerMediaEntry
+  | VideoMediaEntry
+  | TweetYoutubeMediaEntry;
 
 export type TweetMediaEntry =
-    | ImageMediaEntry
-    | VideoMediaEntry
-    | TweetYoutubeMediaEntry
+  | ImageMediaEntry
+  | VideoMediaEntry
+  | TweetYoutubeMediaEntry;
 
-export type SocialPostMediaEntry = ImageMediaEntry | VideoMediaEntry
+export type SocialPostMediaEntry = ImageMediaEntry | VideoMediaEntry;
 
-export type TwitterProfileMediaEntry = AvatarMediaEntry | BannerMediaEntry
+export type TwitterProfileMediaEntry = AvatarMediaEntry | BannerMediaEntry;
 
 export interface TwitterProfileBioLink {
-    short_url: string
-    expanded_url: string
+  short_url: string;
+  expanded_url: string;
 }
 
-export interface TwitterProfileContentEntity extends ContentEntityBase<'twitterProfile'> {
-    author_name: string
-    author_handle: string
-    author_id: string
-    description: string
-    bio_links?: TwitterProfileBioLink[]
-    media: TwitterProfileMediaEntry[]
+export interface TwitterProfileContentEntity extends ContentEntityBase<"twitterProfile"> {
+  author_name: string;
+  author_handle: string;
+  author_id: string;
+  description: string;
+  bio_links?: TwitterProfileBioLink[];
+  media: TwitterProfileMediaEntry[];
 }
 
 export interface YoutubeChannelImage {
-    url: string
-    width?: number
-    height?: number
+  url: string;
+  width?: number;
+  height?: number;
 }
 
-export type YoutubeChannelMediaEntry = AvatarMediaEntry | BannerMediaEntry
+export type YoutubeChannelMediaEntry = AvatarMediaEntry | BannerMediaEntry;
 
-export interface SubstackPublicationContentEntity extends ContentEntityBase<'substackPublication'> {
-    title: string
-    feed_url: string
-    site_url?: string
-    description?: string
-    author_name?: string
-    source_platform: 'substack'
-    initial_backfill_url?: string
-    avatar_path?: string
+export interface SubstackPublicationContentEntity extends ContentEntityBase<"substackPublication"> {
+  title: string;
+  feed_url: string;
+  site_url?: string;
+  description?: string;
+  author_name?: string;
+  source_platform: "substack";
+  initial_backfill_url?: string;
+  avatar_path?: string;
 }
 
-export interface YoutubeChannelContentEntity extends ContentEntityBase<'youtubeChannel'> {
-    title: string
-    description: string
-    channel_handle?: string
-    country?: string
-    avatar_path?: string
-    avatar?: YoutubeChannelImage[]
-    banner?: YoutubeChannelImage[]
-    media?: YoutubeChannelMediaEntry[]
+export interface YoutubeChannelContentEntity extends ContentEntityBase<"youtubeChannel"> {
+  title: string;
+  description: string;
+  channel_handle?: string;
+  country?: string;
+  avatar_path?: string;
+  avatar?: YoutubeChannelImage[];
+  banner?: YoutubeChannelImage[];
+  media?: YoutubeChannelMediaEntry[];
 }
 
-export interface FacebookContentEntity extends ContentEntityBase<'facebook'> {
-    post_id: string
-    post_url_token?: string
-    video_id?: string
-    text: string
-    author_name: string
-    author_handle?: string
-    author_id: string
-    author_profile_picture_url?: string
-    published_at?: number
-    media: SocialPostMediaEntry[]
+export interface FacebookContentEntity extends ContentEntityBase<"facebook"> {
+  post_id: string;
+  post_url_token?: string;
+  video_id?: string;
+  text: string;
+  author_name: string;
+  author_handle?: string;
+  author_id: string;
+  author_profile_picture_url?: string;
+  published_at?: number;
+  media: SocialPostMediaEntry[];
 }
 
-export interface InstagramContentEntity extends ContentEntityBase<'instagram'> {
-    shortcode: string
-    url?: string
-    caption: string
-    author_name: string
-    author_handle: string
-    author_id?: string
-    author_profile_picture_url?: string
-    profile_content_id?: string
-    instagram_kind: 'post' | 'reel'
-    media: SocialPostMediaEntry[]
+export interface InstagramContentEntity extends ContentEntityBase<"instagram"> {
+  shortcode: string;
+  url?: string;
+  caption: string;
+  author_name: string;
+  author_handle: string;
+  author_id?: string;
+  author_profile_picture_url?: string;
+  profile_content_id?: string;
+  instagram_kind: "post" | "reel";
+  media: SocialPostMediaEntry[];
 }
 
-export interface InstagramProfileContentEntity extends ContentEntityBase<'instagramProfile'> {
-    author_handle: string
-    author_id?: string
-    author_name: string
-    url?: string
-    description?: string
-    follower_count?: number
-    following_count?: number
-    is_private?: boolean
-    is_verified?: boolean
-    bio_links?: string[]
-    media?: AvatarMediaEntry[]
+export interface InstagramProfileContentEntity extends ContentEntityBase<"instagramProfile"> {
+  author_handle: string;
+  author_id?: string;
+  author_name: string;
+  url?: string;
+  description?: string;
+  follower_count?: number;
+  following_count?: number;
+  is_private?: boolean;
+  is_verified?: boolean;
+  bio_links?: string[];
+  media?: AvatarMediaEntry[];
 }
 
-export type YoutubeVideoContentType = 'youtube' | 'youtubeShorts'
+export type YoutubeVideoContentType = "youtube" | "youtubeShorts";
 
 export interface YoutubeVideoLikeContentEntityBase<
-    T extends YoutubeVideoContentType,
+  T extends YoutubeVideoContentType,
 > extends ContentEntityBase<T> {
-    title: string
-    description: string
-    published_at: number
-    channel_id?: string
-    channel_title?: string
-    channel_avatar_path?: string
-    media?: SocialPostMediaEntry[]
+  title: string;
+  description: string;
+  published_at: number;
+  channel_id?: string;
+  channel_title?: string;
+  channel_avatar_path?: string;
+  media?: SocialPostMediaEntry[];
 }
 
-export interface YoutubeContentEntity extends YoutubeVideoLikeContentEntityBase<'youtube'> {}
+export interface YoutubeContentEntity extends YoutubeVideoLikeContentEntityBase<"youtube"> {}
 
-export interface YoutubeShortsContentEntity extends YoutubeVideoLikeContentEntityBase<'youtubeShorts'> {}
+export interface YoutubeShortsContentEntity extends YoutubeVideoLikeContentEntityBase<"youtubeShorts"> {}
 
 export type YoutubeVideoLikeContentEntity =
-    | YoutubeContentEntity
-    | YoutubeShortsContentEntity
+  | YoutubeContentEntity
+  | YoutubeShortsContentEntity;
 
-export interface TiktokContentEntity extends ContentEntityBase<'tiktok'> {
-    description: string
-    author: {
-        key: string
-        signature?: string
-        avatarMedium?: string
-        avatarImg?: string
-        id: string
-        nickname?: string
-        uniqueId?: string
-    }
-    media: SocialPostMediaEntry[]
+export interface TiktokContentEntity extends ContentEntityBase<"tiktok"> {
+  description: string;
+  author: {
+    key: string;
+    signature?: string;
+    avatarMedium?: string;
+    avatarImg?: string;
+    id: string;
+    nickname?: string;
+    uniqueId?: string;
+  };
+  media: SocialPostMediaEntry[];
 }
 
-export interface RumbleContentEntity extends ContentEntityBase<'rumble'> {
-    title: string
-    url: string
-    description?: string
-    author_name?: string
-    author_url?: string
-    /** Shared `rumbleChannel` entity id, set once enrichment saved the author. */
-    channel_content_id?: string
-    channel_avatar_url?: string
-    /** Primary entry is the video, carrying thumbnail, duration and transcript. */
-    media: SocialPostMediaEntry[]
+export interface RumbleContentEntity extends ContentEntityBase<"rumble"> {
+  title: string;
+  url: string;
+  description?: string;
+  author_name?: string;
+  author_url?: string;
+  /** Shared `rumbleChannel` entity id, set once enrichment saved the author. */
+  channel_content_id?: string;
+  channel_avatar_url?: string;
+  /** Primary entry is the video, carrying thumbnail, duration and transcript. */
+  media: SocialPostMediaEntry[];
 }
 
-export interface RumbleChannelContentEntity extends ContentEntityBase<'rumbleChannel'> {
-    title: string
-    url: string
-    channel_path: string
-    description?: string
-    follower_count?: number
-    media?: AvatarMediaEntry[]
+export interface RumbleChannelContentEntity extends ContentEntityBase<"rumbleChannel"> {
+  title: string;
+  url: string;
+  channel_path: string;
+  description?: string;
+  follower_count?: number;
+  media?: AvatarMediaEntry[];
 }
 
-export type BookIdentitySource = 'isbn' | 'google_books' | 'kindle'
+export type BookIdentitySource = "isbn" | "google_books" | "kindle";
 
 export interface BookGoogleBooksMetadata {
-    volume_id?: string
-    canonical_volume_link?: string
-    info_link?: string
-    preview_link?: string
-    match_confidence?: 'high' | 'medium' | 'low'
-    match_reason?: string
+  volume_id?: string;
+  canonical_volume_link?: string;
+  info_link?: string;
+  preview_link?: string;
+  match_confidence?: "high" | "medium" | "low";
+  match_reason?: string;
 }
 
 export interface BookOpenLibraryMetadata {
-    work_key?: string
-    edition_key?: string
-    cover_id?: number
-    match_confidence?: 'high' | 'medium' | 'low'
-    match_reason?: string
+  work_key?: string;
+  edition_key?: string;
+  cover_id?: number;
+  match_confidence?: "high" | "medium" | "low";
+  match_reason?: string;
 }
 
 export interface BookKindleMetadata {
-    marketplace_domain?: string
-    asin?: string
-    kindle_book_id?: string
-    notebook_url?: string
-    reader_url?: string
-    cover_url?: string
-    reading_progress?: string
-    sources?: string[]
+  marketplace_domain?: string;
+  asin?: string;
+  kindle_book_id?: string;
+  notebook_url?: string;
+  reader_url?: string;
+  cover_url?: string;
+  reading_progress?: string;
+  sources?: string[];
 }
 
-export interface BookContentEntity extends ContentEntityBase<'book'> {
-    title: string
-    subtitle?: string
-    authors?: string[]
-    publisher?: string
-    published_at?: number
-    page_count?: number
-    language?: string
-    categories?: string[]
-    description?: string
-    isbn_10?: string[]
-    isbn_13?: string[]
-    cover_url?: string
-    source_identity: BookIdentitySource
-    google_books?: BookGoogleBooksMetadata
-    open_library?: BookOpenLibraryMetadata
-    kindle?: BookKindleMetadata
-    superseded_by_content_id?: string
+export interface BookContentEntity extends ContentEntityBase<"book"> {
+  title: string;
+  subtitle?: string;
+  authors?: string[];
+  publisher?: string;
+  published_at?: number;
+  page_count?: number;
+  language?: string;
+  categories?: string[];
+  description?: string;
+  isbn_10?: string[];
+  isbn_13?: string[];
+  cover_url?: string;
+  source_identity: BookIdentitySource;
+  google_books?: BookGoogleBooksMetadata;
+  open_library?: BookOpenLibraryMetadata;
+  kindle?: BookKindleMetadata;
+  superseded_by_content_id?: string;
 }
 
-export interface AudiobookContentEntity extends ContentEntityBase<'audiobook'> {
-    title: string
-    subtitle?: string
-    authors?: string[]
-    narrators?: string[]
-    publisher?: string
-    published_at?: number
-    language?: string
-    categories?: string[]
-    description?: string
-    cover_url?: string
-    source_identity: 'kindle' | 'audible'
-    kindle?: BookKindleMetadata
+export interface AudiobookContentEntity extends ContentEntityBase<"audiobook"> {
+  title: string;
+  subtitle?: string;
+  authors?: string[];
+  narrators?: string[];
+  publisher?: string;
+  published_at?: number;
+  language?: string;
+  categories?: string[];
+  description?: string;
+  cover_url?: string;
+  source_identity: "kindle" | "audible";
+  kindle?: BookKindleMetadata;
 }
 
 export interface LinkedInContentEntity extends ContentEntityBase<
-    'linkedin',
-    string | null
+  "linkedin",
+  string | null
 > {
-    text: string
-    url?: string
-    quote_post?: string
-    title?: string
-    headline?: string
-    article_body?: string
-    og_description?: string
-    author_name?: string
-    author_handle?: string
-    author_id?: string
-    author_url?: string
-    author_avatar_url?: string
-    author_follower_count?: number
-    published_at?: number
-    media?: SocialPostMediaEntry[]
-    computed?: Record<string, unknown>
+  text: string;
+  url?: string;
+  quote_post?: string;
+  title?: string;
+  headline?: string;
+  article_body?: string;
+  og_description?: string;
+  author_name?: string;
+  author_handle?: string;
+  author_id?: string;
+  author_url?: string;
+  author_avatar_url?: string;
+  author_follower_count?: number;
+  published_at?: number;
+  media?: SocialPostMediaEntry[];
+  computed?: Record<string, unknown>;
 }
 
-export interface LinkedInProfileContentEntity extends ContentEntityBase<'linkedinProfile'> {
-    title: string
-    author_name: string
-    author_handle?: string
-    author_id?: string
-    url?: string
-    description?: string
-    author_avatar_url?: string
-    follower_count?: number
-    media?: Array<AvatarMediaEntry | BannerMediaEntry>
+export interface LinkedInProfileContentEntity extends ContentEntityBase<"linkedinProfile"> {
+  title: string;
+  author_name: string;
+  author_handle?: string;
+  author_id?: string;
+  url?: string;
+  description?: string;
+  author_avatar_url?: string;
+  follower_count?: number;
+  media?: Array<AvatarMediaEntry | BannerMediaEntry>;
 }
 
-export interface LinkedInCompanyContentEntity extends ContentEntityBase<'linkedinCompany'> {
-    title: string
-    name?: string
-    url: string
-    canonical_url: string
-    about?: string
-    description?: string
-    slogan?: string
-    employee_count?: number
-    website?: string
-    industry?: string
-    company_size?: string
-    headquarters?: string
-    company_type?: string
-    founded?: number
-    logo_url?: string
-    banner_url?: string
-    media?: Array<AvatarMediaEntry | BannerMediaEntry>
+export interface LinkedInCompanyContentEntity extends ContentEntityBase<"linkedinCompany"> {
+  title: string;
+  name?: string;
+  url: string;
+  canonical_url: string;
+  about?: string;
+  description?: string;
+  slogan?: string;
+  employee_count?: number;
+  website?: string;
+  industry?: string;
+  company_size?: string;
+  headquarters?: string;
+  company_type?: string;
+  founded?: number;
+  logo_url?: string;
+  banner_url?: string;
+  media?: Array<AvatarMediaEntry | BannerMediaEntry>;
 }
 
 export interface RedditComment {
-    id: string
-    author_name: string
-    text: string
-    score?: number
-    created_utc?: number
-    replies?: RedditComment[]
+  id: string;
+  author_name: string;
+  text: string;
+  score?: number;
+  created_utc?: number;
+  replies?: RedditComment[];
 }
 
-export interface RedditContentEntity extends ContentEntityBase<'reddit'> {
-    title?: string
-    text: string
-    author_name: string
-    author_handle: string
-    author_favicon_url?: string
-    subreddit_favicon_url?: string
-    media?: SocialPostMediaEntry[]
-    media_urls?: string[]
-    videos?: {
-        url: string
-        preview_url?: string
-    }[]
-    permalink?: string
-    subreddit_id?: string
-    subreddit_name?: string
-    comment_count?: number
-    published_at?: number
-    comments?: RedditComment[]
-    image_analysis?: {
-        [imageUrl: string]: {
-            description: string
-        }
-    }
+export interface RedditContentEntity extends ContentEntityBase<"reddit"> {
+  title?: string;
+  text: string;
+  author_name: string;
+  author_handle: string;
+  author_favicon_url?: string;
+  subreddit_favicon_url?: string;
+  media?: SocialPostMediaEntry[];
+  media_urls?: string[];
+  videos?: {
+    url: string;
+    preview_url?: string;
+  }[];
+  permalink?: string;
+  subreddit_id?: string;
+  subreddit_name?: string;
+  comment_count?: number;
+  published_at?: number;
+  comments?: RedditComment[];
+  image_analysis?: {
+    [imageUrl: string]: {
+      description: string;
+    };
+  };
 }
 
-export interface SubredditContentEntity extends ContentEntityBase<'subreddit'> {
-    subreddit_id: string
-    subreddit_name: string
-    title?: string
-    description?: string
-    subscribers?: number
-    active_user_count?: number
-    source_platform?: 'reddit'
-    avatar_path?: string
-    media?: Array<AvatarMediaEntry | BannerMediaEntry>
+export interface SubredditContentEntity extends ContentEntityBase<"subreddit"> {
+  subreddit_id: string;
+  subreddit_name: string;
+  title?: string;
+  description?: string;
+  subscribers?: number;
+  active_user_count?: number;
+  source_platform?: "reddit";
+  avatar_path?: string;
+  media?: Array<AvatarMediaEntry | BannerMediaEntry>;
 }
 
-export interface TranscribedMediaContentEntity extends ContentEntityBase<'transcribedMedia'> {
-    metadata: VideoMetadata
-    identifiers: string[]
+export interface TranscribedMediaContentEntity extends ContentEntityBase<"transcribedMedia"> {
+  metadata: VideoMetadata;
+  identifiers: string[];
 }
 
 export interface AgentThreadDocument {
-    title?: string
-    message_schema_version: 2
-    messages: ChatMessageEntity[]
-    agent_state: ChatThreadAgentState
-    reference_content_ids?: string[]
+  title?: string;
+  message_schema_version: 2;
+  messages: ChatMessageEntity[];
+  agent_state: ChatThreadAgentState;
+  reference_content_ids?: string[];
 }
 
 export interface ChatThreadEntity
-    extends ContentEntityBase<'chatThread'>, AgentThreadDocument {}
+  extends ContentEntityBase<"chatThread">, AgentThreadDocument {}
 
 export type ChatMessageJsonValue =
-    | string
-    | number
-    | boolean
-    | null
-    | ChatMessageJsonValue[]
-    | { [key: string]: ChatMessageJsonValue }
+  | string
+  | number
+  | boolean
+  | null
+  | ChatMessageJsonValue[]
+  | { [key: string]: ChatMessageJsonValue };
 
-export type ChatMessageRole = 'user' | 'assistant' | 'system' | 'signal'
+export type ChatMessageRole = "user" | "assistant" | "system" | "signal";
 
 /**
  * Durable message categories. V2 messages can contain several part
@@ -742,50 +743,50 @@ export type ChatMessageRole = 'user' | 'assistant' | 'system' | 'signal'
  * `content.parts` is the runtime/provider projection.
  */
 export type ChatMessageType =
-    | 'text'
-    | 'tool-call'
-    | 'tool-result'
-    | 'reasoning'
-    | 'source'
-    | 'signal'
+  | "text"
+  | "tool-call"
+  | "tool-result"
+  | "reasoning"
+  | "source"
+  | "signal";
 
 export interface ChatMessagePart {
-    type: string
-    [key: string]: ChatMessageJsonValue
+  type: string;
+  [key: string]: ChatMessageJsonValue;
 }
 
 export interface ChatMessageMemexMetadata {
-    legacy_message_id?: number
-    editor_content?: JSONContent
-    llm_message?: OpenRouterMessage
-    ai_run?: ChatMessageAIRunConfig
-    agent_run_id?: string
-    agent_event_id?: string
-    agent_event_index?: number
-    event_type?: string
-    payload?: ChatMessageJsonValue
-    tool_name?: string
-    tool_payload?: ChatMessageJsonValue
-    artifact_id?: string
-    approval_id?: string
-    reference_content_entity_ids?: string[]
-    visibility?: 'conversation' | 'internal'
-    error?: string
-    error_code?: string
-    draft?: boolean
+  legacy_message_id?: number;
+  editor_content?: JSONContent;
+  llm_message?: OpenRouterMessage;
+  ai_run?: ChatMessageAIRunConfig;
+  agent_run_id?: string;
+  agent_event_id?: string;
+  agent_event_index?: number;
+  event_type?: string;
+  payload?: ChatMessageJsonValue;
+  tool_name?: string;
+  tool_payload?: ChatMessageJsonValue;
+  artifact_id?: string;
+  approval_id?: string;
+  reference_content_entity_ids?: string[];
+  visibility?: "conversation" | "internal";
+  error?: string;
+  error_code?: string;
+  draft?: boolean;
 }
 
 export function getChatMessageMemexMetadata(
-    message: ChatMessageEntity,
+  message: ChatMessageEntity,
 ): ChatMessageMemexMetadata | undefined {
-    const metadata = message.content.metadata as
-        | ChatMessageContentMetadata
-        | undefined
-    return metadata?.memex
+  const metadata = message.content.metadata as
+    | ChatMessageContentMetadata
+    | undefined;
+  return metadata?.memex;
 }
 
 export interface ChatMessageContentMetadata extends Record<string, unknown> {
-    memex?: ChatMessageMemexMetadata
+  memex?: ChatMessageMemexMetadata;
 }
 
 /**
@@ -794,67 +795,67 @@ export interface ChatMessageContentMetadata extends Record<string, unknown> {
  * chatThread content-entity metadata.
  */
 export interface ChatMessageEntity {
-    id: string
-    role: ChatMessageRole
-    type: ChatMessageType
-    createdAt: string
-    threadId?: string
-    resourceId?: string
-    content: {
-        format: 2
-        parts: ChatMessagePart[]
-        experimental_attachments?: ChatMessageJsonValue
-        content?: ChatMessageJsonValue
-        toolInvocations?: ChatMessageJsonValue
-        reasoning?: ChatMessageJsonValue
-        annotations?: ChatMessageJsonValue
-        metadata?: ChatMessageContentMetadata
-        providerMetadata?: Record<string, ChatMessageJsonValue>
-    }
+  id: string;
+  role: ChatMessageRole;
+  type: ChatMessageType;
+  createdAt: string;
+  threadId?: string;
+  resourceId?: string;
+  content: {
+    format: 2;
+    parts: ChatMessagePart[];
+    experimental_attachments?: ChatMessageJsonValue;
+    content?: ChatMessageJsonValue;
+    toolInvocations?: ChatMessageJsonValue;
+    reasoning?: ChatMessageJsonValue;
+    annotations?: ChatMessageJsonValue;
+    metadata?: ChatMessageContentMetadata;
+    providerMetadata?: Record<string, ChatMessageJsonValue>;
+  };
 }
 
-export type ChatThreadAgentExecutionMode = 'direct' | 'agent'
+export type ChatThreadAgentExecutionMode = "direct" | "agent";
 
 export type ChatThreadAgentExecutionStatus =
-    | 'queued'
-    | 'running'
-    | 'waiting_for_approval'
-    | 'waiting_for_input'
-    | 'completed'
-    | 'failed'
-    | 'cancelled'
+  | "queued"
+  | "running"
+  | "waiting_for_approval"
+  | "waiting_for_input"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 /**
  * The only mutable agent state retained on a chat thread. Completed run
  * history is represented by typed chat messages correlated through `run.id`.
  */
 export interface ChatThreadCurrentExecution extends AgentRun {
-    pending_approvals?: AgentRunApproval[]
-    checkpoint?: ChatMessageJsonValue
+  pending_approvals?: AgentRunApproval[];
+  checkpoint?: ChatMessageJsonValue;
 }
 
 export interface ChatThreadAgentState {
-    revision: number
-    last_idempotency_key?: string
-    current_execution?: ChatThreadCurrentExecution
-    provider_runtime?: ChatThreadProviderRuntimeState
+  revision: number;
+  last_idempotency_key?: string;
+  current_execution?: ChatThreadCurrentExecution;
+  provider_runtime?: ChatThreadProviderRuntimeState;
 }
 
 export interface ChatThreadProviderRuntimeState {
-    provider: AiRuntimeProvider
-    connection_id: string
-    session_binding_id: string
-    native_session_id?: string
-    state_generation: number
-    conversation_revision?: number
-    runtime_version: string
-    adapter_version: string
+  provider: AiRuntimeProvider;
+  connection_id: string;
+  session_binding_id: string;
+  native_session_id?: string;
+  state_generation: number;
+  conversation_revision?: number;
+  runtime_version: string;
+  adapter_version: string;
 }
 
 export interface ChatMessageAIRunConfig {
-    mode?: string
-    model?: string
-    thinkingLevel?: AIThinkingLevel
+  mode?: string;
+  model?: string;
+  thinkingLevel?: AIThinkingLevel;
 }
 
 /**
@@ -862,357 +863,353 @@ export interface ChatMessageAIRunConfig {
  * written as the durable chatThread message representation.
  */
 export interface LegacyChatMessageEntity {
-    id: number
-    persistedMessageId?: string
-    content: JSONContent
-    llmMessage?: OpenRouterMessage
-    aiRun?: ChatMessageAIRunConfig
-    error?: string
-    errorCode?: string
+  id: number;
+  persistedMessageId?: string;
+  content: JSONContent;
+  llmMessage?: OpenRouterMessage;
+  aiRun?: ChatMessageAIRunConfig;
+  error?: string;
+  errorCode?: string;
 }
 
 /** Migration-only shape for chat threads persisted before message schema v2. */
 export type LegacyChatThreadEntity = Omit<
-    ChatThreadEntity,
-    'message_schema_version' | 'messages' | 'agent_state'
+  ChatThreadEntity,
+  "message_schema_version" | "messages" | "agent_state"
 > & {
-    message_schema_version?: never
-    messages: LegacyChatMessageEntity[]
-    agent_state?: never
-}
+  message_schema_version?: never;
+  messages: LegacyChatMessageEntity[];
+  agent_state?: never;
+};
 
-export type UnsavedReference = ContentEntity
+export type UnsavedReference = ContentEntity;
 
 export type FailedUrlInboxSource =
-    | 'mobile-share'
-    | 'dashboard-manual'
-    | 'dashboard-bridge'
-    | 'in-page-save'
+  | "mobile-share"
+  | "dashboard-manual"
+  | "dashboard-bridge"
+  | "in-page-save";
 
-export type FailedUrlInboxContentType = string
+export type FailedUrlInboxContentType = string;
 
 /** An AI connection that a save's auto-tagging or summary could not use. */
 export type ContentProcessingAiConnectionUnavailable = {
-    stage: 'auto_tagging' | 'summary'
-    provider: string
-    connectionId: string | null
-}
+  stage: "auto_tagging" | "summary";
+  provider: string;
+  connectionId: string | null;
+};
 
 export interface FailedUrlInboxEntry extends DBDocument {
-    user_id: string | null
-    url: string
-    normalized_url: string
-    content_type: FailedUrlInboxContentType
-    source: FailedUrlInboxSource
-    failure_code?: string
-    failure_message: string
+  user_id: string | null;
+  url: string;
+  normalized_url: string;
+  content_type: FailedUrlInboxContentType;
+  source: FailedUrlInboxSource;
+  failure_code?: string;
+  failure_message: string;
 }
 
 export type TagEntity = DBDocument & {
-    name: string
-    user_id?: string
-    type?: 'tag' | 'folder'
-    hidden?: boolean
-    special_type?: SpecialTagType
-    tag_type?: TagType
-    external_id?: string
-    avatar_path?: string
-}
+  name: string;
+  user_id?: string;
+  type?: "tag" | "folder";
+  hidden?: boolean;
+  special_type?: SpecialTagType;
+  tag_type?: TagType;
+  external_id?: string;
+  avatar_path?: string;
+};
 
-export type { AutoTaggingRuleEntity } from '../auto-tagging/rule-entity'
+export type { AutoTaggingRuleEntity } from "../auto-tagging/rule-entity";
 
 interface SelectorContentEntityBase extends DBDocument {
-    type: 'selector'
-    user_id?: string
-    external_id?: string
-    url?: string
-    media_index?: number
-    index?: number
-    target_id: DBDocument['id']
-    target_entity?: ContentEntity
-    tag_ids?: TagEntity['id'][]
+  type: "selector";
+  user_id?: string;
+  external_id?: string;
+  url?: string;
+  media_index?: number;
+  index?: number;
+  target_id: DBDocument["id"];
+  target_entity?: ContentEntity;
+  tag_ids?: TagEntity["id"][];
 }
 
 export type TextSelectorEntity = SelectorContentEntityBase & {
-    selector_type:
-        | 'text_selector'
-        | 'title'
-        | 'description'
-        | 'summary'
-        | 'image_description'
-    quote: string
-    content?: JSONContent
-    prefix?: string
-    suffix?: string
-    start?: number
-    end?: number
-    page_number?: number
-    position?: Record<string, unknown>
-    color?: number
-}
+  selector_type:
+    | "text_selector"
+    | "title"
+    | "description"
+    | "summary"
+    | "image_description";
+  quote: string;
+  content?: JSONContent;
+  prefix?: string;
+  suffix?: string;
+  start?: number;
+  end?: number;
+  page_number?: number;
+  position?: Record<string, unknown>;
+  color?: number;
+};
 
 export type TextChunkSelectorEntity = SelectorContentEntityBase & {
-    selector_type: 'text_chunk'
-    quote: string
-    position?: number
-    element_type?:
-        | 'paragraph'
-        | 'header1'
-        | 'header2'
-        | 'header3'
-        | 'header4'
-        | 'header5'
-        | 'header6'
-        | 'list'
-        | 'blockquote'
-        | 'code'
-        | 'table'
-    color?: number
-}
+  selector_type: "text_chunk";
+  quote: string;
+  position?: number;
+  element_type?:
+    | "paragraph"
+    | "header1"
+    | "header2"
+    | "header3"
+    | "header4"
+    | "header5"
+    | "header6"
+    | "list"
+    | "blockquote"
+    | "code"
+    | "table";
+  color?: number;
+};
 
 export type ImageSelectorEntity = SelectorContentEntityBase & {
-    selector_type: 'image'
-    target_id: DBDocument['id']
-    image?: string
-    color: number
-    description?: string
-    asset_type?: string
-    mime_type?: string
-    width?: number
-    height?: number
-    byte_length?: number
-    pageStart?: number
-    pageEnd?: number
-    media_index?: number
-    unpdf_image_key?: string
-    position?: Record<string, unknown>
-}
+  selector_type: "image";
+  target_id: DBDocument["id"];
+  image?: string;
+  color: number;
+  description?: string;
+  asset_type?: string;
+  mime_type?: string;
+  width?: number;
+  height?: number;
+  byte_length?: number;
+  pageStart?: number;
+  pageEnd?: number;
+  media_index?: number;
+  unpdf_image_key?: string;
+  position?: Record<string, unknown>;
+};
 
 export type PdfDrawingPoint = {
-    x: number
-    y: number
-}
+  x: number;
+  y: number;
+};
 
 export type PdfDrawingStroke = {
-    points: PdfDrawingPoint[]
-    width?: number
-}
+  points: PdfDrawingPoint[];
+  width?: number;
+};
 
 export type DrawingSelectorEntity = SelectorContentEntityBase & {
-    selector_type: 'drawing'
-    target_id: DBDocument['id']
-    color: number
-    description?: string
-    pageStart: number
-    pageEnd: number
-    drawing: {
-        opacity: number
-        strokes: PdfDrawingStroke[]
-    }
-    position?: Record<string, unknown>
-}
+  selector_type: "drawing";
+  target_id: DBDocument["id"];
+  color: number;
+  description?: string;
+  pageStart: number;
+  pageEnd: number;
+  drawing: {
+    opacity: number;
+    strokes: PdfDrawingStroke[];
+  };
+  position?: Record<string, unknown>;
+};
 
 export type MediaRangeSelectorEntity = SelectorContentEntityBase & {
-    selector_type: 'media_range'
-    target_id: DBDocument['id']
-    start_time?: number
-    end_time?: number
-    color?: number
-    text?: string
-}
+  selector_type: "media_range";
+  target_id: DBDocument["id"];
+  start_time?: number;
+  end_time?: number;
+  color?: number;
+  text?: string;
+};
 
 export type TranscriptSegmentSelectorEntity = SelectorContentEntityBase & {
-    selector_type: VideoTranscriptSelectorType
-    target_id: DBDocument['id']
-    start_time: number
-    end_time?: number
-    speaker_id?: string | number
-    text: string
-}
+  selector_type: VideoTranscriptSelectorType;
+  target_id: DBDocument["id"];
+  start_time: number;
+  end_time?: number;
+  speaker_id?: string | number;
+  text: string;
+};
 
 export type VideoScreenshotSelectorEntity = SelectorContentEntityBase & {
-    selector_type: 'video_screenshot'
-    target_id: DBDocument['id']
-    start_time: number
-    end_time?: number
-    image_id: DBDocument['id']
-    color?: number
-    text?: string
-    description?: string
-}
+  selector_type: "video_screenshot";
+  target_id: DBDocument["id"];
+  start_time: number;
+  end_time?: number;
+  image_id: DBDocument["id"];
+  color?: number;
+  text?: string;
+  description?: string;
+};
 
 export type SelectorEntity =
-    | TextSelectorEntity
-    | TextChunkSelectorEntity
-    | ImageSelectorEntity
-    | DrawingSelectorEntity
-    | MediaRangeSelectorEntity
-    | TranscriptSegmentSelectorEntity
-    | VideoScreenshotSelectorEntity
+  | TextSelectorEntity
+  | TextChunkSelectorEntity
+  | ImageSelectorEntity
+  | DrawingSelectorEntity
+  | MediaRangeSelectorEntity
+  | TranscriptSegmentSelectorEntity
+  | VideoScreenshotSelectorEntity;
 
 export function isVideoTranscriptSelectorEntity(
-    value: Partial<SelectorEntity> | unknown,
+  value: Partial<SelectorEntity> | unknown,
 ): value is TranscriptSegmentSelectorEntity {
-    if (!value || typeof value !== 'object') {
-        return false
-    }
+  if (!value || typeof value !== "object") {
+    return false;
+  }
 
-    return isVideoTranscriptSelectorType(
-        (value as { selector_type?: unknown }).selector_type,
-    )
+  return isVideoTranscriptSelectorType(
+    (value as { selector_type?: unknown }).selector_type,
+  );
 }
 
 export type ContentEntityReference = {
-    id: ContentEntity['id']
-    type?: 'reply' | 'quote'
-    visibility?: 'private'
-    entityType?: ContentEntity['type']
-    sharedResourceIds?: string[]
-}
+  id: ContentEntity["id"];
+  type?: "reply" | "quote";
+  visibility?: "private";
+  entityType?: ContentEntity["type"];
+  sharedResourceIds?: string[];
+};
 
 export function toContentEntityReferences(
-    ids: ContentEntity['id'][],
-    options?: Omit<ContentEntityReference, 'id'>,
+  ids: ContentEntity["id"][],
+  options?: Omit<ContentEntityReference, "id">,
 ): ContentEntityReference[] {
-    return ids.map((id) => ({
-        id,
-        ...(options?.type ? { type: options.type } : {}),
-        ...(options?.visibility ? { visibility: options.visibility } : {}),
-        ...(options?.entityType ? { entityType: options.entityType } : {}),
-        ...(options?.sharedResourceIds?.length
-            ? { sharedResourceIds: [...new Set(options.sharedResourceIds)] }
-            : {}),
-    }))
+  return ids.map((id) => ({
+    id,
+    ...(options?.type ? { type: options.type } : {}),
+    ...(options?.visibility ? { visibility: options.visibility } : {}),
+    ...(options?.entityType ? { entityType: options.entityType } : {}),
+    ...(options?.sharedResourceIds?.length
+      ? { sharedResourceIds: [...new Set(options.sharedResourceIds)] }
+      : {}),
+  }));
 }
 
 export function getContentEntityReferenceIds(
-    references?: Array<ContentEntityReference | ContentEntity['id']> | null,
-): ContentEntity['id'][] {
-    return (
-        references?.map((reference) =>
-            typeof reference === 'string' ? reference : reference.id,
-        ) ?? []
-    )
+  references?: Array<ContentEntityReference | ContentEntity["id"]> | null,
+): ContentEntity["id"][] {
+  return (
+    references?.map((reference) =>
+      typeof reference === "string" ? reference : reference.id,
+    ) ?? []
+  );
 }
 
 export function mergeContentEntityReferences(
-    existing: ContentEntityReference[] | undefined,
-    incoming: ContentEntityReference[],
+  existing: ContentEntityReference[] | undefined,
+  incoming: ContentEntityReference[],
 ): ContentEntityReference[] {
-    const referencesById = new Map<
-        ContentEntity['id'],
-        ContentEntityReference
-    >()
+  const referencesById = new Map<ContentEntity["id"], ContentEntityReference>();
 
-    for (const reference of [...(existing ?? []), ...incoming]) {
-        const previousReference = referencesById.get(reference.id)
-        const sharedResourceIds = [
-            ...new Set([
-                ...(previousReference?.sharedResourceIds ?? []),
-                ...(reference.sharedResourceIds ?? []),
-            ]),
-        ]
-        referencesById.set(reference.id, {
-            id: reference.id,
-            ...((previousReference?.type ?? reference.type) != null
-                ? { type: previousReference?.type ?? reference.type }
-                : {}),
-            ...(previousReference?.visibility === 'private' ||
-            reference.visibility === 'private'
-                ? { visibility: 'private' as const }
-                : {}),
-            ...((reference.entityType ?? previousReference?.entityType)
-                ? {
-                      entityType:
-                          reference.entityType ?? previousReference?.entityType,
-                  }
-                : {}),
-            ...(sharedResourceIds.length > 0 ? { sharedResourceIds } : {}),
-        })
-    }
+  for (const reference of [...(existing ?? []), ...incoming]) {
+    const previousReference = referencesById.get(reference.id);
+    const sharedResourceIds = [
+      ...new Set([
+        ...(previousReference?.sharedResourceIds ?? []),
+        ...(reference.sharedResourceIds ?? []),
+      ]),
+    ];
+    referencesById.set(reference.id, {
+      id: reference.id,
+      ...((previousReference?.type ?? reference.type) != null
+        ? { type: previousReference?.type ?? reference.type }
+        : {}),
+      ...(previousReference?.visibility === "private" ||
+      reference.visibility === "private"
+        ? { visibility: "private" as const }
+        : {}),
+      ...((reference.entityType ?? previousReference?.entityType)
+        ? {
+            entityType: reference.entityType ?? previousReference?.entityType,
+          }
+        : {}),
+      ...(sharedResourceIds.length > 0 ? { sharedResourceIds } : {}),
+    });
+  }
 
-    return [...referencesById.values()]
+  return [...referencesById.values()];
 }
 
 export function filterContentEntityReferences(
-    references: ContentEntityReference[],
-    predicate: (reference: ContentEntityReference) => boolean,
+  references: ContentEntityReference[],
+  predicate: (reference: ContentEntityReference) => boolean,
 ): ContentEntityReference[] {
-    return references.filter(predicate)
+  return references.filter(predicate);
 }
 
 export type ContentReferences = {
-    contentEntities: ContentEntity[]
-    tagEntities: TagEntity[]
-    userProfiles?: ContentReferenceUserProfile[]
-    sharedNoteSources?: ContentReferenceSharedNoteSource[]
-    rootReferenceIds?: ContentEntity['id'][]
-    relationshipCountsByContentEntityId?: Record<
-        string,
-        {
-            replyCount: number
-            quoteCount: number
-        }
-    >
-    referencesByContentEntityId?: Record<
-        string,
-        {
-            contentEntityIds: ContentEntityReference[]
-            tagIds: TagEntity['id'][]
-        }
-    >
-}
+  contentEntities: ContentEntity[];
+  tagEntities: TagEntity[];
+  userProfiles?: ContentReferenceUserProfile[];
+  sharedNoteSources?: ContentReferenceSharedNoteSource[];
+  rootReferenceIds?: ContentEntity["id"][];
+  relationshipCountsByContentEntityId?: Record<
+    string,
+    {
+      replyCount: number;
+      quoteCount: number;
+    }
+  >;
+  referencesByContentEntityId?: Record<
+    string,
+    {
+      contentEntityIds: ContentEntityReference[];
+      tagIds: TagEntity["id"][];
+    }
+  >;
+};
 
 export type SearchResultNotePresence = {
-    resultContentEntityId: ContentEntity['id']
-    ownHasAnnotations: boolean
-    ownHasReferences: boolean
-    ownHasReplies: boolean
-    othersHaveAnnotations: boolean
-    othersHaveReferences: boolean
-    othersHaveReplies: boolean
-}
+  resultContentEntityId: ContentEntity["id"];
+  ownHasAnnotations: boolean;
+  ownHasReferences: boolean;
+  ownHasReplies: boolean;
+  othersHaveAnnotations: boolean;
+  othersHaveReferences: boolean;
+  othersHaveReplies: boolean;
+};
 
 export type SearchResultNotePresenceByContentEntityId = Record<
-    ContentEntity['id'],
-    SearchResultNotePresence
->
+  ContentEntity["id"],
+  SearchResultNotePresence
+>;
 
-export type ContentReferenceUserProfile = PublicUserProfile
+export type ContentReferenceUserProfile = PublicUserProfile;
 
 export type ContentReferenceSharedNoteSourceParticipantRole =
-    | 'owner'
-    | 'viewer'
-    | 'writer'
+  | "owner"
+  | "viewer"
+  | "writer";
 
 export type ContentReferenceSharedNoteSourceParticipant = {
-    userId: string
-    role: ContentReferenceSharedNoteSourceParticipantRole
-    name?: string | null
-    profile?: PublicUserProfile | null
-}
+  userId: string;
+  role: ContentReferenceSharedNoteSourceParticipantRole;
+  name?: string | null;
+  profile?: PublicUserProfile | null;
+};
 
 export type ContentReferenceSharedNoteSource = {
-    sharedResourceId: string
-    ownerUserId: string
-    resourceType?: 'search_scope' | 'library_entry' | 'view'
-    resourceId?: string | null
-    viewId?: string | null
-    externalId?: string | null
-    accessMode?: 'granted' | 'public' | 'public_link' | 'public_link_contribute'
-    title?: string | null
-    description?: string | null
-    metadata?: unknown
-    createdAt?: string
-    updatedAt?: string
-    currentUserRole: 'viewer' | 'writer'
-    currentUserGrantCreatedAt: string
-    participants: ContentReferenceSharedNoteSourceParticipant[]
-}
+  sharedResourceId: string;
+  ownerUserId: string;
+  resourceType?: "search_scope" | "library_entry" | "view";
+  resourceId?: string | null;
+  viewId?: string | null;
+  externalId?: string | null;
+  accessMode?: "granted" | "public" | "public_link" | "public_link_contribute";
+  title?: string | null;
+  description?: string | null;
+  metadata?: unknown;
+  createdAt?: string;
+  updatedAt?: string;
+  currentUserRole: "viewer" | "writer";
+  currentUserGrantCreatedAt: string;
+  participants: ContentReferenceSharedNoteSourceParticipant[];
+};
 
 export type ChatThreadsForContentIdResult = {
-    threads: ChatThreadEntity[]
-    references: ContentReferences
-}
+  threads: ChatThreadEntity[];
+  references: ContentReferences;
+};
 
-export type { HtmlChunk } from './html-parsing'
+export type { HtmlChunk } from "./html-parsing";

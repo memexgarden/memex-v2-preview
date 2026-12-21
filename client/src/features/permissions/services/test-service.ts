@@ -1,22 +1,22 @@
-import type { PermissionsServiceInterface } from './types'
+import type { PermissionsServiceInterface } from "./types";
 
 export class TestPermissionsService implements PermissionsServiceInterface {
-    private fullPageAccess = true
-    private scriptingAccess = true
+  private fullPageAccess = true;
+  private scriptingAccess = true;
 
-    setFullPageAccess(value: boolean) {
-        this.fullPageAccess = value
-    }
+  setFullPageAccess(value: boolean) {
+    this.fullPageAccess = value;
+  }
 
-    setScriptingAccess(value: boolean) {
-        this.scriptingAccess = value
-    }
+  setScriptingAccess(value: boolean) {
+    this.scriptingAccess = value;
+  }
 
-    async hasFullPageAccess(): Promise<boolean> {
-        return this.fullPageAccess
-    }
+  async hasFullPageAccess(): Promise<boolean> {
+    return this.fullPageAccess;
+  }
 
-    async hasScriptingAccess(): Promise<boolean> {
-        return this.scriptingAccess
-    }
+  async hasScriptingAccess(): Promise<boolean> {
+    return this.scriptingAccess;
+  }
 }

@@ -1,18 +1,18 @@
-import { cn } from '@/features/core/ui/coss/lib/utils'
-import type { ReactNode } from 'react'
+import { cn } from "@/features/core/ui/coss/lib/utils";
+import type { ReactNode } from "react";
 
-import type { OnboardingSubstepId } from '@app/common/features/onboarding/types'
+import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
 
 /** Preserves the onboarding target layout. */
 export const OnboardingStepHighlight = ({
-    children,
-    className,
+  children,
+  className,
 }: {
-    substepIds: OnboardingSubstepId[]
-    children: ReactNode
-    className?: string
-    /** Unused by this layout wrapper. */
-    glow?: boolean
+  substepIds: OnboardingSubstepId[];
+  children: ReactNode;
+  className?: string;
+  /** Unused by this layout wrapper. */
+  glow?: boolean;
 }) => {
-    return <div className={cn('contents', className)}>{children}</div>
-}
+  return <div className={cn("contents", className)}>{children}</div>;
+};

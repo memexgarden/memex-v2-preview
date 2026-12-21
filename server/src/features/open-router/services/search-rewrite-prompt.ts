@@ -1,4 +1,4 @@
-import { NAMED_ENTITY_TAXONOMY_INSTRUCTIONS } from '@app/common/features/named-entities/definition'
+import { NAMED_ENTITY_TAXONOMY_INSTRUCTIONS } from "@app/common/features/named-entities/definition";
 
 /**
  * Bump when changing the rewrite prompt text or its response instructions.
@@ -64,7 +64,7 @@ Rules:
 - Use "intentConfidence":"low" for broad exploratory searches or single generic terms.
 
 Named entity definition:
-${NAMED_ENTITY_TAXONOMY_INSTRUCTIONS.join('\n')}
+${NAMED_ENTITY_TAXONOMY_INSTRUCTIONS.join("\n")}
 
 Query entity rules:
 - Each namedEntityMentions item has "key" (a distinct stable label), "text" (the original name span), "certainty" (likely or uncertain), and "role" (subject, reference, or excluded). Optional fields: "canonicalNameHint", "kind", and "anchorKeys" containing only keys of anchorGroups representing this same identity.
@@ -83,4 +83,4 @@ Example:
 - "customer retention" => {"embeddingQuery":"customer retention","requiredTerms":["customer","retention"],"anchorGroups":[{"key":"customer","exactTerms":["customer"],"weight":0.4},{"key":"retention","exactTerms":["retention"],"weight":1}],"phraseGroups":[{"phrase":"customer retention","weight":1}],"intentConfidence":"high"}
 - "\\"product-led growth\\"" => {"embeddingQuery":"product-led growth","requiredPhrases":["product-led growth"],"phraseGroups":[{"phrase":"product-led growth","weight":1}],"intentConfidence":"high"}
 
-Output format: emit the full JSON object (including requiredTerms, anchorGroups, optionalTerms, phraseGroups, dateFilter, and namedEntityMentions whenever applicable) on a single line with no newlines, indentation, or spaces after colons/commas.`
+Output format: emit the full JSON object (including requiredTerms, anchorGroups, optionalTerms, phraseGroups, dateFilter, and namedEntityMentions whenever applicable) on a single line with no newlines, indentation, or spaces after colons/commas.`;

@@ -1,6 +1,6 @@
 ---
-title: 'Buy usage balance'
-description: 'How humans and agents add dollar-denominated Memex usage balance'
+title: "Buy usage balance"
+description: "How humans and agents add dollar-denominated Memex usage balance"
 ---
 
 Use this page when a Memex response indicates that the account needs more usage balance. Usage balance is represented in USD micros: `1,000,000` micros equals `$1.00`. Memex shows the balance as credits: one credit is `$0.01`, or `10,000` micros.
@@ -17,31 +17,31 @@ Example:
 
 ```json
 {
-    "results": [],
-    "extraEntities": [],
-    "referencesByResultId": {},
-    "referencedEntities": [],
-    "referencedTags": [],
-    "meta": {
-        "offset": 0,
-        "limit": 0,
-        "returnedCount": 0,
-        "rerankApplied": false,
-        "usageMicrosCharged": 0,
-        "remainingUsageBalance": {
-            "usageBalancePaygMicros": 0,
-            "usageBalanceSubscriptionMicros": 0,
-            "total": 0
-        }
-    },
-    "error": "Insufficient usage balance.",
-    "errorCode": "INSUFFICIENT_CREDITS",
-    "upgradeOptions": {
-        "environment": "production",
-        "isProduction": true,
-        "defaultPlanId": "unlimited-subscription-yearly",
-        "plans": []
+  "results": [],
+  "extraEntities": [],
+  "referencesByResultId": {},
+  "referencedEntities": [],
+  "referencedTags": [],
+  "meta": {
+    "offset": 0,
+    "limit": 0,
+    "returnedCount": 0,
+    "rerankApplied": false,
+    "usageMicrosCharged": 0,
+    "remainingUsageBalance": {
+      "usageBalancePaygMicros": 0,
+      "usageBalanceSubscriptionMicros": 0,
+      "total": 0
     }
+  },
+  "error": "Insufficient usage balance.",
+  "errorCode": "INSUFFICIENT_CREDITS",
+  "upgradeOptions": {
+    "environment": "production",
+    "isProduction": true,
+    "defaultPlanId": "unlimited-subscription-yearly",
+    "plans": []
+  }
 }
 ```
 

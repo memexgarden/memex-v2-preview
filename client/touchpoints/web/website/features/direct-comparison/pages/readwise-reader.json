@@ -1,957 +1,957 @@
 {
-    "slug": "readwise-reader",
-    "title": "Readwise Alternative for Research in 2026: Memex",
-    "description": "Compare Memex as a Readwise Reader alternative for web highlights, PDF annotations, YouTube transcripts and notes, and organising bookmarks.",
-    "ogImage": "https://memex.garden/public/files/images/og-images/readwisevsmemex.png",
-    "ogImageAlt": "Readwise or Memex comparison preview with Oliver Sauter between the Readwise and Memex logos.",
-    "ogImageWidth": 1200,
-    "ogImageHeight": 630,
-    "ogImageType": "image/png",
-    "lastReviewed": "2026-05-09",
-    "disclosure": "This comparison is written from my own experience using and evaluating Memex and Readwise Reader for reading, research, annotation, and follow-up knowledge work.",
-    "products": {
-        "memex": {
-            "name": "Memex",
-            "url": "https://memex.garden",
-            "logoIcon": "memexLogoSolid",
-            "logoColor": "brand",
-            "logoSize": "34px"
-        },
-        "competitor": {
-            "name": "Readwise Reader",
-            "url": "https://readwise.io/read",
-            "logoIcon": "readwise",
-            "logoColor": "foreground"
-        }
+  "slug": "readwise-reader",
+  "title": "Readwise Alternative for Research in 2026: Memex",
+  "description": "Compare Memex as a Readwise Reader alternative for web highlights, PDF annotations, YouTube transcripts and notes, and organising bookmarks.",
+  "ogImage": "https://memex.garden/public/files/images/og-images/readwisevsmemex.png",
+  "ogImageAlt": "Readwise or Memex comparison preview with Oliver Sauter between the Readwise and Memex logos.",
+  "ogImageWidth": 1200,
+  "ogImageHeight": 630,
+  "ogImageType": "image/png",
+  "lastReviewed": "2026-05-09",
+  "disclosure": "This comparison is written from my own experience using and evaluating Memex and Readwise Reader for reading, research, annotation, and follow-up knowledge work.",
+  "products": {
+    "memex": {
+      "name": "Memex",
+      "url": "https://memex.garden",
+      "logoIcon": "memexLogoSolid",
+      "logoColor": "brand",
+      "logoSize": "34px"
     },
-    "hero": {
-        "title": "Readwise Alternative: Memex vs Readwise Reader\nin 2026",
-        "author": "Oliver Sauter",
-        "authorImage": "/public/files/images/oliversauter-84.webp",
-        "authorImageSrcSet": "/public/files/images/oliversauter-84.webp 84w",
-        "authorImageSizes": "42px",
-        "publishedDate": "2026-05-09",
-        "subtitle": "After using both, I see Readwise Reader as the better fit for focused reading, RSS, and note-app syncing. I see Memex as the better Readwise alternative when I want a browser-native web highlighter, PDF summaries, PDF chat, YouTube summaries, YouTube transcripts, Twitter / x.com summaries, and access my saved knowledge by asking questions across everything within our chat, or via Claude, ChatGPT, MCP clients, and other AI tools.",
-        "image": {
-            "src": "/public/files/images/readwiseormemex-1200.webp",
-            "srcSet": "/public/files/images/readwiseormemex-800.webp 800w, /public/files/images/readwiseormemex-1200.webp 1200w",
-            "sizes": "(min-width: 1200px) 1200px, 100vw",
-            "alt": "Readwise or Memex comparison cover image with a person between the Readwise and Memex logos.",
-            "width": 1200,
-            "height": 559,
-            "priority": true
-        }
-    },
-    "sections": [
-        {
-            "type": "textBlock",
-            "title": "Memex vs Readwise Reader: Summary",
-            "body": [
-                "I think Memex and Readwise Reader are both useful if you save, highlight, and return to online content, but I do not experience them as interchangeable tools. Readwise Reader is strongest when I want a clean reading inbox, excellent RSS, text-to-speech, and automatic syncing into note-taking apps.",
-                "Memex is strongest when my work happens on the real web: saving web pages, PDFs, images, social posts, videos, and highlights in their original context, then searching, annotating, and reusing that knowledge through semantic search, entity recognition, APIs, MCP, Claude, Codex, ChatGPT, and other next-step tools, including chatting with my entire knowledge base."
-            ]
-        },
-        {
-            "type": "textBlock",
-            "title": "Where Memex fits as a web highlighter and research tool",
-            "body": [
-                "I would describe Memex less as a pure read-it-later app and more as a web highlighter, PDF highlights tool, YouTube highlights tool, and research database for people whose work starts in the browser. The core difference is that Memex keeps notes, highlights, screenshots, transcripts, and source references attached to the original page, PDF, video, or social post instead of making everything pass through a separate reading inbox first.",
-                "That makes Memex a stronger Readwise Reader alternative for workflows built around PDF summaries, PDF chat, video transcripts, YouTube summaries, YouTube transcripts, YouTube notes, Twitter / x.com summaries, web article summaries, PDF annotations, PDF highlights, web annotations, and downstream AI reuse. It also makes Memex more useful than traditional bookmarking tools when the goal is not just saving links, but returning to sources later and using them in Claude, ChatGPT, MCP clients, APIs, and writing workflows."
-            ]
-        },
-        {
-            "type": "quickVerdict",
-            "title": "TLDR; Quick verdict",
-            "memexReasons": [
-                "You want a browser-native research workflow on the real source content, instead of moving everything into a separate reader first.",
-                "You want to chat with your entire knowledge base and make saved research useful in other AI tools like Claude or ChatGPT.",
-                "You want your saved knowledge to be usable in Claude, Codex, custom search APIs, MCP workflows, and other next-processing steps.",
-                "You collect across many real-web formats: web pages, Twitter / x.com, TikTok, Instagram, PDFs, images, videos, and ebooks.",
-                "You need powerful search across saved content, including semantic search and entity recognition.",
-                "You want to highlight and take notes directly on web pages, videos, images, and PDFs."
-            ],
-            "competitorReasons": [
-                "You want a polished, distraction-free reading experience for web articles, PDFs, ebooks, and newsletters.",
-                "You want text-to-speech as part of your reading workflow.",
-                "RSS is central to your workflow and you want one of the strongest RSS reading experiences available.",
-                "You want automatic syncing into note-taking apps such as Obsidian, Roam, Notion, and similar knowledge-base tools.",
-                "Your workflow is mostly reading, reviewing, and exporting highlights rather than researching across live web surfaces."
-            ]
-        },
-        {
-            "type": "textBlock",
-            "title": "Who is this comparison for?",
-            "body": [
-                "The audiences for Memex and Readwise Reader overlap a lot. I would put both in the world of creators, writers, students, researchers, analysts, and heavy note takers who want a better way to capture what they read and research.",
-                "The difference, in my experience, is how I want to engage with that material. Readwise Reader works best when I want a reader-first experience: collect sources, prioritize what to read, read in a clean interface, and sync highlights into my note system. Memex works best when I want a web-first research experience: work on the original source, annotate across more content types, search flexibly, and turn saved material into reusable research."
-            ]
-        },
-        {
-            "type": "toolComparisonList",
-            "title": "Best fit by user type",
-            "memex": {
-                "title": "Memex is made for...",
-                "items": [
-                    "Creators who want to deeply integrate research and curated sources into prep work for articles, papers, blog posts, interviews, and reports.",
-                    "Students who need a dependable database of original reference material that is flexibly searchable.",
-                    "Academics who want a searchable and annotatable database of papers and source material.",
-                    "Analysts who need a way to capture, organize, search, and share their research.",
-                    "Creators who want to share research, curated lists, annotated sources, and collections with followers."
-                ]
-            },
-            "competitor": {
-                "title": "Readwise Reader is made for...",
-                "items": [
-                    "People who want to monitor a steady set of sources such as RSS feeds, newsletters, articles, papers, and saved links.",
-                    "People who want a personal library of books, articles, papers, and tweets.",
-                    "People who want a smooth and flexible way to prioritize what to read and when to read it.",
-                    "Readers who want a clean reading environment before they export highlights into their note-taking system."
-                ]
-            }
-        },
-        {
-            "type": "featureMatrix",
-            "title": "Readwise Reader vs. Memex at a glance",
-            "groups": [
-                {
-                    "rows": [
-                        {
-                            "feature": "Reader View",
-                            "memex": "Only PDFs",
-                            "competitor": "All saved content"
-                        },
-                        {
-                            "feature": "Summaries",
-                            "memex": "Yes, with deep references to specific sections of videos, documents, and websites",
-                            "competitor": "Yes, with limited sentence and no timestamp references"
-                        },
-                        {
-                            "feature": "PDF Summaries",
-                            "memex": "PDF summaries with references back to the source document",
-                            "competitor": "Reader summaries for saved PDFs"
-                        },
-                        {
-                            "feature": "PDF Chat",
-                            "memex": "PDF chat in a broader research chat workflow",
-                            "competitor": "Document chat inside Reader"
-                        },
-                        {
-                            "feature": "Youtube Summaries",
-                            "memex": "YouTube summaries with timestamped references",
-                            "competitor": "Summaries without the same timestamp depth"
-                        },
-                        {
-                            "feature": "Twitter / x.com Summaries",
-                            "memex": "Twitter / x.com summaries for saved posts, threads, and media",
-                            "competitor": "Limited outside cleaner reading formats"
-                        },
-                        {
-                            "feature": "Web Article Summaries",
-                            "memex": "Web article summaries with source-linked context",
-                            "competitor": "Article summaries inside Reader"
-                        },
-                        {
-                            "feature": "Chat with knowledge base",
-                            "memex": "Yes",
-                            "competitor": "No"
-                        },
-                        {
-                            "feature": "Text-to-Speech",
-                            "memex": "No",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "API",
-                            "memex": "Yes",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "MCP",
-                            "memex": "Yes",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Sync into Obsidian",
-                            "memex": "Integration, not sync yet",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Sync into Notion",
-                            "memex": "No",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Sync into Roam",
-                            "memex": "No",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Sync into Logseq",
-                            "memex": "No",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Chat Copilot",
-                            "memex": "Get answers from entire knowledge base",
-                            "competitor": "Semantic Search only"
-                        },
-                        {
-                            "feature": "Search",
-                            "memex": "Full-text and semantic, with automatic content type, date range, and tag filtering",
-                            "competitor": "Full-text, basic UI, no semantic filter detection"
-                        },
-                        {
-                            "feature": "Sharing",
-                            "memex": "Private & public sharing lists to search & ask + annotated pages (soon). Selective notes.",
-                            "competitor": "Sharing annotated bundles and annotations, public only. All or nothing notes."
-                        },
-                        {
-                            "feature": "RSS",
-                            "memex": "No",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "File upload",
-                            "memex": "PDF, Images, Ebooks (soon), Videos (soon)",
-                            "competitor": "PDF and ebooks"
-                        },
-                        {
-                            "feature": "Reminders",
-                            "memex": "N",
-                            "competitor": "N"
-                        },
-                        {
-                            "feature": "Batch processing",
-                            "memex": "Yes",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Web Highlights",
-                            "memex": "Yes",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Web Highlighter",
-                            "memex": "Browser-native web highlighter on original pages",
-                            "competitor": "Reader-based highlighting after saving"
-                        },
-                        {
-                            "feature": "Custom highlight colors",
-                            "memex": "Yes",
-                            "competitor": "No"
-                        },
-                        {
-                            "feature": "Browser extension",
-                            "memex": "Chrome, Brave, Arc",
-                            "competitor": "Chrome, Brave, Arc, Firefox, Safari"
-                        },
-                        {
-                            "feature": "Mobile App",
-                            "memex": "iOS and Android for phone and tablet",
-                            "competitor": "iOS and Android for phone and tablet"
-                        },
-                        {
-                            "feature": "Web Access",
-                            "memex": "Yes",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Youtube Notes",
-                            "memex": "While watching video in tab",
-                            "competitor": "Only in-app"
-                        },
-                        {
-                            "feature": "YouTube Highlights",
-                            "memex": "Timestamped YouTube notes, highlights, snapshots, and transcript references",
-                            "competitor": "Transcript highlighting inside Reader"
-                        },
-                        {
-                            "feature": "Youtube Transcripts",
-                            "memex": "YouTube transcripts with timestamps, search, notes, and summaries",
-                            "competitor": "Text transcript workflow inside Reader"
-                        },
-                        {
-                            "feature": "PDF Highlights",
-                            "memex": "PDF highlights, drawings, rectangles, and exported annotations",
-                            "competitor": "Basic PDF highlighting and rectangles"
-                        },
-                        {
-                            "feature": "Ebook reader",
-                            "memex": "Planned ebook support",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Ebook highlights",
-                            "memex": "Planned ebook highlight support",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Bookmarking tools",
-                            "memex": "Save links with highlights, notes, source context, and semantic search",
-                            "competitor": "Save into a reading inbox"
-                        },
-                        {
-                            "feature": "Claude Plugin",
-                            "memex": "Claude plugin and MCP workflows for saved knowledge",
-                            "competitor": "MCP support"
-                        },
-                        {
-                            "feature": "Folders and subfolders",
-                            "memex": "Nested tags",
-                            "competitor": "Filtered views"
-                        },
-                        {
-                            "feature": "Tags",
-                            "memex": "Yes",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Spaced Repetion",
-                            "memex": "No",
-                            "competitor": "Yes"
-                        },
-                        {
-                            "feature": "Pricing",
-                            "memex": "Usage-token pricing from $5/month billed yearly for light-to-moderate use, $10/month for heavier use, or $450 lifetime",
-                            "competitor": "$12.99/month monthly or $9.99/month billed yearly, according to Readwise pricing"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "type": "supportedContentTypes",
-            "items": [
-                {
-                    "label": "Web pages",
-                    "icon": "globe",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true
-                },
-                {
-                    "label": "Web annotations",
-                    "icon": "highlight",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Reader's highlighting is part of its reading workflow."
-                },
-                {
-                    "label": "PDFs",
-                    "icon": "adobePDF",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Both systems support long-form reading workflows."
-                },
-                {
-                    "label": "PDF images/charts",
-                    "icon": "adobePDF",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true
-                },
-                {
-                    "label": "PDF Annotations",
-                    "icon": "adobePDF",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Readwise Reader supports text highlights, highlight notes, and area snapshots."
-                },
-                {
-                    "label": "PDF Highlights",
-                    "icon": "adobePDF",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex supports richer PDF highlights, drawings, rectangles, and annotation export."
-                },
-                {
-                    "label": "PDF Summaries",
-                    "icon": "adobePDF",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex emphasizes PDF summaries with source-linked references and follow-up research chat."
-                },
-                {
-                    "label": "PDF Chat",
-                    "icon": "adobePDF",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex treats PDF chat as part of a broader chat-with-your-knowledge-base workflow."
-                },
-                {
-                    "label": "YouTube videos",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true
-                },
-                {
-                    "label": "RSS",
-                    "icon": "rss",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Readwise Reader includes native RSS. Memex can capture from RSS-fed sources through web capture."
-                },
-                {
-                    "label": "YouTube channels",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false,
-                    "notes": "Only Memex support here is through web content capture."
-                },
-                {
-                    "label": "YouTube Notes",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Readwise Reader supports notes on transcript highlights."
-                },
-                {
-                    "label": "YouTube Highlights",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex focuses on timestamped YouTube highlights, notes, snapshots, and source references."
-                },
-                {
-                    "label": "Youtube Summaries",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex YouTube summaries keep timestamped references back to transcript moments."
-                },
-                {
-                    "label": "Youtube Transcripts",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex supports YouTube transcripts with timestamps, search, notes, and summaries."
-                },
-                {
-                    "label": "Twitter / x.com posts/articles",
-                    "icon": "xLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                },
-                {
-                    "label": "Twitter / x.com profiles",
-                    "icon": "xLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                },
-                {
-                    "label": "Twitter / x.com image OCR",
-                    "icon": "xLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false,
-                    "notes": "Image-based text extraction is handled in Memex's content pipeline."
-                },
-                {
-                    "label": "Twitter / x.com video transcripts",
-                    "icon": "xLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false,
-                    "notes": "Video transcripts are best handled through web-native capture and analysis workflows."
-                },
-                {
-                    "label": "Twitter / x.com Summaries",
-                    "icon": "xLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false,
-                    "notes": "Memex can summarize saved Twitter / x.com posts, threads, and supported media as part of broader social research workflows."
-                },
-                {
-                    "label": "Video Transcripts",
-                    "icon": "youtubeLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex emphasizes timestamped video transcripts and direct notes on specific moments."
-                },
-                {
-                    "label": "Web Article Summaries",
-                    "icon": "globe",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex web article summaries keep source context available for follow-up search, notes, and AI reuse."
-                },
-                {
-                    "label": "Ebook reader",
-                    "icon": "ebook",
-                    "useOriginalIcon": true,
-                    "memex": "Planned",
-                    "competitor": true,
-                    "notes": "Readwise Reader is currently stronger if ebook reader workflows are central."
-                },
-                {
-                    "label": "Ebook highlights",
-                    "icon": "ebook",
-                    "useOriginalIcon": true,
-                    "memex": "Planned",
-                    "competitor": true,
-                    "notes": "Memex positions ebook highlights as planned rather than current core support."
-                },
-                {
-                    "label": "Bookmarking tools",
-                    "icon": "bookmark",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": true,
-                    "notes": "Memex behaves more like a research layer over bookmarking tools because saved links keep highlights, notes, and searchable source context."
-                },
-                {
-                    "label": "Instagram",
-                    "icon": "instagramLogo",
-                    "useOriginalIcon": true,
-                    "memex": "Soon",
-                    "competitor": false
-                },
-                {
-                    "label": "TikTok",
-                    "icon": "tiktokLogo",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                },
-                {
-                    "label": "Facebook",
-                    "icon": "facebook",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                },
-                {
-                    "label": "LinkedIn",
-                    "icon": "linkedin",
-                    "useOriginalIcon": true,
-                    "memex": "Soon",
-                    "competitor": false,
-                    "notes": "Not part of the current Reader-focused content scope."
-                },
-                {
-                    "label": "Pinterest",
-                    "icon": "pinterest",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false,
-                    "notes": "Current supported surface is best-effort via web capture."
-                },
-                {
-                    "label": "Reddit posts",
-                    "icon": "reddit",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                },
-                {
-                    "label": "Subreddits",
-                    "icon": "reddit",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                },
-                {
-                    "label": "Images",
-                    "icon": "imageIcon",
-                    "useOriginalIcon": true,
-                    "memex": true,
-                    "competitor": false
-                }
-            ]
-        },
-        {
-            "type": "toolComparisonList",
-            "title": "Where each tool is strongest",
-            "memex": {
-                "title": "Memex is strongest when...",
-                "items": [
-                    "Your research starts inside the browser and you want to keep highlights, notes, and screenshots attached to the original source.",
-                    "You want to chat with your entire knowledge base and make saved research useful in other AI tools like Claude or ChatGPT.",
-                    "You want saved content to become usable data for downstream work in Claude, Codex, MCP clients, search APIs, and custom workflows.",
-                    "You collect from the broader web, including social posts, videos, images, PDFs, web pages, and other formats that do not fit neatly into a reading inbox.",
-                    "You care about finding saved material later through semantic search, entity recognition, and full-text retrieval.",
-                    "You want to annotate web pages, videos, PDFs, and images without leaving the context where the content lives.",
-                    "You want PDF summaries, PDF chat, YouTube summaries, web article summaries, and source-linked follow-up questions in one research workflow.",
-                    "You want video transcripts and YouTube transcripts with timestamps and timestamped notes on specific moments in videos.",
-                    "You want Twitter / x.com summaries for posts, threads, and supported media as part of a broader social research workflow.",
-                    "You want multi-target highlights and notes that can reference multiple text sections, images, timestamps, and source snippets.",
-                    "You want search across content, notes, and highlights, not only the saved document body.",
-                    "You want a full PDF viewer with text-selection annotations, PDF highlights, rectangle annotations, and drawing tools.",
-                    "You want a Claude plugin and MCP workflows that can reuse saved knowledge in AI tools instead of leaving highlights locked inside a reading app.",
-                    "You want a bookmarking tool or social bookmarking workflow that preserves notes, highlights, transcripts, and source context."
-                ]
-            },
-            "competitor": {
-                "title": "Readwise Reader is strongest when...",
-                "items": [
-                    "Your main workflow is saving articles, newsletters, PDFs, and ebooks into a clean reading queue.",
-                    "You want a clean reading experience.",
-                    "Triaging through reading lists quickly is your goal.",
-                    "You want a dedicated reader view instead of working on the original web page.",
-                    "You rely on RSS heavily and want a highly capable RSS reader.",
-                    "You want text-to-speech for saved reading material.",
-                    "You want spaced repetition to resurface past highlights and saved knowledge.",
-                    "You want highlights and notes to sync automatically into tools such as Obsidian, Roam, Notion, and other note-taking systems."
-                ]
-            }
-        },
-        {
-            "type": "toolComparisonList",
-            "title": "Where each tool is less ideal",
-            "memex": {
-                "title": "Memex is less ideal when...",
-                "items": [
-                    "You mainly want a quiet reading inbox with RSS, newsletters, text-to-speech, and automatic note-app sync.",
-                    "You want a strong triaging workflow.",
-                    "You want to manage RSS feeds.",
-                    "You want to sync into note-taking apps like Roam and Notion. Memex has an Obsidian integration, but it is not a sync yet.",
-                    "You prefer to move saved content into a separate reader instead of working on the original source.",
-                    "Your primary habit is reviewing highlights inside an existing Readwise workflow."
-                ]
-            },
-            "competitor": {
-                "title": "Readwise Reader is less ideal when...",
-                "items": [
-                    "You want to research on the real web and keep annotations attached to the original source context.",
-                    "You need broad capture and annotation across social content, images, videos, and other non-article formats.",
-                    "You want deep integrations that expose your saved knowledge to Claude, Codex, MCP, search APIs, or custom processing pipelines.",
-                    "You need semantic search and entity recognition as a central part of retrieval, not just a reading-library search experience.",
-                    "You need video transcripts with timestamps or direct notes on specific moments in a video.",
-                    "You want notes that can include images, timestamps, multiple text references, and richer source material, not text-only notes.",
-                    "You need search across notes and highlights; Readwise Reader search is mostly limited to content and has a very basic UI, even though it is fast.",
-                    "You need more advanced PDF annotations; Readwise Reader's PDF reader is limited to rectangle and text-selection annotations."
-                ]
-            }
-        },
-        {
-            "type": "decisionQa",
-            "title": "Which one should you choose?",
-            "questions": [
-                {
-                    "question": "Should you choose Memex or Readwise Reader for web research?",
-                    "answer": "Choose Memex if the important part of your workflow happens on the original web page: highlighting, taking notes, capturing source context, searching later, and reusing that material in other tools. Choose Readwise Reader if the important part is moving saved material into a calm reading queue. In my own workflow, this is the most important difference between the two."
-                },
-                {
-                    "question": "Which is better for RSS and read-it-later?",
-                    "answer": "Choose Readwise Reader if RSS, newsletters, text-to-speech, and a dedicated reading surface are the center of your workflow. Choose Memex when reading is only one part of a broader research process across web pages, PDFs, videos, images, and social content."
-                },
-                {
-                    "question": "Which is better for AI workflows and APIs?",
-                    "answer": "Choose Memex when you want saved knowledge to feed next-step workflows in tools like Claude, Codex, MCP clients, or custom search APIs. In my view, this is where Memex becomes more than a read-it-later tool: the point is not only saving content, but making that content usable after capture."
-                },
-                {
-                    "question": "Which is better for broad content capture?",
-                    "answer": "Choose Memex for broader real-web capture across web pages, Twitter / x.com, TikTok, Instagram, PDFs, images, videos, and ebooks. Readwise Reader is strongest for cleaner reading formats such as web articles, PDFs, ebooks, newsletters, and RSS."
-                },
-                {
-                    "question": "Which is better for notes and highlights?",
-                    "answer": "Choose Memex if you want to take notes and highlights directly on web pages, videos, images, and PDFs. Choose Readwise Reader if your priority is reading, highlighting, and syncing those notes into external note-taking apps."
-                }
-            ]
-        },
-        {
-            "type": "decisionQa",
-            "title": "Pricing: Memex vs Readwise Reader",
-            "questions": [
-                {
-                    "question": "How much does Readwise Reader cost?",
-                    "answer": "Readwise Reader costs $12.99 per month on a monthly plan, or $9.99 per month when billed yearly. That pricing is simple and predictable for people who want a dedicated reading, RSS, and highlight-review workflow."
-                },
-                {
-                    "question": "How much does Memex cost?",
-                    "answer": "Memex is priced around usage tokens. It starts at $5 per month, billed yearly, for light-to-moderate use, with a $10 per month option for heavier use. Memex also offers a lifetime plan for $450."
-                },
-                {
-                    "question": "Which pricing model is better?",
-                    "answer": "Readwise Reader has the simpler subscription model. Memex is more attractive if you want pricing tied more closely to how much you use search, capture, and downstream research workflows, especially because it has a lower yearly starting point and a lifetime option for long-term use."
-                }
-            ]
-        },
-        {
-            "type": "mediaFeatureComparison",
-            "title": "Direct Feature Comparison",
-            "description": "TLDR: Readwise Reader is faster and cleaner for reading, RSS, and triage. Memex is stronger when I need richer annotations, source-linked references, video timestamps, flexible search, and research workflows that continue beyond the reader.",
-            "items": [
-                {
-                    "title": "Highlighting",
-                    "memex": {
-                        "text": "In Memex, I can keep highlights attached to the original source context and turn them into reusable research material. I especially like that a note can reference multiple text selections and combine text, images, timestamps, and other source references when one idea depends on more than one passage.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/memex-tooltip.webp",
-                                "alt": "Memex web highlight tooltip on a Wikipedia page with actions for highlighting, note taking, and asking AI about the selected text.",
-                                "width": 3024,
-                                "height": 1728
-                            },
-                            {
-                                "src": "/files/comparison/readwise/memex-highlighting.webp",
-                                "alt": "Memex web highlights and notes sidebar showing source-linked highlights on a Wikipedia page.",
-                                "width": 3024,
-                                "height": 1728
-                            },
-                            {
-                                "src": "/files/comparison/readwise/youtube-notes.webp",
-                                "alt": "Memex YouTube note-taking overlay with a timestamped video snapshot attached to a note on the current video frame.",
-                                "width": 2910,
-                                "height": 1474
-                            }
-                        ]
-                    },
-                    "competitor": {
-                        "text": "In Readwise Reader, highlighting is fast and clean inside the reader experience. The limitation I run into is the note model: notes are text-only and generally address a single highlight, so connecting one note to multiple passages or richer source references is less flexible.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/readwise-text-annotations.webp",
-                                "alt": "Readwise Reader text highlights and notebook annotations. Readwise Reader text highlights are shown in the notebook sidebar beside the reader view.",
-                                "width": 3022,
-                                "height": 1730
-                            }
-                        ]
-                    }
-                },
-                {
-                    "title": "Summarizing",
-                    "memex": {
-                        "text": "In Memex, summaries are more useful to me because they can keep deeper references to specific sections of videos, documents, and websites. That matters for PDF summaries, YouTube summaries, web article summaries, and Twitter / x.com summaries where I need to verify a point, jump back to the exact source context, or reuse a summary in prep work for an article, report, interview, or research note. Memex also works more like a full ChatGPT-style research chat: it can retain full history, support PDF chat and broader source chat, start new chats, and let me redo or branch questions instead of being locked into one continuous thread.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/youtube-summary.webp",
-                                "alt": "Memex YouTube summary view with timestamped summary references, transcript context, and source-linked video research controls.",
-                                "width": 2910,
-                                "height": 1666
-                            }
-                        ]
-                    },
-                    "competitor": {
-                        "text": "Readwise Reader summaries fit naturally into the reading workflow, but sentence references are limited and timestamp references are missing. The chat experience is also constrained because it is limited to one continuous chat per document, without persistent history or the flexibility to start fresh chats and redo questions the way I would in a fuller research chat workflow.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/readwise-summaries.webp",
-                                "alt": "Readwise Reader document chat and summary answer inside the reader interface. Readwise Reader summaries and document chat live inside the reader sidebar.",
-                                "width": 3022,
-                                "height": 1728
-                            }
-                        ]
-                    }
-                },
-                {
-                    "title": "Reading",
-                    "memex": {
-                        "text": "Memex is most useful to me when reading is part of a broader research workflow. I can capture the source, annotate it, search it later, and use the saved context in the next step without having to leave the original web context first.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/memex-reading.webp",
-                                "alt": "Memex browser-native reading and research board with saved web, video, and social content. Memex keeps saved web, video, social, and research material in a browser-native workspace.",
-                                "width": 2942,
-                                "height": 1804
-                            }
-                        ]
-                    },
-                    "competitor": {
-                        "text": "Readwise Reader is strongest when I want to move content into a dedicated reading environment. It is fast, slick, and especially good for triaging what I should read next across saved articles, RSS feeds, PDFs, and ebooks.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/readwise-dashboard.webp",
-                                "alt": "Readwise Reader library dashboard with inbox, reading queue, metadata, and summary sidebar. Readwise Reader is especially strong as a fast reading queue and triage dashboard.",
-                                "width": 2942,
-                                "height": 1804
-                            }
-                        ]
-                    }
-                },
-                {
-                    "title": "PDF annotations",
-                    "memex": {
-                        "text": "For PDFs, I prefer Memex when I need more than basic highlighting. The fuller PDF annotation workflow gives me text-selection annotations, rectangle annotations, and drawing, which matters for papers, reports, scanned layouts, figures, and research material where the important point is not always just a text passage. I also want PDF summaries and PDF chat in the same workflow, so I can ask follow-up questions, verify claims against the source, and export PDFs with all notes and markups included.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/memex-pdf.webp",
-                                "alt": "Memex PDF annotation view with text highlights, freehand drawings, shapes, color controls, and source-linked notes beside the PDF.",
-                                "width": 2910,
-                                "height": 1668
-                            }
-                        ]
-                    },
-                    "competitor": {
-                        "text": "Readwise Reader works for PDF reading and basic PDF annotation, but the PDF reader is more limited to me. Text selection and rectangles are enough for simple reading, but less flexible when I am reviewing papers, diagrams, or visual source material in detail.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/readwise-pdf-annotations.webp",
-                                "alt": "Readwise Reader PDF annotation view with rectangle annotation and notebook sidebar. Readwise Reader supports basic PDF annotations through text selection and rectangles.",
-                                "width": 3024,
-                                "height": 1728
-                            }
-                        ]
-                    }
-                },
-                {
-                    "title": "Video transcripts and annotations",
-                    "memex": {
-                        "text": "For videos, Memex is much closer to how I want to research. I can work with video transcripts and YouTube transcripts that have timestamps, create timestamped notes, and add snapshots of the current video frame, so I can point back to specific moments visually and textually. That matters for YouTube summaries, YouTube research, Twitter / x.com summaries, interviews, talks, lectures, and source clips.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/youtube-transcript.webp",
-                                "alt": "Memex YouTube transcript view with timestamped transcript search, saved video controls, and source-linked video research controls.",
-                                "width": 2054,
-                                "height": 1646
-                            },
-                            {
-                                "src": "/files/comparison/readwise/youtube-notes.webp",
-                                "alt": "Memex YouTube note-taking overlay with a timestamped video snapshot attached to a note on the current video frame.",
-                                "width": 2910,
-                                "height": 1474
-                            }
-                        ]
-                    },
-                    "competitor": {
-                        "text": "Readwise Reader can work with video transcripts, but the transcript workflow is text-only. Notes on specific video sections are only indirectly possible by highlighting transcript text, so I cannot point to a precise moment as directly as I would like.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/readwise-youtube-annotations.webp",
-                                "alt": "Readwise Reader YouTube transcript reader with notebook sidebar. Readwise Reader represents YouTube notes through transcript text in the reader view.",
-                                "width": 3022,
-                                "height": 1732
-                            }
-                        ]
-                    }
-                },
-                {
-                    "title": "Search",
-                    "memex": {
-                        "text": "Search is one of the biggest reasons I lean toward Memex for research. I can search across content, notes, and highlights, with full-text and fully semantic search plus richer references back to the original source material. Memex can also automatically detect content types, date ranges, and mentioned tags to filter by, which matters when the thing I am looking for may live in a note, a highlight, or the saved content itself.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/memex-search.webp",
-                                "alt": "Memex semantic search for tweets about China with automatic content type, date range, and tag filters in the sidebar.",
-                                "width": 3024,
-                                "height": 1728
-                            }
-                        ]
-                    },
-                    "competitor": {
-                        "text": "Readwise Reader search is very fast, but the UI is basic and the search is more limited to content rather than highlights and notes. It does not support the same fully semantic search behavior or automatic detection of content types, date ranges, and mentioned tags for filtering. It works well when I need to quickly find something in a reading library, but it is less flexible for deeper research retrieval.",
-                        "images": [
-                            {
-                                "src": "/files/comparison/readwise/readwise-search.webp",
-                                "alt": "Readwise Reader search results for PDFs about large language models with a basic full-text search interface.",
-                                "width": 3024,
-                                "height": 1728
-                            }
-                        ]
-                    }
-                }
-            ]
-        },
-        {
-            "type": "finalVerdict",
-            "title": "Final verdict: reading inbox vs browser-native research system",
-            "body": "After using both, I see Readwise Reader and Memex as overlapping tools with very different centers of gravity. Readwise Reader is super fast, has a slick UI, and is excellent for triaging a reading queue. I would pick it when I want a dedicated reading inbox with excellent RSS, text-to-speech, and note-app syncing. At the same time, its content type support, annotation flexibility, and search flexibility are more limited to me, and managing content in a dedicated context instead of while browsing can become a distraction, although that part is taste dependent. I would pick Memex when I want to work on the real web, capture more content types, make more detailed and flexible notes, search saved knowledge more deeply, and use that knowledge in downstream AI and automation workflows. The in-browser workflow helps me stay in flow, and the search and source references are more detailed.",
-            "recommendationBullets": [
-                "I would pick Memex if my goal is research, source-native annotation, semantic search, and making saved knowledge usable in other tools.",
-                "I would pick Readwise Reader if my goal is focused reading, RSS, text-to-speech, and automatic note-taking app sync.",
-                "If I mostly wanted to read and triage content, Readwise Reader would likely be the cleaner fit. If I wanted to collect, annotate, search, and reuse knowledge across the web, Memex would likely be the better fit.",
-                "I would choose Memex when I need timestamped video notes, multi-target references, richer PDF annotations, and search across content, notes, and highlights."
-            ]
-        }
-    ],
-    "faq": {
-        "title": "Memex vs Readwise Reader FAQ",
-        "items": [
-            {
-                "question": "Is Memex better than Readwise Reader?",
-                "answer": "Memex is better if your workflow is research-heavy: capturing real web content, annotating original sources, searching semantically, and using saved knowledge in tools like Claude, Codex, MCP clients, or custom APIs. I would choose Readwise Reader instead if the workflow were mostly focused reading, RSS, text-to-speech, and note-app syncing."
-            },
-            {
-                "question": "What is the best Readwise Reader alternative for research?",
-                "answer": "Memex is a strong Readwise Reader alternative for research workflows because it is built around browser-native capture, source-linked highlights, broad content type support, semantic search, entity recognition, and integrations that make saved knowledge usable in downstream tools. That is also why it fits my own research workflow better."
-            },
-            {
-                "question": "What is the best Readwise alternative for web highlighting?",
-                "answer": "Memex is a strong Readwise alternative if the priority is a browser-native web highlighter. It lets me highlight and annotate original web pages, PDFs, videos, images, and social posts while keeping the source context available for search, notes, and later reuse."
-            },
-            {
-                "question": "Can Memex save YouTube highlights, YouTube notes, and video transcripts?",
-                "answer": "Yes. Memex is built for YouTube notes, timestamped YouTube highlights, video transcripts, YouTube transcripts, YouTube summaries, transcript search, and source-linked references back to specific moments in a video. That makes it a better fit for video research than a workflow based only on text highlights inside a reader."
-            },
-            {
-                "question": "Can Memex create PDF summaries and support PDF chat?",
-                "answer": "Yes. Memex supports PDF summaries and PDF chat as part of a broader research workflow. The value is that PDF highlights, PDF annotations, notes, summaries, and follow-up chat can stay connected to the original source document."
-            },
-            {
-                "question": "Can Memex create web article summaries?",
-                "answer": "Yes. Memex supports web article summaries while keeping the original source context available for highlights, notes, search, and downstream AI reuse. That makes web article summaries more useful when the summary needs to become research material rather than a one-off reading aid."
-            },
-            {
-                "question": "Can Memex create Twitter / x.com summaries?",
-                "answer": "Yes. Memex supports Twitter / x.com summaries for saved posts, threads, and supported media. This is useful when social research needs to stay searchable and reusable next to web pages, PDFs, YouTube transcripts, and notes."
-            },
-            {
-                "question": "Can Memex handle PDF highlights and PDF annotations?",
-                "answer": "Yes. Memex supports PDF highlights, PDF annotations, rectangles, drawings, source-linked notes, and PDF export with notes and markups included. Readwise Reader supports useful basic PDF annotation, but Memex is stronger when the PDF workflow needs richer markup."
-            },
-            {
-                "question": "Is Memex an ebook reader for ebook highlights?",
-                "answer": "Not yet as a core current workflow. Readwise Reader is currently the better choice if ebook reader workflows and ebook highlights are central. Memex is the better fit when the main need is browser-native web research, PDF highlights, YouTube notes, video transcripts, and AI reuse."
-            },
-            {
-                "question": "Is Memex a bookmarking tool or social bookmarking tool?",
-                "answer": "Memex can work as a bookmarking tool and social bookmarking tool, but it is more useful when saved links need annotations, highlights, screenshots, video transcripts, semantic search, and source-linked notes. It is designed for research reuse rather than only saving URLs."
-            },
-            {
-                "question": "Does Memex have a Claude plugin?",
-                "answer": "Yes. Memex has a Claude plugin and MCP workflows that make saved knowledge usable in Claude and other AI tools. That matters if the goal is to turn highlights, notes, transcripts, and saved sources into material for writing, analysis, and follow-up research."
-            },
-            {
-                "question": "Should I choose Memex or Readwise Reader for RSS?",
-                "answer": "Choose Readwise Reader if RSS is one of your main daily workflows. It is one of the strongest choices for RSS-driven reading. Choose Memex when RSS matters less than capturing, annotating, searching, and reusing knowledge from the broader web."
-            },
-            {
-                "question": "Does Memex support text-to-speech like Readwise Reader?",
-                "answer": "No. If text-to-speech is a core requirement, choose Readwise Reader. I use Memex more for browser-native research, annotation, search, and downstream AI or API workflows."
-            },
-            {
-                "question": "Which tool is better for social media, videos, and images?",
-                "answer": "Memex is the better fit for broader real-web content such as Twitter / x.com, TikTok, Instagram, YouTube, images, and PDFs. Readwise Reader is strongest for cleaner reading formats such as articles, newsletters, RSS, PDFs, and ebooks."
-            },
-            {
-                "question": "Which tool is better for syncing highlights into Obsidian, Roam, or Notion?",
-                "answer": "Choose Readwise Reader if automatic sync into note-taking apps is your core requirement. Choose Memex when you want saved knowledge to stay searchable, source-linked, and usable through APIs, MCP, Claude, Codex, and other next-step workflows."
-            }
-        ]
-    },
-    "finalCta": {
-        "title": "Pick the reading app that suits you most",
-        "description": "Memex for the best real-web research app and/or\nReadwise for the best reader app on the market",
-        "actions": [
-            {
-                "label": "Get started with Memex",
-                "href": "/auth",
-                "product": "memex",
-                "iconSize": "20px"
-            },
-            {
-                "label": "Get started with Readwise",
-                "href": "https://readwise.io/read",
-                "product": "competitor"
-            }
-        ]
+    "competitor": {
+      "name": "Readwise Reader",
+      "url": "https://readwise.io/read",
+      "logoIcon": "readwise",
+      "logoColor": "foreground"
     }
+  },
+  "hero": {
+    "title": "Readwise Alternative: Memex vs Readwise Reader\nin 2026",
+    "author": "Oliver Sauter",
+    "authorImage": "/public/files/images/oliversauter-84.webp",
+    "authorImageSrcSet": "/public/files/images/oliversauter-84.webp 84w",
+    "authorImageSizes": "42px",
+    "publishedDate": "2026-05-09",
+    "subtitle": "After using both, I see Readwise Reader as the better fit for focused reading, RSS, and note-app syncing. I see Memex as the better Readwise alternative when I want a browser-native web highlighter, PDF summaries, PDF chat, YouTube summaries, YouTube transcripts, Twitter / x.com summaries, and access my saved knowledge by asking questions across everything within our chat, or via Claude, ChatGPT, MCP clients, and other AI tools.",
+    "image": {
+      "src": "/public/files/images/readwiseormemex-1200.webp",
+      "srcSet": "/public/files/images/readwiseormemex-800.webp 800w, /public/files/images/readwiseormemex-1200.webp 1200w",
+      "sizes": "(min-width: 1200px) 1200px, 100vw",
+      "alt": "Readwise or Memex comparison cover image with a person between the Readwise and Memex logos.",
+      "width": 1200,
+      "height": 559,
+      "priority": true
+    }
+  },
+  "sections": [
+    {
+      "type": "textBlock",
+      "title": "Memex vs Readwise Reader: Summary",
+      "body": [
+        "I think Memex and Readwise Reader are both useful if you save, highlight, and return to online content, but I do not experience them as interchangeable tools. Readwise Reader is strongest when I want a clean reading inbox, excellent RSS, text-to-speech, and automatic syncing into note-taking apps.",
+        "Memex is strongest when my work happens on the real web: saving web pages, PDFs, images, social posts, videos, and highlights in their original context, then searching, annotating, and reusing that knowledge through semantic search, entity recognition, APIs, MCP, Claude, Codex, ChatGPT, and other next-step tools, including chatting with my entire knowledge base."
+      ]
+    },
+    {
+      "type": "textBlock",
+      "title": "Where Memex fits as a web highlighter and research tool",
+      "body": [
+        "I would describe Memex less as a pure read-it-later app and more as a web highlighter, PDF highlights tool, YouTube highlights tool, and research database for people whose work starts in the browser. The core difference is that Memex keeps notes, highlights, screenshots, transcripts, and source references attached to the original page, PDF, video, or social post instead of making everything pass through a separate reading inbox first.",
+        "That makes Memex a stronger Readwise Reader alternative for workflows built around PDF summaries, PDF chat, video transcripts, YouTube summaries, YouTube transcripts, YouTube notes, Twitter / x.com summaries, web article summaries, PDF annotations, PDF highlights, web annotations, and downstream AI reuse. It also makes Memex more useful than traditional bookmarking tools when the goal is not just saving links, but returning to sources later and using them in Claude, ChatGPT, MCP clients, APIs, and writing workflows."
+      ]
+    },
+    {
+      "type": "quickVerdict",
+      "title": "TLDR; Quick verdict",
+      "memexReasons": [
+        "You want a browser-native research workflow on the real source content, instead of moving everything into a separate reader first.",
+        "You want to chat with your entire knowledge base and make saved research useful in other AI tools like Claude or ChatGPT.",
+        "You want your saved knowledge to be usable in Claude, Codex, custom search APIs, MCP workflows, and other next-processing steps.",
+        "You collect across many real-web formats: web pages, Twitter / x.com, TikTok, Instagram, PDFs, images, videos, and ebooks.",
+        "You need powerful search across saved content, including semantic search and entity recognition.",
+        "You want to highlight and take notes directly on web pages, videos, images, and PDFs."
+      ],
+      "competitorReasons": [
+        "You want a polished, distraction-free reading experience for web articles, PDFs, ebooks, and newsletters.",
+        "You want text-to-speech as part of your reading workflow.",
+        "RSS is central to your workflow and you want one of the strongest RSS reading experiences available.",
+        "You want automatic syncing into note-taking apps such as Obsidian, Roam, Notion, and similar knowledge-base tools.",
+        "Your workflow is mostly reading, reviewing, and exporting highlights rather than researching across live web surfaces."
+      ]
+    },
+    {
+      "type": "textBlock",
+      "title": "Who is this comparison for?",
+      "body": [
+        "The audiences for Memex and Readwise Reader overlap a lot. I would put both in the world of creators, writers, students, researchers, analysts, and heavy note takers who want a better way to capture what they read and research.",
+        "The difference, in my experience, is how I want to engage with that material. Readwise Reader works best when I want a reader-first experience: collect sources, prioritize what to read, read in a clean interface, and sync highlights into my note system. Memex works best when I want a web-first research experience: work on the original source, annotate across more content types, search flexibly, and turn saved material into reusable research."
+      ]
+    },
+    {
+      "type": "toolComparisonList",
+      "title": "Best fit by user type",
+      "memex": {
+        "title": "Memex is made for...",
+        "items": [
+          "Creators who want to deeply integrate research and curated sources into prep work for articles, papers, blog posts, interviews, and reports.",
+          "Students who need a dependable database of original reference material that is flexibly searchable.",
+          "Academics who want a searchable and annotatable database of papers and source material.",
+          "Analysts who need a way to capture, organize, search, and share their research.",
+          "Creators who want to share research, curated lists, annotated sources, and collections with followers."
+        ]
+      },
+      "competitor": {
+        "title": "Readwise Reader is made for...",
+        "items": [
+          "People who want to monitor a steady set of sources such as RSS feeds, newsletters, articles, papers, and saved links.",
+          "People who want a personal library of books, articles, papers, and tweets.",
+          "People who want a smooth and flexible way to prioritize what to read and when to read it.",
+          "Readers who want a clean reading environment before they export highlights into their note-taking system."
+        ]
+      }
+    },
+    {
+      "type": "featureMatrix",
+      "title": "Readwise Reader vs. Memex at a glance",
+      "groups": [
+        {
+          "rows": [
+            {
+              "feature": "Reader View",
+              "memex": "Only PDFs",
+              "competitor": "All saved content"
+            },
+            {
+              "feature": "Summaries",
+              "memex": "Yes, with deep references to specific sections of videos, documents, and websites",
+              "competitor": "Yes, with limited sentence and no timestamp references"
+            },
+            {
+              "feature": "PDF Summaries",
+              "memex": "PDF summaries with references back to the source document",
+              "competitor": "Reader summaries for saved PDFs"
+            },
+            {
+              "feature": "PDF Chat",
+              "memex": "PDF chat in a broader research chat workflow",
+              "competitor": "Document chat inside Reader"
+            },
+            {
+              "feature": "Youtube Summaries",
+              "memex": "YouTube summaries with timestamped references",
+              "competitor": "Summaries without the same timestamp depth"
+            },
+            {
+              "feature": "Twitter / x.com Summaries",
+              "memex": "Twitter / x.com summaries for saved posts, threads, and media",
+              "competitor": "Limited outside cleaner reading formats"
+            },
+            {
+              "feature": "Web Article Summaries",
+              "memex": "Web article summaries with source-linked context",
+              "competitor": "Article summaries inside Reader"
+            },
+            {
+              "feature": "Chat with knowledge base",
+              "memex": "Yes",
+              "competitor": "No"
+            },
+            {
+              "feature": "Text-to-Speech",
+              "memex": "No",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "API",
+              "memex": "Yes",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "MCP",
+              "memex": "Yes",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Sync into Obsidian",
+              "memex": "Integration, not sync yet",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Sync into Notion",
+              "memex": "No",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Sync into Roam",
+              "memex": "No",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Sync into Logseq",
+              "memex": "No",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Chat Copilot",
+              "memex": "Get answers from entire knowledge base",
+              "competitor": "Semantic Search only"
+            },
+            {
+              "feature": "Search",
+              "memex": "Full-text and semantic, with automatic content type, date range, and tag filtering",
+              "competitor": "Full-text, basic UI, no semantic filter detection"
+            },
+            {
+              "feature": "Sharing",
+              "memex": "Private & public sharing lists to search & ask + annotated pages (soon). Selective notes.",
+              "competitor": "Sharing annotated bundles and annotations, public only. All or nothing notes."
+            },
+            {
+              "feature": "RSS",
+              "memex": "No",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "File upload",
+              "memex": "PDF, Images, Ebooks (soon), Videos (soon)",
+              "competitor": "PDF and ebooks"
+            },
+            {
+              "feature": "Reminders",
+              "memex": "N",
+              "competitor": "N"
+            },
+            {
+              "feature": "Batch processing",
+              "memex": "Yes",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Web Highlights",
+              "memex": "Yes",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Web Highlighter",
+              "memex": "Browser-native web highlighter on original pages",
+              "competitor": "Reader-based highlighting after saving"
+            },
+            {
+              "feature": "Custom highlight colors",
+              "memex": "Yes",
+              "competitor": "No"
+            },
+            {
+              "feature": "Browser extension",
+              "memex": "Chrome, Brave, Arc",
+              "competitor": "Chrome, Brave, Arc, Firefox, Safari"
+            },
+            {
+              "feature": "Mobile App",
+              "memex": "iOS and Android for phone and tablet",
+              "competitor": "iOS and Android for phone and tablet"
+            },
+            {
+              "feature": "Web Access",
+              "memex": "Yes",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Youtube Notes",
+              "memex": "While watching video in tab",
+              "competitor": "Only in-app"
+            },
+            {
+              "feature": "YouTube Highlights",
+              "memex": "Timestamped YouTube notes, highlights, snapshots, and transcript references",
+              "competitor": "Transcript highlighting inside Reader"
+            },
+            {
+              "feature": "Youtube Transcripts",
+              "memex": "YouTube transcripts with timestamps, search, notes, and summaries",
+              "competitor": "Text transcript workflow inside Reader"
+            },
+            {
+              "feature": "PDF Highlights",
+              "memex": "PDF highlights, drawings, rectangles, and exported annotations",
+              "competitor": "Basic PDF highlighting and rectangles"
+            },
+            {
+              "feature": "Ebook reader",
+              "memex": "Planned ebook support",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Ebook highlights",
+              "memex": "Planned ebook highlight support",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Bookmarking tools",
+              "memex": "Save links with highlights, notes, source context, and semantic search",
+              "competitor": "Save into a reading inbox"
+            },
+            {
+              "feature": "Claude Plugin",
+              "memex": "Claude plugin and MCP workflows for saved knowledge",
+              "competitor": "MCP support"
+            },
+            {
+              "feature": "Folders and subfolders",
+              "memex": "Nested tags",
+              "competitor": "Filtered views"
+            },
+            {
+              "feature": "Tags",
+              "memex": "Yes",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Spaced Repetion",
+              "memex": "No",
+              "competitor": "Yes"
+            },
+            {
+              "feature": "Pricing",
+              "memex": "Usage-token pricing from $5/month billed yearly for light-to-moderate use, $10/month for heavier use, or $450 lifetime",
+              "competitor": "$12.99/month monthly or $9.99/month billed yearly, according to Readwise pricing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "supportedContentTypes",
+      "items": [
+        {
+          "label": "Web pages",
+          "icon": "globe",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true
+        },
+        {
+          "label": "Web annotations",
+          "icon": "highlight",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Reader's highlighting is part of its reading workflow."
+        },
+        {
+          "label": "PDFs",
+          "icon": "adobePDF",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Both systems support long-form reading workflows."
+        },
+        {
+          "label": "PDF images/charts",
+          "icon": "adobePDF",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true
+        },
+        {
+          "label": "PDF Annotations",
+          "icon": "adobePDF",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Readwise Reader supports text highlights, highlight notes, and area snapshots."
+        },
+        {
+          "label": "PDF Highlights",
+          "icon": "adobePDF",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex supports richer PDF highlights, drawings, rectangles, and annotation export."
+        },
+        {
+          "label": "PDF Summaries",
+          "icon": "adobePDF",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex emphasizes PDF summaries with source-linked references and follow-up research chat."
+        },
+        {
+          "label": "PDF Chat",
+          "icon": "adobePDF",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex treats PDF chat as part of a broader chat-with-your-knowledge-base workflow."
+        },
+        {
+          "label": "YouTube videos",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true
+        },
+        {
+          "label": "RSS",
+          "icon": "rss",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Readwise Reader includes native RSS. Memex can capture from RSS-fed sources through web capture."
+        },
+        {
+          "label": "YouTube channels",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false,
+          "notes": "Only Memex support here is through web content capture."
+        },
+        {
+          "label": "YouTube Notes",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Readwise Reader supports notes on transcript highlights."
+        },
+        {
+          "label": "YouTube Highlights",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex focuses on timestamped YouTube highlights, notes, snapshots, and source references."
+        },
+        {
+          "label": "Youtube Summaries",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex YouTube summaries keep timestamped references back to transcript moments."
+        },
+        {
+          "label": "Youtube Transcripts",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex supports YouTube transcripts with timestamps, search, notes, and summaries."
+        },
+        {
+          "label": "Twitter / x.com posts/articles",
+          "icon": "xLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        },
+        {
+          "label": "Twitter / x.com profiles",
+          "icon": "xLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        },
+        {
+          "label": "Twitter / x.com image OCR",
+          "icon": "xLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false,
+          "notes": "Image-based text extraction is handled in Memex's content pipeline."
+        },
+        {
+          "label": "Twitter / x.com video transcripts",
+          "icon": "xLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false,
+          "notes": "Video transcripts are best handled through web-native capture and analysis workflows."
+        },
+        {
+          "label": "Twitter / x.com Summaries",
+          "icon": "xLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false,
+          "notes": "Memex can summarize saved Twitter / x.com posts, threads, and supported media as part of broader social research workflows."
+        },
+        {
+          "label": "Video Transcripts",
+          "icon": "youtubeLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex emphasizes timestamped video transcripts and direct notes on specific moments."
+        },
+        {
+          "label": "Web Article Summaries",
+          "icon": "globe",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex web article summaries keep source context available for follow-up search, notes, and AI reuse."
+        },
+        {
+          "label": "Ebook reader",
+          "icon": "ebook",
+          "useOriginalIcon": true,
+          "memex": "Planned",
+          "competitor": true,
+          "notes": "Readwise Reader is currently stronger if ebook reader workflows are central."
+        },
+        {
+          "label": "Ebook highlights",
+          "icon": "ebook",
+          "useOriginalIcon": true,
+          "memex": "Planned",
+          "competitor": true,
+          "notes": "Memex positions ebook highlights as planned rather than current core support."
+        },
+        {
+          "label": "Bookmarking tools",
+          "icon": "bookmark",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": true,
+          "notes": "Memex behaves more like a research layer over bookmarking tools because saved links keep highlights, notes, and searchable source context."
+        },
+        {
+          "label": "Instagram",
+          "icon": "instagramLogo",
+          "useOriginalIcon": true,
+          "memex": "Soon",
+          "competitor": false
+        },
+        {
+          "label": "TikTok",
+          "icon": "tiktokLogo",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        },
+        {
+          "label": "Facebook",
+          "icon": "facebook",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        },
+        {
+          "label": "LinkedIn",
+          "icon": "linkedin",
+          "useOriginalIcon": true,
+          "memex": "Soon",
+          "competitor": false,
+          "notes": "Not part of the current Reader-focused content scope."
+        },
+        {
+          "label": "Pinterest",
+          "icon": "pinterest",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false,
+          "notes": "Current supported surface is best-effort via web capture."
+        },
+        {
+          "label": "Reddit posts",
+          "icon": "reddit",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        },
+        {
+          "label": "Subreddits",
+          "icon": "reddit",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        },
+        {
+          "label": "Images",
+          "icon": "imageIcon",
+          "useOriginalIcon": true,
+          "memex": true,
+          "competitor": false
+        }
+      ]
+    },
+    {
+      "type": "toolComparisonList",
+      "title": "Where each tool is strongest",
+      "memex": {
+        "title": "Memex is strongest when...",
+        "items": [
+          "Your research starts inside the browser and you want to keep highlights, notes, and screenshots attached to the original source.",
+          "You want to chat with your entire knowledge base and make saved research useful in other AI tools like Claude or ChatGPT.",
+          "You want saved content to become usable data for downstream work in Claude, Codex, MCP clients, search APIs, and custom workflows.",
+          "You collect from the broader web, including social posts, videos, images, PDFs, web pages, and other formats that do not fit neatly into a reading inbox.",
+          "You care about finding saved material later through semantic search, entity recognition, and full-text retrieval.",
+          "You want to annotate web pages, videos, PDFs, and images without leaving the context where the content lives.",
+          "You want PDF summaries, PDF chat, YouTube summaries, web article summaries, and source-linked follow-up questions in one research workflow.",
+          "You want video transcripts and YouTube transcripts with timestamps and timestamped notes on specific moments in videos.",
+          "You want Twitter / x.com summaries for posts, threads, and supported media as part of a broader social research workflow.",
+          "You want multi-target highlights and notes that can reference multiple text sections, images, timestamps, and source snippets.",
+          "You want search across content, notes, and highlights, not only the saved document body.",
+          "You want a full PDF viewer with text-selection annotations, PDF highlights, rectangle annotations, and drawing tools.",
+          "You want a Claude plugin and MCP workflows that can reuse saved knowledge in AI tools instead of leaving highlights locked inside a reading app.",
+          "You want a bookmarking tool or social bookmarking workflow that preserves notes, highlights, transcripts, and source context."
+        ]
+      },
+      "competitor": {
+        "title": "Readwise Reader is strongest when...",
+        "items": [
+          "Your main workflow is saving articles, newsletters, PDFs, and ebooks into a clean reading queue.",
+          "You want a clean reading experience.",
+          "Triaging through reading lists quickly is your goal.",
+          "You want a dedicated reader view instead of working on the original web page.",
+          "You rely on RSS heavily and want a highly capable RSS reader.",
+          "You want text-to-speech for saved reading material.",
+          "You want spaced repetition to resurface past highlights and saved knowledge.",
+          "You want highlights and notes to sync automatically into tools such as Obsidian, Roam, Notion, and other note-taking systems."
+        ]
+      }
+    },
+    {
+      "type": "toolComparisonList",
+      "title": "Where each tool is less ideal",
+      "memex": {
+        "title": "Memex is less ideal when...",
+        "items": [
+          "You mainly want a quiet reading inbox with RSS, newsletters, text-to-speech, and automatic note-app sync.",
+          "You want a strong triaging workflow.",
+          "You want to manage RSS feeds.",
+          "You want to sync into note-taking apps like Roam and Notion. Memex has an Obsidian integration, but it is not a sync yet.",
+          "You prefer to move saved content into a separate reader instead of working on the original source.",
+          "Your primary habit is reviewing highlights inside an existing Readwise workflow."
+        ]
+      },
+      "competitor": {
+        "title": "Readwise Reader is less ideal when...",
+        "items": [
+          "You want to research on the real web and keep annotations attached to the original source context.",
+          "You need broad capture and annotation across social content, images, videos, and other non-article formats.",
+          "You want deep integrations that expose your saved knowledge to Claude, Codex, MCP, search APIs, or custom processing pipelines.",
+          "You need semantic search and entity recognition as a central part of retrieval, not just a reading-library search experience.",
+          "You need video transcripts with timestamps or direct notes on specific moments in a video.",
+          "You want notes that can include images, timestamps, multiple text references, and richer source material, not text-only notes.",
+          "You need search across notes and highlights; Readwise Reader search is mostly limited to content and has a very basic UI, even though it is fast.",
+          "You need more advanced PDF annotations; Readwise Reader's PDF reader is limited to rectangle and text-selection annotations."
+        ]
+      }
+    },
+    {
+      "type": "decisionQa",
+      "title": "Which one should you choose?",
+      "questions": [
+        {
+          "question": "Should you choose Memex or Readwise Reader for web research?",
+          "answer": "Choose Memex if the important part of your workflow happens on the original web page: highlighting, taking notes, capturing source context, searching later, and reusing that material in other tools. Choose Readwise Reader if the important part is moving saved material into a calm reading queue. In my own workflow, this is the most important difference between the two."
+        },
+        {
+          "question": "Which is better for RSS and read-it-later?",
+          "answer": "Choose Readwise Reader if RSS, newsletters, text-to-speech, and a dedicated reading surface are the center of your workflow. Choose Memex when reading is only one part of a broader research process across web pages, PDFs, videos, images, and social content."
+        },
+        {
+          "question": "Which is better for AI workflows and APIs?",
+          "answer": "Choose Memex when you want saved knowledge to feed next-step workflows in tools like Claude, Codex, MCP clients, or custom search APIs. In my view, this is where Memex becomes more than a read-it-later tool: the point is not only saving content, but making that content usable after capture."
+        },
+        {
+          "question": "Which is better for broad content capture?",
+          "answer": "Choose Memex for broader real-web capture across web pages, Twitter / x.com, TikTok, Instagram, PDFs, images, videos, and ebooks. Readwise Reader is strongest for cleaner reading formats such as web articles, PDFs, ebooks, newsletters, and RSS."
+        },
+        {
+          "question": "Which is better for notes and highlights?",
+          "answer": "Choose Memex if you want to take notes and highlights directly on web pages, videos, images, and PDFs. Choose Readwise Reader if your priority is reading, highlighting, and syncing those notes into external note-taking apps."
+        }
+      ]
+    },
+    {
+      "type": "decisionQa",
+      "title": "Pricing: Memex vs Readwise Reader",
+      "questions": [
+        {
+          "question": "How much does Readwise Reader cost?",
+          "answer": "Readwise Reader costs $12.99 per month on a monthly plan, or $9.99 per month when billed yearly. That pricing is simple and predictable for people who want a dedicated reading, RSS, and highlight-review workflow."
+        },
+        {
+          "question": "How much does Memex cost?",
+          "answer": "Memex is priced around usage tokens. It starts at $5 per month, billed yearly, for light-to-moderate use, with a $10 per month option for heavier use. Memex also offers a lifetime plan for $450."
+        },
+        {
+          "question": "Which pricing model is better?",
+          "answer": "Readwise Reader has the simpler subscription model. Memex is more attractive if you want pricing tied more closely to how much you use search, capture, and downstream research workflows, especially because it has a lower yearly starting point and a lifetime option for long-term use."
+        }
+      ]
+    },
+    {
+      "type": "mediaFeatureComparison",
+      "title": "Direct Feature Comparison",
+      "description": "TLDR: Readwise Reader is faster and cleaner for reading, RSS, and triage. Memex is stronger when I need richer annotations, source-linked references, video timestamps, flexible search, and research workflows that continue beyond the reader.",
+      "items": [
+        {
+          "title": "Highlighting",
+          "memex": {
+            "text": "In Memex, I can keep highlights attached to the original source context and turn them into reusable research material. I especially like that a note can reference multiple text selections and combine text, images, timestamps, and other source references when one idea depends on more than one passage.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/memex-tooltip.webp",
+                "alt": "Memex web highlight tooltip on a Wikipedia page with actions for highlighting, note taking, and asking AI about the selected text.",
+                "width": 3024,
+                "height": 1728
+              },
+              {
+                "src": "/files/comparison/readwise/memex-highlighting.webp",
+                "alt": "Memex web highlights and notes sidebar showing source-linked highlights on a Wikipedia page.",
+                "width": 3024,
+                "height": 1728
+              },
+              {
+                "src": "/files/comparison/readwise/youtube-notes.webp",
+                "alt": "Memex YouTube note-taking overlay with a timestamped video snapshot attached to a note on the current video frame.",
+                "width": 2910,
+                "height": 1474
+              }
+            ]
+          },
+          "competitor": {
+            "text": "In Readwise Reader, highlighting is fast and clean inside the reader experience. The limitation I run into is the note model: notes are text-only and generally address a single highlight, so connecting one note to multiple passages or richer source references is less flexible.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/readwise-text-annotations.webp",
+                "alt": "Readwise Reader text highlights and notebook annotations. Readwise Reader text highlights are shown in the notebook sidebar beside the reader view.",
+                "width": 3022,
+                "height": 1730
+              }
+            ]
+          }
+        },
+        {
+          "title": "Summarizing",
+          "memex": {
+            "text": "In Memex, summaries are more useful to me because they can keep deeper references to specific sections of videos, documents, and websites. That matters for PDF summaries, YouTube summaries, web article summaries, and Twitter / x.com summaries where I need to verify a point, jump back to the exact source context, or reuse a summary in prep work for an article, report, interview, or research note. Memex also works more like a full ChatGPT-style research chat: it can retain full history, support PDF chat and broader source chat, start new chats, and let me redo or branch questions instead of being locked into one continuous thread.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/youtube-summary.webp",
+                "alt": "Memex YouTube summary view with timestamped summary references, transcript context, and source-linked video research controls.",
+                "width": 2910,
+                "height": 1666
+              }
+            ]
+          },
+          "competitor": {
+            "text": "Readwise Reader summaries fit naturally into the reading workflow, but sentence references are limited and timestamp references are missing. The chat experience is also constrained because it is limited to one continuous chat per document, without persistent history or the flexibility to start fresh chats and redo questions the way I would in a fuller research chat workflow.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/readwise-summaries.webp",
+                "alt": "Readwise Reader document chat and summary answer inside the reader interface. Readwise Reader summaries and document chat live inside the reader sidebar.",
+                "width": 3022,
+                "height": 1728
+              }
+            ]
+          }
+        },
+        {
+          "title": "Reading",
+          "memex": {
+            "text": "Memex is most useful to me when reading is part of a broader research workflow. I can capture the source, annotate it, search it later, and use the saved context in the next step without having to leave the original web context first.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/memex-reading.webp",
+                "alt": "Memex browser-native reading and research board with saved web, video, and social content. Memex keeps saved web, video, social, and research material in a browser-native workspace.",
+                "width": 2942,
+                "height": 1804
+              }
+            ]
+          },
+          "competitor": {
+            "text": "Readwise Reader is strongest when I want to move content into a dedicated reading environment. It is fast, slick, and especially good for triaging what I should read next across saved articles, RSS feeds, PDFs, and ebooks.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/readwise-dashboard.webp",
+                "alt": "Readwise Reader library dashboard with inbox, reading queue, metadata, and summary sidebar. Readwise Reader is especially strong as a fast reading queue and triage dashboard.",
+                "width": 2942,
+                "height": 1804
+              }
+            ]
+          }
+        },
+        {
+          "title": "PDF annotations",
+          "memex": {
+            "text": "For PDFs, I prefer Memex when I need more than basic highlighting. The fuller PDF annotation workflow gives me text-selection annotations, rectangle annotations, and drawing, which matters for papers, reports, scanned layouts, figures, and research material where the important point is not always just a text passage. I also want PDF summaries and PDF chat in the same workflow, so I can ask follow-up questions, verify claims against the source, and export PDFs with all notes and markups included.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/memex-pdf.webp",
+                "alt": "Memex PDF annotation view with text highlights, freehand drawings, shapes, color controls, and source-linked notes beside the PDF.",
+                "width": 2910,
+                "height": 1668
+              }
+            ]
+          },
+          "competitor": {
+            "text": "Readwise Reader works for PDF reading and basic PDF annotation, but the PDF reader is more limited to me. Text selection and rectangles are enough for simple reading, but less flexible when I am reviewing papers, diagrams, or visual source material in detail.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/readwise-pdf-annotations.webp",
+                "alt": "Readwise Reader PDF annotation view with rectangle annotation and notebook sidebar. Readwise Reader supports basic PDF annotations through text selection and rectangles.",
+                "width": 3024,
+                "height": 1728
+              }
+            ]
+          }
+        },
+        {
+          "title": "Video transcripts and annotations",
+          "memex": {
+            "text": "For videos, Memex is much closer to how I want to research. I can work with video transcripts and YouTube transcripts that have timestamps, create timestamped notes, and add snapshots of the current video frame, so I can point back to specific moments visually and textually. That matters for YouTube summaries, YouTube research, Twitter / x.com summaries, interviews, talks, lectures, and source clips.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/youtube-transcript.webp",
+                "alt": "Memex YouTube transcript view with timestamped transcript search, saved video controls, and source-linked video research controls.",
+                "width": 2054,
+                "height": 1646
+              },
+              {
+                "src": "/files/comparison/readwise/youtube-notes.webp",
+                "alt": "Memex YouTube note-taking overlay with a timestamped video snapshot attached to a note on the current video frame.",
+                "width": 2910,
+                "height": 1474
+              }
+            ]
+          },
+          "competitor": {
+            "text": "Readwise Reader can work with video transcripts, but the transcript workflow is text-only. Notes on specific video sections are only indirectly possible by highlighting transcript text, so I cannot point to a precise moment as directly as I would like.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/readwise-youtube-annotations.webp",
+                "alt": "Readwise Reader YouTube transcript reader with notebook sidebar. Readwise Reader represents YouTube notes through transcript text in the reader view.",
+                "width": 3022,
+                "height": 1732
+              }
+            ]
+          }
+        },
+        {
+          "title": "Search",
+          "memex": {
+            "text": "Search is one of the biggest reasons I lean toward Memex for research. I can search across content, notes, and highlights, with full-text and fully semantic search plus richer references back to the original source material. Memex can also automatically detect content types, date ranges, and mentioned tags to filter by, which matters when the thing I am looking for may live in a note, a highlight, or the saved content itself.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/memex-search.webp",
+                "alt": "Memex semantic search for tweets about China with automatic content type, date range, and tag filters in the sidebar.",
+                "width": 3024,
+                "height": 1728
+              }
+            ]
+          },
+          "competitor": {
+            "text": "Readwise Reader search is very fast, but the UI is basic and the search is more limited to content rather than highlights and notes. It does not support the same fully semantic search behavior or automatic detection of content types, date ranges, and mentioned tags for filtering. It works well when I need to quickly find something in a reading library, but it is less flexible for deeper research retrieval.",
+            "images": [
+              {
+                "src": "/files/comparison/readwise/readwise-search.webp",
+                "alt": "Readwise Reader search results for PDFs about large language models with a basic full-text search interface.",
+                "width": 3024,
+                "height": 1728
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "finalVerdict",
+      "title": "Final verdict: reading inbox vs browser-native research system",
+      "body": "After using both, I see Readwise Reader and Memex as overlapping tools with very different centers of gravity. Readwise Reader is super fast, has a slick UI, and is excellent for triaging a reading queue. I would pick it when I want a dedicated reading inbox with excellent RSS, text-to-speech, and note-app syncing. At the same time, its content type support, annotation flexibility, and search flexibility are more limited to me, and managing content in a dedicated context instead of while browsing can become a distraction, although that part is taste dependent. I would pick Memex when I want to work on the real web, capture more content types, make more detailed and flexible notes, search saved knowledge more deeply, and use that knowledge in downstream AI and automation workflows. The in-browser workflow helps me stay in flow, and the search and source references are more detailed.",
+      "recommendationBullets": [
+        "I would pick Memex if my goal is research, source-native annotation, semantic search, and making saved knowledge usable in other tools.",
+        "I would pick Readwise Reader if my goal is focused reading, RSS, text-to-speech, and automatic note-taking app sync.",
+        "If I mostly wanted to read and triage content, Readwise Reader would likely be the cleaner fit. If I wanted to collect, annotate, search, and reuse knowledge across the web, Memex would likely be the better fit.",
+        "I would choose Memex when I need timestamped video notes, multi-target references, richer PDF annotations, and search across content, notes, and highlights."
+      ]
+    }
+  ],
+  "faq": {
+    "title": "Memex vs Readwise Reader FAQ",
+    "items": [
+      {
+        "question": "Is Memex better than Readwise Reader?",
+        "answer": "Memex is better if your workflow is research-heavy: capturing real web content, annotating original sources, searching semantically, and using saved knowledge in tools like Claude, Codex, MCP clients, or custom APIs. I would choose Readwise Reader instead if the workflow were mostly focused reading, RSS, text-to-speech, and note-app syncing."
+      },
+      {
+        "question": "What is the best Readwise Reader alternative for research?",
+        "answer": "Memex is a strong Readwise Reader alternative for research workflows because it is built around browser-native capture, source-linked highlights, broad content type support, semantic search, entity recognition, and integrations that make saved knowledge usable in downstream tools. That is also why it fits my own research workflow better."
+      },
+      {
+        "question": "What is the best Readwise alternative for web highlighting?",
+        "answer": "Memex is a strong Readwise alternative if the priority is a browser-native web highlighter. It lets me highlight and annotate original web pages, PDFs, videos, images, and social posts while keeping the source context available for search, notes, and later reuse."
+      },
+      {
+        "question": "Can Memex save YouTube highlights, YouTube notes, and video transcripts?",
+        "answer": "Yes. Memex is built for YouTube notes, timestamped YouTube highlights, video transcripts, YouTube transcripts, YouTube summaries, transcript search, and source-linked references back to specific moments in a video. That makes it a better fit for video research than a workflow based only on text highlights inside a reader."
+      },
+      {
+        "question": "Can Memex create PDF summaries and support PDF chat?",
+        "answer": "Yes. Memex supports PDF summaries and PDF chat as part of a broader research workflow. The value is that PDF highlights, PDF annotations, notes, summaries, and follow-up chat can stay connected to the original source document."
+      },
+      {
+        "question": "Can Memex create web article summaries?",
+        "answer": "Yes. Memex supports web article summaries while keeping the original source context available for highlights, notes, search, and downstream AI reuse. That makes web article summaries more useful when the summary needs to become research material rather than a one-off reading aid."
+      },
+      {
+        "question": "Can Memex create Twitter / x.com summaries?",
+        "answer": "Yes. Memex supports Twitter / x.com summaries for saved posts, threads, and supported media. This is useful when social research needs to stay searchable and reusable next to web pages, PDFs, YouTube transcripts, and notes."
+      },
+      {
+        "question": "Can Memex handle PDF highlights and PDF annotations?",
+        "answer": "Yes. Memex supports PDF highlights, PDF annotations, rectangles, drawings, source-linked notes, and PDF export with notes and markups included. Readwise Reader supports useful basic PDF annotation, but Memex is stronger when the PDF workflow needs richer markup."
+      },
+      {
+        "question": "Is Memex an ebook reader for ebook highlights?",
+        "answer": "Not yet as a core current workflow. Readwise Reader is currently the better choice if ebook reader workflows and ebook highlights are central. Memex is the better fit when the main need is browser-native web research, PDF highlights, YouTube notes, video transcripts, and AI reuse."
+      },
+      {
+        "question": "Is Memex a bookmarking tool or social bookmarking tool?",
+        "answer": "Memex can work as a bookmarking tool and social bookmarking tool, but it is more useful when saved links need annotations, highlights, screenshots, video transcripts, semantic search, and source-linked notes. It is designed for research reuse rather than only saving URLs."
+      },
+      {
+        "question": "Does Memex have a Claude plugin?",
+        "answer": "Yes. Memex has a Claude plugin and MCP workflows that make saved knowledge usable in Claude and other AI tools. That matters if the goal is to turn highlights, notes, transcripts, and saved sources into material for writing, analysis, and follow-up research."
+      },
+      {
+        "question": "Should I choose Memex or Readwise Reader for RSS?",
+        "answer": "Choose Readwise Reader if RSS is one of your main daily workflows. It is one of the strongest choices for RSS-driven reading. Choose Memex when RSS matters less than capturing, annotating, searching, and reusing knowledge from the broader web."
+      },
+      {
+        "question": "Does Memex support text-to-speech like Readwise Reader?",
+        "answer": "No. If text-to-speech is a core requirement, choose Readwise Reader. I use Memex more for browser-native research, annotation, search, and downstream AI or API workflows."
+      },
+      {
+        "question": "Which tool is better for social media, videos, and images?",
+        "answer": "Memex is the better fit for broader real-web content such as Twitter / x.com, TikTok, Instagram, YouTube, images, and PDFs. Readwise Reader is strongest for cleaner reading formats such as articles, newsletters, RSS, PDFs, and ebooks."
+      },
+      {
+        "question": "Which tool is better for syncing highlights into Obsidian, Roam, or Notion?",
+        "answer": "Choose Readwise Reader if automatic sync into note-taking apps is your core requirement. Choose Memex when you want saved knowledge to stay searchable, source-linked, and usable through APIs, MCP, Claude, Codex, and other next-step workflows."
+      }
+    ]
+  },
+  "finalCta": {
+    "title": "Pick the reading app that suits you most",
+    "description": "Memex for the best real-web research app and/or\nReadwise for the best reader app on the market",
+    "actions": [
+      {
+        "label": "Get started with Memex",
+        "href": "/auth",
+        "product": "memex",
+        "iconSize": "20px"
+      },
+      {
+        "label": "Get started with Readwise",
+        "href": "https://readwise.io/read",
+        "product": "competitor"
+      }
+    ]
+  }
 }

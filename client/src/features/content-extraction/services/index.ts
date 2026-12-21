@@ -1,1 +1,1 @@
-export * from './content-extraction-service'
+export * from "./content-extraction-service";

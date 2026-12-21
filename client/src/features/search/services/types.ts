@@ -1,4 +1,4 @@
 export interface BrowserNavigationServiceInterface {
-    getCurrentUrl(): string
-    openInNewTab(url: string): void
+  getCurrentUrl(): string;
+  openInNewTab(url: string): void;
 }

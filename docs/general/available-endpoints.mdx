@@ -1,6 +1,6 @@
 ---
-title: 'Available endpoints'
-description: 'Memex operations, routes, tools, parameters, and auth requirements'
+title: "Available endpoints"
+description: "Memex operations, routes, tools, parameters, and auth requirements"
 ---
 
 Use this catalog for Memex request shapes.
@@ -94,10 +94,10 @@ Search inside a view with the LLM-ready response:
 
 ```json
 {
-    "viewIds": ["view_id"],
-    "query": "vector database benchmarks",
-    "limit": 10,
-    "raw": false
+  "viewIds": ["view_id"],
+  "query": "vector database benchmarks",
+  "limit": 10,
+  "raw": false
 }
 ```
 
@@ -105,11 +105,11 @@ Search inside a view with the full response:
 
 ```json
 {
-    "viewIds": ["view_id"],
-    "query": "vector database benchmarks",
-    "limit": 10,
-    "raw": true,
-    "includeNotes": true
+  "viewIds": ["view_id"],
+  "query": "vector database benchmarks",
+  "limit": 10,
+  "raw": true,
+  "includeNotes": true
 }
 ```
 
@@ -123,9 +123,9 @@ Example:
 
 ```json
 {
-    "query": "transcript search",
-    "contentTypes": ["youtube", "transcribedMedia"],
-    "limit": 10
+  "query": "transcript search",
+  "contentTypes": ["youtube", "transcribedMedia"],
+  "limit": 10
 }
 ```
 
@@ -143,14 +143,14 @@ URL-save payload:
 
 ```json
 {
-    "data": {
-        "url": "https://example.com/article",
-        "title": "Optional title",
-        "description": "Optional description",
-        "html": "<main>Optional HTML</main>"
-    },
-    "tags": ["research"],
-    "includeHtml": false
+  "data": {
+    "url": "https://example.com/article",
+    "title": "Optional title",
+    "description": "Optional description",
+    "html": "<main>Optional HTML</main>"
+  },
+  "tags": ["research"],
+  "includeHtml": false
 }
 ```
 
@@ -209,8 +209,8 @@ MCP example:
 
 ```json
 {
-    "contentId": "content_entity_id",
-    "access": "collaborate"
+  "contentId": "content_entity_id",
+  "access": "collaborate"
 }
 ```
 
@@ -248,7 +248,7 @@ MCP example:
 
 ```json
 {
-    "access": "collaborate"
+  "access": "collaborate"
 }
 ```
 
@@ -256,18 +256,18 @@ MCP response:
 
 ```json
 {
-    "links": [
-        {
-            "sharedResourceId": "shared_resource_id",
-            "contentId": "content_entity_id",
-            "contentType": "web",
-            "access": "view",
-            "accessMode": "public_link",
-            "publicToken": "public_token",
-            "shareUrl": "https://memex.garden/read/content_entity_id?invite=public_token",
-            "createdAt": "2026-06-14T00:00:00.000Z"
-        }
-    ]
+  "links": [
+    {
+      "sharedResourceId": "shared_resource_id",
+      "contentId": "content_entity_id",
+      "contentType": "web",
+      "access": "view",
+      "accessMode": "public_link",
+      "publicToken": "public_token",
+      "shareUrl": "https://memex.garden/read/content_entity_id?invite=public_token",
+      "createdAt": "2026-06-14T00:00:00.000Z"
+    }
+  ]
 }
 ```
 
@@ -361,10 +361,10 @@ Response notes:
 - Response contract: the full/raw `/search` response shape from [Response shape](/general/response-shape)
 
 <Note>
-    `POST /execute-view-search` always returns the full response shape. If you
-    want the LLM-ready compact response for a private view, call `POST /search`
-    with `viewIds: ["view_id"]` and omit `raw` or set `raw: false`. Use `raw:
-    true` for the full response.
+  `POST /execute-view-search` always returns the full response shape. If you
+  want the LLM-ready compact response for a private view, call `POST /search`
+  with `viewIds: ["view_id"]` and omit `raw` or set `raw: false`. Use `raw:
+  true` for the full response.
 </Note>
 
 | Field                      | Type                               | Required                             | Notes                                                                     |
@@ -440,8 +440,8 @@ MCP clients can use the same canonical operation through `execute_action`:
 
 ```json
 {
-    "actionId": "tags.search",
-    "input": {}
+  "actionId": "tags.search",
+  "input": {}
 }
 ```
 
@@ -476,12 +476,12 @@ Request body:
 
 ```json
 {
-    "data": {
-        "tag_id": "00000000-0000-0000-0000-000000000000",
-        "enabled": false,
-        "text_queries": ["vector databases"],
-        "ai_prompt": "Content about vector databases"
-    }
+  "data": {
+    "tag_id": "00000000-0000-0000-0000-000000000000",
+    "enabled": false,
+    "text_queries": ["vector databases"],
+    "ai_prompt": "Content about vector databases"
+  }
 }
 ```
 
@@ -546,10 +546,10 @@ MCP requests go to:
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "tools-list-1",
-    "method": "tools/list",
-    "params": {}
+  "jsonrpc": "2.0",
+  "id": "tools-list-1",
+  "method": "tools/list",
+  "params": {}
 }
 ```
 
@@ -557,16 +557,16 @@ MCP requests go to:
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "call-1",
-    "method": "tools/call",
-    "params": {
-        "name": "search_content",
-        "arguments": {
-            "query": "vector databases",
-            "limit": 5
-        }
+  "jsonrpc": "2.0",
+  "id": "call-1",
+  "method": "tools/call",
+  "params": {
+    "name": "search_content",
+    "arguments": {
+      "query": "vector databases",
+      "limit": 5
     }
+  }
 }
 ```
 

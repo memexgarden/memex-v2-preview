@@ -1,1 +1,1 @@
-export { SearchPerformanceStorage } from './search-performance-storage'
+export { SearchPerformanceStorage } from "./search-performance-storage";

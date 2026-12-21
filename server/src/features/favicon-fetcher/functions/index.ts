@@ -1,23 +1,23 @@
 import type {
-    FetchFaviconInput,
-    FetchFaviconOutput,
-} from '@app/common/features/favicons/backend/types'
+  FetchFaviconInput,
+  FetchFaviconOutput,
+} from "@app/common/features/favicons/backend/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '../../../functions/types'
-import { FaviconFetcherLogic } from '../logic'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../../functions/types";
+import { FaviconFetcherLogic } from "../logic";
 
 export async function fetchFavicon(
-    params: FetchFaviconInput,
-    deps: FunctionHandlerDeps,
+  params: FetchFaviconInput,
+  deps: FunctionHandlerDeps,
 ): Promise<FetchFaviconOutput> {
-    return new FaviconFetcherLogic({
-        storage: deps.storage.faviconFetcher,
-        logger: deps.services.logger,
-    }).fetch(params)
+  return new FaviconFetcherLogic({
+    storage: deps.storage.faviconFetcher,
+    logger: deps.services.logger,
+  }).fetch(params);
 }
 
 export const fetchFaviconOptions: FunctionHandlerOptions = {
-    requiresAuth: true,
-}
+  requiresAuth: true,
+};

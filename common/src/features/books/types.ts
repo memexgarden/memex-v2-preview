@@ -1,1 +1,1 @@
-export type { KindleImportSettingsConfig } from './kindle-import'
+export type { KindleImportSettingsConfig } from "./kindle-import";

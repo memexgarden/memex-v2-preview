@@ -1,1 +1,1 @@
-export * from './global-ui-background'
+export * from "./global-ui-background";

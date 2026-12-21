@@ -144,3 +144,10 @@ testing/performance.project.baseline.json
 **/coverage/
 .swamp/
 .swamp.yaml
+# Captured or content-addressed data keeps its original bytes. The seed object
+# names are SHA-256 hashes of the content.
+server/database/seed/object-storage/
+**/testing/**/*.html
+client/src/features/content-viewer/backends/web/demo-pages/
+# Already over the staged file-size limit; formatting its code samples makes it larger.
+testing/e2e/README.md

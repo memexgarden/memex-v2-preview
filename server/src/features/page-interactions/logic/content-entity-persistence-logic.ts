@@ -1,27 +1,25 @@
-import type { BackendStorageModules } from '~/storage/types'
+import type { BackendStorageModules } from "~/storage/types";
 
-type PageInteractionsStorage = BackendStorageModules['pageInteractions']
+type PageInteractionsStorage = BackendStorageModules["pageInteractions"];
 
 export class ContentEntityPersistenceLogic {
-    constructor(
-        private readonly deps: {
-            storage: Pick<BackendStorageModules, 'pageInteractions'>
-        },
-    ) {}
+  constructor(
+    private readonly deps: {
+      storage: Pick<BackendStorageModules, "pageInteractions">;
+    },
+  ) {}
 
-    saveContentEntity(
-        ...args: Parameters<PageInteractionsStorage['saveContentEntity']>
-    ): ReturnType<PageInteractionsStorage['saveContentEntity']> {
-        return this.deps.storage.pageInteractions.saveContentEntity(...args)
-    }
+  saveContentEntity(
+    ...args: Parameters<PageInteractionsStorage["saveContentEntity"]>
+  ): ReturnType<PageInteractionsStorage["saveContentEntity"]> {
+    return this.deps.storage.pageInteractions.saveContentEntity(...args);
+  }
 
-    patchContentEntityMetadata(
-        ...args: Parameters<
-            PageInteractionsStorage['patchContentEntityMetadata']
-        >
-    ): ReturnType<PageInteractionsStorage['patchContentEntityMetadata']> {
-        return this.deps.storage.pageInteractions.patchContentEntityMetadata(
-            ...args,
-        )
-    }
+  patchContentEntityMetadata(
+    ...args: Parameters<PageInteractionsStorage["patchContentEntityMetadata"]>
+  ): ReturnType<PageInteractionsStorage["patchContentEntityMetadata"]> {
+    return this.deps.storage.pageInteractions.patchContentEntityMetadata(
+      ...args,
+    );
+  }
 }

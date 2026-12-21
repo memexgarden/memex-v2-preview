@@ -1,19 +1,19 @@
-import { createContext, useContext, type FC, type ReactNode } from 'react'
-import type { LandingDemoToastConfig } from '..'
+import { createContext, useContext, type FC, type ReactNode } from "react";
+import type { LandingDemoToastConfig } from "..";
 
 const LandingDemoToastContext = createContext<LandingDemoToastConfig | null>(
-    null,
-)
+  null,
+);
 
 export const LandingDemoToastProvider: FC<{
-    value: LandingDemoToastConfig | null
-    children: ReactNode
+  value: LandingDemoToastConfig | null;
+  children: ReactNode;
 }> = ({ value, children }) => (
-    <LandingDemoToastContext.Provider value={value}>
-        {children}
-    </LandingDemoToastContext.Provider>
-)
+  <LandingDemoToastContext.Provider value={value}>
+    {children}
+  </LandingDemoToastContext.Provider>
+);
 
 export function useLandingDemoToastConfig(): LandingDemoToastConfig | null {
-    return useContext(LandingDemoToastContext)
+  return useContext(LandingDemoToastContext);
 }

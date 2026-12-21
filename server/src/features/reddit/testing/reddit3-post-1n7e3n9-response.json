@@ -1,1610 +1,1610 @@
 {
-    "status": 200,
-    "headers": {
-        "x-ratelimit-requests-limit": "100",
-        "x-ratelimit-requests-remaining": "94",
-        "x-ratelimit-requests-reset": "2035861"
+  "status": 200,
+  "headers": {
+    "x-ratelimit-requests-limit": "100",
+    "x-ratelimit-requests-remaining": "94",
+    "x-ratelimit-requests-reset": "2035861"
+  },
+  "body": {
+    "meta": {
+      "version": "v1.0",
+      "status": 200,
+      "copywrite": "https://steadyapi.com",
+      "totalComments": 142
     },
     "body": {
-        "meta": {
-            "version": "v1.0",
-            "status": 200,
-            "copywrite": "https://steadyapi.com",
-            "totalComments": 142
+      "post": {
+        "approved_at_utc": null,
+        "subreddit": "Supplements",
+        "selftext": "",
+        "user_reports": [],
+        "saved": false,
+        "mod_reason_title": null,
+        "gilded": 0,
+        "clicked": false,
+        "title": "Largest summary of supplements for depression",
+        "link_flair_richtext": [],
+        "subreddit_name_prefixed": "r/Supplements",
+        "hidden": false,
+        "pwls": 6,
+        "link_flair_css_class": "",
+        "downs": 0,
+        "top_awarded_type": null,
+        "hide_score": false,
+        "name": "t3_1n7e3n9",
+        "quarantine": false,
+        "link_flair_text_color": "dark",
+        "upvote_ratio": 0.99,
+        "author_flair_background_color": null,
+        "subreddit_type": "public",
+        "ups": 360,
+        "total_awards_received": 0,
+        "media_embed": [],
+        "author_flair_template_id": null,
+        "is_original_content": false,
+        "author_fullname": "t2_ljcabfbv",
+        "secure_media": null,
+        "is_reddit_media_domain": true,
+        "is_meta": false,
+        "category": null,
+        "secure_media_embed": [],
+        "link_flair_text": "Scientific Study",
+        "can_mod_post": false,
+        "score": 360,
+        "approved_by": null,
+        "is_created_from_ads_ui": false,
+        "author_premium": false,
+        "thumbnail": "",
+        "edited": false,
+        "author_flair_css_class": null,
+        "author_flair_richtext": [],
+        "gildings": [],
+        "content_categories": null,
+        "is_self": false,
+        "mod_note": null,
+        "created": 1756904282,
+        "link_flair_type": "text",
+        "wls": 6,
+        "removed_by_category": null,
+        "banned_by": null,
+        "author_flair_type": "text",
+        "domain": "i.redd.it",
+        "allow_live_comments": false,
+        "selftext_html": null,
+        "likes": null,
+        "suggested_sort": "confidence",
+        "banned_at_utc": null,
+        "url_overridden_by_dest": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
+        "view_count": null,
+        "archived": false,
+        "no_follow": false,
+        "is_crosspostable": false,
+        "pinned": false,
+        "over_18": false,
+        "all_awardings": [],
+        "awarders": [],
+        "media_only": false,
+        "link_flair_template_id": "480f19be-2f30-11e8-b469-0ea44711638e",
+        "can_gild": false,
+        "spoiler": false,
+        "locked": false,
+        "author_flair_text": null,
+        "treatment_tags": [],
+        "visited": false,
+        "removed_by": null,
+        "num_reports": null,
+        "distinguished": null,
+        "subreddit_id": "t5_2qhb8",
+        "author_is_blocked": false,
+        "mod_reason_by": null,
+        "removal_reason": null,
+        "link_flair_background_color": "",
+        "id": "1n7e3n9",
+        "is_robot_indexable": true,
+        "num_duplicates": 1,
+        "report_reasons": null,
+        "author": "Calm-Doctor2578",
+        "discussion_type": null,
+        "num_comments": 145,
+        "send_replies": true,
+        "media": null,
+        "contest_mode": false,
+        "author_patreon_flair": false,
+        "author_flair_text_color": null,
+        "permalink": "/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/",
+        "stickied": false,
+        "url": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
+        "subreddit_subscribers": 534406,
+        "created_utc": 1756904282,
+        "num_crossposts": 2,
+        "mod_reports": [],
+        "is_video": false
+      },
+      "post_comments": [
+        {
+          "id": "nc6p42y",
+          "author": "AutoModerator",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756904284,
+          "content": "Rules of r/supplements \n\n1.\nDo Not Suggest Prescription Drugs\nPosts &amp;amp; Comments\nReported as: Do Not Suggest Prescription Drugs\nPrescription drugs are not Supplements; do not recommend prescription medication. \nSensible/Suggest talking to DR. can be allowable etc\n                  \n\n2.\nDangerous Grey Area Substance\nPosts &amp;amp; Comments\nReported as: Dangerous Grey Area Substance\nPotentially dangerous grey area substances can not be recommended.\n\n\n3.\nBe Polite\nPosts &amp;amp; Comments\nReported as: Rude/Personal Attacks\nYou shouldn't ever be personally attacking another user in this subreddit.\n\n\n4.\nNo Advertisements\nPosts &amp;amp; Comments\nReported as: Advertisement. No selling / buying / trading posts\nNo advertisements. No selling/trading posts between users.\u201d\n\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/Supplements) if you have any questions or concerns.*",
+          "replies": []
         },
-        "body": {
-            "post": {
-                "approved_at_utc": null,
-                "subreddit": "Supplements",
-                "selftext": "",
-                "user_reports": [],
-                "saved": false,
-                "mod_reason_title": null,
-                "gilded": 0,
-                "clicked": false,
-                "title": "Largest summary of supplements for depression",
-                "link_flair_richtext": [],
-                "subreddit_name_prefixed": "r/Supplements",
-                "hidden": false,
-                "pwls": 6,
-                "link_flair_css_class": "",
-                "downs": 0,
-                "top_awarded_type": null,
-                "hide_score": false,
-                "name": "t3_1n7e3n9",
-                "quarantine": false,
-                "link_flair_text_color": "dark",
-                "upvote_ratio": 0.99,
-                "author_flair_background_color": null,
-                "subreddit_type": "public",
-                "ups": 360,
-                "total_awards_received": 0,
-                "media_embed": [],
-                "author_flair_template_id": null,
-                "is_original_content": false,
-                "author_fullname": "t2_ljcabfbv",
-                "secure_media": null,
-                "is_reddit_media_domain": true,
-                "is_meta": false,
-                "category": null,
-                "secure_media_embed": [],
-                "link_flair_text": "Scientific Study",
-                "can_mod_post": false,
-                "score": 360,
-                "approved_by": null,
-                "is_created_from_ads_ui": false,
-                "author_premium": false,
-                "thumbnail": "",
-                "edited": false,
-                "author_flair_css_class": null,
-                "author_flair_richtext": [],
-                "gildings": [],
-                "content_categories": null,
-                "is_self": false,
-                "mod_note": null,
-                "created": 1756904282,
-                "link_flair_type": "text",
-                "wls": 6,
-                "removed_by_category": null,
-                "banned_by": null,
-                "author_flair_type": "text",
-                "domain": "i.redd.it",
-                "allow_live_comments": false,
-                "selftext_html": null,
-                "likes": null,
-                "suggested_sort": "confidence",
-                "banned_at_utc": null,
-                "url_overridden_by_dest": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
-                "view_count": null,
-                "archived": false,
-                "no_follow": false,
-                "is_crosspostable": false,
-                "pinned": false,
-                "over_18": false,
-                "all_awardings": [],
-                "awarders": [],
-                "media_only": false,
-                "link_flair_template_id": "480f19be-2f30-11e8-b469-0ea44711638e",
-                "can_gild": false,
-                "spoiler": false,
-                "locked": false,
-                "author_flair_text": null,
-                "treatment_tags": [],
-                "visited": false,
-                "removed_by": null,
-                "num_reports": null,
-                "distinguished": null,
-                "subreddit_id": "t5_2qhb8",
-                "author_is_blocked": false,
-                "mod_reason_by": null,
-                "removal_reason": null,
-                "link_flair_background_color": "",
-                "id": "1n7e3n9",
-                "is_robot_indexable": true,
-                "num_duplicates": 1,
-                "report_reasons": null,
-                "author": "Calm-Doctor2578",
-                "discussion_type": null,
-                "num_comments": 145,
-                "send_replies": true,
-                "media": null,
-                "contest_mode": false,
-                "author_patreon_flair": false,
-                "author_flair_text_color": null,
-                "permalink": "/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/",
-                "stickied": false,
-                "url": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
-                "subreddit_subscribers": 534406,
-                "created_utc": 1756904282,
-                "num_crossposts": 2,
-                "mod_reports": [],
-                "is_video": false
+        {
+          "id": "nc6r5hc",
+          "author": "Belsodain",
+          "up_votes": 75,
+          "score": 75,
+          "likes": "",
+          "created_utc": 1756904982,
+          "content": "I'm sorry I think I struggle to understand.\n\nIs it a list of supplements that are proven to help with depression? \nAnd how much they help ?",
+          "replies": [
+            {
+              "id": "nc6rrzc",
+              "author": "Calm-Doctor2578",
+              "up_votes": 65,
+              "score": 65,
+              "likes": "",
+              "created_utc": 1756905196,
+              "content": "Basically the lower the supplement is in the graph, the more impact it had",
+              "replies": []
             },
-            "post_comments": [
+            {
+              "id": "nc7h295",
+              "author": "Suppstacks_store",
+              "up_votes": 30,
+              "score": 30,
+              "likes": "",
+              "created_utc": 1756912906,
+              "content": "My key takeaway is that anti depressant medication's effect will be boosted by the right supplements.",
+              "replies": [
                 {
-                    "id": "nc6p42y",
-                    "author": "AutoModerator",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756904284,
-                    "content": "Rules of r/supplements \n\n1.\nDo Not Suggest Prescription Drugs\nPosts &amp;amp; Comments\nReported as: Do Not Suggest Prescription Drugs\nPrescription drugs are not Supplements; do not recommend prescription medication. \nSensible/Suggest talking to DR. can be allowable etc\n                  \n\n2.\nDangerous Grey Area Substance\nPosts &amp;amp; Comments\nReported as: Dangerous Grey Area Substance\nPotentially dangerous grey area substances can not be recommended.\n\n\n3.\nBe Polite\nPosts &amp;amp; Comments\nReported as: Rude/Personal Attacks\nYou shouldn't ever be personally attacking another user in this subreddit.\n\n\n4.\nNo Advertisements\nPosts &amp;amp; Comments\nReported as: Advertisement. No selling / buying / trading posts\nNo advertisements. No selling/trading posts between users.\u201d\n\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/Supplements) if you have any questions or concerns.*",
-                    "replies": []
-                },
-                {
-                    "id": "nc6r5hc",
-                    "author": "Belsodain",
-                    "up_votes": 75,
-                    "score": 75,
-                    "likes": "",
-                    "created_utc": 1756904982,
-                    "content": "I'm sorry I think I struggle to understand.\n\nIs it a list of supplements that are proven to help with depression? \nAnd how much they help ?",
-                    "replies": [
+                  "id": "nc8tear",
+                  "author": "ihavethekavorka",
+                  "up_votes": 12,
+                  "score": 12,
+                  "likes": "",
+                  "created_utc": 1756926971,
+                  "content": "This was half of the study\u2019s key takeaways, the other half was that there were several standalone products that they considered to have a good enough effect on their own to be used in depression as monotherapy",
+                  "replies": [
+                    {
+                      "id": "nc9a4yo",
+                      "author": "Suppstacks_store",
+                      "up_votes": 12,
+                      "score": 12,
+                      "likes": "",
+                      "created_utc": 1756931794,
+                      "content": "I have only skimmed the study though I was confused on why they did not test those supplements without the ADT as a baseline.   \n  \nIt's kind of blurry like this.",
+                      "replies": [
                         {
-                            "id": "nc6rrzc",
-                            "author": "Calm-Doctor2578",
-                            "up_votes": 65,
-                            "score": 65,
-                            "likes": "",
-                            "created_utc": 1756905196,
-                            "content": "Basically the lower the supplement is in the graph, the more impact it had",
-                            "replies": []
+                          "id": "nc9pdcw",
+                          "author": "enolaholmes23",
+                          "up_votes": 8,
+                          "score": 8,
+                          "likes": "",
+                          "created_utc": 1756936364,
+                          "content": "Just looking at the chart, it seems very poorly done. Doing two pills at once tells you nothing about either pill. I wonder if it's another study pumped out by big pharma to skew data in their favor.\u00a0",
+                          "replies": []
                         },
                         {
-                            "id": "nc7h295",
-                            "author": "Suppstacks_store",
-                            "up_votes": 30,
-                            "score": 30,
-                            "likes": "",
-                            "created_utc": 1756912906,
-                            "content": "My key takeaway is that anti depressant medication's effect will be boosted by the right supplements.",
-                            "replies": [
+                          "id": "nca9orr",
+                          "author": "Colambler",
+                          "up_votes": 3,
+                          "score": 3,
+                          "likes": "",
+                          "created_utc": 1756943152,
+                          "content": "I'm confused by your statement. The placebo would be the \"baseline\" no?\u00a0",
+                          "replies": [
+                            {
+                              "id": "ncabbba",
+                              "author": "Suppstacks_store",
+                              "up_votes": 2,
+                              "score": 2,
+                              "likes": "",
+                              "created_utc": 1756943710,
+                              "content": "Sorry I was not clear. \n\nYeah the placebo tells us how it is without anything, but I would have loved to see how for example only Creatine worked etc. In the study it seems they tested a few individual supplements and a combo of the supplement and ADT but not all of them.",
+                              "replies": [
                                 {
-                                    "id": "nc8tear",
-                                    "author": "ihavethekavorka",
-                                    "up_votes": 12,
-                                    "score": 12,
-                                    "likes": "",
-                                    "created_utc": 1756926971,
-                                    "content": "This was half of the study\u2019s key takeaways, the other half was that there were several standalone products that they considered to have a good enough effect on their own to be used in depression as monotherapy",
-                                    "replies": [
-                                        {
-                                            "id": "nc9a4yo",
-                                            "author": "Suppstacks_store",
-                                            "up_votes": 12,
-                                            "score": 12,
-                                            "likes": "",
-                                            "created_utc": 1756931794,
-                                            "content": "I have only skimmed the study though I was confused on why they did not test those supplements without the ADT as a baseline.   \n  \nIt's kind of blurry like this.",
-                                            "replies": [
-                                                {
-                                                    "id": "nc9pdcw",
-                                                    "author": "enolaholmes23",
-                                                    "up_votes": 8,
-                                                    "score": 8,
-                                                    "likes": "",
-                                                    "created_utc": 1756936364,
-                                                    "content": "Just looking at the chart, it seems very poorly done. Doing two pills at once tells you nothing about either pill. I wonder if it's another study pumped out by big pharma to skew data in their favor.\u00a0",
-                                                    "replies": []
-                                                },
-                                                {
-                                                    "id": "nca9orr",
-                                                    "author": "Colambler",
-                                                    "up_votes": 3,
-                                                    "score": 3,
-                                                    "likes": "",
-                                                    "created_utc": 1756943152,
-                                                    "content": "I'm confused by your statement. The placebo would be the \"baseline\" no?\u00a0",
-                                                    "replies": [
-                                                        {
-                                                            "id": "ncabbba",
-                                                            "author": "Suppstacks_store",
-                                                            "up_votes": 2,
-                                                            "score": 2,
-                                                            "likes": "",
-                                                            "created_utc": 1756943710,
-                                                            "content": "Sorry I was not clear. \n\nYeah the placebo tells us how it is without anything, but I would have loved to see how for example only Creatine worked etc. In the study it seems they tested a few individual supplements and a combo of the supplement and ADT but not all of them.",
-                                                            "replies": [
-                                                                {
-                                                                    "id": "ncafjlr",
-                                                                    "author": "Colambler",
-                                                                    "up_votes": 3,
-                                                                    "score": 3,
-                                                                    "likes": "",
-                                                                    "created_utc": 1756945189,
-                                                                    "content": "Oh gotcha. It's just a meta-analysis of existing research, they didn't test anything.\n\n\nBut there's definitely been studies done on creatine and depression for example, so I dunno why those didn't meet their inclusion criteria.",
-                                                                    "replies": []
-                                                                }
-                                                            ]
-                                                        }
-                                                    ]
-                                                },
-                                                {
-                                                    "id": "nppxw7x",
-                                                    "author": "[deleted]",
-                                                    "up_votes": 1,
-                                                    "score": 1,
-                                                    "likes": "",
-                                                    "created_utc": 1763580911,
-                                                    "content": "What is ADT anyways?",
-                                                    "replies": []
-                                                }
-                                            ]
-                                        }
-                                    ]
-                                },
-                                {
-                                    "id": "ncat0vs",
-                                    "author": "theoracleiam",
-                                    "up_votes": 6,
-                                    "score": 6,
-                                    "likes": "",
-                                    "created_utc": 1756949983,
-                                    "content": "What study? There is no PMID or DOI on OP\u2019s post",
-                                    "replies": []
+                                  "id": "ncafjlr",
+                                  "author": "Colambler",
+                                  "up_votes": 3,
+                                  "score": 3,
+                                  "likes": "",
+                                  "created_utc": 1756945189,
+                                  "content": "Oh gotcha. It's just a meta-analysis of existing research, they didn't test anything.\n\n\nBut there's definitely been studies done on creatine and depression for example, so I dunno why those didn't meet their inclusion criteria.",
+                                  "replies": []
                                 }
-                            ]
+                              ]
+                            }
+                          ]
                         },
                         {
-                            "id": "ncc6gse",
-                            "author": "jimmythegreek1",
-                            "up_votes": 10,
-                            "score": 10,
-                            "likes": "",
-                            "created_utc": 1756973449,
-                            "content": "think it depends on the person. If you have a mild depression, or atypical depression (meaning sometimes you have mood reactivity to things that should give you pleasure, a good thing), and/or a depression that is being caused by some type of inflammation (why things like curcumin, fish oil, etc can help), then it may be worth trying out some supplements. \n\n  \nBut when you start to get into that moderate-severe depression, unlikely that a supplement will do much to neurotransmitters or functional connectivity network dysregulation.",
-                            "replies": []
+                          "id": "nppxw7x",
+                          "author": "[deleted]",
+                          "up_votes": 1,
+                          "score": 1,
+                          "likes": "",
+                          "created_utc": 1763580911,
+                          "content": "What is ADT anyways?",
+                          "replies": []
                         }
-                    ]
+                      ]
+                    }
+                  ]
                 },
                 {
-                    "id": "nc8s9ke",
-                    "author": "Adviceforthewilling",
-                    "up_votes": 43,
-                    "score": 43,
-                    "likes": "",
-                    "created_utc": 1756926639,
-                    "content": "To better improve the effectiveness of these supplements, make sure you also focus on gut health. \n\nIncreasing chia seeds and psyllium husk has been incredible for the microbiome and has given me more effectiveness from these and in conjunction with probiotic rich foods. Also up your potassium and magnesium rich foods, electrolytes are so vital to proper cell signaling too! \n\nI can attest that 400mg of theanine is remarkable, and taking an MTHFR test to get the right type of B12 for your body.",
-                    "replies": [
-                        {
-                            "id": "nc9qpak",
-                            "author": "Tamu179",
-                            "up_votes": 9,
-                            "score": 9,
-                            "likes": "",
-                            "created_utc": 1756936781,
-                            "content": "Since you sound well-informed, can you please say more?",
-                            "replies": [
-                                {
-                                    "id": "ncc7x79",
-                                    "author": "Adviceforthewilling",
-                                    "up_votes": 18,
-                                    "score": 18,
-                                    "likes": "",
-                                    "created_utc": 1756974337,
-                                    "content": "Hey, I\u2019d be happy to share!\n\nNearly a decade ago I was under a lot of stress from work and life in general, it got to a point where it completely changed my bowel movements. I became constipated and honestly, they never looked normal even when I could go. Now both my physical and mental health were jeopardized and knew I had to do something.\u00a0\n\nI went down the supplement route and have tried 100\u2019s of them, like many of us here, including variations of each. If Magnesium had a form, I\u2019d try them all for weeks at a time to see what worked best. I have a laundry list.\u00a0\n\nDoctors didn\u2019t help me much and blood tests came back \u201cfine\u201d. I was confused. My digestive health didn\u2019t seem to improve. I could always feel a sense of unwell radiating from my gut, so I focused there because vitamins and minerals honestly didn\u2019t fix it. I even turned to fitness and became really active, working out 5 days a week, getting my macros down. I got my cardio in, weight training up. I got stronger, but yet my gut health wasn\u2019t well.\u00a0\n\nEven eating a lot of beans and grains didn\u2019t work, that was my original fiber source. I think I was in complete disregulation and dysfunction.\u00a0\n\nOn another supplement trial, I gave psyllium and chia a chance separately. I noted how I felt, and it was starkly improved!\n\nI found that with both, you have to soak them before taking them. Chia seeds, around a tablespoon soaked for a minimum of 30 minutes to an hour. I leave them in airtight small glass containers and put it in the fridge to have anytime.\n\nFor Psyllium husk (whole), I find mixing 3 teaspoons in water and letting it gel up before consuming makes it easy for my body to utilize rather than taking it before it gels up.\u00a0\n\nAfter a couple of weeks of that I noticed how my body started to improve function and my gut health was improved, and notably, my mental health too! I guess the gut really is the second brain.\u00a0\n\nAnd now that my system was improved, my supplements were more potent and impactful. You could \u201cfeel\u201d them work more.\u00a0\n\nI also kickstarted my system with Betaine HCL before meals, enzymes after meals, and periodically taking Bile acids in the evenings an hour after my last meal to kill off anything and kickstart my system, though that is only temporary till things start going again and you feel good.\u00a0\n\nGut health is so important in ensuring your body is absorbing the supplements to see if they actually do work, or if your body can\u2019t utilize them to their fullest.\u00a0\n\nA couple of side tips I found in my healing journey:   \n  \n1. Ensure you are getting enough citrus fruits like oranges as well. I suspect the natural vitamin C content is quite healing and restorative due the impacts to collagen. \n\n2. Get your elctrolytes, particularly, potassium, calcium, sodium, and magnesium. Preferably through natural sources. It makes a big difference in motility, and general hydration. Some you might already be plentiful in with your diet like sodium and calcium, but just double check. I wasn't. Water alone wasn't cutting it for hydration.",
-                                    "replies": [
-                                        {
-                                            "id": "nclte3g",
-                                            "author": "babijar",
-                                            "up_votes": 3,
-                                            "score": 3,
-                                            "likes": "",
-                                            "created_utc": 1757098876,
-                                            "content": "Time well spent. Nothing is more important than well functioning body!",
-                                            "replies": [
-                                                {
-                                                    "id": "nclugpe",
-                                                    "author": "Adviceforthewilling",
-                                                    "up_votes": 4,
-                                                    "score": 4,
-                                                    "likes": "",
-                                                    "created_utc": 1757099207,
-                                                    "content": "Thank you, it's truly worth the effort, even though it initially feels like a massive uphill climb. Wishing everyone reading this optimal health, you are all here searching for improvement and you deserve to find it. \n\nThere are still days that are off here and there, but overall much improved.",
-                                                    "replies": []
-                                                }
-                                            ]
-                                        },
-                                        {
-                                            "id": "ncr8bu0",
-                                            "author": "Independent-West-760",
-                                            "up_votes": 2,
-                                            "score": 2,
-                                            "likes": "",
-                                            "created_utc": 1757176762,
-                                            "content": "You said you did chia and psyllium separately, did you notice one was better than the other? Also, why enzymes after and not before food?",
-                                            "replies": [
-                                                {
-                                                    "id": "ncuutzn",
-                                                    "author": "Adviceforthewilling",
-                                                    "up_votes": 2,
-                                                    "score": 2,
-                                                    "likes": "",
-                                                    "created_utc": 1757222243,
-                                                    "content": "Yes! Chia for has been better in general, for a simple reason, and that is the composition of chia is more insoluble than soluble. Soluble feeds the gut and insoluble moves things along more. Also the benefit omega 3's from chia is wonderful along with the other minerals. But getting more soluble fiber from Psyllium is a good combination. Pay attention to how you feel after both, it's interesting!\n\nWith enzymes, I've tried both before food and after, and for some reason I feel more alleviated from any digestive symptoms after. I never could find a conclusive response other than to give both ways a try. I guess it's similar to why they tell you to take digestive bitters are a meal rather than before. Could be down to individual variations too.",
-                                                    "replies": []
-                                                }
-                                            ]
-                                        }
-                                    ]
-                                },
-                                {
-                                    "id": "nc9xmvf",
-                                    "author": "SpeakCodeToMe",
-                                    "up_votes": 6,
-                                    "score": 6,
-                                    "likes": "",
-                                    "created_utc": 1756939074,
-                                    "content": "I WANT TO HEAR YOUR WORDS MAN/MAM",
-                                    "replies": [
-                                        {
-                                            "id": "ncc7zdh",
-                                            "author": "Adviceforthewilling",
-                                            "up_votes": 1,
-                                            "score": 1,
-                                            "likes": "",
-                                            "created_utc": 1756974373,
-                                            "content": "Haha, just responded to Tamu with the details.",
-                                            "replies": []
-                                        }
-                                    ]
-                                }
-                            ]
-                        },
-                        {
-                            "id": "ncbr0q5",
-                            "author": "SlowDescent_",
-                            "up_votes": 3,
-                            "score": 3,
-                            "likes": "",
-                            "created_utc": 1756964542,
-                            "content": "How much psyllium husk do you take? I am doing 1 teaspoon daily for my digestion.",
-                            "replies": [
-                                {
-                                    "id": "ncc65ww",
-                                    "author": "Adviceforthewilling",
-                                    "up_votes": 4,
-                                    "score": 4,
-                                    "likes": "",
-                                    "created_utc": 1756973264,
-                                    "content": "For optimal health I'd recommend eventually working up to 1 to 2 tablespoons daily. You won't find a huge difference in just 1 teaspoon in the long run. \n\nI have found that 3 teaspoons in water, letting it soak and then ingesting is best. Taking it dry can lead to constipation even if you chase it with water following. And 3 teaspoons isn't enough to get unbearably hard to really \"drink\", it is really filling and feels great! \n\nI do that morning and night, adding up to 1 tablespoon, and sometimes in the afternoon, which gets me closer to 2. \n\nWork up slowly though, start with 2 teaspoons twice a day.",
-                                    "replies": [
-                                        {
-                                            "id": "nccudc3",
-                                            "author": "shilton76",
-                                            "up_votes": 3,
-                                            "score": 3,
-                                            "likes": "",
-                                            "created_utc": 1756986098,
-                                            "content": "Did psyllium make you super farty?",
-                                            "replies": []
-                                        },
-                                        {
-                                            "id": "ncd01c7",
-                                            "author": "SlowDescent_",
-                                            "up_votes": 2,
-                                            "score": 2,
-                                            "likes": "",
-                                            "created_utc": 1756988288,
-                                            "content": "Many thanks!",
-                                            "replies": []
-                                        }
-                                    ]
-                                }
-                            ]
-                        },
-                        {
-                            "id": "np3qu6y",
-                            "author": "uglyandIknowit1234",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1763272212,
-                            "content": "Interesting, i was doubting if i should try it but this convinced me",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc88379",
-                    "author": "CulturalPianist523",
-                    "up_votes": 22,
-                    "score": 22,
-                    "likes": "",
-                    "created_utc": 1756920762,
-                    "content": "B6 + Tryptophan makes it worst, am I reading it right?",
-                    "replies": [
-                        {
-                            "id": "nc909ph",
-                            "author": "letsgoiowa",
-                            "up_votes": 14,
-                            "score": 14,
-                            "likes": "",
-                            "created_utc": 1756928967,
-                            "content": "Potentially. The whiskers on the box are for confidence interval. The \"real\" number can be anywhere on that line but is most likely closest to the box",
-                            "replies": []
-                        },
-                        {
-                            "id": "nca2w6d",
-                            "author": "AlrightyAlmighty",
-                            "up_votes": 5,
-                            "score": 5,
-                            "likes": "",
-                            "created_utc": 1756940869,
-                            "content": "No, the negative part of this scale means it favors placebo (see at the very bottom)",
-                            "replies": []
-                        },
-                        {
-                            "id": "nc9pul4",
-                            "author": "enolaholmes23",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1756936514,
-                            "content": "According to this study. But that depends a lot on who is being studied. Someone who is B6 deficient would benefit a lot. But someone who already has plenty would get B6 toxicity.",
-                            "replies": []
-                        },
-                        {
-                            "id": "ncxelgx",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1757262163,
-                            "content": "Why would anyone take tryptophan with their vitamin B6? \nNever seen that in decades of using B6 to reduce PMS pain and depression",
-                            "replies": [
-                                {
-                                    "id": "nd45t9e",
-                                    "author": "CulturalPianist523",
-                                    "up_votes": 1,
-                                    "score": 1,
-                                    "likes": "",
-                                    "created_utc": 1757351370,
-                                    "content": "I take both at the same time. Didn't plan to have them together, just do. Why is that surprising?",
-                                    "replies": [
-                                        {
-                                            "id": "nd5eibm",
-                                            "author": "ProtectdPlanet",
-                                            "up_votes": 1,
-                                            "score": 1,
-                                            "likes": "",
-                                            "created_utc": 1757364335,
-                                            "content": "Just wasn\u2019t aware tryptophan was a thing for depression",
-                                            "replies": []
-                                        }
-                                    ]
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc6s8sj",
-                    "author": "[deleted]",
-                    "up_votes": 19,
-                    "score": 19,
-                    "likes": "",
-                    "created_utc": 1756905353,
-                    "content": "[deleted]",
-                    "replies": [
-                        {
-                            "id": "nc6yzy1",
-                            "author": "Calm-Doctor2578",
-                            "up_votes": 44,
-                            "score": 44,
-                            "likes": "",
-                            "created_utc": 1756907528,
-                            "content": "Abbreviations: ADT: antidepressant; Ca: calcium; CI: confidence interval; CoQ10: co-enzyme Q10; DHA: docosahexaenoic acid; E amoenum: Echium amoenum; EPA: eicosapentaenoic acid; Fe: ferrum; Mg: magnesium; PEA: palmitoylethanolamide; R rosea: Rhodiola rosea; SAMe: S-adenosyl methionine; SMD: standard mean difference; SJW: St. John\u2019s wort; vitamin B1: thiamine; vitamin B6: pyridoxine; vitamin B7: biotin; vitamin B: vitamin B complex; vitamin B12: cobalamin; vitamin C: ascorbic acid; vitamin D: cholecalciferol; 5HTP: 5-hydroxytryptophan.",
-                            "replies": [
-                                {
-                                    "id": "nc9fkao",
-                                    "author": "richardparadox163",
-                                    "up_votes": 9,
-                                    "score": 9,
-                                    "likes": "",
-                                    "created_utc": 1756933345,
-                                    "content": "What\u2019s \u201cNepta\u201d?",
-                                    "replies": []
-                                }
-                            ]
-                        },
-                        {
-                            "id": "nc6z55t",
-                            "author": "hellowthere69",
-                            "up_votes": 4,
-                            "score": 4,
-                            "likes": "",
-                            "created_utc": 1756907572,
-                            "content": "Intidepressant",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc8uf26",
-                    "author": "Kuloki",
-                    "up_votes": 16,
-                    "score": 16,
-                    "likes": "",
-                    "created_utc": 1756927265,
-                    "content": "Grand ma said, \u201ctake your medicine, have a cup of tea and one of my fresh baked saffron buns, you\u2019ll feel better.\u201d",
-                    "replies": [
-                        {
-                            "id": "ncapl90",
-                            "author": "maudesword",
-                            "up_votes": 7,
-                            "score": 7,
-                            "likes": "",
-                            "created_utc": 1756948765,
-                            "content": "Grandmas know some shit",
-                            "replies": [
-                                {
-                                    "id": "ncd4imv",
-                                    "author": "Kuloki",
-                                    "up_votes": 3,
-                                    "score": 3,
-                                    "likes": "",
-                                    "created_utc": 1756989884,
-                                    "content": "Mine was a great lady and Blue Star mother still doing volunteer work helping wounded veterans and in her church into her 90s. A power house and inspiration.",
-                                    "replies": []
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc8jrpm",
-                    "author": "Optimal-Tea-3400",
-                    "up_votes": 13,
-                    "score": 13,
-                    "likes": "",
-                    "created_utc": 1756924159,
-                    "content": "which antidepressants were used exactly?",
-                    "replies": [
-                        {
-                            "id": "ncc64pm",
-                            "author": "Calm-Doctor2578",
-                            "up_votes": 4,
-                            "score": 4,
-                            "likes": "",
-                            "created_utc": 1756973243,
-                            "content": "I haven\u2019t come across this information in the study but that would be interesting to know",
-                            "replies": [
-                                {
-                                    "id": "ncc6h5o",
-                                    "author": "Optimal-Tea-3400",
-                                    "up_votes": 2,
-                                    "score": 2,
-                                    "likes": "",
-                                    "created_utc": 1756973456,
-                                    "content": "def",
-                                    "replies": []
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc73tts",
-                    "author": "Calm-Doctor2578",
-                    "up_votes": 21,
-                    "score": 21,
-                    "likes": "",
-                    "created_utc": 1756908993,
-                    "content": "The study link: https://www.cambridge.org/core/journals/psychological-medicine/article/comparative-efficacy-and-tolerability-of-nutraceuticals-for-depressive-disorder-a-systematic-review-and-network-metaanalysis/5799A126D0B5677764562824C452D545",
-                    "replies": [
-                        {
-                            "id": "nc91570",
-                            "author": "Nice-Name00",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1756929221,
-                            "content": "Quite interesting, I wonder what would be causing these supplements to show higher effecacy than Antidepressants in monotherapy",
-                            "replies": []
-                        },
-                        {
-                            "id": "ncatdti",
-                            "author": "theoracleiam",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1756950114,
-                            "content": "PMID/ DOI should be IN the post, not a in afterthought of a comment.",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc8pqnv",
-                    "author": "Numerous-Rooster-602",
-                    "up_votes": 9,
-                    "score": 9,
-                    "likes": "",
-                    "created_utc": 1756925895,
-                    "content": "What is ADT?",
-                    "replies": [
-                        {
-                            "id": "nc9s744",
-                            "author": "Dapper-Web-1262",
-                            "up_votes": 7,
-                            "score": 7,
-                            "likes": "",
-                            "created_utc": 1756937261,
-                            "content": "Antidepressants",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9sip2",
-                    "author": "Dapper-Web-1262",
-                    "up_votes": 8,
-                    "score": 8,
-                    "likes": "",
-                    "created_utc": 1756937368,
-                    "content": "So basically take antidepressants together with saffron and L-theanine",
-                    "replies": []
-                },
-                {
-                    "id": "nc91g0b",
-                    "author": "IAm2Legit2Sit",
-                    "up_votes": 6,
-                    "score": 6,
-                    "likes": "",
-                    "created_utc": 1756929308,
-                    "content": "That's a very extensive list. I have to add that women over 35 often benefit from boosting their progesterone. Wild yam works well for this. I use pencil top size of cream to keep my mood balanced.\n\nTo add/ L theronate and Epsom salt baths also have helped me.",
-                    "replies": [
-                        {
-                            "id": "ncxfqc2",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1757262498,
-                            "content": "Yes progesterone but Dr Amy B. Killen I think says the science says wild yam doesn\u2019t work for that? (But please check for yourself; sorry it\u2019s quite complicated!)",
-                            "replies": []
-                        },
-                        {
-                            "id": "ncxfybi",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1757262563,
-                            "content": "And magnesium can help keep progesterone levels up if it helps reduce stress which makes cortisol which uses progesterone if I understand right",
-                            "replies": []
-                        },
-                        {
-                            "id": "ncapxtw",
-                            "author": "maudesword",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756948887,
-                            "content": "Does mag-l-threonate have any neg side effects for you? A take a half dose at night then I\u2019m dragging total ass the next day like hungover .",
-                            "replies": [
-                                {
-                                    "id": "ncdl2pz",
-                                    "author": "IAm2Legit2Sit",
-                                    "up_votes": 3,
-                                    "score": 3,
-                                    "likes": "",
-                                    "created_utc": 1756995205,
-                                    "content": "Not at all but my body loves magnesium.",
-                                    "replies": []
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc99chr",
-                    "author": "Just_Trash_8690",
-                    "up_votes": 6,
-                    "score": 6,
-                    "likes": "",
-                    "created_utc": 1756931570,
-                    "content": "Saffron SLAPs!",
-                    "replies": [
-                        {
-                            "id": "nc9xq29",
-                            "author": "SpeakCodeToMe",
-                            "up_votes": 6,
-                            "score": 6,
-                            "likes": "",
-                            "created_utc": 1756939105,
-                            "content": "Only in conjunction with antidepressants. It seems pretty worthless on its own. Synergies are fascinating.",
-                            "replies": [
-                                {
-                                    "id": "ncc1i31",
-                                    "author": "maddi164",
-                                    "up_votes": 4,
-                                    "score": 4,
-                                    "likes": "",
-                                    "created_utc": 1756970454,
-                                    "content": "Wrong, i literally just did a critical literature review on saffron compared to antidepressants and saffron was just as effective as antidepressants, with way less side effects. The multiple studies I used attest to this\u2026 I\u2019m not sure exactly where this study came from.",
-                                    "replies": [
-                                        {
-                                            "id": "nccr65s",
-                                            "author": "SpeakCodeToMe",
-                                            "up_votes": 1,
-                                            "score": 1,
-                                            "likes": "",
-                                            "created_utc": 1756984754,
-                                            "content": "This study is linked elsewhere in this thread.",
-                                            "replies": []
-                                        }
-                                    ]
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "ncbpcfw",
-                    "author": "[deleted]",
-                    "up_votes": 5,
-                    "score": 5,
-                    "likes": "",
-                    "created_utc": 1756963655,
-                    "content": "[deleted]",
-                    "replies": [
-                        {
-                            "id": "ncz0n7x",
-                            "author": "hazi1008",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1757278565,
-                            "content": "you are a hero to us all",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "ncc4sps",
-                    "author": "donutsfordoge",
-                    "up_votes": 4,
-                    "score": 4,
-                    "likes": "",
-                    "created_utc": 1756972437,
-                    "content": "Swansen - Saffron\u00a0\nPure Encapsulations- Saffron\nLife Extension- Saffron\n\n\n^^^^ are all excellent ^^^^\n\n\n\nSaffron works very well for mild to moderate depression without the side effects. Just look up Saffron vs Anti-depressant studies online.\u00a0\n\n\nI've personally tried each of the above brands to establish efficacy and several of my clients have, too, and Saffron works. It can take a few days to a few weeks to notice a difference fyi.\u00a0\n\n\nL-theanine works for anxiety/stress relief. I tried it too and found several benefits, personally.\u00a0\n\n\nDon't buy crap brands- way too many fillers and many contain much less of the primary ingredient than the label states. Buy from top tier supplement company's.. stay away from Doublewood and a many others.\u00a0\u00a0\n\n\nConsumerlabs . com is a great site to review supplements.\u00a0\n\n\nI'm not a doctor or a psychiatrist so this isn't a medical or psychiatric advice, however, I do work in the mental health field.\u00a0",
-                    "replies": []
-                },
-                {
-                    "id": "nc71wpn",
-                    "author": "dranaei",
-                    "up_votes": 7,
-                    "score": 7,
-                    "likes": "",
-                    "created_utc": 1756908416,
-                    "content": "Cheap saffron might do more harm than good because it's often mixed with harmful substances.",
-                    "replies": [
-                        {
-                            "id": "nc9xvj2",
-                            "author": "SpeakCodeToMe",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756939157,
-                            "content": "True of any spices that come out of India in the Middle East (turmeric is another big one).\n\nVery little regard for heavy metal contents from those sources.",
-                            "replies": []
-                        },
-                        {
-                            "id": "ncc1l6c",
-                            "author": "maddi164",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756970505,
-                            "content": "Thats why it\u2019s important to use practitioner grade supplements that test for contamination etc.",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc7w9jr",
-                    "author": "us008297",
-                    "up_votes": 3,
-                    "score": 3,
-                    "likes": "",
-                    "created_utc": 1756917388,
-                    "content": "Sometimes my depression is so bad I feel like rat poison would work",
-                    "replies": [
-                        {
-                            "id": "nc8oo30",
-                            "author": "[deleted]",
-                            "up_votes": 3,
-                            "score": 3,
-                            "likes": "",
-                            "created_utc": 1756925583,
-                            "content": "Don\u2019t",
-                            "replies": []
-                        },
-                        {
-                            "id": "nc90b4g",
-                            "author": "Nice-Name00",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756928978,
-                            "content": "Rat poison is mostly Warfarin, a blood thinner. Would probably not help you with depression",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9u787",
-                    "author": "richj8991",
-                    "up_votes": 3,
-                    "score": 3,
-                    "likes": "",
-                    "created_utc": 1756937920,
-                    "content": "Ok so if they did not give a pharmaceutical antidepressant, then the ones with statistical significance alone are:\n\nNepta (whatever the hell that is)\n\n**Zinc + D**\n\n**Zinc**\n\n**Carnitine (I would assume Acetyl-L-Carnitine)**\n\nIron maybe (high variability)\n\nR Rosea\n\nD and everything up from there has a slight effect or no effect.",
-                    "replies": [
-                        {
-                            "id": "ncxe9dh",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1757262061,
-                            "content": "That doesn\u2019t seem to align with RCTs out there that B6 can help women with PMS induced depressive feelings",
-                            "replies": [
-                                {
-                                    "id": "ncxeqcy",
-                                    "author": "richj8991",
-                                    "up_votes": 1,
-                                    "score": 1,
-                                    "likes": "",
-                                    "created_utc": 1757262203,
-                                    "content": "I simply interpreted the chart. I was not the author. Get it.",
-                                    "replies": [
-                                        {
-                                            "id": "ncy4qyq",
-                                            "author": "ProtectdPlanet",
-                                            "up_votes": 1,
-                                            "score": 1,
-                                            "likes": "",
-                                            "created_utc": 1757269643,
-                                            "content": "Thanks \ud83d\ude4f! Just intriguing to me\nI guess and I wanted to let other women though although I\u2019m no expert on it either; just followed this circa 20 years as learning more seems to have eventually helped me",
-                                            "replies": []
-                                        }
-                                    ]
-                                }
-                            ]
-                        },
-                        {
-                            "id": "o8zipne",
-                            "author": "Important-Setting890",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1772813312,
-                            "content": "Nepeta cataria",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9ozr7",
-                    "author": "enolaholmes23",
-                    "up_votes": 5,
-                    "score": 5,
-                    "likes": "",
-                    "created_utc": 1756936245,
-                    "content": "I feel like studies like this are practically meaningless. Depression is not one condition with one cause. It is a collection of symptoms that are common to many conditions. So if you take a group of people with depression and give them all the same pill, each one will react differently and the net results will not reflect effectiveness. One person may be completely cured by that pill and another made worse, and the average could be zero.\u00a0\n\n\nEach of these supplements may be effective if given to the right person. They do different things.\u00a0",
-                    "replies": [
-                        {
-                            "id": "nca3ahq",
-                            "author": "Next_Programmer_3305",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1756941004,
-                            "content": "True. I mentioned I had severe depression due to vitamin B12 deficiency. But I also had depression years later from toxic mould inflammation. Depression lifted..it physically felt like a heavy hat had been removed off my head it was so dramatic..when I reduced inflammation.",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc71d7e",
-                    "author": "EmbarrassedPizza6272",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756908251,
-                    "content": "What is the source for this?",
-                    "replies": [
-                        {
-                            "id": "nc73qnt",
-                            "author": "Calm-Doctor2578",
-                            "up_votes": 9,
-                            "score": 9,
-                            "likes": "",
-                            "created_utc": 1756908967,
-                            "content": "https://www.cambridge.org/core/journals/psychological-medicine/article/comparative-efficacy-and-tolerability-of-nutraceuticals-for-depressive-disorder-a-systematic-review-and-network-metaanalysis/5799A126D0B5677764562824C452D545",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc8zlhv",
-                    "author": "Dangerous-Hornet2939",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756928772,
-                    "content": "But does it say how much are the doses and at what timeframe?",
-                    "replies": []
-                },
-                {
-                    "id": "nc9hac2",
-                    "author": "hazi1008",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756933860,
-                    "content": "can a compassionate person please tell me which end of this graph indicates statistical effectiveness a/g depression?",
-                    "replies": [
-                        {
-                            "id": "ncahafy",
-                            "author": "9897969594938281",
-                            "up_votes": 3,
-                            "score": 3,
-                            "likes": "",
-                            "created_utc": 1756945809,
-                            "content": "The bottom of the chart shows more effective treatments. Note that many of these are also combined with ADT - which is for antidepressant drug treatment. It shows that combined treatments seemingly work better.",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "ncaszxy",
-                    "author": "runcycleswimtr",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756949973,
-                    "content": "The often overlooked organic chemical derived from one's self: Endorphins. By way of isolated Aerobic Exercise. Doesn't sound flashy or latest \"stack\" But it's gradual and real. \n\nDon't have to be an Olympian. Just a walk, run, or ride in woods or concrete jungle for 45min/average a day(unplugged) and the bod along with controlled variables-Diet, Supplement (for one's self-mthfr, deficient) will make gains, aka endorphins",
-                    "replies": [
-                        {
-                            "id": "ncxgmqn",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1757262762,
-                            "content": "Well said! And sunlight! And smiling. And being grateful. And hugs and love.",
-                            "replies": [
-                                {
-                                    "id": "ncyj1r2",
-                                    "author": "runcycleswimtr",
-                                    "up_votes": 1,
-                                    "score": 1,
-                                    "likes": "",
-                                    "created_utc": 1757273638,
-                                    "content": "Thank you! What a blessing to read And so true, Goodness to all and You!! Amen.",
-                                    "replies": []
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "ncb3t2b",
-                    "author": "Sweet_Slip_4599",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756953956,
-                    "content": "Where is the lithium orotate!? That is about the only supplement that helped me through tough times.",
-                    "replies": []
-                },
-                {
-                    "id": "ncb65mf",
-                    "author": "sumguysr",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756954876,
-                    "content": "Do you have a link to this meta-analysis?",
-                    "replies": []
-                },
-                {
-                    "id": "ncbebhd",
-                    "author": "scientropic",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756958324,
-                    "content": "One potential pitfall in interpreting data like these is variations in starting point. For example, a person who is already at normal levels of vitamin D is much less likely to benefit from vitamin D supplementation than someone who is deficient in vitamin D. The same thing goes for most of the other supplements that are also nutrients.like B vitamins, \u03a93s, etc. Individual differences like these are not often accounted for in summary statistics.",
-                    "replies": []
-                },
-                {
-                    "id": "nce70p6",
-                    "author": "souldesires",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1757001403,
-                    "content": "L-Theanine is literally second from bottom. Am I to interpret this to mean it has a significant effect on depression symptoms?",
-                    "replies": []
-                },
-                {
-                    "id": "ncem0yz",
-                    "author": "YesHelloDolly",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1757005661,
-                    "content": "What is ADT?",
-                    "replies": []
-                },
-                {
-                    "id": "ncio5yk",
-                    "author": "Twilight-Mystic432",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1757057615,
-                    "content": "It misses context. What was the subject group? Any details?  \nWhat is \"Vitamin B\"???  \nI'm sorry but this shouldn't be taken a proof of anything until contextualized.",
-                    "replies": [
-                        {
-                            "id": "ncxgtmp",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1757262819,
-                            "content": "Yes. Is it a B complex? With what?",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc7d1fi",
-                    "author": "Next_Programmer_3305",
-                    "up_votes": 4,
-                    "score": 4,
-                    "likes": "",
-                    "created_utc": 1756911719,
-                    "content": "I had severe depression due to vitamin B12 deficiency.",
-                    "replies": [
-                        {
-                            "id": "nc8gbo7",
-                            "author": "CommercialWay1",
-                            "up_votes": 5,
-                            "score": 5,
-                            "likes": "",
-                            "created_utc": 1756923132,
-                            "content": "Me too - mthfr mutation and b12 deficiency",
-                            "replies": [
-                                {
-                                    "id": "nc8sdpt",
-                                    "author": "Adviceforthewilling",
-                                    "up_votes": 4,
-                                    "score": 4,
-                                    "likes": "",
-                                    "created_utc": 1756926673,
-                                    "content": "MTHFR is so important for testing! After taking the right type of folate and B12, it is so helpful.",
-                                    "replies": []
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc95am3",
-                    "author": "Agora_Black_Flag",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756930418,
-                    "content": "My main man Palmitoylethanolamide.",
-                    "replies": [
-                        {
-                            "id": "nc9hfpq",
-                            "author": "hazi1008",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756933905,
-                            "content": "what\u2019s your exp?",
-                            "replies": [
-                                {
-                                    "id": "nc9lbbw",
-                                    "author": "Agora_Black_Flag",
-                                    "up_votes": 4,
-                                    "score": 4,
-                                    "likes": "",
-                                    "created_utc": 1756935095,
-                                    "content": "While having SIBO I devoloped histamine intolerance, this is what first turned me onto it which it completely took care of. I had a long history of chronic pain which turned out to be neuropathic in nature which PEA helps immensely. After taking it for a while my digestive issues improved substantially in what I assume was a cascading effect because histamine is hyper-inflammatory. \n\nI suspect the root cause of my issues is autoimmune and which PEA is likely modulating through the ECS. PEA was first isolated when they were trying to find out why autoimmune children did better when they were supplementing egg yolks in their diet.\n\nThough one should note its hard to absorb I got best results one hour off food with a bit of fat in my case a small pad of butter.\n\nIts hard to separate that experience from depression. Disability is depressing. That said I still take it during the day and at night which still helps a lot with sleeping and pain. I do feel overall that I am happier and more light hearted than when I run out.",
-                                    "replies": [
-                                        {
-                                            "id": "ntdvsqd",
-                                            "author": "Important-Setting890",
-                                            "up_votes": 1,
-                                            "score": 1,
-                                            "likes": "",
-                                            "created_utc": 1765413167,
-                                            "content": "Mi arriva domani, sai se per l ansia \u00e8 efficace?\ud83d\ude4f\ud83d\ude4f\ud83d\ude4f",
-                                            "replies": [
-                                                {
-                                                    "id": "ntdwjob",
-                                                    "author": "Agora_Black_Flag",
-                                                    "up_votes": 1,
-                                                    "score": 1,
-                                                    "likes": "",
-                                                    "created_utc": 1765413427,
-                                                    "content": "It helped with my anxiety but histamine causes anxiety in the first place so its hard to comment on generalized anxiety but thats downstream of its actions on the ECS so its certainly worth a shot.",
-                                                    "replies": [
-                                                        {
-                                                            "id": "ntdylv6",
-                                                            "author": "Important-Setting890",
-                                                            "up_votes": 1,
-                                                            "score": 1,
-                                                            "likes": "",
-                                                            "created_utc": 1765414153,
-                                                            "content": "Grazie!!!",
-                                                            "replies": []
-                                                        }
-                                                    ]
-                                                }
-                                            ]
-                                        },
-                                        {
-                                            "id": "ntdywr1",
-                                            "author": "hazi1008",
-                                            "up_votes": 1,
-                                            "score": 1,
-                                            "likes": "",
-                                            "created_utc": 1765414261,
-                                            "content": "how long have you taken it?   should it be cycled?",
-                                            "replies": [
-                                                {
-                                                    "id": "nte0ftt",
-                                                    "author": "Agora_Black_Flag",
-                                                    "up_votes": 2,
-                                                    "score": 2,
-                                                    "likes": "",
-                                                    "created_utc": 1765414810,
-                                                    "content": "Ive never cycled it. When i go off it for probably around a week plus my neuropathic pain goes way up but i do get busy and just forget sometimes which seems to have no effect. \n\nInterestingly and completely speculative I did get covid when I ran out once. There is a lot of good research on PEA and covid lessening the burden. Its a favorite in post covid spaces.",
-                                                    "replies": []
-                                                }
-                                            ]
-                                        }
-                                    ]
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc74nfo",
-                    "author": "7e7en87",
-                    "up_votes": 2,
-                    "score": 2,
-                    "likes": "",
-                    "created_utc": 1756909238,
-                    "content": "Agmatine and riboflavin are my favourites that have most impact.",
-                    "replies": []
-                },
-                {
-                    "id": "nc8dc5j",
-                    "author": "Rivas-al-Yehuda",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756922244,
-                    "content": "What is nepta?\n\nIt appears to be pretty effective based on what you said about its positioning on the graph. I googled it and it may be Persian lavendar? I cannot find a supplier for it, do you know of any?",
-                    "replies": [
-                        {
-                            "id": "ncbeqze",
-                            "author": "357eve",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1756958515,
-                            "content": "Best guess per google yet why this blend? N-acetyl-L-cysteine (NAC), taurine, and phytic acid.",
-                            "replies": []
-                        },
-                        {
-                            "id": "nc93yd2",
-                            "author": "Glittering-Bid-2148",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756930033,
-                            "content": "Yeah I also wanna know!\u00a0\n\nThat would be Nepeta though, catnip\u2026\u00a0",
-                            "replies": [
-                                {
-                                    "id": "ncyzmcu",
-                                    "author": "hazi1008",
-                                    "up_votes": 1,
-                                    "score": 1,
-                                    "likes": "",
-                                    "created_utc": 1757278274,
-                                    "content": "not catnip though\u2026",
-                                    "replies": []
-                                }
-                            ]
-                        },
-                        {
-                            "id": "o8zj3p8",
-                            "author": "Important-Setting890",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1772813420,
-                            "content": "Nepeta cataria\u00a0",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc913pw",
-                    "author": "letsgoiowa",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756929209,
-                    "content": "Wow, finally some hard science here! \n\nI think it would be better for most non-science literate people here if there were separate slides focusing on the top 5 most effective and top 5 least effective including a breakdown of acronyms on the image and number interpretation.",
-                    "replies": [
-                        {
-                            "id": "ncxgbzh",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1757262675,
-                            "content": "Well and how they were assessed too. How much taken? When? With what? For who?",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9261m",
-                    "author": "robot_pirate",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756929515,
-                    "content": "ELI5. *Please*.",
-                    "replies": [
-                        {
-                            "id": "nc95n7e",
-                            "author": "Agora_Black_Flag",
-                            "up_votes": 8,
-                            "score": 8,
-                            "likes": "",
-                            "created_utc": 1756930519,
-                            "content": "More righter more \ud83d\ude03\n\nMore letfter more \ud83d\ude1e",
-                            "replies": [
-                                {
-                                    "id": "nc9fhv2",
-                                    "author": "AbjectList8",
-                                    "up_votes": 1,
-                                    "score": 1,
-                                    "likes": "",
-                                    "created_utc": 1756933325,
-                                    "content": "Good one \ud83e\udd23",
-                                    "replies": []
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9o371",
-                    "author": "MuscaMurum",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756935962,
-                    "content": "Nepta?",
-                    "replies": [
-                        {
-                            "id": "o8zj7yu",
-                            "author": "Important-Setting890",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1772813453,
-                            "content": "Credo nepeta cataria\u00a0",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9y6t3",
-                    "author": "UnopposedTaco",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756939266,
-                    "content": "Wonder what\u2019s the mechanism by which saffron helps",
-                    "replies": [
-                        {
-                            "id": "nca4mug",
-                            "author": "Available_Teacher873",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756941455,
-                            "content": "Saffron is a mild SRI",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nca40f7",
-                    "author": "Available_Teacher873",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756941249,
-                    "content": "Pregnenolone and Agmatine Sulfate are two promising ones that are missing from the list",
-                    "replies": []
-                },
-                {
-                    "id": "nca7s1t",
-                    "author": "xCOVERxIDx",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756942508,
-                    "content": "So you mean all of them\u2026. \ud83d\ude02",
-                    "replies": []
-                },
-                {
-                    "id": "ncar6p8",
-                    "author": "FarmerCompetitive683",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756949324,
-                    "content": "Don\u2019t see NAC",
-                    "replies": []
-                },
-                {
-                    "id": "ncayith",
-                    "author": "sumguysr",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756951961,
-                    "content": "What the heck is ADT?",
-                    "replies": [
-                        {
-                            "id": "ncc88ln",
-                            "author": "Calm-Doctor2578",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1756974529,
-                            "content": "Anti depressants",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nccgfo4",
-                    "author": "Storm_East",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756979476,
-                    "content": "What ADT means?",
-                    "replies": [
-                        {
-                            "id": "nch244w",
-                            "author": "FAS_CHCH",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1757032927,
-                            "content": "Anti Depressant",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nccgi32",
-                    "author": "benshiro93",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1756979513,
-                    "content": "ADT ?",
-                    "replies": []
-                },
-                {
-                    "id": "nce3g55",
-                    "author": "The_infamous_petrus",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757000415,
-                    "content": "Just commenting to save this post",
-                    "replies": []
-                },
-                {
-                    "id": "nce5zrc",
-                    "author": "Jealous_Comfortable1",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757001118,
-                    "content": "What does the +ADT mean???",
-                    "replies": []
-                },
-                {
-                    "id": "ncfmp1i",
-                    "author": "AnastasiaApple",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757016311,
-                    "content": "What is nepta?",
-                    "replies": [
-                        {
-                            "id": "ncyzep2",
-                            "author": "hazi1008",
-                            "up_votes": 2,
-                            "score": 2,
-                            "likes": "",
-                            "created_utc": 1757278211,
-                            "content": "persian lavender",
-                            "replies": []
-                        },
-                        {
-                            "id": "o8zjcld",
-                            "author": "Important-Setting890",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1772813489,
-                            "content": "Nepeta cataria\u00a0",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "ncjh7no",
-                    "author": "trvbone",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757073036,
-                    "content": "What's ADT?\nHome Security!?",
-                    "replies": []
-                },
-                {
-                    "id": "ncjzd7y",
-                    "author": "ron8231",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757079492,
-                    "content": "ADT ?",
-                    "replies": []
-                },
-                {
-                    "id": "ncltzut",
-                    "author": "[deleted]",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757099063,
-                    "content": "Thanks for sharing",
-                    "replies": []
-                },
-                {
-                    "id": "ncyyl1e",
-                    "author": "hazi1008",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757277974,
-                    "content": "why would carnitine help?",
-                    "replies": []
-                },
-                {
-                    "id": "ndhr5ma",
-                    "author": "nomecalmounamierda",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1757528948,
-                    "content": "And selenium?",
-                    "replies": []
-                },
-                {
-                    "id": "ngz50jx",
-                    "author": "xrmttf",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1759222369,
-                    "content": "5HTP is missing from this study.",
-                    "replies": []
-                },
-                {
-                    "id": "ni15r1h",
-                    "author": "stulew",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1759736257,
-                    "content": "Help me understand this data:  so taking B6(and eating turkey)  can make depression worse?",
-                    "replies": [
-                        {
-                            "id": "o8zjg3k",
-                            "author": "Important-Setting890",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1772813517,
-                            "content": "No",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "np3qpay",
-                    "author": "uglyandIknowit1234",
-                    "up_votes": 1,
-                    "score": 1,
-                    "likes": "",
-                    "created_utc": 1763272145,
-                    "content": "Thanks so much for sharing.",
-                    "replies": []
-                },
-                {
-                    "id": "nc8kcsz",
-                    "author": "jordan-malkawi",
-                    "up_votes": 0,
-                    "score": 0,
-                    "likes": "",
-                    "created_utc": 1756924331,
-                    "content": "What the heck is saffron",
-                    "replies": [
-                        {
-                            "id": "nc9b949",
-                            "author": "Eat-Playdoh",
-                            "up_votes": 4,
-                            "score": 4,
-                            "likes": "",
-                            "created_utc": 1756932111,
-                            "content": "A good way to bankrupt yourself.",
-                            "replies": []
-                        }
-                    ]
-                },
-                {
-                    "id": "nc9t7o1",
-                    "author": "richj8991",
-                    "up_votes": -1,
-                    "score": -1,
-                    "likes": "",
-                    "created_utc": 1756937595,
-                    "content": "You take all of those at the same time and you will GET depressed lol. Or even 20% of that list.",
-                    "replies": [
-                        {
-                            "id": "ncxg4vt",
-                            "author": "ProtectdPlanet",
-                            "up_votes": 1,
-                            "score": 1,
-                            "likes": "",
-                            "created_utc": 1757262618,
-                            "content": "Plenty of us take around 20% of that list (vitamin D, B, magnesium, rhodiola) and stay happy \ud83d\ude01",
-                            "replies": []
-                        }
-                    ]
+                  "id": "ncat0vs",
+                  "author": "theoracleiam",
+                  "up_votes": 6,
+                  "score": 6,
+                  "likes": "",
+                  "created_utc": 1756949983,
+                  "content": "What study? There is no PMID or DOI on OP\u2019s post",
+                  "replies": []
                 }
-            ]
+              ]
+            },
+            {
+              "id": "ncc6gse",
+              "author": "jimmythegreek1",
+              "up_votes": 10,
+              "score": 10,
+              "likes": "",
+              "created_utc": 1756973449,
+              "content": "think it depends on the person. If you have a mild depression, or atypical depression (meaning sometimes you have mood reactivity to things that should give you pleasure, a good thing), and/or a depression that is being caused by some type of inflammation (why things like curcumin, fish oil, etc can help), then it may be worth trying out some supplements. \n\n  \nBut when you start to get into that moderate-severe depression, unlikely that a supplement will do much to neurotransmitters or functional connectivity network dysregulation.",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc8s9ke",
+          "author": "Adviceforthewilling",
+          "up_votes": 43,
+          "score": 43,
+          "likes": "",
+          "created_utc": 1756926639,
+          "content": "To better improve the effectiveness of these supplements, make sure you also focus on gut health. \n\nIncreasing chia seeds and psyllium husk has been incredible for the microbiome and has given me more effectiveness from these and in conjunction with probiotic rich foods. Also up your potassium and magnesium rich foods, electrolytes are so vital to proper cell signaling too! \n\nI can attest that 400mg of theanine is remarkable, and taking an MTHFR test to get the right type of B12 for your body.",
+          "replies": [
+            {
+              "id": "nc9qpak",
+              "author": "Tamu179",
+              "up_votes": 9,
+              "score": 9,
+              "likes": "",
+              "created_utc": 1756936781,
+              "content": "Since you sound well-informed, can you please say more?",
+              "replies": [
+                {
+                  "id": "ncc7x79",
+                  "author": "Adviceforthewilling",
+                  "up_votes": 18,
+                  "score": 18,
+                  "likes": "",
+                  "created_utc": 1756974337,
+                  "content": "Hey, I\u2019d be happy to share!\n\nNearly a decade ago I was under a lot of stress from work and life in general, it got to a point where it completely changed my bowel movements. I became constipated and honestly, they never looked normal even when I could go. Now both my physical and mental health were jeopardized and knew I had to do something.\u00a0\n\nI went down the supplement route and have tried 100\u2019s of them, like many of us here, including variations of each. If Magnesium had a form, I\u2019d try them all for weeks at a time to see what worked best. I have a laundry list.\u00a0\n\nDoctors didn\u2019t help me much and blood tests came back \u201cfine\u201d. I was confused. My digestive health didn\u2019t seem to improve. I could always feel a sense of unwell radiating from my gut, so I focused there because vitamins and minerals honestly didn\u2019t fix it. I even turned to fitness and became really active, working out 5 days a week, getting my macros down. I got my cardio in, weight training up. I got stronger, but yet my gut health wasn\u2019t well.\u00a0\n\nEven eating a lot of beans and grains didn\u2019t work, that was my original fiber source. I think I was in complete disregulation and dysfunction.\u00a0\n\nOn another supplement trial, I gave psyllium and chia a chance separately. I noted how I felt, and it was starkly improved!\n\nI found that with both, you have to soak them before taking them. Chia seeds, around a tablespoon soaked for a minimum of 30 minutes to an hour. I leave them in airtight small glass containers and put it in the fridge to have anytime.\n\nFor Psyllium husk (whole), I find mixing 3 teaspoons in water and letting it gel up before consuming makes it easy for my body to utilize rather than taking it before it gels up.\u00a0\n\nAfter a couple of weeks of that I noticed how my body started to improve function and my gut health was improved, and notably, my mental health too! I guess the gut really is the second brain.\u00a0\n\nAnd now that my system was improved, my supplements were more potent and impactful. You could \u201cfeel\u201d them work more.\u00a0\n\nI also kickstarted my system with Betaine HCL before meals, enzymes after meals, and periodically taking Bile acids in the evenings an hour after my last meal to kill off anything and kickstart my system, though that is only temporary till things start going again and you feel good.\u00a0\n\nGut health is so important in ensuring your body is absorbing the supplements to see if they actually do work, or if your body can\u2019t utilize them to their fullest.\u00a0\n\nA couple of side tips I found in my healing journey:   \n  \n1. Ensure you are getting enough citrus fruits like oranges as well. I suspect the natural vitamin C content is quite healing and restorative due the impacts to collagen. \n\n2. Get your elctrolytes, particularly, potassium, calcium, sodium, and magnesium. Preferably through natural sources. It makes a big difference in motility, and general hydration. Some you might already be plentiful in with your diet like sodium and calcium, but just double check. I wasn't. Water alone wasn't cutting it for hydration.",
+                  "replies": [
+                    {
+                      "id": "nclte3g",
+                      "author": "babijar",
+                      "up_votes": 3,
+                      "score": 3,
+                      "likes": "",
+                      "created_utc": 1757098876,
+                      "content": "Time well spent. Nothing is more important than well functioning body!",
+                      "replies": [
+                        {
+                          "id": "nclugpe",
+                          "author": "Adviceforthewilling",
+                          "up_votes": 4,
+                          "score": 4,
+                          "likes": "",
+                          "created_utc": 1757099207,
+                          "content": "Thank you, it's truly worth the effort, even though it initially feels like a massive uphill climb. Wishing everyone reading this optimal health, you are all here searching for improvement and you deserve to find it. \n\nThere are still days that are off here and there, but overall much improved.",
+                          "replies": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": "ncr8bu0",
+                      "author": "Independent-West-760",
+                      "up_votes": 2,
+                      "score": 2,
+                      "likes": "",
+                      "created_utc": 1757176762,
+                      "content": "You said you did chia and psyllium separately, did you notice one was better than the other? Also, why enzymes after and not before food?",
+                      "replies": [
+                        {
+                          "id": "ncuutzn",
+                          "author": "Adviceforthewilling",
+                          "up_votes": 2,
+                          "score": 2,
+                          "likes": "",
+                          "created_utc": 1757222243,
+                          "content": "Yes! Chia for has been better in general, for a simple reason, and that is the composition of chia is more insoluble than soluble. Soluble feeds the gut and insoluble moves things along more. Also the benefit omega 3's from chia is wonderful along with the other minerals. But getting more soluble fiber from Psyllium is a good combination. Pay attention to how you feel after both, it's interesting!\n\nWith enzymes, I've tried both before food and after, and for some reason I feel more alleviated from any digestive symptoms after. I never could find a conclusive response other than to give both ways a try. I guess it's similar to why they tell you to take digestive bitters are a meal rather than before. Could be down to individual variations too.",
+                          "replies": []
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "nc9xmvf",
+                  "author": "SpeakCodeToMe",
+                  "up_votes": 6,
+                  "score": 6,
+                  "likes": "",
+                  "created_utc": 1756939074,
+                  "content": "I WANT TO HEAR YOUR WORDS MAN/MAM",
+                  "replies": [
+                    {
+                      "id": "ncc7zdh",
+                      "author": "Adviceforthewilling",
+                      "up_votes": 1,
+                      "score": 1,
+                      "likes": "",
+                      "created_utc": 1756974373,
+                      "content": "Haha, just responded to Tamu with the details.",
+                      "replies": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ncbr0q5",
+              "author": "SlowDescent_",
+              "up_votes": 3,
+              "score": 3,
+              "likes": "",
+              "created_utc": 1756964542,
+              "content": "How much psyllium husk do you take? I am doing 1 teaspoon daily for my digestion.",
+              "replies": [
+                {
+                  "id": "ncc65ww",
+                  "author": "Adviceforthewilling",
+                  "up_votes": 4,
+                  "score": 4,
+                  "likes": "",
+                  "created_utc": 1756973264,
+                  "content": "For optimal health I'd recommend eventually working up to 1 to 2 tablespoons daily. You won't find a huge difference in just 1 teaspoon in the long run. \n\nI have found that 3 teaspoons in water, letting it soak and then ingesting is best. Taking it dry can lead to constipation even if you chase it with water following. And 3 teaspoons isn't enough to get unbearably hard to really \"drink\", it is really filling and feels great! \n\nI do that morning and night, adding up to 1 tablespoon, and sometimes in the afternoon, which gets me closer to 2. \n\nWork up slowly though, start with 2 teaspoons twice a day.",
+                  "replies": [
+                    {
+                      "id": "nccudc3",
+                      "author": "shilton76",
+                      "up_votes": 3,
+                      "score": 3,
+                      "likes": "",
+                      "created_utc": 1756986098,
+                      "content": "Did psyllium make you super farty?",
+                      "replies": []
+                    },
+                    {
+                      "id": "ncd01c7",
+                      "author": "SlowDescent_",
+                      "up_votes": 2,
+                      "score": 2,
+                      "likes": "",
+                      "created_utc": 1756988288,
+                      "content": "Many thanks!",
+                      "replies": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "np3qu6y",
+              "author": "uglyandIknowit1234",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1763272212,
+              "content": "Interesting, i was doubting if i should try it but this convinced me",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc88379",
+          "author": "CulturalPianist523",
+          "up_votes": 22,
+          "score": 22,
+          "likes": "",
+          "created_utc": 1756920762,
+          "content": "B6 + Tryptophan makes it worst, am I reading it right?",
+          "replies": [
+            {
+              "id": "nc909ph",
+              "author": "letsgoiowa",
+              "up_votes": 14,
+              "score": 14,
+              "likes": "",
+              "created_utc": 1756928967,
+              "content": "Potentially. The whiskers on the box are for confidence interval. The \"real\" number can be anywhere on that line but is most likely closest to the box",
+              "replies": []
+            },
+            {
+              "id": "nca2w6d",
+              "author": "AlrightyAlmighty",
+              "up_votes": 5,
+              "score": 5,
+              "likes": "",
+              "created_utc": 1756940869,
+              "content": "No, the negative part of this scale means it favors placebo (see at the very bottom)",
+              "replies": []
+            },
+            {
+              "id": "nc9pul4",
+              "author": "enolaholmes23",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1756936514,
+              "content": "According to this study. But that depends a lot on who is being studied. Someone who is B6 deficient would benefit a lot. But someone who already has plenty would get B6 toxicity.",
+              "replies": []
+            },
+            {
+              "id": "ncxelgx",
+              "author": "ProtectdPlanet",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1757262163,
+              "content": "Why would anyone take tryptophan with their vitamin B6? \nNever seen that in decades of using B6 to reduce PMS pain and depression",
+              "replies": [
+                {
+                  "id": "nd45t9e",
+                  "author": "CulturalPianist523",
+                  "up_votes": 1,
+                  "score": 1,
+                  "likes": "",
+                  "created_utc": 1757351370,
+                  "content": "I take both at the same time. Didn't plan to have them together, just do. Why is that surprising?",
+                  "replies": [
+                    {
+                      "id": "nd5eibm",
+                      "author": "ProtectdPlanet",
+                      "up_votes": 1,
+                      "score": 1,
+                      "likes": "",
+                      "created_utc": 1757364335,
+                      "content": "Just wasn\u2019t aware tryptophan was a thing for depression",
+                      "replies": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc6s8sj",
+          "author": "[deleted]",
+          "up_votes": 19,
+          "score": 19,
+          "likes": "",
+          "created_utc": 1756905353,
+          "content": "[deleted]",
+          "replies": [
+            {
+              "id": "nc6yzy1",
+              "author": "Calm-Doctor2578",
+              "up_votes": 44,
+              "score": 44,
+              "likes": "",
+              "created_utc": 1756907528,
+              "content": "Abbreviations: ADT: antidepressant; Ca: calcium; CI: confidence interval; CoQ10: co-enzyme Q10; DHA: docosahexaenoic acid; E amoenum: Echium amoenum; EPA: eicosapentaenoic acid; Fe: ferrum; Mg: magnesium; PEA: palmitoylethanolamide; R rosea: Rhodiola rosea; SAMe: S-adenosyl methionine; SMD: standard mean difference; SJW: St. John\u2019s wort; vitamin B1: thiamine; vitamin B6: pyridoxine; vitamin B7: biotin; vitamin B: vitamin B complex; vitamin B12: cobalamin; vitamin C: ascorbic acid; vitamin D: cholecalciferol; 5HTP: 5-hydroxytryptophan.",
+              "replies": [
+                {
+                  "id": "nc9fkao",
+                  "author": "richardparadox163",
+                  "up_votes": 9,
+                  "score": 9,
+                  "likes": "",
+                  "created_utc": 1756933345,
+                  "content": "What\u2019s \u201cNepta\u201d?",
+                  "replies": []
+                }
+              ]
+            },
+            {
+              "id": "nc6z55t",
+              "author": "hellowthere69",
+              "up_votes": 4,
+              "score": 4,
+              "likes": "",
+              "created_utc": 1756907572,
+              "content": "Intidepressant",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc8uf26",
+          "author": "Kuloki",
+          "up_votes": 16,
+          "score": 16,
+          "likes": "",
+          "created_utc": 1756927265,
+          "content": "Grand ma said, \u201ctake your medicine, have a cup of tea and one of my fresh baked saffron buns, you\u2019ll feel better.\u201d",
+          "replies": [
+            {
+              "id": "ncapl90",
+              "author": "maudesword",
+              "up_votes": 7,
+              "score": 7,
+              "likes": "",
+              "created_utc": 1756948765,
+              "content": "Grandmas know some shit",
+              "replies": [
+                {
+                  "id": "ncd4imv",
+                  "author": "Kuloki",
+                  "up_votes": 3,
+                  "score": 3,
+                  "likes": "",
+                  "created_utc": 1756989884,
+                  "content": "Mine was a great lady and Blue Star mother still doing volunteer work helping wounded veterans and in her church into her 90s. A power house and inspiration.",
+                  "replies": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc8jrpm",
+          "author": "Optimal-Tea-3400",
+          "up_votes": 13,
+          "score": 13,
+          "likes": "",
+          "created_utc": 1756924159,
+          "content": "which antidepressants were used exactly?",
+          "replies": [
+            {
+              "id": "ncc64pm",
+              "author": "Calm-Doctor2578",
+              "up_votes": 4,
+              "score": 4,
+              "likes": "",
+              "created_utc": 1756973243,
+              "content": "I haven\u2019t come across this information in the study but that would be interesting to know",
+              "replies": [
+                {
+                  "id": "ncc6h5o",
+                  "author": "Optimal-Tea-3400",
+                  "up_votes": 2,
+                  "score": 2,
+                  "likes": "",
+                  "created_utc": 1756973456,
+                  "content": "def",
+                  "replies": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc73tts",
+          "author": "Calm-Doctor2578",
+          "up_votes": 21,
+          "score": 21,
+          "likes": "",
+          "created_utc": 1756908993,
+          "content": "The study link: https://www.cambridge.org/core/journals/psychological-medicine/article/comparative-efficacy-and-tolerability-of-nutraceuticals-for-depressive-disorder-a-systematic-review-and-network-metaanalysis/5799A126D0B5677764562824C452D545",
+          "replies": [
+            {
+              "id": "nc91570",
+              "author": "Nice-Name00",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1756929221,
+              "content": "Quite interesting, I wonder what would be causing these supplements to show higher effecacy than Antidepressants in monotherapy",
+              "replies": []
+            },
+            {
+              "id": "ncatdti",
+              "author": "theoracleiam",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1756950114,
+              "content": "PMID/ DOI should be IN the post, not a in afterthought of a comment.",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc8pqnv",
+          "author": "Numerous-Rooster-602",
+          "up_votes": 9,
+          "score": 9,
+          "likes": "",
+          "created_utc": 1756925895,
+          "content": "What is ADT?",
+          "replies": [
+            {
+              "id": "nc9s744",
+              "author": "Dapper-Web-1262",
+              "up_votes": 7,
+              "score": 7,
+              "likes": "",
+              "created_utc": 1756937261,
+              "content": "Antidepressants",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc9sip2",
+          "author": "Dapper-Web-1262",
+          "up_votes": 8,
+          "score": 8,
+          "likes": "",
+          "created_utc": 1756937368,
+          "content": "So basically take antidepressants together with saffron and L-theanine",
+          "replies": []
+        },
+        {
+          "id": "nc91g0b",
+          "author": "IAm2Legit2Sit",
+          "up_votes": 6,
+          "score": 6,
+          "likes": "",
+          "created_utc": 1756929308,
+          "content": "That's a very extensive list. I have to add that women over 35 often benefit from boosting their progesterone. Wild yam works well for this. I use pencil top size of cream to keep my mood balanced.\n\nTo add/ L theronate and Epsom salt baths also have helped me.",
+          "replies": [
+            {
+              "id": "ncxfqc2",
+              "author": "ProtectdPlanet",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1757262498,
+              "content": "Yes progesterone but Dr Amy B. Killen I think says the science says wild yam doesn\u2019t work for that? (But please check for yourself; sorry it\u2019s quite complicated!)",
+              "replies": []
+            },
+            {
+              "id": "ncxfybi",
+              "author": "ProtectdPlanet",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1757262563,
+              "content": "And magnesium can help keep progesterone levels up if it helps reduce stress which makes cortisol which uses progesterone if I understand right",
+              "replies": []
+            },
+            {
+              "id": "ncapxtw",
+              "author": "maudesword",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756948887,
+              "content": "Does mag-l-threonate have any neg side effects for you? A take a half dose at night then I\u2019m dragging total ass the next day like hungover .",
+              "replies": [
+                {
+                  "id": "ncdl2pz",
+                  "author": "IAm2Legit2Sit",
+                  "up_votes": 3,
+                  "score": 3,
+                  "likes": "",
+                  "created_utc": 1756995205,
+                  "content": "Not at all but my body loves magnesium.",
+                  "replies": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc99chr",
+          "author": "Just_Trash_8690",
+          "up_votes": 6,
+          "score": 6,
+          "likes": "",
+          "created_utc": 1756931570,
+          "content": "Saffron SLAPs!",
+          "replies": [
+            {
+              "id": "nc9xq29",
+              "author": "SpeakCodeToMe",
+              "up_votes": 6,
+              "score": 6,
+              "likes": "",
+              "created_utc": 1756939105,
+              "content": "Only in conjunction with antidepressants. It seems pretty worthless on its own. Synergies are fascinating.",
+              "replies": [
+                {
+                  "id": "ncc1i31",
+                  "author": "maddi164",
+                  "up_votes": 4,
+                  "score": 4,
+                  "likes": "",
+                  "created_utc": 1756970454,
+                  "content": "Wrong, i literally just did a critical literature review on saffron compared to antidepressants and saffron was just as effective as antidepressants, with way less side effects. The multiple studies I used attest to this\u2026 I\u2019m not sure exactly where this study came from.",
+                  "replies": [
+                    {
+                      "id": "nccr65s",
+                      "author": "SpeakCodeToMe",
+                      "up_votes": 1,
+                      "score": 1,
+                      "likes": "",
+                      "created_utc": 1756984754,
+                      "content": "This study is linked elsewhere in this thread.",
+                      "replies": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ncbpcfw",
+          "author": "[deleted]",
+          "up_votes": 5,
+          "score": 5,
+          "likes": "",
+          "created_utc": 1756963655,
+          "content": "[deleted]",
+          "replies": [
+            {
+              "id": "ncz0n7x",
+              "author": "hazi1008",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1757278565,
+              "content": "you are a hero to us all",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "ncc4sps",
+          "author": "donutsfordoge",
+          "up_votes": 4,
+          "score": 4,
+          "likes": "",
+          "created_utc": 1756972437,
+          "content": "Swansen - Saffron\u00a0\nPure Encapsulations- Saffron\nLife Extension- Saffron\n\n\n^^^^ are all excellent ^^^^\n\n\n\nSaffron works very well for mild to moderate depression without the side effects. Just look up Saffron vs Anti-depressant studies online.\u00a0\n\n\nI've personally tried each of the above brands to establish efficacy and several of my clients have, too, and Saffron works. It can take a few days to a few weeks to notice a difference fyi.\u00a0\n\n\nL-theanine works for anxiety/stress relief. I tried it too and found several benefits, personally.\u00a0\n\n\nDon't buy crap brands- way too many fillers and many contain much less of the primary ingredient than the label states. Buy from top tier supplement company's.. stay away from Doublewood and a many others.\u00a0\u00a0\n\n\nConsumerlabs . com is a great site to review supplements.\u00a0\n\n\nI'm not a doctor or a psychiatrist so this isn't a medical or psychiatric advice, however, I do work in the mental health field.\u00a0",
+          "replies": []
+        },
+        {
+          "id": "nc71wpn",
+          "author": "dranaei",
+          "up_votes": 7,
+          "score": 7,
+          "likes": "",
+          "created_utc": 1756908416,
+          "content": "Cheap saffron might do more harm than good because it's often mixed with harmful substances.",
+          "replies": [
+            {
+              "id": "nc9xvj2",
+              "author": "SpeakCodeToMe",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756939157,
+              "content": "True of any spices that come out of India in the Middle East (turmeric is another big one).\n\nVery little regard for heavy metal contents from those sources.",
+              "replies": []
+            },
+            {
+              "id": "ncc1l6c",
+              "author": "maddi164",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756970505,
+              "content": "Thats why it\u2019s important to use practitioner grade supplements that test for contamination etc.",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc7w9jr",
+          "author": "us008297",
+          "up_votes": 3,
+          "score": 3,
+          "likes": "",
+          "created_utc": 1756917388,
+          "content": "Sometimes my depression is so bad I feel like rat poison would work",
+          "replies": [
+            {
+              "id": "nc8oo30",
+              "author": "[deleted]",
+              "up_votes": 3,
+              "score": 3,
+              "likes": "",
+              "created_utc": 1756925583,
+              "content": "Don\u2019t",
+              "replies": []
+            },
+            {
+              "id": "nc90b4g",
+              "author": "Nice-Name00",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756928978,
+              "content": "Rat poison is mostly Warfarin, a blood thinner. Would probably not help you with depression",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc9u787",
+          "author": "richj8991",
+          "up_votes": 3,
+          "score": 3,
+          "likes": "",
+          "created_utc": 1756937920,
+          "content": "Ok so if they did not give a pharmaceutical antidepressant, then the ones with statistical significance alone are:\n\nNepta (whatever the hell that is)\n\n**Zinc + D**\n\n**Zinc**\n\n**Carnitine (I would assume Acetyl-L-Carnitine)**\n\nIron maybe (high variability)\n\nR Rosea\n\nD and everything up from there has a slight effect or no effect.",
+          "replies": [
+            {
+              "id": "ncxe9dh",
+              "author": "ProtectdPlanet",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1757262061,
+              "content": "That doesn\u2019t seem to align with RCTs out there that B6 can help women with PMS induced depressive feelings",
+              "replies": [
+                {
+                  "id": "ncxeqcy",
+                  "author": "richj8991",
+                  "up_votes": 1,
+                  "score": 1,
+                  "likes": "",
+                  "created_utc": 1757262203,
+                  "content": "I simply interpreted the chart. I was not the author. Get it.",
+                  "replies": [
+                    {
+                      "id": "ncy4qyq",
+                      "author": "ProtectdPlanet",
+                      "up_votes": 1,
+                      "score": 1,
+                      "likes": "",
+                      "created_utc": 1757269643,
+                      "content": "Thanks \ud83d\ude4f! Just intriguing to me\nI guess and I wanted to let other women though although I\u2019m no expert on it either; just followed this circa 20 years as learning more seems to have eventually helped me",
+                      "replies": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "o8zipne",
+              "author": "Important-Setting890",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1772813312,
+              "content": "Nepeta cataria",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc9ozr7",
+          "author": "enolaholmes23",
+          "up_votes": 5,
+          "score": 5,
+          "likes": "",
+          "created_utc": 1756936245,
+          "content": "I feel like studies like this are practically meaningless. Depression is not one condition with one cause. It is a collection of symptoms that are common to many conditions. So if you take a group of people with depression and give them all the same pill, each one will react differently and the net results will not reflect effectiveness. One person may be completely cured by that pill and another made worse, and the average could be zero.\u00a0\n\n\nEach of these supplements may be effective if given to the right person. They do different things.\u00a0",
+          "replies": [
+            {
+              "id": "nca3ahq",
+              "author": "Next_Programmer_3305",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1756941004,
+              "content": "True. I mentioned I had severe depression due to vitamin B12 deficiency. But I also had depression years later from toxic mould inflammation. Depression lifted..it physically felt like a heavy hat had been removed off my head it was so dramatic..when I reduced inflammation.",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc71d7e",
+          "author": "EmbarrassedPizza6272",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756908251,
+          "content": "What is the source for this?",
+          "replies": [
+            {
+              "id": "nc73qnt",
+              "author": "Calm-Doctor2578",
+              "up_votes": 9,
+              "score": 9,
+              "likes": "",
+              "created_utc": 1756908967,
+              "content": "https://www.cambridge.org/core/journals/psychological-medicine/article/comparative-efficacy-and-tolerability-of-nutraceuticals-for-depressive-disorder-a-systematic-review-and-network-metaanalysis/5799A126D0B5677764562824C452D545",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc8zlhv",
+          "author": "Dangerous-Hornet2939",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756928772,
+          "content": "But does it say how much are the doses and at what timeframe?",
+          "replies": []
+        },
+        {
+          "id": "nc9hac2",
+          "author": "hazi1008",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756933860,
+          "content": "can a compassionate person please tell me which end of this graph indicates statistical effectiveness a/g depression?",
+          "replies": [
+            {
+              "id": "ncahafy",
+              "author": "9897969594938281",
+              "up_votes": 3,
+              "score": 3,
+              "likes": "",
+              "created_utc": 1756945809,
+              "content": "The bottom of the chart shows more effective treatments. Note that many of these are also combined with ADT - which is for antidepressant drug treatment. It shows that combined treatments seemingly work better.",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "ncaszxy",
+          "author": "runcycleswimtr",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756949973,
+          "content": "The often overlooked organic chemical derived from one's self: Endorphins. By way of isolated Aerobic Exercise. Doesn't sound flashy or latest \"stack\" But it's gradual and real. \n\nDon't have to be an Olympian. Just a walk, run, or ride in woods or concrete jungle for 45min/average a day(unplugged) and the bod along with controlled variables-Diet, Supplement (for one's self-mthfr, deficient) will make gains, aka endorphins",
+          "replies": [
+            {
+              "id": "ncxgmqn",
+              "author": "ProtectdPlanet",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1757262762,
+              "content": "Well said! And sunlight! And smiling. And being grateful. And hugs and love.",
+              "replies": [
+                {
+                  "id": "ncyj1r2",
+                  "author": "runcycleswimtr",
+                  "up_votes": 1,
+                  "score": 1,
+                  "likes": "",
+                  "created_utc": 1757273638,
+                  "content": "Thank you! What a blessing to read And so true, Goodness to all and You!! Amen.",
+                  "replies": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ncb3t2b",
+          "author": "Sweet_Slip_4599",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756953956,
+          "content": "Where is the lithium orotate!? That is about the only supplement that helped me through tough times.",
+          "replies": []
+        },
+        {
+          "id": "ncb65mf",
+          "author": "sumguysr",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756954876,
+          "content": "Do you have a link to this meta-analysis?",
+          "replies": []
+        },
+        {
+          "id": "ncbebhd",
+          "author": "scientropic",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756958324,
+          "content": "One potential pitfall in interpreting data like these is variations in starting point. For example, a person who is already at normal levels of vitamin D is much less likely to benefit from vitamin D supplementation than someone who is deficient in vitamin D. The same thing goes for most of the other supplements that are also nutrients.like B vitamins, \u03a93s, etc. Individual differences like these are not often accounted for in summary statistics.",
+          "replies": []
+        },
+        {
+          "id": "nce70p6",
+          "author": "souldesires",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1757001403,
+          "content": "L-Theanine is literally second from bottom. Am I to interpret this to mean it has a significant effect on depression symptoms?",
+          "replies": []
+        },
+        {
+          "id": "ncem0yz",
+          "author": "YesHelloDolly",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1757005661,
+          "content": "What is ADT?",
+          "replies": []
+        },
+        {
+          "id": "ncio5yk",
+          "author": "Twilight-Mystic432",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1757057615,
+          "content": "It misses context. What was the subject group? Any details?  \nWhat is \"Vitamin B\"???  \nI'm sorry but this shouldn't be taken a proof of anything until contextualized.",
+          "replies": [
+            {
+              "id": "ncxgtmp",
+              "author": "ProtectdPlanet",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1757262819,
+              "content": "Yes. Is it a B complex? With what?",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc7d1fi",
+          "author": "Next_Programmer_3305",
+          "up_votes": 4,
+          "score": 4,
+          "likes": "",
+          "created_utc": 1756911719,
+          "content": "I had severe depression due to vitamin B12 deficiency.",
+          "replies": [
+            {
+              "id": "nc8gbo7",
+              "author": "CommercialWay1",
+              "up_votes": 5,
+              "score": 5,
+              "likes": "",
+              "created_utc": 1756923132,
+              "content": "Me too - mthfr mutation and b12 deficiency",
+              "replies": [
+                {
+                  "id": "nc8sdpt",
+                  "author": "Adviceforthewilling",
+                  "up_votes": 4,
+                  "score": 4,
+                  "likes": "",
+                  "created_utc": 1756926673,
+                  "content": "MTHFR is so important for testing! After taking the right type of folate and B12, it is so helpful.",
+                  "replies": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc95am3",
+          "author": "Agora_Black_Flag",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756930418,
+          "content": "My main man Palmitoylethanolamide.",
+          "replies": [
+            {
+              "id": "nc9hfpq",
+              "author": "hazi1008",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756933905,
+              "content": "what\u2019s your exp?",
+              "replies": [
+                {
+                  "id": "nc9lbbw",
+                  "author": "Agora_Black_Flag",
+                  "up_votes": 4,
+                  "score": 4,
+                  "likes": "",
+                  "created_utc": 1756935095,
+                  "content": "While having SIBO I devoloped histamine intolerance, this is what first turned me onto it which it completely took care of. I had a long history of chronic pain which turned out to be neuropathic in nature which PEA helps immensely. After taking it for a while my digestive issues improved substantially in what I assume was a cascading effect because histamine is hyper-inflammatory. \n\nI suspect the root cause of my issues is autoimmune and which PEA is likely modulating through the ECS. PEA was first isolated when they were trying to find out why autoimmune children did better when they were supplementing egg yolks in their diet.\n\nThough one should note its hard to absorb I got best results one hour off food with a bit of fat in my case a small pad of butter.\n\nIts hard to separate that experience from depression. Disability is depressing. That said I still take it during the day and at night which still helps a lot with sleeping and pain. I do feel overall that I am happier and more light hearted than when I run out.",
+                  "replies": [
+                    {
+                      "id": "ntdvsqd",
+                      "author": "Important-Setting890",
+                      "up_votes": 1,
+                      "score": 1,
+                      "likes": "",
+                      "created_utc": 1765413167,
+                      "content": "Mi arriva domani, sai se per l ansia \u00e8 efficace?\ud83d\ude4f\ud83d\ude4f\ud83d\ude4f",
+                      "replies": [
+                        {
+                          "id": "ntdwjob",
+                          "author": "Agora_Black_Flag",
+                          "up_votes": 1,
+                          "score": 1,
+                          "likes": "",
+                          "created_utc": 1765413427,
+                          "content": "It helped with my anxiety but histamine causes anxiety in the first place so its hard to comment on generalized anxiety but thats downstream of its actions on the ECS so its certainly worth a shot.",
+                          "replies": [
+                            {
+                              "id": "ntdylv6",
+                              "author": "Important-Setting890",
+                              "up_votes": 1,
+                              "score": 1,
+                              "likes": "",
+                              "created_utc": 1765414153,
+                              "content": "Grazie!!!",
+                              "replies": []
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "ntdywr1",
+                      "author": "hazi1008",
+                      "up_votes": 1,
+                      "score": 1,
+                      "likes": "",
+                      "created_utc": 1765414261,
+                      "content": "how long have you taken it?   should it be cycled?",
+                      "replies": [
+                        {
+                          "id": "nte0ftt",
+                          "author": "Agora_Black_Flag",
+                          "up_votes": 2,
+                          "score": 2,
+                          "likes": "",
+                          "created_utc": 1765414810,
+                          "content": "Ive never cycled it. When i go off it for probably around a week plus my neuropathic pain goes way up but i do get busy and just forget sometimes which seems to have no effect. \n\nInterestingly and completely speculative I did get covid when I ran out once. There is a lot of good research on PEA and covid lessening the burden. Its a favorite in post covid spaces.",
+                          "replies": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc74nfo",
+          "author": "7e7en87",
+          "up_votes": 2,
+          "score": 2,
+          "likes": "",
+          "created_utc": 1756909238,
+          "content": "Agmatine and riboflavin are my favourites that have most impact.",
+          "replies": []
+        },
+        {
+          "id": "nc8dc5j",
+          "author": "Rivas-al-Yehuda",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756922244,
+          "content": "What is nepta?\n\nIt appears to be pretty effective based on what you said about its positioning on the graph. I googled it and it may be Persian lavendar? I cannot find a supplier for it, do you know of any?",
+          "replies": [
+            {
+              "id": "ncbeqze",
+              "author": "357eve",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1756958515,
+              "content": "Best guess per google yet why this blend? N-acetyl-L-cysteine (NAC), taurine, and phytic acid.",
+              "replies": []
+            },
+            {
+              "id": "nc93yd2",
+              "author": "Glittering-Bid-2148",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756930033,
+              "content": "Yeah I also wanna know!\u00a0\n\nThat would be Nepeta though, catnip\u2026\u00a0",
+              "replies": [
+                {
+                  "id": "ncyzmcu",
+                  "author": "hazi1008",
+                  "up_votes": 1,
+                  "score": 1,
+                  "likes": "",
+                  "created_utc": 1757278274,
+                  "content": "not catnip though\u2026",
+                  "replies": []
+                }
+              ]
+            },
+            {
+              "id": "o8zj3p8",
+              "author": "Important-Setting890",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1772813420,
+              "content": "Nepeta cataria\u00a0",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc913pw",
+          "author": "letsgoiowa",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756929209,
+          "content": "Wow, finally some hard science here! \n\nI think it would be better for most non-science literate people here if there were separate slides focusing on the top 5 most effective and top 5 least effective including a breakdown of acronyms on the image and number interpretation.",
+          "replies": [
+            {
+              "id": "ncxgbzh",
+              "author": "ProtectdPlanet",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1757262675,
+              "content": "Well and how they were assessed too. How much taken? When? With what? For who?",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc9261m",
+          "author": "robot_pirate",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756929515,
+          "content": "ELI5. *Please*.",
+          "replies": [
+            {
+              "id": "nc95n7e",
+              "author": "Agora_Black_Flag",
+              "up_votes": 8,
+              "score": 8,
+              "likes": "",
+              "created_utc": 1756930519,
+              "content": "More righter more \ud83d\ude03\n\nMore letfter more \ud83d\ude1e",
+              "replies": [
+                {
+                  "id": "nc9fhv2",
+                  "author": "AbjectList8",
+                  "up_votes": 1,
+                  "score": 1,
+                  "likes": "",
+                  "created_utc": 1756933325,
+                  "content": "Good one \ud83e\udd23",
+                  "replies": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "nc9o371",
+          "author": "MuscaMurum",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756935962,
+          "content": "Nepta?",
+          "replies": [
+            {
+              "id": "o8zj7yu",
+              "author": "Important-Setting890",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1772813453,
+              "content": "Credo nepeta cataria\u00a0",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc9y6t3",
+          "author": "UnopposedTaco",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756939266,
+          "content": "Wonder what\u2019s the mechanism by which saffron helps",
+          "replies": [
+            {
+              "id": "nca4mug",
+              "author": "Available_Teacher873",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756941455,
+              "content": "Saffron is a mild SRI",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nca40f7",
+          "author": "Available_Teacher873",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756941249,
+          "content": "Pregnenolone and Agmatine Sulfate are two promising ones that are missing from the list",
+          "replies": []
+        },
+        {
+          "id": "nca7s1t",
+          "author": "xCOVERxIDx",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756942508,
+          "content": "So you mean all of them\u2026. \ud83d\ude02",
+          "replies": []
+        },
+        {
+          "id": "ncar6p8",
+          "author": "FarmerCompetitive683",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756949324,
+          "content": "Don\u2019t see NAC",
+          "replies": []
+        },
+        {
+          "id": "ncayith",
+          "author": "sumguysr",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756951961,
+          "content": "What the heck is ADT?",
+          "replies": [
+            {
+              "id": "ncc88ln",
+              "author": "Calm-Doctor2578",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1756974529,
+              "content": "Anti depressants",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nccgfo4",
+          "author": "Storm_East",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756979476,
+          "content": "What ADT means?",
+          "replies": [
+            {
+              "id": "nch244w",
+              "author": "FAS_CHCH",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1757032927,
+              "content": "Anti Depressant",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nccgi32",
+          "author": "benshiro93",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1756979513,
+          "content": "ADT ?",
+          "replies": []
+        },
+        {
+          "id": "nce3g55",
+          "author": "The_infamous_petrus",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757000415,
+          "content": "Just commenting to save this post",
+          "replies": []
+        },
+        {
+          "id": "nce5zrc",
+          "author": "Jealous_Comfortable1",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757001118,
+          "content": "What does the +ADT mean???",
+          "replies": []
+        },
+        {
+          "id": "ncfmp1i",
+          "author": "AnastasiaApple",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757016311,
+          "content": "What is nepta?",
+          "replies": [
+            {
+              "id": "ncyzep2",
+              "author": "hazi1008",
+              "up_votes": 2,
+              "score": 2,
+              "likes": "",
+              "created_utc": 1757278211,
+              "content": "persian lavender",
+              "replies": []
+            },
+            {
+              "id": "o8zjcld",
+              "author": "Important-Setting890",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1772813489,
+              "content": "Nepeta cataria\u00a0",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "ncjh7no",
+          "author": "trvbone",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757073036,
+          "content": "What's ADT?\nHome Security!?",
+          "replies": []
+        },
+        {
+          "id": "ncjzd7y",
+          "author": "ron8231",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757079492,
+          "content": "ADT ?",
+          "replies": []
+        },
+        {
+          "id": "ncltzut",
+          "author": "[deleted]",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757099063,
+          "content": "Thanks for sharing",
+          "replies": []
+        },
+        {
+          "id": "ncyyl1e",
+          "author": "hazi1008",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757277974,
+          "content": "why would carnitine help?",
+          "replies": []
+        },
+        {
+          "id": "ndhr5ma",
+          "author": "nomecalmounamierda",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1757528948,
+          "content": "And selenium?",
+          "replies": []
+        },
+        {
+          "id": "ngz50jx",
+          "author": "xrmttf",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1759222369,
+          "content": "5HTP is missing from this study.",
+          "replies": []
+        },
+        {
+          "id": "ni15r1h",
+          "author": "stulew",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1759736257,
+          "content": "Help me understand this data:  so taking B6(and eating turkey)  can make depression worse?",
+          "replies": [
+            {
+              "id": "o8zjg3k",
+              "author": "Important-Setting890",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1772813517,
+              "content": "No",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "np3qpay",
+          "author": "uglyandIknowit1234",
+          "up_votes": 1,
+          "score": 1,
+          "likes": "",
+          "created_utc": 1763272145,
+          "content": "Thanks so much for sharing.",
+          "replies": []
+        },
+        {
+          "id": "nc8kcsz",
+          "author": "jordan-malkawi",
+          "up_votes": 0,
+          "score": 0,
+          "likes": "",
+          "created_utc": 1756924331,
+          "content": "What the heck is saffron",
+          "replies": [
+            {
+              "id": "nc9b949",
+              "author": "Eat-Playdoh",
+              "up_votes": 4,
+              "score": 4,
+              "likes": "",
+              "created_utc": 1756932111,
+              "content": "A good way to bankrupt yourself.",
+              "replies": []
+            }
+          ]
+        },
+        {
+          "id": "nc9t7o1",
+          "author": "richj8991",
+          "up_votes": -1,
+          "score": -1,
+          "likes": "",
+          "created_utc": 1756937595,
+          "content": "You take all of those at the same time and you will GET depressed lol. Or even 20% of that list.",
+          "replies": [
+            {
+              "id": "ncxg4vt",
+              "author": "ProtectdPlanet",
+              "up_votes": 1,
+              "score": 1,
+              "likes": "",
+              "created_utc": 1757262618,
+              "content": "Plenty of us take around 20% of that list (vitamin D, B, magnesium, rhodiola) and stay happy \ud83d\ude01",
+              "replies": []
+            }
+          ]
         }
+      ]
     }
+  }
 }

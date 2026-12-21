@@ -1,71 +1,71 @@
 {
-    "numFound": 1,
-    "start": 0,
-    "numFoundExact": true,
-    "num_found": 1,
-    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
-    "q": "",
-    "offset": null,
-    "docs": [
-        {
-            "author_name": ["Martin Kleppmann"],
-            "cover_i": 8434671,
-            "edition_key": [
-                "OL59752345M",
-                "OL59752338M",
-                "OL47531443M",
-                "OL47531444M",
-                "OL39221383M",
-                "OL48030878M",
-                "OL36735720M",
-                "OL36737928M",
-                "OL37780328M",
-                "OL26780701M"
-            ],
-            "first_publish_year": 2017,
-            "isbn": [
-                "9788426734679",
-                "1491903112",
-                "9789352135240",
-                "8426734677",
-                "9781491903100",
-                "751982196X",
-                "9352135245",
-                "3960090757",
-                "9781449373320",
-                "9783960090755",
-                "1491903104",
-                "9787519821968",
-                "9781491903117",
-                "1449373321"
-            ],
-            "key": "/works/OL19293745W",
-            "language": ["chi", "eng"],
-            "number_of_pages_median": 618,
-            "publisher": [
-                "O'Reilly publications",
-                "中国电力出版社",
-                "Audible",
-                "O'Reilly Media, Incorporated",
-                "Marcombo",
-                "O'Reilly Media",
-                "Upfront Books",
-                "Dpunkt.Verlag GmbH"
-            ],
-            "title": "Designing Data-Intensive Applications",
-            "subject": [
-                "Development",
-                "Web site development",
-                "Application software",
-                "Database management",
-                "Databases",
-                "COMPUTERS",
-                "Desktop Applications",
-                "Project Management software",
-                "Application software--development",
-                "Tk5105.888 .q44 2017",
-                "005.276"
-            ]
-        }
-    ]
+  "numFound": 1,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 1,
+  "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+  "q": "",
+  "offset": null,
+  "docs": [
+    {
+      "author_name": ["Martin Kleppmann"],
+      "cover_i": 8434671,
+      "edition_key": [
+        "OL59752345M",
+        "OL59752338M",
+        "OL47531443M",
+        "OL47531444M",
+        "OL39221383M",
+        "OL48030878M",
+        "OL36735720M",
+        "OL36737928M",
+        "OL37780328M",
+        "OL26780701M"
+      ],
+      "first_publish_year": 2017,
+      "isbn": [
+        "9788426734679",
+        "1491903112",
+        "9789352135240",
+        "8426734677",
+        "9781491903100",
+        "751982196X",
+        "9352135245",
+        "3960090757",
+        "9781449373320",
+        "9783960090755",
+        "1491903104",
+        "9787519821968",
+        "9781491903117",
+        "1449373321"
+      ],
+      "key": "/works/OL19293745W",
+      "language": ["chi", "eng"],
+      "number_of_pages_median": 618,
+      "publisher": [
+        "O'Reilly publications",
+        "中国电力出版社",
+        "Audible",
+        "O'Reilly Media, Incorporated",
+        "Marcombo",
+        "O'Reilly Media",
+        "Upfront Books",
+        "Dpunkt.Verlag GmbH"
+      ],
+      "title": "Designing Data-Intensive Applications",
+      "subject": [
+        "Development",
+        "Web site development",
+        "Application software",
+        "Database management",
+        "Databases",
+        "COMPUTERS",
+        "Desktop Applications",
+        "Project Management software",
+        "Application software--development",
+        "Tk5105.888 .q44 2017",
+        "005.276"
+      ]
+    }
+  ]
 }

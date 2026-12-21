@@ -1,1 +1,1 @@
-export * from '~/utils/linkedin-activity-url'
+export * from "~/utils/linkedin-activity-url";
