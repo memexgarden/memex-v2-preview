@@ -1,0 +1,32 @@
+{
+  "ai-provider-gateway": {
+    "source": "functions/ai-provider-gateway.ts",
+    "handler": "aiProviderGateway",
+    "options": "aiProviderGatewayOptions"
+  },
+  "delete-openrouter-credential": {
+    "source": "functions/model-billing.ts",
+    "handler": "deleteOpenRouterCredential",
+    "options": "authenticatedModelBillingOptions"
+  },
+  "get-model-credit-activity": {
+    "source": "functions/model-billing.ts",
+    "handler": "getModelCreditActivity",
+    "options": "authenticatedModelBillingOptions"
+  },
+  "get-model-credit-balance": {
+    "source": "functions/model-billing.ts",
+    "handler": "getModelCreditBalanceFunction",
+    "options": "authenticatedModelBillingOptions"
+  },
+  "get-openrouter-credential-status": {
+    "source": "functions/model-billing.ts",
+    "handler": "getOpenRouterCredentialStatus",
+    "options": "authenticatedModelBillingOptions"
+  },
+  "set-openrouter-credential": {
+    "source": "functions/model-billing.ts",
+    "handler": "setOpenRouterCredential",
+    "options": "authenticatedModelBillingOptions"
+  }
+}

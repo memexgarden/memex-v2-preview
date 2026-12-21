@@ -5465,10 +5465,6 @@
     "scripts/pr-ready-checks.ts": {
       "exports": {
         "changedFilesFromMain": {},
-        "needsAppTests": {},
-        "needsBrowserTests": {},
-        "needsLiveStart": {},
-        "needsScriptTests": {},
         "ownChangesSince": {},
         "planLocalCi": {}
       },
@@ -5543,21 +5539,6 @@
         "server/functions/_shared/edge-storage-types.ts": {}
       }
     },
-    "server/functions/_shared/env.ts": {
-      "files": {
-        "server/functions/_shared/env.ts": {}
-      }
-    },
-    "server/functions/_shared/lazy.ts": {
-      "files": {
-        "server/functions/_shared/lazy.ts": {}
-      }
-    },
-    "server/functions/_shared/stub.ts": {
-      "files": {
-        "server/functions/_shared/stub.ts": {}
-      }
-    },
     "server/functions/_shared/test-fixtures/bundles/ai-chat-everything-memex-iran-vs-biotech.ts": {
       "files": {
         "server/functions/_shared/test-fixtures/bundles/ai-chat-everything-memex-iran-vs-biotech.ts": {}
@@ -5570,11 +5551,6 @@
         "FixtureQueryRewriteRecord": {},
         "FixtureRerankConfig": {},
         "FixtureThreadTitleRecord": {}
-      }
-    },
-    "server/functions/_shared/test-fixtures/index-content.ts": {
-      "files": {
-        "server/functions/_shared/test-fixtures/index-content.ts": {}
       }
     },
     "server/functions/_shared/wrapper.ts": {

@@ -1,7 +1,6 @@
-/// <reference lib="deno.ns" />
-import { createBackendServices } from "./vendored/server-src/services/index.ts";
-import type { BackendServicesModules } from "./vendored/server-src/services/types.ts";
-import type { BackendDatabaseClient } from "./vendored/server-src/types/database.ts";
+import { createBackendServices } from "~/services/index.ts";
+import type { BackendServicesModules } from "~/services/types.ts";
+import type { BackendDatabaseClient } from "~/types/database.ts";
 
 export type EdgeServicesModules = BackendServicesModules;
 

@@ -1,0 +1,7 @@
+{
+  "emoji-data": {
+    "source": "functions/proxy.ts",
+    "handler": "emojiDataProxy",
+    "options": "emojiDataProxyOptions"
+  }
+}

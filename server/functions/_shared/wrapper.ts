@@ -1,30 +1,29 @@
-/// <reference lib="deno.ns" />
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
-import { assertUserCanWrite } from "./vendored/common/features/demo-mode/read-only-error.ts";
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { createRoutedDatabaseClient } from "./vendored/server-src/features/self-hosting/database-client.ts";
-import { resolveApiRouting } from "./vendored/server-src/features/self-hosting/api-routing.ts";
-import { createObjectStorageService } from "./vendored/server-src/services/object-storage.ts";
-import type { Database as EdgeDatabase } from "./vendored/common/storage/database.types.ts";
-import { createRuntimeConfig } from "./vendored/common/services/runtime-config.ts";
+import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createRoutedDatabaseClient } from "~/features/self-hosting/database-client.ts";
+import { resolveApiRouting } from "~/features/self-hosting/api-routing.ts";
+import { createObjectStorageService } from "~/services/object-storage.ts";
+import type { Database as EdgeDatabase } from "@app/common/storage/database.types.ts";
+import { createRuntimeConfig } from "@app/common/services/runtime-config.ts";
 import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-} from "./vendored/common/features/self-hosting/endpoints.ts";
-import { AI_PROVIDER_GATEWAY_HEADERS } from "./vendored/common/features/entitlements/ai-billing.ts";
+} from "@app/common/features/self-hosting/endpoints.ts";
+import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/ai-billing.ts";
 import {
   BACKGROUND_WORKER_USER_ID_HEADER,
   backgroundWorkerFunctionNames,
   backgroundWorkerServiceAuth,
-} from "./vendored/server-src/functions/background-worker-service-auth.ts";
-import { getEnv } from "./vendored/server-src/utils/env.ts";
-import type { FunctionHandlerDeps } from "./vendored/server-src/functions/types.ts";
+} from "~/functions/background-worker-service-auth.ts";
+import { getEnv } from "~/utils/env.ts";
+import type { FunctionHandlerDeps } from "~/functions/types.ts";
 import {
   bindSearchHandlerWorkflows,
   createBackendWorkflows,
-} from "./vendored/server-src/functions/workflows.ts";
-import { resolvePdfSourceStorageBucket } from "./vendored/server-src/features/page-interactions/utils/resolve-pdf-source-storage-bucket.ts";
+} from "~/functions/workflows.ts";
+import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket.ts";
 import type { EdgeStorageModules } from "./storage.ts";
 import type { EdgeBuildMeta, EdgeServicesModules } from "./services.ts";
 import {
@@ -35,7 +34,7 @@ import {
 } from "./test-fixtures/headers.ts";
 
 const DEFAULT_ALLOWED_ORIGINS = [
-  Deno.env.get("MEMEX_WEB_APP_ORIGIN")?.trim() ||
+  process.env.MEMEX_WEB_APP_ORIGIN?.trim() ||
     DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
   "https://memex.garden",
   "*",
@@ -61,7 +60,7 @@ function hasConfiguredServiceAuth(
     serviceAuth?.envVar === "MEMEX_SERVICE_ROLE_KEY"
       ? getServiceRoleKey().trim()
       : serviceAuth?.envVar
-        ? Deno.env.get(serviceAuth.envVar)?.trim()
+        ? process.env[serviceAuth.envVar]?.trim()
         : "";
   if (!expectedToken) {
     return false;
@@ -94,27 +93,26 @@ type CreateEdgeServices = (options?: {
   db?: SupabaseClient<EdgeDatabase>;
 }) => Promise<EdgeServicesModules>;
 
-const internalUserActionIds = new WeakMap<Request, string>();
 const edgeRuntimeDepsByFixture = new Map<
   string | null,
   ReturnType<typeof createEdgeRuntimeDeps>
 >();
 
 function getApiUrl(): string {
-  return resolveApiRouting((name) => Deno.env.get(name)).publicUrl;
+  return resolveApiRouting((name) => process.env[name]).publicUrl;
 }
 
 function getPublishableKey(): string {
   return (
-    Deno.env.get("MEMEX_ANON_KEY") ??
-    Deno.env.get("LOCAL_ANON_KEY") ??
-    Deno.env.get("ANON_KEY") ??
+    process.env.MEMEX_ANON_KEY ??
+    process.env.LOCAL_ANON_KEY ??
+    process.env.ANON_KEY ??
     ""
   );
 }
 
 export function getServiceRoleKey(): string {
-  return Deno.env.get("MEMEX_SERVICE_ROLE_KEY") ?? "";
+  return process.env.MEMEX_SERVICE_ROLE_KEY ?? "";
 }
 
 function getForwardedFunctionInvokeHeaders(params: {
@@ -132,7 +130,6 @@ function getForwardedFunctionInvokeHeaders(params: {
     params.serviceAuth?.headerName,
     params.serviceAuth?.userIdHeader,
     AI_PROVIDER_GATEWAY_HEADERS.billingScope,
-    AI_PROVIDER_GATEWAY_HEADERS.userActionId,
     AI_PROVIDER_GATEWAY_HEADERS.aiMode,
     AI_PROVIDER_GATEWAY_HEADERS.modelId,
     AI_PROVIDER_GATEWAY_HEADERS.fundingSource,
@@ -163,7 +160,7 @@ function getForwardedFunctionInvokeHeaders(params: {
     "update-shared-library-entry-link-permission",
   ]).has(params.functionName);
   if (acceptsAgentRuntimeServiceAuth && params.userId) {
-    const internalToken = Deno.env.get("AGENT_RUNTIME_INTERNAL_TOKEN")?.trim();
+    const internalToken = process.env.AGENT_RUNTIME_INTERNAL_TOKEN?.trim();
     if (!internalToken) {
       throw new Error(
         `AGENT_RUNTIME_INTERNAL_TOKEN is required to invoke ${params.functionName}`,
@@ -173,28 +170,20 @@ function getForwardedFunctionInvokeHeaders(params: {
     headers["x-agent-service-token"] = internalToken;
     headers["x-memex-user-id"] = params.userId;
     if (!headers[AI_PROVIDER_GATEWAY_HEADERS.billingScope]) {
-      let userActionId = internalUserActionIds.get(params.request);
-      if (!userActionId) {
-        userActionId = crypto.randomUUID();
-        internalUserActionIds.set(params.request, userActionId);
-      }
       headers[AI_PROVIDER_GATEWAY_HEADERS.billingScope] = "user_action";
-      headers[AI_PROVIDER_GATEWAY_HEADERS.userActionId] = userActionId;
       headers[AI_PROVIDER_GATEWAY_HEADERS.aiMode] = "auto";
     }
   }
 
   // Forward the configured region header on internal search requests.
   // Function routing uses the registered tier.
-  const searchFunctionRegion = Deno.env.get("SEARCH_FUNCTION_REGION")?.trim();
+  const searchFunctionRegion = process.env.SEARCH_FUNCTION_REGION?.trim();
   if (searchFunctionRegion && params.functionName === "search-content") {
     headers["x-region"] = searchFunctionRegion;
   }
 
   if (backgroundWorkerFunctionNames.has(params.functionName)) {
-    const workerToken = Deno.env
-      .get(backgroundWorkerServiceAuth.envVar)
-      ?.trim();
+    const workerToken = process.env[backgroundWorkerServiceAuth.envVar]?.trim();
     if (!workerToken) {
       throw new Error(
         `${backgroundWorkerServiceAuth.envVar} is required to invoke ${params.functionName}`,
@@ -220,7 +209,7 @@ function isEmulator(): boolean {
 }
 
 function isTestMode(): boolean {
-  return Deno.env.get("MEMEX_FUNCTIONS_TEST_MODE")?.toLowerCase() === "true";
+  return process.env.MEMEX_FUNCTIONS_TEST_MODE?.toLowerCase() === "true";
 }
 
 function allowTestFixtures(): boolean {
@@ -256,18 +245,18 @@ function createEdgeRuntimeDeps({
   }
   const apiUrl = getApiUrl().replace(/\/$/, "");
   const emulator = isEmulator();
-  const publicOrigin = Deno.env
-    .get("MEMEX_PUBLIC_ORIGIN")
-    ?.trim()
-    .replace(/\/+$/, "");
+  const publicOrigin = process.env.MEMEX_PUBLIC_ORIGIN?.trim().replace(
+    /\/+$/,
+    "",
+  );
   const runtimeConfig = createRuntimeConfig({
     environment: {
       useEmulator: emulator,
-      mode: Deno.env.get("MODE"),
+      mode: process.env.MODE,
       publicOrigin:
         publicOrigin || (emulator ? undefined : HOSTED_MEMEX_PUBLIC_ORIGIN),
       apiUrl,
-      nodeEnv: Deno.env.get("NODE_ENV"),
+      nodeEnv: process.env.NODE_ENV,
     },
     localPublicImageFunctionBaseUrl: apiUrl,
   });
@@ -517,7 +506,7 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
           buildOAuthUnauthorizedResponse,
           deriveRequiredScopeFromMethod,
           resolveAuthenticatedRequestUser,
-        } = await import("./vendored/server-src/features/mcp-server/oauth.ts");
+        } = await import("~/features/mcp-server/oauth.ts");
         const oauthContext =
           requiresAuth &&
           !options.requireServerVerifiedAuth &&

@@ -1,0 +1,7 @@
+{
+  "manage-elevenlabs-key": {
+    "source": "functions/manage-elevenlabs-key.ts",
+    "handler": "manageElevenLabsKey",
+    "options": "manageElevenLabsKeyOptions"
+  }
+}

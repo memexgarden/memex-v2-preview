@@ -1,4 +1,3 @@
-/// <reference lib="deno.ns" />
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createFunctionHandler, type WrapperDeps } from "../_shared/wrapper.ts";
@@ -80,9 +79,9 @@ const firebasePublicKeys = createRemoteJWKSet(
 const MEMEX_V1_FIREBASE_PROJECT_ID = "worldbrain-1057";
 
 async function wakeMigrationWorker(): Promise<void> {
-  const origin = Deno.env.get("USER_DATA_MIGRATION_WORKER_URL")?.trim();
+  const origin = process.env.USER_DATA_MIGRATION_WORKER_URL?.trim();
   if (!origin) return;
-  const token = Deno.env.get("MIGRATION_WORKER_TOKEN")?.trim();
+  const token = process.env.MIGRATION_WORKER_TOKEN?.trim();
   const url = new URL("/admin/drain-queue", origin);
   if (!token || url.protocol !== "https:") {
     throw new Error("Migration worker wake is misconfigured");
@@ -106,7 +105,7 @@ function getMigrationDb(deps: WrapperDeps): SupabaseClient<MigrationDatabase> {
 }
 
 function requireFirebaseProjectId(): string {
-  const projectId = Deno.env.get("V1_FIREBASE_PROJECT_ID")?.trim();
+  const projectId = process.env.V1_FIREBASE_PROJECT_ID?.trim();
   if (!projectId) {
     throw new Error("V1 Firebase authentication is not configured");
   }
@@ -279,14 +278,12 @@ async function selfServeUserDataMigration(
   return { status: toPublicStatus(run) };
 }
 
-Deno.serve(
-  createFunctionHandler(
-    {
-      anonymousAccessAllowed: true,
-      passThroughInvalidAuth: false,
-      requireServerVerifiedAuth: true,
-      oauthExposure: false,
-    },
-    selfServeUserDataMigration,
-  ),
+export default createFunctionHandler(
+  {
+    anonymousAccessAllowed: true,
+    passThroughInvalidAuth: false,
+    requireServerVerifiedAuth: true,
+    oauthExposure: false,
+  },
+  selfServeUserDataMigration,
 );

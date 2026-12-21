@@ -1,0 +1,12 @@
+{
+  "manage-x-sync": {
+    "source": "functions/index.ts",
+    "handler": "manageXSync",
+    "options": "manageXSyncOptions"
+  },
+  "x-sync-webhook": {
+    "source": "functions/index.ts",
+    "handler": "xSyncWebhook",
+    "options": "xSyncWebhookOptions"
+  }
+}

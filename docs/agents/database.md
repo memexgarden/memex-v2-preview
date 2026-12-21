@@ -9,8 +9,9 @@ Use this file for backend code, edge functions, background workers, schema work,
 2. Use the deployment owner’s approved tools for production. Keep credentials outside the agent.
 3. After a schema change, run `pnpm run gen:database:types` and include the
    generated types in the handoff.
-4. A cloud function is a runtime-agnostic handler plus a thin entry point in
-   `server/functions/`. Handlers validate input and delegate to backend Logic; external
+4. A cloud function is a runtime-agnostic handler, a route in the
+   `function-routes.json` of its feature and an entry in
+   `server/functions/functions.json`. Handlers validate input and delegate to backend Logic; external
    calls go in Services and persistence in Storage.
 5. An X API call made for a user follows the own-keys rule in
    [`server/src/features/twitter/AGENTS.md`](../../server/src/features/twitter/AGENTS.md).

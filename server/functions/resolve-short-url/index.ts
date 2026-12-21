@@ -1,4 +1,3 @@
-/// <reference lib="deno.ns" />
 import {
   createFunctionHandler,
   type WrapperDeps,
@@ -25,4 +24,4 @@ async function resolveShortUrl(
 
 const handler = createFunctionHandler(resolveShortUrlOptions, resolveShortUrl);
 
-Deno.serve(handler);
+export default handler;
