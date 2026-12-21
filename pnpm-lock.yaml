@@ -454,8 +454,8 @@ importers:
         specifier: 1.58.2
         version: 1.58.2
       prettier:
-        specifier: 3.7.4
-        version: 3.7.4
+        specifier: 3.10.2
+        version: 3.10.2
       shadcn:
         specifier: 4.23.0
         version: 4.23.0(supports-color@5.5.0)
@@ -9305,8 +9305,8 @@ packages:
     resolution: {integrity: sha512-ESF23V4SKG6lVSGZgYNpbsiaAkdab6ZgOxe52p7+Kid3W3u3bxR4Vfd/o21dmN7jSt0IwgZ4v5MUd26FEtXE9w==}
     engines: {node: '>= 0.8.0'}
 
-  prettier@3.7.4:
-    resolution: {integrity: sha512-v6UNi1+3hSlVvv8fSaoUbggEM5VErKmmpGA7Pl3HF8V6uKY7rvClBOJlH6yNwQtfTueNkGVpOv/mtWL9L4bgRA==}
+  prettier@3.10.2:
+    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -20584,7 +20584,7 @@ snapshots:
 
   prelude-ls@1.1.2: {}
 
-  prettier@3.7.4: {}
+  prettier@3.10.2: {}
 
   pretty-format@27.5.1:
     dependencies:
