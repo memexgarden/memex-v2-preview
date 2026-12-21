@@ -104,7 +104,10 @@ function validateConfig(config) {
         throw new Error(`manifestMirrors for ${adapter.id} must be an array`);
       }
       for (const mirrorPath of adapter.manifestMirrors) {
-        assertRelativePath(mirrorPath, `Manifest mirror path for ${adapter.id}`);
+        assertRelativePath(
+          mirrorPath,
+          `Manifest mirror path for ${adapter.id}`,
+        );
       }
     }
   }
