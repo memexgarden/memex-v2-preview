@@ -1,5 +1,5 @@
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { LogicStateStore } from "./use-logic-state.js";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 
 /**
  * How a local Logic depends on global state: it reads the state, subscribes,

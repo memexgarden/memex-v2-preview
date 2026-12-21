@@ -4,7 +4,7 @@ import * as React from "react";
 import { afterEach, expect, it } from "vitest";
 import { derived } from "@app/common/features/core/logic/derived";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { useLogicState } from "./use-logic-state.js";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 afterEach(cleanup);
 
