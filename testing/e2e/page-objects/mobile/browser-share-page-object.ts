@@ -121,7 +121,14 @@ export class BrowserSharePageObject {
     } else {
       await pageMenuButton.last().tap();
     }
-    await this.#screen
+    await this.#device
+      .locator("role=collection")
+      .filter({
+        has: this.#screen.getByRole("button", {
+          name: "Add to Bookmarks",
+          exact: true,
+        }),
+      })
       .getByRole("button", { name: "Share", exact: true })
       .tap();
   }
