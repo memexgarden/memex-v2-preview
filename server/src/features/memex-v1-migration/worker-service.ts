@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "../core/handlers/handler-effect";
 import { createHash, randomUUID } from "node:crypto";
 
 import type {
@@ -31,8 +33,6 @@ import {
   waitForContentProcessingStage,
 } from "../content-processing/logic/processing-requests";
 import { withForcedRetryProcessing } from "../page-interactions/utils/with-forced-retry-processing";
-import { isSaveContentUrlInput } from "../page-interactions/utils/is-save-content-url-input";
-import { assertQueuedSaveContentPayload } from "../page-interactions/utils/assert-queued-save-content-payload";
 import { resumeContentIndexing } from "../search/logic/index-content";
 import { toCommonJson } from "../core/utils/to-common-json";
 import { getLinkedInPostSaveData } from "../linkedIn/functions/get-linkedin-post-data";
@@ -51,9 +51,10 @@ import type {
 } from "./contracts";
 import {
   contentPayloadForItem,
-  contentRequestSeed,
+  stageRequestSeed,
   isWebSnapshot,
   stagingBatches,
+  reusableStagedPayload,
 } from "./content-payload";
 import { projectMemexV1Snapshot } from "./projection";
 import {
@@ -531,7 +532,9 @@ export class MemexV1MigrationWorkerService {
 
   private async loadRequests(runId: string): Promise<void> {
     this.requests.clear();
-    const rows = await this.progressStorage.listRequests(runId);
+    const rows = await runBoundaryEffect(
+      this.progressStorage.listRequests(runId),
+    );
     for (const row of rows.sort(
       (a, b) =>
         a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
@@ -825,110 +828,99 @@ export class MemexV1MigrationWorkerService {
     }
   }
 
-  private async prepareContentPayloadForItem(params: {
+  private prepareContentPayloadForItem(params: {
     run: MigrationRun;
     item: MemexV1ProjectedContent;
     deps: FunctionHandlerDeps;
-  }): Promise<SaveContentItemInput> {
-    if (isWebSnapshot(params.item)) {
-      const staged = await this.reusableStagedPayload(params.item, params.deps);
-      if (staged) return staged;
-      const html = await this.source.readStoredWebHtml(
-        params.run.legacy_firebase_uid,
-        params.item.sourceId,
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      const { item, run, deps } = params;
+      if (isWebSnapshot(item) || item.pdfSourceUploadId) {
+        const request = this.requests.get(item.contentId);
+        if (request) {
+          const row = yield* Effect.promise(() =>
+            deps.storage.contentProcessing.loadRequest(request.id),
+          );
+          const staged = reusableStagedPayload(item, row?.original_payload);
+          if (staged) return staged;
+        }
+      }
+      if (isWebSnapshot(item)) {
+        const html = yield* Effect.tryPromise({
+          try: () =>
+            this.source.readStoredWebHtml(
+              run.legacy_firebase_uid,
+              item.sourceId,
+            ),
+          catch: (error) => error,
+        });
+        return contentPayloadForItem(item, html ?? undefined);
+      }
+      const payload = contentPayloadForItem(item);
+      const uploadId = item.pdfSourceUploadId;
+      if (!uploadId) return payload;
+      const bytes = yield* Effect.promise(() =>
+        this.source.readStoredPdf(run.legacy_firebase_uid, uploadId),
       );
-      return contentPayloadForItem(params.item, html ?? undefined);
-    }
-    const payload = contentPayloadForItem(params.item);
-    if (!params.item.pdfSourceUploadId) return payload;
-
-    const bytes = await this.source.readStoredPdf(
-      params.run.legacy_firebase_uid,
-      params.item.pdfSourceUploadId,
-    );
-    const pdfSourceStorage =
-      await params.deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
-        {
-          userId: params.run.destination_user_id,
-          pdfSource: {
-            pdfBase64: Buffer.from(bytes).toString("base64"),
-            sourceFileName: `${params.item.contentId}.pdf`,
+      const pdfSourceStorage = yield* Effect.promise(() =>
+        deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
+          {
+            userId: run.destination_user_id,
+            pdfSource: {
+              pdfBase64: Buffer.from(bytes).toString("base64"),
+              sourceFileName: item.contentId + ".pdf",
+            },
           },
-        },
+        ),
       );
-    return { ...payload, pdfSourceStorage };
+      return { ...payload, pdfSourceStorage };
+    });
   }
 
-  private async reusableStagedPayload(
-    item: MemexV1ProjectedContent,
-    deps: FunctionHandlerDeps,
-  ): Promise<SaveContentItemInput | null> {
-    const request = this.requests.get(item.contentId);
-    if (!request) return null;
-    const payload = (
-      await deps.storage.contentProcessing.loadRequest(request.id)
-    )?.original_payload;
-    try {
-      assertQueuedSaveContentPayload(payload);
-    } catch {
-      return null;
-    }
-    if (isWebSnapshot(item)) {
-      if (
-        !isSaveContentUrlInput(payload) ||
-        payload.data.migration_source?.source_id !== item.sourceId ||
-        !payload.data.html
-      )
-        return null;
-      return contentPayloadForItem(item, payload.data.html);
-    }
-    const queuedPayload: SaveContentItemInput = payload;
-    if (
-      !("pdfSourceStorage" in queuedPayload) ||
-      !queuedPayload.pdfSourceStorage?.storagePath
-    ) {
-      return null;
-    }
-    return { ...queuedPayload, skipBilling: true };
-  }
-
-  private async stageContentRequests(
+  private stageContentRequests(
     run: MigrationRun,
-    projection: MemexV1Projection,
-    workerId: string,
-  ): Promise<void> {
-    const items = earliestContentItems(projection.content);
-    const deps = this.createFunctionDeps(run.destination_user_id);
-    const queueBaseTimestamp = Date.now();
-    for (const { batch, offset } of stagingBatches(items)) {
-      const seeds = await mapWithConcurrency({
-        items: batch,
-        concurrency: 8,
-        mapper: async (item, index) => {
-          const stagedPdf = item.pdfSourceUploadId
-            ? await this.reusableStagedPayload(item, deps)
-            : null;
-          const payload =
-            stagedPdf ??
-            (this.completedContent.has(item.contentId)
-              ? contentPayloadForItem(item)
-              : await this.prepareContentPayloadForItem({
-                  run,
-                  item,
-                  deps,
-                }));
-          return contentRequestSeed({
-            run,
-            item,
-            payload,
-            queueOrderTimestamp: queueBaseTimestamp + offset + index,
-          });
-        },
-      });
-      await this.progressStorage.seedRequests(seeds, workerId);
-      await this.renewLease(run.id, workerId);
-    }
-    await this.loadRequests(run.id);
+    items: MemexV1ProjectedContent[],
+    workerId: string | null,
+    queued: boolean,
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const deps = this.createFunctionDeps(run.destination_user_id);
+      const queueBaseTimestamp = Date.now();
+      for (const { batch, offset } of stagingBatches(items)) {
+        const seeds = yield* Effect.forEach(
+          batch,
+          (item, index) => {
+            const queueOrderTimestamp = queued
+              ? queueBaseTimestamp + offset + index
+              : undefined;
+            const prepare =
+              this.completedContent.has(item.contentId) ||
+              (!queued && !isWebSnapshot(item))
+                ? Effect.succeed(contentPayloadForItem(item))
+                : this.prepareContentPayloadForItem({
+                    run,
+                    item,
+                    deps,
+                  });
+            return stageRequestSeed(
+              { run, item, queueOrderTimestamp },
+              prepare,
+              (error) => {
+                this.recordItemFailure(run, item.contentId, error);
+                return getMigrationErrorMessage(error).slice(0, 500);
+              },
+            );
+          },
+          { concurrency: 8 },
+        );
+        yield* Effect.promise(() =>
+          this.progressStorage.seedRequests(seeds, workerId ?? undefined),
+        );
+        if (workerId)
+          yield* Effect.promise(() => this.renewLease(run.id, workerId));
+      }
+      yield* Effect.promise(() => this.loadRequests(run.id));
+    });
   }
 
   private contentManifestProgress(): {
@@ -977,28 +969,9 @@ export class MemexV1MigrationWorkerService {
     const deps = this.createFunctionDeps(run.destination_user_id);
     const shouldPersistProgress = Boolean(workerId || options.persistProgress);
     if (shouldPersistProgress) {
-      for (const { batch } of stagingBatches(contentItems)) {
-        const seeds = await mapWithConcurrency({
-          items: batch,
-          concurrency: 8,
-          mapper: async (item) =>
-            contentRequestSeed({
-              run,
-              item,
-              payload:
-                isWebSnapshot(item) &&
-                !this.completedContent.has(item.contentId)
-                  ? await this.prepareContentPayloadForItem({
-                      run,
-                      item,
-                      deps,
-                    })
-                  : contentPayloadForItem(item),
-            }),
-        });
-        await this.progressStorage.seedRequests(seeds, workerId ?? undefined);
-      }
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(
+        this.stageContentRequests(run, contentItems, workerId, false),
+      );
       for (const itemId of options.forceItemIds ?? []) {
         this.itemFailures.delete(itemId);
       }
@@ -1021,11 +994,13 @@ export class MemexV1MigrationWorkerService {
     const saveItem = async (
       item: (typeof contentItems)[number],
     ): Promise<string> => {
-      const savePayload = await this.prepareContentPayloadForItem({
-        run,
-        item,
-        deps,
-      });
+      const savePayload = await runBoundaryEffect(
+        this.prepareContentPayloadForItem({
+          run,
+          item,
+          deps,
+        }),
+      );
 
       for (let attempt = 1; ; attempt += 1) {
         try {
@@ -3002,7 +2977,14 @@ export class MemexV1MigrationWorkerService {
         throw new Error("V1 source contains no resolvable saved content");
       }
       await this.updateRun(run.id, { stage: "v1_content_staging" });
-      await this.stageContentRequests(run, projection, workerId);
+      await runBoundaryEffect(
+        this.stageContentRequests(
+          run,
+          earliestContentItems(projection.content),
+          workerId,
+          true,
+        ),
+      );
       await this.deferForContentProcessing(run.id);
       return;
     }

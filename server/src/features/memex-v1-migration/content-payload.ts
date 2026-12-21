@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { isSaveContentUrlInput } from "../page-interactions/utils/is-save-content-url-input";
+import { assertQueuedSaveContentPayload } from "../page-interactions/utils/assert-queued-save-content-payload";
 import { randomBytes, randomUUID } from "node:crypto";
 import { toCommonJson } from "../core/utils/to-common-json";
 import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../page-interactions/utils/save-content-entity-shared";
@@ -111,12 +114,15 @@ function orderedMigrationRequestId(timestamp: number): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export function contentRequestSeed(params: {
+type SeedInput = {
   run: { id: string; destination_user_id: string };
   item: MemexV1ProjectedContent;
-  payload: SaveContentItemInput;
   queueOrderTimestamp?: number;
-}): MigrationProcessingRequestSeed {
+};
+
+function contentRequestSeed(
+  params: SeedInput & { payload: SaveContentItemInput },
+): MigrationProcessingRequestSeed {
   return {
     id:
       params.queueOrderTimestamp == null
@@ -148,4 +154,51 @@ export function contentRequestSeed(params: {
     indexing_status: "pending",
     auto_tagging_status: "pending",
   };
+}
+
+export function reusableStagedPayload(
+  item: MemexV1ProjectedContent,
+  payload: unknown,
+): SaveContentItemInput | null {
+  try {
+    assertQueuedSaveContentPayload(payload);
+  } catch {
+    return null;
+  }
+  if (isWebSnapshot(item)) {
+    if (
+      !isSaveContentUrlInput(payload) ||
+      payload.data.migration_source?.source_id !== item.sourceId ||
+      !payload.data.html
+    )
+      return null;
+    return contentPayloadForItem(item, payload.data.html);
+  }
+  if (
+    !("pdfSourceStorage" in payload) ||
+    !payload.pdfSourceStorage?.storagePath
+  )
+    return null;
+  return { ...payload, skipBilling: true };
+}
+
+export function stageRequestSeed(
+  input: SeedInput,
+  prepare: Effect.Effect<SaveContentItemInput, unknown>,
+  recordFailure: (error: unknown) => string,
+): Effect.Effect<MigrationProcessingRequestSeed> {
+  return prepare.pipe(
+    Effect.match({
+      onSuccess: (payload) => contentRequestSeed({ ...input, payload }),
+      onFailure: (error) => ({
+        ...contentRequestSeed({
+          ...input,
+          payload: contentPayloadForItem(input.item),
+        }),
+        migration_error: recordFailure(error),
+        overall_status: "failed",
+        fetch_status: "failed",
+      }),
+    }),
+  );
 }

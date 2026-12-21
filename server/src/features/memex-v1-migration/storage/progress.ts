@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   CommonDatabase,
   CommonJson,
@@ -118,25 +119,27 @@ export class MemexV1MigrationProgressStorage {
     }
   }
 
-  async listRequests(
+  listRequests(
     runId: string,
-  ): Promise<MigrationProcessingRequestProgress[]> {
-    const rows: MigrationProcessingRequestProgress[] = [];
-    let afterId: string | undefined;
-    for (;;) {
-      let query = this.db
-        .from("content_processing_requests")
-        .select(PROGRESS_COLUMNS)
-        .eq("migration_run_id", runId)
-        .order("id")
-        .limit(500);
-      if (afterId) query = query.gt("id", afterId);
-      const { data, error } = await query;
-      if (error) throw error;
-      rows.push(...data);
-      if (data.length < 500) return rows;
-      afterId = data[data.length - 1].id;
-    }
+  ): Effect.Effect<MigrationProcessingRequestProgress[]> {
+    return Effect.gen({ self: this }, function* () {
+      const rows: MigrationProcessingRequestProgress[] = [];
+      let afterId: string | undefined;
+      for (;;) {
+        let query = this.db
+          .from("content_processing_requests")
+          .select(PROGRESS_COLUMNS)
+          .eq("migration_run_id", runId)
+          .order("id")
+          .limit(500);
+        if (afterId) query = query.gt("id", afterId);
+        const { data, error } = yield* Effect.promise(() => query);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 500) return rows;
+        afterId = data[data.length - 1].id;
+      }
+    });
   }
 
   async listAttemptedItemIds(params: {
