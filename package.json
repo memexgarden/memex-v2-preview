@@ -200,6 +200,7 @@
     "check:common:tests": "pnpm --filter @app/common run check:tests",
     "check:common:all": "node scripts/checks/run-shared-check.mjs check-common-all pnpm --filter @app/common run check:all",
     "lint:common": "node scripts/checks/run-shared-check.mjs lint-common pnpm --filter @app/common run lint",
+    "check:script-types": "node scripts/checks/run-shared-check.mjs --no-confirm check-script-types sh -c 'mkdir -p build/tsc && tsc --noEmit --incremental --tsBuildInfoFile build/tsc/script-types.tsbuildinfo --project scripts/tsconfig.json \"$@\"' sh",
     "test:sdk": "pnpm --filter memex-sdk run test",
     "test:sdk:human": "pnpm --filter memex-sdk run test:human",
     "android": "pnpm --filter mobile run android",
