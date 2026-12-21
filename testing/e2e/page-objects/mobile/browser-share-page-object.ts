@@ -88,30 +88,55 @@ export class BrowserSharePageObject {
   }
 
   async #openIosShareSheet(): Promise<void> {
-    // On a fresh iOS 26 simulator, Safari's first open shows a TipView popover
+    // On a fresh iOS 26 simulator, Safari's first open shows a popover
     // ("View Bookmarks, Share Menu and Open Tabs") that hides the toolbar.
-    const tipClose = this.#screen
-      .getByTestId("TipView")
-      .getByRole("button", "Close");
-    // On iOS 26 "Page Menu" is PageFormatMenuButton and does not hold Share;
-    // the menu with Share is MoreMenuButton ("More" on iOS 26, "Page Menu" on
-    // iOS 27).
-    const moreMenu = this.#screen.getByTestId("MoreMenuButton");
-    await moreMenu.or(tipClose).first().waitFor({
+    const tipClose = this.#device
+      .locator("role=window")
+      .filter({ hasText: /View Bookmarks, Share Menu and Open Tabs/ })
+      .getByRole("button", { name: "Close", exact: true });
+    // On iOS 26 Share lives under "More" ("Page Menu" opens PageFormatMenu
+    // without Share); on iOS 27 there is no "More" button and Share lives
+    // under "Page Menu".
+    const moreButton = this.#screen.getByRole("button", {
+      name: "More",
+      exact: true,
+    });
+    const pageMenuButton = this.#screen.getByRole("button", {
+      name: "Page Menu",
+      exact: true,
+    });
+    await moreButton.or(pageMenuButton).or(tipClose).first().waitFor({
       state: "visible",
       timeout: 15_000,
     });
     if (await tipClose.isVisible()) {
       await tipClose.tap();
+      await moreButton.or(pageMenuButton).first().waitFor({
+        state: "visible",
+        timeout: 15_000,
+      });
     }
-    await moreMenu.tap();
-    await this.#screen.getByTestId("ShareButton").tap();
+    if (await moreButton.last().isVisible()) {
+      await moreButton.last().tap();
+    } else {
+      await pageMenuButton.last().tap();
+    }
+    await this.#device
+      .locator("role=collection")
+      .filter({
+        has: this.#screen.getByRole("button", {
+          name: "Add to Bookmarks",
+          exact: true,
+        }),
+      })
+      .getByRole("button", { name: "Share", exact: true })
+      .tap();
   }
 
   /**
    * iOS renders the share sheet in a remote view whose XCTest frames start at
    * (0,0) instead of screen coordinates, so a plain tap on the cell lands on
-   * the page behind the sheet. Read the remote container's screen frame and
+   * the page behind the sheet. Read the hosting container's screen frame and
    * translate the cell's center into screen coordinates (or tap directly when
    * XCTest already reports screen coordinates).
    */
@@ -124,14 +149,12 @@ export class BrowserSharePageObject {
       .locator("role=collection")
       .filter({ has: memexCell })
       .boundingBox();
-    const container = await this.#screen
-      .getByTestId("ShareSheet.RemoteContainerView")
-      .boundingBox();
-    if (!cell || !sheet || !container) {
+    if (!cell || !sheet) {
       throw new Error(
         "The share sheet reported no frames for its Memex target.",
       );
     }
+    const container = await this.#iosShareSheetContainerFrame(memexCell, sheet);
     const offsetX = container.x - sheet.x;
     const offsetY = container.y - sheet.y;
     if (Math.abs(offsetX) < 1 && Math.abs(offsetY) < 1) {
@@ -143,6 +166,33 @@ export class BrowserSharePageObject {
       });
     }
     await this.#waitForIosShareHandover();
+  }
+
+  /**
+   * Finds the host-side container of the remote share sheet: an ancestor
+   * container with the same dimensions as `sheet` whose origin is in screen
+   * coordinates rather than the remote view's (0,0).
+   */
+  async #iosShareSheetContainerFrame(
+    memexCell: Locator,
+    sheet: { x: number; y: number; width: number; height: number },
+  ): Promise<{ x: number; y: number; width: number; height: number }> {
+    const ancestors = await this.#device
+      .locator("role=other")
+      .filter({ has: memexCell })
+      .all();
+    for (const ancestor of ancestors) {
+      const box = await ancestor.boundingBox();
+      if (
+        box &&
+        Math.abs(box.width - sheet.width) < 1 &&
+        Math.abs(box.height - sheet.height) < 1 &&
+        (Math.abs(box.x - sheet.x) >= 1 || Math.abs(box.y - sheet.y) >= 1)
+      ) {
+        return box;
+      }
+    }
+    return sheet;
   }
 
   /**
