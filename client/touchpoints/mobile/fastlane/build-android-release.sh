@@ -26,11 +26,11 @@ keystore="$signing_dir/upload-keystore.jks"
 printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
 chmod 600 "$keystore"
 
-if [ -n "${EXPO_UPDATES_CODE_SIGNING_CERT:-}" ]; then
-  mkdir -p "$mobile_root/certs"
-  printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERT" > "$mobile_root/certs/certificate.pem"
-  chmod 600 "$mobile_root/certs/certificate.pem"
-fi
+# Store builds trust only updates signed with the matching private key.
+: "${EXPO_UPDATES_CODE_SIGNING_CERTIFICATE:?Missing EXPO_UPDATES_CODE_SIGNING_CERTIFICATE}"
+mkdir -p "$mobile_root/certs"
+printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" > "$mobile_root/certs/certificate.pem"
+chmod 600 "$mobile_root/certs/certificate.pem"
 
 inner_script="$signing_dir/run-gradle.sh"
 cat > "$inner_script" <<'EOF'

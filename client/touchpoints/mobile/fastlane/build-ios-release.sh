@@ -24,11 +24,11 @@ printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$signing_dir
 printf '%s' "$IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$signing_dir/share-extension.mobileprovision"
 chmod 600 "$signing_dir"/*
 
-if [ -n "${EXPO_UPDATES_CODE_SIGNING_CERT:-}" ]; then
-  mkdir -p "$mobile_root/certs"
-  printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERT" > "$mobile_root/certs/certificate.pem"
-  chmod 600 "$mobile_root/certs/certificate.pem"
-fi
+# Store builds trust only updates signed with the matching private key.
+: "${EXPO_UPDATES_CODE_SIGNING_CERTIFICATE:?Missing EXPO_UPDATES_CODE_SIGNING_CERTIFICATE}"
+mkdir -p "$mobile_root/certs"
+printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" > "$mobile_root/certs/certificate.pem"
+chmod 600 "$mobile_root/certs/certificate.pem"
 
 SIGNING_DIR="$signing_dir" CREDENTIALS_PATH="$mobile_root/credentials.json" node -e '
   const fs = require("node:fs");
