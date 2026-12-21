@@ -26,6 +26,8 @@ scripts/pr-ship-fixture.ts
 scripts/pr-ship-concurrent.test.ts
 workflows/workflow-pr-ship-remote.yaml
 scripts/github-repository.ts
+scripts/check-ready-push.ts
+scripts/repo-activity.ts
 scripts/pr-intent.test.ts
 scripts/pr-intent.ts
 scripts/release-check.test.ts
@@ -128,3 +130,17 @@ scripts/pr-ready*
 .beads/
 # pnpm run benchmark:update writes it; Prettier would reformat each update.
 testing/performance.project.baseline.json
+# Entries from the template's .prettierignore.
+# Keep intentional gaps in the writing rule numbers.
+.agents/core/writing/unslop.md
+.agents/skills/
+.claude/worktrees/
+# Git can ignore this file through the global gitignore of a person, but Prettier reads only the root ignore files.
+.claude/settings.local.json
+**/node_modules/
+.data/
+**/.browser-test/
+**/dist/
+**/coverage/
+.swamp/
+.swamp.yaml
