@@ -195,8 +195,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          rm -rf chatgpt-release-repo/.agents chatgpt-release-repo/memex-chatgpt chatgpt-release-repo/memex-codex
-          rm -f chatgpt-release-repo/memex-codex.zip chatgpt-release-repo/memex-chatgpt.zip
+          rm -rf chatgpt-release-repo/.agents chatgpt-release-repo/memex-*
           mkdir -p chatgpt-release-repo/.agents/plugins
 
           cp dist/client/agent-plugins/chatgpt/.agents/plugins/marketplace.json chatgpt-release-repo/.agents/plugins/marketplace.json
