@@ -1,60 +1,50 @@
 // Architecture rules about imports, feature boundaries, and what each role may use.
-import {
-  camelCase,
-  describeFile,
-  importVisitors,
-  isListed,
-  resolveImport,
-} from "./paths.ts";
+import path from "node:path";
+import { importVisitors, isListed } from "./paths.ts";
 import type { FileDescription } from "./paths.ts";
 import type {
   ArchitectureOptions,
-  AstNode,
   ClassDeclaration,
   NewExpression,
   Lookup,
   Node,
   Rule,
-  RuleContext,
   TypeReference,
 } from "./plugin-types.ts";
 import { projectOptions } from "./project-options.ts";
-import { DOC, currentFile } from "./architecture-shared.ts";
+import { workspacePackage } from "./workspaces.ts";
+import {
+  DOC,
+  currentFile,
+  importedFile,
+  isCompositionFile,
+  literalKeys,
+  startOf,
+} from "./architecture-shared.ts";
 
 const LAYER_ROLES: Lookup = ["services", "storage", "logic", "ui", "handlers"];
 
-function importedFile(
-  context: RuleContext,
+/**
+ * Another workspace is reachable only through its package name and an
+ * explicit export of its package.json. Returns the problem, or null.
+ */
+function workspaceProblem(
   source: string,
-): FileDescription | null {
-  const target = resolveImport(
-    context.filename ?? context.getFilename(),
-    source,
-  );
-  return target ? describeFile(target) : null;
-}
-
-function isCompositionFile(
-  file: FileDescription,
-  options: ArchitectureOptions,
-): boolean {
-  return isListed(file, [
-    ...(options.compositionFiles ?? []),
-    ...projectOptions.compositionFiles,
-  ]);
-}
-
-const startOf = (node: Node | undefined) => node?.range?.[0] ?? node?.start;
-
-/** The string keys of `"a"` or `"a" | "b"`, as in the second argument of a `Pick`. */
-function literalKeys(type: AstNode | undefined): unknown[] {
-  if (type?.type === "TSLiteralType") {
-    return [type.literal?.value];
+  target: FileDescription,
+): { messageId: string; data: Record<string, string> } | null {
+  const workspace = path.relative(process.cwd(), target.workspace);
+  const manifest = workspacePackage(target.workspace);
+  if (!manifest || !source.startsWith(`${manifest.name}/`)) {
+    return { messageId: "workspace", data: { source, workspace } };
   }
-  if (type?.type === "TSUnionType") {
-    return (type.types ?? []).flatMap(literalKeys);
+  const subpath = `./${source.slice(manifest.name.length + 1)}`;
+  if (!manifest.exports.includes(subpath)) {
+    return {
+      messageId: "workspaceExport",
+      data: { subpath, name: manifest.name, workspace },
+    };
   }
-  return [];
+  return null;
 }
 
 export const featureBoundaries: Rule<ArchitectureOptions> = {
@@ -62,7 +52,7 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
     type: "problem",
     docs: {
       description:
-        "A feature imports another feature only through its types.ts files.",
+        "A feature imports another feature only through its types.ts files, and another workspace only through its package exports.",
     },
     schema: [{ type: "object" }],
     messages: {
@@ -74,15 +64,29 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
         "'{{feature}}' is a shared feature of this project, so it imports only {{allowed}}. " +
         DOC +
         " (Layout of src/).",
+      workspace:
+        "'{{source}}' reaches into the {{workspace}} workspace. Import another workspace only through its package name and an export of its package.json. " +
+        DOC +
+        " (`common` workspace).",
+      workspaceExport:
+        "'{{subpath}}' is not an export of {{name}}. List it in `exports` of {{workspace}}/package.json, without a wildcard. " +
+        DOC +
+        " (`common` workspace).",
     },
   },
   create(context) {
     const options = context.options[0] ?? {};
     const file = currentFile(context);
-    if (!file?.feature || file.isTest || isCompositionFile(file, options)) {
+    if (!file) {
       return {};
     }
 
+    // Tests and composition roots may use any feature, but they reach another
+    // workspace only through its package, as the code they test does.
+    const checksFeatures =
+      file.feature !== null &&
+      !file.isTest &&
+      !isCompositionFile(file, options);
     const shared = options.sharedFeatures ?? [];
     const sharedRoles = [
       ...(options.sharedRoles ?? []),
@@ -91,10 +95,23 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
     const feature = file.feature;
     return importVisitors((node, source) => {
       const target = importedFile(context, source);
+      if (!target) {
+        return;
+      }
+      if (target.workspace !== file.workspace) {
+        const problem = workspaceProblem(source, target);
+        if (problem) {
+          context.report({ node, ...problem });
+          return;
+        }
+      }
+      // A feature has one owner in every workspace, so code of the same
+      // feature in another workspace is its own code.
       if (
-        !target?.feature ||
-        target.workspace !== file.workspace ||
-        target.feature === file.feature ||
+        !checksFeatures ||
+        !feature ||
+        !target.feature ||
+        target.feature === feature ||
         (target.role === file.role && sharedRoles.includes(file.role))
       ) {
         return;
@@ -107,7 +124,7 @@ export const featureBoundaries: Rule<ArchitectureOptions> = {
           context.report({
             node,
             messageId: "sharedFeature",
-            data: { feature: file.feature, allowed: shared.join(", ") },
+            data: { feature, allowed: shared.join(", ") },
           });
         }
         return;
@@ -355,54 +372,6 @@ export const noConstruction: Rule<ArchitectureOptions> = {
           node.callee.type === "Identifier" ? (node.callee.name ?? "") : "";
         if (/(?:Service|Storage|Logic)$/.test(name)) {
           context.report({ node, messageId: "construct", data: { name } });
-        }
-      },
-    };
-  },
-};
-
-export const ownStorage: Rule<ArchitectureOptions> = {
-  meta: {
-    type: "problem",
-    docs: {
-      description:
-        "A Logic class may use any feature's Service, but only its own feature's Storage.",
-    },
-    schema: [{ type: "object" }],
-    messages: {
-      foreign:
-        "Storage '{{key}}' belongs to another feature. Logic in '{{feature}}' may use only Storage whose key starts with '{{prefix}}'. " +
-        DOC +
-        " (Dependency flow).",
-    },
-  },
-  create(context) {
-    const options = context.options[0] ?? {};
-    const file = currentFile(context);
-    if (
-      !file?.feature ||
-      file.isTest ||
-      (options.exemptFeatures ?? []).includes(file.feature)
-    ) {
-      return {};
-    }
-
-    const prefix = camelCase(file.feature);
-
-    return {
-      TSTypeReference(node: TypeReference) {
-        if (!(options.propsTypes ?? []).includes(node.typeName?.name)) {
-          return;
-        }
-        const typeArguments = node.typeArguments ?? node.typeParameters;
-        for (const key of literalKeys(typeArguments?.params[0])) {
-          if (typeof key === "string" && !key.startsWith(prefix)) {
-            context.report({
-              node,
-              messageId: "foreign",
-              data: { key, feature: file.feature, prefix },
-            });
-          }
         }
       },
     };
