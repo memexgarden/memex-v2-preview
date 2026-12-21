@@ -20,9 +20,16 @@ export class InAppBrowserPageObject {
 
   /** The page's WebView, named by the page's document title. */
   page(documentTitle: string): Locator {
-    return this.#device.locator(
-      `role=webview label=${JSON.stringify(documentTitle)}`,
-    );
+    // iOS 27 WebKit can drop the title from the outer web-view node after a
+    // sheet closes while keeping it in the reader's Page navigation header.
+    return this.#device
+      .locator(`role=webview label=${JSON.stringify(documentTitle)}`)
+      .or(
+        this.#device
+          .locator('role=other label="Page navigation, navigation"')
+          .getByText(documentTitle, { exact: true }),
+      )
+      .first();
   }
 
   /** A link in the page, by its text. iOS exposes links as `link`; Android WebView exposes them as `group`. */
@@ -46,24 +53,35 @@ export class InAppBrowserPageObject {
   }
 
   panelButton(name: "Ask" | "Notes" | "Search" | "More"): Locator {
-    return this.#screen.getByRole("button", { name, exact: true });
+    // Memex's bars are injected after the page, so a host page's own "Search"
+    // button precedes Memex's footer button in the accessibility tree.
+    return this.#screen.getByRole("button", { name, exact: true }).last();
   }
 
   get moreSheet(): Locator {
-    return this.#screen.getByRole("dialog", { name: "More", exact: true });
+    // iOS WebKit exposes role="dialog" aria-label="More" as other "More, web dialogue".
+    return this.#screen
+      .getByRole("dialog", { name: "More", exact: true })
+      .or(this.#device.locator('role=other label="More, web dialogue"').last());
   }
 
   get chatPanel(): Locator {
     return this.#screen
       .getByRole("textbox", "Chat message")
+      .or(this.exactText("Connect your AI to ask questions"))
       .or(this.exactText("Connect your AI to continue"));
   }
 
   get panelSearchField(): Locator {
-    return this.#screen.getByRole("textbox", {
-      name: "Search",
-      exact: true,
-    });
+    // Android WebView exposes the search input by placeholder rather than
+    // aria-label, and UIAutomator still includes the covered dashboard
+    // WebView's Search input, so scope the placeholder fallback to the sheet.
+    return this.#screen
+      .getByRole("textbox", {
+        name: "Search",
+        exact: true,
+      })
+      .or(this.#screen.getByRole("dialog", "Memex").getByPlaceholder("Search"));
   }
 
   get notesButton(): Locator {
@@ -99,7 +117,11 @@ export class InAppBrowserPageObject {
     return wordmark.y - Math.max(back.y + back.height, more.y + more.height);
   }
 
-  /** Long press targets the middle of the accessible text run. */
+  /**
+   * Vertical distance between the selected line and the Highlight button,
+   * normalized by the Highlight button's height so iOS logical points and
+   * Android physical pixels share the same scale.
+   */
   async selectionDistance(text: string): Promise<number> {
     const [run, action] = await Promise.all([
       this.pageText(text).boundingBox(),
@@ -107,7 +129,7 @@ export class InAppBrowserPageObject {
     ]);
     if (!run || !action) throw new Error("Missing text or tooltip frame");
     const lineCenter = run.y + run.height / 2;
-    return Math.abs(action.y + action.height / 2 - lineCenter);
+    return Math.abs(action.y + action.height / 2 - lineCenter) / action.height;
   }
 
   /** Opens the highlight's place in the page; one per highlight in the notes panel. */
@@ -188,6 +210,10 @@ export class InAppBrowserPageObject {
   }
 
   get noteEditor(): Locator {
-    return this.#screen.getByRole("textbox", "Note editor");
+    // Android WebView exposes the contenteditable ProseMirror editor by its
+    // placeholder text ("Add a note...") instead of aria-label="Note editor".
+    return this.#screen
+      .getByRole("textbox", "Note editor")
+      .or(this.#screen.getByRole("textbox", /^Add a note/));
   }
 }

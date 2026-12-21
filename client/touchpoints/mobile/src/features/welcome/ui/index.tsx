@@ -14,6 +14,8 @@ import { useAppContext } from "~/features/global-ui-state";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ChildWebViewLayer,
+  MainWebViewLayer,
+  hiddenWebViewProps,
   RootContainer,
   SafeAreaContainer,
   WebViewStackContainer,
@@ -247,6 +249,10 @@ export function WelcomeScreen({
     windowHeight: windowDimensions.height,
   });
 
+  const isMainCovered =
+    state.sharedSavePage != null ||
+    renderableChildWebViewState?.isPageRevealed === true;
+
   return (
     <RootContainer $backgroundColor={mobileShellBackground}>
       <StatusBar hidden={false} style={mobileShellStatusBarStyle} />
@@ -256,19 +262,14 @@ export function WelcomeScreen({
       >
         <WebViewStackContainer>
           {renderableCurrentWebViewUrl ? (
-            <Native.View
-              style={{
-                flex: 1,
-                backgroundColor: mobileShellBackground,
-                paddingBottom: mainWebViewKeyboardBottomInset,
-              }}
+            <MainWebViewLayer
+              hidden={isMainCovered}
+              backgroundColor={mobileShellBackground}
+              paddingBottom={mainWebViewKeyboardBottomInset}
             >
               <WebView
                 key={mainWebViewRuntimeKey}
-                importantForAccessibility={
-                  state.sharedSavePage ? "no-hide-descendants" : "auto"
-                }
-                accessibilityElementsHidden={state.sharedSavePage != null}
+                {...hiddenWebViewProps(isMainCovered)}
                 ref={webViewRef}
                 source={{ uri: renderableCurrentWebViewUrl }}
                 originWhitelist={MOBILE_WEBVIEW_ORIGIN_WHITELIST}
@@ -323,7 +324,7 @@ export function WelcomeScreen({
                 setSupportMultipleWindows={true}
                 webviewDebuggingEnabled={__DEV__}
               />
-            </Native.View>
+            </MainWebViewLayer>
           ) : null}
           {renderableChildWebViewState &&
           shouldMountChildWebView &&

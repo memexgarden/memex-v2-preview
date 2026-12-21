@@ -53,6 +53,32 @@ export const WebViewStackContainer = (
   );
 };
 
+export function hiddenWebViewProps(hidden: boolean) {
+  return {
+    accessibilityElementsHidden: hidden,
+    importantForAccessibility: hidden
+      ? ("no-hide-descendants" as const)
+      : ("auto" as const),
+  };
+}
+
+export const MainWebViewLayer = (
+  props: ComponentProps<typeof Native.View> & {
+    hidden: boolean;
+    backgroundColor: string;
+    paddingBottom: number;
+  },
+) => {
+  const { hidden, backgroundColor, paddingBottom, style, ...rest } = props;
+  return (
+    <Native.View
+      {...rest}
+      {...hiddenWebViewProps(hidden)}
+      style={[styles.flex1, { backgroundColor, paddingBottom }, style]}
+    />
+  );
+};
+
 export const ChildWebViewLayer = (
   props: ComponentProps<typeof Native.View>,
 ) => {
