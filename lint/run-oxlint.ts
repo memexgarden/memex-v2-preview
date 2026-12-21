@@ -11,4 +11,7 @@ const result = spawnSync(
   ["--deny-warnings", ...process.argv.slice(2)],
   { stdio: "inherit" },
 );
+if (result.error) {
+  console.error(result.error.message);
+}
 process.exit(result.status ?? 1);
