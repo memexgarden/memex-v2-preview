@@ -131,12 +131,8 @@ respects existing overrides. Register project plugins outside `lint/` under
 Add this root script for `pnpm run check`.
 
 ```json
-"check:project-lint": "node lint/run-oxlint.ts -c .oxlintrc.project.json server client common"
+"check:project-lint": "oxlint -c .oxlintrc.project.json --deny-warnings server client common"
 ```
-
-Run oxlint only through `node lint/run-oxlint.ts`, also in a project's own lint
-script and in a lint of changed files. It keeps the template's policy that a
-warning fails lint.
 
 Only a person changes root `lint.project.json`. Agent review reports each
 change. Optional keys add to defaults and cannot remove values. Unknown keys,
