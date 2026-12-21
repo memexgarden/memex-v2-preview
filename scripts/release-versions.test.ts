@@ -48,13 +48,13 @@ test("formats every versioned target within store limits", async () => {
     assert.ok(part >= 0 && part <= 65535);
   }
 
-  // iOS: YYYY.M.D marketing version + integer buildNumber
+  // iOS: YYYY.M.(D*10000+run) marketing version + integer buildNumber
   assert.match(nextConfig.mobileApp.ios.version, MARKETING_VERSION);
   assert.equal(nextConfig.mobileApp.ios.version, "2026.12.210042");
   assert.equal(nextConfig.mobileApp.ios.buildNumber, "42");
   assert.equal(versions["mobile-native-ios"], "2026.12.210042+42");
 
-  // Android: YYYY.M.D versionName + integer versionCode
+  // Android: YYYY.M.(D*10000+run) versionName + integer versionCode
   assert.match(nextConfig.mobileApp.android.version, MARKETING_VERSION);
   assert.equal(nextConfig.mobileApp.android.version, "2026.12.210042");
   assert.equal(nextConfig.mobileApp.android.versionCode, 42);
@@ -119,7 +119,7 @@ test("strictly increases across consecutive runs, days, months, and years", asyn
       );
     }
 
-    // iOS marketing version never decreases and (marketing, buildNumber) strictly increases
+    // iOS marketing version strictly increases
     const iosMarketingCmp = compareDotVersions(
       curr.nextConfig.mobileApp.ios.version,
       prev.nextConfig.mobileApp.ios.version,

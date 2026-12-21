@@ -5,7 +5,7 @@ const DEFAULT_IOS_SAFARI_VERSION = "17.0";
 const isHostnameMatchingDomain = (hostname: string, domain: string): boolean =>
   hostname === domain || hostname.endsWith(`.${domain}`);
 
-export function shouldUseDefaultMobileWebViewUserAgent(
+function shouldUseDefaultMobileWebViewUserAgent(
   url: string | null | undefined,
 ): boolean {
   if (!url) {

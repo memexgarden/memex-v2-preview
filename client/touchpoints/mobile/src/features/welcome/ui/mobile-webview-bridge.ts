@@ -234,8 +234,6 @@ export function shouldOpenUrlInMobileWebViewBrowser(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
-export { shouldUseDefaultMobileWebViewUserAgent } from "../utils/browser-user-agent";
-
 export const MOBILE_WEBVIEW_ORIGIN_WHITELIST: string[] = ["*"];
 
 export function shouldBlockMobileWebViewExternalAppNavigation(

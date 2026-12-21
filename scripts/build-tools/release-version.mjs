@@ -85,7 +85,7 @@ function assertMobileAppReleaseVersion(config, platform) {
 
   if (!MOBILE_APP_RELEASE_VERSION_PATTERN.test(version ?? "")) {
     throw new Error(
-      `Mobile app release version for ${platform} must be YYYY.M.D (for example 2026.12.21), received ${version}`,
+      `Mobile app release version for ${platform} must be YYYY.M.N with N the day times 10000 plus the run (for example 2026.12.210042), received ${version}`,
     );
   }
 
