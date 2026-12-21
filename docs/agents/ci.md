@@ -84,6 +84,30 @@ passed for the same hash before, it does not run again.
 `scripts/ci-inputs.project.json` adds the files of Memex. To run each job
 without its earlier result, re-run all jobs of the run.
 
+## Pull requests from forks
+
+All public pull request checks run on GitHub's runners (`CI_RUNNER` and
+`BLACK_BOX_RUNNER` are `ubuntu-latest`). A fork gets a token that can only
+read and no secret. The repository setting asks a maintainer to approve the
+workflows of a first-time contributor. Later pull requests of that person run
+at once. Drafts run Gitleaks and `effect-check.yml`. Ready pull requests run
+`ci.yml`, which includes `check:effect`. Hosted agent review is off
+(`AGENT_REVIEW` is `off`). A maintainer can review an external pull request
+with own models.
+
+## Merge rules
+
+A ruleset protects `main`. It requires a pull request and the checks
+"CI passed", "Gitleaks" and "External review", and it blocks force pushes and
+deletion. Nobody can bypass it. "External review"
+(`external-review.yml`, `scripts/external-review.ts`) passes at once for a
+pull request of a maintainer, a person who can write to the repository. A
+pull request of another person needs the approval of a maintainer at its
+head commit, and a maintainer's request for changes blocks it. The workflow
+runs the script of the default branch with a token that can only read. A
+review runs the workflow file of the pull request, so a maintainer checks
+workflow changes of an external pull request before approval.
+
 ## File sizes
 
 A large file fills the context of an agent and hides how much its parts depend
