@@ -163,6 +163,7 @@
     "test:backend:human": "pnpm --filter server run test:human",
     "lint:mobile": "pnpm --filter mobile run lint",
     "check:mobile": "pnpm --filter mobile run check",
+    "check:migrations": "node scripts/checks/check-sql-migrations.ts ${MEMEX_PUBLISH_BASE:+--base \"$MEMEX_PUBLISH_BASE\"}",
     "check:mobile:tests": "pnpm --filter mobile run check:tests",
     "check:mobile:all": "pnpm --filter mobile run check:all",
     "test:mobile": "pnpm --filter mobile run test",
