@@ -1,12 +1,12 @@
 {
-    "files.exclude": {
-        "**/vendored/**": true
-    },
-    "search.exclude": {
-        "**/vendored/**": true
-    },
-    "files.watcherExclude": {
-        "**/vendored/**": true
-    },
-    "search.useIgnoreFiles": true
+  "files.exclude": {
+    "**/vendored/**": true
+  },
+  "search.exclude": {
+    "**/vendored/**": true
+  },
+  "files.watcherExclude": {
+    "**/vendored/**": true
+  },
+  "search.useIgnoreFiles": true
 }

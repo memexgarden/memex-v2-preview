@@ -1,37 +1,37 @@
-import type { WebApp } from '@e2e-dev/web'
-import type { Locator, Screen } from 'e2e'
+import type { WebApp } from "@e2e-dev/web";
+import type { Locator, Screen } from "e2e";
 
 /** The "Add a display name to share" dialog that sharing opens first. */
 export class ShareDisplayNameGatePageObject {
-    readonly #screen: Screen
+  readonly #screen: Screen;
 
-    constructor(_app: WebApp, screen: Screen) {
-        this.#screen = screen
-    }
+  constructor(_app: WebApp, screen: Screen) {
+    this.#screen = screen;
+  }
 
-    get dialog(): Locator {
-        return this.#screen.getByRole('dialog', {
-            name: 'Add a display name to share',
-            exact: true,
-        })
-    }
+  get dialog(): Locator {
+    return this.#screen.getByRole("dialog", {
+      name: "Add a display name to share",
+      exact: true,
+    });
+  }
 
-    get displayNameField(): Locator {
-        return this.dialog.getByRole('textbox', {
-            name: 'Display Name',
-            exact: true,
-        })
-    }
+  get displayNameField(): Locator {
+    return this.dialog.getByRole("textbox", {
+      name: "Display Name",
+      exact: true,
+    });
+  }
 
-    get saveButton(): Locator {
-        return this.dialog.getByRole('button', { name: 'Save', exact: true })
-    }
+  get saveButton(): Locator {
+    return this.dialog.getByRole("button", { name: "Save", exact: true });
+  }
 
-    get cancelButton(): Locator {
-        return this.dialog.getByRole('button', { name: 'Cancel', exact: true })
-    }
+  get cancelButton(): Locator {
+    return this.dialog.getByRole("button", { name: "Cancel", exact: true });
+  }
 
-    message(text: string): Locator {
-        return this.dialog.getByText(text, { exact: true })
-    }
+  message(text: string): Locator {
+    return this.dialog.getByText(text, { exact: true });
+  }
 }

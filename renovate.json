@@ -1,22 +1,22 @@
 {
-    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "enabled": false,
-    "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
-    "minimumReleaseAge": "7 days",
-    "internalChecksFilter": "strict",
-    "dependencyDashboardApproval": true,
-    "automerge": false,
-    "prConcurrentLimit": 3,
-    "packageRules": [
-        {
-            "description": "PGlite 0.6 runs PostgreSQL 19. Test databases must run the PostgreSQL major version of production, 18.",
-            "matchPackageNames": ["@electric-sql/pglite"],
-            "allowedVersions": "<0.6.0"
-        },
-        {
-            "description": "The development database must run the PostgreSQL major version of production, 18.",
-            "matchPackageNames": ["embedded-postgres"],
-            "allowedVersions": "<19.0.0-0"
-        }
-    ]
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabled": false,
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "dependencyDashboardApproval": true,
+  "automerge": false,
+  "prConcurrentLimit": 3,
+  "packageRules": [
+    {
+      "description": "PGlite 0.6 runs PostgreSQL 19. Test databases must run the PostgreSQL major version of production, 18.",
+      "matchPackageNames": ["@electric-sql/pglite"],
+      "allowedVersions": "<0.6.0"
+    },
+    {
+      "description": "The development database must run the PostgreSQL major version of production, 18.",
+      "matchPackageNames": ["embedded-postgres"],
+      "allowedVersions": "<19.0.0-0"
+    }
+  ]
 }

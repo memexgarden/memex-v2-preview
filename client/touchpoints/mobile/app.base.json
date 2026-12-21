@@ -1,125 +1,125 @@
 {
-    "expo": {
-        "owner": "memexgarden",
-        "name": "Memex",
-        "slug": "mobile-app",
-        "description": "Save, summarize, and reuse what you read online.",
-        "version": "2026.7.120",
-        "runtimeVersion": {
-            "policy": "appVersion"
+  "expo": {
+    "owner": "memexgarden",
+    "name": "Memex",
+    "slug": "mobile-app",
+    "description": "Save, summarize, and reuse what you read online.",
+    "version": "2026.7.120",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2b34ca10-f82c-4b39-a0ab-2e7ab33e660a",
+      "checkAutomatically": "NEVER"
+    },
+    "orientation": "portrait",
+    "backgroundColor": "#ffffff",
+    "icon": "./assets/images/icon.png",
+    "scheme": "memex",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "userInterfaceStyle": "automatic",
+      "deploymentTarget": "16.4",
+      "backgroundColor": "#ffffff",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
         },
-        "updates": {
-            "url": "https://u.expo.dev/2b34ca10-f82c-4b39-a0ab-2e7ab33e660a",
-            "checkAutomatically": "NEVER"
-        },
-        "orientation": "portrait",
-        "backgroundColor": "#ffffff",
-        "icon": "./assets/images/icon.png",
-        "scheme": "memex",
-        "userInterfaceStyle": "automatic",
-        "newArchEnabled": true,
-        "ios": {
-            "supportsTablet": true,
-            "userInterfaceStyle": "automatic",
-            "deploymentTarget": "16.4",
-            "backgroundColor": "#ffffff",
-            "infoPlist": {
-                "ITSAppUsesNonExemptEncryption": false,
-                "NSAppTransportSecurity": {
-                    "NSAllowsLocalNetworking": true
-                },
-                "NSCameraUsageDescription": "Memex uses the camera to let you attach photos to saved content.",
-                "NSMicrophoneUsageDescription": "Memex uses the microphone when you record audio from supported capture flows.",
-                "NSPhotoLibraryUsageDescription": "Memex uses your photo library so you can attach images to saved content.",
-                "NSPhotoLibraryAddUsageDescription": "Memex can save exported images to your photo library when you choose to."
-            },
-            "bundleIdentifier": "garden.memex.go.main",
-            "entitlements": {
-                "com.apple.developer.applesignin": ["Default"]
-            }
-        },
-        "android": {
-            "userInterfaceStyle": "automatic",
-            "adaptiveIcon": {
-                "backgroundColor": "#080808",
-                "foregroundImage": "./assets/images/android-icon-foreground.png",
-                "backgroundImage": "./assets/images/android-icon-background.png",
-                "monochromeImage": "./assets/images/android-icon-monochrome.png"
-            },
-            "permissions": [
-                "INTERNET",
-                "VIBRATE",
-                "RECORD_AUDIO",
-                "MODIFY_AUDIO_SETTINGS"
-            ],
-            "blockedPermissions": [
-                "android.permission.READ_EXTERNAL_STORAGE",
-                "android.permission.WRITE_EXTERNAL_STORAGE",
-                "android.permission.SYSTEM_ALERT_WINDOW"
-            ],
-            "predictiveBackGestureEnabled": false,
-            "package": "garden.memex.mobile"
-        },
-        "web": {
-            "output": "single",
-            "favicon": "./assets/images/favicon.png"
-        },
-        "plugins": [
-            "expo-system-ui",
-            "expo-web-browser",
-            "./plugins/with-android-build-memory",
-            "./plugins/with-android-r8",
-            "./plugins/with-android-system-bar-colors",
-            "./plugins/with-app-store-sync",
-            "./plugins/with-native-host-environment",
-            "./plugins/with-native-app-update-module",
-            "./plugins/with-ios-modular-headers",
-            "./plugins/with-ios-pod-deployment-target",
-            "./plugins/with-webview-prewarm",
-            [
-                "expo-share-intent",
-                {
-                    "iosAppGroupIdentifier": "group.garden.memex.go",
-                    "iosShareExtensionBundleIdentifier": "garden.memex.go.main.share",
-                    "disableAndroid": true,
-                    "iosActivationRules": {
-                        "NSExtensionActivationSupportsText": true,
-                        "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
-                        "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
-                        "NSExtensionActivationSupportsImageWithMaxCount": 10
-                    },
-                    "androidIntentFilters": ["text/*", "image/*"],
-                    "androidMultiIntentFilters": ["image/*"]
-                }
-            ],
-            [
-                "./plugins/with-android-share-intent-filters",
-                {
-                    "androidIntentFilters": ["text/*", "image/*"],
-                    "androidMultiIntentFilters": ["image/*"]
-                }
-            ],
-            [
-                "expo-splash-screen",
-                {
-                    "image": "./assets/images/splash-logo.png",
-                    "imageWidth": 100,
-                    "resizeMode": "contain",
-                    "backgroundColor": "#ffffff",
-                    "dark": {
-                        "backgroundColor": "#161616"
-                    }
-                }
-            ]
-        ],
-        "experiments": {
-            "reactCompiler": true,
-            "autolinkingModuleResolution": true
-        },
-        "extra": {
-            "eas": {
-                "projectId": "2b34ca10-f82c-4b39-a0ab-2e7ab33e660a"
-            }
+        "NSCameraUsageDescription": "Memex uses the camera to let you attach photos to saved content.",
+        "NSMicrophoneUsageDescription": "Memex uses the microphone when you record audio from supported capture flows.",
+        "NSPhotoLibraryUsageDescription": "Memex uses your photo library so you can attach images to saved content.",
+        "NSPhotoLibraryAddUsageDescription": "Memex can save exported images to your photo library when you choose to."
+      },
+      "bundleIdentifier": "garden.memex.go.main",
+      "entitlements": {
+        "com.apple.developer.applesignin": ["Default"]
+      }
+    },
+    "android": {
+      "userInterfaceStyle": "automatic",
+      "adaptiveIcon": {
+        "backgroundColor": "#080808",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "INTERNET",
+        "VIBRATE",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "predictiveBackGestureEnabled": false,
+      "package": "garden.memex.mobile"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-system-ui",
+      "expo-web-browser",
+      "./plugins/with-android-build-memory",
+      "./plugins/with-android-r8",
+      "./plugins/with-android-system-bar-colors",
+      "./plugins/with-app-store-sync",
+      "./plugins/with-native-host-environment",
+      "./plugins/with-native-app-update-module",
+      "./plugins/with-ios-modular-headers",
+      "./plugins/with-ios-pod-deployment-target",
+      "./plugins/with-webview-prewarm",
+      [
+        "expo-share-intent",
+        {
+          "iosAppGroupIdentifier": "group.garden.memex.go",
+          "iosShareExtensionBundleIdentifier": "garden.memex.go.main.share",
+          "disableAndroid": true,
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10
+          },
+          "androidIntentFilters": ["text/*", "image/*"],
+          "androidMultiIntentFilters": ["image/*"]
         }
+      ],
+      [
+        "./plugins/with-android-share-intent-filters",
+        {
+          "androidIntentFilters": ["text/*", "image/*"],
+          "androidMultiIntentFilters": ["image/*"]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-logo.png",
+          "imageWidth": 100,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#161616"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "reactCompiler": true,
+      "autolinkingModuleResolution": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "2b34ca10-f82c-4b39-a0ab-2e7ab33e660a"
+      }
     }
+  }
 }

@@ -1,16 +1,16 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from "react-router-dom";
 
 export default function IntegrationsPage() {
-    const location = useLocation()
+  const location = useLocation();
 
-    return (
-        <Navigate
-            replace
-            to={{
-                pathname: '/get-started',
-                search: location.search,
-                hash: '#integrations',
-            }}
-        />
-    )
+  return (
+    <Navigate
+      replace
+      to={{
+        pathname: "/get-started",
+        search: location.search,
+        hash: "#integrations",
+      }}
+    />
+  );
 }

@@ -1,14 +1,14 @@
 import type {
-    AutoTaggingBackfillRunnerServiceInterface,
-    AutoTaggingBackfillRunnerTriggerInput,
-} from './index'
+  AutoTaggingBackfillRunnerServiceInterface,
+  AutoTaggingBackfillRunnerTriggerInput,
+} from "./index";
 
 export class TestAutoTaggingBackfillRunnerService implements AutoTaggingBackfillRunnerServiceInterface {
-    readonly triggers: AutoTaggingBackfillRunnerTriggerInput[] = []
+  readonly triggers: AutoTaggingBackfillRunnerTriggerInput[] = [];
 
-    async trigger(
-        input: AutoTaggingBackfillRunnerTriggerInput = {},
-    ): Promise<void> {
-        this.triggers.push(input)
-    }
+  async trigger(
+    input: AutoTaggingBackfillRunnerTriggerInput = {},
+  ): Promise<void> {
+    this.triggers.push(input);
+  }
 }

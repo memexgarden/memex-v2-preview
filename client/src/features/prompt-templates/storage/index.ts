@@ -1,1 +1,1 @@
-export { PromptTemplatesIndexedDbStorage } from './prompt-templates-indexed-db-storage'
+export { PromptTemplatesIndexedDbStorage } from "./prompt-templates-indexed-db-storage";

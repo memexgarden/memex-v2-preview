@@ -1,235 +1,235 @@
 {
-    "numFound": 6,
-    "start": 0,
-    "numFoundExact": true,
-    "num_found": 6,
-    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
-    "q": "If I Die in A Combat Zone",
-    "offset": null,
-    "docs": [
-        {
-            "author_key": ["OL25582A"],
-            "author_name": ["Tim O'Brien"],
-            "cover_i": 281900,
-            "edition_key": [
-                "OL33439426M",
-                "OL28975135M",
-                "OL22684526M",
-                "OL22957360M",
-                "OL22788830M",
-                "OL18441735M",
-                "OL5289090M",
-                "OL19051262M",
-                "OL23114222M",
-                "OL16699095M",
-                "OL7438788M",
-                "OL7520505M",
-                "OL7883505M",
-                "OL7262828M",
-                "OL9217543M",
-                "OL12580428M",
-                "OL12578192M",
-                "OL8064322M",
-                "OL9778295M",
-                "OL10942729M"
-            ],
-            "first_publish_year": 1969,
-            "isbn": [
-                "5553672910",
-                "9785557080682",
-                "9780767904438",
-                "9780586050828",
-                "0586087990",
-                "9780613080439",
-                "9780440343110",
-                "0007204973",
-                "0586050825",
-                "5557080686",
-                "000738176X",
-                "0385297742",
-                "9780385297745",
-                "9780007381760",
-                "9780007204977",
-                "9780007162994",
-                "0440343119",
-                "0606278516",
-                "9785553672911",
-                "0007162995",
-                "0613080432",
-                "9780586087992",
-                "0714510068",
-                "9780606278515",
-                "9780714510064",
-                "0767904435"
-            ],
-            "key": "/works/OL22428W",
-            "language": ["eng"],
-            "number_of_pages_median": 207,
-            "publisher": [
-                "Laurel",
-                "Tandem Library",
-                "Delacorte Press",
-                "Panther",
-                "Broadway",
-                "Marion Boyars Publishers",
-                "Flamingo",
-                "Turtleback Books Distributed by Demco Media",
-                "Boyars",
-                "HarperCollins Publishers Limited",
-                "Dell Pub. Co.",
-                "Dell Pub.",
-                "Broadway Books",
-                "Books On Tape",
-                "Calder & Boyars",
-                "Delta"
-            ],
-            "title": "If I die in a combat zone box me up and ship me home",
-            "subject": [
-                "American Personal narratives",
-                "Vietnam War, 1961-1975",
-                "Vietnamese Conflict, 1961-1975",
-                "Fiction in English",
-                "Soldiers",
-                "Vietnam war, 1961-1975, personal narratives",
-                "Vietnam war, 1961-1975, united states",
-                "O'brien, tim , 1946-",
-                "Vietnam war, 1961-1975--personal narratives, american",
-                "Ds559.5 .o27 1999",
-                "959.704/3/092"
-            ],
-            "editions": {
-                "numFound": 20,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL7883505M",
-                        "title": "If I die in a combat zone",
-                        "cover_i": 382350,
-                        "language": ["eng"],
-                        "publisher": ["Flamingo"],
-                        "isbn": ["9780586087992", "0586087990"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL7863831A"],
-            "author_name": ["Tim O'Brien"],
-            "edition_key": ["OL43587939M"],
-            "first_publish_year": 2006,
-            "isbn": ["9780007855209", "0007855206"],
-            "key": "/works/OL31880255W",
-            "publisher": ["Imprint unknown"],
-            "title": "If I Die in A Combat Zone",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL43587939M",
-                        "title": "If I Die in A Combat Zone",
-                        "publisher": ["Imprint unknown"],
-                        "isbn": ["9780007855209", "0007855206"]
-                    }
-                ]
-            }
-        },
-        {
-            "edition_key": ["OL46955474M"],
-            "first_publish_year": 2010,
-            "isbn": ["9780007890194", "0007890192"],
-            "key": "/works/OL34631560W",
-            "publisher": ["n/a"],
+  "numFound": 6,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 6,
+  "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+  "q": "If I Die in A Combat Zone",
+  "offset": null,
+  "docs": [
+    {
+      "author_key": ["OL25582A"],
+      "author_name": ["Tim O'Brien"],
+      "cover_i": 281900,
+      "edition_key": [
+        "OL33439426M",
+        "OL28975135M",
+        "OL22684526M",
+        "OL22957360M",
+        "OL22788830M",
+        "OL18441735M",
+        "OL5289090M",
+        "OL19051262M",
+        "OL23114222M",
+        "OL16699095M",
+        "OL7438788M",
+        "OL7520505M",
+        "OL7883505M",
+        "OL7262828M",
+        "OL9217543M",
+        "OL12580428M",
+        "OL12578192M",
+        "OL8064322M",
+        "OL9778295M",
+        "OL10942729M"
+      ],
+      "first_publish_year": 1969,
+      "isbn": [
+        "5553672910",
+        "9785557080682",
+        "9780767904438",
+        "9780586050828",
+        "0586087990",
+        "9780613080439",
+        "9780440343110",
+        "0007204973",
+        "0586050825",
+        "5557080686",
+        "000738176X",
+        "0385297742",
+        "9780385297745",
+        "9780007381760",
+        "9780007204977",
+        "9780007162994",
+        "0440343119",
+        "0606278516",
+        "9785553672911",
+        "0007162995",
+        "0613080432",
+        "9780586087992",
+        "0714510068",
+        "9780606278515",
+        "9780714510064",
+        "0767904435"
+      ],
+      "key": "/works/OL22428W",
+      "language": ["eng"],
+      "number_of_pages_median": 207,
+      "publisher": [
+        "Laurel",
+        "Tandem Library",
+        "Delacorte Press",
+        "Panther",
+        "Broadway",
+        "Marion Boyars Publishers",
+        "Flamingo",
+        "Turtleback Books Distributed by Demco Media",
+        "Boyars",
+        "HarperCollins Publishers Limited",
+        "Dell Pub. Co.",
+        "Dell Pub.",
+        "Broadway Books",
+        "Books On Tape",
+        "Calder & Boyars",
+        "Delta"
+      ],
+      "title": "If I die in a combat zone box me up and ship me home",
+      "subject": [
+        "American Personal narratives",
+        "Vietnam War, 1961-1975",
+        "Vietnamese Conflict, 1961-1975",
+        "Fiction in English",
+        "Soldiers",
+        "Vietnam war, 1961-1975, personal narratives",
+        "Vietnam war, 1961-1975, united states",
+        "O'brien, tim , 1946-",
+        "Vietnam war, 1961-1975--personal narratives, american",
+        "Ds559.5 .o27 1999",
+        "959.704/3/092"
+      ],
+      "editions": {
+        "numFound": 20,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL7883505M",
             "title": "If I die in a combat zone",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL46955474M",
-                        "title": "If I die in a combat zone",
-                        "publisher": ["n/a"],
-                        "isbn": ["9780007890194", "0007890192"]
-                    }
-                ]
-            }
-        },
-        {
-            "edition_key": ["OL10150861M"],
-            "first_publish_year": 1992,
-            "isbn": ["0385284284", "9780385284288"],
-            "key": "/works/OL10150861M",
-            "publisher": ["Dell Publishing"],
-            "title": "If I Die in a Combat Zone",
-            "subject": [
-                "Personal narratives",
-                "Personal narratives, American",
-                "Vietnam War, 1961-1975",
-                "Vietnamese Conflict, 1961-1975"
-            ],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL10150861M",
-                        "title": "If I Die in a Combat Zone",
-                        "publisher": ["Dell Publishing"],
-                        "isbn": ["9780385284288", "0385284284"]
-                    }
-                ]
-            }
-        },
-        {
-            "edition_key": ["OL43258764M"],
-            "isbn": ["0440038537", "9780440038535"],
-            "key": "/works/OL31586522W",
-            "title": "If I Die in a Combat Zone",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL43258764M",
-                        "title": "If I Die in a Combat Zone",
-                        "subtitle": "Box Me up and Ship Me Home",
-                        "isbn": ["9780440038535", "0440038537"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL7336660A"],
-            "author_name": ["James P. Hughes"],
-            "cover_i": 13700199,
-            "edition_key": ["OL11850224M"],
-            "first_publish_year": 1998,
-            "isbn": ["9781423559290", "1423559290"],
-            "key": "/works/OL34895885W",
+            "cover_i": 382350,
             "language": ["eng"],
-            "number_of_pages_median": 83,
-            "publisher": ["Storming Media"],
+            "publisher": ["Flamingo"],
+            "isbn": ["9780586087992", "0586087990"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL7863831A"],
+      "author_name": ["Tim O'Brien"],
+      "edition_key": ["OL43587939M"],
+      "first_publish_year": 2006,
+      "isbn": ["9780007855209", "0007855206"],
+      "key": "/works/OL31880255W",
+      "publisher": ["Imprint unknown"],
+      "title": "If I Die in A Combat Zone",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL43587939M",
+            "title": "If I Die in A Combat Zone",
+            "publisher": ["Imprint unknown"],
+            "isbn": ["9780007855209", "0007855206"]
+          }
+        ]
+      }
+    },
+    {
+      "edition_key": ["OL46955474M"],
+      "first_publish_year": 2010,
+      "isbn": ["9780007890194", "0007890192"],
+      "key": "/works/OL34631560W",
+      "publisher": ["n/a"],
+      "title": "If I die in a combat zone",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL46955474M",
+            "title": "If I die in a combat zone",
+            "publisher": ["n/a"],
+            "isbn": ["9780007890194", "0007890192"]
+          }
+        ]
+      }
+    },
+    {
+      "edition_key": ["OL10150861M"],
+      "first_publish_year": 1992,
+      "isbn": ["0385284284", "9780385284288"],
+      "key": "/works/OL10150861M",
+      "publisher": ["Dell Publishing"],
+      "title": "If I Die in a Combat Zone",
+      "subject": [
+        "Personal narratives",
+        "Personal narratives, American",
+        "Vietnam War, 1961-1975",
+        "Vietnamese Conflict, 1961-1975"
+      ],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL10150861M",
+            "title": "If I Die in a Combat Zone",
+            "publisher": ["Dell Publishing"],
+            "isbn": ["9780385284288", "0385284284"]
+          }
+        ]
+      }
+    },
+    {
+      "edition_key": ["OL43258764M"],
+      "isbn": ["0440038537", "9780440038535"],
+      "key": "/works/OL31586522W",
+      "title": "If I Die in a Combat Zone",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL43258764M",
+            "title": "If I Die in a Combat Zone",
+            "subtitle": "Box Me up and Ship Me Home",
+            "isbn": ["9780440038535", "0440038537"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL7336660A"],
+      "author_name": ["James P. Hughes"],
+      "cover_i": 13700199,
+      "edition_key": ["OL11850224M"],
+      "first_publish_year": 1998,
+      "isbn": ["9781423559290", "1423559290"],
+      "key": "/works/OL34895885W",
+      "language": ["eng"],
+      "number_of_pages_median": 83,
+      "publisher": ["Storming Media"],
+      "title": "Fear and Courage in Tim O'Brien's if I Die in a Combat Zone, Going AfterCacciato, and the Things They Carried",
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL11850224M",
             "title": "Fear and Courage in Tim O'Brien's if I Die in a Combat Zone, Going AfterCacciato, and the Things They Carried",
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL11850224M",
-                        "title": "Fear and Courage in Tim O'Brien's if I Die in a Combat Zone, Going AfterCacciato, and the Things They Carried",
-                        "cover_i": 13700199,
-                        "language": ["eng"],
-                        "publisher": ["Storming Media"],
-                        "isbn": ["9781423559290", "1423559290"]
-                    }
-                ]
-            }
-        }
-    ]
+            "cover_i": 13700199,
+            "language": ["eng"],
+            "publisher": ["Storming Media"],
+            "isbn": ["9781423559290", "1423559290"]
+          }
+        ]
+      }
+    }
+  ]
 }

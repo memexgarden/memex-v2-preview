@@ -1,66 +1,66 @@
 {
-    "numFound": 2,
-    "start": 0,
-    "numFoundExact": true,
-    "num_found": 2,
-    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
-    "q": "",
-    "offset": null,
-    "docs": [
-        {
-            "author_key": ["OL28641A", "OL10510530A"],
-            "author_name": ["Robert A. Heinlein", "Eric Giguére"],
-            "edition_key": ["OL38879903M"],
-            "first_publish_year": 2018,
-            "isbn": ["9780991337026", "0991337026"],
-            "key": "/works/OL28390933W",
+  "numFound": 2,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 2,
+  "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+  "q": "",
+  "offset": null,
+  "docs": [
+    {
+      "author_key": ["OL28641A", "OL10510530A"],
+      "author_name": ["Robert A. Heinlein", "Eric Giguére"],
+      "edition_key": ["OL38879903M"],
+      "first_publish_year": 2018,
+      "isbn": ["9780991337026", "0991337026"],
+      "key": "/works/OL28390933W",
+      "language": ["eng"],
+      "publisher": ["Virginia Edition Publishing"],
+      "title": "Have Space Suit _ Will Travel Digital Graphic Novel",
+      "subject": [
+        "Fiction, science fiction, general",
+        "Comics & graphic novels, general"
+      ],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL38879903M",
+            "title": "Have Space Suit - Will Travel Digital Graphic Novel",
             "language": ["eng"],
             "publisher": ["Virginia Edition Publishing"],
-            "title": "Have Space Suit _ Will Travel Digital Graphic Novel",
-            "subject": [
-                "Fiction, science fiction, general",
-                "Comics & graphic novels, general"
-            ],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL38879903M",
-                        "title": "Have Space Suit - Will Travel Digital Graphic Novel",
-                        "language": ["eng"],
-                        "publisher": ["Virginia Edition Publishing"],
-                        "isbn": ["9780991337026", "0991337026"]
-                    }
-                ]
-            }
-        },
-        {
-            "author_key": ["OL13681587A"],
-            "author_name": ["Robert A. Heinlein"],
-            "edition_key": ["OL53289503M"],
-            "first_publish_year": 1978,
-            "isbn": ["0450038548", "9780450038549"],
-            "key": "/works/OL39145951W",
+            "isbn": ["9780991337026", "0991337026"]
+          }
+        ]
+      }
+    },
+    {
+      "author_key": ["OL13681587A"],
+      "author_name": ["Robert A. Heinlein"],
+      "edition_key": ["OL53289503M"],
+      "first_publish_year": 1978,
+      "isbn": ["0450038548", "9780450038549"],
+      "key": "/works/OL39145951W",
+      "language": ["eng"],
+      "publisher": ["Hodder & Stoughton"],
+      "title": "Have Space Suit Will Travel",
+      "subject": ["Fiction, science fiction, general"],
+      "editions": {
+        "numFound": 1,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL53289503M",
+            "title": "Have Space Suit Will Travel",
             "language": ["eng"],
             "publisher": ["Hodder & Stoughton"],
-            "title": "Have Space Suit Will Travel",
-            "subject": ["Fiction, science fiction, general"],
-            "editions": {
-                "numFound": 1,
-                "start": 0,
-                "numFoundExact": true,
-                "docs": [
-                    {
-                        "key": "/books/OL53289503M",
-                        "title": "Have Space Suit Will Travel",
-                        "language": ["eng"],
-                        "publisher": ["Hodder & Stoughton"],
-                        "isbn": ["9780450038549", "0450038548"]
-                    }
-                ]
-            }
-        }
-    ]
+            "isbn": ["9780450038549", "0450038548"]
+          }
+        ]
+      }
+    }
+  ]
 }

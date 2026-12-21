@@ -1,9 +1,9 @@
-import { type SaveContentUnsavedReference } from './save-content-entity-shared'
+import { type SaveContentUnsavedReference } from "./save-content-entity-shared";
 
 export function hasUnsavedReferenceEntity(
-    reference: SaveContentUnsavedReference,
+  reference: SaveContentUnsavedReference,
 ): reference is SaveContentUnsavedReference & {
-    entity: NonNullable<SaveContentUnsavedReference['entity']>
+  entity: NonNullable<SaveContentUnsavedReference["entity"]>;
 } {
-    return reference.entity != null
+  return reference.entity != null;
 }

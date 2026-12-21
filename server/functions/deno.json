@@ -1,23 +1,23 @@
 {
-    "lock": false,
-    "nodeModulesDir": "auto",
-    "imports": {
-        "@shared/": "./_shared/",
-        "~/": "./_shared/vendored/server-src/",
-        "@app/common/": "./_shared/vendored/common/",
-        "@sentry/browser": "npm:@sentry/browser",
-        "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
-        "tldjs": "npm:tldjs",
-        "linkedom": "npm:linkedom",
-        "htmlparser2": "npm:htmlparser2",
-        "entities": "npm:entities",
-        "zod": "npm:zod",
-        "date-fns": "npm:date-fns",
-        "moment-guess": "npm:moment-guess",
-        "jsonwebtoken": "npm:jsonwebtoken",
-        "assemblyai": "npm:assemblyai",
-        "google-auth-library": "npm:google-auth-library",
-        "@tiptap/core": "npm:@tiptap/core@3.14.0",
-        "mupdf": "npm:mupdf@1.28.6"
-    }
+  "lock": false,
+  "nodeModulesDir": "auto",
+  "imports": {
+    "@shared/": "./_shared/",
+    "~/": "./_shared/vendored/server-src/",
+    "@app/common/": "./_shared/vendored/common/",
+    "@sentry/browser": "npm:@sentry/browser",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
+    "tldjs": "npm:tldjs",
+    "linkedom": "npm:linkedom",
+    "htmlparser2": "npm:htmlparser2",
+    "entities": "npm:entities",
+    "zod": "npm:zod",
+    "date-fns": "npm:date-fns",
+    "moment-guess": "npm:moment-guess",
+    "jsonwebtoken": "npm:jsonwebtoken",
+    "assemblyai": "npm:assemblyai",
+    "google-auth-library": "npm:google-auth-library",
+    "@tiptap/core": "npm:@tiptap/core@3.14.0",
+    "mupdf": "npm:mupdf@1.28.6"
+  }
 }

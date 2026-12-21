@@ -1,1 +1,1 @@
-export { SourceIcon } from '@/features/core/ui/components/source-icon'
+export { SourceIcon } from "@/features/core/ui/components/source-icon";

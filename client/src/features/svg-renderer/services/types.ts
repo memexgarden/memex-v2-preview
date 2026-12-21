@@ -1,3 +1,3 @@
 export interface SvgRendererServiceInterface {
-    fetchSvg(url: string, signal: AbortSignal): Promise<string>
+  fetchSvg(url: string, signal: AbortSignal): Promise<string>;
 }

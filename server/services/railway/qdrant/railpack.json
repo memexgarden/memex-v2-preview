@@ -1,15 +1,15 @@
 {
-    "$schema": "https://schema.railpack.com",
-    "provider": "node",
-    "packages": {
-        "node": "24"
+  "$schema": "https://schema.railpack.com",
+  "provider": "node",
+  "packages": {
+    "node": "24"
+  },
+  "deploy": {
+    "variables": {
+      "MEMEX_LAUNCHER_MODE": "railway",
+      "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs",
+      "MEMEX_QDRANT_TLS": "false"
     },
-    "deploy": {
-        "variables": {
-            "MEMEX_LAUNCHER_MODE": "railway",
-            "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs",
-            "MEMEX_QDRANT_TLS": "false"
-        },
-        "startCommand": "/bin/sh server/launcher/exec.sh qdrant --mode railway --service-env-only --cache-dir /app/.memex-programs"
-    }
+    "startCommand": "/bin/sh server/launcher/exec.sh qdrant --mode railway --service-env-only --cache-dir /app/.memex-programs"
+  }
 }

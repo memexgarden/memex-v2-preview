@@ -1,1 +1,1 @@
-export * from '@app/common/features/mobile-browser/native-websocket'
+export * from "@app/common/features/mobile-browser/native-websocket";

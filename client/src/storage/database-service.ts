@@ -1,13 +1,13 @@
-import type { CommonDataClient } from '@app/common/storage/database-client-types'
+import type { CommonDataClient } from "@app/common/storage/database-client-types";
 
 export type DatabaseService = {
-    kind: 'postgrest'
-    db: CommonDataClient
-}
+  kind: "postgrest";
+  db: CommonDataClient;
+};
 
 export const createDatabaseService = (
-    db: CommonDataClient,
+  db: CommonDataClient,
 ): DatabaseService => ({
-    kind: 'postgrest',
-    db,
-})
+  kind: "postgrest",
+  db,
+});

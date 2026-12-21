@@ -1,28 +1,28 @@
 {
-    "$schema": "https://railway.com/railway.schema.json",
-    "build": {
-        "builder": "RAILPACK",
-        "buildCommand": "pnpm run railway:build:provider-runtime && node server/launcher/cli.mjs install muse --mode railway --cache-dir /app/.memex-programs",
-        "watchPatterns": [
-            "server/services/railway/provider-runtime/**",
-            "server/launcher/**",
-            "common/**",
-            "package.json",
-            "pnpm-lock.yaml",
-            "pnpm-workspace.yaml"
-        ]
-    },
-    "deploy": {
-        "startCommand": "/bin/sh server/launcher/exec.sh provider-runtime --mode railway --service-env-only --cache-dir /app/.memex-programs",
-        "sleepApplication": false,
-        "healthcheckPath": "/health",
-        "healthcheckTimeout": 120,
-        "drainingSeconds": 60,
-        "restartPolicyType": "ALWAYS",
-        "multiRegionConfig": {
-            "europe-west4-drams3a": {
-                "numReplicas": 1
-            }
-        }
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "pnpm run railway:build:provider-runtime && node server/launcher/cli.mjs install muse --mode railway --cache-dir /app/.memex-programs",
+    "watchPatterns": [
+      "server/services/railway/provider-runtime/**",
+      "server/launcher/**",
+      "common/**",
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml"
+    ]
+  },
+  "deploy": {
+    "startCommand": "/bin/sh server/launcher/exec.sh provider-runtime --mode railway --service-env-only --cache-dir /app/.memex-programs",
+    "sleepApplication": false,
+    "healthcheckPath": "/health",
+    "healthcheckTimeout": 120,
+    "drainingSeconds": 60,
+    "restartPolicyType": "ALWAYS",
+    "multiRegionConfig": {
+      "europe-west4-drams3a": {
+        "numReplicas": 1
+      }
     }
+  }
 }

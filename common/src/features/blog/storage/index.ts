@@ -1,1 +1,1 @@
-export * from './blog-storage'
+export * from "./blog-storage";

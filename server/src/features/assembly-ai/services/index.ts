@@ -1,4 +1,4 @@
 export type {
-    AssemblyAITranscriptionLimit,
-    AssemblyAIServiceInterface,
-} from '../types'
+  AssemblyAITranscriptionLimit,
+  AssemblyAIServiceInterface,
+} from "../types";

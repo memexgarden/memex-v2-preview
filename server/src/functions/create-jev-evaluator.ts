@@ -1,24 +1,24 @@
-import { runBoundaryEffect } from '~/features/core/handlers/handler-effect'
-import type { OpenRouterBillingContext } from '~/features/open-router/types'
+import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
+import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import {
-    JevEvaluationLogic,
-    type JevEvaluation,
-} from '~/features/typesafe/logic/jev-evaluation-logic'
+  JevEvaluationLogic,
+  type JevEvaluation,
+} from "~/features/typesafe/logic/jev-evaluation-logic";
 import type {
-    TypeSafeEvaluateOptions,
-    TypeSafeQuestions,
-} from '~/features/typesafe/services/types'
+  TypeSafeEvaluateOptions,
+  TypeSafeQuestions,
+} from "~/features/typesafe/services/types";
 
 /** Runs JevEvaluationLogic at a Promise boundary for existing Promise workflows. */
 export function createJevBoundary(
-    deps: ConstructorParameters<typeof JevEvaluationLogic>[0],
+  deps: ConstructorParameters<typeof JevEvaluationLogic>[0],
 ): <const Q extends TypeSafeQuestions>(
-    options: TypeSafeEvaluateOptions<Q>,
-    billingContext: OpenRouterBillingContext,
+  options: TypeSafeEvaluateOptions<Q>,
+  billingContext: OpenRouterBillingContext,
 ) => Promise<JevEvaluation<Q>> {
-    const jev = new JevEvaluationLogic(deps)
-    return (options, billingContext) =>
-        runBoundaryEffect(jev.evaluate(options, billingContext), {
-            signal: options.signal,
-        })
+  const jev = new JevEvaluationLogic(deps);
+  return (options, billingContext) =>
+    runBoundaryEffect(jev.evaluate(options, billingContext), {
+      signal: options.signal,
+    });
 }

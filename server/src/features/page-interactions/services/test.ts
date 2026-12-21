@@ -1,26 +1,26 @@
 import type {
-    MediaTranscriptionRunnerServiceInterface,
-    MediaTranscriptionRunnerTriggerInput,
-    SaveContentBulkImportRunnerServiceInterface,
-    SaveContentBulkImportRunnerTriggerInput,
-} from './index'
+  MediaTranscriptionRunnerServiceInterface,
+  MediaTranscriptionRunnerTriggerInput,
+  SaveContentBulkImportRunnerServiceInterface,
+  SaveContentBulkImportRunnerTriggerInput,
+} from "./index";
 
 export class TestSaveContentBulkImportRunnerService implements SaveContentBulkImportRunnerServiceInterface {
-    readonly triggers: SaveContentBulkImportRunnerTriggerInput[] = []
+  readonly triggers: SaveContentBulkImportRunnerTriggerInput[] = [];
 
-    async trigger(
-        input: SaveContentBulkImportRunnerTriggerInput = {},
-    ): Promise<void> {
-        this.triggers.push(input)
-    }
+  async trigger(
+    input: SaveContentBulkImportRunnerTriggerInput = {},
+  ): Promise<void> {
+    this.triggers.push(input);
+  }
 }
 
 export class TestMediaTranscriptionRunnerService implements MediaTranscriptionRunnerServiceInterface {
-    readonly triggers: MediaTranscriptionRunnerTriggerInput[] = []
+  readonly triggers: MediaTranscriptionRunnerTriggerInput[] = [];
 
-    async trigger(
-        input: MediaTranscriptionRunnerTriggerInput = {},
-    ): Promise<void> {
-        this.triggers.push(input)
-    }
+  async trigger(
+    input: MediaTranscriptionRunnerTriggerInput = {},
+  ): Promise<void> {
+    this.triggers.push(input);
+  }
 }

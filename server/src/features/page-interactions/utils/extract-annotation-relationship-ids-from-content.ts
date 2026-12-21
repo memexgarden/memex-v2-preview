@@ -1,15 +1,14 @@
-import { extractMemexReferenceIdsFromJSONContent } from './save-content-entity-shared'
+import { extractMemexReferenceIdsFromJSONContent } from "./save-content-entity-shared";
 
 export function extractAnnotationRelationshipIdsFromContent(
-    content: unknown,
+  content: unknown,
 ): string[] {
-    return [
-        ...new Set(
-            extractMemexReferenceIdsFromJSONContent(content).filter(
-                (referenceId) =>
-                    typeof referenceId === 'string' &&
-                    referenceId.trim().length > 0,
-            ),
-        ),
-    ]
+  return [
+    ...new Set(
+      extractMemexReferenceIdsFromJSONContent(content).filter(
+        (referenceId) =>
+          typeof referenceId === "string" && referenceId.trim().length > 0,
+      ),
+    ),
+  ];
 }

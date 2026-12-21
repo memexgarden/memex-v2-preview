@@ -1,1 +1,1 @@
-export { ClaudeLoginService } from './claude-login-service'
+export { ClaudeLoginService } from "./claude-login-service";

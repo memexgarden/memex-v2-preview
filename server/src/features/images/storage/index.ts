@@ -1,5 +1,5 @@
-export { ImagesStorage } from './images-storage'
+export { ImagesStorage } from "./images-storage";
 export type {
-    ImageContentEntityRow,
-    ImagesStorageInterface,
-} from './images-storage'
+  ImageContentEntityRow,
+  ImagesStorageInterface,
+} from "./images-storage";

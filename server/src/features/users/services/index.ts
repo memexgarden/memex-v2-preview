@@ -1,2 +1,2 @@
-export { UsersService } from './users-service'
-export type { UsersServiceInterface, UsersRemoteImage } from './types'
+export { UsersService } from "./users-service";
+export type { UsersServiceInterface, UsersRemoteImage } from "./types";

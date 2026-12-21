@@ -1,15 +1,15 @@
-import type { NativeAuthSessionStorageInterface } from '../storage'
-import type { AuthBackgroundRemoteInterface } from './types'
+import type { NativeAuthSessionStorageInterface } from "../storage";
+import type { AuthBackgroundRemoteInterface } from "./types";
 
 export class AuthBackground {
-    readonly remoteInterface: AuthBackgroundRemoteInterface
+  readonly remoteInterface: AuthBackgroundRemoteInterface;
 
-    constructor(storage: NativeAuthSessionStorageInterface) {
-        this.remoteInterface = {
-            getAuthSession: () => storage.getAuthSession(),
-            setAuthSession: (session) => storage.setAuthSession(session),
-        }
-    }
+  constructor(storage: NativeAuthSessionStorageInterface) {
+    this.remoteInterface = {
+      getAuthSession: () => storage.getAuthSession(),
+      setAuthSession: (session) => storage.setAuthSession(session),
+    };
+  }
 }
 
-export type { AuthBackgroundRemoteInterface } from './types'
+export type { AuthBackgroundRemoteInterface } from "./types";

@@ -1,1 +1,1 @@
-export { getTiktokAvatarAssetPath } from './utils/asset-paths'
+export { getTiktokAvatarAssetPath } from "./utils/asset-paths";

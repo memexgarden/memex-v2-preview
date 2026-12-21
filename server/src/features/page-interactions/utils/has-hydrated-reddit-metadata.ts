@@ -1,10 +1,10 @@
-import { type RedditContentEntity } from './save-content-entity-shared'
+import { type RedditContentEntity } from "./save-content-entity-shared";
 
-import { hasRedditComments } from './has-reddit-comments'
-import { hasRedditCoreMetadata } from './has-reddit-core-metadata'
+import { hasRedditComments } from "./has-reddit-comments";
+import { hasRedditCoreMetadata } from "./has-reddit-core-metadata";
 
 export function hasHydratedRedditMetadata(
-    entity: Partial<RedditContentEntity>,
+  entity: Partial<RedditContentEntity>,
 ): boolean {
-    return hasRedditCoreMetadata(entity) && hasRedditComments(entity)
+  return hasRedditCoreMetadata(entity) && hasRedditComments(entity);
 }

@@ -1,1 +1,1 @@
-export { MobileSavedPageRootLogic } from './mobile-saved-page-root-logic'
+export { MobileSavedPageRootLogic } from "./mobile-saved-page-root-logic";

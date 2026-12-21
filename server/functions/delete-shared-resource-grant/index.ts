@@ -1,12 +1,12 @@
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    deleteSharedResourceGrant,
-    deleteSharedResourceGrantOptions,
-} from '../_shared/vendored/server-src/features/sharing/functions/delete-shared-resource-grant.ts'
+  deleteSharedResourceGrant,
+  deleteSharedResourceGrantOptions,
+} from "../_shared/vendored/server-src/features/sharing/functions/delete-shared-resource-grant.ts";
 
 const handler = createFunctionHandler(
-    deleteSharedResourceGrantOptions,
-    deleteSharedResourceGrant,
-)
+  deleteSharedResourceGrantOptions,
+  deleteSharedResourceGrant,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

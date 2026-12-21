@@ -1,33 +1,33 @@
 {
-    "numFound": 1,
-    "start": 0,
-    "numFoundExact": true,
-    "docs": [
-        {
-            "key": "OL9095873A",
-            "name": "Marianne Bellotti",
-            "top_subjects": [
-                "Software engineering",
-                "Mathematics",
-                "Management",
-                "Computer science"
-            ],
-            "top_work": "Kill It with Fire",
-            "type": "author",
-            "work_count": 2,
-            "ratings_average": 4,
-            "ratings_sortable": 2.3286738,
-            "ratings_count": 1,
-            "ratings_count_1": 0,
-            "ratings_count_2": 0,
-            "ratings_count_3": 0,
-            "ratings_count_4": 1,
-            "ratings_count_5": 0,
-            "want_to_read_count": 7,
-            "already_read_count": 3,
-            "currently_reading_count": 2,
-            "readinglog_count": 12,
-            "_version_": 1843815549890461700
-        }
-    ]
+  "numFound": 1,
+  "start": 0,
+  "numFoundExact": true,
+  "docs": [
+    {
+      "key": "OL9095873A",
+      "name": "Marianne Bellotti",
+      "top_subjects": [
+        "Software engineering",
+        "Mathematics",
+        "Management",
+        "Computer science"
+      ],
+      "top_work": "Kill It with Fire",
+      "type": "author",
+      "work_count": 2,
+      "ratings_average": 4,
+      "ratings_sortable": 2.3286738,
+      "ratings_count": 1,
+      "ratings_count_1": 0,
+      "ratings_count_2": 0,
+      "ratings_count_3": 0,
+      "ratings_count_4": 1,
+      "ratings_count_5": 0,
+      "want_to_read_count": 7,
+      "already_read_count": 3,
+      "currently_reading_count": 2,
+      "readinglog_count": 12,
+      "_version_": 1843815549890461700
+    }
+  ]
 }

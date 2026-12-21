@@ -1,18 +1,18 @@
 {
-    "extends": ["expo/tsconfig.base", "../../../tsconfig.json"],
-    "compilerOptions": {
-        "strict": true,
-        "paths": {
-            "~/*": ["./src/*"],
-            "@/*": ["../../src/*"],
-            "@app/common/*": ["../../../common/src/*"]
-        },
-        "types": ["node", "vitest/globals"]
+  "extends": ["expo/tsconfig.base", "../../../tsconfig.json"],
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "~/*": ["./src/*"],
+      "@/*": ["../../src/*"],
+      "@app/common/*": ["../../../common/src/*"]
     },
-    "include": ["app", "src"],
-    "references": [
-        {
-            "path": "../../../common"
-        }
-    ]
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["app", "src"],
+  "references": [
+    {
+      "path": "../../../common"
+    }
+  ]
 }

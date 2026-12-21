@@ -1,157 +1,157 @@
 {
-    "$schema": "https://ui.shadcn.com/schema/registry.json",
-    "name": "memex",
-    "homepage": "https://github.com/memexgarden/vibecoding-boilerplate",
-    "items": [
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "memex",
+  "homepage": "https://github.com/memexgarden/vibecoding-boilerplate",
+  "items": [
+    {
+      "name": "overlay-button",
+      "type": "registry:ui",
+      "title": "Overlay controls",
+      "description": "OverlayButton and OverlayBadge for actions and status over content, and GlassButton, GlassGroup and GlassSelectButton for mobile glass toolbars.",
+      "registryDependencies": [
+        "@coss/badge",
+        "@coss/button",
+        "@coss/group",
+        "@coss/select",
+        "@coss/utils"
+      ],
+      "files": [
         {
-            "name": "overlay-button",
-            "type": "registry:ui",
-            "title": "Overlay controls",
-            "description": "OverlayButton and OverlayBadge for actions and status over content, and GlassButton, GlassGroup and GlassSelectButton for mobile glass toolbars.",
-            "registryDependencies": [
-                "@coss/badge",
-                "@coss/button",
-                "@coss/group",
-                "@coss/select",
-                "@coss/utils"
-            ],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/overlay-button/overlay-button.tsx",
-                    "type": "registry:ui"
-                },
-                {
-                    "path": "client/src/features/core/ui/project-registry/overlay-button/glass.tsx",
-                    "type": "registry:ui"
-                },
-                {
-                    "path": "client/src/features/core/ui/project-registry/overlay-button/glass-select-button.tsx",
-                    "type": "registry:ui"
-                }
-            ]
+          "path": "client/src/features/core/ui/project-registry/overlay-button/overlay-button.tsx",
+          "type": "registry:ui"
         },
         {
-            "name": "tree",
-            "type": "registry:ui",
-            "title": "Tree",
-            "description": "A flat, virtualization-friendly tree: Tree, TreeItem (a ghost Button row with depth indent, states and drop line) and TreeItemExpander.",
-            "dependencies": ["lucide-react"],
-            "registryDependencies": ["@coss/button"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/tree/tree.tsx",
-                    "type": "registry:ui"
-                }
-            ]
+          "path": "client/src/features/core/ui/project-registry/overlay-button/glass.tsx",
+          "type": "registry:ui"
         },
         {
-            "name": "chart",
-            "type": "registry:ui",
-            "title": "Chart",
-            "description": "BarChart (horizontal bars, one row for each category with its name on the left), LineChart and RangeLineChart (lines on a numeric x-axis with a band around each, optional single values as dots) on the shadcn chart, h-64 tall at any width (a height class replaces it): series colours from --chart-1 to --chart-5, a value axis that shows each tick, the coss tooltip look, a legend, and value and category formatters.",
-            "dependencies": ["recharts@3.8.0"],
-            "registryDependencies": ["@shadcn/chart"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/chart/chart.tsx",
-                    "type": "registry:ui"
-                }
-            ]
-        },
-        {
-            "name": "chart-examples",
-            "type": "registry:example",
-            "title": "Chart examples",
-            "description": "The /components gallery section for BarChart and LineChart.",
-            "registryDependencies": ["chart", "@coss/card"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/chart/examples.tsx",
-                    "type": "registry:example"
-                }
-            ]
-        },
-        {
-            "name": "drop-zone",
-            "type": "registry:ui",
-            "title": "Drop zone",
-            "description": "DropZone interactive button surface for file pickers and drag-and-drop targets, with default and square sizes, drag-active state, and busy loading state.",
-            "dependencies": ["class-variance-authority"],
-            "registryDependencies": ["@coss/spinner", "@coss/utils"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/drop-zone/drop-zone.tsx",
-                    "type": "registry:ui"
-                }
-            ]
-        },
-        {
-            "name": "drop-zone-examples",
-            "type": "registry:example",
-            "title": "Drop zone examples",
-            "description": "The /components gallery section for DropZone.",
-            "dependencies": ["lucide-react"],
-            "registryDependencies": ["drop-zone", "@coss/badge", "@coss/card"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/drop-zone/examples.tsx",
-                    "type": "registry:example"
-                }
-            ]
-        },
-        {
-            "name": "tile",
-            "type": "registry:ui",
-            "title": "Tile",
-            "description": "Tile muted rounded surface for landing feature tiles and callout panels, with default and compact padding sizes.",
-            "dependencies": ["class-variance-authority"],
-            "registryDependencies": ["@coss/utils"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/tile/tile.tsx",
-                    "type": "registry:ui"
-                }
-            ]
-        },
-        {
-            "name": "tile-examples",
-            "type": "registry:example",
-            "title": "Tile examples",
-            "description": "The /components gallery section for Tile.",
-            "registryDependencies": ["tile", "@coss/card"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/tile/examples.tsx",
-                    "type": "registry:example"
-                }
-            ]
-        },
-        {
-            "name": "feature-title",
-            "type": "registry:ui",
-            "title": "Feature title",
-            "description": "FeatureTitle display heading for landing tiles and pricing cards, with default and lg sizes.",
-            "dependencies": ["class-variance-authority"],
-            "registryDependencies": ["@coss/utils"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/feature-title/feature-title.tsx",
-                    "type": "registry:ui"
-                }
-            ]
-        },
-        {
-            "name": "feature-title-examples",
-            "type": "registry:example",
-            "title": "Feature title examples",
-            "description": "The /components gallery section for FeatureTitle.",
-            "registryDependencies": ["feature-title", "tile", "@coss/card"],
-            "files": [
-                {
-                    "path": "client/src/features/core/ui/project-registry/feature-title/examples.tsx",
-                    "type": "registry:example"
-                }
-            ]
+          "path": "client/src/features/core/ui/project-registry/overlay-button/glass-select-button.tsx",
+          "type": "registry:ui"
         }
-    ]
+      ]
+    },
+    {
+      "name": "tree",
+      "type": "registry:ui",
+      "title": "Tree",
+      "description": "A flat, virtualization-friendly tree: Tree, TreeItem (a ghost Button row with depth indent, states and drop line) and TreeItemExpander.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": ["@coss/button"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/tree/tree.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "chart",
+      "type": "registry:ui",
+      "title": "Chart",
+      "description": "BarChart (horizontal bars, one row for each category with its name on the left), LineChart and RangeLineChart (lines on a numeric x-axis with a band around each, optional single values as dots) on the shadcn chart, h-64 tall at any width (a height class replaces it): series colours from --chart-1 to --chart-5, a value axis that shows each tick, the coss tooltip look, a legend, and value and category formatters.",
+      "dependencies": ["recharts@3.8.0"],
+      "registryDependencies": ["@shadcn/chart"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/chart/chart.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "chart-examples",
+      "type": "registry:example",
+      "title": "Chart examples",
+      "description": "The /components gallery section for BarChart and LineChart.",
+      "registryDependencies": ["chart", "@coss/card"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/chart/examples.tsx",
+          "type": "registry:example"
+        }
+      ]
+    },
+    {
+      "name": "drop-zone",
+      "type": "registry:ui",
+      "title": "Drop zone",
+      "description": "DropZone interactive button surface for file pickers and drag-and-drop targets, with default and square sizes, drag-active state, and busy loading state.",
+      "dependencies": ["class-variance-authority"],
+      "registryDependencies": ["@coss/spinner", "@coss/utils"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/drop-zone/drop-zone.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "drop-zone-examples",
+      "type": "registry:example",
+      "title": "Drop zone examples",
+      "description": "The /components gallery section for DropZone.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": ["drop-zone", "@coss/badge", "@coss/card"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/drop-zone/examples.tsx",
+          "type": "registry:example"
+        }
+      ]
+    },
+    {
+      "name": "tile",
+      "type": "registry:ui",
+      "title": "Tile",
+      "description": "Tile muted rounded surface for landing feature tiles and callout panels, with default and compact padding sizes.",
+      "dependencies": ["class-variance-authority"],
+      "registryDependencies": ["@coss/utils"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/tile/tile.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "tile-examples",
+      "type": "registry:example",
+      "title": "Tile examples",
+      "description": "The /components gallery section for Tile.",
+      "registryDependencies": ["tile", "@coss/card"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/tile/examples.tsx",
+          "type": "registry:example"
+        }
+      ]
+    },
+    {
+      "name": "feature-title",
+      "type": "registry:ui",
+      "title": "Feature title",
+      "description": "FeatureTitle display heading for landing tiles and pricing cards, with default and lg sizes.",
+      "dependencies": ["class-variance-authority"],
+      "registryDependencies": ["@coss/utils"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/feature-title/feature-title.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "feature-title-examples",
+      "type": "registry:example",
+      "title": "Feature title examples",
+      "description": "The /components gallery section for FeatureTitle.",
+      "registryDependencies": ["feature-title", "tile", "@coss/card"],
+      "files": [
+        {
+          "path": "client/src/features/core/ui/project-registry/feature-title/examples.tsx",
+          "type": "registry:example"
+        }
+      ]
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
-    "extends": "../../client/tsconfig.json",
-    "compilerOptions": {
-        "baseUrl": null,
-        "paths": {
-            "@/*": ["../../client/src/*"],
-            "@app/common/*": ["../../common/src/*"]
-        }
-    },
-    "include": ["../../client/**/*", "../../common/**/*", "./**/*"]
+  "extends": "../../client/tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": null,
+    "paths": {
+      "@/*": ["../../client/src/*"],
+      "@app/common/*": ["../../common/src/*"]
+    }
+  },
+  "include": ["../../client/**/*", "../../common/**/*", "./**/*"]
 }

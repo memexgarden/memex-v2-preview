@@ -1,22 +1,22 @@
-import { lazy } from 'react'
-import { MemexEditorContext } from '@/features/editor/ui/contexts'
+import { lazy } from "react";
+import { MemexEditorContext } from "@/features/editor/ui/contexts";
 import {
-    hslToRgb,
-    parseRgb,
-    rgbToHsl,
-} from '@/features/annotations/utils/color-utils'
-import type { ExtUICapabilities } from '@/ui-scripts/ui-capabilities'
+  hslToRgb,
+  parseRgb,
+  rgbToHsl,
+} from "@/features/annotations/utils/color-utils";
+import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
 
 const HighlightingTooltip = lazy(() =>
-    import('@/features/in-page-ui/ui/highlighting-tooltip').then((module) => ({
-        default: module.HighlightingTooltip,
-    })),
-)
+  import("@/features/in-page-ui/ui/highlighting-tooltip").then((module) => ({
+    default: module.HighlightingTooltip,
+  })),
+);
 const YouTubeInjection = lazy(() =>
-    import('@/features/in-page-ui/ui/youtube-injections').then((module) => ({
-        default: module.YouTubeInjection,
-    })),
-)
+  import("@/features/in-page-ui/ui/youtube-injections").then((module) => ({
+    default: module.YouTubeInjection,
+  })),
+);
 
 /**
  * The app UI the mobile page helper renders on a third-party page: the
@@ -26,22 +26,22 @@ const YouTubeInjection = lazy(() =>
  * reads them.
  */
 export function createPageHelperUICapabilities(
-    overlays: Pick<
-        ExtUICapabilities['inPageUi'],
-        'fullScreenOverlayRegistry' | 'TagPicker'
-    >,
+  overlays: Pick<
+    ExtUICapabilities["inPageUi"],
+    "fullScreenOverlayRegistry" | "TagPicker"
+  >,
 ): ExtUICapabilities {
-    const capabilities: Pick<ExtUICapabilities, 'annotations'> & {
-        editor: Pick<ExtUICapabilities['editor'], 'MemexEditorContext'>
-        inPageUi: Omit<ExtUICapabilities['inPageUi'], 'Sidebar'>
-    } = {
-        editor: { MemexEditorContext },
-        inPageUi: {
-            HighlightingTooltip,
-            YouTubeInjection,
-            ...overlays,
-        },
-        annotations: { colorUtils: { hslToRgb, parseRgb, rgbToHsl } },
-    }
-    return capabilities as ExtUICapabilities
+  const capabilities: Pick<ExtUICapabilities, "annotations"> & {
+    editor: Pick<ExtUICapabilities["editor"], "MemexEditorContext">;
+    inPageUi: Omit<ExtUICapabilities["inPageUi"], "Sidebar">;
+  } = {
+    editor: { MemexEditorContext },
+    inPageUi: {
+      HighlightingTooltip,
+      YouTubeInjection,
+      ...overlays,
+    },
+    annotations: { colorUtils: { hslToRgb, parseRgb, rgbToHsl } },
+  };
+  return capabilities as ExtUICapabilities;
 }

@@ -1,3 +1,3 @@
 export interface ScraperServiceInterface {
-    fetchJSON<T>(urlToScrape: string): Promise<T>
+  fetchJSON<T>(urlToScrape: string): Promise<T>;
 }

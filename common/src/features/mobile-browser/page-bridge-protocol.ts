@@ -1,16 +1,16 @@
 import {
-    MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
-    MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
-    MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
-    type MobileSidebarDrawerAction,
-} from './mobile-browser-messages'
+  MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
+  MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
+  MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
+  type MobileSidebarDrawerAction,
+} from "./mobile-browser-messages";
 
 /**
  * Contract between the three parts of the mobile in-app browser.
@@ -35,7 +35,7 @@ import {
  * `MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE`.
  */
 
-export const MOBILE_SIDEBAR_PAGE_PATH = '/mobile-sidebar/'
+export const MOBILE_SIDEBAR_PAGE_PATH = "/mobile-sidebar/";
 
 /**
  * App -> sidebar view. Sent when the sidebar view is ready and on every
@@ -45,22 +45,22 @@ export const MOBILE_SIDEBAR_PAGE_PATH = '/mobile-sidebar/'
  * drops its page scope when it changes.
  */
 export const MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE =
-    'MEMEX_MOBILE_SIDEBAR_PAGE_CONTEXT'
+  "MEMEX_MOBILE_SIDEBAR_PAGE_CONTEXT";
 
 export interface MobileSidebarPageContext {
-    url: string | null
-    title: string | null
-    documentKey: string
-    canGoBack: boolean
-    canGoForward: boolean
-    isLoading: boolean
-    /** The library URL the app saved this page under, when it knows one. */
-    savedUrl: string | null
+  url: string | null;
+  title: string | null;
+  documentKey: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  isLoading: boolean;
+  /** The library URL the app saved this page under, when it knows one. */
+  savedUrl: string | null;
 }
 
 export interface MobileSidebarPageContextMessage {
-    type: typeof MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE
-    context: MobileSidebarPageContext
+  type: typeof MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE;
+  context: MobileSidebarPageContext;
 }
 
 /**
@@ -69,27 +69,27 @@ export interface MobileSidebarPageContextMessage {
  * action to the sidebar view as `MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE`.
  */
 export const MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE =
-    'MEMEX_MOBILE_PAGE_HELPER_OPEN_SIDEBAR'
+  "MEMEX_MOBILE_PAGE_HELPER_OPEN_SIDEBAR";
 
 export interface MobilePageHelperOpenSidebarMessage {
-    type: typeof MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE
-    action: MobileSidebarDrawerAction
-    /** Activating control's vertical center as a fraction of the visible viewport. */
-    triggerViewportY?: number
-    /** A clicked highlight; the sidebar view checks it belongs to the page. */
-    selectorId?: string
+  type: typeof MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE;
+  action: MobileSidebarDrawerAction;
+  /** Activating control's vertical center as a fraction of the visible viewport. */
+  triggerViewportY?: number;
+  /** A clicked highlight; the sidebar view checks it belongs to the page. */
+  selectorId?: string;
 }
 
 /** App -> sidebar view: run a sidebar action the person tapped. */
 export const MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE =
-    'MEMEX_MOBILE_SIDEBAR_COMMAND'
+  "MEMEX_MOBILE_SIDEBAR_COMMAND";
 
 export interface MobileSidebarCommandMessage {
-    type: typeof MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE
-    action: MobileSidebarDrawerAction
-    /** Activating control's vertical center as a fraction of the visible viewport. */
-    triggerViewportY?: number
-    selectorId?: string
+  type: typeof MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE;
+  action: MobileSidebarDrawerAction;
+  /** Activating control's vertical center as a fraction of the visible viewport. */
+  triggerViewportY?: number;
+  selectorId?: string;
 }
 
 /**
@@ -98,13 +98,13 @@ export interface MobileSidebarCommandMessage {
  * sidebar view next to the website view, `sideWidthPx` wide, and narrows the
  * website view (tablet and desktop layouts).
  */
-export const MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE = 'MEMEX_MOBILE_SIDEBAR_PANEL'
+export const MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE = "MEMEX_MOBILE_SIDEBAR_PANEL";
 
 export interface MobileSidebarPanelMessage {
-    type: typeof MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE
-    request: 'open' | 'close'
-    layout: 'overlay' | 'side'
-    sideWidthPx?: number
+  type: typeof MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE;
+  request: "open" | "close";
+  layout: "overlay" | "side";
+  sideWidthPx?: number;
 }
 
 /**
@@ -120,7 +120,7 @@ export interface MobileSidebarPanelMessage {
  * its panel state immediately for the overlay layout. In the side layout,
  * it waits for the sidebar to report its width.
  */
-export const MOBILE_SIDEBAR_READY_MESSAGE_TYPE = 'MEMEX_MOBILE_SIDEBAR_READY'
+export const MOBILE_SIDEBAR_READY_MESSAGE_TYPE = "MEMEX_MOBILE_SIDEBAR_READY";
 
 /**
  * App -> sidebar view: the page helper of the current document posted
@@ -130,11 +130,11 @@ export const MOBILE_SIDEBAR_READY_MESSAGE_TYPE = 'MEMEX_MOBILE_SIDEBAR_READY'
  * document, after the matching page context.
  */
 export const MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE =
-    'MEMEX_MOBILE_SIDEBAR_PAGE_HELPER_READY'
+  "MEMEX_MOBILE_SIDEBAR_PAGE_HELPER_READY";
 
 export interface MobileSidebarPageHelperReadyMessage {
-    type: typeof MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE
-    documentKey: string
+  type: typeof MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE;
+  documentKey: string;
 }
 
 // The app's own document-start script in the website view posts
@@ -150,28 +150,28 @@ export interface MobileSidebarPageHelperReadyMessage {
  * Those come from the sidebar view instead.
  */
 export const MOBILE_PAGE_HELPER_ALLOWED_MESSAGE_TYPES = [
-    MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
-    MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
-    MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
-    MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
-    MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
-    MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
-] as const
+  MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
+  MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
+  MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
+  MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
+  MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
+] as const;
 
 /** Largest relayed message, in UTF-16 code units of the JSON string. */
-export const MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH = 8 * 1024 * 1024
+export const MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH = 8 * 1024 * 1024;
 
 /**
  * Longest page HTML or text the sidebar view takes from the page helper, in
  * characters. The page helper trims to it before it answers, so an answer
  * fits the relay; the sidebar view ignores anything longer.
  */
-export const MOBILE_PAGE_CONTENT_MAX_LENGTH = 4_000_000
+export const MOBILE_PAGE_CONTENT_MAX_LENGTH = 4_000_000;
 
 /**
  * Document binding of relayed RPC messages. Each relayed
@@ -184,7 +184,7 @@ export const MOBILE_PAGE_CONTENT_MAX_LENGTH = 4_000_000
  *   `documentKey` the message belongs to. The app drops the message unless
  *   that key is still the website view's current document.
  */
-export const MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD = 'documentKey'
+export const MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD = "documentKey";
 
 /**
  * The background calls the sidebar view serves to the page helper. Every
@@ -224,37 +224,37 @@ export const MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD = 'documentKey'
  * - `errorHandling` events: `captureError` only, rate-limited.
  */
 export const PAGE_HELPER_ALLOWED_CALLS = {
-    pageInteractions: [
-        'saveAnnotationWithRelationships',
-        'updateSelector',
-        'deleteSelector',
-        'deleteAnnotation',
-        'generateContentId',
-        'getUserProfilesByIds',
-        'saveContentEntity',
-        'createPageFromData',
-        'saveTikTokFromFeed',
-        'saveFacebookReelFromFeed',
-        'saveYoutubeShortFromFeed',
-        'getContentInfoByExternalId',
-    ],
-    imageSupport: ['uploadImage'],
-    onboarding: [
-        'trackAnnotationSave',
-        'completeSubsteps',
-        'trackAction',
-        'trackSummarizeStart',
-    ],
-    settings: [
-        'updateSettings',
-        'getLocalSetting',
-        'setLocalSetting',
-        'getSettingsForSettingsRoute',
-    ],
-    youtubeTranscripts: ['fetchTranscript', 'setPagePlaybackRate'],
-} as const
+  pageInteractions: [
+    "saveAnnotationWithRelationships",
+    "updateSelector",
+    "deleteSelector",
+    "deleteAnnotation",
+    "generateContentId",
+    "getUserProfilesByIds",
+    "saveContentEntity",
+    "createPageFromData",
+    "saveTikTokFromFeed",
+    "saveFacebookReelFromFeed",
+    "saveYoutubeShortFromFeed",
+    "getContentInfoByExternalId",
+  ],
+  imageSupport: ["uploadImage"],
+  onboarding: [
+    "trackAnnotationSave",
+    "completeSubsteps",
+    "trackAction",
+    "trackSummarizeStart",
+  ],
+  settings: [
+    "updateSettings",
+    "getLocalSetting",
+    "setLocalSetting",
+    "getSettingsForSettingsRoute",
+  ],
+  youtubeTranscripts: ["fetchTranscript", "setPagePlaybackRate"],
+} as const;
 
-export type PageHelperAllowedModule = keyof typeof PAGE_HELPER_ALLOWED_CALLS
+export type PageHelperAllowedModule = keyof typeof PAGE_HELPER_ALLOWED_CALLS;
 
 /**
  * The RPC module the page helper registers for the sidebar view. Its methods
@@ -264,7 +264,7 @@ export type PageHelperAllowedModule = keyof typeof PAGE_HELPER_ALLOWED_CALLS
  * treats every answer as untrusted page content. UI events travel on this
  * module's `event` RPC event in both directions, as in the desktop viewer.
  */
-export const PAGE_HELPER_CONTENT_SCRIPT_MODULE = 'content-script'
+export const PAGE_HELPER_CONTENT_SCRIPT_MODULE = "content-script";
 
 /**
  * State sync names, shared with the desktop viewer

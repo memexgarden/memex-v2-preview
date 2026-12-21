@@ -1,6 +1,6 @@
 export {
-    extractPdfSourceFileNameFromContentDisposition,
-    inferPdfSourceFileName,
-    PageInteractionsBackground,
-    type Deps,
-} from './page-interactions-background'
+  extractPdfSourceFileNameFromContentDisposition,
+  inferPdfSourceFileName,
+  PageInteractionsBackground,
+  type Deps,
+} from "./page-interactions-background";

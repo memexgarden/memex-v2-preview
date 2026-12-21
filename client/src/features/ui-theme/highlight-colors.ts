@@ -1,4 +1,4 @@
 export {
-    resolveHighlightColorValue,
-    resolveSelectorHighlightColorValue,
-} from '@/features/annotation-colors/highlight-colors'
+  resolveHighlightColorValue,
+  resolveSelectorHighlightColorValue,
+} from "@/features/annotation-colors/highlight-colors";

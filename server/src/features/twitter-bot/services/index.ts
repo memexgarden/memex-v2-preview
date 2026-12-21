@@ -1,1 +1,1 @@
-export type { TwitterBotServiceInterface } from './types'
+export type { TwitterBotServiceInterface } from "./types";

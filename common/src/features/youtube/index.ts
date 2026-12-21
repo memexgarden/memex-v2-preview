@@ -1,1 +1,1 @@
-export { clusterTranscript } from './utils/cluster-transcript'
+export { clusterTranscript } from "./utils/cluster-transcript";

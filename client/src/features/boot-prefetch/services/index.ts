@@ -1,1 +1,1 @@
-export * from './boot-prefetch-service'
+export * from "./boot-prefetch-service";

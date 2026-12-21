@@ -1,1 +1,1 @@
-export * from '@/utils/pdf-bytes'
+export * from "@/utils/pdf-bytes";

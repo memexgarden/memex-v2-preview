@@ -1,1 +1,1 @@
-export * from './media-transcription-storage'
+export * from "./media-transcription-storage";

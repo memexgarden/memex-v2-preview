@@ -1,5 +1,5 @@
-import { cn } from '@/features/core/ui/coss/lib/utils'
-import type { ReactNode } from 'react'
+import { cn } from "@/features/core/ui/coss/lib/utils";
+import type { ReactNode } from "react";
 
 /**
  * Port of T3 Code's ActivityShimmerOverlay
@@ -9,24 +9,24 @@ import type { ReactNode } from 'react'
  * `core/ui/project.css`.
  */
 export const ActivityShimmerOverlay = (props: {
-    children: ReactNode
-    className?: string
+  children: ReactNode;
+  className?: string;
 }) => (
-    <span
-        aria-hidden
-        className={
-            'live-activity-focus pointer-events-none absolute inset-y-0 select-none'
-        }
-    >
-        <span className={'live-activity-focus-counter block'}>
-            <span
-                className={cn(
-                    'live-activity-focus-aligned block text-foreground',
-                    props.className,
-                )}
-            >
-                {props.children}
-            </span>
-        </span>
+  <span
+    aria-hidden
+    className={
+      "live-activity-focus pointer-events-none absolute inset-y-0 select-none"
+    }
+  >
+    <span className={"live-activity-focus-counter block"}>
+      <span
+        className={cn(
+          "live-activity-focus-aligned block text-foreground",
+          props.className,
+        )}
+      >
+        {props.children}
+      </span>
     </span>
-)
+  </span>
+);

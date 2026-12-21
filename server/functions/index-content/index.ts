@@ -1,23 +1,23 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 
 let handlerPromise: Promise<ReturnType<typeof createFunctionHandler>> | null =
-    null
+  null;
 
 async function getHandler() {
-    if (!handlerPromise) {
-        handlerPromise = (async () => {
-            const { indexContent, indexContentOptions } =
-                await import('../_shared/vendored/server-src/features/search/logic/index-content.ts')
+  if (!handlerPromise) {
+    handlerPromise = (async () => {
+      const { indexContent, indexContentOptions } =
+        await import("../_shared/vendored/server-src/features/search/logic/index-content.ts");
 
-            return createFunctionHandler(indexContentOptions, indexContent)
-        })()
-    }
+      return createFunctionHandler(indexContentOptions, indexContent);
+    })();
+  }
 
-    return handlerPromise
+  return handlerPromise;
 }
 
 Deno.serve(async (request) => {
-    const handler = await getHandler()
-    return handler(request)
-})
+  const handler = await getHandler();
+  return handler(request);
+});

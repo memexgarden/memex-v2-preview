@@ -12,16 +12,16 @@
  */
 
 /** POST with a session bearer token returns `{ url, expires_at }`. */
-export const SIGN_IN_LINK_PATH = 'sign-in-link'
+export const SIGN_IN_LINK_PATH = "sign-in-link";
 
 /** POST `{ token }` returns the same session shape as a password sign-in. */
-export const SIGN_IN_LINK_TOKEN_PATH = 'token?grant_type=one_time_token'
+export const SIGN_IN_LINK_TOKEN_PATH = "token?grant_type=one_time_token";
 
 /** The `mode` query value of the web app's auth page that a link opens. */
-export const SIGN_IN_LINK_MODE = 'sign-in-link'
+export const SIGN_IN_LINK_MODE = "sign-in-link";
 
 /** The URL fragment parameter that carries the token. */
-export const SIGN_IN_LINK_TOKEN_PARAM = 'token'
+export const SIGN_IN_LINK_TOKEN_PARAM = "token";
 
 /** Error code of the token exchange for an unknown, used or expired token. */
-export const SIGN_IN_LINK_INVALID_CODE = 'sign_in_link_invalid'
+export const SIGN_IN_LINK_INVALID_CODE = "sign_in_link_invalid";

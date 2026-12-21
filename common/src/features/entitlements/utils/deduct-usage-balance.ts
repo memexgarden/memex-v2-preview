@@ -1,32 +1,32 @@
-import type { UsageEntitlement } from '../storage/types'
-import type { UsageBalanceInput, UsageBalanceResult } from '../types'
-import { normalizeUsageMicros } from './usage-balance'
+import type { UsageEntitlement } from "../storage/types";
+import type { UsageBalanceInput, UsageBalanceResult } from "../types";
+import { normalizeUsageMicros } from "./usage-balance";
 
 export interface UsageBalanceStorageInterface {
-    getEntitlement(userId: string): Promise<UsageEntitlement | null>
-    updateEntitlement(
-        userId: string,
-        data: Partial<UsageEntitlement>,
-    ): Promise<void>
+  getEntitlement(userId: string): Promise<UsageEntitlement | null>;
+  updateEntitlement(
+    userId: string,
+    data: Partial<UsageEntitlement>,
+  ): Promise<void>;
 }
 
 export async function deductUsageBalance(
-    storage: UsageBalanceStorageInterface,
-    input: UsageBalanceInput,
+  storage: UsageBalanceStorageInterface,
+  input: UsageBalanceInput,
 ): Promise<UsageBalanceResult> {
-    const entitlement = await storage.getEntitlement(input.userId)
-    const usageBalanceSubscriptionMicros = normalizeUsageMicros(
-        entitlement?.usageBalanceSubscriptionMicros,
-    )
-    const usageBalancePaygMicros = normalizeUsageMicros(
-        entitlement?.usageBalancePaygMicros,
-    )
+  const entitlement = await storage.getEntitlement(input.userId);
+  const usageBalanceSubscriptionMicros = normalizeUsageMicros(
+    entitlement?.usageBalanceSubscriptionMicros,
+  );
+  const usageBalancePaygMicros = normalizeUsageMicros(
+    entitlement?.usageBalancePaygMicros,
+  );
 
-    return {
-        success: true,
-        remainingUsageBalance: {
-            usageBalancePaygMicros,
-            usageBalanceSubscriptionMicros,
-        },
-    }
+  return {
+    success: true,
+    remainingUsageBalance: {
+      usageBalancePaygMicros,
+      usageBalanceSubscriptionMicros,
+    },
+  };
 }

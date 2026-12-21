@@ -1,8 +1,8 @@
-import { PointerSensor, type PointerSensorProps } from '@dnd-kit/core'
+import { PointerSensor, type PointerSensorProps } from "@dnd-kit/core";
 
 type ActivatorArgs = Parameters<
-    (typeof PointerSensor.activators)[number]['handler']
->
+  (typeof PointerSensor.activators)[number]["handler"]
+>;
 
 /**
  * Menus opened from the header are portalled elsewhere in the DOM but still
@@ -10,9 +10,9 @@ type ActivatorArgs = Parameters<
  * in the DOM too.
  */
 const isHeaderEmptySpace = ({ target, currentTarget }: ActivatorArgs[0]) =>
-    target instanceof Element &&
-    currentTarget.contains(target) &&
-    target.closest('button') == null
+  target instanceof Element &&
+  currentTarget.contains(target) &&
+  target.closest("button") == null;
 
 /**
  * Escape during a drag only cancels the drag. The global Escape stack listens
@@ -21,35 +21,35 @@ const isHeaderEmptySpace = ({ target, currentTarget }: ActivatorArgs[0]) =>
  * listener then still cancels the drag.
  */
 const claimEscape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') event.preventDefault()
-}
+  if (event.key === "Escape") event.preventDefault();
+};
 
 /** dnd-kit's pointer sensor, started only from the header's empty space, so that its buttons keep their clicks. */
 export class FloatingSidebarHeaderSensor extends PointerSensor {
-    static activators = PointerSensor.activators.map((activator) => ({
-        ...activator,
-        handler: (...args: ActivatorArgs) =>
-            isHeaderEmptySpace(args[0]) && activator.handler(...args),
-    }))
+  static activators = PointerSensor.activators.map((activator) => ({
+    ...activator,
+    handler: (...args: ActivatorArgs) =>
+      isHeaderEmptySpace(args[0]) && activator.handler(...args),
+  }));
 
-    constructor(props: PointerSensorProps) {
-        window.addEventListener('keydown', claimEscape, true)
-        const release = () =>
-            window.removeEventListener('keydown', claimEscape, true)
-        super({
-            ...props,
-            onAbort: (id) => {
-                release()
-                props.onAbort(id)
-            },
-            onCancel: () => {
-                release()
-                props.onCancel()
-            },
-            onEnd: () => {
-                release()
-                props.onEnd()
-            },
-        })
-    }
+  constructor(props: PointerSensorProps) {
+    window.addEventListener("keydown", claimEscape, true);
+    const release = () =>
+      window.removeEventListener("keydown", claimEscape, true);
+    super({
+      ...props,
+      onAbort: (id) => {
+        release();
+        props.onAbort(id);
+      },
+      onCancel: () => {
+        release();
+        props.onCancel();
+      },
+      onEnd: () => {
+        release();
+        props.onEnd();
+      },
+    });
+  }
 }

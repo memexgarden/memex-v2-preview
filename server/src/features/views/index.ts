@@ -1,4 +1,4 @@
 export {
-    clearViewReadAccessCache,
-    invalidateViewReadAccessCache,
-} from './logic/view-read-access-logic'
+  clearViewReadAccessCache,
+  invalidateViewReadAccessCache,
+} from "./logic/view-read-access-logic";

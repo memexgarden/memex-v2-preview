@@ -1,1 +1,1 @@
-export { RedditContentScriptLogic } from './reddit-content-script-logic'
+export { RedditContentScriptLogic } from "./reddit-content-script-logic";

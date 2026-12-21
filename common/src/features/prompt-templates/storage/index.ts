@@ -1,1 +1,1 @@
-export * from './prompt-templates-storage'
+export * from "./prompt-templates-storage";

@@ -1,32 +1,32 @@
 {
-    "$schema": "https://schema.railpack.com",
-    "provider": "node",
-    "packages": {
-        "node": "24"
-    },
-    "steps": {
-        "pgbackrest-runtime": {
-            "inputs": [
-                {
-                    "image": "ghcr.io/railwayapp/railpack-runtime:latest"
-                }
-            ],
-            "commands": [
-                "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg && install -d /usr/share/postgresql-common/pgdg && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc && codename=$(. /etc/os-release && printf '%s' \"$VERSION_CODENAME\") && printf 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\\n' \"$codename\" > /etc/apt/sources.list.d/pgdg.list && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends 'pgbackrest=2.60.1-1.pgdg*' && rm -rf /var/lib/apt/lists/*"
-            ],
-            "deployOutputs": []
+  "$schema": "https://schema.railpack.com",
+  "provider": "node",
+  "packages": {
+    "node": "24"
+  },
+  "steps": {
+    "pgbackrest-runtime": {
+      "inputs": [
+        {
+          "image": "ghcr.io/railwayapp/railpack-runtime:latest"
         }
-    },
-    "deploy": {
-        "base": {
-            "step": "pgbackrest-runtime"
-        },
-        "variables": {
-            "MEMEX_LAUNCHER_MODE": "railway",
-            "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs",
-            "MEMEX_LAUNCHER_DATA_DIR": "/var/lib/postgresql/data",
-            "PGDATA": "/var/lib/postgresql/data/pgdata"
-        },
-        "startCommand": "/bin/sh server/launcher/exec.sh postgres --mode railway --cache-dir /app/.memex-programs"
+      ],
+      "commands": [
+        "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg && install -d /usr/share/postgresql-common/pgdg && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc && codename=$(. /etc/os-release && printf '%s' \"$VERSION_CODENAME\") && printf 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\\n' \"$codename\" > /etc/apt/sources.list.d/pgdg.list && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends 'pgbackrest=2.60.1-1.pgdg*' && rm -rf /var/lib/apt/lists/*"
+      ],
+      "deployOutputs": []
     }
+  },
+  "deploy": {
+    "base": {
+      "step": "pgbackrest-runtime"
+    },
+    "variables": {
+      "MEMEX_LAUNCHER_MODE": "railway",
+      "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs",
+      "MEMEX_LAUNCHER_DATA_DIR": "/var/lib/postgresql/data",
+      "PGDATA": "/var/lib/postgresql/data/pgdata"
+    },
+    "startCommand": "/bin/sh server/launcher/exec.sh postgres --mode railway --cache-dir /app/.memex-programs"
+  }
 }

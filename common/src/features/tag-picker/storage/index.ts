@@ -1,1 +1,1 @@
-export * from './tag-picker-storage'
+export * from "./tag-picker-storage";

@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    getSharedResource,
-    getSharedResourceOptions,
-} from '../_shared/vendored/server-src/features/sharing/functions/get-shared-resource.ts'
+  getSharedResource,
+  getSharedResourceOptions,
+} from "../_shared/vendored/server-src/features/sharing/functions/get-shared-resource.ts";
 
 const handler = createFunctionHandler(
-    getSharedResourceOptions,
-    getSharedResource,
-)
+  getSharedResourceOptions,
+  getSharedResource,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

@@ -1,13 +1,13 @@
-import { getBrowserDeviceInfoSnapshot } from '@/features/core/ui/browser-device-info'
+import { getBrowserDeviceInfoSnapshot } from "@/features/core/ui/browser-device-info";
 
 export const shouldShowNativeTitle = (): boolean => {
-    if (typeof window === 'undefined') {
-        return true
-    }
+  if (typeof window === "undefined") {
+    return true;
+  }
 
-    return getBrowserDeviceInfoSnapshot().shouldUseHoverInteractions
-}
+  return getBrowserDeviceInfoSnapshot().shouldUseHoverInteractions;
+};
 
 export const getNativeTitle = (
-    title: string | null | undefined,
-): string | undefined => (title && shouldShowNativeTitle() ? title : undefined)
+  title: string | null | undefined,
+): string | undefined => (title && shouldShowNativeTitle() ? title : undefined);

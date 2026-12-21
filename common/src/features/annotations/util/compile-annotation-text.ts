@@ -1,4 +1,4 @@
 export {
-    compileAnnotationWithReferences,
-    compileReferenceText,
-} from './compile-annotation-with-references'
+  compileAnnotationWithReferences,
+  compileReferenceText,
+} from "./compile-annotation-with-references";

@@ -1,4 +1,4 @@
-import type { ContentEntity } from '@app/common/features/page-interactions/types'
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 /**
  * Plugin-facing global-cache contract. Keep this outside BaseGlobalUILogic so
@@ -6,5 +6,5 @@ import type { ContentEntity } from '@app/common/features/page-interactions/types
  * root.
  */
 export type CachedContentEntity = ContentEntity & {
-    unsaved?: boolean
-}
+  unsaved?: boolean;
+};

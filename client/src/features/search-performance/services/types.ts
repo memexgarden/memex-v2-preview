@@ -1,3 +1,3 @@
 export interface PageLifecycleServiceInterface {
-    subscribeToPageHide(listener: () => void): (() => void) | undefined
+  subscribeToPageHide(listener: () => void): (() => void) | undefined;
 }

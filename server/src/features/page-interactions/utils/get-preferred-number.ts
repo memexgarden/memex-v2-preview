@@ -1,11 +1,11 @@
 export function getPreferredNumber(
-    ...values: Array<unknown>
+  ...values: Array<unknown>
 ): number | undefined {
-    for (const value of values) {
-        if (typeof value === 'number' && Number.isFinite(value)) {
-            return value
-        }
+  for (const value of values) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return value;
     }
+  }
 
-    return undefined
+  return undefined;
 }

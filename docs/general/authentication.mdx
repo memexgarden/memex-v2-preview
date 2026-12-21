@@ -1,6 +1,6 @@
 ---
-title: 'Authentication'
-description: 'How humans and agents authenticate with Memex across OAuth, API keys, REST, MCP, and first-party clients'
+title: "Authentication"
+description: "How humans and agents authenticate with Memex across OAuth, API keys, REST, MCP, and first-party clients"
 ---
 
 Memex supports three auth modes:
@@ -117,7 +117,7 @@ Suggested empty config shape before prompting:
 
 ```json
 {
-    "MEMEX_API_KEY": ""
+  "MEMEX_API_KEY": ""
 }
 ```
 
@@ -140,10 +140,10 @@ Success response:
 
 ```json
 {
-    "userEmail": "user@example.com",
-    "isNewUser": true,
-    "apiKey": "new-api-key",
-    "recoveryHint": "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings."
+  "userEmail": "user@example.com",
+  "isNewUser": true,
+  "apiKey": "new-api-key",
+  "recoveryHint": "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings."
 }
 ```
 
@@ -151,10 +151,10 @@ Already-existing account response:
 
 ```json
 {
-    "error": "USER_ALREADY_EXISTS",
-    "message": "A user account already exists for this email.",
-    "userEmail": "user@example.com",
-    "recoveryHint": "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings."
+  "error": "USER_ALREADY_EXISTS",
+  "message": "A user account already exists for this email.",
+  "userEmail": "user@example.com",
+  "recoveryHint": "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings."
 }
 ```
 

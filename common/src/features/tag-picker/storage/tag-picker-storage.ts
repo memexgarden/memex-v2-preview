@@ -1,237 +1,233 @@
-import { assertAuthenticatedUserId } from '@app/common/storage/auth-assertion'
-import type { ClientStorageModuleDeps } from '@app/common/storage/types'
-import type { CommonJson } from '@app/common/storage/database-client-types'
+import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
+import type { ClientStorageModuleDeps } from "@app/common/storage/types";
+import type { CommonJson } from "@app/common/storage/database-client-types";
 import type {
-    TagFolder,
-    FolderMember,
-    SearchUserTagsParams,
-    SearchUserTagsResult,
-} from '@app/common/features/tag-picker/types'
-import type { TagEntity } from '@app/common/features/page-interactions/types'
-import { mapTagEntity } from '@app/common/utils/library-resource-snapshot'
-import { getNowIso } from '@app/common/storage/database-helpers'
+  TagFolder,
+  FolderMember,
+  SearchUserTagsParams,
+  SearchUserTagsResult,
+} from "@app/common/features/tag-picker/types";
+import type { TagEntity } from "@app/common/features/page-interactions/types";
+import { mapTagEntity } from "@app/common/utils/library-resource-snapshot";
+import { getNowIso } from "@app/common/storage/database-helpers";
 
 type DynamicDatabaseRpc = (
-    functionName: string,
-    args: Record<string, unknown>,
+  functionName: string,
+  args: Record<string, unknown>,
 ) => PromiseLike<{
-    data: unknown
-    error: { message: string } | null
-}>
+  data: unknown;
+  error: { message: string } | null;
+}>;
 
-const toCommonJson = (value: unknown): CommonJson => value as CommonJson
+const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-    return value != null && typeof value === 'object' && !Array.isArray(value)
+  return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
 function toStorageError(error: unknown, fallbackMessage: string): Error {
-    if (error instanceof Error) {
-        return error
-    }
-    if (
-        isRecord(error) &&
-        typeof error.message === 'string' &&
-        error.message.trim().length > 0
-    ) {
-        return new Error(error.message, { cause: error })
-    }
-    return new Error(fallbackMessage, { cause: error })
+  if (error instanceof Error) {
+    return error;
+  }
+  if (
+    isRecord(error) &&
+    typeof error.message === "string" &&
+    error.message.trim().length > 0
+  ) {
+    return new Error(error.message, { cause: error });
+  }
+  return new Error(fallbackMessage, { cause: error });
 }
 
 function readTimestamp(value: unknown): number {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-        return value
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === "string") {
+    const parsed = new Date(value).getTime();
+    if (Number.isFinite(parsed)) {
+      return parsed;
     }
-    if (typeof value === 'string') {
-        const parsed = new Date(value).getTime()
-        if (Number.isFinite(parsed)) {
-            return parsed
-        }
-    }
-    return Date.now()
+  }
+  return Date.now();
 }
 
 export class TagPickerStorage {
-    constructor(private readonly deps: ClientStorageModuleDeps) {}
+  constructor(private readonly deps: ClientStorageModuleDeps) {}
 
-    private mapRowToFolder(row: Record<string, unknown>): TagFolder {
-        return {
-            id: row.id as string,
-            name: row.name as string,
-            parent_id: (row.parent_id as string) ?? '',
-            members: (row.members ?? []) as FolderMember[],
-            created_at: readTimestamp(row.created_at),
-            updated_at: readTimestamp(row.updated_at),
-        } as TagFolder
-    }
+  private mapRowToFolder(row: Record<string, unknown>): TagFolder {
+    return {
+      id: row.id as string,
+      name: row.name as string,
+      parent_id: (row.parent_id as string) ?? "",
+      members: (row.members ?? []) as FolderMember[],
+      created_at: readTimestamp(row.created_at),
+      updated_at: readTimestamp(row.updated_at),
+    } as TagFolder;
+  }
 
-    private mapLibraryResourceFolders(value: unknown): TagFolder[] {
-        const payload = isRecord(value) ? value : {}
-        const folders = Array.isArray(payload.tagFolders)
-            ? payload.tagFolders
-            : []
-        return folders.filter(isRecord).map((row) => this.mapRowToFolder(row))
-    }
+  private mapLibraryResourceFolders(value: unknown): TagFolder[] {
+    const payload = isRecord(value) ? value : {};
+    const folders = Array.isArray(payload.tagFolders) ? payload.tagFolders : [];
+    return folders.filter(isRecord).map((row) => this.mapRowToFolder(row));
+  }
 
-    getAll = async (userId: string): Promise<TagFolder[]> => {
-        assertAuthenticatedUserId(userId)
-        const { data, error } = await this.deps.storage.rpc(
-            'list_library_resources',
-            { p_scope: { type: 'user', userId } },
-        )
-        if (error) {
-            throw toStorageError(error, 'Failed to load tag folders')
-        }
-        if (!data) {
-            return []
-        }
-        return this.mapLibraryResourceFolders(data)
+  getAll = async (userId: string): Promise<TagFolder[]> => {
+    assertAuthenticatedUserId(userId);
+    const { data, error } = await this.deps.storage.rpc(
+      "list_library_resources",
+      { p_scope: { type: "user", userId } },
+    );
+    if (error) {
+      throw toStorageError(error, "Failed to load tag folders");
     }
+    if (!data) {
+      return [];
+    }
+    return this.mapLibraryResourceFolders(data);
+  };
 
-    searchUserTags = async (
-        userId: string,
-        params: SearchUserTagsParams = {},
-    ): Promise<SearchUserTagsResult> => {
-        assertAuthenticatedUserId(userId)
-        const storage = this.deps.storage as typeof this.deps.storage & {
-            rpc: DynamicDatabaseRpc
-        }
-        const { data, error } = await storage.rpc('search_user_tags', {
-            p_query: params.query ?? '',
-            p_limit: params.limit ?? 50,
-            p_offset: params.offset ?? 0,
-            p_include_hidden: params.includeHidden ?? false,
-        })
-        if (error) {
-            throw toStorageError(error, 'Failed to search user tags')
-        }
-        const payload = isRecord(data) ? data : {}
-        const rawTags = Array.isArray(payload.tags) ? payload.tags : []
-        const tags = rawTags
-            .map((tag) => mapTagEntity(tag, { userId }))
-            .filter((tag): tag is TagEntity => tag != null)
-        return {
-            tags,
-            hasMore: payload.hasMore === true,
-        }
+  searchUserTags = async (
+    userId: string,
+    params: SearchUserTagsParams = {},
+  ): Promise<SearchUserTagsResult> => {
+    assertAuthenticatedUserId(userId);
+    const storage = this.deps.storage as typeof this.deps.storage & {
+      rpc: DynamicDatabaseRpc;
+    };
+    const { data, error } = await storage.rpc("search_user_tags", {
+      p_query: params.query ?? "",
+      p_limit: params.limit ?? 50,
+      p_offset: params.offset ?? 0,
+      p_include_hidden: params.includeHidden ?? false,
+    });
+    if (error) {
+      throw toStorageError(error, "Failed to search user tags");
     }
+    const payload = isRecord(data) ? data : {};
+    const rawTags = Array.isArray(payload.tags) ? payload.tags : [];
+    const tags = rawTags
+      .map((tag) => mapTagEntity(tag, { userId }))
+      .filter((tag): tag is TagEntity => tag != null);
+    return {
+      tags,
+      hasMore: payload.hasMore === true,
+    };
+  };
 
-    createFolder = async (userId: string, folder: TagFolder): Promise<void> => {
-        assertAuthenticatedUserId(userId)
-        const { error } = await this.deps.storage.from('user_folders').upsert({
-            id: folder.id,
-            user_id: userId,
-            name: folder.name,
-            parent_id: folder.parent_id || null,
-            members: toCommonJson(folder.members ?? []),
-            created_at: getNowIso(folder.created_at),
-            updated_at: getNowIso(folder.updated_at),
-        })
-        if (error) {
-            throw error
-        }
+  createFolder = async (userId: string, folder: TagFolder): Promise<void> => {
+    assertAuthenticatedUserId(userId);
+    const { error } = await this.deps.storage.from("user_folders").upsert({
+      id: folder.id,
+      user_id: userId,
+      name: folder.name,
+      parent_id: folder.parent_id || null,
+      members: toCommonJson(folder.members ?? []),
+      created_at: getNowIso(folder.created_at),
+      updated_at: getNowIso(folder.updated_at),
+    });
+    if (error) {
+      throw error;
     }
+  };
 
-    updateFolder = async (
-        userId: string,
-        folderId: string,
-        updates: Partial<TagFolder>,
-    ): Promise<void> => {
-        assertAuthenticatedUserId(userId)
-        const { error } = await this.deps.storage
-            .from('user_folders')
-            .update({
-                name: updates.name,
-                parent_id: updates.parent_id === '' ? null : updates.parent_id,
-                members: updates.members
-                    ? toCommonJson(updates.members)
-                    : undefined,
-                updated_at: getNowIso(updates.updated_at),
-            })
-            .eq('id', folderId)
-            .eq('user_id', userId)
-        if (error) {
-            throw error
-        }
+  updateFolder = async (
+    userId: string,
+    folderId: string,
+    updates: Partial<TagFolder>,
+  ): Promise<void> => {
+    assertAuthenticatedUserId(userId);
+    const { error } = await this.deps.storage
+      .from("user_folders")
+      .update({
+        name: updates.name,
+        parent_id: updates.parent_id === "" ? null : updates.parent_id,
+        members: updates.members ? toCommonJson(updates.members) : undefined,
+        updated_at: getNowIso(updates.updated_at),
+      })
+      .eq("id", folderId)
+      .eq("user_id", userId);
+    if (error) {
+      throw error;
     }
+  };
 
-    deleteFolder = async (userId: string, folderId: string): Promise<void> => {
-        assertAuthenticatedUserId(userId)
-        const { error } = await this.deps.storage
-            .from('user_folders')
-            .delete()
-            .eq('id', folderId)
-            .eq('user_id', userId)
-        if (error) {
-            throw error
-        }
+  deleteFolder = async (userId: string, folderId: string): Promise<void> => {
+    assertAuthenticatedUserId(userId);
+    const { error } = await this.deps.storage
+      .from("user_folders")
+      .delete()
+      .eq("id", folderId)
+      .eq("user_id", userId);
+    if (error) {
+      throw error;
     }
+  };
 
-    getFolder = async (
-        userId: string,
-        folderId: string,
-    ): Promise<TagFolder | null> => {
-        assertAuthenticatedUserId(userId)
-        const { data, error } = await this.deps.storage
-            .from('user_folders')
-            .select('*')
-            .eq('id', folderId)
-            .or(`user_id.eq.${userId},user_id.is.null`)
-            .maybeSingle()
-        if (error) {
-            throw toStorageError(error, 'Failed to load tag folder')
-        }
-        return data ? this.mapRowToFolder(data) : null
+  getFolder = async (
+    userId: string,
+    folderId: string,
+  ): Promise<TagFolder | null> => {
+    assertAuthenticatedUserId(userId);
+    const { data, error } = await this.deps.storage
+      .from("user_folders")
+      .select("*")
+      .eq("id", folderId)
+      .or(`user_id.eq.${userId},user_id.is.null`)
+      .maybeSingle();
+    if (error) {
+      throw toStorageError(error, "Failed to load tag folder");
     }
+    return data ? this.mapRowToFolder(data) : null;
+  };
 
-    getFolderMembers = async (
-        userId: string,
-        folderId: string,
-    ): Promise<FolderMember[]> => {
-        const folder = await this.getFolder(userId, folderId)
-        return folder?.members ?? []
-    }
+  getFolderMembers = async (
+    userId: string,
+    folderId: string,
+  ): Promise<FolderMember[]> => {
+    const folder = await this.getFolder(userId, folderId);
+    return folder?.members ?? [];
+  };
 
-    updateFolderMembers = async (
-        userId: string,
-        folderId: string,
-        members: FolderMember[],
-    ): Promise<void> => {
-        assertAuthenticatedUserId(userId)
-        const { error } = await this.deps.storage
-            .from('user_folders')
-            .update({
-                members: toCommonJson(members),
-                updated_at: getNowIso(),
-            })
-            .eq('id', folderId)
-            .eq('user_id', userId)
-        if (error) {
-            throw error
-        }
+  updateFolderMembers = async (
+    userId: string,
+    folderId: string,
+    members: FolderMember[],
+  ): Promise<void> => {
+    assertAuthenticatedUserId(userId);
+    const { error } = await this.deps.storage
+      .from("user_folders")
+      .update({
+        members: toCommonJson(members),
+        updated_at: getNowIso(),
+      })
+      .eq("id", folderId)
+      .eq("user_id", userId);
+    if (error) {
+      throw error;
     }
+  };
 
-    addFolderMember = async (
-        userId: string,
-        folderId: string,
-        member: FolderMember,
-    ): Promise<void> => {
-        const members = await this.getFolderMembers(userId, folderId)
-        const filtered = members.filter((m) => m.id !== member.id)
-        await this.updateFolderMembers(userId, folderId, [...filtered, member])
-    }
+  addFolderMember = async (
+    userId: string,
+    folderId: string,
+    member: FolderMember,
+  ): Promise<void> => {
+    const members = await this.getFolderMembers(userId, folderId);
+    const filtered = members.filter((m) => m.id !== member.id);
+    await this.updateFolderMembers(userId, folderId, [...filtered, member]);
+  };
 
-    deleteFolderMember = async (
-        userId: string,
-        folderId: string,
-        memberId: string,
-    ): Promise<void> => {
-        const members = await this.getFolderMembers(userId, folderId)
-        await this.updateFolderMembers(
-            userId,
-            folderId,
-            members.filter((member) => member.id !== memberId),
-        )
-    }
+  deleteFolderMember = async (
+    userId: string,
+    folderId: string,
+    memberId: string,
+  ): Promise<void> => {
+    const members = await this.getFolderMembers(userId, folderId);
+    await this.updateFolderMembers(
+      userId,
+      folderId,
+      members.filter((member) => member.id !== memberId),
+    );
+  };
 }

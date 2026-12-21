@@ -1,1 +1,1 @@
-export { LatestRequest } from './latest-request'
+export { LatestRequest } from "./latest-request";

@@ -1,4 +1,4 @@
-const placeholderSelector = '.annotator-placeholder'
+const placeholderSelector = ".annotator-placeholder";
 
 /**
  * Create or return a placeholder element for anchoring.
@@ -17,23 +17,23 @@ const placeholderSelector = '.annotator-placeholder'
  *   rendered.
  */
 export function createPlaceholder(container: HTMLElement) {
-    let placeholder = container.querySelector(placeholderSelector)
-    if (placeholder) {
-        return placeholder
-    }
-    placeholder = document.createElement('span')
-    placeholder.classList.add('annotator-placeholder')
-    placeholder.textContent = 'Loading annotations...'
-    container.appendChild(placeholder)
-    return placeholder
+  let placeholder = container.querySelector(placeholderSelector);
+  if (placeholder) {
+    return placeholder;
+  }
+  placeholder = document.createElement("span");
+  placeholder.classList.add("annotator-placeholder");
+  placeholder.textContent = "Loading annotations...";
+  container.appendChild(placeholder);
+  return placeholder;
 }
 
 export function hasPlaceholder(container: HTMLElement): boolean {
-    return container.querySelector(placeholderSelector) !== null
+  return container.querySelector(placeholderSelector) !== null;
 }
 
 export function removePlaceholder(container: HTMLElement) {
-    container.querySelector(placeholderSelector)?.remove()
+  container.querySelector(placeholderSelector)?.remove();
 }
 
 /**
@@ -43,8 +43,8 @@ export function removePlaceholder(container: HTMLElement) {
  * anchor is inside a placeholder.
  */
 export function isInPlaceholder(node: Node): boolean {
-    if (!node.parentElement) {
-        return false
-    }
-    return node.parentElement.closest(placeholderSelector) !== null
+  if (!node.parentElement) {
+    return false;
+  }
+  return node.parentElement.closest(placeholderSelector) !== null;
 }

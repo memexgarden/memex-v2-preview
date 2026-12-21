@@ -1,7 +1,7 @@
 {
-    "imageOnlyDescription": "Description: analytics dashboard, line charts, interface screenshot, annotations",
-    "mixedTopLevelImageDescription": "Description: workspace board, browser tabs, notes, planning view",
-    "mixedThumbnailDescription": "Description: podcast clip, subtitle overlay, close-up speaker, interview frame",
-    "videoSummary": "Video about agent self-awareness, continual learning, and how memory changes team collaboration.",
-    "videoThumbnailDescription": "Description: podcast clip, subtitle overlay, close-up speaker, interview frame"
+  "imageOnlyDescription": "Description: analytics dashboard, line charts, interface screenshot, annotations",
+  "mixedTopLevelImageDescription": "Description: workspace board, browser tabs, notes, planning view",
+  "mixedThumbnailDescription": "Description: podcast clip, subtitle overlay, close-up speaker, interview frame",
+  "videoSummary": "Video about agent self-awareness, continual learning, and how memory changes team collaboration.",
+  "videoThumbnailDescription": "Description: podcast clip, subtitle overlay, close-up speaker, interview frame"
 }

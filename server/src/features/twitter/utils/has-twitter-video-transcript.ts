@@ -1,13 +1,13 @@
-import type { VideoMediaEntry } from '@app/common/features/page-interactions/types'
-import { isTranscriptBodyRef } from '@app/common/features/content-bodies/utils'
-import { hasResolvedTwitterVideoTranscript } from '@app/common/features/twitter/utils/media'
+import type { VideoMediaEntry } from "@app/common/features/page-interactions/types";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { hasResolvedTwitterVideoTranscript } from "@app/common/features/twitter/utils/media";
 
 // A stored transcript is held in object storage and only referenced by
 // `transcript_ref` in metadata.
 export function hasTwitterVideoTranscript(video: VideoMediaEntry): boolean {
-    return (
-        hasResolvedTwitterVideoTranscript(video) ||
-        (isTranscriptBodyRef(video.transcript_ref) &&
-            video.transcript_ref.languages.length > 0)
-    )
+  return (
+    hasResolvedTwitterVideoTranscript(video) ||
+    (isTranscriptBodyRef(video.transcript_ref) &&
+      video.transcript_ref.languages.length > 0)
+  );
 }

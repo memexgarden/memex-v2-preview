@@ -1,6 +1,6 @@
-import type { BrowserStorageArea } from '@/features/local-storage/storage/types'
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 
-const LINKED_SESSION_KEY = 'memex-auth-extension-link-session-v1'
+const LINKED_SESSION_KEY = "memex-auth-extension-link-session-v1";
 
 /**
  * The session this client already linked or received through the browser's
@@ -8,13 +8,13 @@ const LINKED_SESSION_KEY = 'memex-auth-extension-link-session-v1'
  * restart does not undo a sign-out on the other side.
  */
 export class AuthExtensionSessionLinkStorage {
-    constructor(private readonly storage: BrowserStorageArea) {}
-    async getLinkedSessionId(): Promise<string | null> {
-        const values = await this.storage.get(LINKED_SESSION_KEY)
-        const value: unknown = values[LINKED_SESSION_KEY]
-        return typeof value === 'string' ? value : null
-    }
-    setLinkedSessionId(sessionId: string): Promise<void> {
-        return this.storage.set({ [LINKED_SESSION_KEY]: sessionId })
-    }
+  constructor(private readonly storage: BrowserStorageArea) {}
+  async getLinkedSessionId(): Promise<string | null> {
+    const values = await this.storage.get(LINKED_SESSION_KEY);
+    const value: unknown = values[LINKED_SESSION_KEY];
+    return typeof value === "string" ? value : null;
+  }
+  setLinkedSessionId(sessionId: string): Promise<void> {
+    return this.storage.set({ [LINKED_SESSION_KEY]: sessionId });
+  }
 }

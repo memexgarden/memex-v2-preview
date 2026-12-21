@@ -2,29 +2,29 @@
  * Get the node name for use in generating an xpath expression.
  */
 function getNodeName(node: Node): string {
-    const nodeName = node.nodeName.toLowerCase()
-    return nodeName === '#text' ? 'text()' : nodeName
+  const nodeName = node.nodeName.toLowerCase();
+  return nodeName === "#text" ? "text()" : nodeName;
 }
 
 /**
  * Get the node's one-based position among siblings with the same node name.
  */
 function getNodePosition(node: Node): number {
-    let pos = 0
-    let tmp: Node | null = node
-    while (tmp) {
-        if (tmp.nodeName === node.nodeName) {
-            pos += 1
-        }
-        tmp = tmp.previousSibling
+  let pos = 0;
+  let tmp: Node | null = node;
+  while (tmp) {
+    if (tmp.nodeName === node.nodeName) {
+      pos += 1;
     }
-    return pos
+    tmp = tmp.previousSibling;
+  }
+  return pos;
 }
 
 function getPathSegment(node: Node): string {
-    const name = getNodeName(node)
-    const pos = getNodePosition(node)
-    return `${name}[${pos}]`
+  const name = getNodeName(node);
+  const pos = getNodePosition(node);
+  return `${name}[${pos}]`;
 }
 
 /**
@@ -35,20 +35,20 @@ function getPathSegment(node: Node): string {
  * @param root - Root node to which the returned path is relative
  */
 export function xpathFromNode(node: Node, root: Node) {
-    let xpath = ''
+  let xpath = "";
 
-    let elem: Node | null = node
-    while (elem !== root) {
-        if (!elem) {
-            throw new Error('Node is not a descendant of root')
-        }
-        xpath = getPathSegment(elem) + '/' + xpath
-        elem = elem.parentNode
+  let elem: Node | null = node;
+  while (elem !== root) {
+    if (!elem) {
+      throw new Error("Node is not a descendant of root");
     }
-    xpath = '/' + xpath
-    xpath = xpath.replace(/\/$/, '')
+    xpath = getPathSegment(elem) + "/" + xpath;
+    elem = elem.parentNode;
+  }
+  xpath = "/" + xpath;
+  xpath = xpath.replace(/\/$/, "");
 
-    return xpath
+  return xpath;
 }
 
 /**
@@ -56,24 +56,24 @@ export function xpathFromNode(node: Node, root: Node) {
  * `nodeName` (case insensitive).
  */
 function nthChildOfType(
-    element: Element,
-    nodeName: string,
-    index: number,
+  element: Element,
+  nodeName: string,
+  index: number,
 ): Element | null {
-    nodeName = nodeName.toUpperCase()
+  nodeName = nodeName.toUpperCase();
 
-    let matchIndex = -1
-    for (let i = 0; i < element.children.length; i++) {
-        const child = element.children[i]
-        if (child.nodeName.toUpperCase() === nodeName) {
-            ++matchIndex
-            if (matchIndex === index) {
-                return child
-            }
-        }
+  let matchIndex = -1;
+  for (let i = 0; i < element.children.length; i++) {
+    const child = element.children[i];
+    if (child.nodeName.toUpperCase() === nodeName) {
+      ++matchIndex;
+      if (matchIndex === index) {
+        return child;
+      }
     }
+  }
 
-    return null
+  return null;
 }
 
 /**
@@ -94,49 +94,46 @@ function nthChildOfType(
  * An error is thrown if `xpath` is not a simple XPath.
  */
 function evaluateSimpleXPath(xpath: string, root: Element): Element | null {
-    const isSimpleXPath =
-        xpath.match(/^(\/[A-Za-z0-9-]+(\[[0-9]+\])?)+$/) !== null
-    if (!isSimpleXPath) {
-        throw new Error('Expression is not a simple XPath')
+  const isSimpleXPath =
+    xpath.match(/^(\/[A-Za-z0-9-]+(\[[0-9]+\])?)+$/) !== null;
+  if (!isSimpleXPath) {
+    throw new Error("Expression is not a simple XPath");
+  }
+
+  const segments = xpath.split("/");
+  let element = root;
+
+  // Remove leading empty segment. The regex above validates that the XPath
+  // has at least two segments, with the first being empty and the others non-empty.
+  segments.shift();
+
+  for (const segment of segments) {
+    let elementName;
+    let elementIndex;
+
+    const separatorPos = segment.indexOf("[");
+    if (separatorPos !== -1) {
+      elementName = segment.slice(0, separatorPos);
+
+      const indexStr = segment.slice(separatorPos + 1, segment.indexOf("]"));
+      elementIndex = parseInt(indexStr) - 1;
+      if (elementIndex < 0) {
+        return null;
+      }
+    } else {
+      elementName = segment;
+      elementIndex = 0;
     }
 
-    const segments = xpath.split('/')
-    let element = root
-
-    // Remove leading empty segment. The regex above validates that the XPath
-    // has at least two segments, with the first being empty and the others non-empty.
-    segments.shift()
-
-    for (const segment of segments) {
-        let elementName
-        let elementIndex
-
-        const separatorPos = segment.indexOf('[')
-        if (separatorPos !== -1) {
-            elementName = segment.slice(0, separatorPos)
-
-            const indexStr = segment.slice(
-                separatorPos + 1,
-                segment.indexOf(']'),
-            )
-            elementIndex = parseInt(indexStr) - 1
-            if (elementIndex < 0) {
-                return null
-            }
-        } else {
-            elementName = segment
-            elementIndex = 0
-        }
-
-        const child = nthChildOfType(element, elementName, elementIndex)
-        if (!child) {
-            return null
-        }
-
-        element = child
+    const child = nthChildOfType(element, elementName, elementIndex);
+    if (!child) {
+      return null;
     }
 
-    return element
+    element = child;
+  }
+
+  return element;
 }
 
 /**
@@ -146,22 +143,22 @@ function evaluateSimpleXPath(xpath: string, root: Element): Element | null {
  *   node = nodeFromXPath('/main/article[1]/p[3]', document.body)
  */
 export function nodeFromXPath(
-    xpath: string,
-    /* istanbul ignore next */
-    root: Element = document.body,
+  xpath: string,
+  /* istanbul ignore next */
+  root: Element = document.body,
 ): Node | null {
-    try {
-        return evaluateSimpleXPath(xpath, root)
-    } catch {
-        return document.evaluate(
-            '.' + xpath,
-            root,
+  try {
+    return evaluateSimpleXPath(xpath, root);
+  } catch {
+    return document.evaluate(
+      "." + xpath,
+      root,
 
-            // nb. The `namespaceResolver` and `result` arguments are optional in the spec
-            // but required in Edge Legacy.
-            null /* namespaceResolver */,
-            XPathResult.FIRST_ORDERED_NODE_TYPE,
-            null /* result */,
-        ).singleNodeValue
-    }
+      // nb. The `namespaceResolver` and `result` arguments are optional in the spec
+      // but required in Edge Legacy.
+      null /* namespaceResolver */,
+      XPathResult.FIRST_ORDERED_NODE_TYPE,
+      null /* result */,
+    ).singleNodeValue;
+  }
 }

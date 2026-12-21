@@ -1,6 +1,6 @@
-export { LinkedInService } from './linkedin-service'
+export { LinkedInService } from "./linkedin-service";
 export type {
-    LinkedInCompanyAcquisition,
-    LinkedInPostAcquisition,
-    LinkedInServiceInterface,
-} from '../types'
+  LinkedInCompanyAcquisition,
+  LinkedInPostAcquisition,
+  LinkedInServiceInterface,
+} from "../types";

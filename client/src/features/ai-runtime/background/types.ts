@@ -1,90 +1,90 @@
 import type {
-    AiExecution,
-    AiExecutionEvent,
-    AiExecutionStartRequest,
-    AiRuntimeConnection,
-    AiRuntimeModel,
-    AiRuntimeTaskPreference,
-    AiRuntimeTaskSelection,
-    AiRuntimeTaskKind,
-} from '@app/common/features/ai-runtime'
-import type { BackgroundModuleRemoteInterface } from '@/background-worker/common'
-import type { RpcCallOptions } from '@/features/web-extension-rpc/types'
+  AiExecution,
+  AiExecutionEvent,
+  AiExecutionStartRequest,
+  AiRuntimeConnection,
+  AiRuntimeModel,
+  AiRuntimeTaskPreference,
+  AiRuntimeTaskSelection,
+  AiRuntimeTaskKind,
+} from "@app/common/features/ai-runtime";
+import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type {
-    AiRuntimeApprovalDecisionInput,
-    AiRuntimeSubscriptionCeremony,
-    CreateAiRuntimeApiKeyConnectionInput,
-    StartAiRuntimeSubscriptionInput,
-    UpdateAiRuntimeTaskPreferenceInput,
-} from '../services/types'
+  AiRuntimeApprovalDecisionInput,
+  AiRuntimeSubscriptionCeremony,
+  CreateAiRuntimeApiKeyConnectionInput,
+  StartAiRuntimeSubscriptionInput,
+  UpdateAiRuntimeTaskPreferenceInput,
+} from "../services/types";
 
 export type AiExecutionsBackgroundEvent =
-    | {
-          type: 'executionStateChanged'
-          executionId: string
-          status: AiExecution['status']
-          updatedAt: string
-      }
-    | {
-          type: 'executionEvent'
-          event: AiExecutionEvent
-      }
-    | {
-          type: 'connectionChanged'
-          connection: AiRuntimeConnection
-      }
-    | {
-          type: 'connectionDeleted'
-          connectionId: string
-      }
-    | {
-          type: 'subscriptionChanged'
-          ceremony: AiRuntimeSubscriptionCeremony
-      }
+  | {
+      type: "executionStateChanged";
+      executionId: string;
+      status: AiExecution["status"];
+      updatedAt: string;
+    }
+  | {
+      type: "executionEvent";
+      event: AiExecutionEvent;
+    }
+  | {
+      type: "connectionChanged";
+      connection: AiRuntimeConnection;
+    }
+  | {
+      type: "connectionDeleted";
+      connectionId: string;
+    }
+  | {
+      type: "subscriptionChanged";
+      ceremony: AiRuntimeSubscriptionCeremony;
+    };
 
 export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<AiExecutionsBackgroundEvent> {
-    resolveTaskSelection(
-        taskKind: AiRuntimeTaskKind,
-        selection?: { connectionId?: string; modelId?: string },
-    ): Promise<AiRuntimeTaskSelection>
-    listConnections(): Promise<AiRuntimeConnection[]>
-    listConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>
-    /** Rediscovers the connection's models from its provider. */
-    refreshConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>
-    createApiKeyConnection(
-        input: CreateAiRuntimeApiKeyConnectionInput,
-    ): Promise<AiRuntimeConnection>
-    startSubscription(
-        input: StartAiRuntimeSubscriptionInput,
-    ): Promise<AiRuntimeSubscriptionCeremony>
-    getSubscription(ceremonyId: string): Promise<AiRuntimeSubscriptionCeremony>
-    streamSubscription(
-        ceremonyId: string,
-        rpcOptions?: RpcCallOptions,
-    ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony>
-    cancelSubscription(ceremonyId: string): Promise<void>
-    submitSubscriptionCode(ceremonyId: string, code: string): Promise<void>
-    validateConnection(connectionId: string): Promise<AiRuntimeConnection>
-    deleteConnection(connectionId: string): Promise<void>
-    getTaskPreference(
-        taskKind: AiRuntimeTaskKind,
-    ): Promise<AiRuntimeTaskPreference | null>
-    updateTaskPreference(
-        taskKind: AiRuntimeTaskKind,
-        input: UpdateAiRuntimeTaskPreferenceInput,
-    ): Promise<AiRuntimeTaskPreference>
-    startExecution(request: AiExecutionStartRequest): Promise<AiExecution>
-    getExecution(executionId: string): Promise<AiExecution>
-    streamExecution(
-        executionId: string,
-        options?: { after?: number },
-        rpcOptions?: RpcCallOptions,
-    ): AsyncIterableIterator<AiExecutionEvent>
-    decideApproval(
-        executionId: string,
-        approvalId: string,
-        input: AiRuntimeApprovalDecisionInput,
-    ): Promise<void>
-    steerExecution(executionId: string, text: string): Promise<void>
-    cancelExecution(executionId: string): Promise<void>
+  resolveTaskSelection(
+    taskKind: AiRuntimeTaskKind,
+    selection?: { connectionId?: string; modelId?: string },
+  ): Promise<AiRuntimeTaskSelection>;
+  listConnections(): Promise<AiRuntimeConnection[]>;
+  listConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
+  /** Rediscovers the connection's models from its provider. */
+  refreshConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
+  createApiKeyConnection(
+    input: CreateAiRuntimeApiKeyConnectionInput,
+  ): Promise<AiRuntimeConnection>;
+  startSubscription(
+    input: StartAiRuntimeSubscriptionInput,
+  ): Promise<AiRuntimeSubscriptionCeremony>;
+  getSubscription(ceremonyId: string): Promise<AiRuntimeSubscriptionCeremony>;
+  streamSubscription(
+    ceremonyId: string,
+    rpcOptions?: RpcCallOptions,
+  ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony>;
+  cancelSubscription(ceremonyId: string): Promise<void>;
+  submitSubscriptionCode(ceremonyId: string, code: string): Promise<void>;
+  validateConnection(connectionId: string): Promise<AiRuntimeConnection>;
+  deleteConnection(connectionId: string): Promise<void>;
+  getTaskPreference(
+    taskKind: AiRuntimeTaskKind,
+  ): Promise<AiRuntimeTaskPreference | null>;
+  updateTaskPreference(
+    taskKind: AiRuntimeTaskKind,
+    input: UpdateAiRuntimeTaskPreferenceInput,
+  ): Promise<AiRuntimeTaskPreference>;
+  startExecution(request: AiExecutionStartRequest): Promise<AiExecution>;
+  getExecution(executionId: string): Promise<AiExecution>;
+  streamExecution(
+    executionId: string,
+    options?: { after?: number },
+    rpcOptions?: RpcCallOptions,
+  ): AsyncIterableIterator<AiExecutionEvent>;
+  decideApproval(
+    executionId: string,
+    approvalId: string,
+    input: AiRuntimeApprovalDecisionInput,
+  ): Promise<void>;
+  steerExecution(executionId: string, text: string): Promise<void>;
+  cancelExecution(executionId: string): Promise<void>;
 }

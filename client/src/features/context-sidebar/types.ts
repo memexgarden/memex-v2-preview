@@ -1,1 +1,1 @@
-export type { ContextSidebarShellProps } from './ui'
+export type { ContextSidebarShellProps } from "./ui";

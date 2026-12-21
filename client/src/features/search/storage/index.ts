@@ -1,1 +1,1 @@
-export * from './search-storage'
+export * from "./search-storage";

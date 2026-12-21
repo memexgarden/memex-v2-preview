@@ -1,20 +1,20 @@
 import type {
-    AiExecutionControlCommand,
-    AiExecutionEvent,
-    AiExecutionRequest,
-    AiExecutionSessionBinding,
-} from './executions'
+  AiExecutionControlCommand,
+  AiExecutionEvent,
+  AiExecutionRequest,
+  AiExecutionSessionBinding,
+} from "./executions";
 import type {
-    AiRuntimeCapabilitySnapshot,
-    AiRuntimeConnection,
-    AiRuntimeProvider,
-} from './providers'
+  AiRuntimeCapabilitySnapshot,
+  AiRuntimeConnection,
+  AiRuntimeProvider,
+} from "./providers";
 
 export interface AiRuntimeAdapterExecutionContext {
-    connection: AiRuntimeConnection
-    request: AiExecutionRequest
-    sessionBinding?: AiExecutionSessionBinding
-    controlCommands: AsyncIterable<AiExecutionControlCommand>
+  connection: AiRuntimeConnection;
+  request: AiExecutionRequest;
+  sessionBinding?: AiExecutionSessionBinding;
+  controlCommands: AsyncIterable<AiExecutionControlCommand>;
 }
 
 /**
@@ -22,9 +22,9 @@ export interface AiRuntimeAdapterExecutionContext {
  * only normalized, durable events through this boundary.
  */
 export interface ProviderRuntimeAdapter {
-    readonly provider: AiRuntimeProvider
-    getCapabilities(): Promise<AiRuntimeCapabilitySnapshot>
-    execute(
-        context: AiRuntimeAdapterExecutionContext,
-    ): AsyncIterable<AiExecutionEvent>
+  readonly provider: AiRuntimeProvider;
+  getCapabilities(): Promise<AiRuntimeCapabilitySnapshot>;
+  execute(
+    context: AiRuntimeAdapterExecutionContext,
+  ): AsyncIterable<AiExecutionEvent>;
 }

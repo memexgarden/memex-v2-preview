@@ -27,10 +27,10 @@ pnpm run validate:touched client/src/changed-file.tsx common/changed-file.ts
 - Add `--typecheck` only when the change affects public types, cross-workspace contracts, `tsconfig` or package wiring, generated types, or another broad TypeScript surface.
 - Do not run package-wide typechecks repeatedly while work is still in progress. Use focused lint/touched validation during iteration, then run one affected-area source typecheck before handoff when the implementation is complete.
 - Regular typecheck commands exclude test files. Run a test file typecheck when the change adds or changes tests, and in CI:
-    - `pnpm run check:ext:tests`
-    - `pnpm run check:backend:tests`
-    - `pnpm run check:mobile:tests`
-    - `pnpm run check:common:tests`
+  - `pnpm run check:ext:tests`
+  - `pnpm run check:backend:tests`
+  - `pnpm run check:mobile:tests`
+  - `pnpm run check:common:tests`
 - For linting without the validation wrapper, lint only the explicit files you changed:
 
 ```sh
@@ -46,18 +46,18 @@ pnpm run lint:files client/src/changed-file.tsx common/changed-file.ts
 
 - Do not run package-wide checks by default for small localized changes.
 - Package-wide commands are reserved for broad changes that touch config, shared public APIs, generated types, schemas, or intentional cross-subsystem refactors:
-    - `pnpm run check:ext`
-    - `pnpm run check:backend`
-    - `pnpm run check:mobile`
-    - `pnpm run check:common`
-    - `pnpm run lint:ext`
-    - `pnpm run lint:backend`
-    - `pnpm run lint:common`
+  - `pnpm run check:ext`
+  - `pnpm run check:backend`
+  - `pnpm run check:mobile`
+  - `pnpm run check:common`
+  - `pnpm run lint:ext`
+  - `pnpm run lint:backend`
+  - `pnpm run lint:common`
 - Full source-plus-test typechecks are for CI, a change across many tests, or test/typecheck agents:
-    - `pnpm run check:ext:all`
-    - `pnpm run check:backend:all`
-    - `pnpm run check:mobile:all`
-    - `pnpm run check:common:all`
+  - `pnpm run check:ext:all`
+  - `pnpm run check:backend:all`
+  - `pnpm run check:mobile:all`
+  - `pnpm run check:common:all`
 - Package-wide commands have a confirmation guard. If a full check is genuinely required in a non-interactive run, rerun with `MEMEX_FULL_CHECK_CONFIRMED=1` and state why focused validation was insufficient.
 - Do not use `MEMEX_FULL_CHECK_CONFIRMED=1` just to bypass the guard after routine edits.
 - `pnpm run ci:checks` is the exception: `pnpm run pr:ship` and `pnpm run pr:push` run it once for each head that goes to review, so it sets the variable itself.

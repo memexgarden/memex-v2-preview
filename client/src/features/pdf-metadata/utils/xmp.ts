@@ -1,1 +1,1 @@
-export * from '@/features/core/utils/pdf-xmp'
+export * from "@/features/core/utils/pdf-xmp";

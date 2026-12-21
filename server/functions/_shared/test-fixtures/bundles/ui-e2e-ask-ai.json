@@ -1,35 +1,35 @@
 {
-    "id": "ui-e2e-ask-ai",
-    "embeddings": [],
-    "deterministicEmbeddingInputs": [],
-    "queryRewrites": [],
-    "rerank": {
-        "originalQuery": "",
-        "rankedMatchOrder": []
+  "id": "ui-e2e-ask-ai",
+  "embeddings": [],
+  "deterministicEmbeddingInputs": [],
+  "queryRewrites": [],
+  "rerank": {
+    "originalQuery": "",
+    "rankedMatchOrder": []
+  },
+  "threadTitles": [
+    {
+      "promptPrefix": "UI_E2E_ASK_CHAT_01",
+      "output": "UI E2E Ask AI"
     },
-    "threadTitles": [
-        {
-            "promptPrefix": "UI_E2E_ASK_CHAT_01",
-            "output": "UI E2E Ask AI"
-        },
-        {
-            "promptPrefix": "UI_E2E_ASK_CHAT_03_FAILURE",
-            "output": "UI E2E Ask AI failure"
-        },
-        {
-            "promptPrefix": "UI_E2E_ASK_REF",
-            "output": "UI E2E Ask AI reference"
-        }
-    ],
-    "assistant": {
-        "baseResponse": "The deterministic answer is complete.",
-        "iranKeywords": [],
-        "biotechKeywords": [],
-        "streamChunks": ["The deterministic ", "answer is complete."],
-        "failurePromptMarker": "UI_E2E_ASK_CHAT_03_FAILURE",
-        "failureChunks": [
-            "A partial response that must not become a successful turn."
-        ],
-        "searchDecision": "reuse-existing"
+    {
+      "promptPrefix": "UI_E2E_ASK_CHAT_03_FAILURE",
+      "output": "UI E2E Ask AI failure"
+    },
+    {
+      "promptPrefix": "UI_E2E_ASK_REF",
+      "output": "UI E2E Ask AI reference"
     }
+  ],
+  "assistant": {
+    "baseResponse": "The deterministic answer is complete.",
+    "iranKeywords": [],
+    "biotechKeywords": [],
+    "streamChunks": ["The deterministic ", "answer is complete."],
+    "failurePromptMarker": "UI_E2E_ASK_CHAT_03_FAILURE",
+    "failureChunks": [
+      "A partial response that must not become a successful turn."
+    ],
+    "searchDecision": "reuse-existing"
+  }
 }

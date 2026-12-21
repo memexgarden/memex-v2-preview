@@ -1,159 +1,157 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import process from 'node:process'
-import { fileURLToPath } from 'node:url'
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '../..',
-)
-const registryPath = path.join(repoRoot, 'server/src/functions/registry.ts')
-const functionsRoot = path.join(repoRoot, 'server/functions')
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+const registryPath = path.join(repoRoot, "server/src/functions/registry.ts");
+const functionsRoot = path.join(repoRoot, "server/functions");
 const outputPath = path.join(
-    repoRoot,
-    'server/src/functions/generated-options.ts',
-)
+  repoRoot,
+  "server/src/functions/generated-options.ts",
+);
 
 function readRegisteredFunctionNames(registrySource) {
-    const mapMatch = registrySource.match(
-        /const registeredFunctionKinds[^=]*=\s*\{([\s\S]*?)\n\}/,
-    )
-    if (!mapMatch) {
-        throw new Error('Could not find registeredFunctionKinds')
-    }
+  const mapMatch = registrySource.match(
+    /const registeredFunctionKinds[^=]*=\s*\{([\s\S]*?)\n\}/,
+  );
+  if (!mapMatch) {
+    throw new Error("Could not find registeredFunctionKinds");
+  }
 
-    // Prettier drops the quotes of keys such as `checkout` and `search`.
-    return [
-        ...mapMatch[1].matchAll(/(?:['"]([^'"]+)['"]|([A-Za-z_$][\w$]*))\s*:/g),
-    ].map((match) => match[1] ?? match[2])
+  // Prettier drops the quotes of keys such as `checkout` and `search`.
+  return [
+    ...mapMatch[1].matchAll(/(?:['"]([^'"]+)['"]|([A-Za-z_$][\w$]*))\s*:/g),
+  ].map((match) => match[1] ?? match[2]);
 }
 
 function parseImportedSymbols(source) {
-    const parseMatches = (matches) =>
-        [...matches].map((match) => ({
-            symbols: match[1]
-                .split(',')
-                .map((value) => value.trim())
-                .filter(Boolean),
-            source: match[2],
-        }))
+  const parseMatches = (matches) =>
+    [...matches].map((match) => ({
+      symbols: match[1]
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+      source: match[2],
+    }));
 
-    return [
-        ...parseMatches(
-            source.matchAll(
-                /import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"]/g,
-            ),
-        ),
-        ...parseMatches(
-            source.matchAll(
-                /const\s*\{([\s\S]*?)\}\s*=\s*await\s+import\(\s*['"]([^'"]+)['"]\s*\)/g,
-            ),
-        ),
-    ]
+  return [
+    ...parseMatches(
+      source.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"]/g),
+    ),
+    ...parseMatches(
+      source.matchAll(
+        /const\s*\{([\s\S]*?)\}\s*=\s*await\s+import\(\s*['"]([^'"]+)['"]\s*\)/g,
+      ),
+    ),
+  ];
 }
 
 function toBackendImportPath(vendoredPath) {
-    const marker = 'vendored/server-src/'
-    const markerIndex = vendoredPath.indexOf(marker)
-    if (markerIndex < 0) {
-        throw new Error(`Unsupported function source: ${vendoredPath}`)
-    }
+  const marker = "vendored/server-src/";
+  const markerIndex = vendoredPath.indexOf(marker);
+  if (markerIndex < 0) {
+    throw new Error(`Unsupported function source: ${vendoredPath}`);
+  }
 
-    return `../${vendoredPath
-        .slice(markerIndex + marker.length)
-        .replace(/\.ts$/, '.js')}`
+  return `../${vendoredPath
+    .slice(markerIndex + marker.length)
+    .replace(/\.ts$/, ".js")}`;
 }
 
 async function readFunctionOptionDefinition(functionName) {
-    if (functionName === 'get-current-billing-summary') {
-        return {
-            importPath:
-                '../features/entitlements/functions/get-current-billing-summary.js',
-            optionExport: 'getCurrentBillingSummaryOptions',
-        }
-    }
-
-    const entrypointPath = path.join(functionsRoot, functionName, 'index.ts')
-    const source = await readFile(entrypointPath, 'utf8')
-    const handlerCall = source.match(
-        /createFunctionHandler\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)/s,
-    )
-    if (!handlerCall) {
-        throw new Error(
-            `Could not parse createFunctionHandler call for ${functionName}`,
-        )
-    }
-
-    const optionExport = handlerCall[1]
-    const imported = parseImportedSymbols(source).find((entry) =>
-        entry.symbols.includes(optionExport),
-    )
-    if (!imported) {
-        throw new Error(
-            `Could not find ${optionExport} import for ${functionName}`,
-        )
-    }
-
+  if (functionName === "get-current-billing-summary") {
     return {
-        importPath: toBackendImportPath(imported.source),
-        optionExport,
-    }
+      importPath:
+        "../features/entitlements/functions/get-current-billing-summary.js",
+      optionExport: "getCurrentBillingSummaryOptions",
+    };
+  }
+
+  const entrypointPath = path.join(functionsRoot, functionName, "index.ts");
+  const source = await readFile(entrypointPath, "utf8");
+  const handlerCall = source.match(
+    /createFunctionHandler\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)/s,
+  );
+  if (!handlerCall) {
+    throw new Error(
+      `Could not parse createFunctionHandler call for ${functionName}`,
+    );
+  }
+
+  const optionExport = handlerCall[1];
+  const imported = parseImportedSymbols(source).find((entry) =>
+    entry.symbols.includes(optionExport),
+  );
+  if (!imported) {
+    throw new Error(
+      `Could not find ${optionExport} import for ${functionName}`,
+    );
+  }
+
+  return {
+    importPath: toBackendImportPath(imported.source),
+    optionExport,
+  };
 }
 
 async function main() {
-    const registrySource = await readFile(registryPath, 'utf8')
-    const functionNames = readRegisteredFunctionNames(registrySource)
-    const availableEntrypoints = new Set(
-        (await readdir(functionsRoot, { withFileTypes: true }))
-            .filter((entry) => entry.isDirectory())
-            .map((entry) => entry.name),
-    )
+  const registrySource = await readFile(registryPath, "utf8");
+  const functionNames = readRegisteredFunctionNames(registrySource);
+  const availableEntrypoints = new Set(
+    (await readdir(functionsRoot, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name),
+  );
 
-    const cases = []
-    for (const functionName of functionNames) {
-        if (
-            !availableEntrypoints.has(functionName) &&
-            functionName !== 'get-current-billing-summary'
-        ) {
-            throw new Error(
-                `No function entrypoint found for registered function ${functionName}`,
-            )
-        }
-
-        const definition = await readFunctionOptionDefinition(functionName)
-        if (definition.inlineOptions) {
-            cases.push(
-                `        case '${functionName}':\n            return ${definition.inlineOptions}`,
-            )
-            continue
-        }
-
-        cases.push(
-            `        case '${functionName}': {\n` +
-                `            const module = await import('${definition.importPath}')\n` +
-                `            return module.${definition.optionExport}\n` +
-                '        }',
-        )
+  const cases = [];
+  for (const functionName of functionNames) {
+    if (
+      !availableEntrypoints.has(functionName) &&
+      functionName !== "get-current-billing-summary"
+    ) {
+      throw new Error(
+        `No function entrypoint found for registered function ${functionName}`,
+      );
     }
 
-    const output =
-        `// Generated by scripts/build-tools/generate-self-hosted-function-options.mjs.\n` +
-        `// Do not edit manually.\n\n` +
-        `import type { FunctionHandlerOptions } from './types'\n` +
-        `import type { RegisteredFunctionName } from './registry'\n\n` +
-        `export async function loadRegisteredFunctionOptions(\n` +
-        `    name: RegisteredFunctionName,\n` +
-        `): Promise<FunctionHandlerOptions> {\n` +
-        `    switch (name) {\n` +
-        `${cases.join('\n')}\n` +
-        `    }\n\n` +
-        `    throw new Error(\`No function options registered for "\${name}"\`)\n` +
-        `}\n`
+    const definition = await readFunctionOptionDefinition(functionName);
+    if (definition.inlineOptions) {
+      cases.push(
+        `        case '${functionName}':\n            return ${definition.inlineOptions}`,
+      );
+      continue;
+    }
 
-    await writeFile(outputPath, output)
-    process.stdout.write(
-        `Generated ${path.relative(repoRoot, outputPath)} for ${functionNames.length} functions\n`,
-    )
+    cases.push(
+      `        case '${functionName}': {\n` +
+        `            const module = await import('${definition.importPath}')\n` +
+        `            return module.${definition.optionExport}\n` +
+        "        }",
+    );
+  }
+
+  const output =
+    `// Generated by scripts/build-tools/generate-self-hosted-function-options.mjs.\n` +
+    `// Do not edit manually.\n\n` +
+    `import type { FunctionHandlerOptions } from './types'\n` +
+    `import type { RegisteredFunctionName } from './registry'\n\n` +
+    `export async function loadRegisteredFunctionOptions(\n` +
+    `    name: RegisteredFunctionName,\n` +
+    `): Promise<FunctionHandlerOptions> {\n` +
+    `    switch (name) {\n` +
+    `${cases.join("\n")}\n` +
+    `    }\n\n` +
+    `    throw new Error(\`No function options registered for "\${name}"\`)\n` +
+    `}\n`;
+
+  await writeFile(outputPath, output);
+  process.stdout.write(
+    `Generated ${path.relative(repoRoot, outputPath)} for ${functionNames.length} functions\n`,
+  );
 }
 
-await main()
+await main();

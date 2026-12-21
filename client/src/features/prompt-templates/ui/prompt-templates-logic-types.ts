@@ -1,89 +1,89 @@
-import type { TaskState } from '@app/common/features/core/logic/logic'
+import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
-    PromptTemplate,
-    PromptTemplateCollectionId,
-} from '@app/common/features/prompt-templates/storage/types'
-import type { JSONContent } from '@app/common/types/tiptap-json-content'
-import type { ExtUIContextType } from '@/ui-scripts/types'
+  PromptTemplate,
+  PromptTemplateCollectionId,
+} from "@app/common/features/prompt-templates/storage/types";
+import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { ExtUIContextType } from "@/ui-scripts/types";
 
 export type PromptTemplateDefaults = Array<
-    Omit<PromptTemplate, 'id' | 'orderPos'>
->
+  Omit<PromptTemplate, "id" | "orderPos">
+>;
 
 export interface PromptTemplateDraft {
-    title: string
-    promptContent: JSONContent
-    icon: string
-    model: PromptTemplate['model']
-    thinkingLevel: PromptTemplate['thinkingLevel'] | null
+  title: string;
+  promptContent: JSONContent;
+  icon: string;
+  model: PromptTemplate["model"];
+  thinkingLevel: PromptTemplate["thinkingLevel"] | null;
 }
 
 export interface PromptTemplatesState {
-    templates: PromptTemplate[]
-    templatesLoadState: TaskState
-    templatesLoadError: string | null
-    templatesSyncState: TaskState
-    templatesSyncError: string | null
-    saveTemplatesState: TaskState
-    saveTemplatesError: string | null
-    saveEditingState: TaskState
-    saveEditingError: string | null
-    deleteTemplateState: TaskState
-    deleteTemplateError: string | null
-    editingId: string | null
-    editingAnchor: HTMLElement | null
-    addButtonElement: HTMLDivElement | null
-    emojiButtonElement: HTMLButtonElement | null
-    draft: PromptTemplateDraft | null
-    isEmojiPickerOpen: boolean
-    isSearchOpen: boolean
-    isTagPickerOpen: boolean
-    orderedTemplateIds: string[]
-    templateSearchQuery: string
-    isTemplateSearchVisible: boolean
-    draggingTemplateId: string | null
-    dragTargetIndex: number | null
-    dragActiveOffset: number
-    dragLayout: {
-        ids: string[]
-        originalIndex: number
-        rowDisplacement: number
-    } | null
+  templates: PromptTemplate[];
+  templatesLoadState: TaskState;
+  templatesLoadError: string | null;
+  templatesSyncState: TaskState;
+  templatesSyncError: string | null;
+  saveTemplatesState: TaskState;
+  saveTemplatesError: string | null;
+  saveEditingState: TaskState;
+  saveEditingError: string | null;
+  deleteTemplateState: TaskState;
+  deleteTemplateError: string | null;
+  editingId: string | null;
+  editingAnchor: HTMLElement | null;
+  addButtonElement: HTMLDivElement | null;
+  emojiButtonElement: HTMLButtonElement | null;
+  draft: PromptTemplateDraft | null;
+  isEmojiPickerOpen: boolean;
+  isSearchOpen: boolean;
+  isTagPickerOpen: boolean;
+  orderedTemplateIds: string[];
+  templateSearchQuery: string;
+  isTemplateSearchVisible: boolean;
+  draggingTemplateId: string | null;
+  dragTargetIndex: number | null;
+  dragActiveOffset: number;
+  dragLayout: {
+    ids: string[];
+    originalIndex: number;
+    rowDisplacement: number;
+  } | null;
 }
 
 export interface PromptTemplateDragRow {
-    id: string
-    centerY: number
-    height: number
+  id: string;
+  centerY: number;
+  height: number;
 }
 
 export interface PromptTemplateDragSession {
-    templateId: string
-    startY: number
-    originalIndex: number
-    targetIndex: number
-    rows: PromptTemplateDragRow[]
+  templateId: string;
+  startY: number;
+  originalIndex: number;
+  targetIndex: number;
+  rows: PromptTemplateDragRow[];
 }
 
 export interface Dependencies extends ExtUIContextType {
-    promptTemplateCollectionId?: PromptTemplateCollectionId
-    promptTemplateDefaults?: PromptTemplateDefaults
-    showTemplateSearch?: boolean
-    showPickerFooter?: boolean
-    onDefaultTemplateChange?: (template: PromptTemplate | null) => void
+  promptTemplateCollectionId?: PromptTemplateCollectionId;
+  promptTemplateDefaults?: PromptTemplateDefaults;
+  showTemplateSearch?: boolean;
+  showPickerFooter?: boolean;
+  onDefaultTemplateChange?: (template: PromptTemplate | null) => void;
 }
 
 export type PromptTemplatesLogicIdentityDependencies = Pick<
-    Dependencies,
-    'services' | 'globalLogic' | 'bgModules' | 'storage'
->
+  Dependencies,
+  "services" | "globalLogic" | "bgModules" | "storage"
+>;
 export type PromptTemplatesLogicProps = Omit<
-    Dependencies,
-    keyof PromptTemplatesLogicIdentityDependencies | 'globalState'
->
+  Dependencies,
+  keyof PromptTemplatesLogicIdentityDependencies | "globalState"
+>;
 
 /** Only `settings` is read, so render can pass a narrowly subscribed value. */
 export type SettingsPluginState = Pick<
-    PromptTemplatesLogicIdentityDependencies['globalLogic']['plugins']['settings']['state'],
-    'settings'
->
+  PromptTemplatesLogicIdentityDependencies["globalLogic"]["plugins"]["settings"]["state"],
+  "settings"
+>;

@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    deleteSharedViewLink,
-    deleteSharedViewLinkOptions,
-} from '../_shared/vendored/server-src/features/views/functions/index.ts'
+  deleteSharedViewLink,
+  deleteSharedViewLinkOptions,
+} from "../_shared/vendored/server-src/features/views/functions/index.ts";
 
 const handler = createFunctionHandler(
-    deleteSharedViewLinkOptions,
-    deleteSharedViewLink,
-)
+  deleteSharedViewLinkOptions,
+  deleteSharedViewLink,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

@@ -1,7 +1,7 @@
 ---
-title: 'Action catalog'
-description: 'Discover the permitted Memex actions for a user request'
-icon: 'list-check'
+title: "Action catalog"
+description: "Discover the permitted Memex actions for a user request"
+icon: "list-check"
 ---
 
 Memex actions have one shared contract across the in-product agent, MCP, and API documentation. The contract records an action’s stable ID, compact purpose, required scope, effect level, approval requirement, and runtime bindings.
@@ -16,15 +16,15 @@ External MCP clients call `discover_actions` with no input to list the purposes 
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "discover-1",
-    "method": "tools/call",
-    "params": {
-        "name": "discover_actions",
-        "arguments": {
-            "purpose": "search_library"
-        }
+  "jsonrpc": "2.0",
+  "id": "discover-1",
+  "method": "tools/call",
+  "params": {
+    "name": "discover_actions",
+    "arguments": {
+      "purpose": "search_library"
     }
+  }
 }
 ```
 

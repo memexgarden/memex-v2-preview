@@ -1,1 +1,1 @@
-export * from '@app/common/features/onboarding/flow-definitions'
+export * from "@app/common/features/onboarding/flow-definitions";

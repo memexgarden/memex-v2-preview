@@ -7,88 +7,88 @@
  * See also https://developer.chrome.com/docs/css-ui/css-names#property
  * and https://github.com/w3c/csswg-drafts/issues/10541.
  */
-let propertyStyleSheet: CSSStyleSheet | undefined
+let propertyStyleSheet: CSSStyleSheet | undefined;
 
 // For use in tests.
 export function getPropertyStyleSheet() {
-    return propertyStyleSheet
+  return propertyStyleSheet;
 }
 
 // For use in tests.
 export function resetPropertyStyleSheet() {
-    propertyStyleSheet = undefined
+  propertyStyleSheet = undefined;
 }
 
 /**
  * Load stylesheets for annotator UI components into the shadow DOM root.
  */
 function loadStyles(shadowRoot: ShadowRoot): Promise<void> {
-    // Use the annotator stylesheet if the document has a matching preload link.
-    const url = (
-        document.querySelector(
-            'link[rel="preload"][href*="/build/styles/annotator.css"]',
-        ) as HTMLLinkElement | undefined
-    )?.href
+  // Use the annotator stylesheet if the document has a matching preload link.
+  const url = (
+    document.querySelector(
+      'link[rel="preload"][href*="/build/styles/annotator.css"]',
+    ) as HTMLLinkElement | undefined
+  )?.href;
 
-    if (!url) {
-        return Promise.resolve()
-    }
+  if (!url) {
+    return Promise.resolve();
+  }
 
-    const linkEl = document.createElement('link')
-    linkEl.rel = 'stylesheet'
-    linkEl.href = url
+  const linkEl = document.createElement("link");
+  linkEl.rel = "stylesheet";
+  linkEl.href = url;
 
-    // Enable JS to read the response. Needed for the @property workaround below.
-    linkEl.crossOrigin = 'anonymous'
+  // Enable JS to read the response. Needed for the @property workaround below.
+  linkEl.crossOrigin = "anonymous";
 
-    // Prevent the frontend part of pywb (wombat) in viahtml from removing the
-    // `crossorigin` attribute.
-    //
-    // See https://github.com/webrecorder/wombat/blob/7433dede629b1c919c4c9c1e2c2daf1ac6665973/src/wombat.js#L2422
-    linkEl.removeAttribute = () => {}
+  // Prevent the frontend part of pywb (wombat) in viahtml from removing the
+  // `crossorigin` attribute.
+  //
+  // See https://github.com/webrecorder/wombat/blob/7433dede629b1c919c4c9c1e2c2daf1ac6665973/src/wombat.js#L2422
+  linkEl.removeAttribute = () => {};
 
-    // When styles are loaded for the first time, wait for the stylesheet to load,
-    // then extract `@property` declarations and append them to a stylesheet in
-    // the top-level document.
-    if (propertyStyleSheet === undefined) {
-        propertyStyleSheet = new CSSStyleSheet()
-        const sheet = propertyStyleSheet
+  // When styles are loaded for the first time, wait for the stylesheet to load,
+  // then extract `@property` declarations and append them to a stylesheet in
+  // the top-level document.
+  if (propertyStyleSheet === undefined) {
+    propertyStyleSheet = new CSSStyleSheet();
+    const sheet = propertyStyleSheet;
 
-        linkEl.addEventListener(
-            'load',
-            () => {
-                /* istanbul ignore next */
-                if (!linkEl.sheet) {
-                    return
-                }
-                for (const rule of linkEl.sheet.rules) {
-                    if (rule instanceof CSSPropertyRule) {
-                        sheet.insertRule(rule.cssText)
-                    }
-                }
-                document.adoptedStyleSheets.push(sheet)
-            },
-            { once: true },
-        )
-    }
+    linkEl.addEventListener(
+      "load",
+      () => {
+        /* istanbul ignore next */
+        if (!linkEl.sheet) {
+          return;
+        }
+        for (const rule of linkEl.sheet.rules) {
+          if (rule instanceof CSSPropertyRule) {
+            sheet.insertRule(rule.cssText);
+          }
+        }
+        document.adoptedStyleSheets.push(sheet);
+      },
+      { once: true },
+    );
+  }
 
-    return new Promise((resolve, reject) => {
-        linkEl.addEventListener('load', () => resolve(), { once: true })
-        linkEl.addEventListener(
-            'error',
-            () => reject(new Error('Could not load the annotation stylesheet')),
-            { once: true },
-        )
-        shadowRoot.appendChild(linkEl)
-    })
+  return new Promise((resolve, reject) => {
+    linkEl.addEventListener("load", () => resolve(), { once: true });
+    linkEl.addEventListener(
+      "error",
+      () => reject(new Error("Could not load the annotation stylesheet")),
+      { once: true },
+    );
+    shadowRoot.appendChild(linkEl);
+  });
 }
 
 export type ShadowRootContainer = {
-    shadowRoot: ShadowRoot
+  shadowRoot: ShadowRoot;
 
-    /** Promise that settles when styles load or fail to load. */
-    stylesLoaded: Promise<void>
-}
+  /** Promise that settles when styles load or fail to load. */
+  stylesLoaded: Promise<void>;
+};
 
 /**
  * Create the shadow root for an annotator UI component and load the annotator
@@ -97,7 +97,7 @@ export type ShadowRootContainer = {
  * @param container - Container element to render the UI into
  */
 export function createShadowRoot(container: HTMLElement): ShadowRootContainer {
-    const shadowRoot = container.attachShadow({ mode: 'open' })
-    const stylesLoaded = loadStyles(shadowRoot)
-    return { shadowRoot, stylesLoaded }
+  const shadowRoot = container.attachShadow({ mode: "open" });
+  const stylesLoaded = loadStyles(shadowRoot);
+  return { shadowRoot, stylesLoaded };
 }

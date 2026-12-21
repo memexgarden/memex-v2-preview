@@ -1,427 +1,427 @@
-import type { ContentEntity, ContentReferences, TagEntity } from '../types'
-import type { PublicSharedAccessInput } from '../../sharing/types'
+import type { ContentEntity, ContentReferences, TagEntity } from "../types";
+import type { PublicSharedAccessInput } from "../../sharing/types";
 
 export interface SaveContentUnsavedReference {
-    clientReferenceId: string
-    /** Request-scoped marker used by agent candidate selection only. */
-    isCurrentPage?: boolean
-    entity?: Partial<ContentEntity> &
-        Pick<ContentEntity, 'type'> & { unsaved?: boolean }
-    skipFetchHydration?: boolean
-    relationship_type?: 'reference' | 'reply' | 'chunks' | 'selector'
-    pdfSource?: {
-        pdfBase64: string
-        sourceFileName?: string
-    }
-    pdfSourceStorage?: PdfSourceStorageReference
+  clientReferenceId: string;
+  /** Request-scoped marker used by agent candidate selection only. */
+  isCurrentPage?: boolean;
+  entity?: Partial<ContentEntity> &
+    Pick<ContentEntity, "type"> & { unsaved?: boolean };
+  skipFetchHydration?: boolean;
+  relationship_type?: "reference" | "reply" | "chunks" | "selector";
+  pdfSource?: {
+    pdfBase64: string;
+    sourceFileName?: string;
+  };
+  pdfSourceStorage?: PdfSourceStorageReference;
 }
 
 export interface PdfSourceStorageReference {
-    bucket?: 'pdf-assets'
-    storagePath: string
-    sourceFileName?: string
-    temporaryUploadId?: string
+  bucket?: "pdf-assets";
+  storagePath: string;
+  sourceFileName?: string;
+  temporaryUploadId?: string;
 }
 
 export type GetContentEntitiesInput = PublicSharedAccessInput & {
-    contentIds: string[]
-    includeHtml?: boolean
-    includeTranscript?: boolean
-    publicNoteId?: string
-    sharedResourceId?: string
-}
+  contentIds: string[];
+  includeHtml?: boolean;
+  includeTranscript?: boolean;
+  publicNoteId?: string;
+  sharedResourceId?: string;
+};
 
-export type GetContentEntitiesOutput = ContentEntity[]
+export type GetContentEntitiesOutput = ContentEntity[];
 
 export type GetAgentReferenceContextInput = {
-    contentIds: string[]
-}
+  contentIds: string[];
+};
 
 export type AgentSourceChunk = {
-    contentEntityId: string
-    text: string
-    url: string
-    startTime?: number
-    endTime?: number
-}
+  contentEntityId: string;
+  text: string;
+  url: string;
+  startTime?: number;
+  endTime?: number;
+};
 
 export type AgentSource = {
-    contentEntityId: string
-    title: string
-    url: string
-    chunks: AgentSourceChunk[]
-}
+  contentEntityId: string;
+  title: string;
+  url: string;
+  chunks: AgentSourceChunk[];
+};
 
 export type AgentSourceAnnotation = {
-    contentEntityId: string
-    sourceContentEntityId: string
-    text: string
-}
+  contentEntityId: string;
+  sourceContentEntityId: string;
+  text: string;
+};
 
 /** @deprecated Legacy in-process source packet input. MCP responses use AgentSource. */
 export type AgentSourceDocument = {
-    id: string
-    title: string
-    content_blocks: Array<{ id: string; text: string }>
-    user_annotations: Array<{ id: string; text: string }>
-}
+  id: string;
+  title: string;
+  content_blocks: Array<{ id: string; text: string }>;
+  user_annotations: Array<{ id: string; text: string }>;
+};
 
 export type GetAgentReferenceContextOutput = {
-    contentEntities: ContentEntity[]
-    promptReferences: Array<{
-        contentEntityId: string
-        text: string
-    }>
-    sources: AgentSource[]
-    annotations: AgentSourceAnnotation[]
-}
+  contentEntities: ContentEntity[];
+  promptReferences: Array<{
+    contentEntityId: string;
+    text: string;
+  }>;
+  sources: AgentSource[];
+  annotations: AgentSourceAnnotation[];
+};
 
 export type GetContentReferencesInput = PublicSharedAccessInput & {
-    contentId: string
-    contentIds?: string[]
-    publicNoteId?: string
-    sharedResourceId?: string
-    mode?: 'content-notes' | 'annotation-relationships'
-    includeRelationships?: boolean
-}
+  contentId: string;
+  contentIds?: string[];
+  publicNoteId?: string;
+  sharedResourceId?: string;
+  mode?: "content-notes" | "annotation-relationships";
+  includeRelationships?: boolean;
+};
 
-export type GetContentReferencesOutput = ContentReferences
+export type GetContentReferencesOutput = ContentReferences;
 
-export type SaveContentResponseMode = 'content' | 'receipt'
-export type SaveContentProvider = 'rapidapi'
+export type SaveContentResponseMode = "content" | "receipt";
+export type SaveContentProvider = "rapidapi";
 
 // Official X API post data supplied by backend sync and import jobs, so the
 // save does not fetch the same post again. Only honoured on service requests.
 export interface PrefetchedXPost {
-    data: Record<string, unknown>
-    includes?: {
-        users?: Record<string, unknown>[]
-        media?: Record<string, unknown>[]
-        tweets?: Record<string, unknown>[]
-    }
+  data: Record<string, unknown>;
+  includes?: {
+    users?: Record<string, unknown>[];
+    media?: Record<string, unknown>[];
+    tweets?: Record<string, unknown>[];
+  };
 }
 
 export interface PrefetchedXProfile {
-    id: string
-    name: string
-    username: string
-    description?: string
-    profileImageUrl?: string
+  id: string;
+  name: string;
+  username: string;
+  description?: string;
+  profileImageUrl?: string;
 }
 
 export interface SaveContentInput extends PublicSharedAccessInput {
-    data: Partial<ContentEntity>
-    sharedResourceId?: string
-    pdfSource?: {
-        pdfBase64: string
-        sourceFileName?: string
-    }
-    pdfSourceStorage?: PdfSourceStorageReference
-    skipUserLibrary?: boolean
-    skipBilling?: boolean
-    sourceContentId?: string
-    sourceContentExternalId?: string
-    relatedContentIds?: string[]
-    unsavedReferences?: SaveContentUnsavedReference[]
-    waitForFetch?: boolean
-    skipFetchHydration?: boolean
-    waitForEnrichment?: boolean
-    waitForRequiredMediaEnrichment?: boolean
-    waitForIndexing?: boolean
-    skipEnrichmentScheduling?: boolean
-    provider?: SaveContentProvider
-    responseMode?: SaveContentResponseMode
-    tag_ids?: TagEntity['id'][]
-    prefetchedXPost?: PrefetchedXPost
-    prefetchedXProfile?: PrefetchedXProfile
+  data: Partial<ContentEntity>;
+  sharedResourceId?: string;
+  pdfSource?: {
+    pdfBase64: string;
+    sourceFileName?: string;
+  };
+  pdfSourceStorage?: PdfSourceStorageReference;
+  skipUserLibrary?: boolean;
+  skipBilling?: boolean;
+  sourceContentId?: string;
+  sourceContentExternalId?: string;
+  relatedContentIds?: string[];
+  unsavedReferences?: SaveContentUnsavedReference[];
+  waitForFetch?: boolean;
+  skipFetchHydration?: boolean;
+  waitForEnrichment?: boolean;
+  waitForRequiredMediaEnrichment?: boolean;
+  waitForIndexing?: boolean;
+  skipEnrichmentScheduling?: boolean;
+  provider?: SaveContentProvider;
+  responseMode?: SaveContentResponseMode;
+  tag_ids?: TagEntity["id"][];
+  prefetchedXPost?: PrefetchedXPost;
+  prefetchedXProfile?: PrefetchedXProfile;
 }
 
 export interface SaveContentUrlInput extends PublicSharedAccessInput {
-    sharedResourceId?: string
-    data: {
-        url: string
-        title?: string
-        description?: string
-        image_url?: string
-        html?: string
-        created_at?: number
-        updated_at?: number
-        migration_source?: {
-            project_id: string
-            collection: string
-            source_id: string
-            source_created_at?: string
-            source_updated_at?: string
-            source_content_type?: string
-            content_type?: string
-            external_id?: string
-            content_id?: string
-            library_id?: string
-        }
-    }
-    tags?: string[]
-    tag_ids?: TagEntity['id'][]
-    includeHtml?: boolean
-    skipBilling?: boolean
-    waitForFetch?: boolean
-    waitForEnrichment?: boolean
-    waitForRequiredMediaEnrichment?: boolean
-    waitForIndexing?: boolean
-    provider?: SaveContentProvider
-    responseMode?: SaveContentResponseMode
+  sharedResourceId?: string;
+  data: {
+    url: string;
+    title?: string;
+    description?: string;
+    image_url?: string;
+    html?: string;
+    created_at?: number;
+    updated_at?: number;
+    migration_source?: {
+      project_id: string;
+      collection: string;
+      source_id: string;
+      source_created_at?: string;
+      source_updated_at?: string;
+      source_content_type?: string;
+      content_type?: string;
+      external_id?: string;
+      content_id?: string;
+      library_id?: string;
+    };
+  };
+  tags?: string[];
+  tag_ids?: TagEntity["id"][];
+  includeHtml?: boolean;
+  skipBilling?: boolean;
+  waitForFetch?: boolean;
+  waitForEnrichment?: boolean;
+  waitForRequiredMediaEnrichment?: boolean;
+  waitForIndexing?: boolean;
+  provider?: SaveContentProvider;
+  responseMode?: SaveContentResponseMode;
 }
 export interface SaveContentOutput {
-    entity: ContentEntity
-    entities: ContentEntity[]
-    isNew: boolean
-    jobId?: string
+  entity: ContentEntity;
+  entities: ContentEntity[];
+  isNew: boolean;
+  jobId?: string;
 }
 export type SaveContentFetchedImage = {
-    bytesBase64: string
-    mimeType: string
-    fileName?: string
-}
+  bytesBase64: string;
+  mimeType: string;
+  fileName?: string;
+};
 export interface SaveContentUrlOutput extends SaveContentOutput {
-    tags: TagEntity[]
-    fetchedImage?: SaveContentFetchedImage
+  tags: TagEntity[];
+  fetchedImage?: SaveContentFetchedImage;
 }
 
-export type SaveContentItemInput = SaveContentInput | SaveContentUrlInput
+export type SaveContentItemInput = SaveContentInput | SaveContentUrlInput;
 export type SaveContentReceiptInput = SaveContentItemInput & {
-    responseMode: 'receipt'
-}
+  responseMode: "receipt";
+};
 
 export interface SaveContentBatchInput {
-    items: SaveContentItemInput[]
+  items: SaveContentItemInput[];
 }
 export type SaveContentBatchResult =
-    | {
-          ok: true
-          entity: ContentEntity
-          isNew: boolean
-      }
-    | {
-          ok: true
-          queued: true
-          processingRequestId: string
-          parentProcessingRequestId: string
-      }
-    | {
-          ok: false
-          error: string
-          errorCode?: string
-      }
-export interface SaveContentBatchOutput {
-    results: SaveContentBatchResult[]
-    bulkImport?: {
-        parentProcessingRequestId: string
-        processingRequestIds: string[]
+  | {
+      ok: true;
+      entity: ContentEntity;
+      isNew: boolean;
     }
+  | {
+      ok: true;
+      queued: true;
+      processingRequestId: string;
+      parentProcessingRequestId: string;
+    }
+  | {
+      ok: false;
+      error: string;
+      errorCode?: string;
+    };
+export interface SaveContentBatchOutput {
+  results: SaveContentBatchResult[];
+  bulkImport?: {
+    parentProcessingRequestId: string;
+    processingRequestIds: string[];
+  };
 }
 export interface ProcessQueuedSaveContentBulkImportItemInput {
-    action: 'processQueuedSaveContentBulkImportItem'
-    processingRequestId: string
-    staleAfterMinutes?: number
+  action: "processQueuedSaveContentBulkImportItem";
+  processingRequestId: string;
+  staleAfterMinutes?: number;
 }
 export interface ProcessQueuedSaveContentBulkImportItemOutput {
-    ok: true
-    claimed: boolean
-    failed: boolean
-    parentRequestId?: string
+  ok: true;
+  claimed: boolean;
+  failed: boolean;
+  parentRequestId?: string;
 }
 export interface RetryFailedSaveContentProcessingRequestInput {
-    action: 'retryFailedSaveContentProcessingRequest'
-    processingRequestId: string
+  action: "retryFailedSaveContentProcessingRequest";
+  processingRequestId: string;
 }
 export type SaveContentBulkImportProgressStatus =
-    | 'queued'
-    | 'running'
-    | 'succeeded'
-    | 'failed'
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed";
 export type SaveContentBulkImportProgressItem = {
-    processingRequestId: string
-    status: SaveContentBulkImportProgressStatus
-    url: string
-    contentEntityId?: string
-    error?: string
-    errorCode?: string
-}
+  processingRequestId: string;
+  status: SaveContentBulkImportProgressStatus;
+  url: string;
+  contentEntityId?: string;
+  error?: string;
+  errorCode?: string;
+};
 export type GetSaveContentBulkImportProgressInput = {
-    processingRequestIds: string[]
-}
+  processingRequestIds: string[];
+};
 export type GetSaveContentBulkImportProgressOutput = {
-    items: SaveContentBulkImportProgressItem[]
-}
+  items: SaveContentBulkImportProgressItem[];
+};
 export interface SaveContentReceiptOutput {
-    ok: true
-    processingRequestId: string
+  ok: true;
+  processingRequestId: string;
 }
 export type SaveContentFunctionInput =
-    | SaveContentReceiptInput
-    | SaveContentItemInput
-    | SaveContentBatchInput
-    | ProcessQueuedSaveContentBulkImportItemInput
-    | RetryFailedSaveContentProcessingRequestInput
+  | SaveContentReceiptInput
+  | SaveContentItemInput
+  | SaveContentBatchInput
+  | ProcessQueuedSaveContentBulkImportItemInput
+  | RetryFailedSaveContentProcessingRequestInput;
 export type SaveContentFunctionOutput<
-    Input extends SaveContentFunctionInput = SaveContentFunctionInput,
+  Input extends SaveContentFunctionInput = SaveContentFunctionInput,
 > = Input extends ProcessQueuedSaveContentBulkImportItemInput
-    ? ProcessQueuedSaveContentBulkImportItemOutput
-    : Input extends RetryFailedSaveContentProcessingRequestInput
-      ? SaveContentOutput
-      : Input extends SaveContentBatchInput
-        ? SaveContentBatchOutput
-        : Input extends { responseMode: 'receipt' }
-          ? SaveContentReceiptOutput
-          : Input extends SaveContentUrlInput
-            ? SaveContentUrlOutput
-            : SaveContentOutput
+  ? ProcessQueuedSaveContentBulkImportItemOutput
+  : Input extends RetryFailedSaveContentProcessingRequestInput
+    ? SaveContentOutput
+    : Input extends SaveContentBatchInput
+      ? SaveContentBatchOutput
+      : Input extends { responseMode: "receipt" }
+        ? SaveContentReceiptOutput
+        : Input extends SaveContentUrlInput
+          ? SaveContentUrlOutput
+          : SaveContentOutput;
 
 export interface SaveContentByUrlInput {
-    url: string
-    tags?: string[]
-    title?: string
-    description?: string
-    html?: string
-    includeHtml?: boolean
+  url: string;
+  tags?: string[];
+  title?: string;
+  description?: string;
+  html?: string;
+  includeHtml?: boolean;
 }
 
 export interface SaveContentByUrlOutput {
-    entity: ContentEntity
-    tags: TagEntity[]
-    isNew: boolean
-    jobId?: string
+  entity: ContentEntity;
+  tags: TagEntity[];
+  isNew: boolean;
+  jobId?: string;
 }
 
 export type AddNoteTextSelectorElement = {
-    type: 'text_selector'
-    text: string
-}
+  type: "text_selector";
+  text: string;
+};
 
 export type AddNoteMediaRangeElement = {
-    type: 'media_range'
-    start_time: number
-    end_time: number
-    text?: string
-}
+  type: "media_range";
+  start_time: number;
+  end_time: number;
+  text?: string;
+};
 
 export type AddNoteParagraphElement = {
-    type: 'paragraph'
-    text: string
-}
+  type: "paragraph";
+  text: string;
+};
 
 export type AddNoteReferenceElement = {
-    type: 'reference'
-    url?: string
-    content_id?: ContentEntity['id']
-}
+  type: "reference";
+  url?: string;
+  content_id?: ContentEntity["id"];
+};
 
 export type AddNoteElement =
-    | AddNoteTextSelectorElement
-    | AddNoteMediaRangeElement
-    | AddNoteParagraphElement
-    | AddNoteReferenceElement
+  | AddNoteTextSelectorElement
+  | AddNoteMediaRangeElement
+  | AddNoteParagraphElement
+  | AddNoteReferenceElement;
 
 export interface AddNoteToContentInput {
-    url?: string
-    content_id?: ContentEntity['id']
-    note: string | AddNoteElement[]
-    waitForEnrichment?: boolean
-    waitForIndexing?: boolean
+  url?: string;
+  content_id?: ContentEntity["id"];
+  note: string | AddNoteElement[];
+  waitForEnrichment?: boolean;
+  waitForIndexing?: boolean;
 }
 
-export type AddNoteToContentOutput = SaveContentOutput
+export type AddNoteToContentOutput = SaveContentOutput;
 
 export interface PreparePdfSourceUploadInput {
-    sourceFileName?: string
+  sourceFileName?: string;
 }
 
 export interface PreparePdfSourceUploadOutput {
-    bucket: 'pdf-assets'
-    temporaryUploadId: string
-    storagePath: string
-    signedUploadUrl: string
-    signedUploadToken: string
+  bucket: "pdf-assets";
+  temporaryUploadId: string;
+  storagePath: string;
+  signedUploadUrl: string;
+  signedUploadToken: string;
 }
 
 export interface GetPdfSearchSnippetsInput {
-    contentIds: string[]
-    query?: string
-    limitPerContent?: number
-    snippetLength?: number
+  contentIds: string[];
+  query?: string;
+  limitPerContent?: number;
+  snippetLength?: number;
 }
 
 export interface GetPdfSearchSnippetsOutput {
-    snippetsByContentId: Record<
-        string,
-        Array<{
-            pageNumber: number
-            text: string
-        }>
-    >
+  snippetsByContentId: Record<
+    string,
+    Array<{
+      pageNumber: number;
+      text: string;
+    }>
+  >;
 }
 
 export interface GetPdfViewerSourceInput extends PublicSharedAccessInput {
-    contentId: string
-    sharedResourceId?: string
+  contentId: string;
+  sharedResourceId?: string;
 }
 
 export interface GetPdfViewerSourceOutput {
-    sourceUrl: string | null
+  sourceUrl: string | null;
 }
 
 export interface GetAvailableTagNamesOutput {
-    tagNames: string[]
+  tagNames: string[];
 }
 
 export type DeleteContentEntityInput =
-    | {
-          kind: 'page'
-          pageId: string
-      }
-    | {
-          kind: 'annotation'
-          annotationId: string
-      }
-    | {
-          kind: 'selector'
-          selectorId: string
-      }
-    | {
-          kind: 'chatThread'
-          threadId: string
-      }
+  | {
+      kind: "page";
+      pageId: string;
+    }
+  | {
+      kind: "annotation";
+      annotationId: string;
+    }
+  | {
+      kind: "selector";
+      selectorId: string;
+    }
+  | {
+      kind: "chatThread";
+      threadId: string;
+    };
 
 export interface DeleteContentEntityOutput {
-    pageContentId?: string
-    deletedAnnotationContentIds: string[]
-    deletedSelectorContentIds: string[]
-    deletedPageContentIds: string[]
-    deletedChatThreadContentIds?: string[]
+  pageContentId?: string;
+  deletedAnnotationContentIds: string[];
+  deletedSelectorContentIds: string[];
+  deletedPageContentIds: string[];
+  deletedChatThreadContentIds?: string[];
 }
 
 export interface SaveUserLibraryEntryInput {
-    contentEntityId: string
+  contentEntityId: string;
 }
 
 export interface SaveUserLibraryEntryOutput {
-    libraryId: string
-    isNew: boolean
+  libraryId: string;
+  isNew: boolean;
 }
 
 export interface SetAnnotationPrivateInput {
-    annotationId: string
-    isPrivate: boolean
+  annotationId: string;
+  isPrivate: boolean;
 }
 
 export interface SetAnnotationPrivateOutput {
-    success: true
+  success: true;
 }
 
 export interface PatchContentEntityMetadataInput {
-    contentEntityId: string
-    patch: Record<string, unknown>
+  contentEntityId: string;
+  patch: Record<string, unknown>;
 }
 
 export interface PatchContentEntityMetadataOutput {
-    success: true
+  success: true;
 }

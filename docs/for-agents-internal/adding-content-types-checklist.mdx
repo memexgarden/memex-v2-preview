@@ -1,7 +1,7 @@
 ---
-title: 'Adding content types checklist'
-description: 'Required implementation checklist when adding a new content type'
-icon: 'check-square'
+title: "Adding content types checklist"
+description: "Required implementation checklist when adding a new content type"
+icon: "check-square"
 ---
 
 Use this checklist whenever you add a new content type. Treat it as required implementation scope, not optional guidance.
@@ -40,9 +40,9 @@ Code anchors:
 - [ ] Add or update the entity shape in `common/src/features/page-interactions/types.ts`.
 - [ ] Include the type in `ContentEntity` and `ContentType` unions where appropriate.
 - [ ] If the type can be detected from URL input, update:
-    - `common/src/features/page-interactions/utils.ts` (`detectContentType`, `getContentIdForUrl`, `getContentEntityUrl`)
+  - `common/src/features/page-interactions/utils.ts` (`detectContentType`, `getContentIdForUrl`, `getContentEntityUrl`)
 - [ ] Decide whether the type is shared or user-owned and update ID policy lists in:
-    - `common/src/features/page-interactions/id-policy.ts`
+  - `common/src/features/page-interactions/id-policy.ts`
 
 Important: `client/src/features/page-interactions/types.ts` is not the canonical content-entity type definition file. Core entity metadata types are in `common/src/features/page-interactions/types.ts`.
 
@@ -51,9 +51,9 @@ Important: `client/src/features/page-interactions/types.ts` is not the canonical
 - [ ] Route the type through `saveContentEntity` in `server/src/features/page-interactions/functions/save-content-entity.ts`.
 - [ ] Ensure persisted metadata is the base data only (no heavy enrichment side effects in the save path).
 - [ ] Confirm these rows are created/linked:
-    - `content_entities` via `saveContentEntity`/`createContentEntity` in `common/src/features/page-interactions/storage/page-interactions-storage.ts`
-    - `user_content_entities` via `saveUserLibraryEntry`
-    - `user_content_entity_references` via `saveUserLibraryReference` when references exist
+  - `content_entities` via `saveContentEntity`/`createContentEntity` in `common/src/features/page-interactions/storage/page-interactions-storage.ts`
+  - `user_content_entities` via `saveUserLibraryEntry`
+  - `user_content_entity_references` via `saveUserLibraryReference` when references exist
 
 Do in save:
 
@@ -103,18 +103,18 @@ Reuse anchors:
 
 - Main type switch: `client/src/features/search/ui/result-cards/index.tsx` (`switch (entity.type)`)
 - Social card shared branch (`twitter`/`reddit`/`facebook`) and preview grid:
-    - `buildSocialMediaPreviewItems`
-    - `SocialMediaPreviewGrid`
+  - `buildSocialMediaPreviewItems`
+  - `SocialMediaPreviewGrid`
 
 ### 6) Media object contract (important)
 
 When a type contains media, normalize metadata into the existing media entry shapes used across enriching, indexing, and UI:
 
 - shared media shapes: `common/src/features/page-interactions/types.ts`
-    - `ImageMediaEntry`
-    - `VideoMediaEntry`
-    - `SocialPostMediaEntry`
-    - `TweetMediaEntry`
+  - `ImageMediaEntry`
+  - `VideoMediaEntry`
+  - `SocialPostMediaEntry`
+  - `TweetMediaEntry`
 
 Normalization examples:
 
@@ -131,27 +131,27 @@ Use this shape pattern when possible:
 
 ```ts
 media: [
-    {
-        type: 'image',
-        original_url: 'https://...',
-        asset_id: '...',
-        description: '...',
+  {
+    type: "image",
+    original_url: "https://...",
+    asset_id: "...",
+    description: "...",
+  },
+  {
+    type: "video",
+    original_url: "https://...",
+    audio_url: "https://...",
+    thumbnail: {
+      type: "image",
+      original_url: "https://...",
+      asset_id: "...",
+      description: "...",
     },
-    {
-        type: 'video',
-        original_url: 'https://...',
-        audio_url: 'https://...',
-        thumbnail: {
-            type: 'image',
-            original_url: 'https://...',
-            asset_id: '...',
-            description: '...',
-        },
-        transcript: {
-            en: [{ text: '...', offset: 0, duration: 1.2 }],
-        },
+    transcript: {
+      en: [{ text: "...", offset: 0, duration: 1.2 }],
     },
-]
+  },
+];
 ```
 
 Keep `original_url` when available. UI preview logic prefers `original_url` first and falls back to asset paths.
@@ -165,16 +165,16 @@ Keep `original_url` when available. UI preview logic prefers `original_url` firs
 - [ ] Test fixtures are built from real payloads/metadata captured from the actual upstream source for that content type (do not invent synthetic-only fixtures when real capture is feasible).
 - [ ] Test implementation follows `docs/for-agents-internal/testing-logic-classes.mdx` conventions for logic-class testing style, fakes, and assertions.
 - [ ] Tests verify real end-to-end persistence after save/enrich/index by asserting storage state (not only returned payloads):
-    - `content_entities` row exists with expected metadata
-    - `content_search_chunks` rows (and `content_search_chunk_anchors` where applicable) exist for the entity, and Qdrant receives the indexed lexical/vector points
-    - `user_content_entities` row exists for the saving user
+  - `content_entities` row exists with expected metadata
+  - `content_search_chunks` rows (and `content_search_chunk_anchors` where applicable) exist for the entity, and Qdrant receives the indexed lexical/vector points
+  - `user_content_entities` row exists for the saving user
 - [ ] Tests cover both first saver and second saver flows for shared content types (example: same subreddit):
-    - first saver: performs upstream fetch of core data and persists shared `content_entities` metadata + indexing artifacts
-    - second saver: does not re-fetch shared core data, does not create a duplicate shared `content_entities` row, and only adds a new `user_content_entities` link for the second user
+  - first saver: performs upstream fetch of core data and persists shared `content_entities` metadata + indexing artifacts
+  - second saver: does not re-fetch shared core data, does not create a duplicate shared `content_entities` row, and only adds a new `user_content_entities` link for the second user
 - [ ] Relevant tests are updated or added:
-    - save tests: `server/src/features/page-interactions/functions/save-content-entity.test.ts`
-    - enrich tests: `server/src/features/content-enrichment/functions/enrich-content.test.ts`
-    - result card tests: `client/src/features/search/ui/result-cards/index.test.ts`
+  - save tests: `server/src/features/page-interactions/functions/save-content-entity.test.ts`
+  - enrich tests: `server/src/features/content-enrichment/functions/enrich-content.test.ts`
+  - result card tests: `client/src/features/search/ui/result-cards/index.test.ts`
 
 Shared-flow test pattern references:
 

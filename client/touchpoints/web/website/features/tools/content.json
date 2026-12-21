@@ -1,1240 +1,1240 @@
 {
-    "pages": [
+  "pages": [
+    {
+      "slug": "youtube-transcriber",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free YouTube Transcript Generator"
+      },
+      "description": {
+        "en": "Paste a YouTube URL to get a searchable transcript with timestamps. Copy key passages and export the text to Markdown, HTML, or rich text."
+      },
+      "seoTitle": {
+        "en": "Free YouTube Transcript Generator With Timestamps | Memex"
+      },
+      "seoDescription": {
+        "en": "Paste a YouTube URL to get a searchable transcript with timestamps. Copy passages, jump back to the video, and export to Markdown, HTML, or rich text."
+      },
+      "toolType": "youtube",
+      "status": "active",
+      "mode": "transcript",
+      "faqs": [
         {
-            "slug": "youtube-transcriber",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free YouTube Transcript Generator"
-            },
-            "description": {
-                "en": "Paste a YouTube URL to get a searchable transcript with timestamps. Copy key passages and export the text to Markdown, HTML, or rich text."
-            },
-            "seoTitle": {
-                "en": "Free YouTube Transcript Generator With Timestamps | Memex"
-            },
-            "seoDescription": {
-                "en": "Paste a YouTube URL to get a searchable transcript with timestamps. Copy passages, jump back to the video, and export to Markdown, HTML, or rich text."
-            },
-            "toolType": "youtube",
-            "status": "active",
-            "mode": "transcript",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I get a YouTube transcript?"
-                    },
-                    "answer": {
-                        "en": "Paste the YouTube URL. You get a readable transcript with timestamps that you can search, copy, and export."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export the transcript?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can export the transcript as Markdown, HTML, or rich text for notes, documents, and research."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does the transcript include timestamps?"
-                    },
-                    "answer": {
-                        "en": "Yes. Each transcript segment keeps its timestamp so you can jump back to the exact moment in the video."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I search inside the YouTube transcript?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can search the transcript to find quotes, topics, names, or sections without watching the whole video again."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does it work for videos without captions?"
-                    },
-                    "answer": {
-                        "en": "You can extract a transcript when transcript or caption data is available for the video. If no transcript is available, there may be nothing to extract."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Get a YouTube transcript from any URL"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Paste the video link and get clean transcript text without digging through YouTube menus. You can use the transcript for research, study notes, content repurposing, accessibility checks, or documentation."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Search long videos faster"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Find quotes, topics, names, and key moments without scrubbing through the full video. Searchable YouTube transcripts help you turn lectures, interviews, podcasts, and tutorials into usable text."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Keep every timestamp attached"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Use timestamps to verify quotes, cite moments, and jump back to the exact part of the video. You keep the source context close while you review or reuse the transcript."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export transcripts into your workflow"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Move the transcript into notes, documents, research summaries, articles, or documentation as Markdown, HTML, or rich text. You can keep working in Notion, Google Docs, Obsidian, or the editor you already use."
-                    }
-                }
-            ]
+          "question": {
+            "en": "How do I get a YouTube transcript?"
+          },
+          "answer": {
+            "en": "Paste the YouTube URL. You get a readable transcript with timestamps that you can search, copy, and export."
+          }
         },
         {
-            "slug": "youtube-summarizer",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free YouTube Video Summarizer with Timestamps"
-            },
-            "description": {
-                "en": "Paste a YouTube link to get a clear AI summary with clickable timestamps. Jump back to source moments, export to Markdown, HTML, or rich text, and share your summary by link."
-            },
-            "seoTitle": {
-                "en": "Free YouTube Summarizer with Timestamps | Memex"
-            },
-            "seoDescription": {
-                "en": "Summarize YouTube videos with clickable timestamps. Paste a link, review source-backed key points, export to Markdown, HTML, or rich text."
-            },
-            "toolType": "youtube",
-            "status": "active",
-            "mode": "summary",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I summarize a YouTube video?"
-                    },
-                    "answer": {
-                        "en": "Paste a YouTube URL. You get a summary with timestamped references so you can jump back to key moments."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Are summaries linked back to the video?"
-                    },
-                    "answer": {
-                        "en": "Yes. Key points include timestamps that help you verify the summary against the original video."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I summarize long YouTube videos?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can summarize lectures, podcasts, interviews, tutorials, and demos when you want the main points without watching everything."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export the summary?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can copy or export your summary as Markdown, HTML, or rich text."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I share the summary?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can share your YouTube summary by link."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Summaries with clickable timestamps"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "You can verify every key point against the exact moment in the video. Timestamped summaries make it easier to trust the answer, cite the source, and revisit the part that matters."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Built for long videos"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Turn lectures, interviews, podcasts, demos, and tutorials into skimmable takeaways. You can review the structure of a long YouTube video before deciding what to watch in full."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export your summary anywhere"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Move summaries into Notion, Google Docs, Obsidian, reports, or research notes. You can export as Markdown, HTML, or rich text when the summary needs to become part of your own work."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Share a clean summary link"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Send the summary with source context instead of forwarding a full video. You can share the useful takeaways while keeping timestamps available for review."
-                    }
-                }
-            ]
+          "question": {
+            "en": "Can I export the transcript?"
+          },
+          "answer": {
+            "en": "Yes. You can export the transcript as Markdown, HTML, or rich text for notes, documents, and research."
+          }
         },
         {
-            "slug": "youtube-note-taker",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free YouTube Note Taker with Timestamps"
-            },
-            "description": {
-                "en": "Paste a YouTube URL, take timestamped notes beside the video and transcript, discuss specific moments, and let collaborators reply."
-            },
-            "seoTitle": {
-                "en": "Free YouTube Note Taker with Timestamps | Memex"
-            },
-            "seoDescription": {
-                "en": "Take timestamped notes on YouTube videos, keep transcript context, discuss moments, invite replies, and export or share your notes."
-            },
-            "toolType": "youtube",
-            "status": "active",
-            "mode": "notes",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I take notes on a YouTube video?"
-                    },
-                    "answer": {
-                        "en": "Paste the YouTube URL, then write notes while the video and transcript stay available for context."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I add timestamps to my YouTube notes?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can save notes with timestamp references and ranges, so each note points back to the right part of the video."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can collaborators reply to my YouTube notes?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can share timestamped notes for discussion so collaborators can reply to specific moments and review the same video context."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export YouTube notes?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can export your notes as Markdown, HTML, or rich text."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I take YouTube notes on mobile?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can paste a YouTube URL and take timestamped notes from your phone, tablet, or desktop browser."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does this work for YouTube lectures and tutorials?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can use it for lectures, tutorials, interviews, podcasts, product demos, and research videos."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Is this only for YouTube?"
-                    },
-                    "answer": {
-                        "en": "This page is optimized for YouTube. You can also use Memex for notes and annotations across web pages, PDFs, and saved sources."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Take notes without losing the timestamp"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Your notes stay connected to the exact moment in the video, so you can return to the source fast. Timestamped video notes help when you review lectures, interviews, tutorials, or research videos later."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Keep the transcript beside your notes"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Use transcript context while you watch. You can capture a quote, summarize an explanation, or write your own takeaway without losing the surrounding source material."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Capture ranges, not just moments"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Save timestamp ranges when an explanation, demo, or argument spans more than one clip. You can keep longer ideas connected to the right part of the video."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export into your writing workflow"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Move your notes into Markdown, HTML, or rich text for Notion, Google Docs, Obsidian, or research docs. Your video notes can become outlines, summaries, study guides, or project documentation."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Discuss video notes with replies"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Share notes with source context so collaborators can review the same video evidence and reply to specific moments. You can turn a lecture, interview, demo, or research video into a focused discussion without asking anyone to search through the whole video."
-                    }
-                }
-            ]
+          "question": {
+            "en": "Does the transcript include timestamps?"
+          },
+          "answer": {
+            "en": "Yes. Each transcript segment keeps its timestamp so you can jump back to the exact moment in the video."
+          }
         },
         {
-            "slug": "youtube-rss-feed-generator",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free YouTube RSS Feed URL Generator"
-            },
-            "description": {
-                "en": "Paste a YouTube channel URL, handle, or channel ID to generate the official YouTube RSS feed URL for any RSS reader."
-            },
-            "seoTitle": {
-                "en": "YouTube RSS Feed URL Generator | Free Channel RSS Tool"
-            },
-            "seoDescription": {
-                "en": "Paste a YouTube channel URL or handle to generate the official RSS feed URL with the channel ID. Works without the YouTube API."
-            },
-            "toolType": "youtube-rss",
-            "status": "active",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I get the RSS feed for a YouTube channel?"
-                    },
-                    "answer": {
-                        "en": "Paste the YouTube channel URL into the generator. It finds the channel ID and builds the official feed URL in the format https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does YouTube still provide RSS feeds for channels?"
-                    },
-                    "answer": {
-                        "en": "Yes. YouTube channel RSS feeds are still available through the feeds/videos.xml endpoint when you know the channel ID."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I use a YouTube handle like @Maxinomics?"
-                    },
-                    "answer": {
-                        "en": "Yes. Paste a handle URL such as https://www.youtube.com/@Maxinomics and the tool resolves the underlying channel ID for the RSS feed."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Do I need the YouTube API?"
-                    },
-                    "answer": {
-                        "en": "No. This generator resolves the channel ID from the public YouTube channel page and does not require a YouTube API key."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Which URL formats are supported?"
-                    },
-                    "answer": {
-                        "en": "The tool supports YouTube handle URLs, /channel/UC... URLs, existing YouTube feed URLs with channel_id, and common custom channel URLs that resolve to a public channel page."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Generate a YouTube channel RSS feed from a handle"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "YouTube RSS feeds use channel IDs, but most channels are shared as handles like @Maxinomics. Paste the public channel URL and this tool resolves the channel ID, then returns the official RSS feed URL."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Use the official YouTube RSS endpoint"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "The generated URL follows YouTube's built-in feed format: https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID. You can add it to self-hosted RSS readers, feed apps, automation tools, or your own monitoring scripts."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "No YouTube API key required"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "The resolver reads the public channel page to find the canonical channel ID. Direct /channel/UC... URLs and existing YouTube feed URLs are resolved immediately without an extra YouTube request."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Search and auto-tag saved videos in Memex"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "RSS tells you when a channel publishes. Memex helps with the next step: save the videos you want to keep, search across their transcripts and your notes, and auto-tag them so the important clip is not buried later."
-                    }
-                }
-            ]
+          "question": {
+            "en": "Can I search inside the YouTube transcript?"
+          },
+          "answer": {
+            "en": "Yes. You can search the transcript to find quotes, topics, names, or sections without watching the whole video again."
+          }
         },
         {
-            "slug": "youtube-translator",
-            "title": {
-                "en": "Free YouTube Transcript Translator"
-            },
-            "description": {
-                "en": "Paste a YouTube URL to translate the transcript into your language, keep each timestamp, search the text, and export it for notes or research."
-            },
-            "seoTitle": {
-                "en": "Free YouTube Transcript Translator with Timestamps | Memex"
-            },
-            "seoDescription": {
-                "en": "Translate YouTube transcripts into English or another language. Keep timestamps, search the translated text, and export to Markdown, HTML, or rich text."
-            },
-            "toolType": "youtube",
-            "status": "soon",
-            "mode": "transcript",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I translate a YouTube video transcript?"
-                    },
-                    "answer": {
-                        "en": "Paste the YouTube URL. You can translate the transcript into your chosen language and keep timestamps so you can jump back to the video."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I translate a YouTube video to English?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can translate a YouTube transcript into English or another supported language when a transcript is available for the video."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does this create dubbed audio?"
-                    },
-                    "answer": {
-                        "en": "No. It translates the transcript text so you can read, search, and export the video in another language. It does not replace the video's audio."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Will timestamps stay in the translated transcript?"
-                    },
-                    "answer": {
-                        "en": "Yes. Timestamps stay attached to transcript segments so you can verify translated text against exact moments in the source video."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export the translated transcript?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can export the translated transcript as Markdown, HTML, or rich text for notes, documents, and research workflows."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Translate YouTube transcripts without losing timestamps"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Paste a URL, translate the transcript, and keep each timestamp connected to the exact moment in the video. You can compare translated text against the original whenever accuracy matters."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Turn foreign-language videos into searchable text"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Study lectures, follow tutorials, review interviews, and find key passages after translation. You can search the translated transcript instead of replaying the full video."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export translations to the tools you already use"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Move translated transcripts into Markdown, HTML, or rich text for notes, documents, and research workflows. You can keep your translated source material in the same place as the rest of your work."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Use translations for research, not just playback"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Get reusable translated text you can quote, search, compare, and verify against the original video. You can turn multilingual YouTube content into reliable research material."
-                    }
-                }
-            ]
-        },
-        {
-            "slug": "kindle-myclippings-viewer",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free Kindle My Clippings Viewer"
-            },
-            "description": {
-                "en": "Upload or paste your Kindle My Clippings.txt file, preview highlights and notes, enrich books with cover images and ISBNs, then export clean JSON or CSV."
-            },
-            "seoTitle": {
-                "en": "Free Kindle My Clippings.txt Viewer & Exporter | Memex"
-            },
-            "seoDescription": {
-                "en": "Parse Kindle My Clippings.txt highlights and notes in your browser. Export JSON or CSV and group highlights by book."
-            },
-            "toolType": "kindle",
-            "status": "active",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I find my Kindle My Clippings.txt file?"
-                    },
-                    "answer": {
-                        "en": "Connect your Kindle to your computer with USB, open the Kindle drive, then look for My Clippings.txt in the documents folder."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export Kindle highlights as JSON?"
-                    },
-                    "answer": {
-                        "en": "Yes. The JSON export groups entries by book and places highlights, notes, and bookmarks under a highlights key for each book."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export Kindle highlights as CSV?"
-                    },
-                    "answer": {
-                        "en": "Yes. The CSV export creates one row per clipping and repeats book metadata, including enriched fields like ISBN and cover URL, on each highlight row."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "What does Google Books enrichment add?"
-                    },
-                    "answer": {
-                        "en": "When a confident match is found, enrichment can add cover image URL, ISBN, publisher, published date, page count, language, and Google Books links."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Are my Kindle highlights sent to the server?"
-                    },
-                    "answer": {
-                        "en": "No. The browser parses the highlight text locally. If you enable enrichment, the browser sends each unique book's title, authors if available, and local book key to the anonymous enrichment function."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does it work with notes and bookmarks?"
-                    },
-                    "answer": {
-                        "en": "Yes. Highlights, notes, and bookmarks from My Clippings.txt are preserved. Bookmarks often have no text content, so their metadata is still exported."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "What if a book cover or ISBN is missing?"
-                    },
-                    "answer": {
-                        "en": "The export still works. Missing covers or ISBNs usually mean Google Books did not return one confident title and author match for that book."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Parse My Clippings.txt into clean book data"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Kindle stores highlights, notes, and bookmarks in a plain text file called My Clippings.txt. This viewer turns that file into structured data you can search, inspect, copy, and export without manually cleaning each clipping."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export Kindle highlights as JSON or CSV"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Choose JSON when you want books as the main entries with highlights nested under each book. Choose CSV when you want one spreadsheet row per highlight with the book metadata repeated on every row."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Enrich books with covers and ISBNs"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Optional Google Books enrichment can add cover image URLs, ISBNs, publisher, publication date, language, and page count. That makes the export more useful for catalogs, scripts, spreadsheets, and research workflows."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Private by default"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "The clipping text is parsed in your browser. When enrichment is enabled, Memex sends only unique book titles and authors to look up metadata, then attaches the returned book data locally before creating the export."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Useful for research libraries"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "A cleaned Kindle highlight export is easier to import into spreadsheets, databases, note apps, and Memex research workflows. You keep the quote, location, page, date, type, and book context together."
-                    }
-                }
-            ]
-        },
-        {
-            "slug": "pdf-annotate-export",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free PDF Annotator for Highlights, Notes, and Discussion"
-            },
-            "description": {
-                "en": "Upload a PDF, add highlights and notes, share PDF annotations, and discuss PDFs with source context on desktop or mobile."
-            },
-            "seoTitle": {
-                "en": "Free PDF Annotator & Highlighter | Memex"
-            },
-            "seoDescription": {
-                "en": "Annotate PDFs online for free. Add highlights, share annotations, discuss PDFs with collaborators, and review documents on any device."
-            },
-            "toolType": "pdf",
-            "status": "active",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "Can I annotate a PDF for free?"
-                    },
-                    "answer": {
-                        "en": "Yes. Upload a PDF, add highlights and notes, and keep your annotations connected to the original document."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I share PDF annotations?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can share PDF annotations so collaborators can review the same document context and respond to specific highlighted passages."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I discuss PDFs with other people?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can turn PDF highlights and notes into focused discussions around the exact passage, page, or source context."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Does this PDF highlighter work on mobile?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can open, highlight, annotate, and review PDFs from mobile browsers as well as desktop."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Is this different from a full PDF editor?"
-                    },
-                    "answer": {
-                        "en": "Yes. This PDF annotator focuses on reading, highlights, notes, sharing, and discussion instead of redesigning PDF layouts."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Add PDF highlights and notes fast"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Use Memex as a focused PDF highlighter and PDF annotator for research papers, reports, contracts, manuals, investor docs, and course readings. You can mark important passages, add notes, and keep every annotation attached to the exact source."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Share PDF annotations for review"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Share PDF annotations with teammates, classmates, clients, or collaborators so everyone can review the same highlighted evidence. You can keep comments, highlights, and the original document together instead of sending disconnected notes."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Discuss PDFs around the exact passage"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Turn a long PDF into a focused discussion. You can ask questions, leave context-rich notes, and respond around the page or passage that matters, which makes collaborative PDF review easier for research, legal, product, and study workflows."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Use collaborative PDFs on desktop and mobile"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Open PDFs from a laptop, tablet, or phone and keep the same review workflow available. You can highlight PDFs, review annotations, and continue a discussion even when you switch devices."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Move PDF annotations into your research workflow"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Use PDF annotations as reusable research material for briefs, notes, outlines, summaries, and knowledge bases. You can preserve the source trail from highlight to decision instead of losing insights inside the file."
-                    }
-                }
-            ]
-        },
-        {
-            "slug": "website-annotate-export",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "Free Website Annotator: Highlight, Share, and Export Notes"
-            },
-            "description": {
-                "en": "Paste a public URL, highlight text, add notes, share an annotated page, and export your web highlights. No account needed."
-            },
-            "seoTitle": {
-                "en": "Free Website Annotator & Highlighter | Memex"
-            },
-            "seoDescription": {
-                "en": "Highlight and annotate public web pages for free. Share annotated pages, discuss source material, and export your web highlights with no account needed."
-            },
-            "toolType": "web",
-            "status": "active",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "Can I annotate a website for free?"
-                    },
-                    "answer": {
-                        "en": "Yes. Paste a public URL, highlight text, and add notes for free. You do not need an account to start."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I highlight text on any website?"
-                    },
-                    "answer": {
-                        "en": "You can annotate public web pages that Memex can open. Pages behind logins, paywalls, or strict blocking may not be available."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I share annotated web pages?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can share highlights and notes by link so collaborators can review the same source context."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export website highlights?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can export your highlights and notes for research notes, documents, reports, and knowledge-management tools."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Do annotations stay linked to the original page?"
-                    },
-                    "answer": {
-                        "en": "Yes. Your highlights and notes keep the source page attached so you can return to the original context."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Highlight text on any public website"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Paste a URL and mark important passages immediately. You can annotate articles, docs, research pages, product pages, and public web sources without creating an account first."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Keep notes attached to the source"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Your notes stay connected to the exact page and passage. You can return to the original source context instead of managing disconnected snippets in a separate document."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Share annotated pages with a link"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Send source-linked highlights to collaborators for review. You can share the useful part of a web page with context, notes, and discussion around the source material."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export web highlights for research and writing"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Move highlights into documents, notes, reports, or knowledge bases. You can turn marked-up web research into outlines, briefs, source reviews, or long-term reference material."
-                    }
-                }
-            ]
-        },
-        {
-            "slug": "export-top-x-posts",
-            "updatedAt": "2026-06-26",
-            "title": {
-                "en": "How to Find and Export Your Top X/Twitter Posts"
-            },
-            "description": {
-                "en": "Choose how many top X or Twitter posts you want, copy a console snippet, and export the ranked posts as URLs or embed HTML."
-            },
-            "seoTitle": {
-                "en": "How to Find and Export Your Top X/Twitter Posts | Memex"
-            },
-            "seoDescription": {
-                "en": "Find, export, and download your top X or Twitter posts. Copy a snippet to export top tweets, most liked tweets, best posts, URLs, or X embed HTML."
-            },
-            "toolType": "x-posts",
-            "status": "active",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "How do I get my top X posts?"
-                    },
-                    "answer": {
-                        "en": "Open your X profile, go to Posts, choose the top or most-liked posts view, then use the Memex snippet to copy the ranked post URLs from that page."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "How do I export my top X posts?"
-                    },
-                    "answer": {
-                        "en": "Set how many posts you want, copy the URL-list snippet, paste it into the browser console on the X tab, and the snippet copies the top post URLs to your clipboard."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Where do I find my top X posts?"
-                    },
-                    "answer": {
-                        "en": "You can use X's own ranked profile view, X Analytics, or advanced search operators like from:username and min_faves. This tool is designed for the ranked profile view."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "How do I download top X posts?"
-                    },
-                    "answer": {
-                        "en": "Use the URL-list snippet to copy a newline-separated list. You can paste that list into a document, spreadsheet, CMS, or archive workflow."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "How do I view my best tweets?"
-                    },
-                    "answer": {
-                        "en": "Best tweets usually means posts sorted by likes, reposts, replies, engagement, engagement rate, or impressions. This page focuses on exporting the posts after X has ranked them for you."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "How do I get my most liked tweets?"
-                    },
-                    "answer": {
-                        "en": "Use X's most-liked or top-posts view, or search with operators like from:username min_faves:100. Then copy the Memex snippet to export the visible ranked results."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I export my most liked tweets as embeds?"
-                    },
-                    "answer": {
-                        "en": "Yes. Use the X embed HTML option to copy blockquote embed code for each exported post, ready for a blog or CMS HTML editor."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "What is the difference between X top posts, most liked tweets, and Twitter Analytics?"
-                    },
-                    "answer": {
-                        "en": "Top posts are ranked by X's interface, most liked tweets focus on likes, and Twitter or X Analytics can show broader metrics like replies, reposts, impressions, clicks, engagement, and engagement rate."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Most guides for finding top tweets stop at X Analytics, Twitter advanced search, or paid analytics tools. Those methods are useful, but they often leave you manually copying post links one by one. This tool gives you a copyable console snippet for the moment after you have already reached your ranked top-posts view on X."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "How to get my top X posts"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Open X in a desktop browser, go to your profile, open Posts, and choose the top, best, or most-liked posts view available in your account. X and Twitter language changes often, so people may search for top tweets, top X posts, best tweets, best posts, or most popular tweets and mean the same workflow."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "How to export my top X posts"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Set the number of posts you want, click Get URL list, then paste the copied snippet into the browser console on the X tab. The snippet scrolls the ranked timeline, extracts unique status links, normalizes them to x.com URLs, and copies a newline-separated list."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "How to download top X posts"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "The URL-list output works like a lightweight download. Paste it into a spreadsheet, note, document, or archive. If you want to publish the posts inside a blog post, use Get as X embed HTML instead."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "How to view my best tweets"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Different tools define best tweets differently. Zoho-style reports often sort by Likes, Replies, Retweets, Engagement, and Engagement Rate. X Analytics and social tools may add impressions, link clicks, profile visits, or campaign metrics. This page focuses on exporting the posts after the ranking is already visible."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "How to get my most liked tweets with search operators"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Advanced search can still be useful when you know the threshold. Queries like from:username min_faves:100, from:username min_retweets:25, or from:username min_replies:10 can surface popular posts. The downside is that you may need to guess the right number, and exporting the results still requires another step."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Export top tweets as X embed HTML"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "For republishing, roundups, launch recaps, portfolios, and migration posts, links are not always enough. The embed HTML option creates one Twitter/X embed block per post URL so you can paste the results into a CMS or blog editor that accepts HTML."
-                    }
-                }
-            ]
-        },
-        {
-            "slug": "pdf-summarizer",
-            "title": {
-                "en": "AI PDF Summarizer"
-            },
-            "description": {
-                "en": "Upload a PDF, get a clear summary, and jump back to source passages when you need to verify the answer."
-            },
-            "seoTitle": {
-                "en": "Free AI PDF Summarizer with Source References | Memex"
-            },
-            "seoDescription": {
-                "en": "Summarize PDFs with AI, review key points, ask follow-up questions, and verify answers against source passages in your document."
-            },
-            "toolType": "placeholder",
-            "status": "soon",
-            "faqs": [
-                {
-                    "question": {
-                        "en": "Can I summarize a long PDF?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can upload a PDF and generate a structured summary of the main ideas, key details, and useful takeaways."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Are summaries linked back to the PDF?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can verify answers by keeping references connected to the source document."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I ask questions after summarizing?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can ask follow-up questions to inspect specific sections, terms, claims, or conclusions."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "What kinds of PDFs work best?"
-                    },
-                    "answer": {
-                        "en": "Text-based PDFs work best, especially research papers, reports, manuals, textbooks, policy documents, and briefs."
-                    }
-                },
-                {
-                    "question": {
-                        "en": "Can I reuse the summary elsewhere?"
-                    },
-                    "answer": {
-                        "en": "Yes. You can copy or export the summary into your notes, documents, research workflow, or knowledge base."
-                    }
-                }
-            ],
-            "blogContent": [
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Summarize PDFs without losing the source"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Get concise key points while keeping the original PDF close enough to verify claims. You can review dense documents faster without treating the summary as a replacement for the source."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Ask follow-up questions about the document"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Turn dense papers, reports, manuals, and contracts into focused Q&A. You can inspect specific sections, terms, claims, or conclusions after the first summary."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Use page-linked references for review"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "A useful PDF summary should help you trust the answer, not replace source checking. You can jump back to source passages when accuracy matters."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Turn PDFs into reusable research notes"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Copy or export summaries into writing, study notes, briefs, or knowledge bases. You can turn long documents into reusable research material."
-                    }
-                },
-                {
-                    "type": "h2",
-                    "text": {
-                        "en": "Built for long, dense documents"
-                    }
-                },
-                {
-                    "type": "paragraph",
-                    "text": {
-                        "en": "Use summaries for research papers, textbooks, business reports, policy documents, and technical manuals. You can get oriented before reading every page in detail."
-                    }
-                }
-            ]
+          "question": {
+            "en": "Does it work for videos without captions?"
+          },
+          "answer": {
+            "en": "You can extract a transcript when transcript or caption data is available for the video. If no transcript is available, there may be nothing to extract."
+          }
         }
-    ]
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Get a YouTube transcript from any URL"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Paste the video link and get clean transcript text without digging through YouTube menus. You can use the transcript for research, study notes, content repurposing, accessibility checks, or documentation."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Search long videos faster"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Find quotes, topics, names, and key moments without scrubbing through the full video. Searchable YouTube transcripts help you turn lectures, interviews, podcasts, and tutorials into usable text."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Keep every timestamp attached"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Use timestamps to verify quotes, cite moments, and jump back to the exact part of the video. You keep the source context close while you review or reuse the transcript."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export transcripts into your workflow"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Move the transcript into notes, documents, research summaries, articles, or documentation as Markdown, HTML, or rich text. You can keep working in Notion, Google Docs, Obsidian, or the editor you already use."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "youtube-summarizer",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free YouTube Video Summarizer with Timestamps"
+      },
+      "description": {
+        "en": "Paste a YouTube link to get a clear AI summary with clickable timestamps. Jump back to source moments, export to Markdown, HTML, or rich text, and share your summary by link."
+      },
+      "seoTitle": {
+        "en": "Free YouTube Summarizer with Timestamps | Memex"
+      },
+      "seoDescription": {
+        "en": "Summarize YouTube videos with clickable timestamps. Paste a link, review source-backed key points, export to Markdown, HTML, or rich text."
+      },
+      "toolType": "youtube",
+      "status": "active",
+      "mode": "summary",
+      "faqs": [
+        {
+          "question": {
+            "en": "How do I summarize a YouTube video?"
+          },
+          "answer": {
+            "en": "Paste a YouTube URL. You get a summary with timestamped references so you can jump back to key moments."
+          }
+        },
+        {
+          "question": {
+            "en": "Are summaries linked back to the video?"
+          },
+          "answer": {
+            "en": "Yes. Key points include timestamps that help you verify the summary against the original video."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I summarize long YouTube videos?"
+          },
+          "answer": {
+            "en": "Yes. You can summarize lectures, podcasts, interviews, tutorials, and demos when you want the main points without watching everything."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export the summary?"
+          },
+          "answer": {
+            "en": "Yes. You can copy or export your summary as Markdown, HTML, or rich text."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I share the summary?"
+          },
+          "answer": {
+            "en": "Yes. You can share your YouTube summary by link."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Summaries with clickable timestamps"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "You can verify every key point against the exact moment in the video. Timestamped summaries make it easier to trust the answer, cite the source, and revisit the part that matters."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Built for long videos"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Turn lectures, interviews, podcasts, demos, and tutorials into skimmable takeaways. You can review the structure of a long YouTube video before deciding what to watch in full."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export your summary anywhere"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Move summaries into Notion, Google Docs, Obsidian, reports, or research notes. You can export as Markdown, HTML, or rich text when the summary needs to become part of your own work."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Share a clean summary link"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Send the summary with source context instead of forwarding a full video. You can share the useful takeaways while keeping timestamps available for review."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "youtube-note-taker",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free YouTube Note Taker with Timestamps"
+      },
+      "description": {
+        "en": "Paste a YouTube URL, take timestamped notes beside the video and transcript, discuss specific moments, and let collaborators reply."
+      },
+      "seoTitle": {
+        "en": "Free YouTube Note Taker with Timestamps | Memex"
+      },
+      "seoDescription": {
+        "en": "Take timestamped notes on YouTube videos, keep transcript context, discuss moments, invite replies, and export or share your notes."
+      },
+      "toolType": "youtube",
+      "status": "active",
+      "mode": "notes",
+      "faqs": [
+        {
+          "question": {
+            "en": "How do I take notes on a YouTube video?"
+          },
+          "answer": {
+            "en": "Paste the YouTube URL, then write notes while the video and transcript stay available for context."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I add timestamps to my YouTube notes?"
+          },
+          "answer": {
+            "en": "Yes. You can save notes with timestamp references and ranges, so each note points back to the right part of the video."
+          }
+        },
+        {
+          "question": {
+            "en": "Can collaborators reply to my YouTube notes?"
+          },
+          "answer": {
+            "en": "Yes. You can share timestamped notes for discussion so collaborators can reply to specific moments and review the same video context."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export YouTube notes?"
+          },
+          "answer": {
+            "en": "Yes. You can export your notes as Markdown, HTML, or rich text."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I take YouTube notes on mobile?"
+          },
+          "answer": {
+            "en": "Yes. You can paste a YouTube URL and take timestamped notes from your phone, tablet, or desktop browser."
+          }
+        },
+        {
+          "question": {
+            "en": "Does this work for YouTube lectures and tutorials?"
+          },
+          "answer": {
+            "en": "Yes. You can use it for lectures, tutorials, interviews, podcasts, product demos, and research videos."
+          }
+        },
+        {
+          "question": {
+            "en": "Is this only for YouTube?"
+          },
+          "answer": {
+            "en": "This page is optimized for YouTube. You can also use Memex for notes and annotations across web pages, PDFs, and saved sources."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Take notes without losing the timestamp"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Your notes stay connected to the exact moment in the video, so you can return to the source fast. Timestamped video notes help when you review lectures, interviews, tutorials, or research videos later."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Keep the transcript beside your notes"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Use transcript context while you watch. You can capture a quote, summarize an explanation, or write your own takeaway without losing the surrounding source material."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Capture ranges, not just moments"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Save timestamp ranges when an explanation, demo, or argument spans more than one clip. You can keep longer ideas connected to the right part of the video."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export into your writing workflow"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Move your notes into Markdown, HTML, or rich text for Notion, Google Docs, Obsidian, or research docs. Your video notes can become outlines, summaries, study guides, or project documentation."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Discuss video notes with replies"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Share notes with source context so collaborators can review the same video evidence and reply to specific moments. You can turn a lecture, interview, demo, or research video into a focused discussion without asking anyone to search through the whole video."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "youtube-rss-feed-generator",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free YouTube RSS Feed URL Generator"
+      },
+      "description": {
+        "en": "Paste a YouTube channel URL, handle, or channel ID to generate the official YouTube RSS feed URL for any RSS reader."
+      },
+      "seoTitle": {
+        "en": "YouTube RSS Feed URL Generator | Free Channel RSS Tool"
+      },
+      "seoDescription": {
+        "en": "Paste a YouTube channel URL or handle to generate the official RSS feed URL with the channel ID. Works without the YouTube API."
+      },
+      "toolType": "youtube-rss",
+      "status": "active",
+      "faqs": [
+        {
+          "question": {
+            "en": "How do I get the RSS feed for a YouTube channel?"
+          },
+          "answer": {
+            "en": "Paste the YouTube channel URL into the generator. It finds the channel ID and builds the official feed URL in the format https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID."
+          }
+        },
+        {
+          "question": {
+            "en": "Does YouTube still provide RSS feeds for channels?"
+          },
+          "answer": {
+            "en": "Yes. YouTube channel RSS feeds are still available through the feeds/videos.xml endpoint when you know the channel ID."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I use a YouTube handle like @Maxinomics?"
+          },
+          "answer": {
+            "en": "Yes. Paste a handle URL such as https://www.youtube.com/@Maxinomics and the tool resolves the underlying channel ID for the RSS feed."
+          }
+        },
+        {
+          "question": {
+            "en": "Do I need the YouTube API?"
+          },
+          "answer": {
+            "en": "No. This generator resolves the channel ID from the public YouTube channel page and does not require a YouTube API key."
+          }
+        },
+        {
+          "question": {
+            "en": "Which URL formats are supported?"
+          },
+          "answer": {
+            "en": "The tool supports YouTube handle URLs, /channel/UC... URLs, existing YouTube feed URLs with channel_id, and common custom channel URLs that resolve to a public channel page."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Generate a YouTube channel RSS feed from a handle"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "YouTube RSS feeds use channel IDs, but most channels are shared as handles like @Maxinomics. Paste the public channel URL and this tool resolves the channel ID, then returns the official RSS feed URL."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Use the official YouTube RSS endpoint"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "The generated URL follows YouTube's built-in feed format: https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID. You can add it to self-hosted RSS readers, feed apps, automation tools, or your own monitoring scripts."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "No YouTube API key required"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "The resolver reads the public channel page to find the canonical channel ID. Direct /channel/UC... URLs and existing YouTube feed URLs are resolved immediately without an extra YouTube request."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Search and auto-tag saved videos in Memex"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "RSS tells you when a channel publishes. Memex helps with the next step: save the videos you want to keep, search across their transcripts and your notes, and auto-tag them so the important clip is not buried later."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "youtube-translator",
+      "title": {
+        "en": "Free YouTube Transcript Translator"
+      },
+      "description": {
+        "en": "Paste a YouTube URL to translate the transcript into your language, keep each timestamp, search the text, and export it for notes or research."
+      },
+      "seoTitle": {
+        "en": "Free YouTube Transcript Translator with Timestamps | Memex"
+      },
+      "seoDescription": {
+        "en": "Translate YouTube transcripts into English or another language. Keep timestamps, search the translated text, and export to Markdown, HTML, or rich text."
+      },
+      "toolType": "youtube",
+      "status": "soon",
+      "mode": "transcript",
+      "faqs": [
+        {
+          "question": {
+            "en": "How do I translate a YouTube video transcript?"
+          },
+          "answer": {
+            "en": "Paste the YouTube URL. You can translate the transcript into your chosen language and keep timestamps so you can jump back to the video."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I translate a YouTube video to English?"
+          },
+          "answer": {
+            "en": "Yes. You can translate a YouTube transcript into English or another supported language when a transcript is available for the video."
+          }
+        },
+        {
+          "question": {
+            "en": "Does this create dubbed audio?"
+          },
+          "answer": {
+            "en": "No. It translates the transcript text so you can read, search, and export the video in another language. It does not replace the video's audio."
+          }
+        },
+        {
+          "question": {
+            "en": "Will timestamps stay in the translated transcript?"
+          },
+          "answer": {
+            "en": "Yes. Timestamps stay attached to transcript segments so you can verify translated text against exact moments in the source video."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export the translated transcript?"
+          },
+          "answer": {
+            "en": "Yes. You can export the translated transcript as Markdown, HTML, or rich text for notes, documents, and research workflows."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Translate YouTube transcripts without losing timestamps"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Paste a URL, translate the transcript, and keep each timestamp connected to the exact moment in the video. You can compare translated text against the original whenever accuracy matters."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Turn foreign-language videos into searchable text"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Study lectures, follow tutorials, review interviews, and find key passages after translation. You can search the translated transcript instead of replaying the full video."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export translations to the tools you already use"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Move translated transcripts into Markdown, HTML, or rich text for notes, documents, and research workflows. You can keep your translated source material in the same place as the rest of your work."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Use translations for research, not just playback"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Get reusable translated text you can quote, search, compare, and verify against the original video. You can turn multilingual YouTube content into reliable research material."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "kindle-myclippings-viewer",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free Kindle My Clippings Viewer"
+      },
+      "description": {
+        "en": "Upload or paste your Kindle My Clippings.txt file, preview highlights and notes, enrich books with cover images and ISBNs, then export clean JSON or CSV."
+      },
+      "seoTitle": {
+        "en": "Free Kindle My Clippings.txt Viewer & Exporter | Memex"
+      },
+      "seoDescription": {
+        "en": "Parse Kindle My Clippings.txt highlights and notes in your browser. Export JSON or CSV and group highlights by book."
+      },
+      "toolType": "kindle",
+      "status": "active",
+      "faqs": [
+        {
+          "question": {
+            "en": "How do I find my Kindle My Clippings.txt file?"
+          },
+          "answer": {
+            "en": "Connect your Kindle to your computer with USB, open the Kindle drive, then look for My Clippings.txt in the documents folder."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export Kindle highlights as JSON?"
+          },
+          "answer": {
+            "en": "Yes. The JSON export groups entries by book and places highlights, notes, and bookmarks under a highlights key for each book."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export Kindle highlights as CSV?"
+          },
+          "answer": {
+            "en": "Yes. The CSV export creates one row per clipping and repeats book metadata, including enriched fields like ISBN and cover URL, on each highlight row."
+          }
+        },
+        {
+          "question": {
+            "en": "What does Google Books enrichment add?"
+          },
+          "answer": {
+            "en": "When a confident match is found, enrichment can add cover image URL, ISBN, publisher, published date, page count, language, and Google Books links."
+          }
+        },
+        {
+          "question": {
+            "en": "Are my Kindle highlights sent to the server?"
+          },
+          "answer": {
+            "en": "No. The browser parses the highlight text locally. If you enable enrichment, the browser sends each unique book's title, authors if available, and local book key to the anonymous enrichment function."
+          }
+        },
+        {
+          "question": {
+            "en": "Does it work with notes and bookmarks?"
+          },
+          "answer": {
+            "en": "Yes. Highlights, notes, and bookmarks from My Clippings.txt are preserved. Bookmarks often have no text content, so their metadata is still exported."
+          }
+        },
+        {
+          "question": {
+            "en": "What if a book cover or ISBN is missing?"
+          },
+          "answer": {
+            "en": "The export still works. Missing covers or ISBNs usually mean Google Books did not return one confident title and author match for that book."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Parse My Clippings.txt into clean book data"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Kindle stores highlights, notes, and bookmarks in a plain text file called My Clippings.txt. This viewer turns that file into structured data you can search, inspect, copy, and export without manually cleaning each clipping."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export Kindle highlights as JSON or CSV"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Choose JSON when you want books as the main entries with highlights nested under each book. Choose CSV when you want one spreadsheet row per highlight with the book metadata repeated on every row."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Enrich books with covers and ISBNs"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Optional Google Books enrichment can add cover image URLs, ISBNs, publisher, publication date, language, and page count. That makes the export more useful for catalogs, scripts, spreadsheets, and research workflows."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Private by default"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "The clipping text is parsed in your browser. When enrichment is enabled, Memex sends only unique book titles and authors to look up metadata, then attaches the returned book data locally before creating the export."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Useful for research libraries"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "A cleaned Kindle highlight export is easier to import into spreadsheets, databases, note apps, and Memex research workflows. You keep the quote, location, page, date, type, and book context together."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pdf-annotate-export",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free PDF Annotator for Highlights, Notes, and Discussion"
+      },
+      "description": {
+        "en": "Upload a PDF, add highlights and notes, share PDF annotations, and discuss PDFs with source context on desktop or mobile."
+      },
+      "seoTitle": {
+        "en": "Free PDF Annotator & Highlighter | Memex"
+      },
+      "seoDescription": {
+        "en": "Annotate PDFs online for free. Add highlights, share annotations, discuss PDFs with collaborators, and review documents on any device."
+      },
+      "toolType": "pdf",
+      "status": "active",
+      "faqs": [
+        {
+          "question": {
+            "en": "Can I annotate a PDF for free?"
+          },
+          "answer": {
+            "en": "Yes. Upload a PDF, add highlights and notes, and keep your annotations connected to the original document."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I share PDF annotations?"
+          },
+          "answer": {
+            "en": "Yes. You can share PDF annotations so collaborators can review the same document context and respond to specific highlighted passages."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I discuss PDFs with other people?"
+          },
+          "answer": {
+            "en": "Yes. You can turn PDF highlights and notes into focused discussions around the exact passage, page, or source context."
+          }
+        },
+        {
+          "question": {
+            "en": "Does this PDF highlighter work on mobile?"
+          },
+          "answer": {
+            "en": "Yes. You can open, highlight, annotate, and review PDFs from mobile browsers as well as desktop."
+          }
+        },
+        {
+          "question": {
+            "en": "Is this different from a full PDF editor?"
+          },
+          "answer": {
+            "en": "Yes. This PDF annotator focuses on reading, highlights, notes, sharing, and discussion instead of redesigning PDF layouts."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Add PDF highlights and notes fast"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Use Memex as a focused PDF highlighter and PDF annotator for research papers, reports, contracts, manuals, investor docs, and course readings. You can mark important passages, add notes, and keep every annotation attached to the exact source."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Share PDF annotations for review"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Share PDF annotations with teammates, classmates, clients, or collaborators so everyone can review the same highlighted evidence. You can keep comments, highlights, and the original document together instead of sending disconnected notes."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Discuss PDFs around the exact passage"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Turn a long PDF into a focused discussion. You can ask questions, leave context-rich notes, and respond around the page or passage that matters, which makes collaborative PDF review easier for research, legal, product, and study workflows."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Use collaborative PDFs on desktop and mobile"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Open PDFs from a laptop, tablet, or phone and keep the same review workflow available. You can highlight PDFs, review annotations, and continue a discussion even when you switch devices."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Move PDF annotations into your research workflow"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Use PDF annotations as reusable research material for briefs, notes, outlines, summaries, and knowledge bases. You can preserve the source trail from highlight to decision instead of losing insights inside the file."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "website-annotate-export",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "Free Website Annotator: Highlight, Share, and Export Notes"
+      },
+      "description": {
+        "en": "Paste a public URL, highlight text, add notes, share an annotated page, and export your web highlights. No account needed."
+      },
+      "seoTitle": {
+        "en": "Free Website Annotator & Highlighter | Memex"
+      },
+      "seoDescription": {
+        "en": "Highlight and annotate public web pages for free. Share annotated pages, discuss source material, and export your web highlights with no account needed."
+      },
+      "toolType": "web",
+      "status": "active",
+      "faqs": [
+        {
+          "question": {
+            "en": "Can I annotate a website for free?"
+          },
+          "answer": {
+            "en": "Yes. Paste a public URL, highlight text, and add notes for free. You do not need an account to start."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I highlight text on any website?"
+          },
+          "answer": {
+            "en": "You can annotate public web pages that Memex can open. Pages behind logins, paywalls, or strict blocking may not be available."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I share annotated web pages?"
+          },
+          "answer": {
+            "en": "Yes. You can share highlights and notes by link so collaborators can review the same source context."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export website highlights?"
+          },
+          "answer": {
+            "en": "Yes. You can export your highlights and notes for research notes, documents, reports, and knowledge-management tools."
+          }
+        },
+        {
+          "question": {
+            "en": "Do annotations stay linked to the original page?"
+          },
+          "answer": {
+            "en": "Yes. Your highlights and notes keep the source page attached so you can return to the original context."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Highlight text on any public website"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Paste a URL and mark important passages immediately. You can annotate articles, docs, research pages, product pages, and public web sources without creating an account first."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Keep notes attached to the source"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Your notes stay connected to the exact page and passage. You can return to the original source context instead of managing disconnected snippets in a separate document."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Share annotated pages with a link"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Send source-linked highlights to collaborators for review. You can share the useful part of a web page with context, notes, and discussion around the source material."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export web highlights for research and writing"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Move highlights into documents, notes, reports, or knowledge bases. You can turn marked-up web research into outlines, briefs, source reviews, or long-term reference material."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "export-top-x-posts",
+      "updatedAt": "2026-06-26",
+      "title": {
+        "en": "How to Find and Export Your Top X/Twitter Posts"
+      },
+      "description": {
+        "en": "Choose how many top X or Twitter posts you want, copy a console snippet, and export the ranked posts as URLs or embed HTML."
+      },
+      "seoTitle": {
+        "en": "How to Find and Export Your Top X/Twitter Posts | Memex"
+      },
+      "seoDescription": {
+        "en": "Find, export, and download your top X or Twitter posts. Copy a snippet to export top tweets, most liked tweets, best posts, URLs, or X embed HTML."
+      },
+      "toolType": "x-posts",
+      "status": "active",
+      "faqs": [
+        {
+          "question": {
+            "en": "How do I get my top X posts?"
+          },
+          "answer": {
+            "en": "Open your X profile, go to Posts, choose the top or most-liked posts view, then use the Memex snippet to copy the ranked post URLs from that page."
+          }
+        },
+        {
+          "question": {
+            "en": "How do I export my top X posts?"
+          },
+          "answer": {
+            "en": "Set how many posts you want, copy the URL-list snippet, paste it into the browser console on the X tab, and the snippet copies the top post URLs to your clipboard."
+          }
+        },
+        {
+          "question": {
+            "en": "Where do I find my top X posts?"
+          },
+          "answer": {
+            "en": "You can use X's own ranked profile view, X Analytics, or advanced search operators like from:username and min_faves. This tool is designed for the ranked profile view."
+          }
+        },
+        {
+          "question": {
+            "en": "How do I download top X posts?"
+          },
+          "answer": {
+            "en": "Use the URL-list snippet to copy a newline-separated list. You can paste that list into a document, spreadsheet, CMS, or archive workflow."
+          }
+        },
+        {
+          "question": {
+            "en": "How do I view my best tweets?"
+          },
+          "answer": {
+            "en": "Best tweets usually means posts sorted by likes, reposts, replies, engagement, engagement rate, or impressions. This page focuses on exporting the posts after X has ranked them for you."
+          }
+        },
+        {
+          "question": {
+            "en": "How do I get my most liked tweets?"
+          },
+          "answer": {
+            "en": "Use X's most-liked or top-posts view, or search with operators like from:username min_faves:100. Then copy the Memex snippet to export the visible ranked results."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I export my most liked tweets as embeds?"
+          },
+          "answer": {
+            "en": "Yes. Use the X embed HTML option to copy blockquote embed code for each exported post, ready for a blog or CMS HTML editor."
+          }
+        },
+        {
+          "question": {
+            "en": "What is the difference between X top posts, most liked tweets, and Twitter Analytics?"
+          },
+          "answer": {
+            "en": "Top posts are ranked by X's interface, most liked tweets focus on likes, and Twitter or X Analytics can show broader metrics like replies, reposts, impressions, clicks, engagement, and engagement rate."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Most guides for finding top tweets stop at X Analytics, Twitter advanced search, or paid analytics tools. Those methods are useful, but they often leave you manually copying post links one by one. This tool gives you a copyable console snippet for the moment after you have already reached your ranked top-posts view on X."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "How to get my top X posts"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Open X in a desktop browser, go to your profile, open Posts, and choose the top, best, or most-liked posts view available in your account. X and Twitter language changes often, so people may search for top tweets, top X posts, best tweets, best posts, or most popular tweets and mean the same workflow."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "How to export my top X posts"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Set the number of posts you want, click Get URL list, then paste the copied snippet into the browser console on the X tab. The snippet scrolls the ranked timeline, extracts unique status links, normalizes them to x.com URLs, and copies a newline-separated list."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "How to download top X posts"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "The URL-list output works like a lightweight download. Paste it into a spreadsheet, note, document, or archive. If you want to publish the posts inside a blog post, use Get as X embed HTML instead."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "How to view my best tweets"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Different tools define best tweets differently. Zoho-style reports often sort by Likes, Replies, Retweets, Engagement, and Engagement Rate. X Analytics and social tools may add impressions, link clicks, profile visits, or campaign metrics. This page focuses on exporting the posts after the ranking is already visible."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "How to get my most liked tweets with search operators"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Advanced search can still be useful when you know the threshold. Queries like from:username min_faves:100, from:username min_retweets:25, or from:username min_replies:10 can surface popular posts. The downside is that you may need to guess the right number, and exporting the results still requires another step."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Export top tweets as X embed HTML"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "For republishing, roundups, launch recaps, portfolios, and migration posts, links are not always enough. The embed HTML option creates one Twitter/X embed block per post URL so you can paste the results into a CMS or blog editor that accepts HTML."
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pdf-summarizer",
+      "title": {
+        "en": "AI PDF Summarizer"
+      },
+      "description": {
+        "en": "Upload a PDF, get a clear summary, and jump back to source passages when you need to verify the answer."
+      },
+      "seoTitle": {
+        "en": "Free AI PDF Summarizer with Source References | Memex"
+      },
+      "seoDescription": {
+        "en": "Summarize PDFs with AI, review key points, ask follow-up questions, and verify answers against source passages in your document."
+      },
+      "toolType": "placeholder",
+      "status": "soon",
+      "faqs": [
+        {
+          "question": {
+            "en": "Can I summarize a long PDF?"
+          },
+          "answer": {
+            "en": "Yes. You can upload a PDF and generate a structured summary of the main ideas, key details, and useful takeaways."
+          }
+        },
+        {
+          "question": {
+            "en": "Are summaries linked back to the PDF?"
+          },
+          "answer": {
+            "en": "Yes. You can verify answers by keeping references connected to the source document."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I ask questions after summarizing?"
+          },
+          "answer": {
+            "en": "Yes. You can ask follow-up questions to inspect specific sections, terms, claims, or conclusions."
+          }
+        },
+        {
+          "question": {
+            "en": "What kinds of PDFs work best?"
+          },
+          "answer": {
+            "en": "Text-based PDFs work best, especially research papers, reports, manuals, textbooks, policy documents, and briefs."
+          }
+        },
+        {
+          "question": {
+            "en": "Can I reuse the summary elsewhere?"
+          },
+          "answer": {
+            "en": "Yes. You can copy or export the summary into your notes, documents, research workflow, or knowledge base."
+          }
+        }
+      ],
+      "blogContent": [
+        {
+          "type": "h2",
+          "text": {
+            "en": "Summarize PDFs without losing the source"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Get concise key points while keeping the original PDF close enough to verify claims. You can review dense documents faster without treating the summary as a replacement for the source."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Ask follow-up questions about the document"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Turn dense papers, reports, manuals, and contracts into focused Q&A. You can inspect specific sections, terms, claims, or conclusions after the first summary."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Use page-linked references for review"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "A useful PDF summary should help you trust the answer, not replace source checking. You can jump back to source passages when accuracy matters."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Turn PDFs into reusable research notes"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Copy or export summaries into writing, study notes, briefs, or knowledge bases. You can turn long documents into reusable research material."
+          }
+        },
+        {
+          "type": "h2",
+          "text": {
+            "en": "Built for long, dense documents"
+          }
+        },
+        {
+          "type": "paragraph",
+          "text": {
+            "en": "Use summaries for research papers, textbooks, business reports, policy documents, and technical manuals. You can get oriented before reading every page in detail."
+          }
+        }
+      ]
+    }
+  ]
 }

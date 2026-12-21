@@ -1,1 +1,1 @@
-export * from './mobile-content-script-service'
+export * from "./mobile-content-script-service";

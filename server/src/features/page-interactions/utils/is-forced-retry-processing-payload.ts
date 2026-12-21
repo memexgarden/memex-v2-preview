@@ -1,7 +1,7 @@
-import { type SaveContentItemInput } from './save-content-entity-shared'
+import { type SaveContentItemInput } from "./save-content-entity-shared";
 
 export function isForcedRetryProcessingPayload(
-    payload: SaveContentItemInput,
+  payload: SaveContentItemInput,
 ): boolean {
-    return (payload as { forceProcessing?: unknown }).forceProcessing === true
+  return (payload as { forceProcessing?: unknown }).forceProcessing === true;
 }

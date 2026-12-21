@@ -1,4 +1,4 @@
 {
-    "extends": "./tsconfig.checker.json",
-    "exclude": []
+  "extends": "./tsconfig.checker.json",
+  "exclude": []
 }

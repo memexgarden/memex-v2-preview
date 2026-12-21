@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    manageXDeveloperCredentials,
-    manageXDeveloperCredentialsOptions,
-} from '../_shared/vendored/server-src/features/twitter/functions/manage-x-developer-credentials.ts'
+  manageXDeveloperCredentials,
+  manageXDeveloperCredentialsOptions,
+} from "../_shared/vendored/server-src/features/twitter/functions/manage-x-developer-credentials.ts";
 
 const handler = createFunctionHandler(
-    manageXDeveloperCredentialsOptions,
-    manageXDeveloperCredentials,
-)
+  manageXDeveloperCredentialsOptions,
+  manageXDeveloperCredentials,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

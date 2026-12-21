@@ -1,1 +1,1 @@
-export type { AirtableUser, AirtableServiceInterface } from '../types'
+export type { AirtableUser, AirtableServiceInterface } from "../types";

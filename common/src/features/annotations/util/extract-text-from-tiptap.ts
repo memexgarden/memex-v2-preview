@@ -1,4 +1,4 @@
 export {
-    extractTextFromTiptapJSON,
-    extractParagraphTextChunksFromTiptapJSON,
-} from '../types'
+  extractTextFromTiptapJSON,
+  extractParagraphTextChunksFromTiptapJSON,
+} from "../types";

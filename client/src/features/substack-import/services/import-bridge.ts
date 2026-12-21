@@ -1,1 +1,1 @@
-export { SubstackImportBridgeService } from './substack-import-bridge-service'
+export { SubstackImportBridgeService } from "./substack-import-bridge-service";

@@ -1,27 +1,27 @@
-import type { NotesSourceSelection, NotesListSourceContext } from './types'
+import type { NotesSourceSelection, NotesListSourceContext } from "./types";
 
 export function getSourceSelectionFromContext(
-    sourceContext?: NotesListSourceContext,
+  sourceContext?: NotesListSourceContext,
 ): NotesSourceSelection {
-    const sharedResourceId = sourceContext?.sharedResourceId?.trim()
-    return sharedResourceId
-        ? {
-              type: 'sharedResource',
-              sharedResourceId,
-          }
-        : { type: 'my' }
+  const sharedResourceId = sourceContext?.sharedResourceId?.trim();
+  return sharedResourceId
+    ? {
+        type: "sharedResource",
+        sharedResourceId,
+      }
+    : { type: "my" };
 }
 
 export function hasSourceContextChanged(
-    oldContext?: NotesListSourceContext,
-    newContext?: NotesListSourceContext,
+  oldContext?: NotesListSourceContext,
+  newContext?: NotesListSourceContext,
 ): boolean {
-    return (
-        (oldContext?.sharedResourceId ?? '') !==
-            (newContext?.sharedResourceId ?? '') ||
-        (oldContext?.publicNoteId ?? '') !== (newContext?.publicNoteId ?? '') ||
-        (oldContext?.publicToken ?? '') !== (newContext?.publicToken ?? '') ||
-        (oldContext?.authorUserIds ?? []).join(':') !==
-            (newContext?.authorUserIds ?? []).join(':')
-    )
+  return (
+    (oldContext?.sharedResourceId ?? "") !==
+      (newContext?.sharedResourceId ?? "") ||
+    (oldContext?.publicNoteId ?? "") !== (newContext?.publicNoteId ?? "") ||
+    (oldContext?.publicToken ?? "") !== (newContext?.publicToken ?? "") ||
+    (oldContext?.authorUserIds ?? []).join(":") !==
+      (newContext?.authorUserIds ?? []).join(":")
+  );
 }

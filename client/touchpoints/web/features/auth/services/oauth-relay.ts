@@ -1,1 +1,1 @@
-export * from './oauth-relay-service'
+export * from "./oauth-relay-service";

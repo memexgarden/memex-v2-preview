@@ -1,7 +1,7 @@
 {
-    "mcpServers": {
-        "Sentry": {
-            "url": "https://mcp.sentry.dev/mcp/memexgarden/memex-react-native"
-        }
+  "mcpServers": {
+    "Sentry": {
+      "url": "https://mcp.sentry.dev/mcp/memexgarden/memex-react-native"
     }
+  }
 }

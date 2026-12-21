@@ -1,22 +1,22 @@
-import type { BackgroundModuleRemoteInterfaces } from '@/background-worker/types'
-import type { ErrorHandlingServiceInterface } from '@/features/error-handling/services/types'
-import { createPageHelperBackgroundModules } from './background-modules'
-import { PageHelperBrowserService } from '@/features/in-page-ui/services/page-helper-browser-service'
-import { PageHelperInstagramPreferenceStorage } from '@/features/in-page-ui/storage/page-helper-instagram-preference-storage'
-import type { RpcTransport } from '@/features/web-extension-rpc'
+import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
+import { createPageHelperBackgroundModules } from "./background-modules";
+import { PageHelperBrowserService } from "@/features/in-page-ui/services/page-helper-browser-service";
+import { PageHelperInstagramPreferenceStorage } from "@/features/in-page-ui/storage/page-helper-instagram-preference-storage";
+import type { RpcTransport } from "@/features/web-extension-rpc";
 
 export function createPageHelperBackground(params: {
-    transport: RpcTransport
-    errorHandling: ErrorHandlingServiceInterface
-    window: Window
+  transport: RpcTransport;
+  errorHandling: ErrorHandlingServiceInterface;
+  window: Window;
 }): BackgroundModuleRemoteInterfaces {
-    const { transport, errorHandling, window: pageWindow } = params
-    return createPageHelperBackgroundModules({
-        transport,
-        errorHandling,
-        browser: new PageHelperBrowserService(pageWindow),
-        instagramPreference: new PageHelperInstagramPreferenceStorage(
-            () => pageWindow.localStorage,
-        ),
-    })
+  const { transport, errorHandling, window: pageWindow } = params;
+  return createPageHelperBackgroundModules({
+    transport,
+    errorHandling,
+    browser: new PageHelperBrowserService(pageWindow),
+    instagramPreference: new PageHelperInstagramPreferenceStorage(
+      () => pageWindow.localStorage,
+    ),
+  });
 }

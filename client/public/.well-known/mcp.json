@@ -1,25 +1,25 @@
 {
-    "$schema": "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
-    "version": "1.0",
-    "protocolVersion": "2025-06-18",
-    "serverInfo": {
-        "name": "memex-mcp-server",
-        "title": "Memex",
-        "version": "3.0.0"
-    },
-    "description": "Search, read, save, organize, and discuss content in the authenticated user's Memex dashboard.",
-    "documentationUrl": "https://docs.memex.garden/for-agents/mcp",
-    "transport": {
-        "type": "streamable-http",
-        "endpoint": "https://memex.garden/api/mcp"
-    },
-    "capabilities": {
-        "tools": {}
-    },
-    "authentication": {
-        "required": true,
-        "schemes": ["oauth2", "apiKey"]
-    },
-    "instructions": "Connect and authenticate. Call discover_actions without arguments to list the available purposes. Call it again with a purpose to get its action cards. Call the tool named in the selected card, read_action or write_action, with its actionId and input.",
-    "tools": ["dynamic"]
+  "$schema": "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
+  "version": "1.0",
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+    "name": "memex-mcp-server",
+    "title": "Memex",
+    "version": "3.0.0"
+  },
+  "description": "Search, read, save, organize, and discuss content in the authenticated user's Memex dashboard.",
+  "documentationUrl": "https://docs.memex.garden/for-agents/mcp",
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://memex.garden/api/mcp"
+  },
+  "capabilities": {
+    "tools": {}
+  },
+  "authentication": {
+    "required": true,
+    "schemes": ["oauth2", "apiKey"]
+  },
+  "instructions": "Connect and authenticate. Call discover_actions without arguments to list the available purposes. Call it again with a purpose to get its action cards. Call the tool named in the selected card, read_action or write_action, with its actionId and input.",
+  "tools": ["dynamic"]
 }

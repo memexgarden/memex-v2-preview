@@ -1,1 +1,1 @@
-export { ChatgptLoginService } from './chatgpt-login-service'
+export { ChatgptLoginService } from "./chatgpt-login-service";

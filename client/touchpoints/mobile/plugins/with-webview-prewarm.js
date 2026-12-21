@@ -1,23 +1,23 @@
 /* oxlint-disable typescript/no-require-imports */
-const { withAppDelegate, withMainApplication } = require('expo/config-plugins')
+const { withAppDelegate, withMainApplication } = require("expo/config-plugins");
 
 // Starts the WebView engine at app launch so it warms up while Hermes boots,
 // instead of when the first <WebView> mounts.
 
-const IOS_MARKER = '// memex-webview-prewarm'
-const ANDROID_MARKER = '// memex-webview-prewarm'
-const IOS_PREWARM_SECONDS = 5
+const IOS_MARKER = "// memex-webview-prewarm";
+const ANDROID_MARKER = "// memex-webview-prewarm";
+const IOS_PREWARM_SECONDS = 5;
 
-const IOS_IMPORT = 'import WebKit'
+const IOS_IMPORT = "import WebKit";
 
 const IOS_PROPERTY = `  ${IOS_MARKER}: retains the prewarm WebView for five seconds.
   private var webViewPrewarmer: WKWebView?
-`
+`;
 
 const IOS_CALL = `    ${IOS_MARKER}
     prewarmWebView()
 
-`
+`;
 
 const IOS_METHOD = `  ${IOS_MARKER}: the default configuration shares WebKit's process pool and data store with react-native-webview.
   private func prewarmWebView() {
@@ -30,9 +30,9 @@ const IOS_METHOD = `  ${IOS_MARKER}: the default configuration shares WebKit's p
     }
   }
 
-`
+`;
 
-const ANDROID_IMPORTS = ['android.os.Build', 'android.webkit.WebSettings']
+const ANDROID_IMPORTS = ["android.os.Build", "android.webkit.WebSettings"];
 
 const ANDROID_METHOD = `  ${ANDROID_MARKER}: loads the WebView provider and starts Chromium off the main thread.
   // getDefaultUserAgent goes through WebViewFactory.getProvider() and Chromium's
@@ -55,114 +55,110 @@ const ANDROID_METHOD = `  ${ANDROID_MARKER}: loads the WebView provider and star
     }
   }
 
-`
+`;
 
 const ANDROID_CALL = `    ${ANDROID_MARKER}
     prewarmWebView()
-`
+`;
 
 function insertOrThrow(source, pattern, insert, description) {
-    const next = source.replace(pattern, insert)
-    if (next === source) {
-        throw new Error(`with-webview-prewarm: unable to find ${description}`)
-    }
-    return next
+  const next = source.replace(pattern, insert);
+  if (next === source) {
+    throw new Error(`with-webview-prewarm: unable to find ${description}`);
+  }
+  return next;
 }
 
 function addIosImport(source) {
-    if (/^import WebKit$/m.test(source)) {
-        return source
-    }
-    const imports = [
-        ...source.matchAll(/^(?:(?:internal|public|@\w+)\s+)?import \w+.*$/gm),
-    ]
-    const lastImport = imports[imports.length - 1]
-    if (!lastImport) {
-        throw new Error('with-webview-prewarm: unable to find Swift imports')
-    }
-    const end = lastImport.index + lastImport[0].length
-    return `${source.slice(0, end)}\n${IOS_IMPORT}${source.slice(end)}`
+  if (/^import WebKit$/m.test(source)) {
+    return source;
+  }
+  const imports = [
+    ...source.matchAll(/^(?:(?:internal|public|@\w+)\s+)?import \w+.*$/gm),
+  ];
+  const lastImport = imports[imports.length - 1];
+  if (!lastImport) {
+    throw new Error("with-webview-prewarm: unable to find Swift imports");
+  }
+  const end = lastImport.index + lastImport[0].length;
+  return `${source.slice(0, end)}\n${IOS_IMPORT}${source.slice(end)}`;
 }
 
 function applyIosWebViewPrewarm(source) {
-    if (source.includes(IOS_MARKER)) {
-        return addIosImport(source)
-    }
-    let next = addIosImport(source)
-    next = insertOrThrow(
-        next,
-        /(class AppDelegate: ExpoAppDelegate\b[^\n{]*\{\n)/,
-        `$1${IOS_PROPERTY}\n${IOS_METHOD}`,
-        'the AppDelegate class',
-    )
-    next = insertOrThrow(
-        next,
-        /(\n)([ \t]*return super\.application\(application, didFinishLaunchingWithOptions: launchOptions\))/,
-        `$1${IOS_CALL}$2`,
-        'the didFinishLaunchingWithOptions return',
-    )
-    return next
+  if (source.includes(IOS_MARKER)) {
+    return addIosImport(source);
+  }
+  let next = addIosImport(source);
+  next = insertOrThrow(
+    next,
+    /(class AppDelegate: ExpoAppDelegate\b[^\n{]*\{\n)/,
+    `$1${IOS_PROPERTY}\n${IOS_METHOD}`,
+    "the AppDelegate class",
+  );
+  next = insertOrThrow(
+    next,
+    /(\n)([ \t]*return super\.application\(application, didFinishLaunchingWithOptions: launchOptions\))/,
+    `$1${IOS_CALL}$2`,
+    "the didFinishLaunchingWithOptions return",
+  );
+  return next;
 }
 
 function addAndroidImports(source) {
-    let next = source
-    for (const name of ANDROID_IMPORTS.toReversed()) {
-        if (
-            new RegExp(`^import ${name.replace(/\./g, '\\.')}$`, 'm').test(next)
-        ) {
-            continue
-        }
-        next = insertOrThrow(
-            next,
-            /(^import android\.app\.Application$)/m,
-            `$1\nimport ${name}`,
-            'the android.app.Application import',
-        )
+  let next = source;
+  for (const name of ANDROID_IMPORTS.toReversed()) {
+    if (new RegExp(`^import ${name.replace(/\./g, "\\.")}$`, "m").test(next)) {
+      continue;
     }
-    return next
+    next = insertOrThrow(
+      next,
+      /(^import android\.app\.Application$)/m,
+      `$1\nimport ${name}`,
+      "the android.app.Application import",
+    );
+  }
+  return next;
 }
 
 function applyAndroidWebViewPrewarm(source) {
-    if (source.includes(ANDROID_MARKER)) {
-        return addAndroidImports(source)
-    }
-    let next = addAndroidImports(source)
-    next = insertOrThrow(
-        next,
-        /(\n)([ \t]*override fun onCreate\(\) \{\n[ \t]*super\.onCreate\(\)\n)/,
-        `$1${ANDROID_METHOD}$2${ANDROID_CALL}`,
-        'MainApplication.onCreate()',
-    )
-    return next
+  if (source.includes(ANDROID_MARKER)) {
+    return addAndroidImports(source);
+  }
+  let next = addAndroidImports(source);
+  next = insertOrThrow(
+    next,
+    /(\n)([ \t]*override fun onCreate\(\) \{\n[ \t]*super\.onCreate\(\)\n)/,
+    `$1${ANDROID_METHOD}$2${ANDROID_CALL}`,
+    "MainApplication.onCreate()",
+  );
+  return next;
 }
 
 module.exports = function withWebViewPrewarm(config) {
-    config = withAppDelegate(config, (config) => {
-        if (config.modResults.language !== 'swift') {
-            throw new Error(
-                'with-webview-prewarm: expected a Swift AppDelegate',
-            )
-        }
-        config.modResults.contents = applyIosWebViewPrewarm(
-            config.modResults.contents,
-        )
-        return config
-    })
+  config = withAppDelegate(config, (config) => {
+    if (config.modResults.language !== "swift") {
+      throw new Error("with-webview-prewarm: expected a Swift AppDelegate");
+    }
+    config.modResults.contents = applyIosWebViewPrewarm(
+      config.modResults.contents,
+    );
+    return config;
+  });
 
-    config = withMainApplication(config, (config) => {
-        if (config.modResults.language !== 'kt') {
-            throw new Error(
-                'with-webview-prewarm: expected a Kotlin MainApplication',
-            )
-        }
-        config.modResults.contents = applyAndroidWebViewPrewarm(
-            config.modResults.contents,
-        )
-        return config
-    })
+  config = withMainApplication(config, (config) => {
+    if (config.modResults.language !== "kt") {
+      throw new Error(
+        "with-webview-prewarm: expected a Kotlin MainApplication",
+      );
+    }
+    config.modResults.contents = applyAndroidWebViewPrewarm(
+      config.modResults.contents,
+    );
+    return config;
+  });
 
-    return config
-}
+  return config;
+};
 
-module.exports.applyIosWebViewPrewarm = applyIosWebViewPrewarm
-module.exports.applyAndroidWebViewPrewarm = applyAndroidWebViewPrewarm
+module.exports.applyIosWebViewPrewarm = applyIosWebViewPrewarm;
+module.exports.applyAndroidWebViewPrewarm = applyAndroidWebViewPrewarm;

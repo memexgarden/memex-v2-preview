@@ -1,1 +1,1 @@
-export * from './page-interactions-storage'
+export * from "./page-interactions-storage";

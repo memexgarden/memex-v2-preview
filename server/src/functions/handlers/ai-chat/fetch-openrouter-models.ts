@@ -1,13 +1,13 @@
-import type { OpenRouterModelSummary } from '@app/common/features/ai-chat/types'
-import type { FunctionHandlerDeps, FunctionHandlerOptions } from '../../types'
+import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
+import type { FunctionHandlerDeps, FunctionHandlerOptions } from "../../types";
 
 export const fetchOpenRouterModelsOptions: FunctionHandlerOptions = {
-    requiresAuth: true,
-}
+  requiresAuth: true,
+};
 
 export async function fetchOpenRouterModels(
-    _input: Record<string, never>,
-    deps: FunctionHandlerDeps,
+  _input: Record<string, never>,
+  deps: FunctionHandlerDeps,
 ): Promise<OpenRouterModelSummary[]> {
-    return deps.aiChatWorkflow.fetchOpenRouterModels(deps.request.signal)
+  return deps.aiChatWorkflow.fetchOpenRouterModels(deps.request.signal);
 }

@@ -1,36 +1,36 @@
 import type {
-    OpenRouterBillingContext,
-    OpenRouterServiceInterface,
-} from '~/features/open-router/types'
-import { createOpenRouterChatModelConfig } from '~/utils/open-router-model-config'
+  OpenRouterBillingContext,
+  OpenRouterServiceInterface,
+} from "~/features/open-router/types";
+import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
 import {
-    createFallbackCommand,
-    parseCommandResponse,
-    type DetectedMentionCommand,
-} from '../utils/detect-mention-intent'
+  createFallbackCommand,
+  parseCommandResponse,
+  type DetectedMentionCommand,
+} from "../utils/detect-mention-intent";
 
-const COMMAND_PARSER_MODEL = 'qwen/qwen3.5-flash-02-23'
+const COMMAND_PARSER_MODEL = "qwen/qwen3.5-flash-02-23";
 
 export class TwitterBotMentionCommandLogic {
-    constructor(private readonly openRouter: OpenRouterServiceInterface) {}
+  constructor(private readonly openRouter: OpenRouterServiceInterface) {}
 
-    async execute(params: {
-        text: string
-        billingContext: OpenRouterBillingContext
-    }): Promise<DetectedMentionCommand> {
-        const { text, billingContext } = params
-        const fallbackCommand = createFallbackCommand(text)
-        if (fallbackCommand.intent !== 'ignored') {
-            return fallbackCommand
-        }
+  async execute(params: {
+    text: string;
+    billingContext: OpenRouterBillingContext;
+  }): Promise<DetectedMentionCommand> {
+    const { text, billingContext } = params;
+    const fallbackCommand = createFallbackCommand(text);
+    if (fallbackCommand.intent !== "ignored") {
+      return fallbackCommand;
+    }
 
-        try {
-            const response = await this.openRouter.chat({
-                model: createOpenRouterChatModelConfig(COMMAND_PARSER_MODEL),
-                messages: [
-                    {
-                        role: 'system',
-                        content: `Parse a Twitter mention command for a bot.
+    try {
+      const response = await this.openRouter.chat({
+        model: createOpenRouterChatModelConfig(COMMAND_PARSER_MODEL),
+        messages: [
+          {
+            role: "system",
+            content: `Parse a Twitter mention command for a bot.
 
 Return ONLY valid JSON with this shape:
 {"intent":"transcript"|"summary"|"chapters"|"ignored","language":"en"}
@@ -47,18 +47,18 @@ Rules:
 - Detect the requested output language from the command text.
 - Ignore @mentions and filler words.
 - Return JSON only. No markdown or prose.`,
-                    },
-                    {
-                        role: 'user',
-                        content: text,
-                    },
-                ],
-                billingContext,
-            })
+          },
+          {
+            role: "user",
+            content: text,
+          },
+        ],
+        billingContext,
+      });
 
-            return parseCommandResponse(text, response.content)
-        } catch {
-            return fallbackCommand
-        }
+      return parseCommandResponse(text, response.content);
+    } catch {
+      return fallbackCommand;
     }
+  }
 }

@@ -1,22 +1,22 @@
 {
-    "extends": "./tsconfig.json",
-    "compilerOptions": {
-        "module": "ESNext",
-        "moduleResolution": "bundler",
-        "skipLibCheck": true,
-        "lib": ["ESNext", "DOM"],
-        "paths": {
-            "~/*": ["./src/*"],
-            "@app/common/*": ["../common/src/*"],
-            "@shared/wrapper.ts": ["./src/types/shared-wrapper.d.ts"]
-        }
-    },
-    "include": ["src/**/*", "vite-env.d.ts"],
-    "exclude": [
-        "src/**/*.test.ts",
-        "src/**/*.test.tsx",
-        "src/**/*.spec.ts",
-        "src/**/*.spec.tsx"
-    ],
-    "references": []
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "lib": ["ESNext", "DOM"],
+    "paths": {
+      "~/*": ["./src/*"],
+      "@app/common/*": ["../common/src/*"],
+      "@shared/wrapper.ts": ["./src/types/shared-wrapper.d.ts"]
+    }
+  },
+  "include": ["src/**/*", "vite-env.d.ts"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx"
+  ],
+  "references": []
 }

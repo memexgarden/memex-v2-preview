@@ -1,1 +1,1 @@
-export { isFormElement, isInsideEditor } from '@/utils/editor-detection'
+export { isFormElement, isInsideEditor } from "@/utils/editor-detection";

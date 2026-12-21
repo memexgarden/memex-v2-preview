@@ -1,83 +1,83 @@
 [
-    {
-        "kind": "Listing",
-        "data": {
-            "after": null,
-            "dist": 1,
-            "children": [
-                {
-                    "kind": "t3",
-                    "data": {
-                        "subreddit": "Supplements",
-                        "selftext": "",
-                        "title": "Largest summary of supplements for depression",
-                        "author": "Calm-Doctor2578",
-                        "subreddit_id": "t5_2qhb8",
-                        "permalink": "/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/",
-                        "num_comments": 145,
-                        "url": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
-                        "url_overridden_by_dest": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
-                        "thumbnail": "",
-                        "media": null,
-                        "secure_media": null,
-                        "is_self": false,
-                        "is_video": false,
-                        "is_reddit_media_domain": true,
-                        "domain": "i.redd.it",
-                        "id": "1n7e3n9"
-                    }
-                }
-            ],
-            "before": null
+  {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "dist": 1,
+      "children": [
+        {
+          "kind": "t3",
+          "data": {
+            "subreddit": "Supplements",
+            "selftext": "",
+            "title": "Largest summary of supplements for depression",
+            "author": "Calm-Doctor2578",
+            "subreddit_id": "t5_2qhb8",
+            "permalink": "/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/",
+            "num_comments": 145,
+            "url": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
+            "url_overridden_by_dest": "https://i.redd.it/vtskcjbg6ymf1.jpeg",
+            "thumbnail": "",
+            "media": null,
+            "secure_media": null,
+            "is_self": false,
+            "is_video": false,
+            "is_reddit_media_domain": true,
+            "domain": "i.redd.it",
+            "id": "1n7e3n9"
+          }
         }
-    },
-    {
-        "kind": "Listing",
-        "data": {
-            "after": null,
-            "dist": null,
-            "children": [
-                {
-                    "kind": "t1",
-                    "data": {
-                        "id": "nc6p42y",
-                        "author": "AutoModerator",
-                        "body": "Rules of r/supplements \n\n1.\nDo Not Suggest Prescription Drugs\nPosts &amp; Comments\nReported as: Do Not Suggest Prescription Drugs\nPrescription drugs are not Supplements; do not recommend prescription medication. \nSensible/Suggest talking to DR. can be allowable etc\n                  \n\n2.\nDangerous Grey Area Substance\nPosts &amp; Comments\nReported as: Dangerous Grey Area Substance\nPotentially dangerous grey area substances can not be recommended.\n\n\n3.\nBe Polite\nPosts &amp; Comments\nReported as: Rude/Personal Attacks\nYou shouldn't ever be personally attacking another user in this subreddit.\n\n\n4.\nNo Advertisements\nPosts &amp; Comments\nReported as: Advertisement. No selling / buying / trading posts\nNo advertisements. No selling/trading posts between users.”\n\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/Supplements) if you have any questions or concerns.*",
-                        "score": 1,
-                        "created_utc": 1756904284,
-                        "replies": ""
-                    }
-                },
-                {
-                    "kind": "t1",
-                    "data": {
-                        "id": "nc6r5hc",
-                        "author": "Belsodain",
-                        "body": "I'm sorry I think I struggle to understand.\n\nIs it a list of supplements that are proven to help with depression? \nAnd how much they help ?",
-                        "score": 73,
-                        "created_utc": 1756904982,
-                        "replies": {
-                            "kind": "Listing",
-                            "data": {
-                                "children": [
-                                    {
-                                        "kind": "t1",
-                                        "data": {
-                                            "id": "nc6rrzc",
-                                            "author": "Calm-Doctor2578",
-                                            "body": "Basically the lower the supplement is in the graph, the more impact it had",
-                                            "score": 66,
-                                            "created_utc": 1756905196,
-                                            "replies": ""
-                                        }
-                                    }
-                                ]
-                            }
-                        }
-                    }
-                }
-            ],
-            "before": null
-        }
+      ],
+      "before": null
     }
+  },
+  {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "dist": null,
+      "children": [
+        {
+          "kind": "t1",
+          "data": {
+            "id": "nc6p42y",
+            "author": "AutoModerator",
+            "body": "Rules of r/supplements \n\n1.\nDo Not Suggest Prescription Drugs\nPosts &amp; Comments\nReported as: Do Not Suggest Prescription Drugs\nPrescription drugs are not Supplements; do not recommend prescription medication. \nSensible/Suggest talking to DR. can be allowable etc\n                  \n\n2.\nDangerous Grey Area Substance\nPosts &amp; Comments\nReported as: Dangerous Grey Area Substance\nPotentially dangerous grey area substances can not be recommended.\n\n\n3.\nBe Polite\nPosts &amp; Comments\nReported as: Rude/Personal Attacks\nYou shouldn't ever be personally attacking another user in this subreddit.\n\n\n4.\nNo Advertisements\nPosts &amp; Comments\nReported as: Advertisement. No selling / buying / trading posts\nNo advertisements. No selling/trading posts between users.”\n\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/Supplements) if you have any questions or concerns.*",
+            "score": 1,
+            "created_utc": 1756904284,
+            "replies": ""
+          }
+        },
+        {
+          "kind": "t1",
+          "data": {
+            "id": "nc6r5hc",
+            "author": "Belsodain",
+            "body": "I'm sorry I think I struggle to understand.\n\nIs it a list of supplements that are proven to help with depression? \nAnd how much they help ?",
+            "score": 73,
+            "created_utc": 1756904982,
+            "replies": {
+              "kind": "Listing",
+              "data": {
+                "children": [
+                  {
+                    "kind": "t1",
+                    "data": {
+                      "id": "nc6rrzc",
+                      "author": "Calm-Doctor2578",
+                      "body": "Basically the lower the supplement is in the graph, the more impact it had",
+                      "score": 66,
+                      "created_utc": 1756905196,
+                      "replies": ""
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "before": null
+    }
+  }
 ]

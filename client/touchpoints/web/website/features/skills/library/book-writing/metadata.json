@@ -1,34 +1,34 @@
 {
-    "id": "book-writing",
-    "title": "Book Writing",
-    "description": "Help agents plan, draft, and revise complete books with Memex-backed source research, chapter architecture, voice consistency, and progress memory.",
-    "seoTitle": "AI Book Writing With Research and Chapter Planning | Memex Skill",
-    "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to plan nonfiction or fiction books, build chapter maps, draft from sources, preserve voice, and run structured revision passes.",
-    "seoKeywords": [
-        "AI book writing assistant",
-        "write a book with AI and research sources",
-        "AI chapter planning for nonfiction books",
-        "AI novel writing workflow",
-        "Memex skill for book writing"
-    ],
-    "faq": [
-        {
-            "question": "How can I use AI to write a book without losing structure?",
-            "answer": "Use this skill to make the agent lock the book promise first, maintain a chapter map, draft by chapter outcomes, and revise structure before line editing."
-        },
-        {
-            "question": "Can an AI agent write a book from my saved research in Memex?",
-            "answer": "Yes. Tag your research, notes, interviews, videos, PDFs, and examples in Memex, then ask the agent to search those tags, fetch full source content, and use only source-backed material in the manuscript."
-        },
-        {
-            "question": "What Memex tags should I use for book writing?",
-            "answer": "Use tags such as #book-source, #book-research, #book-interview, #book-story, #book-case-study, #book-chapter-1, and voice tags like #my-voice or #voice-book to separate evidence, structure, and style."
-        },
-        {
-            "question": "Can Memex turn videos, tweets, Reddit posts, images, or PDFs into book source material?",
-            "answer": "Yes. Pass direct URLs to the agent and ask it to index them through Memex so transcripts, structured data, image analysis, comments, and PDF OCR can be used immediately as book research."
-        }
-    ],
-    "tags": ["research", "writing"],
-    "featured": true
+  "id": "book-writing",
+  "title": "Book Writing",
+  "description": "Help agents plan, draft, and revise complete books with Memex-backed source research, chapter architecture, voice consistency, and progress memory.",
+  "seoTitle": "AI Book Writing With Research and Chapter Planning | Memex Skill",
+  "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to plan nonfiction or fiction books, build chapter maps, draft from sources, preserve voice, and run structured revision passes.",
+  "seoKeywords": [
+    "AI book writing assistant",
+    "write a book with AI and research sources",
+    "AI chapter planning for nonfiction books",
+    "AI novel writing workflow",
+    "Memex skill for book writing"
+  ],
+  "faq": [
+    {
+      "question": "How can I use AI to write a book without losing structure?",
+      "answer": "Use this skill to make the agent lock the book promise first, maintain a chapter map, draft by chapter outcomes, and revise structure before line editing."
+    },
+    {
+      "question": "Can an AI agent write a book from my saved research in Memex?",
+      "answer": "Yes. Tag your research, notes, interviews, videos, PDFs, and examples in Memex, then ask the agent to search those tags, fetch full source content, and use only source-backed material in the manuscript."
+    },
+    {
+      "question": "What Memex tags should I use for book writing?",
+      "answer": "Use tags such as #book-source, #book-research, #book-interview, #book-story, #book-case-study, #book-chapter-1, and voice tags like #my-voice or #voice-book to separate evidence, structure, and style."
+    },
+    {
+      "question": "Can Memex turn videos, tweets, Reddit posts, images, or PDFs into book source material?",
+      "answer": "Yes. Pass direct URLs to the agent and ask it to index them through Memex so transcripts, structured data, image analysis, comments, and PDF OCR can be used immediately as book research."
+    }
+  ],
+  "tags": ["research", "writing"],
+  "featured": true
 }

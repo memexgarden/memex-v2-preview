@@ -1,1 +1,1 @@
-export { LatestRequest } from '@app/common/features/cancellation/latest-request'
+export { LatestRequest } from "@app/common/features/cancellation/latest-request";

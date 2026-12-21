@@ -1,120 +1,120 @@
-import type { RefObject } from 'react'
-import type { ScaledSize } from 'react-native'
-import { WebView } from 'react-native-webview'
-import type { TaskState } from '@app/common/features/core/logic/logic'
-import type { AppContextType } from '~/features/global-ui-state/types'
-import type { ShareIntent } from 'expo-share-intent'
-import type { NativeTokens } from '~/features/core/ui/tokens'
-import type { AuthSessionPayload } from '@app/common/features/auth/services/types'
-import type { LinkSaveQueueSnapshot } from '../background/save-queue'
-import { type MobileImageFullscreenRequestMessage } from '@app/common/features/mobile-browser/mobile-browser-bridge'
-import { type MobileWebViewDocumentStartedMessage } from './mobile-webview-bridge'
+import type { RefObject } from "react";
+import type { ScaledSize } from "react-native";
+import { WebView } from "react-native-webview";
+import type { TaskState } from "@app/common/features/core/logic/logic";
+import type { AppContextType } from "~/features/global-ui-state/types";
+import type { ShareIntent } from "expo-share-intent";
+import type { NativeTokens } from "~/features/core/ui/tokens";
+import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import type { LinkSaveQueueSnapshot } from "../background/save-queue";
+import { type MobileImageFullscreenRequestMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { type MobileWebViewDocumentStartedMessage } from "./mobile-webview-bridge";
 import {
-    AuthWebViewState,
-    ChildWebViewState,
-    MainWebViewErrorState,
-    MobileOAuthOverlayState,
-    MobileSharedPayloadItem,
-    SaveUrlRequestFailureState,
-    SaveUrlSentPillState,
-} from '../utils/screen-helpers'
+  AuthWebViewState,
+  ChildWebViewState,
+  MainWebViewErrorState,
+  MobileOAuthOverlayState,
+  MobileSharedPayloadItem,
+  SaveUrlRequestFailureState,
+  SaveUrlSentPillState,
+} from "../utils/screen-helpers";
 
-import type { WelcomeScreenSearchParams } from '../types'
-export type { WelcomeScreenSearchParams } from '../types'
+import type { WelcomeScreenSearchParams } from "../types";
+export type { WelcomeScreenSearchParams } from "../types";
 
 export interface WelcomeScreenLogicDependencies extends AppContextType {
-    tokens: NativeTokens
-    shareIntent: ShareIntent
-    resetShareIntent: () => void
-    isReady: boolean
-    hasShareIntent: boolean
-    searchParams: WelcomeScreenSearchParams
-    currentAppUrl: string | null
-    windowDimensions: ScaledSize
-    /** Android navigation bar inset in dp; null on other platforms, which keep `env(safe-area-inset-bottom)`. */
-    nativeBottomSafeAreaInset: number | null
-    webViewRef: RefObject<WebView | null>
-    childWebViewRef: RefObject<WebView | null>
-    authWebViewRef: RefObject<WebView | null>
-    sidebarWebViewRef: RefObject<WebView | null>
-    onInitialPresentationReady?: () => void
+  tokens: NativeTokens;
+  shareIntent: ShareIntent;
+  resetShareIntent: () => void;
+  isReady: boolean;
+  hasShareIntent: boolean;
+  searchParams: WelcomeScreenSearchParams;
+  currentAppUrl: string | null;
+  windowDimensions: ScaledSize;
+  /** Android navigation bar inset in dp; null on other platforms, which keep `env(safe-area-inset-bottom)`. */
+  nativeBottomSafeAreaInset: number | null;
+  webViewRef: RefObject<WebView | null>;
+  childWebViewRef: RefObject<WebView | null>;
+  authWebViewRef: RefObject<WebView | null>;
+  sidebarWebViewRef: RefObject<WebView | null>;
+  onInitialPresentationReady?: () => void;
 }
 
 export type WelcomeScreenLogicDeps = Pick<
-    WelcomeScreenLogicDependencies,
-    'globalLogic' | 'services'
->
+  WelcomeScreenLogicDependencies,
+  "globalLogic" | "services"
+>;
 
 export type WelcomeScreenLogicProps = Omit<
-    WelcomeScreenLogicDependencies,
-    'globalLogic' | 'services'
->
+  WelcomeScreenLogicDependencies,
+  "globalLogic" | "services"
+>;
 
-export type StateUpdate<T> = T | ((current: T) => T)
+export type StateUpdate<T> = T | ((current: T) => T);
 
-type SavePageLoadingState = 'saving' | 'saved'
+type SavePageLoadingState = "saving" | "saved";
 
 export type MobileImageFullscreenState = Pick<
-    MobileImageFullscreenRequestMessage,
-    'url' | 'altText'
->
+  MobileImageFullscreenRequestMessage,
+  "url" | "altText"
+>;
 
 /**
  * The sidebar view's panel over or next to the website view. `layout` is
  * null until the sidebar view first reported one.
  */
 export interface MobileSidebarPanelState {
-    isOpen: boolean
-    layout: 'overlay' | 'side' | null
-    sideWidthPx: number | null
+  isOpen: boolean;
+  layout: "overlay" | "side" | null;
+  sideWidthPx: number | null;
 }
 
 export interface WelcomeScreenState {
-    loadContentScriptState: TaskState
-    loadContentScriptError: string | null
-    loadSidebarVisibilityState: TaskState
-    loadSidebarVisibilityError: string | null
-    openSaveUrlTopUpState: TaskState
-    openSaveUrlTopUpError: string | null
-    openSaveUrlSupportState: TaskState
-    openSaveUrlSupportError: string | null
-    /** Return to the default deployment from the main web view failure screen. */
-    returnToDefaultInstanceState: TaskState
-    returnToDefaultInstanceError: string | null
-    linkSaveQueue: LinkSaveQueueSnapshot
-    sharedSavePage: {
-        id: string
-        url: string
-        requestId?: string
-        processingRequestId?: string
-        queued?: boolean
-    } | null
-    forwardedShareItems: MobileSharedPayloadItem[]
-    forwardedShareNonce: string | undefined
-    oauthOverlayState: MobileOAuthOverlayState | null
-    authWebViewState: AuthWebViewState | null
-    imageFullscreenState: MobileImageFullscreenState | null
-    currentWebViewUrl: string | null
-    mobileContentScriptSource: string | null
-    /** Identifies `mobileContentScriptSource`; computed once when it is set. */
-    mobileContentScriptSourceKey: string
-    mobileContentScriptManifestRuntimeVersion: string | null
-    mainWebViewError: MainWebViewErrorState | null
-    pendingSharedSaveUrl: string | null
-    nativeShareSavePageLoadingState: SavePageLoadingState | null
-    childRuntimeErrorMessage: string | null
-    saveUrlRequestFailureState: SaveUrlRequestFailureState | null
-    saveUrlSentPillState: SaveUrlSentPillState | null
-    childWebViewState: ChildWebViewState | null
-    childDocumentReadyState: MobileWebViewDocumentStartedMessage | null
-    isWebViewLoaded: boolean
-    isMainWebViewLoading: boolean
-    hasResolvedInitialAuthState: boolean
-    mobileActionSidebarVisible: boolean
-    shouldMountChildWebView: boolean
-    sidebarPanel: MobileSidebarPanelState
-    /** Changes to mount a new sidebar view after its process stopped. */
-    sidebarViewReloadKey: number
+  loadContentScriptState: TaskState;
+  loadContentScriptError: string | null;
+  loadSidebarVisibilityState: TaskState;
+  loadSidebarVisibilityError: string | null;
+  openSaveUrlTopUpState: TaskState;
+  openSaveUrlTopUpError: string | null;
+  openSaveUrlSupportState: TaskState;
+  openSaveUrlSupportError: string | null;
+  /** Return to the default deployment from the main web view failure screen. */
+  returnToDefaultInstanceState: TaskState;
+  returnToDefaultInstanceError: string | null;
+  linkSaveQueue: LinkSaveQueueSnapshot;
+  sharedSavePage: {
+    id: string;
+    url: string;
+    requestId?: string;
+    processingRequestId?: string;
+    queued?: boolean;
+  } | null;
+  forwardedShareItems: MobileSharedPayloadItem[];
+  forwardedShareNonce: string | undefined;
+  oauthOverlayState: MobileOAuthOverlayState | null;
+  authWebViewState: AuthWebViewState | null;
+  imageFullscreenState: MobileImageFullscreenState | null;
+  currentWebViewUrl: string | null;
+  mobileContentScriptSource: string | null;
+  /** Identifies `mobileContentScriptSource`; computed once when it is set. */
+  mobileContentScriptSourceKey: string;
+  mobileContentScriptManifestRuntimeVersion: string | null;
+  mainWebViewError: MainWebViewErrorState | null;
+  pendingSharedSaveUrl: string | null;
+  nativeShareSavePageLoadingState: SavePageLoadingState | null;
+  childRuntimeErrorMessage: string | null;
+  saveUrlRequestFailureState: SaveUrlRequestFailureState | null;
+  saveUrlSentPillState: SaveUrlSentPillState | null;
+  childWebViewState: ChildWebViewState | null;
+  childDocumentReadyState: MobileWebViewDocumentStartedMessage | null;
+  isWebViewLoaded: boolean;
+  isMainWebViewLoading: boolean;
+  hasResolvedInitialAuthState: boolean;
+  mobileActionSidebarVisible: boolean;
+  shouldMountChildWebView: boolean;
+  sidebarPanel: MobileSidebarPanelState;
+  /** Changes to mount a new sidebar view after its process stopped. */
+  sidebarViewReloadKey: number;
 }
 
 /**
@@ -122,8 +122,8 @@ export interface WelcomeScreenState {
  * the auth plugin's session and the inputs the reactions read.
  */
 export interface WelcomeScreenReactionSnapshot {
-    state: WelcomeScreenState
-    currentAuthSession: AuthSessionPayload | null
-    hasAuthSession: boolean | null
-    inputs: WelcomeScreenLogicProps
+  state: WelcomeScreenState;
+  currentAuthSession: AuthSessionPayload | null;
+  hasAuthSession: boolean | null;
+  inputs: WelcomeScreenLogicProps;
 }

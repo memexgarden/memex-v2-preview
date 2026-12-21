@@ -1,2 +1,2 @@
-export { InstagramService } from './instagram-service'
-export type { InstagramServiceInterface } from '../types'
+export { InstagramService } from "./instagram-service";
+export type { InstagramServiceInterface } from "../types";

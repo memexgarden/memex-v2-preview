@@ -1,1 +1,1 @@
-export * from './x-sync-api-service'
+export * from "./x-sync-api-service";

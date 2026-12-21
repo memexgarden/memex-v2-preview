@@ -14,12 +14,8 @@
       "memexThreadId": "20581c5e-2325-4273-9cc1-b65736f03ba7",
       "conversationRevision": 0,
       "providerChatSourceEffects": {
-        "contentEntityIds": [
-          "ad526a1c-ee74-5d56-919f-b321e4b692b5"
-        ],
-        "contentProcessingRequestIds": [
-          "2a6ba847-0450-4d6e-a08f-f7e1f2649ecb"
-        ]
+        "contentEntityIds": ["ad526a1c-ee74-5d56-919f-b321e4b692b5"],
+        "contentProcessingRequestIds": ["2a6ba847-0450-4d6e-a08f-f7e1f2649ecb"]
       }
     },
     "taskKind": "chat",

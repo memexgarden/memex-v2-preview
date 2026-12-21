@@ -1,4 +1,4 @@
 export interface PageContent {
-    cleanedHtml: string
-    innerText: string
+  cleanedHtml: string;
+  innerText: string;
 }

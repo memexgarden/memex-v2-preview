@@ -13,28 +13,28 @@
  */
 
 /** POST with a bearer token records the link; DELETE removes it. */
-export const EXTENSION_SESSION_LINK_PATH = 'extension-link'
+export const EXTENSION_SESSION_LINK_PATH = "extension-link";
 
 /** POST with the link cookie returns a new session for the linked user. */
-export const EXTENSION_SESSION_LINK_SESSION_PATH = 'extension-link/session'
+export const EXTENSION_SESSION_LINK_SESSION_PATH = "extension-link/session";
 
 /** Error code of the session endpoint when the browser has no valid link. */
-export const EXTENSION_SESSION_LINK_MISSING_CODE = 'extension_link_not_found'
+export const EXTENSION_SESSION_LINK_MISSING_CODE = "extension_link_not_found";
 
 /**
  * Body of a successful session response: the same session shape as the
  * auth API's token endpoint. Recording and removing a link answer 204.
  */
 export interface ExtensionSessionLinkSessionResponse {
-    access_token: string
-    token_type: 'bearer'
-    refresh_token: string
-    expires_in: number
-    expires_at: number
-    user: { id: string; is_anonymous?: boolean }
+  access_token: string;
+  token_type: "bearer";
+  refresh_token: string;
+  expires_in: number;
+  expires_at: number;
+  user: { id: string; is_anonymous?: boolean };
 }
 
 export interface ExtensionSessionLinkErrorResponse {
-    code: string
-    message: string
+  code: string;
+  message: string;
 }

@@ -6,15 +6,15 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 
 1. Install dependencies
 
-    ```bash
-    pnpm install
-    ```
+   ```bash
+   pnpm install
+   ```
 
 2. Start the app
 
-    ```bash
-    pnpm exec expo start
-    ```
+   ```bash
+   pnpm exec expo start
+   ```
 
 In the output, you'll find options to open the app in a
 

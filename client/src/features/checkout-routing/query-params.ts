@@ -1,1 +1,1 @@
-export const PENDING_CHECKOUT_VARIANT_PARAM = 'checkoutVariantId'
+export const PENDING_CHECKOUT_VARIANT_PARAM = "checkoutVariantId";

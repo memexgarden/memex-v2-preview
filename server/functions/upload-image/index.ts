@@ -1,14 +1,14 @@
 /// <reference lib="deno.ns" />
-import { Buffer } from 'node:buffer'
+import { Buffer } from "node:buffer";
 if (globalThis.Buffer === undefined) {
-    globalThis.Buffer = Buffer
+  globalThis.Buffer = Buffer;
 }
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    uploadImage,
-    uploadImageOptions,
-} from '../_shared/vendored/server-src/features/images/functions/upload-image.ts'
+  uploadImage,
+  uploadImageOptions,
+} from "../_shared/vendored/server-src/features/images/functions/upload-image.ts";
 
-const handler = createFunctionHandler(uploadImageOptions, uploadImage)
+const handler = createFunctionHandler(uploadImageOptions, uploadImage);
 
-Deno.serve(handler)
+Deno.serve(handler);

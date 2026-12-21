@@ -1,1 +1,1 @@
-export * from './ai-runtime-client-service'
+export * from "./ai-runtime-client-service";

@@ -1,1 +1,1 @@
-export * from './favicon-discovery-service'
+export * from "./favicon-discovery-service";

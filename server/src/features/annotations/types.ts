@@ -1,3 +1,3 @@
 export interface AnnotationsStorageInterface {
-    listReferencedContentIds(annotationContentId: string): Promise<string[]>
+  listReferencedContentIds(annotationContentId: string): Promise<string[]>;
 }

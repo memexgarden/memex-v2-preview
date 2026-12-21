@@ -1,1 +1,1 @@
-export * from './x-sync-storage'
+export * from "./x-sync-storage";

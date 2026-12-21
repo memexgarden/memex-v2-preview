@@ -1,20 +1,20 @@
 import type {
-    GetSharedResourceInput,
-    GetSharedResourceOutput,
-} from '@app/common/features/sharing/types'
+  GetSharedResourceInput,
+  GetSharedResourceOutput,
+} from "@app/common/features/sharing/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '~/functions/types'
-import { SharingLogic } from '../logic/sharing-logic'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "~/functions/types";
+import { SharingLogic } from "../logic/sharing-logic";
 
 export const getSharedResourceOptions: FunctionHandlerOptions = {
-    anonymousAccessAllowed: true,
-}
+  anonymousAccessAllowed: true,
+};
 
 export async function getSharedResource(
-    input: GetSharedResourceInput,
-    deps: FunctionHandlerDeps,
+  input: GetSharedResourceInput,
+  deps: FunctionHandlerDeps,
 ): Promise<GetSharedResourceOutput> {
-    return new SharingLogic(deps).getSharedResource(input)
+  return new SharingLogic(deps).getSharedResource(input);
 }

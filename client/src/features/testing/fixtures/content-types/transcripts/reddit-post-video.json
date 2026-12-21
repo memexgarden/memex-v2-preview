@@ -1,21 +1,21 @@
 {
-    "capturedAt": "2026-04-09T10:12:54.154Z",
-    "responsesByUrl": [
-        {
-            "url": "https://v.redd.it/2kd88if3wcjg1/CMAF_1080.mp4?source=fallback",
-            "response": {
-                "provider_error": {
-                    "message": "Missing audio stream",
-                    "code": "MISSING_AUDIO_STREAM",
-                    "status": 422
-                }
-            }
+  "capturedAt": "2026-04-09T10:12:54.154Z",
+  "responsesByUrl": [
+    {
+      "url": "https://v.redd.it/2kd88if3wcjg1/CMAF_1080.mp4?source=fallback",
+      "response": {
+        "provider_error": {
+          "message": "Missing audio stream",
+          "code": "MISSING_AUDIO_STREAM",
+          "status": 422
         }
-    ],
-    "errorsByUrl": [
-        {
-            "url": "https://v.redd.it/2kd88if3wcjg1/HLSPlaylist.m3u8?a=1777180153%2COWU2NTc1MTE3OTY3NTZlM2UwYTQxZGZmNDg5MjkzNzhhNDdjZGI1YTMyM2M3NjViYjJiMWNlNDY1MmE5NzAzNA%3D%3D&amp;v=1&amp;f=sd",
-            "errorMessage": "{\"error\":\"HLS playlist contained no audio segments\",\"requestId\":\"d0dbddec-e8bf-4bed-98a4-937014a1b815\",\"details\":{\"name\":\"Error\",\"message\":\"HLS playlist contained no audio segments\",\"stack\":\"Error: HLS playlist contained no audio segments\\n    at transcribeHlsSessionWithGroq (file:///app/backend/railway/twitter-transcription/container/server.mjs:1783:15)\\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4424:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
-        }
-    ]
+      }
+    }
+  ],
+  "errorsByUrl": [
+    {
+      "url": "https://v.redd.it/2kd88if3wcjg1/HLSPlaylist.m3u8?a=1777180153%2COWU2NTc1MTE3OTY3NTZlM2UwYTQxZGZmNDg5MjkzNzhhNDdjZGI1YTMyM2M3NjViYjJiMWNlNDY1MmE5NzAzNA%3D%3D&amp;v=1&amp;f=sd",
+      "errorMessage": "{\"error\":\"HLS playlist contained no audio segments\",\"requestId\":\"d0dbddec-e8bf-4bed-98a4-937014a1b815\",\"details\":{\"name\":\"Error\",\"message\":\"HLS playlist contained no audio segments\",\"stack\":\"Error: HLS playlist contained no audio segments\\n    at transcribeHlsSessionWithGroq (file:///app/backend/railway/twitter-transcription/container/server.mjs:1783:15)\\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4424:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
+    }
+  ]
 }

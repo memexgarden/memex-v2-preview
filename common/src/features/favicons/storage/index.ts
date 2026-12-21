@@ -1,1 +1,1 @@
-export * from './favicon-storage'
+export * from "./favicon-storage";

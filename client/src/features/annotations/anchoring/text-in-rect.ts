@@ -1,4 +1,4 @@
-import { rectIntersects, rectsOverlapVertically } from '../util/geometry'
+import { rectIntersects, rectsOverlapVertically } from "../util/geometry";
 
 /**
  * Return the DOM text that intersects a given rect.
@@ -11,49 +11,48 @@ import { rectIntersects, rectsOverlapVertically } from '../util/geometry'
  * @param rect - Client coordinates of the region
  */
 export function textInDOMRect(root: Element, rect: DOMRect): string {
-    const iter = root.ownerDocument!.createNodeIterator(
-        root,
-        NodeFilter.SHOW_TEXT,
-    )
+  const iter = root.ownerDocument!.createNodeIterator(
+    root,
+    NodeFilter.SHOW_TEXT,
+  );
 
-    const textChunks: string[] = []
+  const textChunks: string[] = [];
 
-    // Rect for previous text chunk which was included in the output.
-    let prevChunkRect
+  // Rect for previous text chunk which was included in the output.
+  let prevChunkRect;
 
-    let currentNode
-    while ((currentNode = iter.nextNode())) {
-        const textNode = currentNode as Text
+  let currentNode;
+  while ((currentNode = iter.nextNode())) {
+    const textNode = currentNode as Text;
 
-        // We split on word boundaries here rather than spaces, so inter-word spaces
-        // are included in the "words".
-        const words = textNode.data.split(/\b/)
-        let offset = 0
+    // We split on word boundaries here rather than spaces, so inter-word spaces
+    // are included in the "words".
+    const words = textNode.data.split(/\b/);
+    let offset = 0;
 
-        for (const word of words) {
-            const range = new Range()
-            range.setStart(textNode, offset)
-            const endOffset = offset + word.length
-            range.setEnd(textNode, endOffset)
-            const wordRect = range.getBoundingClientRect()
+    for (const word of words) {
+      const range = new Range();
+      range.setStart(textNode, offset);
+      const endOffset = offset + word.length;
+      range.setEnd(textNode, endOffset);
+      const wordRect = range.getBoundingClientRect();
 
-            if (rectIntersects(wordRect, rect)) {
-                // We assume that spaces are included in the text between words on a
-                // line, but not between lines.
-                const newLine =
-                    prevChunkRect &&
-                    !rectsOverlapVertically(prevChunkRect, wordRect)
-                if (newLine) {
-                    textChunks.push(' ')
-                }
-
-                textChunks.push(word)
-                prevChunkRect = wordRect
-            }
-
-            offset = endOffset
+      if (rectIntersects(wordRect, rect)) {
+        // We assume that spaces are included in the text between words on a
+        // line, but not between lines.
+        const newLine =
+          prevChunkRect && !rectsOverlapVertically(prevChunkRect, wordRect);
+        if (newLine) {
+          textChunks.push(" ");
         }
-    }
 
-    return textChunks.join('')
+        textChunks.push(word);
+        prevChunkRect = wordRect;
+      }
+
+      offset = endOffset;
+    }
+  }
+
+  return textChunks.join("");
 }

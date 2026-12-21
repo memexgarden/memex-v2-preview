@@ -1,5 +1,5 @@
 export function buildMobileContentScriptBridgeHtml() {
-    return `<!doctype html>
+  return `<!doctype html>
 <html>
     <head>
         <meta charset="utf-8">
@@ -8,5 +8,5 @@ export function buildMobileContentScriptBridgeHtml() {
     </head>
     <body></body>
 </html>
-`
+`;
 }

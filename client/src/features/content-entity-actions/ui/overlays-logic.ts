@@ -1,1 +1,1 @@
-export * from './content-entity-notes-overlay-logic'
+export * from "./content-entity-notes-overlay-logic";

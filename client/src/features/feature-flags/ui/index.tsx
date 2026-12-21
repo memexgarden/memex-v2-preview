@@ -1,12 +1,12 @@
-import type { FC, ReactNode } from 'react'
+import type { FC, ReactNode } from "react";
 import {
-    createFeatureFlagAccessContext,
-    isFeatureFlagEnabled,
-    type FeatureFlagId,
-} from '@app/common/features/feature-flags'
-import { useUIContext } from '@/ui-scripts/context-provider'
-import { useLogicState } from '@/features/core/logic/use-logic-state'
-import type { ExtUIContextType } from '@/ui-scripts/types'
+  createFeatureFlagAccessContext,
+  isFeatureFlagEnabled,
+  type FeatureFlagId,
+} from "@app/common/features/feature-flags";
+import { useUIContext } from "@/ui-scripts/context-provider";
+import { useLogicState } from "@/features/core/logic/use-logic-state";
+import type { ExtUIContextType } from "@/ui-scripts/types";
 
 /**
  * Whether a flag is on, from the settings and user fields the check reads.
@@ -14,41 +14,41 @@ import type { ExtUIContextType } from '@/ui-scripts/types'
  * rerender the caller.
  */
 export function useFeatureFlagWithLogic(
-    flagId: FeatureFlagId,
-    globalLogic: ExtUIContextType['globalLogic'],
-    runtimeConfig: ExtUIContextType['services']['runtimeConfig'],
+  flagId: FeatureFlagId,
+  globalLogic: ExtUIContextType["globalLogic"],
+  runtimeConfig: ExtUIContextType["services"]["runtimeConfig"],
 ): boolean {
-    const settingsState = useLogicState(globalLogic.plugins.settings)
-    const globalState = useLogicState(globalLogic)
-    const config = settingsState.settings?.featureFlags.config
-    const isAdmin = globalState.user?.isAdmin
-    const betaChannel = globalState.user?.betaChannel
-    const entitlements = globalState.user?.entitlements
-    return isFeatureFlagEnabled({
-        flagId,
-        config,
-        context: createFeatureFlagAccessContext({
-            user: { isAdmin, betaChannel, entitlements },
-            runtimeConfig,
-        }),
-    })
+  const settingsState = useLogicState(globalLogic.plugins.settings);
+  const globalState = useLogicState(globalLogic);
+  const config = settingsState.settings?.featureFlags.config;
+  const isAdmin = globalState.user?.isAdmin;
+  const betaChannel = globalState.user?.betaChannel;
+  const entitlements = globalState.user?.entitlements;
+  return isFeatureFlagEnabled({
+    flagId,
+    config,
+    context: createFeatureFlagAccessContext({
+      user: { isAdmin, betaChannel, entitlements },
+      runtimeConfig,
+    }),
+  });
 }
 export function useFeatureFlag(flagId: FeatureFlagId): boolean {
-    const context = useUIContext()
-    return useFeatureFlagWithLogic(
-        flagId,
-        context.globalLogic,
-        context.services.runtimeConfig,
-    )
+  const context = useUIContext();
+  return useFeatureFlagWithLogic(
+    flagId,
+    context.globalLogic,
+    context.services.runtimeConfig,
+  );
 }
 export interface FeatureFlagGateProps {
-    flag: FeatureFlagId
-    children?: ReactNode
+  flag: FeatureFlagId;
+  children?: ReactNode;
 }
 export const FeatureFlagGate: FC<FeatureFlagGateProps> = ({
-    flag,
-    children,
+  flag,
+  children,
 }) => {
-    const enabled = useFeatureFlag(flag)
-    return enabled ? <>{children}</> : null
-}
+  const enabled = useFeatureFlag(flag);
+  return enabled ? <>{children}</> : null;
+};

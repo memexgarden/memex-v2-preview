@@ -1,1 +1,1 @@
-export * from '@/utils/annotation-export'
+export * from "@/utils/annotation-export";

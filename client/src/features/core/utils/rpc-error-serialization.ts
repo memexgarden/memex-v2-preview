@@ -1,1 +1,1 @@
-export * from '@app/common/features/core/rpc/serialize-error'
+export * from "@app/common/features/core/rpc/serialize-error";

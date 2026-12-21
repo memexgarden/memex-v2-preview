@@ -1,5 +1,5 @@
 /* global Navigation */
-import { ListenerCollection } from './listener-collection'
+import { ListenerCollection } from "./listener-collection";
 
 /**
  * Monkey-patch an object to observe calls to a method.
@@ -10,32 +10,32 @@ import { ListenerCollection } from './listener-collection'
  * @return Callback that removes the observer and restores `object[method]`.
  */
 function observeCalls<T>(
-    object: T,
-    method: keyof T,
-    handler: (...args: unknown[]) => void,
+  object: T,
+  method: keyof T,
+  handler: (...args: unknown[]) => void,
 ): () => void {
-    const origHandler = object[method]
+  const origHandler = object[method];
 
-    /* istanbul ignore next */
-    if (typeof origHandler !== 'function') {
-        throw new Error('Can only intercept functions')
-    }
+  /* istanbul ignore next */
+  if (typeof origHandler !== "function") {
+    throw new Error("Can only intercept functions");
+  }
 
-    const wrapper = (...args: unknown[]) => {
-        const result = origHandler.call(object, ...args)
-        handler(...args)
-        return result
-    }
-    // @ts-expect-error Already checked type is function some lines above
-    object[method] = wrapper
+  const wrapper = (...args: unknown[]) => {
+    const result = origHandler.call(object, ...args);
+    handler(...args);
+    return result;
+  };
+  // @ts-expect-error Already checked type is function some lines above
+  object[method] = wrapper;
 
-    return () => {
-        object[method] = origHandler
-    }
+  return () => {
+    object[method] = origHandler;
+  };
 }
 
 function stripFragment(url: string): string {
-    return url.replace(/#.*/, '')
+  return url.replace(/#.*/, "");
 }
 
 /**
@@ -46,12 +46,12 @@ function stripFragment(url: string): string {
  * https://github.com/hypothesis/client/issues/5324.
  */
 export function getNavigation(): EventTarget | null {
-    const navigation = (window as Window & { navigation?: EventTarget })
-        .navigation
-    if (typeof Navigation === 'function' && navigation instanceof Navigation) {
-        return navigation ?? null
-    }
-    return null
+  const navigation = (window as Window & { navigation?: EventTarget })
+    .navigation;
+  if (typeof Navigation === "function" && navigation instanceof Navigation) {
+    return navigation ?? null;
+  }
+  return null;
 }
 
 /**
@@ -69,54 +69,49 @@ export function getNavigation(): EventTarget | null {
  * [2] https://developer.mozilla.org/en-US/docs/Web/API/History
  */
 export class NavigationObserver {
-    private _listeners: ListenerCollection
-    private _unpatchHistory: (() => void) | undefined
+  private _listeners: ListenerCollection;
+  private _unpatchHistory: (() => void) | undefined;
 
-    /**
-     * Begin observing navigation changes.
-     *
-     * @param onNavigate - Callback invoked when a navigation
-     *   occurs. The callback is fired after the navigation has completed and the
-     *   new URL is reflected in `location.href`.
-     * @param getLocation - Test seam that returns the current URL
-     */
-    constructor(
-        onNavigate: (url: string) => void,
-        /* istanbul ignore next - default overridden in tests */
-        getLocation = () => location.href,
-    ) {
-        this._listeners = new ListenerCollection()
+  /**
+   * Begin observing navigation changes.
+   *
+   * @param onNavigate - Callback invoked when a navigation
+   *   occurs. The callback is fired after the navigation has completed and the
+   *   new URL is reflected in `location.href`.
+   * @param getLocation - Test seam that returns the current URL
+   */
+  constructor(
+    onNavigate: (url: string) => void,
+    /* istanbul ignore next - default overridden in tests */
+    getLocation = () => location.href,
+  ) {
+    this._listeners = new ListenerCollection();
 
-        let lastURL = getLocation()
-        const checkForURLChange = (newURL = getLocation()) => {
-            if (stripFragment(lastURL) !== stripFragment(newURL)) {
-                lastURL = newURL
-                onNavigate(newURL)
-            }
-        }
+    let lastURL = getLocation();
+    const checkForURLChange = (newURL = getLocation()) => {
+      if (stripFragment(lastURL) !== stripFragment(newURL)) {
+        lastURL = newURL;
+        onNavigate(newURL);
+      }
+    };
 
-        const navigation = getNavigation()
-        if (navigation) {
-            this._listeners.add(navigation, 'navigatesuccess', () =>
-                checkForURLChange(),
-            )
-        } else {
-            const unpatchers = [
-                observeCalls(window.history, 'pushState', () =>
-                    checkForURLChange(),
-                ),
-                observeCalls(window.history, 'replaceState', () =>
-                    checkForURLChange(),
-                ),
-            ]
-            this._unpatchHistory = () =>
-                unpatchers.forEach((cleanup) => cleanup())
-            this._listeners.add(window, 'popstate', () => checkForURLChange())
-        }
+    const navigation = getNavigation();
+    if (navigation) {
+      this._listeners.add(navigation, "navigatesuccess", () =>
+        checkForURLChange(),
+      );
+    } else {
+      const unpatchers = [
+        observeCalls(window.history, "pushState", () => checkForURLChange()),
+        observeCalls(window.history, "replaceState", () => checkForURLChange()),
+      ];
+      this._unpatchHistory = () => unpatchers.forEach((cleanup) => cleanup());
+      this._listeners.add(window, "popstate", () => checkForURLChange());
     }
+  }
 
-    disconnect() {
-        this._unpatchHistory?.()
-        this._listeners.removeAll()
-    }
+  disconnect() {
+    this._unpatchHistory?.();
+    this._listeners.removeAll();
+  }
 }

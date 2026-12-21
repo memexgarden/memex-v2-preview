@@ -1,43 +1,43 @@
 {
-    "extends": "./tsconfig.json",
-    "compilerOptions": {
-        "skipLibCheck": true,
-        // TypeScript 7 has no `baseUrl`; `./tsconfig.json` comes from the
-        // template and still sets it.
-        "baseUrl": null,
-        "paths": {
-            "@/*": ["./src/*"],
-            "@app/common/*": ["../common/src/*"]
-        }
-    },
-    "include": [
-        "src/**/*",
-        "touchpoints/web/**/*",
-        "touchpoints/extension/**/*",
-        "touchpoints/in-page-runtimes/**/*",
-        "touchpoints/obsidian/**/*",
-        "../common/**/*",
-        "vite-env.d.ts"
-    ],
-    "exclude": [
-        "src/features/help/featurebase-sdk.js",
-        "src/features/icons/services/generated-icons.ts",
-        "../common/**/vendored/**",
-        "src/**/*.test.ts",
-        "src/**/*.test.tsx",
-        "src/**/*.spec.ts",
-        "src/**/*.spec.tsx",
-        "touchpoints/**/*.test.ts",
-        "touchpoints/**/*.test.tsx",
-        "touchpoints/**/*.spec.ts",
-        "touchpoints/**/*.spec.tsx",
-        "touchpoints/*/vite.config.ts",
-        "../common/**/*.test.ts",
-        "../common/**/*.test.tsx",
-        "../common/**/*.spec.ts",
-        "../common/**/*.spec.tsx",
-        "src/features/testing/**/*",
-        "src/features/core/logic/use-logic-test-app.tsx"
-    ],
-    "references": []
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "skipLibCheck": true,
+    // TypeScript 7 has no `baseUrl`; `./tsconfig.json` comes from the
+    // template and still sets it.
+    "baseUrl": null,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@app/common/*": ["../common/src/*"]
+    }
+  },
+  "include": [
+    "src/**/*",
+    "touchpoints/web/**/*",
+    "touchpoints/extension/**/*",
+    "touchpoints/in-page-runtimes/**/*",
+    "touchpoints/obsidian/**/*",
+    "../common/**/*",
+    "vite-env.d.ts"
+  ],
+  "exclude": [
+    "src/features/help/featurebase-sdk.js",
+    "src/features/icons/services/generated-icons.ts",
+    "../common/**/vendored/**",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx",
+    "touchpoints/**/*.test.ts",
+    "touchpoints/**/*.test.tsx",
+    "touchpoints/**/*.spec.ts",
+    "touchpoints/**/*.spec.tsx",
+    "touchpoints/*/vite.config.ts",
+    "../common/**/*.test.ts",
+    "../common/**/*.test.tsx",
+    "../common/**/*.spec.ts",
+    "../common/**/*.spec.tsx",
+    "src/features/testing/**/*",
+    "src/features/core/logic/use-logic-test-app.tsx"
+  ],
+  "references": []
 }

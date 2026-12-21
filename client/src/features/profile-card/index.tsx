@@ -1,1 +1,1 @@
-export { ProfileCardTrigger, type ProfileCardTriggerProps } from './ui'
+export { ProfileCardTrigger, type ProfileCardTriggerProps } from "./ui";

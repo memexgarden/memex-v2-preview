@@ -1,94 +1,92 @@
-import type { Locator, Screen } from 'e2e'
+import type { Locator, Screen } from "e2e";
 
 /** The "Prompt templates" list under the Ask composer, and its editor. */
 export class PromptTemplatesPageObject {
-    readonly #screen: Screen
+  readonly #screen: Screen;
 
-    constructor(screen: Screen) {
-        this.#screen = screen
-    }
+  constructor(screen: Screen) {
+    this.#screen = screen;
+  }
 
-    get list(): Locator {
-        return this.#screen.getByRole('tree', {
-            name: 'Prompt templates',
-            exact: true,
-        })
-    }
+  get list(): Locator {
+    return this.#screen.getByRole("tree", {
+      name: "Prompt templates",
+      exact: true,
+    });
+  }
 
-    /** A template row, by its title. */
-    template(title: string): Locator {
-        return this.list.getByRole('treeitem', {
-            name: new RegExp(`^${escapeRegExp(title)}(?:\\s|$)`),
-        })
-    }
+  /** A template row, by its title. */
+  template(title: string): Locator {
+    return this.list.getByRole("treeitem", {
+      name: new RegExp(`^${escapeRegExp(title)}(?:\\s|$)`),
+    });
+  }
 
-    get addButton(): Locator {
-        return this.#screen.getByRole('button', {
-            name: 'Add template',
-            exact: true,
-        })
-    }
+  get addButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Add template",
+      exact: true,
+    });
+  }
 
-    /** The template editor popover (it has no name of its own). */
-    get editor(): Locator {
-        return this.#screen
-            .getByRole('dialog')
-            .filter({
-                has: this.#screen.getByRole('textbox', { name: 'Title' }),
-            })
-    }
+  /** The template editor popover (it has no name of its own). */
+  get editor(): Locator {
+    return this.#screen.getByRole("dialog").filter({
+      has: this.#screen.getByRole("textbox", { name: "Title" }),
+    });
+  }
 
-    get titleField(): Locator {
-        return this.editor.getByRole('textbox', { name: 'Title', exact: true })
-    }
+  get titleField(): Locator {
+    return this.editor.getByRole("textbox", { name: "Title", exact: true });
+  }
 
-    /** The editor's prompt field (the shared editor is named "Chat message"). */
-    get promptField(): Locator {
-        return this.editor.getByRole('textbox', {
-            name: 'Chat message',
-            exact: true,
-        })
-    }
+  /** The editor's prompt field (the shared editor is named "Chat message"). */
+  get promptField(): Locator {
+    return this.editor.getByRole("textbox", {
+      name: "Chat message",
+      exact: true,
+    });
+  }
 
-    get saveButton(): Locator {
-        return this.editor.getByRole('button', { name: 'Save', exact: true })
-    }
+  get saveButton(): Locator {
+    return this.editor.getByRole("button", { name: "Save", exact: true });
+  }
 
-    get cancelButton(): Locator {
-        return this.editor.getByRole('button', { name: 'Cancel', exact: true })
-    }
+  get cancelButton(): Locator {
+    return this.editor.getByRole("button", { name: "Cancel", exact: true });
+  }
 
-    /** The row's edit button; it shows while the pointer is on the row. */
-    editButton(title: string): Locator {
-        return this.template(title).getByRole('button', {
-            name: 'Edit prompt template',
-            exact: true,
-        })
-    }
+  /** The row's edit button; it shows while the pointer is on the row. */
+  editButton(title: string): Locator {
+    return this.template(title).getByRole("button", {
+      name: "Edit prompt template",
+      exact: true,
+    });
+  }
 
-    async fillEditor(title: string, prompt: string): Promise<void> {
-        await this.titleField.fill(title)
-        await this.promptField.click()
-        await this.promptField.pressSequentially(prompt)
-    }
+  async fillEditor(title: string, prompt: string): Promise<void> {
+    await this.titleField.fill(title);
+    await this.promptField.click();
+    await this.promptField.pressSequentially(prompt);
+  }
 
-    async create(title: string, prompt: string): Promise<void> {
-        await this.addButton.click()
-        await this.fillEditor(title, prompt)
-        await this.saveButton.click()
-    }
+  async create(title: string, prompt: string): Promise<void> {
+    await this.addButton.click();
+    await this.fillEditor(title, prompt);
+    await this.saveButton.click();
+  }
 
-    async openEditor(title: string): Promise<void> {
-        await this.template(title).hover()
-        await this.editButton(title).click()
-    }
+  async openEditor(title: string): Promise<void> {
+    await this.template(title).hover();
+    await this.editButton(title).click();
+  }
 
-    /** Clicking a row puts its prompt into the composer. */
-    async apply(title: string): Promise<void> {
-        await this.template(title).click()
-    }
+  /** Clicking a row puts its prompt into the composer. */
+  async apply(title: string): Promise<void> {
+    await this.template(title).click();
+  }
 }
 
 function escapeRegExp(text: string): string {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

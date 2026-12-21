@@ -1,4 +1,4 @@
-import type { FocusUserInfo } from './rpc'
+import type { FocusUserInfo } from "./rpc";
 
 /**
  * Configuration for an annotation service.
@@ -10,54 +10,54 @@ import type { FocusUserInfo } from './rpc'
  *  particular function is provided.
  */
 export type Service = {
-    apiUrl: string
-    authority: string
-    grantToken: string
-    icon?: string
-    /**
-     * Group IDs to show, or a promise of those IDs.
-     * The legacy `$rpc:requestGroups` marker is a type declaration only in
-     * Memex.
-     */
-    groups?: string[] | Promise<string[]> | '$rpc:requestGroups'
+  apiUrl: string;
+  authority: string;
+  grantToken: string;
+  icon?: string;
+  /**
+   * Group IDs to show, or a promise of those IDs.
+   * The legacy `$rpc:requestGroups` marker is a type declaration only in
+   * Memex.
+   */
+  groups?: string[] | Promise<string[]> | "$rpc:requestGroups";
 
-    /** Allow the user to flag annotations for moderation. */
-    allowFlagging?: boolean
+  /** Allow the user to flag annotations for moderation. */
+  allowFlagging?: boolean;
 
-    /** Allow the user to leave groups. */
-    allowLeavingGroups?: boolean
+  /** Allow the user to leave groups. */
+  allowLeavingGroups?: boolean;
 
-    /** Enable share links on annotation cards. */
-    enableShareLinks?: boolean
+  /** Enable share links on annotation cards. */
+  enableShareLinks?: boolean;
 
-    /** Enable or disable the Share / Import / Export panel. */
-    enableShareImportExportPanel?: boolean
+  /** Enable or disable the Share / Import / Export panel. */
+  enableShareImportExportPanel?: boolean;
 
-    /** Enable or disable user account menu. */
-    enableAccountMenu?: boolean
+  /** Enable or disable user account menu. */
+  enableAccountMenu?: boolean;
 
-    /** Enable or disable the Help / Version panel. */
-    enableHelpPanel?: boolean
+  /** Enable or disable the Help / Version panel. */
+  enableHelpPanel?: boolean;
 
-    onHelpRequest?: () => void
-    onHelpRequestProvided?: boolean
-    onLoginRequest?: () => void
-    onLoginRequestProvided?: boolean
-    onLogoutRequest?: () => void
-    onLogoutRequestProvided?: boolean
-    onSignupRequest?: () => void
-    onSignupRequestProvided?: boolean
-    onProfileRequest?: () => void
-    onProfileRequestProvided?: boolean
-}
+  onHelpRequest?: () => void;
+  onHelpRequestProvided?: boolean;
+  onLoginRequest?: () => void;
+  onLoginRequestProvided?: boolean;
+  onLogoutRequest?: () => void;
+  onLogoutRequestProvided?: boolean;
+  onSignupRequest?: () => void;
+  onSignupRequestProvided?: boolean;
+  onProfileRequest?: () => void;
+  onProfileRequestProvided?: boolean;
+};
 
 /**
  * Configuration for the Sentry crash-reporting service.
  */
 export type SentryConfig = {
-    dsn: string
-    environment: string
-}
+  dsn: string;
+  environment: string;
+};
 
 /**
  * Configuration for the sidebar app set by the Hypothesis backend ("h")
@@ -66,12 +66,12 @@ export type SentryConfig = {
  * See `h.views.client` in the "h" application.
  */
 export type ConfigFromSidebar = {
-    apiUrl: string
-    authDomain: string
-    oauthClientId: string
-    rpcAllowedOrigins: string[]
-    sentry?: SentryConfig
-}
+  apiUrl: string;
+  authDomain: string;
+  oauthClientId: string;
+  rpcAllowedOrigins: string[];
+  sentry?: SentryConfig;
+};
 
 /**
  * May be provided by `ConfigFromAnnotator` to configure a known ancestor
@@ -80,43 +80,43 @@ export type ConfigFromSidebar = {
  * between the sidebar frame and this embedder frame.
  */
 export type EmbedderFrameConfig = {
-    ancestorLevel: number
-    origin: string
-}
+  ancestorLevel: number;
+  origin: string;
+};
 
-export type AnnotationEventType = 'create' | 'update' | 'flag' | 'delete'
+export type AnnotationEventType = "create" | "update" | "flag" | "delete";
 
 /**
  * An "embedder frame" may provide configuration to be notified (via JSON RPC)
  * of qualifying annotation activity from the sidebar frame.
  */
 export type ReportAnnotationActivityConfig = {
-    /** Name of RPC method to call in embedded frame on qualifying annotation activity. */
-    method: string
-    /** Which events to notify about. */
-    events: AnnotationEventType[]
-}
+  /** Name of RPC method to call in embedded frame on qualifying annotation activity. */
+  method: string;
+  /** Which events to notify about. */
+  events: AnnotationEventType[];
+};
 
 export type DashboardConfig = {
-    /**
-     * Whether the dashboard entry point should be displayed in the profile menu
-     * or not.
-     * Typically, only instructors should see this option.
-     */
-    showEntryPoint: boolean
+  /**
+   * Whether the dashboard entry point should be displayed in the profile menu
+   * or not.
+   * Typically, only instructors should see this option.
+   */
+  showEntryPoint: boolean;
 
-    /** Name of the RPC method to get a valid auth token */
-    authTokenRPCMethod: string
+  /** Name of the RPC method to get a valid auth token */
+  authTokenRPCMethod: string;
 
-    /**
-     * Entry point for the dashboard, where the first request needs to happen to
-     * get authenticated.
-     */
-    entryPointURL: string
+  /**
+   * Entry point for the dashboard, where the first request needs to happen to
+   * get authenticated.
+   */
+  entryPointURL: string;
 
-    /** The name of the form field containing the auth token */
-    authFieldName: string
-}
+  /** The name of the form field containing the auth token */
+  authFieldName: string;
+};
 
 /**
  * Configure the client to focus on a specific subset of annotations.
@@ -129,36 +129,36 @@ export type DashboardConfig = {
  * to annotate a specific chapter.
  */
 export type FocusConfig = {
-    /** Specify a range of content in an ebook as a CFI range. */
-    cfi?: {
-        /**
-         * CFI range specified as `[startCFI]-[endCFI]`. The range is exclusive of
-         * the end point.
-         */
-        range: string
-        /** Descriptive label for this CFI range. */
-        label: string
-    }
-
+  /** Specify a range of content in an ebook as a CFI range. */
+  cfi?: {
     /**
-     * Page range in the form `[start]-[end]`. The range is inclusive of the
-     * end page.
+     * CFI range specified as `[startCFI]-[endCFI]`. The range is exclusive of
+     * the end point.
      */
-    pages?: string
+    range: string;
+    /** Descriptive label for this CFI range. */
+    label: string;
+  };
 
-    user?: FocusUserInfo
-}
+  /**
+   * Page range in the form `[start]-[end]`. The range is inclusive of the
+   * end page.
+   */
+  pages?: string;
+
+  user?: FocusUserInfo;
+};
 
 /**
  * List of theme elements which can be customized.
  */
 export type ThemeProperty =
-    | 'accentColor'
-    | 'annotationFontFamily'
-    | 'appBackgroundColor'
-    | 'ctaBackgroundColor'
-    | 'ctaTextColor'
-    | 'selectionFontFamily'
+  | "accentColor"
+  | "annotationFontFamily"
+  | "appBackgroundColor"
+  | "ctaBackgroundColor"
+  | "ctaTextColor"
+  | "selectionFontFamily";
 
 /**
  * Configuration provided by the annotator ("host frame") as
@@ -170,59 +170,59 @@ export type ThemeProperty =
  * excludes any keys used only by the "annotator" part of the application.
  */
 export type ConfigFromHost = {
-    /** Direct-linked annotation ID. */
-    annotations?: string
+  /** Direct-linked annotation ID. */
+  annotations?: string;
 
-    focus?: FocusConfig
+  focus?: FocusConfig;
 
-    /** Direct-linked group ID */
-    group?: string
+  /** Direct-linked group ID */
+  group?: string;
 
-    /** Initial filter query. */
-    query?: string
+  /** Initial filter query. */
+  query?: string;
 
-    /** Method used to load the client (extension, Via proxy, embedded by publisher etc.) */
-    appType?: string
+  /** Method used to load the client (extension, Via proxy, embedded by publisher etc.) */
+  appType?: string;
 
-    /** Whether to open the sidebar on the initial load. */
-    openSidebar?: boolean
+  /** Whether to open the sidebar on the initial load. */
+  openSidebar?: boolean;
 
-    /** Whether to show highlights. */
-    showHighlights?: boolean
+  /** Whether to show highlights. */
+  showHighlights?: boolean;
 
-    /** Theme properties (fonts, colors etc.) */
-    branding?: Record<ThemeProperty, string>
+  /** Theme properties (fonts, colors etc.) */
+  branding?: Record<ThemeProperty, string>;
 
-    /** Whether to show the "New note" button on the "Page notes" tab. */
-    enableExperimentalNewNoteButton?: boolean
+  /** Whether to show the "New note" button on the "Page notes" tab. */
+  enableExperimentalNewNoteButton?: boolean;
 
-    /** Configuration for the annotation services that the client connects to. */
-    services?: Service[]
+  /** Configuration for the annotation services that the client connects to. */
+  services?: Service[];
 
-    /** Name of the base theme to use. */
-    theme?: string
+  /** Name of the base theme to use. */
+  theme?: string;
 
-    /** URL template for username links. */
-    usernameUrl?: string
+  /** URL template for username links. */
+  usernameUrl?: string;
 
-    /**
-     * Whether app should load in comments mode or not.
-     *
-     * Comments mode disables the adder, hides the Annotations tab, and renames
-     * "Page notes" to "Comments".
-     */
-    commentsMode?: boolean
+  /**
+   * Whether app should load in comments mode or not.
+   *
+   * Comments mode disables the adder, hides the Annotations tab, and renames
+   * "Page notes" to "Comments".
+   */
+  commentsMode?: boolean;
 
-    /**
-     * A list of group IDs that are allowed to be displayed to the user.
-     *
-     * The user still needs to be a member of the group, or the group needs to be
-     * featured in the document.
-     * It is not possible to use this setting to load a group that the user would
-     * not be able to normally see.
-     */
-    groupsAllowlist?: string[]
-}
+  /**
+   * A list of group IDs that are allowed to be displayed to the user.
+   *
+   * The user still needs to be a member of the group, or the group needs to be
+   * featured in the document.
+   * It is not possible to use this setting to load a group that the user would
+   * not be able to normally see.
+   */
+  groupsAllowlist?: string[];
+};
 
 /**
  * Settings derived from `ConfigFromAnnotator["requestConfigFromFrame"]`.
@@ -231,9 +231,9 @@ export type ConfigFromHost = {
  * and embedder frames.
  */
 export type RPCSettings = {
-    targetFrame: Window
-    origin: EmbedderFrameConfig['origin']
-}
+  targetFrame: Window;
+  origin: EmbedderFrameConfig["origin"];
+};
 
 /**
  * Sidebar settings type with fields from the annotator, embedder, and
@@ -241,21 +241,21 @@ export type RPCSettings = {
  * In Memex, embedder configuration is present only in type declarations.
  */
 export type SidebarSettings = ConfigFromAnnotator &
-    ConfigFromEmbedder &
-    ConfigFromSidebar & { rpc?: RPCSettings }
+  ConfigFromEmbedder &
+  ConfigFromSidebar & { rpc?: RPCSettings };
 
 /**
  * Configuration passed to Hypothesis client from the host frame.
  */
 export type ConfigFromAnnotator = ConfigFromHost & {
-    /**
-     * Instructs the client to fetch configuration from an ancestor of the host
-     * frame.
-     *
-     * This is primarily used in Hypothesis's LMS integration.
-     */
-    requestConfigFromFrame?: EmbedderFrameConfig
-}
+  /**
+   * Instructs the client to fetch configuration from an ancestor of the host
+   * frame.
+   *
+   * This is primarily used in Hypothesis's LMS integration.
+   */
+  requestConfigFromFrame?: EmbedderFrameConfig;
+};
 
 /**
  * Configuration passed to Hypothesis client from the embedder frame. This is
@@ -266,27 +266,27 @@ export type ConfigFromAnnotator = ConfigFromHost & {
  * allow arbitrary web pages to set.
  */
 export type ConfigFromEmbedder = ConfigFromHost & {
-    /**
-     * Metadata about the context which the client should store with new
-     * annotations in the `metadata` field.
-     *
-     * The Hypothesis LMS app uses this field to attach information about the
-     * current assignment, course etc. to annotations.
-     */
-    annotationMetadata?: object
+  /**
+   * Metadata about the context which the client should store with new
+   * annotations in the `metadata` field.
+   *
+   * The Hypothesis LMS app uses this field to attach information about the
+   * current assignment, course etc. to annotations.
+   */
+  annotationMetadata?: object;
 
-    /**
-     * Feature flags to enable. When a flag is listed here, it will be turned
-     * on even if disabled in the H user profile.
-     */
-    features?: string[]
+  /**
+   * Feature flags to enable. When a flag is listed here, it will be turned
+   * on even if disabled in the H user profile.
+   */
+  features?: string[];
 
-    /**
-     * Request notifications be delivered to the frame specified by
-     * `requestConfigFromFrame` when certain annotation activity happens.
-     */
-    reportActivity?: ReportAnnotationActivityConfig
+  /**
+   * Request notifications be delivered to the frame specified by
+   * `requestConfigFromFrame` when certain annotation activity happens.
+   */
+  reportActivity?: ReportAnnotationActivityConfig;
 
-    /** Configuration for menu items etc. related to LMS instructor dashboard */
-    dashboard?: DashboardConfig
-}
+  /** Configuration for menu items etc. related to LMS instructor dashboard */
+  dashboard?: DashboardConfig;
+};

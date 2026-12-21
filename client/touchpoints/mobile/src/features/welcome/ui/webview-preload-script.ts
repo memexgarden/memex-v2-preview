@@ -1,11 +1,11 @@
 export function buildWebViewPreloadScript(params: {
-    backgroundColor: string
-    colorTheme: 'light' | 'dark'
-    storageStatements: string
+  backgroundColor: string;
+  colorTheme: "light" | "dark";
+  storageStatements: string;
 }): string {
-    const backgroundColor = JSON.stringify(params.backgroundColor)
-    const colorTheme = JSON.stringify(params.colorTheme)
-    return `(() => {
+  const backgroundColor = JSON.stringify(params.backgroundColor);
+  const colorTheme = JSON.stringify(params.colorTheme);
+  return `(() => {
   try {
     const initialBackgroundColor = ${backgroundColor};
     const initialColorTheme = ${colorTheme};
@@ -61,5 +61,5 @@ ${params.storageStatements}
   } catch {
   }
 })();
-true;`
+true;`;
 }

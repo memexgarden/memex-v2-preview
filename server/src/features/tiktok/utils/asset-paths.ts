@@ -1,11 +1,11 @@
-import { getGlobalImageAssetStoragePath } from '~/utils/image-url'
-import { getSocialAvatarAssetPath } from '../../social/utils/profile-assets'
+import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import { getSocialAvatarAssetPath } from "../../social/utils/profile-assets";
 
 export const getTiktokMediaAssetPath = (assetId: string): string =>
-    getGlobalImageAssetStoragePath(assetId)
+  getGlobalImageAssetStoragePath(assetId);
 
 export const getTiktokAvatarAssetPath = (accountHandle: string): string =>
-    getSocialAvatarAssetPath({
-        network: 'tiktok',
-        handle: accountHandle,
-    })
+  getSocialAvatarAssetPath({
+    network: "tiktok",
+    handle: accountHandle,
+  });

@@ -1,4 +1,4 @@
 export {
-    VoiceCaptureService,
-    type VoiceCaptureServiceInterface,
-} from './voice-capture-service'
+  VoiceCaptureService,
+  type VoiceCaptureServiceInterface,
+} from "./voice-capture-service";

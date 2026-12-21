@@ -27,13 +27,13 @@ runtime (`client/src/features/ai-runtime/background/index.ts`,
   Steering: `POST /executions/:id/steer`. Approvals:
   `POST /executions/:id/approvals/:approvalId/decision`.
 - Persistence (all action-scoped by the new ids):
-    - thread: `content_entities` row with `type = 'chatThread'` + `user_content_entities` link;
-    - messages: `chat_thread_messages` (`thread_id, id, role, type, content, sequence, agent_run_id, visibility, is_draft`), written by RPC `persist_ai_runtime_chat_messages`;
-    - run: `chat_thread_executions` (`thread_id, run_id, status, state`) and `ai_runtime_executions` (`status, input, result, error, connection_id, task_kind, completed_at`), events in `ai_runtime_events`;
-    - references: `content_entities_relationships` from the thread to referenced content (`agent-chat/background/thread-persistence.ts`), unsaved pages saved through `save-content-entity`;
-    - connections: `ai_runtime_connections` (`provider, auth_mode, status, credential_ciphertext, credential_hint, last_error, validated_at`); task model choices: `ai_runtime_task_preferences`;
-    - OpenRouter key: settings (`bgModules.settings.saveOpenRouterApiKey/removeOpenRouterApiKey`);
-    - prompt templates: `user_prompt_templates` (`id, user_id, data, deleted_at`), mirrored in IndexedDB `memex-prompt-templates`.
+  - thread: `content_entities` row with `type = 'chatThread'` + `user_content_entities` link;
+  - messages: `chat_thread_messages` (`thread_id, id, role, type, content, sequence, agent_run_id, visibility, is_draft`), written by RPC `persist_ai_runtime_chat_messages`;
+  - run: `chat_thread_executions` (`thread_id, run_id, status, state`) and `ai_runtime_executions` (`status, input, result, error, connection_id, task_kind, completed_at`), events in `ai_runtime_events`;
+  - references: `content_entities_relationships` from the thread to referenced content (`agent-chat/background/thread-persistence.ts`), unsaved pages saved through `save-content-entity`;
+  - connections: `ai_runtime_connections` (`provider, auth_mode, status, credential_ciphertext, credential_hint, last_error, validated_at`); task model choices: `ai_runtime_task_preferences`;
+  - OpenRouter key: settings (`bgModules.settings.saveOpenRouterApiKey/removeOpenRouterApiKey`);
+  - prompt templates: `user_prompt_templates` (`id, user_id, data, deleted_at`), mirrored in IndexedDB `memex-prompt-templates`.
 - Credits: Memex does not pay for chat models. A custom model needs the user's
   own subscription or OpenRouter key
   (`server/src/features/ai-billing/logic/provider-gateway-contract.ts`).
@@ -532,96 +532,96 @@ Stability: not-applicable (one constant: `MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS`, 
 
 ```json
 {
-    "features": {
-        "agent-chat": {
-            "workflows": {
-                "ask-library-new-thread": { "status": "planned" },
-                "ask-about-current-page-in-extension": { "status": "planned" },
-                "ask-about-selection": { "status": "planned" },
-                "add-reference-from-search-result": { "status": "planned" },
-                "add-reference-from-composer-picker": { "status": "planned" },
-                "continue-and-reopen-thread": { "status": "planned" },
-                "thread-history-search-and-delete": { "status": "planned" },
-                "new-chat": { "status": "planned" },
-                "stop-generating": { "status": "planned" },
-                "chat-error-states": { "status": "planned" },
-                "choose-model-and-thinking-level": { "status": "planned" },
-                "manage-openrouter-key-in-chat": { "status": "planned" },
-                "edit-and-resend-message": { "status": "planned" },
-                "share-thread": { "status": "planned" },
-                "use-an-answer": { "status": "planned" },
-                "queue-and-steer-follow-up": {
-                    "status": "unstable",
-                    "note": "Timing race; UI Logic integration test instead of black box."
-                },
-                "approve-or-reject-agent-action": {
-                    "status": "unstable",
-                    "note": "Depends on provider approval events; runtime-side tools are off."
-                }
-            }
+  "features": {
+    "agent-chat": {
+      "workflows": {
+        "ask-library-new-thread": { "status": "planned" },
+        "ask-about-current-page-in-extension": { "status": "planned" },
+        "ask-about-selection": { "status": "planned" },
+        "add-reference-from-search-result": { "status": "planned" },
+        "add-reference-from-composer-picker": { "status": "planned" },
+        "continue-and-reopen-thread": { "status": "planned" },
+        "thread-history-search-and-delete": { "status": "planned" },
+        "new-chat": { "status": "planned" },
+        "stop-generating": { "status": "planned" },
+        "chat-error-states": { "status": "planned" },
+        "choose-model-and-thinking-level": { "status": "planned" },
+        "manage-openrouter-key-in-chat": { "status": "planned" },
+        "edit-and-resend-message": { "status": "planned" },
+        "share-thread": { "status": "planned" },
+        "use-an-answer": { "status": "planned" },
+        "queue-and-steer-follow-up": {
+          "status": "unstable",
+          "note": "Timing race; UI Logic integration test instead of black box."
         },
-        "ai-runtime": {
-            "workflows": {
-                "connect-provider-with-api-key": { "status": "planned" },
-                "connect-provider-with-subscription": {
-                    "status": "planned",
-                    "note": "Automatable up to the external OAuth login; completion is manual."
-                },
-                "reconnect-after-auth-failure": { "status": "planned" },
-                "manage-connections-in-settings": { "status": "planned" },
-                "choose-model-per-task": { "status": "planned" }
-            }
-        },
-        "prompt-templates": {
-            "workflows": {
-                "prompt-templates-crud": { "status": "planned" },
-                "apply-prompt-template": { "status": "planned" }
-            }
-        },
-        "shared-composer": {
-            "workflows": {
-                "switch-ask-and-search": { "status": "planned" }
-            }
-        },
-        "voice-input": {
-            "workflows": {
-                "dictate-into-composer-or-note": { "status": "planned" }
-            }
-        },
-        "external-agent-handoff": {
-            "workflows": {
-                "hand-off-ask-to-external-agent": { "status": "planned" },
-                "set-up-agent-plugin": {
-                    "status": "unstable",
-                    "note": "Modal rebuilt Nov 2026; overlaps the MCP settings area."
-                }
-            }
-        },
-        "webmcp": {
-            "workflows": {
-                "browser-agent-uses-memex-site-tools": {
-                    "status": "unstable",
-                    "note": "Needs WebMCP (navigator.modelContext) in the test Chromium; extension integration test until then."
-                }
-            }
-        },
-        "twitter-video-summary": {
-            "status": "unstable",
-            "note": "Button placement still changing; x.com blocks headless logged-out viewing."
-        },
-        "chatgpt-composer": {
-            "status": "not-applicable",
-            "reason": "Only runs inside the ChatGPT apps host iframe; protocol covered by an integration test."
-        },
-        "ai-chat": {
-            "status": "not-applicable",
-            "reason": "Internal model catalog and formatting utilities, exercised through agent-chat workflows."
-        },
-        "agent-runs": {
-            "status": "not-applicable",
-            "reason": "Single behaviour-instructions constant sent to the provider; effect is model behaviour."
+        "approve-or-reject-agent-action": {
+          "status": "unstable",
+          "note": "Depends on provider approval events; runtime-side tools are off."
         }
+      }
+    },
+    "ai-runtime": {
+      "workflows": {
+        "connect-provider-with-api-key": { "status": "planned" },
+        "connect-provider-with-subscription": {
+          "status": "planned",
+          "note": "Automatable up to the external OAuth login; completion is manual."
+        },
+        "reconnect-after-auth-failure": { "status": "planned" },
+        "manage-connections-in-settings": { "status": "planned" },
+        "choose-model-per-task": { "status": "planned" }
+      }
+    },
+    "prompt-templates": {
+      "workflows": {
+        "prompt-templates-crud": { "status": "planned" },
+        "apply-prompt-template": { "status": "planned" }
+      }
+    },
+    "shared-composer": {
+      "workflows": {
+        "switch-ask-and-search": { "status": "planned" }
+      }
+    },
+    "voice-input": {
+      "workflows": {
+        "dictate-into-composer-or-note": { "status": "planned" }
+      }
+    },
+    "external-agent-handoff": {
+      "workflows": {
+        "hand-off-ask-to-external-agent": { "status": "planned" },
+        "set-up-agent-plugin": {
+          "status": "unstable",
+          "note": "Modal rebuilt Nov 2026; overlaps the MCP settings area."
+        }
+      }
+    },
+    "webmcp": {
+      "workflows": {
+        "browser-agent-uses-memex-site-tools": {
+          "status": "unstable",
+          "note": "Needs WebMCP (navigator.modelContext) in the test Chromium; extension integration test until then."
+        }
+      }
+    },
+    "twitter-video-summary": {
+      "status": "unstable",
+      "note": "Button placement still changing; x.com blocks headless logged-out viewing."
+    },
+    "chatgpt-composer": {
+      "status": "not-applicable",
+      "reason": "Only runs inside the ChatGPT apps host iframe; protocol covered by an integration test."
+    },
+    "ai-chat": {
+      "status": "not-applicable",
+      "reason": "Internal model catalog and formatting utilities, exercised through agent-chat workflows."
+    },
+    "agent-runs": {
+      "status": "not-applicable",
+      "reason": "Single behaviour-instructions constant sent to the provider; effect is model behaviour."
     }
+  }
 }
 ```
 

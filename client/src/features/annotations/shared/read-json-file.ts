@@ -1,4 +1,4 @@
-import type { BrowserFileServiceInterface } from '../../../services/browser-file'
+import type { BrowserFileServiceInterface } from "../../../services/browser-file";
 
 /**
  * Reads and tries to JSON-parse a file
@@ -6,9 +6,9 @@ import type { BrowserFileServiceInterface } from '../../../services/browser-file
  *           that occurred during parsing
  */
 export async function readJSONFile(
-    file: File,
-    browserFileService: Pick<BrowserFileServiceInterface, 'readBlobAsText'>,
+  file: File,
+  browserFileService: Pick<BrowserFileServiceInterface, "readBlobAsText">,
 ): Promise<unknown> {
-    const content = await browserFileService.readBlobAsText(file)
-    return JSON.parse(content)
+  const content = await browserFileService.readBlobAsText(file);
+  return JSON.parse(content);
 }

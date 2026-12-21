@@ -1,29 +1,29 @@
 {
-    "text": "Do I have the credit or do I have the bank balance to pay for the coffee? And I think that in that scenario, money is functioning like a zero knowledge proof. It's letting me prove to you that I have sufficient standing in the community without telling you all the details of how I got it. That makes a lot of sense.",
-    "segments": [
-        {
-            "start": 0,
-            "end": 2.76,
-            "text": " Do I have the credit or do I have the bank balance to pay for the coffee?"
-        },
-        {
-            "start": 3.6,
-            "end": 7.7,
-            "text": " And I think that in that scenario, money is functioning like a zero knowledge proof."
-        },
-        {
-            "start": 8.12,
-            "end": 14.179999,
-            "text": " It's letting me prove to you that I have sufficient standing in the community without telling you all the details of how I got it."
-        },
-        {
-            "start": 14.7,
-            "end": 15.62,
-            "text": " That makes a lot of sense."
-        }
-    ],
-    "transcription_info": {
-        "language": "English",
-        "duration": 22.669
+  "text": "Do I have the credit or do I have the bank balance to pay for the coffee? And I think that in that scenario, money is functioning like a zero knowledge proof. It's letting me prove to you that I have sufficient standing in the community without telling you all the details of how I got it. That makes a lot of sense.",
+  "segments": [
+    {
+      "start": 0,
+      "end": 2.76,
+      "text": " Do I have the credit or do I have the bank balance to pay for the coffee?"
+    },
+    {
+      "start": 3.6,
+      "end": 7.7,
+      "text": " And I think that in that scenario, money is functioning like a zero knowledge proof."
+    },
+    {
+      "start": 8.12,
+      "end": 14.179999,
+      "text": " It's letting me prove to you that I have sufficient standing in the community without telling you all the details of how I got it."
+    },
+    {
+      "start": 14.7,
+      "end": 15.62,
+      "text": " That makes a lot of sense."
     }
+  ],
+  "transcription_info": {
+    "language": "English",
+    "duration": 22.669
+  }
 }

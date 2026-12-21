@@ -1,18 +1,18 @@
 {
-    "$schema": "https://railway.com/railway.schema.json",
-    "build": {
-        "builder": "RAILPACK",
-        "buildCommand": "node server/launcher/cli.mjs install postgres --mode railway --cache-dir /app/.memex-programs"
-    },
-    "deploy": {
-        "startCommand": "/bin/sh server/launcher/exec.sh postgres --mode railway --cache-dir /app/.memex-programs",
-        "sleepApplication": false,
-        "drainingSeconds": 60,
-        "restartPolicyType": "ALWAYS",
-        "multiRegionConfig": {
-            "europe-west4-drams3a": {
-                "numReplicas": 1
-            }
-        }
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "node server/launcher/cli.mjs install postgres --mode railway --cache-dir /app/.memex-programs"
+  },
+  "deploy": {
+    "startCommand": "/bin/sh server/launcher/exec.sh postgres --mode railway --cache-dir /app/.memex-programs",
+    "sleepApplication": false,
+    "drainingSeconds": 60,
+    "restartPolicyType": "ALWAYS",
+    "multiRegionConfig": {
+      "europe-west4-drams3a": {
+        "numReplicas": 1
+      }
     }
+  }
 }

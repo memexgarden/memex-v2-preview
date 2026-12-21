@@ -33,13 +33,13 @@ pnpm run lint:common
 ## Core rules
 
 1. Prefer real modules:
-    - backend tests: use `setupBackendTest`
-    - extension tests: use `setupWebExtensionTest`
+   - backend tests: use `setupBackendTest`
+   - extension tests: use `setupWebExtensionTest`
 2. Mock only external boundaries (network APIs/providers), not core storage/background architecture.
 3. Keep assertions structured:
-    - assert preconditions/state
-    - execute action
-    - assert final state and persisted rows
+   - assert preconditions/state
+   - execute action
+   - assert final state and persisted rows
 4. Use deterministic IDs where relevant and assert identity behavior explicitly.
 5. Keep each test focused on one behavior.
 
@@ -48,48 +48,48 @@ pnpm run lint:common
 Template:
 
 ```ts
-import { describe, it, expect, vi } from 'vitest'
-import { setupBackendTest } from '../../testing/setup'
-import { myFunction } from './my-function'
+import { describe, it, expect, vi } from "vitest";
+import { setupBackendTest } from "../../testing/setup";
+import { myFunction } from "./my-function";
 
-describe('myFunction integration', () => {
-    it('persists expected data', async () => {
-        const { callFunction, deps, testUser } = await setupBackendTest({
-            setupTestUser: true,
-        })
-        if (!testUser) {
-            throw new Error('Test user not found')
-        }
+describe("myFunction integration", () => {
+  it("persists expected data", async () => {
+    const { callFunction, deps, testUser } = await setupBackendTest({
+      setupTestUser: true,
+    });
+    if (!testUser) {
+      throw new Error("Test user not found");
+    }
 
-        // Optional: mock external boundary only
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-            new Response('<html><body>Hello</body></html>', { status: 200 }),
-        )
+    // Optional: mock external boundary only
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html><body>Hello</body></html>", { status: 200 }),
+    );
 
-        // Optional precondition assertion
-        const before = await deps.db
-            .from('content_entities')
-            .select('id')
-            .eq('user_id', testUser.id)
-        expect(before.error).toBeNull()
-        expect(before.data ?? []).toHaveLength(0)
+    // Optional precondition assertion
+    const before = await deps.db
+      .from("content_entities")
+      .select("id")
+      .eq("user_id", testUser.id);
+    expect(before.error).toBeNull();
+    expect(before.data ?? []).toHaveLength(0);
 
-        const result = await callFunction(
-            myFunction,
-            { some: 'input' },
-            { userId: testUser.id },
-        )
+    const result = await callFunction(
+      myFunction,
+      { some: "input" },
+      { userId: testUser.id },
+    );
 
-        expect(result).toMatchObject({ ok: true })
+    expect(result).toMatchObject({ ok: true });
 
-        const after = await deps.db
-            .from('content_entities')
-            .select('id,type')
-            .eq('user_id', testUser.id)
-        expect(after.error).toBeNull()
-        expect(after.data ?? []).toHaveLength(1)
-    })
-})
+    const after = await deps.db
+      .from("content_entities")
+      .select("id,type")
+      .eq("user_id", testUser.id);
+    expect(after.error).toBeNull();
+    expect(after.data ?? []).toHaveLength(1);
+  });
+});
 ```
 
 ## Web extension integration pattern
@@ -97,38 +97,39 @@ describe('myFunction integration', () => {
 Template:
 
 ```ts
-import { describe, it, expect } from 'vitest'
-import { setupWebExtensionTest } from '~/features/testing/setup'
-import { TEST_USER } from '@app/common/features/testing/constants'
+import { describe, it, expect } from "vitest";
+import { setupWebExtensionTest } from "~/features/testing/setup";
+import { TEST_USER } from "@app/common/features/testing/constants";
 
-describe('feature integration', () => {
-    it('runs full background/storage flow', async () => {
-        const context = await setupWebExtensionTest({ setupTestUser: true })
-        const { scripts } = context
+describe("feature integration", () => {
+  it("runs full background/storage flow", async () => {
+    const context = await setupWebExtensionTest({ setupTestUser: true });
+    const { scripts } = context;
 
-        // Authenticate default test user
-        try {
-            await scripts.background.services.auth.authWithEmailAndPassword(
-                TEST_USER.email,
-                TEST_USER.password,
-                'login',
-            )
-        } catch {
-            await scripts.background.services.auth.authWithEmailAndPassword(
-                TEST_USER.email,
-                TEST_USER.password,
-                'signup',
-            )
-        }
+    // Authenticate default test user
+    try {
+      await scripts.background.services.auth.authWithEmailAndPassword(
+        TEST_USER.email,
+        TEST_USER.password,
+        "login",
+      );
+    } catch {
+      await scripts.background.services.auth.authWithEmailAndPassword(
+        TEST_USER.email,
+        TEST_USER.password,
+        "signup",
+      );
+    }
 
-        const result =
-            await scripts.background.modules.pageInteractions.someAction({
-                input: 'value',
-            })
+    const result = await scripts.background.modules.pageInteractions.someAction(
+      {
+        input: "value",
+      },
+    );
 
-        expect(result).toBeTruthy()
-    })
-})
+    expect(result).toBeTruthy();
+  });
+});
 ```
 
 ## Data setup and cleanup

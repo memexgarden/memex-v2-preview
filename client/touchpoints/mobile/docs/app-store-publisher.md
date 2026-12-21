@@ -16,7 +16,7 @@ This document captures the metadata, permission descriptions, and submission che
 - Promotional text: `Capture links from any app and instantly organize them for search and writing.`
 - Description:
 
-    `Memex helps you capture, organize, and reuse what you read online. Save links from your browser and other apps, open your library on mobile, and quickly find information later. Memex is built for creators and researchers who want a dependable workflow for collecting and revisiting web knowledge.`
+  `Memex helps you capture, organize, and reuse what you read online. Save links from your browser and other apps, open your library on mobile, and quickly find information later. Memex is built for creators and researchers who want a dependable workflow for collecting and revisiting web knowledge.`
 
 - Keywords: `research,bookmarks,read later,knowledge,notes,web saver,productivity`
 - Support URL: `https://memex.garden/`
@@ -33,7 +33,7 @@ This document captures the metadata, permission descriptions, and submission che
 - Demo account needed: `No` (recommended)
 - Notes for reviewer:
 
-    `The app includes a share extension ("Memex - Share") for saving links from other apps. The main app opens the Memex dashboard and syncs saved content with the user's account.`
+  `The app includes a share extension ("Memex - Share") for saving links from other apps. The main app opens the Memex dashboard and syncs saved content with the user's account.`
 
 ## Export Compliance
 
@@ -73,10 +73,10 @@ Blocked Android permissions (to avoid unnecessary store declarations):
 Draft entries to confirm before submitting:
 
 - Data linked to user:
-    - Contact info: `Email address` (account login)
-    - User content: `Saved links, notes, and highlights`
-    - Identifiers: `Account/user ID`
-    - Diagnostics: `Crash data` (Sentry)
+  - Contact info: `Email address` (account login)
+  - User content: `Saved links, notes, and highlights`
+  - Identifiers: `Account/user ID`
+  - Diagnostics: `Crash data` (Sentry)
 - Tracking: `No`
 - Data used for advertising: `No`
 

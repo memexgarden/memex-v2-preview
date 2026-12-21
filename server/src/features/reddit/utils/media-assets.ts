@@ -1,15 +1,15 @@
-import { getGlobalImageAssetStoragePath } from '~/utils/image-url'
-import type { WrapperDeps } from '@shared/wrapper.ts'
+import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
+import type { WrapperDeps } from "@shared/wrapper.ts";
 
 export const getRedditMediaAssetPath = (assetId: string): string =>
-    getGlobalImageAssetStoragePath(assetId)
+  getGlobalImageAssetStoragePath(assetId);
 
 export const getRedditVideoAssetPath = (assetId: string): string =>
-    `reddit-videos/${assetId}`
+  `reddit-videos/${assetId}`;
 
 export async function hasStoredRedditAsset(params: {
-    deps: WrapperDeps
-    assetPath: string
+  deps: WrapperDeps;
+  assetPath: string;
 }): Promise<boolean> {
-    return params.deps.storage.reddit.hasMediaAsset(params.assetPath)
+  return params.deps.storage.reddit.hasMediaAsset(params.assetPath);
 }

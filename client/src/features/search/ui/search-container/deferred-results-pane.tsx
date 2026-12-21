@@ -1,9 +1,9 @@
-import { useDeferredValue, type ComponentType } from 'react'
-import type { SearchResultsPaneProps } from './index'
+import { useDeferredValue, type ComponentType } from "react";
+import type { SearchResultsPaneProps } from "./index";
 
 type DeferredSearchResultsPaneProps = SearchResultsPaneProps & {
-    Pane: ComponentType<SearchResultsPaneProps>
-}
+  Pane: ComponentType<SearchResultsPaneProps>;
+};
 
 /**
  * Renders a new result set of the results pane in a deferred render.
@@ -22,42 +22,42 @@ type DeferredSearchResultsPaneProps = SearchResultsPaneProps & {
  * values for each of them. Layout, selection and the other props stay urgent.
  */
 export const DeferredSearchResultsPane = ({
-    Pane,
-    ...props
+  Pane,
+  ...props
 }: DeferredSearchResultsPaneProps) => {
-    const allResults = useDeferredValue(props.allResults)
-    const loadState = useDeferredValue(props.loadState)
-    const loadMoreState = useDeferredValue(props.loadMoreState)
-    const canLoadMore = useDeferredValue(props.canLoadMore)
-    const filteredResultsCount = useDeferredValue(props.filteredResultsCount)
-    const errorMessage = useDeferredValue(props.errorMessage)
-    const searchQualityWarning = useDeferredValue(props.searchQualityWarning)
-    const searchPaginationWarning = useDeferredValue(
-        props.searchPaginationWarning,
-    )
-    const query = useDeferredValue(props.query)
-    const snippets = useDeferredValue(props.snippets)
-    const references = useDeferredValue(
-        props.searchResultReferencesByContentEntityId,
-    )
-    const contentEntitySetUpdateMode = useDeferredValue(
-        props.contentEntitySetUpdateMode,
-    )
-    return (
-        <Pane
-            {...props}
-            allResults={allResults}
-            loadState={loadState}
-            loadMoreState={loadMoreState}
-            canLoadMore={canLoadMore}
-            filteredResultsCount={filteredResultsCount}
-            errorMessage={errorMessage}
-            searchQualityWarning={searchQualityWarning}
-            searchPaginationWarning={searchPaginationWarning}
-            query={query}
-            snippets={snippets}
-            searchResultReferencesByContentEntityId={references}
-            contentEntitySetUpdateMode={contentEntitySetUpdateMode}
-        />
-    )
-}
+  const allResults = useDeferredValue(props.allResults);
+  const loadState = useDeferredValue(props.loadState);
+  const loadMoreState = useDeferredValue(props.loadMoreState);
+  const canLoadMore = useDeferredValue(props.canLoadMore);
+  const filteredResultsCount = useDeferredValue(props.filteredResultsCount);
+  const errorMessage = useDeferredValue(props.errorMessage);
+  const searchQualityWarning = useDeferredValue(props.searchQualityWarning);
+  const searchPaginationWarning = useDeferredValue(
+    props.searchPaginationWarning,
+  );
+  const query = useDeferredValue(props.query);
+  const snippets = useDeferredValue(props.snippets);
+  const references = useDeferredValue(
+    props.searchResultReferencesByContentEntityId,
+  );
+  const contentEntitySetUpdateMode = useDeferredValue(
+    props.contentEntitySetUpdateMode,
+  );
+  return (
+    <Pane
+      {...props}
+      allResults={allResults}
+      loadState={loadState}
+      loadMoreState={loadMoreState}
+      canLoadMore={canLoadMore}
+      filteredResultsCount={filteredResultsCount}
+      errorMessage={errorMessage}
+      searchQualityWarning={searchQualityWarning}
+      searchPaginationWarning={searchPaginationWarning}
+      query={query}
+      snippets={snippets}
+      searchResultReferencesByContentEntityId={references}
+      contentEntitySetUpdateMode={contentEntitySetUpdateMode}
+    />
+  );
+};

@@ -45,18 +45,18 @@ later commit on a wrong base. You resolve each stop, and the sync continues.
    files, why Memex made the change (the commit message and the Memex
    changelog entries), and the owner's customizations on those files.
 4. Classify the stop, as the next section says, and resolve it:
-    - **Mechanical**: weave, `git add` each file, then
-      `pnpm run memex:sync apply --woven "<what you wove>" --customization <id> ...`.
-    - **Intent conflict**: halt for the owner, as "Halt" says.
+   - **Mechanical**: weave, `git add` each file, then
+     `pnpm run memex:sync apply --woven "<what you wove>" --customization <id> ...`.
+   - **Intent conflict**: halt for the owner, as "Halt" says.
 5. When `apply` has replayed each commit:
-    ```sh
-    pnpm run memex:sync verify install
-    pnpm run memex:sync verify check
-    pnpm run memex:sync verify black-box
-    pnpm run memex:sync finish
-    ```
-    A failing check: fix it as a weave of the commit that broke it (step 6),
-    commit, and run the check again.
+   ```sh
+   pnpm run memex:sync verify install
+   pnpm run memex:sync verify check
+   pnpm run memex:sync verify black-box
+   pnpm run memex:sync finish
+   ```
+   A failing check: fix it as a weave of the commit that broke it (step 6),
+   commit, and run the check again.
 6. A black-box check that fails after the replay: `verify black-box` prints
    the `git bisect` commands that find the replayed commit that broke it.
    Classify that commit's change as in step 4. Weave the fix in a new commit

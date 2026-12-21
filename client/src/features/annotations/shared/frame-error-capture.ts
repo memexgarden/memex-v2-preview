@@ -1,1 +1,1 @@
-export { AnnotationFrameErrorLogic } from '../ui/annotation-frame-error-logic'
+export { AnnotationFrameErrorLogic } from "../ui/annotation-frame-error-logic";

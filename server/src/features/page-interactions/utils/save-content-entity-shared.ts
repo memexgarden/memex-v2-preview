@@ -1,411 +1,410 @@
 import type {
-    SaveContentBatchInput,
-    SaveContentBatchOutput,
-    SaveContentBatchResult,
-    SaveContentFunctionInput,
-    SaveContentFunctionOutput,
-    SaveContentInput,
-    SaveContentItemInput,
-    SaveContentOutput,
-    ProcessQueuedSaveContentBulkImportItemInput,
-    ProcessQueuedSaveContentBulkImportItemOutput,
-    RetryFailedSaveContentProcessingRequestInput,
-    SaveContentReceiptOutput,
-    SaveContentUnsavedReference,
-    SaveContentUrlInput,
-    SaveContentUrlOutput,
-} from '@app/common/features/page-interactions/cloud-functions/types'
+  SaveContentBatchInput,
+  SaveContentBatchOutput,
+  SaveContentBatchResult,
+  SaveContentFunctionInput,
+  SaveContentFunctionOutput,
+  SaveContentInput,
+  SaveContentItemInput,
+  SaveContentOutput,
+  ProcessQueuedSaveContentBulkImportItemInput,
+  ProcessQueuedSaveContentBulkImportItemOutput,
+  RetryFailedSaveContentProcessingRequestInput,
+  SaveContentReceiptOutput,
+  SaveContentUnsavedReference,
+  SaveContentUrlInput,
+  SaveContentUrlOutput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
 export type {
-    SaveContentBatchInput,
-    SaveContentBatchOutput,
-    SaveContentBatchResult,
-    SaveContentFunctionInput,
-    SaveContentFunctionOutput,
-    SaveContentInput,
-    SaveContentItemInput,
-    SaveContentOutput,
-    ProcessQueuedSaveContentBulkImportItemInput,
-    ProcessQueuedSaveContentBulkImportItemOutput,
-    RetryFailedSaveContentProcessingRequestInput,
-    SaveContentReceiptOutput,
-    SaveContentUnsavedReference,
-    SaveContentUrlInput,
-    SaveContentUrlOutput,
-}
+  SaveContentBatchInput,
+  SaveContentBatchOutput,
+  SaveContentBatchResult,
+  SaveContentFunctionInput,
+  SaveContentFunctionOutput,
+  SaveContentInput,
+  SaveContentItemInput,
+  SaveContentOutput,
+  ProcessQueuedSaveContentBulkImportItemInput,
+  ProcessQueuedSaveContentBulkImportItemOutput,
+  RetryFailedSaveContentProcessingRequestInput,
+  SaveContentReceiptOutput,
+  SaveContentUnsavedReference,
+  SaveContentUrlInput,
+  SaveContentUrlOutput,
+};
 import type {
-    EnrichContentInput,
-    EnrichContentOutput,
-} from '@app/common/features/cloud-functions/services/types'
-export type { EnrichContentInput, EnrichContentOutput }
-import type { JSONContent } from '@app/common/types/tiptap-json-content'
-export type { JSONContent }
+  EnrichContentInput,
+  EnrichContentOutput,
+} from "@app/common/features/cloud-functions/services/types";
+export type { EnrichContentInput, EnrichContentOutput };
+import type { JSONContent } from "@app/common/types/tiptap-json-content";
+export type { JSONContent };
 import type {
-    AnnotationEntity,
-    BookContentEntity,
-    ChatGPTContentEntity,
-    ContentEntity,
-    FacebookContentEntity,
-    InstagramContentEntity,
-    InstagramProfileContentEntity,
-    LinkedInCompanyContentEntity,
-    LinkedInContentEntity,
-    LinkedInProfileContentEntity,
-    PageEntity,
-    PdfContentEntity,
-    RedditContentEntity,
-    SubstackPostEntity,
-    SubredditContentEntity,
-    SelectorEntity,
-    TagEntity,
-    TextChunkSelectorEntity,
-    TweetContentEntity,
-    TranscriptSegmentSelectorEntity,
-    TwitterProfileContentEntity,
-    TiktokContentEntity,
-    RumbleChannelContentEntity,
-    RumbleContentEntity,
-    YoutubeChannelContentEntity,
-    YoutubeContentEntity,
-    YoutubeVideoContentType,
-    YoutubeVideoLikeContentEntity,
-} from '@app/common/features/page-interactions/types'
+  AnnotationEntity,
+  BookContentEntity,
+  ChatGPTContentEntity,
+  ContentEntity,
+  FacebookContentEntity,
+  InstagramContentEntity,
+  InstagramProfileContentEntity,
+  LinkedInCompanyContentEntity,
+  LinkedInContentEntity,
+  LinkedInProfileContentEntity,
+  PageEntity,
+  PdfContentEntity,
+  RedditContentEntity,
+  SubstackPostEntity,
+  SubredditContentEntity,
+  SelectorEntity,
+  TagEntity,
+  TextChunkSelectorEntity,
+  TweetContentEntity,
+  TranscriptSegmentSelectorEntity,
+  TwitterProfileContentEntity,
+  TiktokContentEntity,
+  RumbleChannelContentEntity,
+  RumbleContentEntity,
+  YoutubeChannelContentEntity,
+  YoutubeContentEntity,
+  YoutubeVideoContentType,
+  YoutubeVideoLikeContentEntity,
+} from "@app/common/features/page-interactions/types";
 export type {
-    AnnotationEntity,
-    BookContentEntity,
-    ChatGPTContentEntity,
-    ContentEntity,
-    FacebookContentEntity,
-    InstagramContentEntity,
-    InstagramProfileContentEntity,
-    LinkedInCompanyContentEntity,
-    LinkedInContentEntity,
-    LinkedInProfileContentEntity,
-    PageEntity,
-    PdfContentEntity,
-    RedditContentEntity,
-    SubstackPostEntity,
-    SubredditContentEntity,
-    SelectorEntity,
-    TagEntity,
-    TextChunkSelectorEntity,
-    TweetContentEntity,
-    TranscriptSegmentSelectorEntity,
-    TwitterProfileContentEntity,
-    TiktokContentEntity,
-    RumbleChannelContentEntity,
-    RumbleContentEntity,
-    YoutubeChannelContentEntity,
-    YoutubeContentEntity,
-    YoutubeVideoContentType,
-    YoutubeVideoLikeContentEntity,
-}
+  AnnotationEntity,
+  BookContentEntity,
+  ChatGPTContentEntity,
+  ContentEntity,
+  FacebookContentEntity,
+  InstagramContentEntity,
+  InstagramProfileContentEntity,
+  LinkedInCompanyContentEntity,
+  LinkedInContentEntity,
+  LinkedInProfileContentEntity,
+  PageEntity,
+  PdfContentEntity,
+  RedditContentEntity,
+  SubstackPostEntity,
+  SubredditContentEntity,
+  SelectorEntity,
+  TagEntity,
+  TextChunkSelectorEntity,
+  TweetContentEntity,
+  TranscriptSegmentSelectorEntity,
+  TwitterProfileContentEntity,
+  TiktokContentEntity,
+  RumbleChannelContentEntity,
+  RumbleContentEntity,
+  YoutubeChannelContentEntity,
+  YoutubeContentEntity,
+  YoutubeVideoContentType,
+  YoutubeVideoLikeContentEntity,
+};
 import {
-    buildBookIdentityAliasKeys,
-    normalizeBookIsbns,
-    resolveBookIdentity,
-} from '@app/common/features/books/identity'
-export { buildBookIdentityAliasKeys, normalizeBookIsbns, resolveBookIdentity }
+  buildBookIdentityAliasKeys,
+  normalizeBookIsbns,
+  resolveBookIdentity,
+} from "@app/common/features/books/identity";
+export { buildBookIdentityAliasKeys, normalizeBookIsbns, resolveBookIdentity };
 import {
-    isAutoGeneratedSelectorType,
-    isVideoTranscriptSelectorEntity,
-} from '@app/common/features/page-interactions/types'
-export { isAutoGeneratedSelectorType, isVideoTranscriptSelectorEntity }
+  isAutoGeneratedSelectorType,
+  isVideoTranscriptSelectorEntity,
+} from "@app/common/features/page-interactions/types";
+export { isAutoGeneratedSelectorType, isVideoTranscriptSelectorEntity };
 import {
-    isDeterministicUserOwnedContentType,
-    isSharedContentType,
-    isUuidString,
-    mapPdfContentIdDeterministic,
-    mapPublicWebContentIdDeterministic,
-    mapSharedContentIdDeterministic,
-    mapUserLibraryIdDeterministic,
-    mapUserOwnedContentIdDeterministic,
-    mapSelectorLibraryIdDeterministic,
-    mapSharedSegmentContentIdDeterministic,
-    normalizePdfFingerprint,
-} from '@app/common/features/page-interactions/id-policy'
+  isDeterministicUserOwnedContentType,
+  isSharedContentType,
+  isUuidString,
+  mapPdfContentIdDeterministic,
+  mapPublicWebContentIdDeterministic,
+  mapSharedContentIdDeterministic,
+  mapUserLibraryIdDeterministic,
+  mapUserOwnedContentIdDeterministic,
+  mapSelectorLibraryIdDeterministic,
+  mapSharedSegmentContentIdDeterministic,
+  normalizePdfFingerprint,
+} from "@app/common/features/page-interactions/id-policy";
 export {
-    isDeterministicUserOwnedContentType,
-    isSharedContentType,
-    isUuidString,
-    mapPdfContentIdDeterministic,
-    mapPublicWebContentIdDeterministic,
-    mapSharedContentIdDeterministic,
-    mapUserLibraryIdDeterministic,
-    mapUserOwnedContentIdDeterministic,
-    mapSelectorLibraryIdDeterministic,
-    mapSharedSegmentContentIdDeterministic,
-    normalizePdfFingerprint,
-}
-import type { DeterministicSelectorIdentityInput } from '@app/common/features/page-interactions/id-policy'
-export type { DeterministicSelectorIdentityInput }
+  isDeterministicUserOwnedContentType,
+  isSharedContentType,
+  isUuidString,
+  mapPdfContentIdDeterministic,
+  mapPublicWebContentIdDeterministic,
+  mapSharedContentIdDeterministic,
+  mapUserLibraryIdDeterministic,
+  mapUserOwnedContentIdDeterministic,
+  mapSelectorLibraryIdDeterministic,
+  mapSharedSegmentContentIdDeterministic,
+  normalizePdfFingerprint,
+};
+import type { DeterministicSelectorIdentityInput } from "@app/common/features/page-interactions/id-policy";
+export type { DeterministicSelectorIdentityInput };
 import {
-    buildPublicWebFeedCandidateUrls,
-    classifyPublicWebContent,
-    isRssOrAtomFeedXml,
-} from '@app/common/features/page-interactions/public-web-detection'
+  buildPublicWebFeedCandidateUrls,
+  classifyPublicWebContent,
+  isRssOrAtomFeedXml,
+} from "@app/common/features/page-interactions/public-web-detection";
 export {
-    buildPublicWebFeedCandidateUrls,
-    classifyPublicWebContent,
-    isRssOrAtomFeedXml,
-}
-import type { PublicWebDetectionResult } from '@app/common/features/page-interactions/public-web-detection'
-export type { PublicWebDetectionResult }
+  buildPublicWebFeedCandidateUrls,
+  classifyPublicWebContent,
+  isRssOrAtomFeedXml,
+};
+import type { PublicWebDetectionResult } from "@app/common/features/page-interactions/public-web-detection";
+export type { PublicWebDetectionResult };
 import {
-    detectContentType,
-    getAbsoluteLinkedInPostUrlFromRelativeUrl,
-    getContentIdForUrl,
-} from '~/utils/page-interactions'
+  detectContentType,
+  getAbsoluteLinkedInPostUrlFromRelativeUrl,
+  getContentIdForUrl,
+} from "~/utils/page-interactions";
 export {
-    detectContentType,
-    getAbsoluteLinkedInPostUrlFromRelativeUrl,
-    getContentIdForUrl,
-}
-import { detectSubstackPost } from '@app/common/features/page-interactions/substack-detection'
-export { detectSubstackPost }
-import { cleanHtmlDocument } from '@app/common/features/page-interactions/utils/clean-html-document'
-export { cleanHtmlDocument }
-import { isUnsupportedFacebookStoryUrl } from '@app/common/utils/url-utils/facebook-url'
-export { isUnsupportedFacebookStoryUrl }
-import { parseSubredditUrl } from '@app/common/features/reddit/utils/reddit-extraction'
-export { parseSubredditUrl }
-import { extractMemexReferenceIdsFromJSONContent } from '@app/common/features/annotations/util/reference-content-ids'
-export { extractMemexReferenceIdsFromJSONContent }
+  detectContentType,
+  getAbsoluteLinkedInPostUrlFromRelativeUrl,
+  getContentIdForUrl,
+};
+import { detectSubstackPost } from "@app/common/features/page-interactions/substack-detection";
+export { detectSubstackPost };
+import { cleanHtmlDocument } from "@app/common/features/page-interactions/utils/clean-html-document";
+export { cleanHtmlDocument };
+import { isUnsupportedFacebookStoryUrl } from "@app/common/utils/url-utils/facebook-url";
+export { isUnsupportedFacebookStoryUrl };
+import { parseSubredditUrl } from "@app/common/features/reddit/utils/reddit-extraction";
+export { parseSubredditUrl };
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
+export { extractMemexReferenceIdsFromJSONContent };
 import type {
-    CommonDatabase,
-    CommonJson,
-} from '@app/common/storage/database-client-types'
-export type { CommonDatabase, CommonJson }
+  CommonDatabase,
+  CommonJson,
+} from "@app/common/storage/database-client-types";
+export type { CommonDatabase, CommonJson };
 import {
-    extractPublishDateFromDocument,
-    isWikipediaArticleUrl,
-} from '@app/common/features/page-interactions/utils/extract-publish-date-from-document'
-export { extractPublishDateFromDocument, isWikipediaArticleUrl }
-import { normalizePublishedAt } from '@app/common/features/page-interactions/utils/normalize-published-at'
-export { normalizePublishedAt }
-import { normalizePdfPublishedAt } from '@app/common/features/page-interactions/utils/normalize-pdf-published-at'
-export { normalizePdfPublishedAt }
-import { normalizeContentEntityOriginDateFields } from '@app/common/features/page-interactions/utils/content-entity-origin-date'
-export { normalizeContentEntityOriginDateFields }
-import { extractPrimaryTiktokVideoEntry } from '@app/common/features/tiktok/utils/media'
-export { extractPrimaryTiktokVideoEntry }
-import { decodeHTML } from '@app/common/utils/html-utils'
-export { decodeHTML }
-import { normalizeUrl } from '@app/common/utils/url-utils/normalize'
-export { normalizeUrl }
+  extractPublishDateFromDocument,
+  isWikipediaArticleUrl,
+} from "@app/common/features/page-interactions/utils/extract-publish-date-from-document";
+export { extractPublishDateFromDocument, isWikipediaArticleUrl };
+import { normalizePublishedAt } from "@app/common/features/page-interactions/utils/normalize-published-at";
+export { normalizePublishedAt };
+import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
+export { normalizePdfPublishedAt };
+import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
+export { normalizeContentEntityOriginDateFields };
+import { extractPrimaryTiktokVideoEntry } from "@app/common/features/tiktok/utils/media";
+export { extractPrimaryTiktokVideoEntry };
+import { decodeHTML } from "@app/common/utils/html-utils";
+export { decodeHTML };
+import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+export { normalizeUrl };
 import {
-    getTikTokProfileHandleFromUrl,
-    getTikTokVideoIdFromUrl,
-} from '@app/common/utils/url-utils/tiktok-url'
-export { getTikTokProfileHandleFromUrl, getTikTokVideoIdFromUrl }
-import { generateUUID } from '@app/common/utils/generate-uuid'
-export { generateUUID }
-import { isDemoUserId } from '@app/common/features/demo-mode/types'
-export { isDemoUserId }
-import { getEnv } from '../../../utils/env'
-export { getEnv }
+  getTikTokProfileHandleFromUrl,
+  getTikTokVideoIdFromUrl,
+} from "@app/common/utils/url-utils/tiktok-url";
+export { getTikTokProfileHandleFromUrl, getTikTokVideoIdFromUrl };
+import { generateUUID } from "@app/common/utils/generate-uuid";
+export { generateUUID };
+import { isDemoUserId } from "@app/common/features/demo-mode/types";
+export { isDemoUserId };
+import { getEnv } from "../../../utils/env";
+export { getEnv };
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '../../../functions/types'
-export type { FunctionHandlerDeps, FunctionHandlerOptions }
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../../functions/types";
+export type { FunctionHandlerDeps, FunctionHandlerOptions };
 import {
-    invokeEnrichContentAndEnsureSuccess,
-    triggerAutoTagContentBestEffort,
-} from '../../../functions/internal-invoke'
-export { invokeEnrichContentAndEnsureSuccess, triggerAutoTagContentBestEffort }
+  invokeEnrichContentAndEnsureSuccess,
+  triggerAutoTagContentBestEffort,
+} from "../../../functions/internal-invoke";
+export { invokeEnrichContentAndEnsureSuccess, triggerAutoTagContentBestEffort };
 import {
-    extractTwitterVideoMediaEntries,
-    normalizeTwitterMediaEntries,
-} from '@app/common/features/twitter/utils/media'
-export { extractTwitterVideoMediaEntries, normalizeTwitterMediaEntries }
-import { normalizeRedditMediaEntries } from '@app/common/features/reddit/utils/media'
-export { normalizeRedditMediaEntries }
-export type { FetchSubredditByNameResult } from '~/features/reddit/types'
+  extractTwitterVideoMediaEntries,
+  normalizeTwitterMediaEntries,
+} from "@app/common/features/twitter/utils/media";
+export { extractTwitterVideoMediaEntries, normalizeTwitterMediaEntries };
+import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
+export { normalizeRedditMediaEntries };
+export type { FetchSubredditByNameResult } from "~/features/reddit/types";
 import {
-    extractPrimaryYoutubeVideoEntry,
-    getYoutubePrimarySummaryMap,
-    getYoutubePrimaryTranscriptMap,
-    updatePrimaryYoutubeVideoEntry,
-} from '@app/common/features/youtube/utils/media'
+  extractPrimaryYoutubeVideoEntry,
+  getYoutubePrimarySummaryMap,
+  getYoutubePrimaryTranscriptMap,
+  updatePrimaryYoutubeVideoEntry,
+} from "@app/common/features/youtube/utils/media";
 export {
-    extractPrimaryYoutubeVideoEntry,
-    getYoutubePrimarySummaryMap,
-    getYoutubePrimaryTranscriptMap,
-    updatePrimaryYoutubeVideoEntry,
-}
-import { resolveMediaRangeTextFromYoutubeEntity } from './media-range-selector-text'
-export { resolveMediaRangeTextFromYoutubeEntity }
-import { getErrorMessage } from '../../../functions/utils/error-message'
-export { getErrorMessage }
-import { normalizeWebContentEntityForResponse } from './normalize-web-content-entity'
-export { normalizeWebContentEntityForResponse }
-import type { ContentProcessingRequestRow } from '~/features/content-processing/types'
+  extractPrimaryYoutubeVideoEntry,
+  getYoutubePrimarySummaryMap,
+  getYoutubePrimaryTranscriptMap,
+  updatePrimaryYoutubeVideoEntry,
+};
+import { resolveMediaRangeTextFromYoutubeEntity } from "./media-range-selector-text";
+export { resolveMediaRangeTextFromYoutubeEntity };
+import { getErrorMessage } from "../../../functions/utils/error-message";
+export { getErrorMessage };
+import { normalizeWebContentEntityForResponse } from "./normalize-web-content-entity";
+export { normalizeWebContentEntityForResponse };
+import type { ContentProcessingRequestRow } from "~/features/content-processing/types";
 export type {
-    ContentProcessingRequestRow,
-    ContentProcessingRetryPayload,
-} from '~/features/content-processing/types'
-import { normalizeTwitterProfileEntityForSave } from '../functions/normalize-twitter-profile-entity-for-save'
-export { normalizeTwitterProfileEntityForSave }
+  ContentProcessingRequestRow,
+  ContentProcessingRetryPayload,
+} from "~/features/content-processing/types";
+import { normalizeTwitterProfileEntityForSave } from "../functions/normalize-twitter-profile-entity-for-save";
+export { normalizeTwitterProfileEntityForSave };
 
 export type SavedContentEntity = ContentEntity & {
-    contentEntityId: string
-    isNew: boolean
-    isUpdate: boolean
-}
+  contentEntityId: string;
+  isNew: boolean;
+  isUpdate: boolean;
+};
 
 export type SaveContentInputInternal = SaveContentInput & {
-    relatedContentIds?: string[]
-    skipFetchHydration?: boolean
-    requireSharedWebPage?: boolean
-    tags?: string[]
-    tag_ids?: TagEntity['id'][]
-    linkedInQuoteAncestorUrls?: string[]
-}
+  relatedContentIds?: string[];
+  skipFetchHydration?: boolean;
+  requireSharedWebPage?: boolean;
+  tags?: string[];
+  tag_ids?: TagEntity["id"][];
+  linkedInQuoteAncestorUrls?: string[];
+};
 
 export type UserSaveContentFunctionInput = Exclude<
-    SaveContentFunctionInput,
-    | ProcessQueuedSaveContentBulkImportItemInput
-    | RetryFailedSaveContentProcessingRequestInput
->
+  SaveContentFunctionInput,
+  | ProcessQueuedSaveContentBulkImportItemInput
+  | RetryFailedSaveContentProcessingRequestInput
+>;
 
 export type CoreSaveContentOutput = SaveContentOutput & {
-    tags?: TagEntity[]
-}
+  tags?: TagEntity[];
+};
 
-export const ENRICHMENT_DONE_STATUS = 'enrichment-done'
+export const ENRICHMENT_DONE_STATUS = "enrichment-done";
 
-export const PDF_INDEXING_STARTED_STATUS = 'indexing-started'
+export const PDF_INDEXING_STARTED_STATUS = "indexing-started";
 
-export const INDEXING_DONE_STATUS = 'indexing-done'
+export const INDEXING_DONE_STATUS = "indexing-done";
 
-export const PDF_IDENTITY_WAIT_TIMEOUT_MS = 60_000
+export const PDF_IDENTITY_WAIT_TIMEOUT_MS = 60_000;
 
-export const PDF_IDENTITY_WAIT_POLL_INTERVAL_MS = 500
+export const PDF_IDENTITY_WAIT_POLL_INTERVAL_MS = 500;
 
-export const SAVE_CONTENT_BULK_IMPORT_THRESHOLD = 5
+export const SAVE_CONTENT_BULK_IMPORT_THRESHOLD = 5;
 
-export const SAVE_CONTENT_BULK_IMPORT_SOURCE = 'save-content-bulk-import'
+export const SAVE_CONTENT_BULK_IMPORT_SOURCE = "save-content-bulk-import";
 
 export const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE =
-    'save-content-bulk-import-item'
+  "save-content-bulk-import-item";
 
 export const MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE =
-    'memex-v1-content-migration'
+  "memex-v1-content-migration";
 
 export const QUEUED_SAVE_CONTENT_ITEM_SOURCES = [
-    SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
-    MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
-] as const
+  SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+  MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
+] as const;
 
-export const SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY = 25
+export const SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY = 25;
 
-export const SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY = 100
+export const SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY = 100;
 
-export const SAVE_CONTENT_BULK_IMPORT_INITIAL_QUEUE_SIZE = 100
+export const SAVE_CONTENT_BULK_IMPORT_INITIAL_QUEUE_SIZE = 100;
 
-export const SAVE_CONTENT_BULK_IMPORT_REFILL_QUEUE_SIZE = 100
+export const SAVE_CONTENT_BULK_IMPORT_REFILL_QUEUE_SIZE = 100;
 
-export const SAVE_CONTENT_BULK_IMPORT_STALE_AFTER_MS = 10 * 60 * 1000
+export const SAVE_CONTENT_BULK_IMPORT_STALE_AFTER_MS = 10 * 60 * 1000;
 
-export const DEFAULT_PDF_VISION_MODEL = 'qwen/qwen3.5-flash-02-23'
+export const DEFAULT_PDF_VISION_MODEL = "qwen/qwen3.5-flash-02-23";
 
 export const DEFAULT_PDF_VISION_PROMPT = [
-    'Transcribe this PDF page verbatim in markdown. Preserve equations, tables, and structure.',
-    'For each non-text visual element such as a figure, diagram, chart, photo, or extracted raster image, insert a standalone image marker block exactly where the visual appears in reading order.',
-    'Treat clearly separated panels, subfigures, side-by-side plots, or multiple charts inside one figure as separate visual elements with separate marker blocks, even when they share one caption. Do not merge distinct graphs into one marker just because they appear next to each other.',
-    'For chart and graph markers, include the visible title, axis labels, units, legend entries, plotted series or distribution shape, and important numeric annotations when readable.',
-    'Use this exact marker format, with the index starting at 1 for this page and increasing by 1 for each visual element:',
-    '<memex_pdf_image index="1" type="figure|diagram|chart|photo|table|other" source_ref="none">',
-    'Concise textual representation of the visual, including any visible labels, legends, axes, and important text.',
-    '</memex_pdf_image>',
-    'Replace the sample index and type with the correct values. If an extracted image reference ID is provided for the visual, replace source_ref with that exact [ImageRef:<id>] including the square brackets and prefix; otherwise keep source_ref="none". Do not use markdown image syntax. If a page has no visual elements, do not include any image marker blocks.',
-].join('\n')
+  "Transcribe this PDF page verbatim in markdown. Preserve equations, tables, and structure.",
+  "For each non-text visual element such as a figure, diagram, chart, photo, or extracted raster image, insert a standalone image marker block exactly where the visual appears in reading order.",
+  "Treat clearly separated panels, subfigures, side-by-side plots, or multiple charts inside one figure as separate visual elements with separate marker blocks, even when they share one caption. Do not merge distinct graphs into one marker just because they appear next to each other.",
+  "For chart and graph markers, include the visible title, axis labels, units, legend entries, plotted series or distribution shape, and important numeric annotations when readable.",
+  "Use this exact marker format, with the index starting at 1 for this page and increasing by 1 for each visual element:",
+  '<memex_pdf_image index="1" type="figure|diagram|chart|photo|table|other" source_ref="none">',
+  "Concise textual representation of the visual, including any visible labels, legends, axes, and important text.",
+  "</memex_pdf_image>",
+  'Replace the sample index and type with the correct values. If an extracted image reference ID is provided for the visual, replace source_ref with that exact [ImageRef:<id>] including the square brackets and prefix; otherwise keep source_ref="none". Do not use markdown image syntax. If a page has no visual elements, do not include any image marker blocks.',
+].join("\n");
 
-export const REDDIT_ORIGIN = 'https://www.reddit.com'
+export const REDDIT_ORIGIN = "https://www.reddit.com";
 
-export const SAVE_CONTENT_BATCH_CONCURRENCY = 2
+export const SAVE_CONTENT_BATCH_CONCURRENCY = 2;
 
-export const WEB_FETCH_TIMEOUT_MS = 15000
+export const WEB_FETCH_TIMEOUT_MS = 15000;
 
 export const pdfIdentityWaitConfigForTestsState: {
-    current?: {
-        timeoutMs?: number
-        pollIntervalMs?: number
-    }
-} = {}
+  current?: {
+    timeoutMs?: number;
+    pollIntervalMs?: number;
+  };
+} = {};
 
 export const WEB_FETCH_HEADERS = {
-    accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'accept-language': 'en-US,en;q=0.9',
-    'cache-control': 'no-cache',
-    pragma: 'no-cache',
-    'user-agent':
-        'Mozilla/5.0 (compatible; MemexBot/1.0; +https://memex.garden)',
-}
+  accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "accept-language": "en-US,en;q=0.9",
+  "cache-control": "no-cache",
+  pragma: "no-cache",
+  "user-agent": "Mozilla/5.0 (compatible; MemexBot/1.0; +https://memex.garden)",
+};
 
 export const IMAGE_EXTENSIONS = [
-    '.png',
-    '.jpg',
-    '.jpeg',
-    '.gif',
-    '.webp',
-    '.bmp',
-    '.svg',
-    '.avif',
-]
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".bmp",
+  ".svg",
+  ".avif",
+];
 
 export const URL_INFERRED_TYPED_WEB_CONTENT_TYPES = new Set([
-    'chatgpt',
-    'claude',
-    'instagram',
-    'instagramProfile',
-    'linkedin',
-    'linkedinCompany',
-    'linkedinProfile',
-    'rumble',
-    'rumbleChannel',
-    'substack',
-    'youtube',
-    'youtubeShorts',
-    'youtubeChannel',
-])
+  "chatgpt",
+  "claude",
+  "instagram",
+  "instagramProfile",
+  "linkedin",
+  "linkedinCompany",
+  "linkedinProfile",
+  "rumble",
+  "rumbleChannel",
+  "substack",
+  "youtube",
+  "youtubeShorts",
+  "youtubeChannel",
+]);
 
 export const ANNOTATION_REFERENCE_ID_ATTR_KEYS = [
-    'contentId',
-    'selectorId',
-    'imageId',
-] as const
+  "contentId",
+  "selectorId",
+  "imageId",
+] as const;
 
-export { WebFetchFailedError } from '../types'
-export type { FetchedPublicUrlContent, WebFetchFailureReason } from '../types'
+export { WebFetchFailedError } from "../types";
+export type { FetchedPublicUrlContent, WebFetchFailureReason } from "../types";
 
 export type QueuedSaveContentBulkImportItemRow = Pick<
-    ContentProcessingRequestRow,
-    'id' | 'parent_request_id' | 'user_id' | 'original_payload'
->
+  ContentProcessingRequestRow,
+  "id" | "parent_request_id" | "user_id" | "original_payload"
+>;
 
 export type SaveContentBulkImportDrainInput = {
-    parentRequestId?: string
-    batchSize?: number
-    claimBatchSize?: number
-    refillBatchSize?: number
-    concurrency?: number
-    staleAfterMinutes?: number
-}
+  parentRequestId?: string;
+  batchSize?: number;
+  claimBatchSize?: number;
+  refillBatchSize?: number;
+  concurrency?: number;
+  staleAfterMinutes?: number;
+};
 
 export type SaveContentBulkImportDrainOutput = {
-    claimed: number
-    completed: number
-    failed: number
-}
+  claimed: number;
+  completed: number;
+  failed: number;
+};
 
 export type SaveContentBulkImportDrainConfig = {
-    initialClaimBatchSize: number
-    refillBatchSize: number
-    concurrency: number
-    staleAfterMs: number
-}
+  initialClaimBatchSize: number;
+  refillBatchSize: number;
+  concurrency: number;
+  staleAfterMs: number;
+};
 
 export type DeterministicSharedSegmentSelector =
-    | TranscriptSegmentSelectorEntity
-    | TextChunkSelectorEntity
+  | TranscriptSegmentSelectorEntity
+  | TextChunkSelectorEntity;

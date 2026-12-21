@@ -1,105 +1,105 @@
-import { resolveBillingPlanCatalogEntry } from './plan-catalog'
-import type { UsageEntitlement } from './storage/types'
+import { resolveBillingPlanCatalogEntry } from "./plan-catalog";
+import type { UsageEntitlement } from "./storage/types";
 
 export type {
-    AIModelFundingSource,
-    AIModelSelection,
-    AiActionAuthorizationStatus,
-    AiActionUsageHistoryItem,
-    AiBillingScope,
-    ModelCreditBalance,
-    ModelCreditActivity,
-    ModelCreditFundingHistoryItem,
-    ModelCreditFundingResult,
-    ModelCreditTopUpUsd,
-    ModelCreditReversalResult,
-    UsdMicros,
-    UserAiActionContext,
-} from './ai-billing'
+  AIModelFundingSource,
+  AIModelSelection,
+  AiActionAuthorizationStatus,
+  AiActionUsageHistoryItem,
+  AiBillingScope,
+  ModelCreditBalance,
+  ModelCreditActivity,
+  ModelCreditFundingHistoryItem,
+  ModelCreditFundingResult,
+  ModelCreditTopUpUsd,
+  ModelCreditReversalResult,
+  UsdMicros,
+  UserAiActionContext,
+} from "./ai-billing";
 
 export type BillingPlanTierId =
-    | 'starter'
-    | 'reader'
-    | 'unlimited'
-    | 'analyst'
-    | 'creator'
-    | 'byok'
-    | 'lifetime'
-    | 'credits'
-    | 'selfhost'
-export type BillingPricingMode = 'payg' | 'subscription' | 'topup' | 'lifetime'
-export type BillingPeriod = 'one_time' | 'monthly' | 'quarterly' | 'yearly'
+  | "starter"
+  | "reader"
+  | "unlimited"
+  | "analyst"
+  | "creator"
+  | "byok"
+  | "lifetime"
+  | "credits"
+  | "selfhost";
+export type BillingPricingMode = "payg" | "subscription" | "topup" | "lifetime";
+export type BillingPeriod = "one_time" | "monthly" | "quarterly" | "yearly";
 export type CreditPackPlanId =
-    | 'credit-pack-1000'
-    | 'credit-pack-2000'
-    | 'credit-pack-5000'
-    | 'credit-pack-10000'
-    | 'credit-pack-2625'
-    | 'credit-pack-5500'
-    | 'credit-pack-12500'
-export type SelfHostPreorderPlanId = 'self-host-preorder'
+  | "credit-pack-1000"
+  | "credit-pack-2000"
+  | "credit-pack-5000"
+  | "credit-pack-10000"
+  | "credit-pack-2625"
+  | "credit-pack-5500"
+  | "credit-pack-12500";
+export type SelfHostPreorderPlanId = "self-host-preorder";
 // Stored plan ids keep their original tier names because released clients
 // only recognise those; the catalog maps them to Pro / Lifetime.
 export type BillingPlanId =
-    | 'lifetime'
-    | `${BillingPlanTierId}-${BillingPricingMode}-${BillingPeriod}`
-    | `legacy-${BillingPlanTierId}-${BillingPricingMode}-${BillingPeriod}`
-    | CreditPackPlanId
-    | SelfHostPreorderPlanId
+  | "lifetime"
+  | `${BillingPlanTierId}-${BillingPricingMode}-${BillingPeriod}`
+  | `legacy-${BillingPlanTierId}-${BillingPricingMode}-${BillingPeriod}`
+  | CreditPackPlanId
+  | SelfHostPreorderPlanId;
 
 export type ConsumeUserUsageBalanceReason =
-    | 'ok'
-    | 'insufficient_usage_balance'
-    | 'missing_profile'
-    | 'missing_entitlements'
+  | "ok"
+  | "insufficient_usage_balance"
+  | "missing_profile"
+  | "missing_entitlements";
 
 export interface ConsumeUserUsageBalanceResult {
-    success: boolean
-    reason: ConsumeUserUsageBalanceReason
-    remainingUsageBalance: {
-        usageBalancePaygMicros: number
-        usageBalanceSubscriptionMicros: number
-    }
+  success: boolean;
+  reason: ConsumeUserUsageBalanceReason;
+  remainingUsageBalance: {
+    usageBalancePaygMicros: number;
+    usageBalanceSubscriptionMicros: number;
+  };
 }
 
 export interface PatchUserEntitlementsInput {
-    userId: string
-    usageBalancePaygMicrosDelta?: number
-    usageBalanceSubscriptionMicrosDelta?: number
-    setUsageBalancePaygMicros?: number
-    setUsageBalanceSubscriptionMicros?: number
-    status?: UsageEntitlement['status']
-    lemonsqueezyId?: string
-    currentPlanId?: BillingPlanId
-    selfHostPreorderedAt?: number
-    updatedAt?: number
+  userId: string;
+  usageBalancePaygMicrosDelta?: number;
+  usageBalanceSubscriptionMicrosDelta?: number;
+  setUsageBalancePaygMicros?: number;
+  setUsageBalanceSubscriptionMicros?: number;
+  status?: UsageEntitlement["status"];
+  lemonsqueezyId?: string;
+  currentPlanId?: BillingPlanId;
+  selfHostPreorderedAt?: number;
+  updatedAt?: number;
 }
 
 export interface UsageBalanceInput {
-    usageMicros: number
-    userId: string
-    now?: number
-    metadata: {
-        action: string
-        details?: Record<string, unknown>
-    }
+  usageMicros: number;
+  userId: string;
+  now?: number;
+  metadata: {
+    action: string;
+    details?: Record<string, unknown>;
+  };
 }
 
 export interface UsageBalanceResult {
-    success: boolean
-    remainingUsageBalance: {
-        usageBalancePaygMicros: number
-        usageBalanceSubscriptionMicros: number
-    }
+  success: boolean;
+  remainingUsageBalance: {
+    usageBalancePaygMicros: number;
+    usageBalanceSubscriptionMicros: number;
+  };
 }
 
 export interface SavedCard {
-    brand: string
-    last4: string
+  brand: string;
+  last4: string;
 }
 
 export interface GetSavedCardOutput {
-    card: SavedCard | null
+  card: SavedCard | null;
 }
 
 /**
@@ -110,16 +110,16 @@ export interface GetSavedCardOutput {
  * when a person follows it within 7 days.
  */
 export interface CheckoutInput {
-    planId?: BillingPlanId
-    /** A plan id or Stripe price id, read when `planId` is missing. */
-    variantId?: string | number
-    payment?: {
-        provider: 'stripe'
-        sharedPaymentToken: string
-    }
-    useSavedCard?: true
-    /** One id per purchase attempt, so a retried saved-card charge runs once. */
-    purchaseId?: string
+  planId?: BillingPlanId;
+  /** A plan id or Stripe price id, read when `planId` is missing. */
+  variantId?: string | number;
+  payment?: {
+    provider: "stripe";
+    sharedPaymentToken: string;
+  };
+  useSavedCard?: true;
+  /** One id per purchase attempt, so a retried saved-card charge runs once. */
+  purchaseId?: string;
 }
 
 /**
@@ -127,112 +127,112 @@ export interface CheckoutInput {
  * is missing or failed (`reason`). `entitlement` is set on the saved-card path.
  */
 export type CheckoutOutput =
-    | {
-          status: 'succeeded'
-          planId: BillingPlanId
-          paymentIntentId: string
-          usageBalanceMicrosGranted: number
-          entitlement?: UsageEntitlement | null
-      }
-    | {
-          status: 'requires_action' | 'processing'
-          planId: BillingPlanId
-          paymentIntentId: string
-      }
-    | {
-          status: 'payment_link'
-          planId: BillingPlanId
-          checkoutUrl: string
-          reason?: string
-      }
+  | {
+      status: "succeeded";
+      planId: BillingPlanId;
+      paymentIntentId: string;
+      usageBalanceMicrosGranted: number;
+      entitlement?: UsageEntitlement | null;
+    }
+  | {
+      status: "requires_action" | "processing";
+      planId: BillingPlanId;
+      paymentIntentId: string;
+    }
+  | {
+      status: "payment_link";
+      planId: BillingPlanId;
+      checkoutUrl: string;
+      reason?: string;
+    };
 
 /** Opens the Stripe page of a link that `checkout` gave out without a session. */
 export interface OpenCheckoutLinkInput {
-    token: string
+  token: string;
 }
 
 export type OpenCheckoutLinkOutput = Extract<
-    CheckoutOutput,
-    { status: 'payment_link' }
->
+  CheckoutOutput,
+  { status: "payment_link" }
+>;
 
 export type RestorePurchaseOutcome =
-    | 'up_to_date'
-    | 'transferred'
-    | 'transfer_pending'
-    | 'no_purchase'
+  | "up_to_date"
+  | "transferred"
+  | "transfer_pending"
+  | "no_purchase";
 
 export interface RestoreIOSPurchaseOutput {
-    outcome: RestorePurchaseOutcome
-    error?: string
+  outcome: RestorePurchaseOutcome;
+  error?: string;
 }
 
-export type SyncMobilePurchaseOutcome = RestorePurchaseOutcome
+export type SyncMobilePurchaseOutcome = RestorePurchaseOutcome;
 
 export interface SyncMobilePurchaseOutput {
-    outcome: SyncMobilePurchaseOutcome
-    entitlement: UsageEntitlement | null
-    error?: string
+  outcome: SyncMobilePurchaseOutcome;
+  entitlement: UsageEntitlement | null;
+  error?: string;
 }
 
 export interface AgentCreateUserInput {
-    targetUserEmail: string
-    targetUserName?: string
-    targetUserPicture?: string
+  targetUserEmail: string;
+  targetUserName?: string;
+  targetUserPicture?: string;
 }
 
 export interface AgentCreateUserOutput {
-    userId: string
-    userEmail: string
-    isNewUser: true
-    apiKey: string
-    recoveryHint: string
+  userId: string;
+  userEmail: string;
+  isNewUser: true;
+  apiKey: string;
+  recoveryHint: string;
 }
 
 export interface AvailablePlan {
-    id: BillingPlanId
-    tierId: BillingPlanTierId
-    planName: string
-    pricingMode: BillingPricingMode
-    billingPeriod: BillingPeriod
-    variantId: string | number
-    currency: 'USD'
-    amount: number
-    listAmount?: number
-    usageBalanceMicrosIncluded: number
-    isSubscription: boolean
-    isPublic?: boolean
-    setsCurrentPlan?: boolean
-    productId?: string | number
+  id: BillingPlanId;
+  tierId: BillingPlanTierId;
+  planName: string;
+  pricingMode: BillingPricingMode;
+  billingPeriod: BillingPeriod;
+  variantId: string | number;
+  currency: "USD";
+  amount: number;
+  listAmount?: number;
+  usageBalanceMicrosIncluded: number;
+  isSubscription: boolean;
+  isPublic?: boolean;
+  setsCurrentPlan?: boolean;
+  productId?: string | number;
 }
 
 export interface AvailablePlansOutput {
-    environment: 'production' | 'development' | 'unknown'
-    isProduction: boolean
-    defaultPlanId?: BillingPlanId
-    plans: AvailablePlan[]
-    recoveryHint: string
+  environment: "production" | "development" | "unknown";
+  isProduction: boolean;
+  defaultPlanId?: BillingPlanId;
+  plans: AvailablePlan[];
+  recoveryHint: string;
 }
 
 export interface CurrentBillingSummary {
-    kind: 'trial' | 'payg' | 'subscription' | 'lifetime'
-    planName: string
-    planSubtext?: 'monthly' | 'yearly' | null
-    usageBalanceMicrosIncluded: number
-    trialEndsAt?: string | null
-    nextRenewalAt?: string | null
-    manageUrl?: string | null
+  kind: "trial" | "payg" | "subscription" | "lifetime";
+  planName: string;
+  planSubtext?: "monthly" | "yearly" | null;
+  usageBalanceMicrosIncluded: number;
+  trialEndsAt?: string | null;
+  nextRenewalAt?: string | null;
+  manageUrl?: string | null;
 }
 
-export type { UsageEntitlement } from './storage/types'
-export type { OpenRouterCredentialStatus } from './ai-billing'
+export type { UsageEntitlement } from "./storage/types";
+export type { OpenRouterCredentialStatus } from "./ai-billing";
 
 // Retired plan ids still stored on older profiles resolve to the plan that
 // replaced them, so callers only ever see ids from the current catalog.
 export function resolveStoredBillingPlanId(
-    value: unknown,
+  value: unknown,
 ): BillingPlanId | undefined {
-    return typeof value === 'string'
-        ? resolveBillingPlanCatalogEntry(value)?.id
-        : undefined
+  return typeof value === "string"
+    ? resolveBillingPlanCatalogEntry(value)?.id
+    : undefined;
 }

@@ -1,3 +1,3 @@
 export interface ShadowRootServiceInterface {
-    readonly openOrClosedShadowRoot?: (element: HTMLElement) => unknown
+  readonly openOrClosedShadowRoot?: (element: HTMLElement) => unknown;
 }

@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    getPdfViewerSource,
-    getPdfViewerSourceOptions,
-} from '../_shared/vendored/server-src/features/page-interactions/functions/get-pdf-viewer-source.ts'
+  getPdfViewerSource,
+  getPdfViewerSourceOptions,
+} from "../_shared/vendored/server-src/features/page-interactions/functions/get-pdf-viewer-source.ts";
 
 const handler = createFunctionHandler(
-    getPdfViewerSourceOptions,
-    getPdfViewerSource,
-)
+  getPdfViewerSourceOptions,
+  getPdfViewerSource,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

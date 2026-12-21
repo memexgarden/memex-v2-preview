@@ -1,133 +1,131 @@
 import type {
-    StructuredVideoChapters,
-    StructuredVideoSummary,
-} from '@app/common/features/page-interactions/types'
-import type { TwitterVideoTranscriptGroup } from '@app/common/features/twitter/utils/video-transcripts'
-import type { UserDoc } from '@app/common/features/users/types'
-import type { OpenRouterBillingContext } from '~/features/open-router/types'
+  StructuredVideoChapters,
+  StructuredVideoSummary,
+} from "@app/common/features/page-interactions/types";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
+import type { UserDoc } from "@app/common/features/users/types";
+import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import type {
-    McpRuntimeWorkflow,
-    SharingRuntimeWorkflow,
-} from '../../../functions/types'
+  McpRuntimeWorkflow,
+  SharingRuntimeWorkflow,
+} from "../../../functions/types";
 import type {
-    TwitterBotBackendDeps,
-    TwitterBotMentionRequestContext,
-    TwitterBotUserInput,
-} from '../types'
-import type { TwitterBotBackgroundTaskServiceInterface } from '../services/types'
-import type { TranscriptReplyBlockGroup } from '../utils/build-transcript-replies'
-import type { DetectedMentionCommand } from '../utils/detect-mention-intent'
+  TwitterBotBackendDeps,
+  TwitterBotMentionRequestContext,
+  TwitterBotUserInput,
+} from "../types";
+import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
+import type { TranscriptReplyBlockGroup } from "../utils/build-transcript-replies";
+import type { DetectedMentionCommand } from "../utils/detect-mention-intent";
 
 export type BuildChapterRepliesResult = {
-    replies: string[]
-    chapterData?: StructuredVideoChapters
-    generatedChapterData: boolean
-}
+  replies: string[];
+  chapterData?: StructuredVideoChapters;
+  generatedChapterData: boolean;
+};
 
 export type ChapterReplyInput = {
-    groups: TwitterVideoTranscriptGroup[]
-    footer: string
-    outputLanguage?: string
-    maxLength?: number
-    chapterHeader: string
-    sourceTweetAuthorName?: string | null
-    sourceTweetText?: string | null
-    existingChapterData?: StructuredVideoChapters | null
-    billingContext: OpenRouterBillingContext
-}
+  groups: TwitterVideoTranscriptGroup[];
+  footer: string;
+  outputLanguage?: string;
+  maxLength?: number;
+  chapterHeader: string;
+  sourceTweetAuthorName?: string | null;
+  sourceTweetText?: string | null;
+  existingChapterData?: StructuredVideoChapters | null;
+  billingContext: OpenRouterBillingContext;
+};
 
 export type BuildSummaryRepliesResult = {
-    replies: string[]
-    summaryData?: StructuredVideoSummary
-    generatedSummaryData: boolean
-}
+  replies: string[];
+  summaryData?: StructuredVideoSummary;
+  generatedSummaryData: boolean;
+};
 
 export type SummaryReplyInput = {
-    groups: TwitterVideoTranscriptGroup[]
-    billingContext: OpenRouterBillingContext
-    footer: string
-    outputLanguage?: string
-    maxLength?: number
-    summaryHeader?: string
-    sourceTweetAuthorName?: string | null
-    sourceTweetText?: string | null
-    existingSummaryData?: StructuredVideoSummary | null
-}
+  groups: TwitterVideoTranscriptGroup[];
+  billingContext: OpenRouterBillingContext;
+  footer: string;
+  outputLanguage?: string;
+  maxLength?: number;
+  summaryHeader?: string;
+  sourceTweetAuthorName?: string | null;
+  sourceTweetText?: string | null;
+  existingSummaryData?: StructuredVideoSummary | null;
+};
 
 export type TranslateRepliesInput = {
-    replies: string[]
-    outputLanguage: string
-    sourceLanguage?: string | null
-    billingContext: OpenRouterBillingContext
-}
+  replies: string[];
+  outputLanguage: string;
+  sourceLanguage?: string | null;
+  billingContext: OpenRouterBillingContext;
+};
 
 export type TranslateTranscriptBlockGroupsInput = {
-    blockGroups: TranscriptReplyBlockGroup[]
-    outputLanguage: string
-    billingContext: OpenRouterBillingContext
-    sourceLanguageByVideoIndex?: Record<number, string | null | undefined>
-}
+  blockGroups: TranscriptReplyBlockGroup[];
+  outputLanguage: string;
+  billingContext: OpenRouterBillingContext;
+  sourceLanguageByVideoIndex?: Record<number, string | null | undefined>;
+};
 
 export interface TwitterBotMentionWorkflows {
-    buildChapterReplies(
-        params: ChapterReplyInput,
-    ): Promise<BuildChapterRepliesResult>
-    buildSummaryReplies(
-        params: SummaryReplyInput,
-    ): Promise<BuildSummaryRepliesResult>
-    detectCommand(params: {
-        text: string
-        billingContext: OpenRouterBillingContext
-    }): Promise<DetectedMentionCommand>
-    translateTranscriptBlockGroups(
-        params: TranslateTranscriptBlockGroupsInput,
-    ): Promise<TranscriptReplyBlockGroup[]>
-    getOrCreateUser(params: TwitterBotUserInput): Promise<UserDoc>
-    resolveExistingUser(
-        params: Pick<TwitterBotUserInput, 'twitterUserId' | 'twitterHandle'>,
-    ): Promise<UserDoc | null>
+  buildChapterReplies(
+    params: ChapterReplyInput,
+  ): Promise<BuildChapterRepliesResult>;
+  buildSummaryReplies(
+    params: SummaryReplyInput,
+  ): Promise<BuildSummaryRepliesResult>;
+  detectCommand(params: {
+    text: string;
+    billingContext: OpenRouterBillingContext;
+  }): Promise<DetectedMentionCommand>;
+  translateTranscriptBlockGroups(
+    params: TranslateTranscriptBlockGroupsInput,
+  ): Promise<TranscriptReplyBlockGroup[]>;
+  getOrCreateUser(params: TwitterBotUserInput): Promise<UserDoc>;
+  resolveExistingUser(
+    params: Pick<TwitterBotUserInput, "twitterUserId" | "twitterHandle">,
+  ): Promise<UserDoc | null>;
 }
 
 type MentionContentOperation<TInput, TOutput> = (
-    input: TInput,
-    userId: string | null,
-) => TOutput
+  input: TInput,
+  userId: string | null,
+) => TOutput;
 
 export type TwitterBotMentionContentWorkflows = {
-    saveContentEntity: MentionContentOperation<
-        Parameters<SharingRuntimeWorkflow['saveContentEntity']>[0],
-        ReturnType<SharingRuntimeWorkflow['saveContentEntity']>
-    >
-    ensureSharedLibraryEntryLink: MentionContentOperation<
-        Parameters<McpRuntimeWorkflow['ensureSharedLibraryEntryLink']>[0],
-        ReturnType<McpRuntimeWorkflow['ensureSharedLibraryEntryLink']>
-    >
-    updateSharedLibraryEntryLinkPermission: MentionContentOperation<
-        Parameters<
-            McpRuntimeWorkflow['updateSharedLibraryEntryLinkPermission']
-        >[0],
-        ReturnType<McpRuntimeWorkflow['updateSharedLibraryEntryLinkPermission']>
-    >
-}
+  saveContentEntity: MentionContentOperation<
+    Parameters<SharingRuntimeWorkflow["saveContentEntity"]>[0],
+    ReturnType<SharingRuntimeWorkflow["saveContentEntity"]>
+  >;
+  ensureSharedLibraryEntryLink: MentionContentOperation<
+    Parameters<McpRuntimeWorkflow["ensureSharedLibraryEntryLink"]>[0],
+    ReturnType<McpRuntimeWorkflow["ensureSharedLibraryEntryLink"]>
+  >;
+  updateSharedLibraryEntryLinkPermission: MentionContentOperation<
+    Parameters<McpRuntimeWorkflow["updateSharedLibraryEntryLinkPermission"]>[0],
+    ReturnType<McpRuntimeWorkflow["updateSharedLibraryEntryLinkPermission"]>
+  >;
+};
 
 export type TwitterBotMentionLogicDeps = {
-    storage: Pick<
-        TwitterBotBackendDeps['storage'],
-        'contentBodies' | 'pageInteractions' | 'twitterBot' | 'user'
-    >
-    services: Pick<
-        TwitterBotBackendDeps['services'],
-        'backendSentry' | 'logger' | 'twitterBot'
-    >
-    backgroundTask: TwitterBotBackgroundTaskServiceInterface
-    mentionWorkflows: TwitterBotMentionWorkflows
-    bindContentWorkflows(
-        context: TwitterBotMentionRequestContext,
-    ): TwitterBotMentionContentWorkflows
-    syncSearchContentUserIds(contentId: string): Promise<void>
-    mentionConfig: {
-        botHandle: string
-        replyAuthorName: string
-        staleProcessingMentionThresholdMs: number
-    }
-}
+  storage: Pick<
+    TwitterBotBackendDeps["storage"],
+    "contentBodies" | "pageInteractions" | "twitterBot" | "user"
+  >;
+  services: Pick<
+    TwitterBotBackendDeps["services"],
+    "backendSentry" | "logger" | "twitterBot"
+  >;
+  backgroundTask: TwitterBotBackgroundTaskServiceInterface;
+  mentionWorkflows: TwitterBotMentionWorkflows;
+  bindContentWorkflows(
+    context: TwitterBotMentionRequestContext,
+  ): TwitterBotMentionContentWorkflows;
+  syncSearchContentUserIds(contentId: string): Promise<void>;
+  mentionConfig: {
+    botHandle: string;
+    replyAuthorName: string;
+    staleProcessingMentionThresholdMs: number;
+  };
+};

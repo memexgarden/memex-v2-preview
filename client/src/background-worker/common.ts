@@ -1,27 +1,27 @@
-import type { OffscreenDocumentServiceInterface } from '@/features/offscreen-runtime/types'
-import type { ContentScriptRemoteInterface } from '@/content-script/types'
-import type { OptionsScriptRemoteInterface } from '@/options-script/types'
-import type { RemoteClient } from '@/features/web-extension-rpc'
-import type { BackgroundServices } from '@/services/background/types'
-import type { StorageModules } from '@/storage/types'
-import type { RemotelyCallableInterface } from '@/features/web-extension-rpc/stateful-logic/types'
-import type { ComposerServiceInterface } from '@/features/chatgpt-composer/types'
-import type { ErrorHandlingServiceInterface } from '@/features/error-handling/services/types'
-import type { OnboardingBackgroundRemoteInterface } from '@/features/onboarding/background/types'
-import type { PageInteractionsBackgroundRemoteInterface } from '@/features/page-interactions/background/types'
-import { isOnboardingContentType } from '@app/common/features/onboarding/content-types'
+import type { OffscreenDocumentServiceInterface } from "@/features/offscreen-runtime/types";
+import type { ContentScriptRemoteInterface } from "@/content-script/types";
+import type { OptionsScriptRemoteInterface } from "@/options-script/types";
+import type { RemoteClient } from "@/features/web-extension-rpc";
+import type { BackgroundServices } from "@/services/background/types";
+import type { StorageModules } from "@/storage/types";
+import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
+import type { ComposerServiceInterface } from "@/features/chatgpt-composer/types";
+import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
+import type { OnboardingBackgroundRemoteInterface } from "@/features/onboarding/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import { isOnboardingContentType } from "@app/common/features/onboarding/content-types";
 
-export type { RemotelyCallableInterface as BackgroundModuleRemoteInterface }
+export type { RemotelyCallableInterface as BackgroundModuleRemoteInterface };
 
 export interface BackgroundModuleDeps {
-    webExtAPIs: typeof chrome
-    services: BackgroundServices
-    storage: StorageModules
-    contentScriptRpcClient: RemoteClient<ContentScriptRemoteInterface>
-    optionsScriptRpcClient: RemoteClient<OptionsScriptRemoteInterface>
-    disableExtensionAuthSync?: boolean
-    composerService?: ComposerServiceInterface
-    offscreenDocuments?: OffscreenDocumentServiceInterface
+  webExtAPIs: typeof chrome;
+  services: BackgroundServices;
+  storage: StorageModules;
+  contentScriptRpcClient: RemoteClient<ContentScriptRemoteInterface>;
+  optionsScriptRpcClient: RemoteClient<OptionsScriptRemoteInterface>;
+  disableExtensionAuthSync?: boolean;
+  composerService?: ComposerServiceInterface;
+  offscreenDocuments?: OffscreenDocumentServiceInterface;
 }
 
 /**
@@ -29,7 +29,7 @@ export interface BackgroundModuleDeps {
  * replaces `globalThis.chrome` with a mock, so comparing `webExtAPIs` with it
  * does not tell them apart.
  */
-export const isExtensionServiceWorker = typeof window === 'undefined'
+export const isExtensionServiceWorker = typeof window === "undefined";
 
 /**
  * Saving onboarding content moves an in-progress onboarding path forward. The
@@ -37,22 +37,22 @@ export const isExtensionServiceWorker = typeof window === 'undefined'
  * the first such save instead of at boot.
  */
 export function trackOnboardingContentSaves(params: {
-    pageInteractions: Pick<PageInteractionsBackgroundRemoteInterface, 'events'>
-    onboarding: Pick<OnboardingBackgroundRemoteInterface, 'trackContentSaved'>
-    errorHandling: Pick<ErrorHandlingServiceInterface, 'captureError'>
+  pageInteractions: Pick<PageInteractionsBackgroundRemoteInterface, "events">;
+  onboarding: Pick<OnboardingBackgroundRemoteInterface, "trackContentSaved">;
+  errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
 }): void {
-    params.pageInteractions.events.listen((event) => {
-        if (event.type !== 'entityCreated' && event.type !== 'entityUpdated') {
-            return
-        }
-        if (!isOnboardingContentType(event.entity.type)) return
-        void params.onboarding
-            .trackContentSaved({ contentType: event.entity.type })
-            .catch((error) => {
-                params.errorHandling.captureError(error, {
-                    context: 'onboarding:track-content-saved',
-                    errorClass: 'yellow',
-                })
-            })
-    })
+  params.pageInteractions.events.listen((event) => {
+    if (event.type !== "entityCreated" && event.type !== "entityUpdated") {
+      return;
+    }
+    if (!isOnboardingContentType(event.entity.type)) return;
+    void params.onboarding
+      .trackContentSaved({ contentType: event.entity.type })
+      .catch((error) => {
+        params.errorHandling.captureError(error, {
+          context: "onboarding:track-content-saved",
+          errorClass: "yellow",
+        });
+      });
+  });
 }

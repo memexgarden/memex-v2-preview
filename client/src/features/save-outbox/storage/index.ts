@@ -1,8 +1,8 @@
-export { SaveOutboxStorage } from './save-outbox-storage'
+export { SaveOutboxStorage } from "./save-outbox-storage";
 export type {
-    EnqueueSaveRequestParams,
-    QueuedSaveRequest,
-    SaveOutboxFunctionName,
-    SaveOutboxSource,
-    SaveOutboxStorageInterface,
-} from './types'
+  EnqueueSaveRequestParams,
+  QueuedSaveRequest,
+  SaveOutboxFunctionName,
+  SaveOutboxSource,
+  SaveOutboxStorageInterface,
+} from "./types";

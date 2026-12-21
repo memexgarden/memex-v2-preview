@@ -1,7 +1,7 @@
-const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u
+const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 
 function escapeRegExp(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
@@ -13,16 +13,16 @@ function escapeRegExp(value: string): string {
  * "machine learning" matches "machine-learning".
  */
 export function matchesKeyword(text: string, keyword: string): boolean {
-    const tokens = keyword.trim().split(/\s+/u)
-    if (tokens[0].length === 0) {
-        return true
-    }
-    const first = tokens[0]
-    const last = tokens[tokens.length - 1]
-    const start = WORD_CHAR.test(first[0]) ? '(?<![\\p{L}\\p{M}\\p{N}])' : ''
-    const end = WORD_CHAR.test(last[last.length - 1])
-        ? '(?![\\p{L}\\p{M}\\p{N}])'
-        : ''
-    const body = tokens.map(escapeRegExp).join('[^\\p{L}\\p{M}\\p{N}]+')
-    return new RegExp(`${start}${body}${end}`, 'iu').test(text)
+  const tokens = keyword.trim().split(/\s+/u);
+  if (tokens[0].length === 0) {
+    return true;
+  }
+  const first = tokens[0];
+  const last = tokens[tokens.length - 1];
+  const start = WORD_CHAR.test(first[0]) ? "(?<![\\p{L}\\p{M}\\p{N}])" : "";
+  const end = WORD_CHAR.test(last[last.length - 1])
+    ? "(?![\\p{L}\\p{M}\\p{N}])"
+    : "";
+  const body = tokens.map(escapeRegExp).join("[^\\p{L}\\p{M}\\p{N}]+");
+  return new RegExp(`${start}${body}${end}`, "iu").test(text);
 }

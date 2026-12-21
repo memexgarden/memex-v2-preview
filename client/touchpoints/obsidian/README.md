@@ -21,11 +21,11 @@ Use it to search your saved web pages, notes, highlights, PDFs, videos, images, 
 3. Open your Obsidian vault folder.
 4. Create this folder if it does not exist yet:
 
-    `.obsidian/plugins/memex/`
+   `.obsidian/plugins/memex/`
 
 5. Move the unzipped plugin files into that folder so `manifest.json` sits directly inside:
 
-    `.obsidian/plugins/memex/manifest.json`
+   `.obsidian/plugins/memex/manifest.json`
 
 6. Restart Obsidian.
 7. Go to `Settings` > `Community plugins`.

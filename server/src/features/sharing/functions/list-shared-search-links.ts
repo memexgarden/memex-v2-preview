@@ -1,20 +1,20 @@
 import type {
-    ListSharedSearchLinksInput,
-    ListSharedSearchLinksOutput,
-} from '@app/common/features/sharing/types'
+  ListSharedSearchLinksInput,
+  ListSharedSearchLinksOutput,
+} from "@app/common/features/sharing/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '~/functions/types'
-import { SharingLogic } from '../logic/sharing-logic'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "~/functions/types";
+import { SharingLogic } from "../logic/sharing-logic";
 
 export const listSharedSearchLinksOptions: FunctionHandlerOptions = {
-    requiresAuth: true,
-}
+  requiresAuth: true,
+};
 
 export async function listSharedSearchLinks(
-    input: ListSharedSearchLinksInput,
-    deps: FunctionHandlerDeps,
+  input: ListSharedSearchLinksInput,
+  deps: FunctionHandlerDeps,
 ): Promise<ListSharedSearchLinksOutput> {
-    return new SharingLogic(deps).listSharedSearchLinks(input)
+  return new SharingLogic(deps).listSharedSearchLinks(input);
 }

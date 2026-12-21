@@ -1,1 +1,1 @@
-export { PermissionsBackground, type Deps } from './permissions-background'
+export { PermissionsBackground, type Deps } from "./permissions-background";

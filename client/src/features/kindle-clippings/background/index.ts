@@ -1,1 +1,1 @@
-export { KindleClippingsToolBackground } from './kindle-clippings-tool-background'
+export { KindleClippingsToolBackground } from "./kindle-clippings-tool-background";

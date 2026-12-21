@@ -1,4 +1,4 @@
 export {
-    PromptTemplatesBackground,
-    type PromptTemplatesBackgroundDeps,
-} from './prompt-templates-background'
+  PromptTemplatesBackground,
+  type PromptTemplatesBackgroundDeps,
+} from "./prompt-templates-background";

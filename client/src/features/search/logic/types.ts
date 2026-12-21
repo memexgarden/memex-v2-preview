@@ -1,249 +1,249 @@
 import type {
-    SearchContentInput,
-    SearchContentRawOutput,
-    SearchStreamEvent,
-} from '@app/common/features/cloud-functions/services/types'
+  SearchContentInput,
+  SearchContentRawOutput,
+  SearchStreamEvent,
+} from "@app/common/features/cloud-functions/services/types";
 import type {
-    ClaimSharedResourceInviteInput,
-    ClaimSharedResourceInviteOutput,
-    CreateSharedLibraryEntryInviteInput,
-    CreateSharedLibraryEntryInviteOutput,
-    EnsureSharedLibraryEntryLinkInput,
-    EnsureSharedLibraryEntryLinkOutput,
-    CreateSharedSearchScopeInput,
-    CreateSharedSearchScopeOutput,
-    DeleteSharedResourceGrantInput,
-    DeleteSharedResourceGrantOutput,
-    DeleteSharedLibraryEntryLinkInput,
-    DeleteSharedLibraryEntryLinkOutput,
-    DeleteSharedSearchLinkInput,
-    DeleteSharedSearchLinkOutput,
-    DeleteVisitedSharedSearchLinkInput,
-    DeleteVisitedSharedSearchLinkOutput,
-    UpdateSharedSearchLinkMetadataInput,
-    UpdateSharedSearchLinkMetadataOutput,
-    UpdateVisitedSharedSearchLinkAliasInput,
-    UpdateVisitedSharedSearchLinkAliasOutput,
-    ExecuteSharedSearchInput,
-    ExecuteSharedSearchOutput,
-    GetSharedResourceInput,
-    GetSharedResourceOutput,
-    GetSharedSearchScopeInput,
-    GetSharedSearchScopeOutput,
-    ListSharedLibraryEntryLinksInput,
-    ListSharedLibraryEntryLinksOutput,
-    ListSharedNoteSourcesForContentInput,
-    ListSharedNoteSourcesForContentOutput,
-    ListSharedResourceGrantsInput,
-    ListSharedResourceGrantsOutput,
-    ListSharedSearchLinksInput,
-    ListSharedSearchLinksOutput,
-    ListVisitedSharedSearchLinksInput,
-    ListVisitedSharedSearchLinksOutput,
-    ResolveSharedInviteInput,
-    ResolveSharedInviteOutput,
-    UpdateSharedLibraryEntryLinkMetadataInput,
-    UpdateSharedLibraryEntryLinkMetadataOutput,
-    UpdateSharedLibraryEntryLinkPermissionInput,
-    UpdateSharedLibraryEntryLinkPermissionOutput,
-} from '@app/common/features/sharing/types'
+  ClaimSharedResourceInviteInput,
+  ClaimSharedResourceInviteOutput,
+  CreateSharedLibraryEntryInviteInput,
+  CreateSharedLibraryEntryInviteOutput,
+  EnsureSharedLibraryEntryLinkInput,
+  EnsureSharedLibraryEntryLinkOutput,
+  CreateSharedSearchScopeInput,
+  CreateSharedSearchScopeOutput,
+  DeleteSharedResourceGrantInput,
+  DeleteSharedResourceGrantOutput,
+  DeleteSharedLibraryEntryLinkInput,
+  DeleteSharedLibraryEntryLinkOutput,
+  DeleteSharedSearchLinkInput,
+  DeleteSharedSearchLinkOutput,
+  DeleteVisitedSharedSearchLinkInput,
+  DeleteVisitedSharedSearchLinkOutput,
+  UpdateSharedSearchLinkMetadataInput,
+  UpdateSharedSearchLinkMetadataOutput,
+  UpdateVisitedSharedSearchLinkAliasInput,
+  UpdateVisitedSharedSearchLinkAliasOutput,
+  ExecuteSharedSearchInput,
+  ExecuteSharedSearchOutput,
+  GetSharedResourceInput,
+  GetSharedResourceOutput,
+  GetSharedSearchScopeInput,
+  GetSharedSearchScopeOutput,
+  ListSharedLibraryEntryLinksInput,
+  ListSharedLibraryEntryLinksOutput,
+  ListSharedNoteSourcesForContentInput,
+  ListSharedNoteSourcesForContentOutput,
+  ListSharedResourceGrantsInput,
+  ListSharedResourceGrantsOutput,
+  ListSharedSearchLinksInput,
+  ListSharedSearchLinksOutput,
+  ListVisitedSharedSearchLinksInput,
+  ListVisitedSharedSearchLinksOutput,
+  ResolveSharedInviteInput,
+  ResolveSharedInviteOutput,
+  UpdateSharedLibraryEntryLinkMetadataInput,
+  UpdateSharedLibraryEntryLinkMetadataOutput,
+  UpdateSharedLibraryEntryLinkPermissionInput,
+  UpdateSharedLibraryEntryLinkPermissionOutput,
+} from "@app/common/features/sharing/types";
 import type {
-    ContentEntity,
-    ContentType,
-    AnnotationEntity,
-    TagEntity,
-    ContentReferences,
-    SearchResultNotePresenceByContentEntityId,
-} from '@app/common/features/page-interactions/types'
-import type { SearchEntitiesFilters } from '@app/common/features/search/types'
+  ContentEntity,
+  ContentType,
+  AnnotationEntity,
+  TagEntity,
+  ContentReferences,
+  SearchResultNotePresenceByContentEntityId,
+} from "@app/common/features/page-interactions/types";
+import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type {
-    NamedEntityAssociation,
-    NamedEntityFeedbackType,
-    NamedEntityFilterCursor,
-    NamedEntityFilterOption,
-    NamedEntityFilterOptionsPage,
-} from '@app/common/features/named-entities/types'
-import type { RemotelyCallableInterface } from '@/features/web-extension-rpc/stateful-logic/types'
+  NamedEntityAssociation,
+  NamedEntityFeedbackType,
+  NamedEntityFilterCursor,
+  NamedEntityFilterOption,
+  NamedEntityFilterOptionsPage,
+} from "@app/common/features/named-entities/types";
+import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type {
-    CreateViewInput,
-    CreateViewOutput,
-    DeleteSharedViewLinkInput,
-    DeleteSharedViewLinkOutput,
-    DeleteViewInput,
-    DeleteViewOutput,
-    GetViewInput,
-    GetViewOutput,
-    JoinViewInput,
-    JoinViewOutput,
-    ListViewsInput,
-    ListViewsOutput,
-    ShareViewInput,
-    ShareViewOutput,
-    UpdateViewInput,
-    UpdateViewOutput,
-} from '@app/common/features/views/types'
+  CreateViewInput,
+  CreateViewOutput,
+  DeleteSharedViewLinkInput,
+  DeleteSharedViewLinkOutput,
+  DeleteViewInput,
+  DeleteViewOutput,
+  GetViewInput,
+  GetViewOutput,
+  JoinViewInput,
+  JoinViewOutput,
+  ListViewsInput,
+  ListViewsOutput,
+  ShareViewInput,
+  ShareViewOutput,
+  UpdateViewInput,
+  UpdateViewOutput,
+} from "@app/common/features/views/types";
 
 export type SearchBackgroundContentInput = Omit<
-    SearchContentInput,
-    'searchMode'
+  SearchContentInput,
+  "searchMode"
 > & {
-    searchMode?: 'lexical' | 'hybrid'
-    libraryBrowseCursor?: string
-}
+  searchMode?: "lexical" | "hybrid";
+  libraryBrowseCursor?: string;
+};
 
 export type SearchReferencesByContentEntityId = NonNullable<
-    ContentReferences['referencesByContentEntityId']
->
+  ContentReferences["referencesByContentEntityId"]
+>;
 
 export type SearchRelatedAnnotationsForResults = {
-    annotationEntities: ContentEntity[]
-    referencedEntities: ContentEntity[]
-    referencesByContentEntityId: SearchReferencesByContentEntityId
-}
+  annotationEntities: ContentEntity[];
+  referencedEntities: ContentEntity[];
+  referencesByContentEntityId: SearchReferencesByContentEntityId;
+};
 
 export type SearchRelatedEntitiesForResults = {
-    extraEntities: ContentEntity[]
-    referencesByContentEntityId: SearchReferencesByContentEntityId
-}
+  extraEntities: ContentEntity[];
+  referencesByContentEntityId: SearchReferencesByContentEntityId;
+};
 
 export type SearchResultsRelatedContent = {
-    extraEntities: ContentEntity[]
-    referencesByContentEntityId: SearchReferencesByContentEntityId
-    annotationEntities: ContentEntity[]
-    referencedEntities: ContentEntity[]
-    referencedTags: TagEntity[]
-    noteEntitiesByResultId: Record<string, AnnotationEntity[]>
-    namedEntitiesByResultId?: Record<string, NamedEntityAssociation[]>
-}
+  extraEntities: ContentEntity[];
+  referencesByContentEntityId: SearchReferencesByContentEntityId;
+  annotationEntities: ContentEntity[];
+  referencedEntities: ContentEntity[];
+  referencedTags: TagEntity[];
+  noteEntitiesByResultId: Record<string, AnnotationEntity[]>;
+  namedEntitiesByResultId?: Record<string, NamedEntityAssociation[]>;
+};
 
 export type SearchResultNotePresenceResult =
-    SearchResultNotePresenceByContentEntityId
+  SearchResultNotePresenceByContentEntityId;
 
 export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterface<void> {
-    searchContent(
-        params: SearchBackgroundContentInput,
-    ): Promise<SearchContentRawOutput>
-    createSharedSearchScope(
-        params: CreateSharedSearchScopeInput,
-    ): Promise<CreateSharedSearchScopeOutput>
-    ensureSharedLibraryEntryLink(
-        params: EnsureSharedLibraryEntryLinkInput,
-    ): Promise<EnsureSharedLibraryEntryLinkOutput>
-    createSharedLibraryEntryInvite(
-        params: CreateSharedLibraryEntryInviteInput,
-    ): Promise<CreateSharedLibraryEntryInviteOutput>
-    claimSharedResourceInvite(
-        params: ClaimSharedResourceInviteInput,
-    ): Promise<ClaimSharedResourceInviteOutput>
-    resolveSharedInvite(
-        params: ResolveSharedInviteInput,
-    ): Promise<ResolveSharedInviteOutput>
-    executeSharedSearch(
-        params: ExecuteSharedSearchInput,
-    ): Promise<ExecuteSharedSearchOutput>
-    getSharedResource(
-        params: GetSharedResourceInput,
-    ): Promise<GetSharedResourceOutput>
-    getSharedSearchScope(
-        params: GetSharedSearchScopeInput,
-    ): Promise<GetSharedSearchScopeOutput>
-    listSharedLibraryEntryLinks(
-        params: ListSharedLibraryEntryLinksInput,
-    ): Promise<ListSharedLibraryEntryLinksOutput>
-    listSharedNoteSourcesForContent(
-        params: ListSharedNoteSourcesForContentInput,
-    ): Promise<ListSharedNoteSourcesForContentOutput>
-    listSharedResourceGrants(
-        params: ListSharedResourceGrantsInput,
-    ): Promise<ListSharedResourceGrantsOutput>
-    listSharedSearchLinks(
-        params: ListSharedSearchLinksInput,
-    ): Promise<ListSharedSearchLinksOutput>
-    listVisitedSharedSearchLinks(
-        params: ListVisitedSharedSearchLinksInput,
-    ): Promise<ListVisitedSharedSearchLinksOutput>
-    deleteSharedSearchLink(
-        params: DeleteSharedSearchLinkInput,
-    ): Promise<DeleteSharedSearchLinkOutput>
-    deleteSharedLibraryEntryLink(
-        params: DeleteSharedLibraryEntryLinkInput,
-    ): Promise<DeleteSharedLibraryEntryLinkOutput>
-    deleteSharedResourceGrant(
-        params: DeleteSharedResourceGrantInput,
-    ): Promise<DeleteSharedResourceGrantOutput>
-    updateSharedSearchLinkMetadata(
-        params: UpdateSharedSearchLinkMetadataInput,
-    ): Promise<UpdateSharedSearchLinkMetadataOutput>
-    updateSharedLibraryEntryLinkMetadata(
-        params: UpdateSharedLibraryEntryLinkMetadataInput,
-    ): Promise<UpdateSharedLibraryEntryLinkMetadataOutput>
-    updateSharedLibraryEntryLinkPermission(
-        params: UpdateSharedLibraryEntryLinkPermissionInput,
-    ): Promise<UpdateSharedLibraryEntryLinkPermissionOutput>
-    deleteVisitedSharedSearchLink(
-        params: DeleteVisitedSharedSearchLinkInput,
-    ): Promise<DeleteVisitedSharedSearchLinkOutput>
-    updateVisitedSharedSearchLinkAlias(
-        params: UpdateVisitedSharedSearchLinkAliasInput,
-    ): Promise<UpdateVisitedSharedSearchLinkAliasOutput>
-    createView(params: CreateViewInput): Promise<CreateViewOutput>
-    updateView(params: UpdateViewInput): Promise<UpdateViewOutput>
-    deleteView(params: DeleteViewInput): Promise<DeleteViewOutput>
-    getView(params: GetViewInput): Promise<GetViewOutput>
-    joinView(params: JoinViewInput): Promise<JoinViewOutput>
-    listViews(params: ListViewsInput): Promise<ListViewsOutput>
-    shareView(params: ShareViewInput): Promise<ShareViewOutput>
-    deleteSharedViewLink(
-        params: DeleteSharedViewLinkInput,
-    ): Promise<DeleteSharedViewLinkOutput>
-    streamSearchContent(
-        params: SearchBackgroundContentInput & {
-            contentTypes?: ContentType[]
-        },
-    ): AsyncIterableIterator<SearchStreamEvent>
-    warmUpSearch(): Promise<void>
-    enrichSearchResultsRelatedContent(params: {
-        results: ContentEntity[]
-        includeTags?: boolean
-        includeNotes?: boolean
-        includeNamedEntities?: boolean
-    }): Promise<SearchResultsRelatedContent>
-    getNamedEntityFilterOptions(params: {
-        query?: string
-        limit?: number
-        cursor?: NamedEntityFilterCursor
-    }): Promise<NamedEntityFilterOptionsPage>
-    getWebDomainFilterOptions(params: {
-        query?: string
-        limit?: number
-        offset?: number
-    }): Promise<string[]>
-    submitNamedEntityFeedback(params: {
-        contentEntityId: string
-        namedEntityId: string
-        feedbackType: NamedEntityFeedbackType
-        details?: string
-    }): Promise<void>
-    loadSearchRelatedAnnotationsForResults(params: {
-        results: ContentEntity[]
-    }): Promise<SearchRelatedAnnotationsForResults>
-    loadSearchResultNotePresence(params: {
-        results: ContentEntity[]
-    }): Promise<SearchResultNotePresenceResult>
-    loadSearchAnnotationRelatedEntities(params: {
-        results: ContentEntity[]
-    }): Promise<SearchRelatedEntitiesForResults>
-    loadSearchExtraEntities(params: {
-        results: ContentEntity[]
-    }): Promise<SearchRelatedEntitiesForResults>
-    getNonPrivateContentEntitiesByIds(params: {
-        ids: string[]
-    }): Promise<ContentEntity[]>
-    getLatestEntities(params: {
-        limit?: number
-        startAfterTime?: number
-        filters?: SearchEntitiesFilters
-        twitterBotDashboardTid?: string
-        demoSlug?: string
-    }): Promise<ContentEntity[]>
+  searchContent(
+    params: SearchBackgroundContentInput,
+  ): Promise<SearchContentRawOutput>;
+  createSharedSearchScope(
+    params: CreateSharedSearchScopeInput,
+  ): Promise<CreateSharedSearchScopeOutput>;
+  ensureSharedLibraryEntryLink(
+    params: EnsureSharedLibraryEntryLinkInput,
+  ): Promise<EnsureSharedLibraryEntryLinkOutput>;
+  createSharedLibraryEntryInvite(
+    params: CreateSharedLibraryEntryInviteInput,
+  ): Promise<CreateSharedLibraryEntryInviteOutput>;
+  claimSharedResourceInvite(
+    params: ClaimSharedResourceInviteInput,
+  ): Promise<ClaimSharedResourceInviteOutput>;
+  resolveSharedInvite(
+    params: ResolveSharedInviteInput,
+  ): Promise<ResolveSharedInviteOutput>;
+  executeSharedSearch(
+    params: ExecuteSharedSearchInput,
+  ): Promise<ExecuteSharedSearchOutput>;
+  getSharedResource(
+    params: GetSharedResourceInput,
+  ): Promise<GetSharedResourceOutput>;
+  getSharedSearchScope(
+    params: GetSharedSearchScopeInput,
+  ): Promise<GetSharedSearchScopeOutput>;
+  listSharedLibraryEntryLinks(
+    params: ListSharedLibraryEntryLinksInput,
+  ): Promise<ListSharedLibraryEntryLinksOutput>;
+  listSharedNoteSourcesForContent(
+    params: ListSharedNoteSourcesForContentInput,
+  ): Promise<ListSharedNoteSourcesForContentOutput>;
+  listSharedResourceGrants(
+    params: ListSharedResourceGrantsInput,
+  ): Promise<ListSharedResourceGrantsOutput>;
+  listSharedSearchLinks(
+    params: ListSharedSearchLinksInput,
+  ): Promise<ListSharedSearchLinksOutput>;
+  listVisitedSharedSearchLinks(
+    params: ListVisitedSharedSearchLinksInput,
+  ): Promise<ListVisitedSharedSearchLinksOutput>;
+  deleteSharedSearchLink(
+    params: DeleteSharedSearchLinkInput,
+  ): Promise<DeleteSharedSearchLinkOutput>;
+  deleteSharedLibraryEntryLink(
+    params: DeleteSharedLibraryEntryLinkInput,
+  ): Promise<DeleteSharedLibraryEntryLinkOutput>;
+  deleteSharedResourceGrant(
+    params: DeleteSharedResourceGrantInput,
+  ): Promise<DeleteSharedResourceGrantOutput>;
+  updateSharedSearchLinkMetadata(
+    params: UpdateSharedSearchLinkMetadataInput,
+  ): Promise<UpdateSharedSearchLinkMetadataOutput>;
+  updateSharedLibraryEntryLinkMetadata(
+    params: UpdateSharedLibraryEntryLinkMetadataInput,
+  ): Promise<UpdateSharedLibraryEntryLinkMetadataOutput>;
+  updateSharedLibraryEntryLinkPermission(
+    params: UpdateSharedLibraryEntryLinkPermissionInput,
+  ): Promise<UpdateSharedLibraryEntryLinkPermissionOutput>;
+  deleteVisitedSharedSearchLink(
+    params: DeleteVisitedSharedSearchLinkInput,
+  ): Promise<DeleteVisitedSharedSearchLinkOutput>;
+  updateVisitedSharedSearchLinkAlias(
+    params: UpdateVisitedSharedSearchLinkAliasInput,
+  ): Promise<UpdateVisitedSharedSearchLinkAliasOutput>;
+  createView(params: CreateViewInput): Promise<CreateViewOutput>;
+  updateView(params: UpdateViewInput): Promise<UpdateViewOutput>;
+  deleteView(params: DeleteViewInput): Promise<DeleteViewOutput>;
+  getView(params: GetViewInput): Promise<GetViewOutput>;
+  joinView(params: JoinViewInput): Promise<JoinViewOutput>;
+  listViews(params: ListViewsInput): Promise<ListViewsOutput>;
+  shareView(params: ShareViewInput): Promise<ShareViewOutput>;
+  deleteSharedViewLink(
+    params: DeleteSharedViewLinkInput,
+  ): Promise<DeleteSharedViewLinkOutput>;
+  streamSearchContent(
+    params: SearchBackgroundContentInput & {
+      contentTypes?: ContentType[];
+    },
+  ): AsyncIterableIterator<SearchStreamEvent>;
+  warmUpSearch(): Promise<void>;
+  enrichSearchResultsRelatedContent(params: {
+    results: ContentEntity[];
+    includeTags?: boolean;
+    includeNotes?: boolean;
+    includeNamedEntities?: boolean;
+  }): Promise<SearchResultsRelatedContent>;
+  getNamedEntityFilterOptions(params: {
+    query?: string;
+    limit?: number;
+    cursor?: NamedEntityFilterCursor;
+  }): Promise<NamedEntityFilterOptionsPage>;
+  getWebDomainFilterOptions(params: {
+    query?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<string[]>;
+  submitNamedEntityFeedback(params: {
+    contentEntityId: string;
+    namedEntityId: string;
+    feedbackType: NamedEntityFeedbackType;
+    details?: string;
+  }): Promise<void>;
+  loadSearchRelatedAnnotationsForResults(params: {
+    results: ContentEntity[];
+  }): Promise<SearchRelatedAnnotationsForResults>;
+  loadSearchResultNotePresence(params: {
+    results: ContentEntity[];
+  }): Promise<SearchResultNotePresenceResult>;
+  loadSearchAnnotationRelatedEntities(params: {
+    results: ContentEntity[];
+  }): Promise<SearchRelatedEntitiesForResults>;
+  loadSearchExtraEntities(params: {
+    results: ContentEntity[];
+  }): Promise<SearchRelatedEntitiesForResults>;
+  getNonPrivateContentEntitiesByIds(params: {
+    ids: string[];
+  }): Promise<ContentEntity[]>;
+  getLatestEntities(params: {
+    limit?: number;
+    startAfterTime?: number;
+    filters?: SearchEntitiesFilters;
+    twitterBotDashboardTid?: string;
+    demoSlug?: string;
+  }): Promise<ContentEntity[]>;
 }

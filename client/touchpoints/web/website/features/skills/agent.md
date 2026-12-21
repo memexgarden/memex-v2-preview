@@ -31,24 +31,24 @@ Required fields:
 
 ```json
 {
-    "id": "my-new-skill",
-    "title": "My New Skill",
-    "description": "A concise description of what this skill helps an agent do with Memex.",
-    "seoTitle": "Intent-Focused Search Title | Memex",
-    "seoDescription": "A concise search-result summary of the problem this skill solves with Memex.",
-    "seoKeywords": [
-        "primary search intent phrase",
-        "alternate agent workflow phrase",
-        "specific Memex use case phrase"
-    ],
-    "faq": [
-        {
-            "question": "SEO-focused question the skill detail page should answer",
-            "answer": "Concise answer grounded in what the Memex-backed skill helps the agent do."
-        }
-    ],
-    "tags": ["research", "writing"],
-    "featured": false
+  "id": "my-new-skill",
+  "title": "My New Skill",
+  "description": "A concise description of what this skill helps an agent do with Memex.",
+  "seoTitle": "Intent-Focused Search Title | Memex",
+  "seoDescription": "A concise search-result summary of the problem this skill solves with Memex.",
+  "seoKeywords": [
+    "primary search intent phrase",
+    "alternate agent workflow phrase",
+    "specific Memex use case phrase"
+  ],
+  "faq": [
+    {
+      "question": "SEO-focused question the skill detail page should answer",
+      "answer": "Concise answer grounded in what the Memex-backed skill helps the agent do."
+    }
+  ],
+  "tags": ["research", "writing"],
+  "featured": false
 }
 ```
 

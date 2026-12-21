@@ -1,20 +1,20 @@
 {
-    "name": "memex-plugins",
-    "interface": {
-        "displayName": "Memex Plugins"
-    },
-    "plugins": [
-        {
-            "name": "memex",
-            "source": {
-                "source": "local",
-                "path": "./client/touchpoints/agent-plugins/codex"
-            },
-            "policy": {
-                "installation": "AVAILABLE",
-                "authentication": "ON_USE"
-            },
-            "category": "Productivity"
-        }
-    ]
+  "name": "memex-plugins",
+  "interface": {
+    "displayName": "Memex Plugins"
+  },
+  "plugins": [
+    {
+      "name": "memex",
+      "source": {
+        "source": "local",
+        "path": "./client/touchpoints/agent-plugins/codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
+    }
+  ]
 }

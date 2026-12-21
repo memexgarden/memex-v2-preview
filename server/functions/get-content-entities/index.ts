@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    getContentEntities,
-    getContentEntitiesOptions,
-} from '../_shared/vendored/server-src/features/page-interactions/functions/get-content-entities.ts'
+  getContentEntities,
+  getContentEntitiesOptions,
+} from "../_shared/vendored/server-src/features/page-interactions/functions/get-content-entities.ts";
 
 const handler = createFunctionHandler(
-    getContentEntitiesOptions,
-    getContentEntities,
-)
+  getContentEntitiesOptions,
+  getContentEntities,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

@@ -1,187 +1,187 @@
 {
-    "$schema": "https://mintlify.com/docs.json",
-    "theme": "mint",
-    "name": "Memex API Docs",
-    "colors": {
-        "primary": "#16A34A",
-        "light": "#10B981",
-        "dark": "#15803D"
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Memex API Docs",
+  "colors": {
+    "primary": "#16A34A",
+    "light": "#10B981",
+    "dark": "#15803D"
+  },
+  "api": {
+    "baseUrl": "https://memex.garden/api",
+    "auth": {
+      "method": "bearer"
     },
-    "api": {
-        "baseUrl": "https://memex.garden/api",
-        "auth": {
-            "method": "bearer"
-        },
-        "playground": {
-            "mode": "show"
-        },
-        "maintainOrder": true
+    "playground": {
+      "mode": "show"
     },
-    "favicon": "/images/logo600.png",
-    "navigation": {
-        "groups": [
-            {
-                "group": "General",
-                "pages": [
-                    "general/authentication",
-                    "general/sdk",
-                    "general/buy-credits",
-                    "general/available-endpoints",
-                    "general/response-shape"
-                ]
-            },
-            {
-                "group": "API reference",
-                "openapi": "api-reference/openapi.json",
-                "pages": [
-                    "POST /actions/discover",
-                    "POST /execute-action",
-                    "POST /search",
-                    "POST /search-content",
-                    "POST /save-content-entity",
-                    "POST /save-content-by-url",
-                    "POST /get-content",
-                    "POST /create-view",
-                    "POST /list-views",
-                    "POST /execute-view-search",
-                    "POST /ensure-shared-library-entry-link",
-                    "POST /list-shared-library-entry-links",
-                    "POST /agent-create-user",
-                    "POST /get-available-plans",
-                    "POST /get-available-tag-names",
-                    "POST /list-auto-tagging-rules",
-                    "POST /create-auto-tagging-rule",
-                    "POST /checkout"
-                ]
-            },
-            {
-                "group": "Plugins",
-                "pages": [
-                    "for-agents/mcp",
-                    "for-agents/action-catalog",
-                    "for-agents/skill-md",
-                    "for-agents/codex-plugin",
-                    "for-agents/claude-plugin",
-                    "for-agents/genspark-mcp",
-                    "for-agents/gbrain-mcp",
-                    "for-agents/gptr-mcp",
-                    "for-agents/openclaw-plugin",
-                    "for-agents/obsidian-plugin"
-                ]
-            }
+    "maintainOrder": true
+  },
+  "favicon": "/images/logo600.png",
+  "navigation": {
+    "groups": [
+      {
+        "group": "General",
+        "pages": [
+          "general/authentication",
+          "general/sdk",
+          "general/buy-credits",
+          "general/available-endpoints",
+          "general/response-shape"
         ]
-    },
-    "redirects": [
-        {
-            "source": "/api-reference/api-keys",
-            "destination": "/general/authentication"
-        },
-        {
-            "source": "/api-reference/introduction",
-            "destination": "/general/available-endpoints"
-        },
-        {
-            "source": "/api-reference/response-shapes",
-            "destination": "/general/response-shape"
-        },
-        {
-            "source": "/api-reference/rest/search-content",
-            "destination": "/general/available-endpoints"
-        },
-        {
-            "source": "/api-reference/rest/save-content-by-url",
-            "destination": "/general/available-endpoints"
-        },
-        {
-            "source": "/api-reference/rest/save-content-entity",
-            "destination": "/general/available-endpoints"
-        },
-        {
-            "source": "/api-reference/mcp/overview",
-            "destination": "/for-agents/mcp"
-        },
-        {
-            "source": "/api-reference/mcp/search-content",
-            "destination": "/general/available-endpoints"
-        },
-        {
-            "source": "/api-reference/mcp/save-content-by-url",
-            "destination": "/general/available-endpoints"
-        },
-        {
-            "source": "/ai-tools/claude-skill",
-            "destination": "/for-agents/skill-md"
-        },
-        {
-            "source": "/ai-tools/codex-plugin",
-            "destination": "/for-agents/codex-plugin"
-        },
-        {
-            "source": "/ai-tools/claude-plugin",
-            "destination": "/for-agents/claude-plugin"
-        },
-        {
-            "source": "/ai-tools/genspark",
-            "destination": "/for-agents/genspark-mcp"
-        },
-        {
-            "source": "/ai-tools/gbrain",
-            "destination": "/for-agents/gbrain-mcp"
-        },
-        {
-            "source": "/ai-tools/gptr",
-            "destination": "/for-agents/gptr-mcp"
-        },
-        {
-            "source": "/ai-tools/gpt-researcher",
-            "destination": "/for-agents/gptr-mcp"
-        },
-        {
-            "source": "/ai-tools/openclaw",
-            "destination": "/for-agents/openclaw-plugin"
-        },
-        {
-            "source": "/ai-tools/obsidian",
-            "destination": "/for-agents/obsidian-plugin"
-        }
-    ],
-    "logo": {
-        "light": "/images/logo_text_dark.png",
-        "dark": "/images/logo_text_light.png"
-    },
-    "navbar": {
-        "links": [
-            {
-                "label": "Website",
-                "href": "https://memex.garden"
-            }
-        ],
-        "primary": {
-            "type": "button",
-            "label": "Open Memex",
-            "href": "https://memex.garden"
-        }
-    },
-    "contextual": {
-        "options": [
-            "copy",
-            "view",
-            "chatgpt",
-            "claude",
-            "perplexity",
-            "mcp",
-            "cursor",
-            "vscode"
+      },
+      {
+        "group": "API reference",
+        "openapi": "api-reference/openapi.json",
+        "pages": [
+          "POST /actions/discover",
+          "POST /execute-action",
+          "POST /search",
+          "POST /search-content",
+          "POST /save-content-entity",
+          "POST /save-content-by-url",
+          "POST /get-content",
+          "POST /create-view",
+          "POST /list-views",
+          "POST /execute-view-search",
+          "POST /ensure-shared-library-entry-link",
+          "POST /list-shared-library-entry-links",
+          "POST /agent-create-user",
+          "POST /get-available-plans",
+          "POST /get-available-tag-names",
+          "POST /list-auto-tagging-rules",
+          "POST /create-auto-tagging-rule",
+          "POST /checkout"
         ]
+      },
+      {
+        "group": "Plugins",
+        "pages": [
+          "for-agents/mcp",
+          "for-agents/action-catalog",
+          "for-agents/skill-md",
+          "for-agents/codex-plugin",
+          "for-agents/claude-plugin",
+          "for-agents/genspark-mcp",
+          "for-agents/gbrain-mcp",
+          "for-agents/gptr-mcp",
+          "for-agents/openclaw-plugin",
+          "for-agents/obsidian-plugin"
+        ]
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "source": "/api-reference/api-keys",
+      "destination": "/general/authentication"
     },
-    "footer": {
-        "socials": {
-            "github": "https://github.com/memexgarden/memex"
-        }
+    {
+      "source": "/api-reference/introduction",
+      "destination": "/general/available-endpoints"
     },
-    "background": {
-        "color": {
-            "light": "#FFFFF2"
-        }
+    {
+      "source": "/api-reference/response-shapes",
+      "destination": "/general/response-shape"
+    },
+    {
+      "source": "/api-reference/rest/search-content",
+      "destination": "/general/available-endpoints"
+    },
+    {
+      "source": "/api-reference/rest/save-content-by-url",
+      "destination": "/general/available-endpoints"
+    },
+    {
+      "source": "/api-reference/rest/save-content-entity",
+      "destination": "/general/available-endpoints"
+    },
+    {
+      "source": "/api-reference/mcp/overview",
+      "destination": "/for-agents/mcp"
+    },
+    {
+      "source": "/api-reference/mcp/search-content",
+      "destination": "/general/available-endpoints"
+    },
+    {
+      "source": "/api-reference/mcp/save-content-by-url",
+      "destination": "/general/available-endpoints"
+    },
+    {
+      "source": "/ai-tools/claude-skill",
+      "destination": "/for-agents/skill-md"
+    },
+    {
+      "source": "/ai-tools/codex-plugin",
+      "destination": "/for-agents/codex-plugin"
+    },
+    {
+      "source": "/ai-tools/claude-plugin",
+      "destination": "/for-agents/claude-plugin"
+    },
+    {
+      "source": "/ai-tools/genspark",
+      "destination": "/for-agents/genspark-mcp"
+    },
+    {
+      "source": "/ai-tools/gbrain",
+      "destination": "/for-agents/gbrain-mcp"
+    },
+    {
+      "source": "/ai-tools/gptr",
+      "destination": "/for-agents/gptr-mcp"
+    },
+    {
+      "source": "/ai-tools/gpt-researcher",
+      "destination": "/for-agents/gptr-mcp"
+    },
+    {
+      "source": "/ai-tools/openclaw",
+      "destination": "/for-agents/openclaw-plugin"
+    },
+    {
+      "source": "/ai-tools/obsidian",
+      "destination": "/for-agents/obsidian-plugin"
     }
+  ],
+  "logo": {
+    "light": "/images/logo_text_dark.png",
+    "dark": "/images/logo_text_light.png"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Website",
+        "href": "https://memex.garden"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Memex",
+      "href": "https://memex.garden"
+    }
+  },
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "perplexity",
+      "mcp",
+      "cursor",
+      "vscode"
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/memexgarden/memex"
+    }
+  },
+  "background": {
+    "color": {
+      "light": "#FFFFF2"
+    }
+  }
 }

@@ -1,21 +1,21 @@
-import type { PDFViewerApplication } from '../types/pdfjs'
+import type { PDFViewerApplication } from "../types/pdfjs";
 
-let currentPDFViewerApplication: PDFViewerApplication | null = null
+let currentPDFViewerApplication: PDFViewerApplication | null = null;
 
 export function registerPDFViewerApplication(
-    application: PDFViewerApplication,
+  application: PDFViewerApplication,
 ): void {
-    currentPDFViewerApplication = application
+  currentPDFViewerApplication = application;
 }
 
 export function unregisterPDFViewerApplication(
-    application: PDFViewerApplication,
+  application: PDFViewerApplication,
 ): void {
-    if (currentPDFViewerApplication === application) {
-        currentPDFViewerApplication = null
-    }
+  if (currentPDFViewerApplication === application) {
+    currentPDFViewerApplication = null;
+  }
 }
 
 export function getCurrentPDFViewerApplication(): PDFViewerApplication | null {
-    return currentPDFViewerApplication
+  return currentPDFViewerApplication;
 }

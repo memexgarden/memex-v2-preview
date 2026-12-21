@@ -1,16 +1,16 @@
 {
-    "$schema": "https://railway.com/railway.schema.json",
-    "build": {
-        "builder": "RAILPACK"
-    },
-    "deploy": {
-        "startCommand": "node server/launcher/cli.mjs setup --mode railway",
-        "sleepApplication": false,
-        "restartPolicyType": "NEVER",
-        "multiRegionConfig": {
-            "europe-west4-drams3a": {
-                "numReplicas": 1
-            }
-        }
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK"
+  },
+  "deploy": {
+    "startCommand": "node server/launcher/cli.mjs setup --mode railway",
+    "sleepApplication": false,
+    "restartPolicyType": "NEVER",
+    "multiRegionConfig": {
+      "europe-west4-drams3a": {
+        "numReplicas": 1
+      }
     }
+  }
 }

@@ -1,8 +1,8 @@
 export type EmojiClickData = {
-    emoji: string
-    label?: string
-}
+  emoji: string;
+  label?: string;
+};
 
 export type EmojiPickerProps = {
-    onEmojiClick?: (emojiData: EmojiClickData) => void
-}
+  onEmojiClick?: (emojiData: EmojiClickData) => void;
+};

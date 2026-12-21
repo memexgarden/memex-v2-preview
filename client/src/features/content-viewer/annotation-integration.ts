@@ -1,1 +1,1 @@
-export * from '@/utils/viewer-annotation-integration'
+export * from "@/utils/viewer-annotation-integration";

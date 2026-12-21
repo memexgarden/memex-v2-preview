@@ -1,1 +1,1 @@
-export * from '../utils/auth-callback-routing'
+export * from "../utils/auth-callback-routing";

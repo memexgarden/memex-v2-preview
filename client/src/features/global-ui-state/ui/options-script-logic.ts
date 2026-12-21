@@ -1,1 +1,1 @@
-export * from './options-script-global-ui-logic'
+export * from "./options-script-global-ui-logic";

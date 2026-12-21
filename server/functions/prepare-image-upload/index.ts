@@ -1,13 +1,13 @@
 /// <reference lib="deno.ns" />
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    prepareImageUpload,
-    prepareImageUploadOptions,
-} from '../_shared/vendored/server-src/features/images/functions/prepare-image-upload.ts'
+  prepareImageUpload,
+  prepareImageUploadOptions,
+} from "../_shared/vendored/server-src/features/images/functions/prepare-image-upload.ts";
 
 const handler = createFunctionHandler(
-    prepareImageUploadOptions,
-    prepareImageUpload,
-)
+  prepareImageUploadOptions,
+  prepareImageUpload,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

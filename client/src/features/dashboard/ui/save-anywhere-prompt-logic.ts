@@ -1,232 +1,230 @@
-import { Logic } from '@app/common/features/core/logic/logic'
-import type { TaskState } from '@app/common/features/core/logic/logic'
-import { isDemoUserId } from '@app/common/features/demo-mode/types'
-import { getNativeHostEnvironment } from '@/features/ui-environment/host-environment'
-import type { IconKeys } from '@/features/icons/types'
-import type { ExtUIContextType } from '@/ui-scripts/types'
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { TaskState } from "@app/common/features/core/logic/logic";
+import { isDemoUserId } from "@app/common/features/demo-mode/types";
+import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import type { IconKeys } from "@/features/icons/types";
+import type { ExtUIContextType } from "@/ui-scripts/types";
 import {
-    ANDROID_PLAY_STORE_URL,
-    CHROME_WEBSTORE_DOWNLOAD_URL,
-    IOS_APP_STORE_URL,
-} from '@/features/onboarding/download-target'
+  ANDROID_PLAY_STORE_URL,
+  CHROME_WEBSTORE_DOWNLOAD_URL,
+  IOS_APP_STORE_URL,
+} from "@/features/onboarding/download-target";
 
 export interface SaveAnywherePromptButton {
-    label: string
-    icon: IconKeys
-    url: string
+  label: string;
+  icon: IconKeys;
+  url: string;
 }
 
 export interface SaveAnywherePromptContent {
-    title: string
-    buttons: SaveAnywherePromptButton[]
+  title: string;
+  buttons: SaveAnywherePromptButton[];
 }
 
 export interface SaveAnywherePromptLogicDependencies {
-    services: Pick<ExtUIContextType['services'], 'logger'>
-    bgModules: Pick<ExtUIContextType['bgModules'], 'settings'>
-    hasUser: boolean
-    userId: string | undefined
-    /** Whether the user has ever opened the mobile app; null until the settings have loaded. */
-    hasUsedMobileApp: boolean | null
-    hasInstalledExtension: boolean
-    isMobileLayout: boolean
-    isAskVisible?: boolean
-    browserWindow: Window
+  services: Pick<ExtUIContextType["services"], "logger">;
+  bgModules: Pick<ExtUIContextType["bgModules"], "settings">;
+  hasUser: boolean;
+  userId: string | undefined;
+  /** Whether the user has ever opened the mobile app; null until the settings have loaded. */
+  hasUsedMobileApp: boolean | null;
+  hasInstalledExtension: boolean;
+  isMobileLayout: boolean;
+  isAskVisible?: boolean;
+  browserWindow: Window;
 }
 
-const DISMISSED_LOCAL_SETTING_KEY = 'saveAnywherePromptDismissed'
-const SHOW_DELAY_MS = 3000
+const DISMISSED_LOCAL_SETTING_KEY = "saveAnywherePromptDismissed";
+const SHOW_DELAY_MS = 3000;
 
 const INSTALL_EXTENSION_BUTTON: SaveAnywherePromptButton = {
-    label: 'Install browser extension',
-    icon: 'chromeMonochrome',
-    url: CHROME_WEBSTORE_DOWNLOAD_URL,
-}
+  label: "Install browser extension",
+  icon: "chromeMonochrome",
+  url: CHROME_WEBSTORE_DOWNLOAD_URL,
+};
 const IOS_BUTTON: SaveAnywherePromptButton = {
-    label: 'iOS',
-    icon: 'apple',
-    url: IOS_APP_STORE_URL,
-}
+  label: "iOS",
+  icon: "apple",
+  url: IOS_APP_STORE_URL,
+};
 const ANDROID_BUTTON: SaveAnywherePromptButton = {
-    label: 'Android',
-    icon: 'android',
-    url: ANDROID_PLAY_STORE_URL,
-}
+  label: "Android",
+  icon: "android",
+  url: ANDROID_PLAY_STORE_URL,
+};
 
 interface SaveAnywherePromptLogicState {
-    loadState: TaskState
-    loadError: string | null
-    dismissState: TaskState
-    dismissError: string | null
-    mobileUsageState: TaskState
-    mobileUsageError: string | null
-    // null until the stored dismissal has been read, so the card never flashes.
-    isDismissed: boolean | null
-    // The card slides in this long after the dashboard loads, not at once.
-    isDelayElapsed: boolean
+  loadState: TaskState;
+  loadError: string | null;
+  dismissState: TaskState;
+  dismissError: string | null;
+  mobileUsageState: TaskState;
+  mobileUsageError: string | null;
+  // null until the stored dismissal has been read, so the card never flashes.
+  isDismissed: boolean | null;
+  // The card slides in this long after the dashboard loads, not at once.
+  isDelayElapsed: boolean;
 }
 
 type SaveAnywherePromptIdentity = Pick<
-    SaveAnywherePromptLogicDependencies,
-    'bgModules' | 'browserWindow' | 'services'
->
+  SaveAnywherePromptLogicDependencies,
+  "bgModules" | "browserWindow" | "services"
+>;
 type SaveAnywherePromptProps = Omit<
-    SaveAnywherePromptLogicDependencies,
-    keyof SaveAnywherePromptIdentity
->
+  SaveAnywherePromptLogicDependencies,
+  keyof SaveAnywherePromptIdentity
+>;
 
 export class SaveAnywherePromptLogic extends Logic<
-    SaveAnywherePromptIdentity & { initialInputs: SaveAnywherePromptProps },
-    SaveAnywherePromptLogicState
+  SaveAnywherePromptIdentity & { initialInputs: SaveAnywherePromptProps },
+  SaveAnywherePromptLogicState
 > {
-    private markedMobileAppSeenForUserId: string | null = null
+  private markedMobileAppSeenForUserId: string | null = null;
 
-    constructor(
-        deps: SaveAnywherePromptIdentity & {
-            initialInputs: SaveAnywherePromptProps
-        },
+  constructor(
+    deps: SaveAnywherePromptIdentity & {
+      initialInputs: SaveAnywherePromptProps;
+    },
+  ) {
+    super({
+      deps,
+
+      initialState: {
+        isDismissed: null,
+        isDelayElapsed: false,
+        loadState: "pristine",
+        loadError: null,
+        dismissState: "pristine",
+        dismissError: null,
+        mobileUsageState: "pristine",
+        mobileUsageError: null,
+      },
+    });
+  }
+
+  /** The dashboard can mount before the signed-in user is known. */
+  protected onInputsChange(previous: SaveAnywherePromptProps): void {
+    if (previous.userId !== this.currentInputs.userId) {
+      this.markMobileAppSeenIfNeeded();
+    }
+  }
+
+  protected async onInitialize(): Promise<void> {
+    // Effect: the card's delayed appearance
+    const timeout = setTimeout(() => {
+      this.setState({ isDelayElapsed: true });
+    }, SHOW_DELAY_MS);
+    this.signal.addEventListener("abort", () => clearTimeout(timeout), {
+      once: true,
+    });
+    this.markMobileAppSeenIfNeeded();
+    await this.executeTask("load", async () => {
+      try {
+        const dismissed = await this.deps.bgModules.settings.getLocalSetting(
+          DISMISSED_LOCAL_SETTING_KEY,
+        );
+        this.setState({ isDismissed: dismissed === true });
+      } catch (error) {
+        this.deps.services.logger.error(
+          "Failed to read the save-anywhere prompt state",
+          { error },
+        );
+        this.setState({ isDismissed: false });
+        throw error;
+      }
+    });
+  }
+
+  dismiss = (): void => {
+    this.setState({ isDismissed: true });
+    void this.executeTask("dismiss", async () => {
+      try {
+        await this.deps.bgModules.settings.setLocalSetting(
+          DISMISSED_LOCAL_SETTING_KEY,
+          true,
+        );
+      } catch (error) {
+        this.deps.services.logger.error(
+          "Failed to hide the save-anywhere prompt",
+          { error },
+        );
+        throw error;
+      }
+    });
+  };
+
+  get isNativeMobileApp(): boolean {
+    return getNativeHostEnvironment(this.deps.browserWindow) != null;
+  }
+
+  getContent(
+    {
+      hasUser,
+      userId,
+      hasUsedMobileApp,
+      hasInstalledExtension,
+      isMobileLayout,
+      isAskVisible,
+    }: SaveAnywherePromptProps,
+    isDismissed = this.state.isDismissed,
+    isDelayElapsed = this.state.isDelayElapsed,
+  ): SaveAnywherePromptContent | null {
+    if (
+      isDismissed !== false ||
+      !isDelayElapsed ||
+      this.isNativeMobileApp ||
+      isMobileLayout ||
+      isAskVisible ||
+      !hasUser ||
+      isDemoUserId(userId) ||
+      hasUsedMobileApp == null
     ) {
-        super({
-            deps,
-
-            initialState: {
-                isDismissed: null,
-                isDelayElapsed: false,
-                loadState: 'pristine',
-                loadError: null,
-                dismissState: 'pristine',
-                dismissError: null,
-                mobileUsageState: 'pristine',
-                mobileUsageError: null,
-            },
-        })
+      return null;
     }
-
-    /** The dashboard can mount before the signed-in user is known. */
-    protected onInputsChange(previous: SaveAnywherePromptProps): void {
-        if (previous.userId !== this.currentInputs.userId) {
-            this.markMobileAppSeenIfNeeded()
-        }
+    if (!hasInstalledExtension && !hasUsedMobileApp) {
+      return {
+        title: "Save content from anywhere",
+        buttons: [INSTALL_EXTENSION_BUTTON, IOS_BUTTON, ANDROID_BUTTON],
+      };
     }
-
-    protected async onInitialize(): Promise<void> {
-        // Effect: the card's delayed appearance
-        const timeout = setTimeout(() => {
-            this.setState({ isDelayElapsed: true })
-        }, SHOW_DELAY_MS)
-        this.signal.addEventListener('abort', () => clearTimeout(timeout), {
-            once: true,
-        })
-        this.markMobileAppSeenIfNeeded()
-        await this.executeTask('load', async () => {
-            try {
-                const dismissed =
-                    await this.deps.bgModules.settings.getLocalSetting(
-                        DISMISSED_LOCAL_SETTING_KEY,
-                    )
-                this.setState({ isDismissed: dismissed === true })
-            } catch (error) {
-                this.deps.services.logger.error(
-                    'Failed to read the save-anywhere prompt state',
-                    { error },
-                )
-                this.setState({ isDismissed: false })
-                throw error
-            }
-        })
+    if (hasInstalledExtension && !hasUsedMobileApp) {
+      return {
+        title: "Save content on the go",
+        buttons: [IOS_BUTTON, ANDROID_BUTTON],
+      };
     }
-
-    dismiss = (): void => {
-        this.setState({ isDismissed: true })
-        void this.executeTask('dismiss', async () => {
-            try {
-                await this.deps.bgModules.settings.setLocalSetting(
-                    DISMISSED_LOCAL_SETTING_KEY,
-                    true,
-                )
-            } catch (error) {
-                this.deps.services.logger.error(
-                    'Failed to hide the save-anywhere prompt',
-                    { error },
-                )
-                throw error
-            }
-        })
+    if (!hasInstalledExtension) {
+      return {
+        title: "Save content from your browser",
+        buttons: [INSTALL_EXTENSION_BUTTON],
+      };
     }
+    return null;
+  }
 
-    get isNativeMobileApp(): boolean {
-        return getNativeHostEnvironment(this.deps.browserWindow) != null
-    }
+  openUrl = (url: string): void => {
+    this.deps.browserWindow.open(url, "_blank", "noopener,noreferrer");
+  };
 
-    getContent(
-        {
-            hasUser,
-            userId,
-            hasUsedMobileApp,
-            hasInstalledExtension,
-            isMobileLayout,
-            isAskVisible,
-        }: SaveAnywherePromptProps,
-        isDismissed = this.state.isDismissed,
-        isDelayElapsed = this.state.isDelayElapsed,
-    ): SaveAnywherePromptContent | null {
-        if (
-            isDismissed !== false ||
-            !isDelayElapsed ||
-            this.isNativeMobileApp ||
-            isMobileLayout ||
-            isAskVisible ||
-            !hasUser ||
-            isDemoUserId(userId) ||
-            hasUsedMobileApp == null
-        ) {
-            return null
-        }
-        if (!hasInstalledExtension && !hasUsedMobileApp) {
-            return {
-                title: 'Save content from anywhere',
-                buttons: [INSTALL_EXTENSION_BUTTON, IOS_BUTTON, ANDROID_BUTTON],
-            }
-        }
-        if (hasInstalledExtension && !hasUsedMobileApp) {
-            return {
-                title: 'Save content on the go',
-                buttons: [IOS_BUTTON, ANDROID_BUTTON],
-            }
-        }
-        if (!hasInstalledExtension) {
-            return {
-                title: 'Save content from your browser',
-                buttons: [INSTALL_EXTENSION_BUTTON],
-            }
-        }
-        return null
+  private markMobileAppSeenIfNeeded(): void {
+    const userId = this.currentInputs.userId;
+    if (
+      userId == null ||
+      !this.isNativeMobileApp ||
+      this.markedMobileAppSeenForUserId === userId
+    ) {
+      return;
     }
-
-    openUrl = (url: string): void => {
-        this.deps.browserWindow.open(url, '_blank', 'noopener,noreferrer')
-    }
-
-    private markMobileAppSeenIfNeeded(): void {
-        const userId = this.currentInputs.userId
-        if (
-            userId == null ||
-            !this.isNativeMobileApp ||
-            this.markedMobileAppSeenForUserId === userId
-        ) {
-            return
-        }
-        this.markedMobileAppSeenForUserId = userId
-        void this.executeTask('mobileUsage', async () => {
-            try {
-                await this.deps.bgModules.settings.markMobileAppSeen()
-            } catch (error) {
-                this.deps.services.logger.error(
-                    'Failed to record mobile app usage',
-                    { error },
-                )
-                throw error
-            }
-        })
-    }
+    this.markedMobileAppSeenForUserId = userId;
+    void this.executeTask("mobileUsage", async () => {
+      try {
+        await this.deps.bgModules.settings.markMobileAppSeen();
+      } catch (error) {
+        this.deps.services.logger.error("Failed to record mobile app usage", {
+          error,
+        });
+        throw error;
+      }
+    });
+  }
 }

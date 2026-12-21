@@ -1,70 +1,70 @@
 [
-    {
-        "kind": "Listing",
-        "data": {
-            "after": null,
-            "dist": 1,
-            "children": [
+  {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "dist": 1,
+      "children": [
+        {
+          "kind": "t3",
+          "data": {
+            "subreddit": "funnyvideos",
+            "selftext": "",
+            "title": "Another banger",
+            "author": "No_Summer_5052",
+            "subreddit_id": "t5_2qoos",
+            "permalink": "/r/funnyvideos/comments/1s1bbhk/another_banger/",
+            "num_comments": 23,
+            "url": "https://v.redd.it/jjcd9bp8brqg1",
+            "url_overridden_by_dest": "https://v.redd.it/jjcd9bp8brqg1",
+            "thumbnail": "https://external-preview.redd.it/dXk0aDUzbDhicnFnMatCuwNS8yEPeI30X-Z4UAbkAJ_5ie_OfYgu-p55qH9Q.png?width=140&amp;height=140&amp;crop=1:1,smart&amp;format=jpg&amp;auto=webp&amp;s=dd104617722614efb0b558b02aff746541584ecf",
+            "is_self": false,
+            "is_video": true,
+            "media": {
+              "reddit_video": {
+                "fallback_url": "https://v.redd.it/jjcd9bp8brqg1/CMAF_480.mp4?source=fallback"
+              }
+            },
+            "secure_media": {
+              "reddit_video": {
+                "fallback_url": "https://v.redd.it/jjcd9bp8brqg1/CMAF_480.mp4?source=fallback"
+              }
+            },
+            "preview": {
+              "images": [
                 {
-                    "kind": "t3",
-                    "data": {
-                        "subreddit": "funnyvideos",
-                        "selftext": "",
-                        "title": "Another banger",
-                        "author": "No_Summer_5052",
-                        "subreddit_id": "t5_2qoos",
-                        "permalink": "/r/funnyvideos/comments/1s1bbhk/another_banger/",
-                        "num_comments": 23,
-                        "url": "https://v.redd.it/jjcd9bp8brqg1",
-                        "url_overridden_by_dest": "https://v.redd.it/jjcd9bp8brqg1",
-                        "thumbnail": "https://external-preview.redd.it/dXk0aDUzbDhicnFnMatCuwNS8yEPeI30X-Z4UAbkAJ_5ie_OfYgu-p55qH9Q.png?width=140&amp;height=140&amp;crop=1:1,smart&amp;format=jpg&amp;auto=webp&amp;s=dd104617722614efb0b558b02aff746541584ecf",
-                        "is_self": false,
-                        "is_video": true,
-                        "media": {
-                            "reddit_video": {
-                                "fallback_url": "https://v.redd.it/jjcd9bp8brqg1/CMAF_480.mp4?source=fallback"
-                            }
-                        },
-                        "secure_media": {
-                            "reddit_video": {
-                                "fallback_url": "https://v.redd.it/jjcd9bp8brqg1/CMAF_480.mp4?source=fallback"
-                            }
-                        },
-                        "preview": {
-                            "images": [
-                                {
-                                    "source": {
-                                        "url": "https://external-preview.redd.it/dXk0aDUzbDhicnFnMatCuwNS8yEPeI30X-Z4UAbkAJ_5ie_OfYgu-p55qH9Q.png?format=pjpg&amp;auto=webp&amp;s=948e3cf4dac5714503ba5db8bd289f406f7f5bdb"
-                                    }
-                                }
-                            ]
-                        },
-                        "id": "1s1bbhk"
-                    }
+                  "source": {
+                    "url": "https://external-preview.redd.it/dXk0aDUzbDhicnFnMatCuwNS8yEPeI30X-Z4UAbkAJ_5ie_OfYgu-p55qH9Q.png?format=pjpg&amp;auto=webp&amp;s=948e3cf4dac5714503ba5db8bd289f406f7f5bdb"
+                  }
                 }
-            ],
-            "before": null
+              ]
+            },
+            "id": "1s1bbhk"
+          }
         }
-    },
-    {
-        "kind": "Listing",
-        "data": {
-            "after": null,
-            "dist": null,
-            "children": [
-                {
-                    "kind": "t1",
-                    "data": {
-                        "id": "obzfrbe",
-                        "author": "AutoModerator",
-                        "body": "Please report rule breaking posts, such as:\n\n - AI of any kind\n - politics of any kind\n - discrimination, hate, or prejudice based on protected grounds\n - where the \"funny\" is mostly cringe, freakout, reaction, or cute\n - violence, injury, or animal abuse\n - pornography or sexually explicit material\n - threatening, advocating, wishing, or glorifying death or violence\n - contains graphic language or obvious mature themes, and is not marked NSFW\n\nPlease do not report content you simply don't like or disagree with. Abuse of the report button will be reported to Reddit and you may face account suspension.\n\n###[Video Download](https://redditsave.com/info?url=https://v.redd.it/jjcd9bp8brqg1)\n\n** All other video downloading comment tags will be removed **\n\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/funnyvideos) if you have any questions or concerns.*",
-                        "score": 1,
-                        "created_utc": 1774255072,
-                        "replies": ""
-                    }
-                }
-            ],
-            "before": null
-        }
+      ],
+      "before": null
     }
+  },
+  {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "dist": null,
+      "children": [
+        {
+          "kind": "t1",
+          "data": {
+            "id": "obzfrbe",
+            "author": "AutoModerator",
+            "body": "Please report rule breaking posts, such as:\n\n - AI of any kind\n - politics of any kind\n - discrimination, hate, or prejudice based on protected grounds\n - where the \"funny\" is mostly cringe, freakout, reaction, or cute\n - violence, injury, or animal abuse\n - pornography or sexually explicit material\n - threatening, advocating, wishing, or glorifying death or violence\n - contains graphic language or obvious mature themes, and is not marked NSFW\n\nPlease do not report content you simply don't like or disagree with. Abuse of the report button will be reported to Reddit and you may face account suspension.\n\n###[Video Download](https://redditsave.com/info?url=https://v.redd.it/jjcd9bp8brqg1)\n\n** All other video downloading comment tags will be removed **\n\n\n*I am a bot, and this action was performed automatically. Please [contact the moderators of this subreddit](/message/compose/?to=/r/funnyvideos) if you have any questions or concerns.*",
+            "score": 1,
+            "created_utc": 1774255072,
+            "replies": ""
+          }
+        }
+      ],
+      "before": null
+    }
+  }
 ]

@@ -1,4 +1,4 @@
 export {
-    DashboardBackground,
-    type DashboardBackgroundState,
-} from './dashboard-background'
+  DashboardBackground,
+  type DashboardBackgroundState,
+} from "./dashboard-background";

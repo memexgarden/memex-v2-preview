@@ -1,130 +1,130 @@
 {
-    "capturedAt": "2026-04-09T10:12:54.154Z",
-    "responsesByUrl": [
-        {
-            "url": "https://video.twimg.com/amplify_video/2041878760367022080/pl/tiFfu3pUCQ9uc_oT.m3u8?v=45a",
-            "response": {
-                "text": "What do you think you see more on the six-month timeline that you think not enough people are talking about? I see it as almost a problem of like agent self-awareness where it's like we don't really have the tools within a single agentic loop right now for the agent to appropriately self-critique. Like it can maybe do that with some small boundaries but but it kind of might over fixate on something. Like you see now if you ask an agent to be like hey propose like rules for yourself for the future or like um treat a memory a common problem is that like because it's only thinking about um the context of itself in one loop it over fixates on something in like the recent past and doesn't have the context of like the entire um history of working with someone in order to propose something truly useful and so i think this problem of like continual learning is actually a problem of like how do you make the agent fully like self-aware of the way that it should be working with a team or with a person. I think that will be an increasing focus, which is like, how do you give the agent the right, like the right amount of scope and context to look at that amount of history and be able to adjust its own performance. And then memory is kind of one component of that, where it's like, it's almost just like, just one piece of that, of the two, of like the context that the agent has at its disposal where it's like maybe maybe the agent looks and it's like hey if I write this note to myself I've made this mistake like 50 times in the past week and now I won't make it anymore um but that might not even be in the form of a memory it might be in the form of like adjusting a rule or a skill that has been like miscalibrated",
-                "segments": [
-                    {
-                        "start": 0,
-                        "end": 4.64,
-                        "text": " What do you think you see more on the six-month timeline that you think not enough people are"
-                    },
-                    {
-                        "start": 4.64,
-                        "end": 11.6,
-                        "text": " talking about? I see it as almost a problem of like agent self-awareness where it's like"
-                    },
-                    {
-                        "start": 11.6,
-                        "end": 16.48,
-                        "text": " we don't really have the tools within a single agentic loop right now for the agent to"
-                    },
-                    {
-                        "start": 16.48,
-                        "end": 23.28,
-                        "text": " appropriately self-critique. Like it can maybe do that with some small boundaries but"
-                    },
-                    {
-                        "start": 23.28,
-                        "end": 28.56,
-                        "text": " but it kind of might over fixate on something. Like you see now if you ask an agent to be like"
-                    },
-                    {
-                        "start": 28.56,
-                        "end": 35.8,
-                        "text": " hey propose like rules for yourself for the future or like um treat a memory a common problem"
-                    },
-                    {
-                        "start": 35.8,
-                        "end": 42.34,
-                        "text": " is that like because it's only thinking about um the context of itself in one loop it over fixates"
-                    },
-                    {
-                        "start": 42.34,
-                        "end": 47.52,
-                        "text": " on something in like the recent past and doesn't have the context of like the entire um history of"
-                    },
-                    {
-                        "start": 47.52,
-                        "end": 52.08,
-                        "text": " working with someone in order to propose something truly useful and so i think this problem of like"
-                    },
-                    {
-                        "start": 52.08,
-                        "end": 58.2,
-                        "text": " continual learning is actually a problem of like how do you make the agent fully like self-aware"
-                    },
-                    {
-                        "start": 58.2,
-                        "end": 61.92,
-                        "text": " of the way that it should be working with a team or with a person."
-                    },
-                    {
-                        "start": 61.92,
-                        "end": 66.26,
-                        "text": " I think that will be an increasing focus, which is like, how do you give the agent the right,"
-                    },
-                    {
-                        "start": 66.72,
-                        "end": 71.42,
-                        "text": " like the right amount of scope and context to look at that amount of history and be able to"
-                    },
-                    {
-                        "start": 71.42,
-                        "end": 76.34,
-                        "text": " adjust its own performance. And then memory is kind of one component of that, where it's like,"
-                    },
-                    {
-                        "start": 76.8,
-                        "end": 85,
-                        "text": " it's almost just like, just one piece of that, of the two, of like the context that the agent"
-                    },
-                    {
-                        "start": 85,
-                        "end": 90.3,
-                        "text": " has at its disposal where it's like maybe maybe the agent looks and it's like hey if I write this"
-                    },
-                    {
-                        "start": 90.3,
-                        "end": 95.24,
-                        "text": " note to myself I've made this mistake like 50 times in the past week and now I won't make it"
-                    },
-                    {
-                        "start": 95.24,
-                        "end": 99.44,
-                        "text": " anymore um but that might not even be in the form of a memory it might be in the form of like"
-                    },
-                    {
-                        "start": 99.44,
-                        "end": 103.02,
-                        "text": " adjusting a rule or a skill that has been like miscalibrated"
-                    }
-                ],
-                "transcription_info": {
-                    "language": "English",
-                    "duration": 103.091
-                }
-            }
+  "capturedAt": "2026-04-09T10:12:54.154Z",
+  "responsesByUrl": [
+    {
+      "url": "https://video.twimg.com/amplify_video/2041878760367022080/pl/tiFfu3pUCQ9uc_oT.m3u8?v=45a",
+      "response": {
+        "text": "What do you think you see more on the six-month timeline that you think not enough people are talking about? I see it as almost a problem of like agent self-awareness where it's like we don't really have the tools within a single agentic loop right now for the agent to appropriately self-critique. Like it can maybe do that with some small boundaries but but it kind of might over fixate on something. Like you see now if you ask an agent to be like hey propose like rules for yourself for the future or like um treat a memory a common problem is that like because it's only thinking about um the context of itself in one loop it over fixates on something in like the recent past and doesn't have the context of like the entire um history of working with someone in order to propose something truly useful and so i think this problem of like continual learning is actually a problem of like how do you make the agent fully like self-aware of the way that it should be working with a team or with a person. I think that will be an increasing focus, which is like, how do you give the agent the right, like the right amount of scope and context to look at that amount of history and be able to adjust its own performance. And then memory is kind of one component of that, where it's like, it's almost just like, just one piece of that, of the two, of like the context that the agent has at its disposal where it's like maybe maybe the agent looks and it's like hey if I write this note to myself I've made this mistake like 50 times in the past week and now I won't make it anymore um but that might not even be in the form of a memory it might be in the form of like adjusting a rule or a skill that has been like miscalibrated",
+        "segments": [
+          {
+            "start": 0,
+            "end": 4.64,
+            "text": " What do you think you see more on the six-month timeline that you think not enough people are"
+          },
+          {
+            "start": 4.64,
+            "end": 11.6,
+            "text": " talking about? I see it as almost a problem of like agent self-awareness where it's like"
+          },
+          {
+            "start": 11.6,
+            "end": 16.48,
+            "text": " we don't really have the tools within a single agentic loop right now for the agent to"
+          },
+          {
+            "start": 16.48,
+            "end": 23.28,
+            "text": " appropriately self-critique. Like it can maybe do that with some small boundaries but"
+          },
+          {
+            "start": 23.28,
+            "end": 28.56,
+            "text": " but it kind of might over fixate on something. Like you see now if you ask an agent to be like"
+          },
+          {
+            "start": 28.56,
+            "end": 35.8,
+            "text": " hey propose like rules for yourself for the future or like um treat a memory a common problem"
+          },
+          {
+            "start": 35.8,
+            "end": 42.34,
+            "text": " is that like because it's only thinking about um the context of itself in one loop it over fixates"
+          },
+          {
+            "start": 42.34,
+            "end": 47.52,
+            "text": " on something in like the recent past and doesn't have the context of like the entire um history of"
+          },
+          {
+            "start": 47.52,
+            "end": 52.08,
+            "text": " working with someone in order to propose something truly useful and so i think this problem of like"
+          },
+          {
+            "start": 52.08,
+            "end": 58.2,
+            "text": " continual learning is actually a problem of like how do you make the agent fully like self-aware"
+          },
+          {
+            "start": 58.2,
+            "end": 61.92,
+            "text": " of the way that it should be working with a team or with a person."
+          },
+          {
+            "start": 61.92,
+            "end": 66.26,
+            "text": " I think that will be an increasing focus, which is like, how do you give the agent the right,"
+          },
+          {
+            "start": 66.72,
+            "end": 71.42,
+            "text": " like the right amount of scope and context to look at that amount of history and be able to"
+          },
+          {
+            "start": 71.42,
+            "end": 76.34,
+            "text": " adjust its own performance. And then memory is kind of one component of that, where it's like,"
+          },
+          {
+            "start": 76.8,
+            "end": 85,
+            "text": " it's almost just like, just one piece of that, of the two, of like the context that the agent"
+          },
+          {
+            "start": 85,
+            "end": 90.3,
+            "text": " has at its disposal where it's like maybe maybe the agent looks and it's like hey if I write this"
+          },
+          {
+            "start": 90.3,
+            "end": 95.24,
+            "text": " note to myself I've made this mistake like 50 times in the past week and now I won't make it"
+          },
+          {
+            "start": 95.24,
+            "end": 99.44,
+            "text": " anymore um but that might not even be in the form of a memory it might be in the form of like"
+          },
+          {
+            "start": 99.44,
+            "end": 103.02,
+            "text": " adjusting a rule or a skill that has been like miscalibrated"
+          }
+        ],
+        "transcription_info": {
+          "language": "English",
+          "duration": 103.091
         }
-    ],
-    "errorsByUrl": [
-        {
-            "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/320x568/m_FnCb-SNGfgMxnu.mp4",
-            "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"a3de3473-986d-4490-bf4c-4018647d5852\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
-        },
-        {
-            "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/480x852/A37AVerzXthPV75l.mp4",
-            "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"063af239-c52f-4b8e-8f09-cdbc89c4c624\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
-        },
-        {
-            "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/720x1280/a7w3Je5Ae2hCqffK.mp4",
-            "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"9ed9a0f7-64f4-4e26-b847-c502c5f95d01\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
-        },
-        {
-            "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/1080x1920/pe2iEE9FPUOrarqX.mp4",
-            "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"107180bf-ba33-43fd-90fc-eb5ea0cc4229\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
-        }
-    ]
+      }
+    }
+  ],
+  "errorsByUrl": [
+    {
+      "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/320x568/m_FnCb-SNGfgMxnu.mp4",
+      "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"a3de3473-986d-4490-bf4c-4018647d5852\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
+    },
+    {
+      "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/480x852/A37AVerzXthPV75l.mp4",
+      "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"063af239-c52f-4b8e-8f09-cdbc89c4c624\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
+    },
+    {
+      "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/720x1280/a7w3Je5Ae2hCqffK.mp4",
+      "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"9ed9a0f7-64f4-4e26-b847-c502c5f95d01\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
+    },
+    {
+      "url": "https://video.twimg.com/amplify_video/2041878760367022080/vid/avc1/1080x1920/pe2iEE9FPUOrarqX.mp4",
+      "errorMessage": "{\"error\":\"Container session produced no transcribable chunks\",\"requestId\":\"107180bf-ba33-43fd-90fc-eb5ea0cc4229\",\"details\":{\"name\":\"Error\",\"message\":\"Container session produced no transcribable chunks\",\"stack\":\"Error: Container session produced no transcribable chunks\\n    at operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:1717:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async operation (file:///app/backend/railway/twitter-transcription/container/server.mjs:4434:23)\\n    at async runLoggedStep (file:///app/backend/railway/twitter-transcription/container/server.mjs:213:24)\\n    at async Server.<anonymous> (file:///app/backend/railway/twitter-transcription/container/server.mjs:4709:43)\",\"cause\":null}}"
+    }
+  ]
 }

@@ -1,7 +1,7 @@
 ---
-title: 'MCP'
-description: 'High-level instructions for using the hosted Memex MCP server'
-icon: 'robot'
+title: "MCP"
+description: "High-level instructions for using the hosted Memex MCP server"
+icon: "robot"
 ---
 
 Use the hosted Memex MCP server when your agent runtime supports the Model Context Protocol.
@@ -103,28 +103,28 @@ An agent can create or sign in to a Memex account, get its API key and hand the 
 1. Read `GET https://memex.garden/.well-known/mem` (or `/.well-known/mem` on the self-hosted server). Use its `publicOrigin` as `<origin>`. Send its `publishableKey` as the `X-Memex-Key` header on every request to `<origin>/api/v1/auth/`.
 2. Create the account with the user's email address and a strong password that you generate:
 
-    ```http
-    POST <origin>/api/v1/auth/signup
-    X-Memex-Key: PUBLISHABLE_KEY
-    Content-Type: application/json
+   ```http
+   POST <origin>/api/v1/auth/signup
+   X-Memex-Key: PUBLISHABLE_KEY
+   Content-Type: application/json
 
-    { "email": "user@example.com", "password": "GENERATED_PASSWORD" }
-    ```
+   { "email": "user@example.com", "password": "GENERATED_PASSWORD" }
+   ```
 
-    For an existing account, send the same body to `POST <origin>/api/v1/auth/token?grant_type=password`. Both return `access_token` (valid for 10 minutes), `refresh_token`, `expires_at` and `user`. Renew with `POST <origin>/api/v1/auth/token?grant_type=refresh_token` and `{ "refresh_token": "..." }`. The account works before its email is confirmed.
+   For an existing account, send the same body to `POST <origin>/api/v1/auth/token?grant_type=password`. Both return `access_token` (valid for 10 minutes), `refresh_token`, `expires_at` and `user`. Renew with `POST <origin>/api/v1/auth/token?grant_type=refresh_token` and `{ "refresh_token": "..." }`. The account works before its email is confirmed.
 
 3. After a sign-up, call `POST <origin>/api/v1/functions/initialize-user` once with `Authorization: Bearer <access_token>` and `{}`.
 4. Get the account API key with the `account.create_api_key` action, called over REST with the session (API keys and MCP tokens cannot call it):
 
-    ```http
-    POST <origin>/api/v1/functions/execute-action
-    Authorization: Bearer ACCESS_TOKEN
-    Content-Type: application/json
+   ```http
+   POST <origin>/api/v1/functions/execute-action
+   Authorization: Bearer ACCESS_TOKEN
+   Content-Type: application/json
 
-    { "actionId": "account.create_api_key", "input": {} }
-    ```
+   { "actionId": "account.create_api_key", "input": {} }
+   ```
 
-    The result's `output.apiKey` is the existing key, or a new one when the account had none. Send it as `X-Api-Key`.
+   The result's `output.apiKey` is the existing key, or a new one when the account had none. Send it as `X-Api-Key`.
 
 On a self-hosted Memex server, the server's memex.garden account pays for the social content and AI search it fetches. Do steps 1–4 with `https://memex.garden` as `<origin>`, then store the key in the server's memex.garden account setting with the server owner's session from the server's own `/api/v1/auth/token`:
 
@@ -141,13 +141,13 @@ The server checks the key with memex.garden before it saves it.
 5. Save the email, password and API key on the agent's side wherever the user wants, such as their password manager or the agent's secret store.
 6. Finish the setup with a one-time sign-in link:
 
-    ```http
-    POST <origin>/api/v1/auth/sign-in-link
-    X-Memex-Key: PUBLISHABLE_KEY
-    Authorization: Bearer ACCESS_TOKEN
-    ```
+   ```http
+   POST <origin>/api/v1/auth/sign-in-link
+   X-Memex-Key: PUBLISHABLE_KEY
+   Authorization: Bearer ACCESS_TOKEN
+   ```
 
-    The response is `{ "url": "...", "expires_at": 1767225600 }`. Give the user the `url`: it signs them in to the dashboard immediately, works once and expires after 5 minutes. After that, they sign in with the saved email and password. Guest and read-only demo sessions cannot create links, and an account with two-factor authentication needs a session that verified its second factor.
+   The response is `{ "url": "...", "expires_at": 1767225600 }`. Give the user the `url`: it signs them in to the dashboard immediately, works once and expires after 5 minutes. After that, they sign in with the saved email and password. Guest and read-only demo sessions cannot create links, and an account with two-factor authentication needs a session that verified its second factor.
 
 ## Request shape
 
@@ -155,10 +155,10 @@ The server checks the key with memex.garden before it saves it.
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "tools-list-1",
-    "method": "tools/list",
-    "params": {}
+  "jsonrpc": "2.0",
+  "id": "tools-list-1",
+  "method": "tools/list",
+  "params": {}
 }
 ```
 
@@ -166,17 +166,17 @@ The server checks the key with memex.garden before it saves it.
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "call-1",
-    "method": "tools/call",
-    "params": {
-        "name": "search_content",
-        "arguments": {
-            "query": "vector databases",
-            "contentTypes": ["web", "pdf"],
-            "limit": 5
-        }
+  "jsonrpc": "2.0",
+  "id": "call-1",
+  "method": "tools/call",
+  "params": {
+    "name": "search_content",
+    "arguments": {
+      "query": "vector databases",
+      "contentTypes": ["web", "pdf"],
+      "limit": 5
     }
+  }
 }
 ```
 
@@ -184,18 +184,18 @@ The server checks the key with memex.garden before it saves it.
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "call-2",
-    "method": "tools/call",
-    "params": {
-        "name": "search_content",
-        "arguments": {
-            "query": "vector databases",
-            "limit": 5,
-            "raw": true,
-            "includeNotes": true
-        }
+  "jsonrpc": "2.0",
+  "id": "call-2",
+  "method": "tools/call",
+  "params": {
+    "name": "search_content",
+    "arguments": {
+      "query": "vector databases",
+      "limit": 5,
+      "raw": true,
+      "includeNotes": true
     }
+  }
 }
 ```
 
@@ -205,18 +205,18 @@ Use this shape for the LLM-ready response:
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "call-3",
-    "method": "tools/call",
-    "params": {
-        "name": "search_content",
-        "arguments": {
-            "viewIds": ["view_id"],
-            "query": "vector database benchmarks",
-            "limit": 10,
-            "raw": false
-        }
+  "jsonrpc": "2.0",
+  "id": "call-3",
+  "method": "tools/call",
+  "params": {
+    "name": "search_content",
+    "arguments": {
+      "viewIds": ["view_id"],
+      "query": "vector database benchmarks",
+      "limit": 10,
+      "raw": false
     }
+  }
 }
 ```
 
@@ -224,19 +224,19 @@ Use this shape for the full response:
 
 ```json
 {
-    "jsonrpc": "2.0",
-    "id": "call-4",
-    "method": "tools/call",
-    "params": {
-        "name": "search_content",
-        "arguments": {
-            "viewIds": ["view_id"],
-            "query": "vector database benchmarks",
-            "limit": 10,
-            "raw": true,
-            "includeNotes": true
-        }
+  "jsonrpc": "2.0",
+  "id": "call-4",
+  "method": "tools/call",
+  "params": {
+    "name": "search_content",
+    "arguments": {
+      "viewIds": ["view_id"],
+      "query": "vector database benchmarks",
+      "limit": 10,
+      "raw": true,
+      "includeNotes": true
     }
+  }
 }
 ```
 

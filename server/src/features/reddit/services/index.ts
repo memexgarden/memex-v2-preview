@@ -1,1 +1,1 @@
-export * from './reddit-service'
+export * from "./reddit-service";

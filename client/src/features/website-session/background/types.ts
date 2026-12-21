@@ -1,5 +1,5 @@
 export interface WebsiteSessionBackgroundRemoteInterface {
-    getDashboardAuthRedirectPendingAt(): number | null
-    markDashboardAuthRedirectPending(): void
-    clearDashboardAuthRedirectPending(): void
+  getDashboardAuthRedirectPendingAt(): number | null;
+  markDashboardAuthRedirectPending(): void;
+  clearDashboardAuthRedirectPending(): void;
 }

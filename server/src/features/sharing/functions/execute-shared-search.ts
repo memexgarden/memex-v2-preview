@@ -1,20 +1,20 @@
 import type {
-    ExecuteSharedSearchInput,
-    ExecuteSharedSearchOutput,
-} from '@app/common/features/sharing/types'
+  ExecuteSharedSearchInput,
+  ExecuteSharedSearchOutput,
+} from "@app/common/features/sharing/types";
 import type {
-    FunctionHandlerDeps,
-    FunctionHandlerOptions,
-} from '~/functions/types'
-import { SharingLogic } from '../logic/sharing-logic'
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "~/functions/types";
+import { SharingLogic } from "../logic/sharing-logic";
 
 export const executeSharedSearchOptions: FunctionHandlerOptions = {
-    anonymousAccessAllowed: true,
-}
+  anonymousAccessAllowed: true,
+};
 
 export async function executeSharedSearch(
-    input: ExecuteSharedSearchInput,
-    deps: FunctionHandlerDeps,
+  input: ExecuteSharedSearchInput,
+  deps: FunctionHandlerDeps,
 ): Promise<ExecuteSharedSearchOutput> {
-    return new SharingLogic(deps).executeSharedSearch(input)
+  return new SharingLogic(deps).executeSharedSearch(input);
 }

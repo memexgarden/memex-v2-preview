@@ -1,1 +1,1 @@
-export { LinkedInContentScriptLogic } from './linkedin-content-script-logic'
+export { LinkedInContentScriptLogic } from "./linkedin-content-script-logic";

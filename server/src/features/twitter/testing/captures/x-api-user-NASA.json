@@ -1,24 +1,24 @@
 {
-    "provenance": {
-        "source": "X API v2 GET /2/users/by/username/NASA with the profile fields X sync requests (x-sync-api-service.ts USER_FIELDS), app-only bearer token, run inside production functions-always-on",
-        "provider": "x",
-        "capturedAt": "2026-12-17T01:40:53.362Z",
-        "redactions": ["request.headers.authorization"]
+  "provenance": {
+    "source": "X API v2 GET /2/users/by/username/NASA with the profile fields X sync requests (x-sync-api-service.ts USER_FIELDS), app-only bearer token, run inside production functions-always-on",
+    "provider": "x",
+    "capturedAt": "2026-12-17T01:40:53.362Z",
+    "redactions": ["request.headers.authorization"]
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.x.com/2/users/by/username/NASA?user.fields=name%2Cusername%2Cdescription%2Cprofile_image_url",
+    "headers": {
+      "authorization": "[REDACTED]"
     },
-    "request": {
-        "method": "GET",
-        "url": "https://api.x.com/2/users/by/username/NASA?user.fields=name%2Cusername%2Cdescription%2Cprofile_image_url",
-        "headers": {
-            "authorization": "[REDACTED]"
-        },
-        "body": null
+    "body": null
+  },
+  "outcome": {
+    "type": "response",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
     },
-    "outcome": {
-        "type": "response",
-        "status": 200,
-        "headers": {
-            "content-type": "application/json; charset=utf-8"
-        },
-        "body": "{\"data\":{\"description\":\"Making the seemingly impossible, possible. ✨\",\"id\":\"11348282\",\"name\":\"NASA\",\"profile_image_url\":\"https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB_normal.jpg\",\"username\":\"NASA\"}}"
-    }
+    "body": "{\"data\":{\"description\":\"Making the seemingly impossible, possible. ✨\",\"id\":\"11348282\",\"name\":\"NASA\",\"profile_image_url\":\"https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB_normal.jpg\",\"username\":\"NASA\"}}"
+  }
 }

@@ -1,4 +1,4 @@
 {
-    "extends": "./tsconfig.scripts.json",
-    "exclude": []
+  "extends": "./tsconfig.scripts.json",
+  "exclude": []
 }

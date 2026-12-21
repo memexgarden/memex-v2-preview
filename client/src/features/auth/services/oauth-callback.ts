@@ -1,1 +1,1 @@
-export * from '@app/common/features/auth/oauth-callback'
+export * from "@app/common/features/auth/oauth-callback";

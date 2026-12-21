@@ -1,1 +1,1 @@
-export { KindleImportBackground } from './kindle-import-background'
+export { KindleImportBackground } from "./kindle-import-background";

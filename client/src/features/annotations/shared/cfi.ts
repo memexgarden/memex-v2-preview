@@ -14,24 +14,24 @@
  * This logic is similar to how eg. tuples are compared in Python.
  */
 function compareArrays(
-    a: Array<number | string>,
-    b: Array<number | string>,
+  a: Array<number | string>,
+  b: Array<number | string>,
 ): number {
-    for (let i = 0; i < Math.min(a.length, b.length); i++) {
-        if (a[i] === b[i]) {
-            continue
-        } else if (typeof a[i] !== typeof b[i]) {
-            // The result of comparing a number with a string is undefined if the
-            // string cannot be coerced to a number. To simplify things, we just
-            // decide that numbers sort before strings.
-            return typeof a[i] === 'number' ? -1 : 1
-        } else if (a[i] < b[i]) {
-            return -1
-        } else if (a[i] > b[i]) {
-            return 1
-        }
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] === b[i]) {
+      continue;
+    } else if (typeof a[i] !== typeof b[i]) {
+      // The result of comparing a number with a string is undefined if the
+      // string cannot be coerced to a number. To simplify things, we just
+      // decide that numbers sort before strings.
+      return typeof a[i] === "number" ? -1 : 1;
+    } else if (a[i] < b[i]) {
+      return -1;
+    } else if (a[i] > b[i]) {
+      return 1;
     }
-    return a.length - b.length
+  }
+  return a.length - b.length;
 }
 
 /**
@@ -45,9 +45,9 @@ function compareArrays(
  *   splitCFIRange("/2/4[chap-02]-/2/6[chap-03]") // returns `["/2/4", "/2/6"]`.
  */
 export function splitCFIRange(range: string): [string, string] {
-    const rangeWithoutAssertions = stripCFIAssertions(range)
-    const [start, end] = rangeWithoutAssertions.split('-', 2)
-    return [start, end ?? start]
+  const rangeWithoutAssertions = stripCFIAssertions(range);
+  const [start, end] = rangeWithoutAssertions.split("-", 2);
+  return [start, end ?? start];
 }
 
 /**
@@ -60,37 +60,37 @@ export function splitCFIRange(range: string): [string, string] {
  *   stripCFIAssertions("/6/14[chap05ref]") // returns "/6/14"
  */
 export function stripCFIAssertions(cfi: string): string {
-    // Fast path for CFIs with no assertions.
-    if (!cfi.includes('[')) {
-        return cfi
+  // Fast path for CFIs with no assertions.
+  if (!cfi.includes("[")) {
+    return cfi;
+  }
+
+  let result = "";
+
+  // Has next char been escaped?
+  let escaped = false;
+
+  // Are we in a `[...]` assertion section?
+  let inAssertion = false;
+
+  for (const ch of cfi) {
+    if (!escaped && ch === "^") {
+      escaped = true;
+      continue;
     }
 
-    let result = ''
-
-    // Has next char been escaped?
-    let escaped = false
-
-    // Are we in a `[...]` assertion section?
-    let inAssertion = false
-
-    for (const ch of cfi) {
-        if (!escaped && ch === '^') {
-            escaped = true
-            continue
-        }
-
-        if (!escaped && ch === '[') {
-            inAssertion = true
-        } else if (!escaped && inAssertion && ch === ']') {
-            inAssertion = false
-        } else if (!inAssertion) {
-            result += ch
-        }
-
-        escaped = false
+    if (!escaped && ch === "[") {
+      inAssertion = true;
+    } else if (!escaped && inAssertion && ch === "]") {
+      inAssertion = false;
+    } else if (!inAssertion) {
+      result += ch;
     }
 
-    return result
+    escaped = false;
+  }
+
+  return result;
 }
 
 /**
@@ -118,18 +118,18 @@ export function stripCFIAssertions(cfi: string): string {
  *   whether `a` is less-than, equal-to or greater-than `b`
  */
 export function compareCFIs(a: string, b: string): number {
-    const parseCFI = (cfi: string) => {
-        return documentCFI(cfi)
-            .split('/')
-            .map((str) => {
-                // CFI step values _should_ always be integers. We currently handle
-                // invalid values by using a string comparison instead. We could
-                // alternatively treat all invalid CFIs as equal.
-                const intVal = parseInt(str, 10)
-                return Number.isNaN(intVal) ? str : intVal
-            })
-    }
-    return compareArrays(parseCFI(a), parseCFI(b))
+  const parseCFI = (cfi: string) => {
+    return documentCFI(cfi)
+      .split("/")
+      .map((str) => {
+        // CFI step values _should_ always be integers. We currently handle
+        // invalid values by using a string comparison instead. We could
+        // alternatively treat all invalid CFIs as equal.
+        const intVal = parseInt(str, 10);
+        return Number.isNaN(intVal) ? str : intVal;
+      });
+  };
+  return compareArrays(parseCFI(a), parseCFI(b));
 }
 
 /**
@@ -139,7 +139,7 @@ export function compareCFIs(a: string, b: string): number {
  * considered. See {@link documentCFI}.
  */
 export function cfiInRange(cfi: string, start: string, end: string): boolean {
-    return compareCFIs(cfi, start) >= 0 && compareCFIs(cfi, end) < 0
+  return compareCFIs(cfi, start) >= 0 && compareCFIs(cfi, end) < 0;
 }
 
 /**
@@ -157,7 +157,7 @@ export function cfiInRange(cfi: string, start: string, end: string): boolean {
  *   documentCFI('/6/152[;vnd.vst.idref=ch13_01]!/4/2[ch13_sec_1]') // Returns "/6/152"
  */
 export function documentCFI(cfi: string): string {
-    const stripped = stripCFIAssertions(cfi)
-    const sepIndex = stripped.indexOf('!')
-    return sepIndex === -1 ? stripped : stripped.slice(0, sepIndex)
+  const stripped = stripCFIAssertions(cfi);
+  const sepIndex = stripped.indexOf("!");
+  return sepIndex === -1 ? stripped : stripped.slice(0, sepIndex);
 }

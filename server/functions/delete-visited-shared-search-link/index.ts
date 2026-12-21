@@ -1,12 +1,12 @@
-import { createFunctionHandler } from '../_shared/wrapper.ts'
+import { createFunctionHandler } from "../_shared/wrapper.ts";
 import {
-    deleteVisitedSharedSearchLink,
-    deleteVisitedSharedSearchLinkOptions,
-} from '../_shared/vendored/server-src/features/sharing/functions/delete-visited-shared-search-link.ts'
+  deleteVisitedSharedSearchLink,
+  deleteVisitedSharedSearchLinkOptions,
+} from "../_shared/vendored/server-src/features/sharing/functions/delete-visited-shared-search-link.ts";
 
 const handler = createFunctionHandler(
-    deleteVisitedSharedSearchLinkOptions,
-    deleteVisitedSharedSearchLink,
-)
+  deleteVisitedSharedSearchLinkOptions,
+  deleteVisitedSharedSearchLink,
+);
 
-Deno.serve(handler)
+Deno.serve(handler);

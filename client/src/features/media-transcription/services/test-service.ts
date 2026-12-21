@@ -1,52 +1,52 @@
-import type { VideoMetadata } from '@app/common/features/media-transcription/types'
-import type { AudioExtractionServiceInterface } from './index'
+import type { VideoMetadata } from "@app/common/features/media-transcription/types";
+import type { AudioExtractionServiceInterface } from "./index";
 
 export class TestAudioExtractionService implements AudioExtractionServiceInterface {
-    private serverTranscriptionUrl: string | null =
-        'https://media.test/audio.mp4'
+  private serverTranscriptionUrl: string | null =
+    "https://media.test/audio.mp4";
 
-    setServerTranscriptionUrl(url: string | null) {
-        this.serverTranscriptionUrl = url
-    }
+  setServerTranscriptionUrl(url: string | null) {
+    this.serverTranscriptionUrl = url;
+  }
 
-    async getServerTranscriptionUrl(
-        _videoElement: HTMLVideoElement,
-        _metadata?: VideoMetadata,
-    ): Promise<string | null> {
-        return this.serverTranscriptionUrl
-    }
+  async getServerTranscriptionUrl(
+    _videoElement: HTMLVideoElement,
+    _metadata?: VideoMetadata,
+  ): Promise<string | null> {
+    return this.serverTranscriptionUrl;
+  }
 
-    private extractionResult: {
-        audioBlob: Blob
-        audioUrl: string
-        duration: number
-        directUrl?: string
-    } = {
-        audioBlob: new Blob(['test-audio'], { type: 'audio/wav' }),
-        audioUrl: 'blob:test-audio',
-        duration: 1,
-        directUrl: 'https://media.test/audio.mp4',
-    }
+  private extractionResult: {
+    audioBlob: Blob;
+    audioUrl: string;
+    duration: number;
+    directUrl?: string;
+  } = {
+    audioBlob: new Blob(["test-audio"], { type: "audio/wav" }),
+    audioUrl: "blob:test-audio",
+    duration: 1,
+    directUrl: "https://media.test/audio.mp4",
+  };
 
-    setExtractionResult(result: {
-        audioBlob: Blob
-        audioUrl: string
-        duration: number
-        directUrl?: string
-    }) {
-        this.extractionResult = result
-    }
+  setExtractionResult(result: {
+    audioBlob: Blob;
+    audioUrl: string;
+    duration: number;
+    directUrl?: string;
+  }) {
+    this.extractionResult = result;
+  }
 
-    async extractAudioFromVideo(
-        _videoElement: HTMLVideoElement,
-        options?: { signal?: AbortSignal },
-    ): Promise<{
-        audioBlob: Blob
-        audioUrl: string
-        duration: number
-        directUrl?: string
-    }> {
-        options?.signal?.throwIfAborted()
-        return this.extractionResult
-    }
+  async extractAudioFromVideo(
+    _videoElement: HTMLVideoElement,
+    options?: { signal?: AbortSignal },
+  ): Promise<{
+    audioBlob: Blob;
+    audioUrl: string;
+    duration: number;
+    directUrl?: string;
+  }> {
+    options?.signal?.throwIfAborted();
+    return this.extractionResult;
+  }
 }

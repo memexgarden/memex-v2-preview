@@ -4,25 +4,25 @@
  * A relative path (`/a`, `./a`) has no host and gives null.
  */
 export function parseUrlWithDefaultHttps(url: string): URL | null {
-    const trimmed = url.trim()
-    if (!trimmed || /^\.*\/(?!\/)/.test(trimmed)) {
-        return null
-    }
-    try {
-        return new URL(
-            /^(?:\w+:)?\/\//.test(trimmed)
-                ? trimmed.replace(/^\/\//, 'https://')
-                : `https://${trimmed}`,
-        )
-    } catch {
-        return null
-    }
+  const trimmed = url.trim();
+  if (!trimmed || /^\.*\/(?!\/)/.test(trimmed)) {
+    return null;
+  }
+  try {
+    return new URL(
+      /^(?:\w+:)?\/\//.test(trimmed)
+        ? trimmed.replace(/^\/\//, "https://")
+        : `https://${trimmed}`,
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** True when `hostname` is `domain` itself or one of its subdomains. */
 export function isHostOnDomain(hostname: string, domain: string): boolean {
-    const host = hostname.toLowerCase().replace(/\.$/, '')
-    return host === domain || host.endsWith(`.${domain}`)
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  return host === domain || host.endsWith(`.${domain}`);
 }
 
 /**
@@ -30,12 +30,12 @@ export function isHostOnDomain(hostname: string, domain: string): boolean {
  * Paths and queries that mention a domain do not count.
  */
 export function isUrlOnDomain(
-    url: string,
-    domains: readonly string[],
+  url: string,
+  domains: readonly string[],
 ): boolean {
-    const parsed = parseUrlWithDefaultHttps(url)
-    return (
-        parsed != null &&
-        domains.some((domain) => isHostOnDomain(parsed.hostname, domain))
-    )
+  const parsed = parseUrlWithDefaultHttps(url);
+  return (
+    parsed != null &&
+    domains.some((domain) => isHostOnDomain(parsed.hostname, domain))
+  );
 }

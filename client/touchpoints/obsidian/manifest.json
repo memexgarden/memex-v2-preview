@@ -1,9 +1,9 @@
 {
-    "id": "memex",
-    "name": "Memex",
-    "version": "0.0.0",
-    "minAppVersion": "1.11.4",
-    "description": "Search, cite & chat with your bookmarking second brain.",
-    "author": "Memex.Garden",
-    "isDesktopOnly": true
+  "id": "memex",
+  "name": "Memex",
+  "version": "0.0.0",
+  "minAppVersion": "1.11.4",
+  "description": "Search, cite & chat with your bookmarking second brain.",
+  "author": "Memex.Garden",
+  "isDesktopOnly": true
 }
