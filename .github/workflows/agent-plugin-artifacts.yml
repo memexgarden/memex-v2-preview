@@ -44,7 +44,7 @@ jobs:
         run: |
           test -f dist/release/agent-plugins/memex-agent-plugin.zip
           test -f dist/release/agent-plugins/memex-claude.zip
-          test -f dist/release/agent-plugins/memex-codex.zip
+          test -f dist/release/agent-plugins/memex-chatgpt.zip
           test -f dist/release/agent-plugins/memex-grok.zip
           test -f dist/release/agent-plugins/memex-grok-bot-marketplace-source.zip
 
@@ -57,6 +57,6 @@ jobs:
           path: |
             dist/release/agent-plugins/memex-agent-plugin.zip
             dist/release/agent-plugins/memex-claude.zip
-            dist/release/agent-plugins/memex-codex.zip
+            dist/release/agent-plugins/memex-chatgpt.zip
             dist/release/agent-plugins/memex-grok.zip
             dist/release/agent-plugins/memex-grok-bot-marketplace-source.zip

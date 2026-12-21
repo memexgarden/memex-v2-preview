@@ -27,7 +27,7 @@ Memex MCP; no local companion process or Node.js installation is required.
 ## Maintainers
 
 This directory is also the source of truth for Memex agent skills and hosted
-MCP configuration. Platform packages in the sibling `claude`, `codex`, `grok`,
+MCP configuration. Platform packages in the sibling `claude`, `chatgpt`, `grok`,
 and `grok-bot` folders of `client/touchpoints/agent-plugins/` are generated
 adapters.
 

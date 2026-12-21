@@ -8,7 +8,7 @@
       "name": "memex",
       "source": {
         "source": "local",
-        "path": "./client/touchpoints/agent-plugins/codex"
+        "path": "./client/touchpoints/agent-plugins/chatgpt"
       },
       "policy": {
         "installation": "AVAILABLE",

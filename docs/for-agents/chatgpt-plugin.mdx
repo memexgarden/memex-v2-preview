@@ -1,25 +1,24 @@
 ---
-title: "Memex plugin"
-description: "Install the Memex plugin and connect it to Memex Garden"
+title: "ChatGPT plugin"
+description: "Install the Memex ChatGPT plugin (for ChatGPT and Codex) and connect it to Memex Garden"
 icon: "plug"
 ---
 
-# Memex Plugin
+# Memex ChatGPT Plugin
 
-This is the Memex plugin for [Memex.Garden](https://memex.garden), a bookmarking second brain for humans and agents.
+This is the Memex ChatGPT plugin (for ChatGPT and Codex) for [Memex.Garden](https://memex.garden), a bookmarking second brain for humans and agents.
 
 You can save, transcribe, summarize and search anything you come across. Websites, notes, web highlights, YouTube, X, TikTok, Instagram, PDFs, Reddit or images. Here is our [Privacy Policy](https://memex.garden/privacy/) and our [docs](https://docs.memex.garden).
 
 ## How to install
 
-1. [Download](https://github.com/memexgarden/memex-codex/raw/main/memex-codex.zip) the plugin
-2. Extract the zip, or clone this repo and use it directly.
-3. Start Codex from the extracted directory or repo root.
-4. Open Codex's plugin directory.
-5. Select the `Memex Plugins` marketplace.
-6. Install `Memex`.
-7. Connect Memex when your client prompts for authentication.
-8. You're done. You can now use Memex from your agent.
+1. [Download](https://github.com/memexgarden/memex-chatgpt/raw/main/memex-chatgpt.zip) the plugin
+2. In ChatGPT, install Memex from the plugin directory. In Codex, extract the zip or clone the repo and start Codex from the extracted directory or repo root.
+3. Open the plugin directory.
+4. Select the `Memex Plugins` marketplace.
+5. Install `Memex`.
+6. Connect Memex when your client prompts for authentication.
+7. You're done. You can now use Memex from ChatGPT or Codex.
 
 The plugin uses only the hosted Memex MCP with OAuth. No local companion process or Node.js installation is required.
 
@@ -36,9 +35,9 @@ The default hosted Memex MCP endpoint is:
 
 Authentication is OAuth-first. When the plugin calls Memex for the first time,
 your client should start the Memex sign-in flow. OAuth clients should register
-as `Memex Codex plugin` and, when custom registration metadata is supported,
+as `Memex ChatGPT plugin` and, when custom registration metadata is supported,
 include `memex_client_source: "memex_codex_plugin"` so Memex can show the
-connection as this plugin rather than a generic Codex cloud agent. In Codex
+connection as this plugin rather than a generic cloud agent. In Codex
 CLI, use:
 
 ```bash

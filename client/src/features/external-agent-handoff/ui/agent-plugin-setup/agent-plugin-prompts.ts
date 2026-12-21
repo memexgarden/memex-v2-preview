@@ -1,5 +1,5 @@
 import { MEMEX_CLAUDE_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/claude-plugin-install-url";
-import { MEMEX_CODEX_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/codex-plugin-install-url";
+import { MEMEX_CHATGPT_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/chatgpt-plugin-install-url";
 import { MEMEX_GROK_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/grok-plugin-install-url";
 import type { AgentPluginId } from "./logic";
 
@@ -15,7 +15,7 @@ export function getAgentPluginInstallPrompt(
   selectedAgentPlugin: AgentPluginId | null,
 ): string | null {
   if (selectedAgentPlugin === "chatgpt") {
-    return MEMEX_CODEX_PLUGIN_INSTALL_PROMPT;
+    return MEMEX_CHATGPT_PLUGIN_INSTALL_PROMPT;
   }
   if (selectedAgentPlugin === "claude") {
     return MEMEX_CLAUDE_PLUGIN_INSTALL_PROMPT;

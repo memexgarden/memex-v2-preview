@@ -7,10 +7,17 @@
     "email": "info@memex.garden",
     "url": "https://memex.garden"
   },
-  "homepage": "https://docs.memex.garden/for-agents/codex-plugin",
-  "repository": "https://github.com/memexgarden/memex-codex",
+  "homepage": "https://docs.memex.garden/for-agents/chatgpt-plugin",
+  "repository": "https://github.com/memexgarden/memex-chatgpt",
   "license": "MIT",
-  "keywords": ["memex", "mcp", "codex", "search", "knowledge-management"],
+  "keywords": [
+    "memex",
+    "mcp",
+    "chatgpt",
+    "codex",
+    "search",
+    "knowledge-management"
+  ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {

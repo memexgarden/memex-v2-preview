@@ -60,7 +60,7 @@
           "for-agents/mcp",
           "for-agents/action-catalog",
           "for-agents/skill-md",
-          "for-agents/codex-plugin",
+          "for-agents/chatgpt-plugin",
           "for-agents/claude-plugin",
           "for-agents/genspark-mcp",
           "for-agents/gbrain-mcp",
@@ -114,7 +114,11 @@
     },
     {
       "source": "/ai-tools/codex-plugin",
-      "destination": "/for-agents/codex-plugin"
+      "destination": "/for-agents/chatgpt-plugin"
+    },
+    {
+      "source": "/for-agents/codex-plugin",
+      "destination": "/for-agents/chatgpt-plugin"
     },
     {
       "source": "/ai-tools/claude-plugin",

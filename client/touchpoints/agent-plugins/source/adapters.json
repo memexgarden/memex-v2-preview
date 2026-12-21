@@ -28,15 +28,15 @@
       }
     },
     {
-      "id": "openai-codex",
-      "outputDirectory": "client/touchpoints/agent-plugins/codex",
+      "id": "openai-chatgpt",
+      "outputDirectory": "client/touchpoints/agent-plugins/chatgpt",
       "distribution": "openai-plugin-directory",
       "manifestPath": ".codex-plugin/plugin.json",
       "skills": [
         {
           "source": "skills/memex-agent-skill/SKILL.md",
           "target": "skills/memex-agent-skill/SKILL.md",
-          "append": "adapters/openai-codex/memex-agent-skill.append.md"
+          "append": "adapters/openai-chatgpt/memex-agent-skill.append.md"
         },
         {
           "source": "skills/setup-x-credentials/SKILL.md",
