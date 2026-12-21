@@ -1,0 +1,395 @@
+name: Release Agent Plugins
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      targets:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  plugin-claude:
+    name: Release Claude plugin
+    if: ${{ fromJSON(inputs.targets)['plugin-claude'] != null }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      RELEASE_REPO: ${{ github.repository_owner }}/memex-claude
+      TARGET_HASH: ${{ fromJSON(inputs.targets)['plugin-claude'] }}
+      TARGET_SHA: ${{ inputs.sha }}
+
+    steps:
+      - name: Check required secrets
+        env:
+          PLUGIN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          if [ -z "${PLUGIN_RELEASE_REPO_PUSH_TOKEN}" ]; then
+            echo "::error::Missing PLUGIN_RELEASE_REPO_PUSH_TOKEN secret required for plugin-claude release."
+            exit 1
+          fi
+
+      - name: Checkout product commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set release-time version
+        id: version
+        run: |
+          VERSIONS_JSON="$(node scripts/deploy/release/set-release-versions.mjs --targets plugin-claude)"
+          VERSION="$(VERSIONS_JSON="${VERSIONS_JSON}" node --input-type=module -e "const v = JSON.parse(process.env.VERSIONS_JSON)['plugin-claude']; if (!v) throw new Error('Missing version for plugin-claude'); process.stdout.write(String(v));")"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          pnpm run sync:release-version
+
+      - name: Package Claude plugin
+        run: pnpm run package:claude-plugin
+
+      - name: Clone Claude release repo
+        env:
+          PLUGIN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          git clone \
+            "https://x-access-token:${PLUGIN_RELEASE_REPO_PUSH_TOKEN}@github.com/${RELEASE_REPO}.git" \
+            claude-release-repo
+
+      - name: Sync and validate Claude release repo
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          rm -rf claude-release-repo/.claude-plugin claude-release-repo/hooks claude-release-repo/skills claude-release-repo/mcp claude-release-repo/monitors claude-release-repo/scripts
+          rm -f claude-release-repo/package.json claude-release-repo/memex-claude.zip claude-release-repo/memex-garden-claude-plugin.zip
+          cp -R client/touchpoints/agent-plugins/claude/. claude-release-repo/
+
+          node --input-type=module <<'EOF'
+          import { readFile, writeFile } from 'node:fs/promises';
+          const marketplace = JSON.parse(await readFile('.claude-plugin/marketplace.json', 'utf8'));
+          const plugin = marketplace.plugins.find((entry) => entry.name === 'memex-garden');
+          if (!plugin) throw new Error('Memex Claude marketplace entry is missing');
+          marketplace.plugins = [{ ...plugin, source: './' }];
+          await writeFile('claude-release-repo/.claude-plugin/marketplace.json', `${JSON.stringify(marketplace, null, 4)}\n`);
+          EOF
+
+          node scripts/deploy/release/validate-agent-plugin-release.mjs \
+            --target plugin-claude \
+            --dir claude-release-repo \
+            --repo "${RELEASE_REPO}" \
+            --version "${VERSION}"
+
+      - name: Commit, push, and create Claude release
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 "${TARGET_SHA}")"
+          (
+            cd claude-release-repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if [ -n "$(git status --porcelain)" ]; then
+              git add -A
+              git commit -m "Sync Claude plugin ${VERSION} from memex ${SHORT_SHA}"
+              git push origin main
+            fi
+          )
+
+          TAG="v${VERSION}"
+          DOWNLOAD_ZIP="dist/release/agent-plugins/memex-claude.zip"
+          if gh release view "${TAG}" --repo "${RELEASE_REPO}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${DOWNLOAD_ZIP}" --clobber --repo "${RELEASE_REPO}"
+          else
+            gh release create "${TAG}" "${DOWNLOAD_ZIP}" \
+              --target main \
+              --title "${VERSION}" \
+              --notes "Memex Claude plugin ${VERSION}. Connect to the hosted Memex MCP with OAuth." \
+              --repo "${RELEASE_REPO}"
+          fi
+
+      - name: Record Claude plugin release in ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target plugin-claude \
+            --hash "${TARGET_HASH}" \
+            --sha "${TARGET_SHA}"
+
+  plugin-chatgpt:
+    name: Release ChatGPT plugin
+    if: ${{ fromJSON(inputs.targets)['plugin-chatgpt'] != null }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      RELEASE_REPO: ${{ github.repository_owner }}/memex-chatgpt
+      TARGET_HASH: ${{ fromJSON(inputs.targets)['plugin-chatgpt'] }}
+      TARGET_SHA: ${{ inputs.sha }}
+
+    steps:
+      - name: Check required secrets
+        env:
+          PLUGIN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          if [ -z "${PLUGIN_RELEASE_REPO_PUSH_TOKEN}" ]; then
+            echo "::error::Missing PLUGIN_RELEASE_REPO_PUSH_TOKEN secret required for plugin-chatgpt release."
+            exit 1
+          fi
+
+      - name: Checkout product commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set release-time version
+        id: version
+        run: |
+          VERSIONS_JSON="$(node scripts/deploy/release/set-release-versions.mjs --targets plugin-chatgpt)"
+          VERSION="$(VERSIONS_JSON="${VERSIONS_JSON}" node --input-type=module -e "const v = JSON.parse(process.env.VERSIONS_JSON)['plugin-chatgpt']; if (!v) throw new Error('Missing version for plugin-chatgpt'); process.stdout.write(String(v));")"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          pnpm run sync:release-version
+
+      - name: Package ChatGPT plugin
+        run: pnpm run package:chatgpt-plugin
+
+      - name: Clone ChatGPT release repo
+        env:
+          PLUGIN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          git clone \
+            "https://x-access-token:${PLUGIN_RELEASE_REPO_PUSH_TOKEN}@github.com/${RELEASE_REPO}.git" \
+            chatgpt-release-repo
+
+      - name: Sync and validate ChatGPT release repo
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          rm -rf chatgpt-release-repo/.agents chatgpt-release-repo/memex-chatgpt chatgpt-release-repo/memex-codex
+          rm -f chatgpt-release-repo/memex-codex.zip chatgpt-release-repo/memex-chatgpt.zip
+          mkdir -p chatgpt-release-repo/.agents/plugins
+
+          cp dist/client/agent-plugins/chatgpt/.agents/plugins/marketplace.json chatgpt-release-repo/.agents/plugins/marketplace.json
+          cp -R client/touchpoints/agent-plugins/chatgpt chatgpt-release-repo/memex-chatgpt
+          cp client/touchpoints/agent-plugins/chatgpt/README.md chatgpt-release-repo/README.md
+          cp client/touchpoints/agent-plugins/chatgpt/LICENSE chatgpt-release-repo/LICENSE
+          cp dist/release/agent-plugins/memex-chatgpt.zip chatgpt-release-repo/memex-chatgpt.zip
+
+          if [ ! -f chatgpt-release-repo/.gitignore ]; then
+            printf '.DS_Store\n' > chatgpt-release-repo/.gitignore
+          fi
+
+          node scripts/deploy/release/validate-agent-plugin-release.mjs \
+            --target plugin-chatgpt \
+            --dir chatgpt-release-repo \
+            --repo "${RELEASE_REPO}" \
+            --version "${VERSION}"
+
+      - name: Commit, push, and create ChatGPT release
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 "${TARGET_SHA}")"
+          (
+            cd chatgpt-release-repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if [ -n "$(git status --porcelain)" ]; then
+              git add -A
+              git commit -m "Sync ChatGPT plugin ${VERSION} from memex ${SHORT_SHA}"
+              git push origin main
+            fi
+          )
+
+          TAG="v${VERSION}"
+          DOWNLOAD_ZIP="dist/release/agent-plugins/memex-chatgpt.zip"
+          if gh release view "${TAG}" --repo "${RELEASE_REPO}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${DOWNLOAD_ZIP}" --clobber --repo "${RELEASE_REPO}"
+          else
+            gh release create "${TAG}" "${DOWNLOAD_ZIP}" \
+              --target main \
+              --title "${VERSION}" \
+              --notes "Memex ChatGPT plugin ${VERSION} (for ChatGPT and Codex). Connect to the hosted Memex MCP with OAuth." \
+              --repo "${RELEASE_REPO}"
+          fi
+
+      - name: Write OpenAI plugin directory upload reminder
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "## ChatGPT plugin ${VERSION} shipped"
+            echo ""
+            echo "The GitHub package and release are live at https://github.com/${RELEASE_REPO}/releases/tag/v${VERSION}."
+            echo ""
+            echo "**Manual step required:** OpenAI's ChatGPT plugin directory has no upload API. When skills or plugin metadata changed, download \`memex-chatgpt.zip\` from the release above and upload it in OpenAI's dashboard:"
+            echo ""
+            echo "- Dashboard: https://platform.openai.com/plugins"
+            echo "- Release ZIP: https://github.com/${RELEASE_REPO}/releases/download/v${VERSION}/memex-chatgpt.zip"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Record ChatGPT plugin release in ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target plugin-chatgpt \
+            --hash "${TARGET_HASH}" \
+            --sha "${TARGET_SHA}"
+
+  plugin-grok:
+    name: Release Grok plugin
+    if: ${{ fromJSON(inputs.targets)['plugin-grok'] != null }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      RELEASE_REPO: ${{ github.repository_owner }}/memex-grok
+      TARGET_HASH: ${{ fromJSON(inputs.targets)['plugin-grok'] }}
+      TARGET_SHA: ${{ inputs.sha }}
+
+    steps:
+      - name: Check required secrets
+        env:
+          PLUGIN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          if [ -z "${PLUGIN_RELEASE_REPO_PUSH_TOKEN}" ]; then
+            echo "::error::Missing PLUGIN_RELEASE_REPO_PUSH_TOKEN secret required for plugin-grok release."
+            exit 1
+          fi
+
+      - name: Checkout product commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set release-time version
+        id: version
+        run: |
+          VERSIONS_JSON="$(node scripts/deploy/release/set-release-versions.mjs --targets plugin-grok)"
+          VERSION="$(VERSIONS_JSON="${VERSIONS_JSON}" node --input-type=module -e "const v = JSON.parse(process.env.VERSIONS_JSON)['plugin-grok']; if (!v) throw new Error('Missing version for plugin-grok'); process.stdout.write(String(v));")"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          pnpm run sync:release-version
+
+      - name: Package Grok plugin
+        run: pnpm run package:grok-plugin
+
+      - name: Clone Grok release repo
+        env:
+          PLUGIN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          git clone \
+            "https://x-access-token:${PLUGIN_RELEASE_REPO_PUSH_TOKEN}@github.com/${RELEASE_REPO}.git" \
+            grok-release-repo
+
+      - name: Sync and validate Grok release repo
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          rm -rf grok-release-repo/.grok-plugin grok-release-repo/.claude-plugin grok-release-repo/.cursor-plugin grok-release-repo/mcp grok-release-repo/monitors grok-release-repo/skills
+          cp -R client/touchpoints/agent-plugins/grok/. grok-release-repo/
+          cp dist/release/agent-plugins/memex-grok.zip grok-release-repo/memex-grok.zip
+
+          node scripts/deploy/release/validate-agent-plugin-release.mjs \
+            --target plugin-grok \
+            --dir grok-release-repo \
+            --repo "${RELEASE_REPO}" \
+            --version "${VERSION}"
+
+      - name: Commit, push, and create Grok release
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_REPO_PUSH_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 "${TARGET_SHA}")"
+          (
+            cd grok-release-repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if [ -n "$(git status --porcelain)" ]; then
+              git add -A
+              git commit -m "Sync Grok plugin ${VERSION} from memex ${SHORT_SHA}"
+              git push origin main
+            fi
+          )
+
+          echo "release_sha=$(git -C grok-release-repo rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+
+          TAG="v${VERSION}"
+          DOWNLOAD_ZIP="dist/release/agent-plugins/memex-grok.zip"
+          if gh release view "${TAG}" --repo "${RELEASE_REPO}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${DOWNLOAD_ZIP}" --clobber --repo "${RELEASE_REPO}"
+          else
+            gh release create "${TAG}" "${DOWNLOAD_ZIP}" \
+              --target main \
+              --title "${VERSION}" \
+              --notes "Memex Grok plugin ${VERSION} (for Grok Build and Grok Bot). Connect to the hosted Memex MCP with OAuth." \
+              --repo "${RELEASE_REPO}"
+          fi
+
+      - name: Bump pinned SHA in xAI plugin marketplace
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          XAI_MARKETPLACE_PR_TOKEN: ${{ secrets.XAI_MARKETPLACE_PR_TOKEN }}
+          GROK_RELEASE_SHA: ${{ steps.push.outputs.release_sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/deploy/release/xai-marketplace-bump.mjs \
+            --sha "${GROK_RELEASE_SHA}" \
+            --plugin-repo "${RELEASE_REPO}" \
+            --version "${VERSION}"
+
+      - name: Record Grok plugin release in ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target plugin-grok \
+            --hash "${TARGET_HASH}" \
+            --sha "${TARGET_SHA}"
