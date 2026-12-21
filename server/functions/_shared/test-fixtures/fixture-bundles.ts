@@ -1,4 +1,4 @@
-/// <reference lib="deno.ns" />
+import { readFile } from "node:fs/promises";
 import aiChatAutoSearchSteveJobsBundle from "./bundles/ai-chat-auto-search-steve-jobs.ts";
 
 export type FixtureEmbeddingRecord = {
@@ -69,8 +69,9 @@ export async function loadFixtureBundle(
     );
   }
 
-  const nextPromise = Deno.readTextFile(
+  const nextPromise = readFile(
     new URL(`./bundles/${bundleFile}`, import.meta.url),
+    "utf8",
   ).then((source) => JSON.parse(source) as OpenRouterFixtureBundle);
   bundleCache.set(bundleId, nextPromise);
   return nextPromise;

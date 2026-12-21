@@ -270,7 +270,7 @@ async function buildFunctionsRuntime(stageDir) {
   execFileSync(
     process.execPath,
     [
-      path.join(repoRoot, "scripts/build-tools/prepare-functions.mjs"),
+      path.join(repoRoot, "scripts/build-tools/build-edge-functions.mjs"),
       ...functions.map(({ slug }) => slug),
     ],
     {

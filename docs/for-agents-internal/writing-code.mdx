@@ -55,22 +55,23 @@ If a wrapper starts making business decisions, it probably belongs in a higher l
 
 ## Edge functions
 
-For new edge functions, default to a runtime-agnostic handler plus a thin entry point in `server/functions/`.
+For new edge functions, default to a runtime-agnostic handler plus a route in the `function-routes.json` of its feature and an entry in `server/functions/functions.json`.
 
 Preferred shape:
 
 - backend-owned handler function typed with `FunctionHandlerDeps` / `FunctionHandlerOptions`
-- thin Deno entrypoint that forwards to the same handler
+- a route in `server/src/features/<feature>/function-routes.json` that names the handler module (`source`, relative to the feature folder) and its `handler` and `options` exports; the build generates the Node module that serves it, and `lazy: true` loads the handler module on the first request
+- an entry in `server/functions/functions.json`, which sets `verify_jwt` and makes the runtimes serve the function
 - direct-invoke registry entry when the function is part of the normal callable surface
 
 When writing a new edge function:
 
-- put product logic in the shared handler, not in the raw edge entrypoint
+- put product logic in the shared handler, not in a custom entry point
 - avoid backend-only alias or runtime assumptions in the shared handler path
-- keep request parsing, CORS, and transport-only details in the thin edge wrapper
+- keep request parsing, CORS, and transport-only details in the shared wrapper (`server/functions/_shared/wrapper.ts`)
 - if the function triggers other backend functions internally, prefer the backend-owned invoke helpers so tests can observe the same behavior without real HTTP
 
-If a new edge function cannot follow this pattern, treat that as an exception and explain why in your handoff.
+If a new edge function cannot follow this pattern, give it a custom module that default-exports its request handler at `server/functions/<name>/index.ts`, an entry in `server/functions/functions.json` and no route in a `function-routes.json`. Treat that as an exception and explain why in your handoff.
 
 ## Error capture
 

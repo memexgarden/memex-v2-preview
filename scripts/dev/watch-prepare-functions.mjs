@@ -70,7 +70,7 @@ async function runPrepareFunctions() {
 
 const watcher = watch(WATCH_PATHS, {
   ignoreInitial: true,
-  ignored: ["**/vendored/**", "**/compiled/**"],
+  ignored: "**/compiled/**",
 });
 
 watcher.on("all", (_event, changedPath) => {

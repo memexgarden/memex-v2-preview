@@ -385,16 +385,6 @@ function readSearchSessionMaxBytes(): number {
 }
 
 function resolveEnvValue(key: string): string | null {
-  const denoEnvGetter = (
-    globalThis as {
-      Deno?: { env?: { get?: (name: string) => string | undefined } };
-    }
-  ).Deno?.env?.get;
-  const denoValue = denoEnvGetter?.(key)?.trim();
-  if (denoValue) {
-    return denoValue;
-  }
-
   const nodeValue = (
     globalThis as {
       process?: {
@@ -432,16 +422,6 @@ export async function createV1SubscriberBackfillWorkflow(options: {
 }
 
 function readPdfSourceStorageBucket(): string {
-  const denoEnvGetter = (
-    globalThis as {
-      Deno?: { env?: { get?: (key: string) => string | undefined } };
-    }
-  ).Deno?.env?.get;
-  const denoValue = denoEnvGetter?.("PDF_SOURCE_STORAGE_BUCKET")?.trim();
-  if (denoValue) {
-    return denoValue;
-  }
-
   const nodeValue = (
     globalThis as {
       process?: {

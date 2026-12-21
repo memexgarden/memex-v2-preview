@@ -93,8 +93,8 @@ export const COMPONENT_SPECS = {
   functionsShared: {
     paths: [
       "server/functions/functions.json",
+      "server/functions/import-map.json",
       "server/functions/_shared",
-      ":(exclude)server/functions/_shared/vendored",
       "server/services/railway/functions",
       "server/src",
       // esbuild bundles these launcher modules from server code; the
@@ -109,8 +109,7 @@ export const COMPONENT_SPECS = {
       "pnpm-lock.yaml",
       "pnpm-workspace.yaml",
       "client/touchpoints/self-hosting/runtime-dependencies/package.json",
-      "scripts/build-tools/prepare-functions.mjs",
-      "scripts/build-tools/fix-vendored-imports.mjs",
+      "scripts/build-tools/build-edge-functions.mjs",
       "scripts/build-tools/generate-self-hosted-function-options.mjs",
       "scripts/deploy/compile-railway-function-snapshot.mjs",
       "scripts/edge-functions",

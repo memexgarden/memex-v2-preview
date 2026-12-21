@@ -1,11 +1,11 @@
-/// <reference lib="deno.ns" />
+import { readFile } from "node:fs/promises";
 import {
   createFunctionHandler,
   type WrapperDeps,
   type WrapperOptions,
 } from "../_shared/wrapper.ts";
-import { createObjectStorageService } from "../_shared/vendored/server-src/services/object-storage.ts";
-import { backgroundWorkerServiceAuth } from "../_shared/vendored/server-src/functions/background-worker-service-auth.ts";
+import { createObjectStorageService } from "~/services/object-storage.ts";
+import { backgroundWorkerServiceAuth } from "~/functions/background-worker-service-auth.ts";
 import {
   buildStoragePrefix,
   normalizeDpi,
@@ -32,7 +32,7 @@ const options: WrapperOptions = {
 };
 
 function createPdfSourceService(): PdfSourceService {
-  return new PdfSourceService(Deno.readFile.bind(Deno));
+  return new PdfSourceService((path) => readFile(path));
 }
 
 export function resolvePdfSource(
@@ -55,4 +55,4 @@ async function screenshotPdf(
 
 const handler = createFunctionHandler(options, screenshotPdf);
 
-Deno.serve(handler);
+export default handler;

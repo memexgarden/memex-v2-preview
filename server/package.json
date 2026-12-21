@@ -5,11 +5,12 @@
   "scripts": {
     "build": "node ../scripts/checks/run-shared-check.mjs build-backend pnpm --filter server run build:unlocked",
     "build:unlocked": "pnpm run check",
-    "check": "pnpm run check:src && pnpm run check:scripts",
+    "check": "pnpm run check:src && pnpm run check:scripts && pnpm run check:functions",
     "check:all": "pnpm run check && pnpm run check:tests",
     "check:src": "node ../scripts/checks/run-shared-check.mjs --no-confirm --watcher-tsconfig tsconfig.checker.json check-backend-src sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/backend-checker.tsbuildinfo --project tsconfig.checker.json \"$@\"' sh",
     "check:src:tests": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-backend-src-tests sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/backend-tests.tsbuildinfo --project tsconfig.tests.json \"$@\"' sh",
     "check:scripts": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-backend-scripts sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/backend-scripts.tsbuildinfo --project tsconfig.scripts.json \"$@\"' sh",
+    "check:functions": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-backend-functions sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/backend-functions.tsbuildinfo --project functions/tsconfig.json \"$@\"' sh",
     "check:scripts:tests": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-backend-scripts-tests sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/backend-scripts-tests.tsbuildinfo --project tsconfig.scripts.tests.json \"$@\"' sh",
     "check:tests": "pnpm run check:src:tests && pnpm run check:scripts:tests",
     "check:watch": "mkdir -p ../build/tsc && tsc --noEmit --watch --incremental --tsBuildInfoFile ../build/tsc/backend-checker-watch.tsbuildinfo --project tsconfig.checker.json",

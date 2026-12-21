@@ -106,7 +106,7 @@
     "dev:local-api:tunnel": "node scripts/dev/run-local-api-cloudflare-tunnel.mjs",
     "build:backend": "node scripts/checks/run-shared-check.mjs build-backend pnpm run build:backend:unlocked",
     "build:backend:unlocked": "pnpm run prepare:functions && pnpm --filter server run build:unlocked",
-    "prepare:functions": "node scripts/build-tools/prepare-functions.mjs",
+    "prepare:functions": "node scripts/build-tools/build-edge-functions.mjs",
     "build:functions": "node scripts/checks/run-shared-check.mjs --no-confirm build-functions node scripts/build-tools/build-edge-functions.mjs",
     "dev:mobile": "pnpm --filter mobile run start",
     "dev:mobile:prod-backend": "cd client/touchpoints/mobile && pnpm run start:prod-backend",

@@ -6,7 +6,7 @@ Postgres `pgvector` (`content_search_chunks.embedding`), `pg_trgm`, `update_sear
 
 ## Architecture
 
-- **Edge Function entry point:** `server/functions/index-content/index.ts`
+- **Function route:** `index-content` in `server/src/features/search/function-routes.json`
 - **Orchestration & finalization:** `server/src/features/search/logic/index-content.ts`
 - **Type dispatch & worker:** `server/src/features/search/logic/index-content-worker.ts` (`loadHandler`)
 - **Per-type handlers:** `server/src/features/search/indexing/handlers/<type>.ts`

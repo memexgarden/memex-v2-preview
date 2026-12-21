@@ -203,8 +203,8 @@ export class EdgeDependencyCompiler {
       baseUrl: this.shared,
       paths: {
         "@shared/*": ["*"],
-        "@app/common/*": ["vendored/common/*"],
-        "~/*": ["vendored/server-src/*"],
+        "@app/common/*": ["../../../common/src/*"],
+        "~/*": ["../../src/*"],
       },
       allowImportingTsExtensions: true,
       allowJs: true,
@@ -217,9 +217,9 @@ export class EdgeDependencyCompiler {
       wrapper: "wrapper.ts",
       edgeServices: "services.ts",
       edgeStorage: "storage.ts",
-      services: "vendored/server-src/services/index.ts",
-      storage: "vendored/server-src/storage/backend-storage.ts",
-      workflows: "vendored/server-src/functions/workflows.ts",
+      services: "../../src/services/index.ts",
+      storage: "../../src/storage/backend-storage.ts",
+      workflows: "../../src/functions/workflows.ts",
     };
     this.sources = Object.fromEntries(
       Object.entries(sourcePaths).map(([name, file]) => {
@@ -426,19 +426,11 @@ export class EdgeDependencyCompiler {
         node.expression.kind === ts.SyntaxKind.ImportKeyword
       ) {
         const specifier = node.arguments[0];
-        if (!specifier || !ts.isStringLiteral(specifier)) {
-          // Sentry selects its external npm package specifier for Deno
-          // or Node at runtime; it cannot load application dependencies.
-          if (
-            !node
-              .getSourceFile()
-              .fileName.endsWith("/features/error-handling/services/sentry.ts")
-          ) {
-            throw new Error(
-              `Nonliteral dynamic import requires an explicit dependency contract: ${node.getSourceFile().fileName}`,
-            );
-          }
-        } else followSymbol(checker.getSymbolAtLocation(specifier));
+        if (!specifier || !ts.isStringLiteral(specifier))
+          throw new Error(
+            `Nonliteral dynamic import requires an explicit dependency contract: ${node.getSourceFile().fileName}`,
+          );
+        followSymbol(checker.getSymbolAtLocation(specifier));
       }
       if (ts.isIdentifier(node))
         followSymbol(checker.getSymbolAtLocation(node));
@@ -494,9 +486,8 @@ export class EdgeDependencyCompiler {
       ) {
         const specifier = node.arguments[0];
         if (specifier && ts.isStringLiteral(specifier)) {
-          const source = this.program.getSourceFile(
-            path.resolve(this.shared, specifier.text),
-          );
+          const source =
+            checker.getSymbolAtLocation(specifier)?.valueDeclaration;
           if (source && !this.templateFiles.has(source.fileName)) visit(source);
         }
       }
