@@ -334,13 +334,36 @@ jobs:
           path: .live-start-passed
           key: ${{ needs.plan.outputs.live-start-key }}
 
+  # The dashboard rendering benchmark of testing/performance.project.mjs, when
+  # a rendering input changed. `pr:check` uses the same selection. An invalid
+  # run, a layout error or an incompatible baseline fails the job. REVIEW flags
+  # are notes: on Linux, unchanged inputs give other counts than the Apple
+  # Silicon baseline. docs/agents/testing.md (Rendering benchmark) has the rest.
+  # Ubuntu 24.04 on a GitHub runner, because the Playwright of the benchmark
+  # cannot install its Chromium on newer images.
+  performance:
+    name: Rendering benchmark
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run the benchmark
+        uses: ./.github/actions/rendering-benchmark
+
   # GitHub counts a skipped job as passed for a required check, and blocks
   # merging draft pull requests natively. On ready pull requests and pushes to
   # `main`, this job aggregates readiness and verifies every skip had a passed
-  # input-hash marker from `plan`.
+  # input-hash marker from `plan`. The benchmark has no marker and skips only
+  # on `main`.
   passed:
     name: CI passed
-    needs: [plan, checks, scripts, build, tests, browser]
+    needs: [plan, checks, scripts, build, tests, browser, performance]
     if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -354,7 +377,8 @@ jobs:
             needs.checks.result != 'success' ||
             !(needs.scripts.result == 'success' || (needs.scripts.result == 'skipped' && needs.plan.outputs.scripts-passed == 'true')) ||
             !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
-            !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true'))
+            !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true')) ||
+            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && github.event_name == 'push'))
           }}
         run: |
           echo 'CI is blocked until all required jobs pass.'

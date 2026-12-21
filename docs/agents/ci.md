@@ -75,8 +75,15 @@ extension locations.
 - **Browser tests and live start** opens the built web app in a real browser
   for a small set of scenarios (`test:browser`), and proves that the built
   server starts (`test:live-start`). The name of the job has the head commit.
+- **Rendering benchmark** runs the dashboard benchmark on a ready pull request
+  that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
+  Playwright of the benchmark cannot install its Chromium on newer images. An
+  invalid run, a layout error or an incompatible baseline fails it. Its
+  `REVIEW` flags are notes, because unchanged inputs on Linux give other counts
+  than the Apple Silicon baseline. The job keeps
+  the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
-  already passed.
+  already passed. The benchmark has no marker, and skips only on `main`.
 
 Each job except "Checks" has a hash of the files that it reads. When a job
 passed for the same hash before, it does not run again.
