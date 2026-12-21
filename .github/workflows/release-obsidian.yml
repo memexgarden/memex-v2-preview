@@ -1,0 +1,184 @@
+name: Release Obsidian Plugin
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      targets:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  release:
+    name: Release Obsidian plugin
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    env:
+      OBSIDIAN_RELEASE_REPO: memexgarden/memex-obsidian
+
+    steps:
+      - name: Validate target input
+        id: target
+        env:
+          TARGETS_JSON: ${{ inputs.targets }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync } from "node:fs";
+          const targets = JSON.parse(process.env.TARGETS_JSON || "{}");
+          const hash = targets.obsidian;
+          if (typeof hash !== "string" || hash.trim().length === 0) {
+            console.error('Missing non-empty "obsidian" target hash in inputs.targets.');
+            process.exit(1);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `hash=${hash.trim()}\n`);
+          EOF
+
+      - name: Validate Obsidian release token
+        env:
+          OBSIDIAN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.OBSIDIAN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          if [ -z "${OBSIDIAN_RELEASE_REPO_PUSH_TOKEN}" ]; then
+            echo "Missing required secret: OBSIDIAN_RELEASE_REPO_PUSH_TOKEN" >&2
+            exit 1
+          fi
+
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set Obsidian release version
+        run: |
+          node scripts/deploy/release/set-release-versions.mjs --targets obsidian
+          pnpm run sync:release-version
+
+      - name: Build Obsidian plugin
+        run: OBSIDIAN_INCLUDE_SOURCEMAP=true pnpm run build:obsidian:plugin:prod
+
+      - name: Reject telemetry in Obsidian bundle
+        run: |
+          if grep -En "sentry|ingest\.us\.sentry|BrowserClient|captureException" dist/client/obsidian/main.js; then
+            echo "Obsidian bundle still contains telemetry symbols" >&2
+            exit 1
+          fi
+
+      - name: Clone Obsidian release repo
+        env:
+          OBSIDIAN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.OBSIDIAN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          AUTH_HEADER="$(printf 'x-access-token:%s' "${OBSIDIAN_RELEASE_REPO_PUSH_TOKEN}" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+            clone "https://github.com/${OBSIDIAN_RELEASE_REPO}.git" obsidian-release-repo
+
+      - name: Sync release repo files
+        run: |
+          node scripts/build-tools/sync-release-version.mjs \
+            --obsidian-release-repo-dir "$GITHUB_WORKSPACE/obsidian-release-repo"
+          node obsidian-release-repo/scripts/sync-public-files.mjs "$GITHUB_WORKSPACE"
+          node scripts/build-tools/sync-release-version.mjs \
+            --obsidian-release-repo-dir "$GITHUB_WORKSPACE/obsidian-release-repo"
+          cp client/touchpoints/obsidian/README.md obsidian-release-repo/README.md
+
+      - name: Export release artifacts
+        run: node obsidian-release-repo/scripts/export-release-artifacts.mjs "$GITHUB_WORKSPACE"
+
+      - name: Validate release repo
+        run: pnpm --dir obsidian-release-repo run validate
+
+      - name: Package Obsidian download zip
+        run: bash scripts/build-tools/package-obsidian-plugin-download.sh
+
+      - name: Sync download zip into release repo
+        run: |
+          DOWNLOAD_ZIP="dist/release/obsidian/memex-obsidian.zip"
+          if [ ! -f "${DOWNLOAD_ZIP}" ]; then
+            echo "Missing Obsidian download zip: ${DOWNLOAD_ZIP}" >&2
+            exit 1
+          fi
+          cp "${DOWNLOAD_ZIP}" obsidian-release-repo/memex-obsidian.zip
+
+      - name: Commit and push release repo changes
+        env:
+          OBSIDIAN_RELEASE_REPO_PUSH_TOKEN: ${{ secrets.OBSIDIAN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; console.log(JSON.parse(readFileSync('config/release-version.json', 'utf8')).obsidian.version);")"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          AUTH_HEADER="$(printf 'x-access-token:%s' "${OBSIDIAN_RELEASE_REPO_PUSH_TOKEN}" | base64 | tr -d '\n')"
+          cd obsidian-release-repo
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "Sync ${VERSION} from memex ${SHORT_SHA}"
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+              push origin main
+          fi
+
+          git tag -f "${VERSION}"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+            push origin "refs/tags/${VERSION}" --force
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.OBSIDIAN_RELEASE_REPO_PUSH_TOKEN }}
+        run: |
+          VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; console.log(JSON.parse(readFileSync('config/release-version.json', 'utf8')).obsidian.version);")"
+          RELEASE_DIR="$GITHUB_WORKSPACE/obsidian-release-repo/dist/release/${VERSION}"
+          RELEASE_FILES=(
+            "${RELEASE_DIR}/main.js"
+            "${RELEASE_DIR}/manifest.json"
+            "${RELEASE_DIR}/styles.css"
+          )
+
+          for file in "${RELEASE_FILES[@]}"; do
+            if [ ! -f "${file}" ]; then
+              echo "Missing release artifact: ${file}" >&2
+              exit 1
+            fi
+          done
+
+          if gh release view "${VERSION}" --repo "${OBSIDIAN_RELEASE_REPO}" >/dev/null 2>&1; then
+            gh release upload "${VERSION}" \
+              "${RELEASE_FILES[@]}" \
+              --clobber \
+              --repo "${OBSIDIAN_RELEASE_REPO}"
+          else
+            gh release create "${VERSION}" \
+              "${RELEASE_FILES[@]}" \
+              --title "${VERSION}" \
+              --notes "Automated release for Memex Obsidian plugin ${VERSION}." \
+              --repo "${OBSIDIAN_RELEASE_REPO}"
+          fi
+
+      - name: Record Obsidian release in ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_HASH: ${{ steps.target.outputs.hash }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target obsidian \
+            --hash "$TARGET_HASH" \
+            --sha "$RELEASE_SHA"
