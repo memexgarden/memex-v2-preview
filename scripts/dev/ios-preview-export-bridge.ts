@@ -10,6 +10,14 @@ import { writeFile } from "node:fs/promises";
 import { resolveMemexWebAppOrigin } from "./local-web-origin.mjs";
 
 type DevicePreset = "iphone" | "ipad" | "ratio1024x500";
+type PreviewDeviceSetter = (preset: DevicePreset) => void;
+
+declare global {
+  // The /iospreview page sets this under `previewDeviceSetterKey`.
+  interface Window {
+    __setIosPreviewDevicePreset?: PreviewDeviceSetter;
+  }
+}
 
 type ExportedFile = {
   device: DevicePreset;

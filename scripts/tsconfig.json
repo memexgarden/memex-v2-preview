@@ -1,0 +1,38 @@
+// The type check of the scripts, the agent hooks and the lint plugins. Node
+// runs these files as they are and removes only the types, so
+// `erasableSyntaxOnly` rejects other syntax, and `verbatimModuleSyntax` keeps
+// type-only imports out of the run time.
+//
+// `DOM` types the callbacks that Playwright runs in the page, as in
+// `testing/e2e/tsconfig.json`.
+//
+// The `build-tools/*.ts` files run under tsx with the client configuration
+// and import client sources through its aliases, so this check leaves them to
+// the client build checks.
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ESNext", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": ["**/*.ts", "../.agents/hooks/*.ts", "../lint/*.ts"],
+  "exclude": [
+    "build-tools/**",
+    "**/*.test.ts",
+    "*-fixture.ts",
+    "*-fixtures.ts",
+    "../.agents/hooks/*.test.ts",
+    "../lint/*.test.ts",
+    "../lint/lint-fixture.ts",
+    "../lint/lint-test-helpers.ts"
+  ]
+}
