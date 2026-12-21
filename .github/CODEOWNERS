@@ -1,0 +1,4 @@
+# Protect automated release workflows, deployment scripts, and ownership rules.
+/.github/workflows/ @blackforestboi
+/scripts/deploy/ @blackforestboi
+/.github/CODEOWNERS @blackforestboi

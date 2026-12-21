@@ -242,7 +242,11 @@
     "pr:ship": "node scripts/dev/memex-change.mjs require && node scripts/pr-ready.ts ship-all",
     "pr:push": "node scripts/dev/memex-change.mjs require && node scripts/pr-ready.ts push-all",
     "issues:init": "node scripts/issues-init.ts",
-    "issues:join": "node scripts/issues-join.ts"
+    "issues:join": "node scripts/issues-join.ts",
+    "release:hashes": "node scripts/deploy/release/target-hashes.mjs",
+    "release:ledger": "node scripts/deploy/release/ledger.mjs",
+    "release:plan": "node scripts/deploy/release/plan.mjs",
+    "release:set-versions": "node scripts/deploy/release/set-release-versions.mjs"
   },
   "devDependencies": {
     "@beads/bd": "1.3.4",
