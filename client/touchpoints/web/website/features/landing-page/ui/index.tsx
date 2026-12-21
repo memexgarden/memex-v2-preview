@@ -233,9 +233,8 @@ const questions: [string, ReactNode][] = [
     "Do I pay extra for summaries and AI chat inside Memex?",
     <>
       No. Memex doesn’t charge extra for summaries or AI chat. You can use your
-      existing ChatGPT subscription through OpenAI Codex, connect Claude or
-      Grok, or use your own OpenRouter API key. Your provider’s usual rates and
-      usage limits apply.
+      existing ChatGPT subscription, connect Claude or Grok, or use your own
+      OpenRouter API key. Your provider’s usual rates and usage limits apply.
       <br />
       <br />
       You still pay for saving and processing the content you’re summarising.{" "}

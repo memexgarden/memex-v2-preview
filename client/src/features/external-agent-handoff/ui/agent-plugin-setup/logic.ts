@@ -4,9 +4,10 @@ import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-ru
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import { MEMEX_CODEX_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/codex-plugin-install-url";
-import { MEMEX_CLAUDE_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/claude-plugin-install-url";
-import { MEMEX_GROK_PLUGIN_INSTALL_PROMPT } from "@/features/dashboard/grok-plugin-install-url";
+import {
+  getAgentPluginInstallPrompt,
+  getAgentPluginProvider,
+} from "./agent-plugin-prompts";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
 import {
@@ -401,8 +402,8 @@ export class AgentPluginSetupLogic extends Logic<
     selectedAgentPlugin: AgentPluginId,
     attemptId: number,
   ): Promise<void> {
-    const provider = this.getAgentPluginProvider(selectedAgentPlugin);
-    const installPrompt = this.getAgentPluginInstallPrompt(selectedAgentPlugin);
+    const provider = getAgentPluginProvider(selectedAgentPlugin);
+    const installPrompt = getAgentPluginInstallPrompt(selectedAgentPlugin);
     const user = this.currentUser;
     if (!provider || !installPrompt || !user) {
       if (!this.isCurrentAuthAttempt(attemptId)) return;
@@ -548,9 +549,7 @@ export class AgentPluginSetupLogic extends Logic<
         return;
       }
       if (
-        settings.mcpConnected?.[
-          this.getAgentPluginProvider(selectedAgentPlugin)
-        ]
+        settings.mcpConnected?.[getAgentPluginProvider(selectedAgentPlugin)]
       ) {
         return;
       }
@@ -583,29 +582,6 @@ export class AgentPluginSetupLogic extends Logic<
     this.currentInputs.onConnected?.(selectedAgentPlugin, launchContext);
   }
 
-  private getAgentPluginProvider(
-    selectedAgentPlugin: AgentPluginId,
-  ): "codex" | "claude" | "grok" {
-    if (selectedAgentPlugin === "chatgpt") return "codex";
-    if (selectedAgentPlugin === "claude") return "claude";
-    return "grok";
-  }
-
-  private getAgentPluginInstallPrompt(
-    selectedAgentPlugin: AgentPluginId | null,
-  ): string | null {
-    if (selectedAgentPlugin === "chatgpt") {
-      return MEMEX_CODEX_PLUGIN_INSTALL_PROMPT;
-    }
-    if (selectedAgentPlugin === "claude") {
-      return MEMEX_CLAUDE_PLUGIN_INSTALL_PROMPT;
-    }
-    if (selectedAgentPlugin === "grok") {
-      return MEMEX_GROK_PLUGIN_INSTALL_PROMPT;
-    }
-    return null;
-  }
-
   private getSelectedAgentPluginWebInstallUrl(): string | null {
     const installPrompt = this.getAgentPluginSetupPrompt();
     const target = this.getSelectedExternalAgentLaunchTarget("web");
@@ -628,7 +604,7 @@ export class AgentPluginSetupLogic extends Logic<
     const selectedAgentPlugin = this.state.selectedAgentPlugin;
     if (!selectedAgentPlugin) return null;
 
-    const provider = this.getAgentPluginProvider(selectedAgentPlugin);
+    const provider = getAgentPluginProvider(selectedAgentPlugin);
     return { provider, destination };
   }
 
@@ -647,6 +623,6 @@ export class AgentPluginSetupLogic extends Logic<
   }
 
   private getAgentPluginSetupPrompt(): string | null {
-    return this.getAgentPluginInstallPrompt(this.state.selectedAgentPlugin);
+    return getAgentPluginInstallPrompt(this.state.selectedAgentPlugin);
   }
 }

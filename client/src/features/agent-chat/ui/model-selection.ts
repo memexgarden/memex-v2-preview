@@ -39,7 +39,7 @@ export const PROVIDER_RUNTIME_LABELS: Record<
   AiRuntimeConnection["provider"],
   string
 > = {
-  codex: "OpenAI Codex",
+  codex: "ChatGPT",
   claude: "Claude",
   grok: "Grok",
   muse: "Muse Code",

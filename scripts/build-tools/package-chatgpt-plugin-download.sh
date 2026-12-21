@@ -2,11 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SOURCE_DIR="client/touchpoints/agent-plugins/codex"
-OUTPUT_ZIP_NAME="$(cd "$ROOT_DIR" && node --input-type=module -e "import { getCodexPluginDownloadFileName } from './scripts/build-tools/release-version.mjs'; process.stdout.write(getCodexPluginDownloadFileName());")"
+SOURCE_DIR="client/touchpoints/agent-plugins/chatgpt"
+OUTPUT_ZIP_NAME="memex-chatgpt.zip"
 TARGET="${MEMEX_PLUGIN_TARGET:-production}"
-PLUGIN_DIR="memex-codex"
-ARTIFACT_DIRECTORY="codex"
+PLUGIN_DIR="memex-chatgpt"
+ARTIFACT_DIRECTORY="chatgpt"
 
 case "$TARGET" in
     production|prod)
@@ -15,13 +15,13 @@ case "$TARGET" in
     local|development|dev)
         MCP_URL="http://localhost:8788/mcp"
         PLUGIN_DIR="memex-dev"
-        ARTIFACT_DIRECTORY="codex-dev"
+        ARTIFACT_DIRECTORY="chatgpt-dev"
         OUTPUT_ZIP_NAME="memex-dev.zip"
         ;;
     development-production|dev-production)
         MCP_URL="https://memex.garden/api/mcp"
         PLUGIN_DIR="memex-dev"
-        ARTIFACT_DIRECTORY="codex-dev"
+        ARTIFACT_DIRECTORY="chatgpt-dev"
         OUTPUT_ZIP_NAME="memex-dev.zip"
         ;;
     *)
@@ -91,7 +91,7 @@ if (isDev) {
 
 
 } else {
-    // The monorepo marketplace points at the source folder; the package keeps the plugin at ./memex-codex.
+    // The monorepo marketplace points at the source folder; the package keeps the plugin at ./memex-chatgpt.
     const marketplacePath = path.join(stagingDir, '.agents', 'plugins', 'marketplace.json')
     const marketplace = JSON.parse(readFileSync(marketplacePath, 'utf8'))
     const entry = marketplace.plugins.find((plugin) => plugin.name === 'memex')

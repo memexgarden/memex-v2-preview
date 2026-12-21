@@ -160,7 +160,7 @@ export class SkillDetailPageLogic extends Logic<
     return marked.parse(
       `# How to use ${skill.title}
 
-Use this skill when you want an agent like Claude, OpenClaw, Codex, or another assistant to work with your Memex second brain for this workflow.
+Use this skill when you want an agent like Claude, OpenClaw, ChatGPT, or another assistant to work with your Memex second brain for this workflow.
 
 ## 1. Copy the skill
 

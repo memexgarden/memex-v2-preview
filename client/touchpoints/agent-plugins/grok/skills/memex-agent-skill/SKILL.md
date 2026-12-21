@@ -107,8 +107,12 @@ The `sharing` purpose appears only when the user has that feature enabled.
 - Out of credits: https://memex.garden/dashboard?pricing=1
 - Malformed request or unknown parameter: re-read https://docs.memex.garden/general/available-endpoints and retry with the documented field names.
 
-## Grok Build authentication
+## Grok authentication
 
-If authentication is missing or stale, open `/mcps`, select `memex`, and
-complete the OAuth flow. Start a new Grok Build session before retrying so its
-tool catalogue includes the authenticated Memex actions.
+- **Grok Build**: if authentication is missing or stale, open `/mcps`, select
+  `memex`, and complete the OAuth flow. Start a new Grok Build session before
+  retrying so its tool catalogue includes the authenticated Memex actions.
+- **Grok Bot**: install or enable the Memex connector under **Settings →
+  Plugins**, then complete its browser OAuth flow. Enable this packaged skill
+  for the current Bot and start a new conversation before retrying so the Bot
+  can discover the authenticated Memex actions.

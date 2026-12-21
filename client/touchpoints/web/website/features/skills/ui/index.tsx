@@ -88,7 +88,7 @@ export const LandingSkillsPreviewContent: FC = () => {
               undefined,
             )}
           >
-            Discover skills and plugins for Claude, Openclaw, Codex or your
+            Discover skills and plugins for Claude, Openclaw, ChatGPT or your
             favourite agents to tap into your Memex second brain
           </span>
         </div>
@@ -191,7 +191,7 @@ export const SkillsOverviewPage: FC = () => {
     >
       <SEOMeta
         title="Memex Skills"
-        description="Discover skills and plugins for Claude, Openclaw, Codex, and other agents powered by your Memex second brain."
+        description="Discover skills and plugins for Claude, Openclaw, ChatGPT, and other agents powered by your Memex second brain."
         canonicalUrl={getWebsiteUrl("/skills")}
       />
       <div
@@ -210,7 +210,7 @@ export const SkillsOverviewPage: FC = () => {
               undefined,
             )}
           >
-            Discover skills and plugins for Claude, Openclaw, Codex or your
+            Discover skills and plugins for Claude, Openclaw, ChatGPT or your
             favourite agents to tap into your Memex second brain
           </span>
         </header>

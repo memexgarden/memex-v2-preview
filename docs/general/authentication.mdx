@@ -43,7 +43,7 @@ OAuth bearer tokens work on authenticated public API endpoints and on `https://m
 Use API keys for:
 
 - direct REST calls
-- the Codex plugin bundle
+- the ChatGPT plugin bundle
 - local Claude Code setups
 - raw MCP clients that can send custom headers or query parameters
 - local scripts and hooks
@@ -161,7 +161,7 @@ Already-existing account response:
 ## Troubleshooting
 
 - Claude plugin redirects to `localhost` and Safari cannot connect: return to Claude and retry the plugin connection. The local callback only works while Claude is waiting for the OAuth result.
-- Codex or local Claude Code setup is missing credentials: export `MEMEX_BEARER_TOKEN` or `MEMEX_API_KEY` before launching the client.
+- ChatGPT plugin or local Claude Code setup is missing credentials: export `MEMEX_BEARER_TOKEN` or `MEMEX_API_KEY` before launching the client.
 - Missing or stale API key: regenerate the key in **Settings -> MCP server**.
 - `401 Unauthorized` or `Authentication required`: verify that the bearer token or API key matches the auth mode expected by that client.
 - `401 Unauthorized` from `/checkout`: send a Memex API key (`X-Api-Key`); OAuth bearer tokens are refused there.

@@ -56,8 +56,8 @@ export const FOOTER_DOWNLOAD_LINKS: ReadonlyArray<FooterLinkConfig> = [
     rel: "noopener noreferrer",
   },
   {
-    label: "Codex",
-    href: getDocsUrl("/for-agents/codex-plugin"),
+    label: "ChatGPT",
+    href: getDocsUrl("/for-agents/chatgpt-plugin"),
     target: "_blank",
     rel: "noopener noreferrer",
   },

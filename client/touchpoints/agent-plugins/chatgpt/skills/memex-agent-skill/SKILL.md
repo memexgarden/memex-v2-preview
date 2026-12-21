@@ -107,9 +107,11 @@ The `sharing` purpose appears only when the user has that feature enabled.
 - Out of credits: https://memex.garden/dashboard?pricing=1
 - Malformed request or unknown parameter: re-read https://docs.memex.garden/general/available-endpoints and retry with the documented field names.
 
-## Grok Bot authentication
+## ChatGPT authentication
 
-Install or enable the Memex connector under **Settings → Plugins**, then
-complete its browser OAuth flow. Enable this packaged skill for the current Bot
-and start a new conversation before retrying so the Bot can discover the
-authenticated Memex actions.
+If authentication is missing or stale on the command line, run
+`codex mcp login memex`. The command opens the authorization URL automatically.
+Only open the printed URL manually if it reports that browser launch failed.
+Complete sign-in, then start a new task before retrying so its tool catalogue
+includes the authenticated Memex actions. In ChatGPT, connect Memex through the
+plugin authentication prompt and start a new chat before retrying.
