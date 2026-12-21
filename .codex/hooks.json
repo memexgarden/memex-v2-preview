@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "REPO_ROOT=\"$(git rev-parse --show-toplevel)\" && pnpm --dir \"$REPO_ROOT\" exec node \"$REPO_ROOT/.agents/hooks/guard-pr-commands.ts\" codex",
+            "command": "REPO_ROOT=\"$(git rev-parse --show-toplevel)\" && pnpm --dir \"$REPO_ROOT\" --config.verify-deps-before-run=false exec node \"$REPO_ROOT/.agents/hooks/guard-pr-commands.ts\" codex",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "REPO_ROOT=\"$(git rev-parse --show-toplevel)\" && pnpm --dir \"$REPO_ROOT\" exec node \"$REPO_ROOT/scripts/dev/guard-memex-instructions.mjs\"",
+            "command": "REPO_ROOT=\"$(git rev-parse --show-toplevel)\" && pnpm --dir \"$REPO_ROOT\" --config.verify-deps-before-run=false exec node \"$REPO_ROOT/scripts/dev/guard-memex-instructions.mjs\"",
             "timeout": 10
           }
         ]
