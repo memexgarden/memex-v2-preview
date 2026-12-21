@@ -1,3 +1,8 @@
+import {
+  getListKeyboardMove,
+  isListKeyboardKey,
+  scrollHighlightedRowIntoView,
+} from "@/features/resource-picker/ui/list-keyboard";
 import type { SpecialTagType } from "@app/common/features/page-interactions/constants";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
@@ -73,3 +78,34 @@ export const X_POST_SAVE_TYPE_FILTERS: ReadonlyArray<{
   { type: "like", label: "Likes" },
   { type: "retweet", label: "Retweets" },
 ];
+
+/** Applies the shared arrow-key move to a flat list, and Enter to its highlighted row. */
+export function handleFlatListKey(params: {
+  event: SidebarKeyboardEvent;
+  rowIds: string[];
+  highlightedRowId: string | undefined;
+  listElement: Element | null;
+  onHighlight: (index: number) => void;
+  onActivate: () => void;
+}) {
+  const { event } = params;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    params.onActivate();
+    return;
+  }
+  if (!isListKeyboardKey(event.key)) {
+    return;
+  }
+  const move = getListKeyboardMove(
+    event.key,
+    params.rowIds.map((rowId) => ({ rowId })),
+    params.highlightedRowId,
+  );
+  if (move?.type !== "highlight") {
+    return;
+  }
+  event.preventDefault();
+  params.onHighlight(params.rowIds.indexOf(move.rowId));
+  scrollHighlightedRowIntoView(params.listElement, move.rowId);
+}

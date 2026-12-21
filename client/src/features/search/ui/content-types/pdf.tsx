@@ -13,7 +13,7 @@ import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
 import { extractSnippetsFromChunkMatches } from "../../utils";
 import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
 import { HighlightedText } from "../result-cards/utils";
-import { getPdfIngestionStatus } from "../result-cards/utils/top-level-helpers";
+import { getPdfIngestionStatus } from "../result-cards/utils/pdf-ingestion-status";
 import { RowMediaPlaceholder } from "./annotation";
 import { ResultCardMediaSkeleton } from "./result-card-skeletons";
 import { ResultCardTitleRow, WebMetadataLine } from "./web";

@@ -1,5 +1,5 @@
 import { TimedActionLabel } from "./timed-action-label";
-import { observePlayerButtonWrapper } from "./observe-player-button-wrapper";
+import { PlayerButtonWrapperStyle } from "./player-button-wrapper-style";
 import { useEffect, type CSSProperties } from "react";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -923,17 +923,3 @@ const PlayerButton = ({ onClick }: { onClick: () => void }) => (
     <Icon icon="memexLogo" size="20px" />
   </ButtonComponent>
 );
-
-export function PlayerButtonWrapperStyle({
-  mountPoint,
-}: {
-  mountPoint?: HTMLElement | null;
-}) {
-  // Effect: MutationObserver on the YouTube player that hides the player button wrapper while the controls auto-hide.
-  useEffect(() => {
-    const wrapper = mountPoint?.parentElement;
-    if (!wrapper) return;
-    return observePlayerButtonWrapper(wrapper);
-  }, [mountPoint]);
-  return null;
-}

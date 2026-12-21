@@ -5,8 +5,22 @@ import {
   MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import type { SubstackPublicationContentEntity } from "@app/common/features/page-interactions/types";
-import { getPreservedMobileViewerSearch } from "@/utils/open-in-viewer";
+import type {
+  AnnotationEntity,
+  ContentEntity,
+  SelectorEntity,
+  SubstackPublicationContentEntity,
+} from "@app/common/features/page-interactions/types";
+import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
+import { resolveAnnotationReferenceEntityFromCache } from "@/utils/annotation-export";
+import { getPublicImageUrl } from "@/utils/image-url";
+import { getContentEntityUrl } from "@/utils/page-interactions";
+import type { ExtUIContextType } from "@/ui-scripts/types";
+import { resolveEntityFromCache } from "../logic";
+import {
+  getPreservedMobileViewerSearch,
+  getViewerUrlForContentEntity,
+} from "@/utils/open-in-viewer";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { SearchResultEntity } from "../../search-container/logic";
 import {
@@ -248,4 +262,91 @@ export function getPrimaryMobileMemexOpenUrl(params: {
   }
 
   return params.shareUrl ?? params.viewerUrl;
+}
+
+type MobileMemexOpenTarget = {
+  url: string;
+  savedUrl?: string | null;
+  selectorId?: string;
+};
+const getAnnotationMobileMemexOpenTarget = (params: {
+  annotation: AnnotationEntity;
+  referenceIds: string[];
+  contentEntitiesById: Record<string, ContentEntity>;
+  userId?: string;
+  runtimeConfig: ExtUIContextType["services"]["runtimeConfig"];
+  getRelatedContentIds?: (id: string) => string[] | undefined;
+}): MobileMemexOpenTarget | null => {
+  const selectorEntity = params.referenceIds
+    .map((referenceId) =>
+      resolveEntityFromCache(params.contentEntitiesById, referenceId),
+    )
+    .find((entity): entity is SelectorEntity => entity?.type === "selector");
+  const parentEntity =
+    (selectorEntity?.target_entity as ContentEntity | undefined) ??
+    resolveEntityFromCache(
+      params.contentEntitiesById,
+      selectorEntity?.target_id,
+    ) ??
+    resolveAnnotationReferenceEntityFromCache({
+      cache: params.contentEntitiesById,
+      annotationId: params.annotation.id,
+      relatedContentIds: params.referenceIds,
+    });
+  if (
+    parentEntity == null ||
+    parentEntity.type === "selector" ||
+    parentEntity.type === "annotation"
+  ) {
+    return null;
+  }
+  const selectorId = selectorEntity?.id;
+  const url =
+    parentEntity.type === "pdf"
+      ? getViewerUrlForContentEntity(parentEntity, params.runtimeConfig, {
+          selectorId,
+        })
+      : getContentEntityUrl(parentEntity, params.runtimeConfig, {
+          userId: params.userId,
+          getPublicImageUrl,
+          getParentEntity: (id) =>
+            resolveEntityFromCache(params.contentEntitiesById, id),
+          getRelatedContentIds: params.getRelatedContentIds,
+        });
+  if (!url) {
+    return null;
+  }
+  return {
+    url,
+    savedUrl: parentEntity.type === "pdf" ? undefined : url,
+    selectorId,
+  };
+};
+export function resolveAnnotationMobileMemexOpenTarget(params: {
+  entity: SearchResultEntity;
+  getActionReferences: () => {
+    contentEntitiesById: Record<string, ContentEntity>;
+    referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
+  };
+  currentUserId: string | undefined;
+  runtimeConfig: NonNullable<ExtUIContextType["services"]>["runtimeConfig"];
+}) {
+  if (params.entity.type !== "annotation") {
+    return null;
+  }
+  const actionReferences = params.getActionReferences();
+  return getAnnotationMobileMemexOpenTarget({
+    annotation: params.entity as AnnotationEntity,
+    referenceIds: getContentEntityReferenceIds(
+      actionReferences.referencesByContentEntityId[params.entity.id]
+        ?.contentEntityIds,
+    ),
+    contentEntitiesById: actionReferences.contentEntitiesById,
+    userId: params.currentUserId,
+    runtimeConfig: params.runtimeConfig,
+    getRelatedContentIds: (id) =>
+      getContentEntityReferenceIds(
+        actionReferences.referencesByContentEntityId[id]?.contentEntityIds,
+      ),
+  });
 }

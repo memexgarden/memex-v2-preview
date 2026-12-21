@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 import { InfoIcon } from "@/features/icons";
 import { useLogic } from "@/features/core/logic/use-logic";
-import {
-  AgentChatView,
-  AgentChatComposerPreview,
-} from "@/features/agent-chat/ui";
+import { AgentChatView } from "@/features/agent-chat/ui";
+import { AgentChatComposerPreview } from "@/features/agent-chat/ui/agent-chat-composer-preview";
 import { ResponsiveDialogExamples } from "@/features/core/ui/components/responsive-dialog/examples";
 import {
   Alert,

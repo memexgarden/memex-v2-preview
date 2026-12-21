@@ -133,6 +133,8 @@ import {
   XIcon,
 } from "@/features/icons";
 
+import { resolveExtensionUpdateVersion } from "./resolve-extension-update-version";
+
 const AutoTaggingManagerOverlay = lazySurface(
   async () =>
     (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
@@ -165,26 +167,6 @@ const resolveMobileBrowserPageScale = (
 
   return Math.max(0, (viewportWidth - sidebarWidth) / viewportWidth);
 };
-
-function resolveExtensionUpdateVersion(
-  releaseVersion: string,
-  newVersion?: string,
-): string {
-  if (newVersion != null && newVersion.length > 0) {
-    return newVersion;
-  }
-
-  try {
-    const manifestVersion = chrome.runtime?.getManifest?.().version;
-    if (manifestVersion != null && manifestVersion.length > 0) {
-      return manifestVersion;
-    }
-  } catch {
-    // The runtime may already be invalidated by the time this overlay renders.
-  }
-
-  return releaseVersion;
-}
 
 // The sidebar subscribes to the global state it shows, so callers do not pass it.
 export interface Props extends Omit<SidebarLogicDependencies, "globalState"> {

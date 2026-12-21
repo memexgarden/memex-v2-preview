@@ -125,6 +125,10 @@ import {
   X_POST_SAVE_TYPE_FILTERS,
   isLibraryResourceLoading,
 } from "./search-filter-sidebar-logic";
+import {
+  RELATIVE_TIME_RANGE_OPTIONS,
+  formatRelativeTimeRangeLabel,
+} from "./relative-time-range-labels";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   ChevronDownIcon,
@@ -275,54 +279,6 @@ export interface SearchFilterSidebarProps {
     saveAsView?: () => void;
     preloadViewsEditor?: () => void;
   };
-}
-const RELATIVE_TIME_RANGE_OPTIONS: Array<{
-  id: SearchFilterRelativeTimeRange;
-  label: string;
-}> = [
-  {
-    id: "all-time",
-    label: "All time",
-  },
-  {
-    id: "today",
-    label: "Today",
-  },
-  {
-    id: "last-week",
-    label: "Last 7 days",
-  },
-  {
-    id: "last-30d",
-    label: "Last 30 days",
-  },
-  {
-    id: "last-48h",
-    label: "Last 48 hours",
-  },
-  {
-    id: "last-month",
-    label: "Last month",
-  },
-  {
-    id: "last-year",
-    label: "Last year",
-  },
-];
-function formatRelativeTimeRangeLabel(
-  range: SearchFilterRelativeTimeRange,
-): string {
-  const fixedOption = RELATIVE_TIME_RANGE_OPTIONS.find(
-    (option) => option.id === range,
-  );
-  if (fixedOption != null) {
-    return fixedOption.label;
-  }
-  const customRange = parseCustomSearchFilterRelativeTimeRange(range);
-  if (customRange == null) {
-    return "All time";
-  }
-  return `Last ${customRange.amount} ${customRange.unit}`;
 }
 function formatViewDate(timestamp: number): string {
   return new Intl.DateTimeFormat(undefined, {

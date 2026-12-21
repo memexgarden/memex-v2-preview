@@ -42,11 +42,7 @@ import type {
   AIChatSelectedModel,
   OpenRouterApiKeyStatus,
 } from "@app/common/features/ai-chat/types";
-import {
-  formatAIChatModelNameWithoutProviderPrefix,
-  getAIChatModelProviderId,
-  normalizeAIChatModelProviderId,
-} from "../utils/model-provider-display";
+import { formatAIChatModelNameWithoutProviderPrefix } from "../utils/model-provider-display";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
 import {
   AI_THINKING_LEVEL_LABELS,
@@ -93,25 +89,9 @@ import {
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 
 import {
-  AI_MODEL_PROVIDER_ICON_KEYS,
+  getAIModelProviderIcon,
   THEME_AWARE_AI_MODEL_PROVIDER_ICON_KEYS,
 } from "./model-provider-icons";
-
-export function getAIModelProviderIcon(
-  model: Pick<AIChatSelectedModel, "id" | "provider">,
-): IconKeys | undefined {
-  // An OpenRouter selection value wraps `vendor/model`; show the vendor's icon.
-  const runtimeModel = parseProviderRuntimeModelSelectionValue(model.id);
-  const vendorSeparator = runtimeModel?.modelId.indexOf("/") ?? -1;
-  const providerId =
-    runtimeModel?.provider === "openrouter" && vendorSeparator > 0
-      ? normalizeAIChatModelProviderId(
-          runtimeModel.modelId.slice(0, vendorSeparator),
-        )
-      : getAIChatModelProviderId(model);
-
-  return providerId ? AI_MODEL_PROVIDER_ICON_KEYS[providerId] : undefined;
-}
 
 export function isThemeAwareAIModelProviderIcon(icon: IconKeys): boolean {
   return THEME_AWARE_AI_MODEL_PROVIDER_ICON_KEYS.has(icon);

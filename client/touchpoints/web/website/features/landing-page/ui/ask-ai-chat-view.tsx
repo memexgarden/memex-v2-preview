@@ -11,7 +11,7 @@ import type {
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
-import { AgentChatComposerPreview } from "@/features/agent-chat/ui";
+import { AgentChatComposerPreview } from "@/features/agent-chat/ui/agent-chat-composer-preview";
 import { MemexEditor } from "@/features/editor/ui";
 import {
   ExtUIContext,

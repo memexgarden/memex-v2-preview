@@ -30,8 +30,9 @@ import { setupWebPlatformContext } from "./web-platform-setup";
 
 // Load the dashboard chunk only when the sidebar shows a full-screen overlay.
 const DashboardFullScreenOverlayHost = lazy(async () => ({
-  default: (await import("@/features/dashboard/ui"))
-    .DashboardFullScreenOverlayHost,
+  default: (
+    await import("@/features/dashboard/ui/overlays/dashboard-full-screen-overlay-host")
+  ).DashboardFullScreenOverlayHost,
 }));
 
 type WindowWithNativeBridge = Window & {

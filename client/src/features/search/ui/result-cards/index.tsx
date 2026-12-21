@@ -5,7 +5,6 @@ import {
   type ResultCardTextBodyLayout,
 } from "./utils/text-body-layout";
 import {
-  type PdfIngestionStatus,
   type ResultCardAnnotationHydrationState,
   type SearchResultPreviewMode,
   getAnnotationResultContentReadinessKey,
@@ -20,14 +19,17 @@ import {
   getAnnotationHighlightNotePreviewContent,
   getAnnotationReferencedContentMeasurementKey,
   getMatchedMediaIndices,
-  getPdfIngestionStatus,
   getResultCardSnippets,
   getTweetDisplayText,
   hasImageBackedChunkMatch,
   hasTwitterQuoteReference,
-  isPdfIndexingStatusInProgress,
   mergeReferenceIds,
 } from "./utils/top-level-helpers";
+import {
+  getPdfIngestionStatus,
+  isPdfIndexingStatusInProgress,
+  type PdfIngestionStatus,
+} from "./utils/pdf-ingestion-status";
 import { type CachedImageSourceMode } from "../content-types/image";
 import type {
   ResultCardActions,
@@ -61,7 +63,6 @@ import {
 } from "@app/common/features/users/types";
 
 import {
-  SelectorEntity,
   TagEntity,
   AnnotationEntity,
   ContentEntity,
@@ -116,7 +117,6 @@ import { MenuTrigger } from "@/features/core/ui/components/responsive-menu";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
-import { getContentEntityUrl } from "@/utils/page-interactions";
 import { TagPillGroup } from "@/features/core/ui/components/tag-picker-pill-list";
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -127,12 +127,10 @@ import {
   getResultTemplateSetting,
   isResultTemplateContentType,
 } from "@app/common/features/result-templates";
-import { getPublicImageUrl } from "@/utils/image-url";
 import {
   getAnnotationReferenceHeaderText,
   resolveAnnotationReferenceEntityFromCache,
 } from "@/utils/annotation-export";
-import { getViewerUrlForContentEntity } from "@/utils/open-in-viewer";
 import {
   useUICapabilities,
   useMemexEditorContext,
@@ -160,6 +158,7 @@ import {
   getAiChatUrlForResultCardThread,
   getPrimaryMobileMemexOpenUrl,
   getViewerUrlForResultCardContentId,
+  resolveAnnotationMobileMemexOpenTarget,
   shouldForceMobileActionSheetForCurrentWindow,
 } from "./utils/mobile-open";
 import { getYoutubeVideoId } from "./youtube-utils";
@@ -210,64 +209,6 @@ import {
   UsersIcon,
 } from "@/features/icons";
 
-type MobileMemexOpenTarget = {
-  url: string;
-  savedUrl?: string | null;
-  selectorId?: string;
-};
-const getAnnotationMobileMemexOpenTarget = (params: {
-  annotation: AnnotationEntity;
-  referenceIds: string[];
-  contentEntitiesById: Record<string, ContentEntity>;
-  userId?: string;
-  runtimeConfig: ExtUIContextType["services"]["runtimeConfig"];
-  getRelatedContentIds?: (id: string) => string[] | undefined;
-}): MobileMemexOpenTarget | null => {
-  const selectorEntity = params.referenceIds
-    .map((referenceId) =>
-      resolveEntityFromCache(params.contentEntitiesById, referenceId),
-    )
-    .find((entity): entity is SelectorEntity => entity?.type === "selector");
-  const parentEntity =
-    (selectorEntity?.target_entity as ContentEntity | undefined) ??
-    resolveEntityFromCache(
-      params.contentEntitiesById,
-      selectorEntity?.target_id,
-    ) ??
-    resolveAnnotationReferenceEntityFromCache({
-      cache: params.contentEntitiesById,
-      annotationId: params.annotation.id,
-      relatedContentIds: params.referenceIds,
-    });
-  if (
-    parentEntity == null ||
-    parentEntity.type === "selector" ||
-    parentEntity.type === "annotation"
-  ) {
-    return null;
-  }
-  const selectorId = selectorEntity?.id;
-  const url =
-    parentEntity.type === "pdf"
-      ? getViewerUrlForContentEntity(parentEntity, params.runtimeConfig, {
-          selectorId,
-        })
-      : getContentEntityUrl(parentEntity, params.runtimeConfig, {
-          userId: params.userId,
-          getPublicImageUrl,
-          getParentEntity: (id) =>
-            resolveEntityFromCache(params.contentEntitiesById, id),
-          getRelatedContentIds: params.getRelatedContentIds,
-        });
-  if (!url) {
-    return null;
-  }
-  return {
-    url,
-    savedUrl: parentEntity.type === "pdf" ? undefined : url,
-    selectorId,
-  };
-};
 const hasQuotedContentReference = (entity: ContentEntity): boolean =>
   hasTwitterQuoteReference(entity) ||
   (entity.type === "linkedin" &&
@@ -1117,35 +1058,6 @@ export const UniversalResultCard = (props: UniversalResultCardProps) => {
   }
   return <UniversalResultCardWithHook {...props} />;
 };
-function resolveAnnotationMobileMemexOpenTarget(params: {
-  entity: SearchResultEntity;
-  getActionReferences: () => {
-    contentEntitiesById: Record<string, ContentEntity>;
-    referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
-  };
-  currentUserId: string | undefined;
-  runtimeConfig: NonNullable<ExtUIContextType["services"]>["runtimeConfig"];
-}) {
-  if (params.entity.type !== "annotation") {
-    return null;
-  }
-  const actionReferences = params.getActionReferences();
-  return getAnnotationMobileMemexOpenTarget({
-    annotation: params.entity as AnnotationEntity,
-    referenceIds: getContentEntityReferenceIds(
-      actionReferences.referencesByContentEntityId[params.entity.id]
-        ?.contentEntityIds,
-    ),
-    contentEntitiesById: actionReferences.contentEntitiesById,
-    userId: params.currentUserId,
-    runtimeConfig: params.runtimeConfig,
-    getRelatedContentIds: (id) =>
-      getContentEntityReferenceIds(
-        actionReferences.referencesByContentEntityId[id]?.contentEntityIds,
-      ),
-  });
-}
-
 type ResultCardProps = ResultCardDataProps & {
   entity: SearchResultEntity;
   selectionContentId?: string;

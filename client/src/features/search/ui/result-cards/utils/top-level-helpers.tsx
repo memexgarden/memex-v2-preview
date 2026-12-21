@@ -348,48 +348,6 @@ export const buildContentEntityCacheMap = (
   Object.fromEntries(buildLoadedContentEntityCacheEntries(entities));
 export const YOUTUBE_VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 export const QUOTE_TWEET_ROOT_TEXT_LINE_CLAMP = SHRUNK_TEXT_LINES_WITH_MEDIA;
-export const PDF_STATUS_VALUES = new Set([
-  "pending",
-  "queued",
-  "running",
-  "completed",
-  "failed",
-  "indexing-started",
-  "indexing-done",
-]);
-export type PdfIngestionStatus =
-  | "pending"
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed"
-  | "indexing-started"
-  | "indexing-done";
-export const getPdfIngestionStatus = (
-  entity: SearchResultEntity,
-): PdfIngestionStatus | undefined => {
-  if (entity.type !== "pdf") {
-    return undefined;
-  }
-  const status = (
-    entity as SearchResultEntity & {
-      status?: unknown;
-    }
-  ).status;
-  if (typeof status !== "string") {
-    return undefined;
-  }
-  return PDF_STATUS_VALUES.has(status)
-    ? (status as PdfIngestionStatus)
-    : undefined;
-};
-export const isPdfIndexingStatusInProgress = (
-  status: PdfIngestionStatus | undefined,
-): boolean =>
-  status != null &&
-  status !== "completed" &&
-  status !== "indexing-done" &&
-  status !== "failed";
 export const shouldShowResultCardUnsortedPill = (params: {
   hasTags: boolean;
   disableActions?: boolean;

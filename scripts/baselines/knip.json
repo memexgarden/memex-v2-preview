@@ -1789,11 +1789,6 @@
         "client/src/features/in-page-ui/ui/template-component/template-component-logic.ts": {}
       }
     },
-    "client/src/features/in-page-ui/ui/youtube-injections/index.tsx": {
-      "exports": {
-        "PlayerButtonWrapperStyle": {}
-      }
-    },
     "client/src/features/in-page-ui/ui/youtube-injections/mobile-youtube-cleanup.ts": {
       "exports": {
         "MOBILE_YOUTUBE_CLEANUP_RETRY_INTERVAL_MS": {},
@@ -2397,7 +2392,6 @@
     },
     "client/src/features/search/ui/result-cards/utils/top-level-helpers.tsx": {
       "exports": {
-        "PDF_STATUS_VALUES": {},
         "PLACEHOLDER_YOUTUBE_PUBLISHED_AT_WINDOW_MS": {},
         "QUOTE_TWEET_ROOT_TEXT_LINE_CLAMP": {},
         "SOCIAL_OR_VIDEO_PENDING_IMPORT_TYPES": {},

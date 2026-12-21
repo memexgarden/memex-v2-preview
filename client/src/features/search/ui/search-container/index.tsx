@@ -101,6 +101,7 @@ import {
   RESULT_CARD_COLLAPSED_CONTENT_HEIGHT_PX,
 } from "../result-cards/constants";
 import { SEARCH_CENTER_COLUMN_MAX_WIDTH } from "./constants";
+import { isLoadMoreSentinelNearVisibleArea } from "./load-more-sentinel";
 import {
   SEARCH_RESULTS_LIST_CARD_MAX_WIDTH_PX,
   type SearchLogicState,
@@ -379,7 +380,6 @@ const TagPicker = lazySurface(
 
 export { SEARCH_CENTER_COLUMN_MAX_WIDTH } from "./constants";
 export const FILTER_WIDTH = SEARCH_FILTER_SIDEBAR_WIDTH;
-const LOAD_MORE_TRIGGER_AVAILABLE_SCREEN_RATIO = 0.25;
 const LOAD_MORE_RESIZE_CHECK_DEBOUNCE_MS = 50;
 const DASHBOARD_SEARCH_COMPOSER_MOBILE_CLEARANCE_PX = 16;
 const DASHBOARD_ACTION_LABEL_MIN_CONTAINER_WIDTH_PX = 950;
@@ -2674,32 +2674,6 @@ export function insertInlinePromoIntoSearchResults<T>(
 }
 const normalizeArray = (values?: string[]): string[] =>
   [...(values ?? [])].sort();
-const isLoadMoreSentinelNearVisibleArea = (
-  sentinel: HTMLElement | null,
-  scrollContainer: HTMLElement | null,
-): boolean => {
-  if (!sentinel) {
-    return false;
-  }
-  const sentinelRect = sentinel.getBoundingClientRect();
-  let visibleTop = 0;
-  let visibleBottom = window.innerHeight;
-  if (scrollContainer) {
-    const scrollContainerRect = scrollContainer.getBoundingClientRect();
-    visibleTop = Math.max(visibleTop, scrollContainerRect.top);
-    visibleBottom = Math.min(visibleBottom, scrollContainerRect.bottom);
-  }
-  if (visibleBottom <= visibleTop) {
-    return false;
-  }
-  const availableScreenHeight = visibleBottom - visibleTop;
-  const triggerDistancePx =
-    availableScreenHeight * LOAD_MORE_TRIGGER_AVAILABLE_SCREEN_RATIO;
-  return (
-    sentinelRect.top <= visibleBottom + triggerDistancePx &&
-    sentinelRect.bottom >= visibleTop - triggerDistancePx
-  );
-};
 const isEditableKeyboardTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) {
     return false;

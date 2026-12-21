@@ -12,7 +12,7 @@ import {
   AutoTagBackfillQueuePanel,
 } from "./backfill";
 
-import type { ComponentType, FC } from "react";
+import type { FC } from "react";
 
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { SourceIcon } from "@/features/icons/source-icon";
@@ -57,6 +57,7 @@ import {
 import { AutoTaggingRuleList } from "./rule-list";
 export { AutoTaggingRuleList };
 import { ReadOnlyTagList } from "./read-only-rule-conditions";
+import type { AutoTaggingTagPickerRenderer } from "./tag-picker-renderer";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   ConfirmationDialog,
@@ -81,18 +82,6 @@ type TagSelectorProps = {
   renderTagPicker: AutoTaggingTagPickerRenderer;
   vertical?: boolean;
 };
-
-export type AutoTaggingTagPickerRenderer = ComponentType<{
-  displayContext: "searchFilters";
-  noPopout: true;
-  autoFocusSearch: true;
-  allowAutoTagRuleActions: false;
-  surfacePadding: string;
-  selectedTagIds: string[];
-  tagEntities: Record<string, TagEntity>;
-  onSelect: (tag: TagEntity) => void;
-  onEscape: () => void;
-}>;
 
 function formatRuleLastUpdated(value: AutoTaggingRuleEntity["updated_at"]) {
   const date = new Date(value);

@@ -28,41 +28,19 @@ import {
   SelectItem,
 } from "@/features/core/ui/components/responsive-select";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
 import {
-  AI_RUNTIME_PROVIDER_COLOR_ICONS,
   AI_RUNTIME_PROVIDER_ICONS,
   AI_RUNTIME_PROVIDER_LABELS,
   AI_RUNTIME_TASK_LABELS,
   SETTINGS_AI_RUNTIME_TASK_KINDS,
 } from "../constants";
 import { RotateCwIcon } from "@/features/icons";
+import { ProviderModelLabel } from "./provider-model-label";
 
 function formatConnectionStatus(authMode: string, status: string): string {
   const mode = authMode === "subscription" ? "Subscription" : "API key";
   const label = status === "connected" ? "active" : status.replace(/_/g, " ");
   return `${mode} ${label}`;
-}
-function ProviderModelLabel({
-  provider,
-  modelName,
-}: {
-  provider: AiRuntimeProvider;
-  modelName: string;
-}) {
-  const { icon, invertInDark } = AI_RUNTIME_PROVIDER_COLOR_ICONS[provider];
-  return (
-    <span className="inline-flex min-w-0 items-center gap-2">
-      <Icon
-        icon={icon}
-        originalImage
-        size={16}
-        className={cn(invertInDark && "dark:invert")}
-      />
-      <span className="sr-only">{AI_RUNTIME_PROVIDER_LABELS[provider]} </span>
-      <span className="truncate">{modelName}</span>
-    </span>
-  );
 }
 export function AiPage({
   context,

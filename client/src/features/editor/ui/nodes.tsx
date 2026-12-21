@@ -44,7 +44,6 @@ import {
 } from "@/ui-scripts/ui-capabilities";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
 import { getFaviconByUrl } from "@/utils/favicon";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type {
   ContentEntity,
   ImageContentEntity,
@@ -94,6 +93,7 @@ import {
   ReferencePopoutLogic,
   TextSelectorPillLogic,
 } from "./nodes-logic";
+import { getSafeInlineUserAvatarSrc } from "./inline-user-avatar-src";
 import { YoutubeReferencePillLogic } from "./youtube-reference-pill-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { MemexReferenceChip } from "./reference-chip";
@@ -494,42 +494,6 @@ const userAttrs = {
     default: null,
   },
 };
-function getSafeInlineUserAvatarSrc(
-  profile: PublicUserProfile | undefined,
-  attrAvatarSrc: unknown,
-): string | undefined {
-  const avatarSrc =
-    typeof attrAvatarSrc === "string"
-      ? attrAvatarSrc
-      : typeof (
-            profile as unknown as
-              | {
-                  avatarSrc?: unknown;
-                }
-              | undefined
-          )?.avatarSrc === "string"
-        ? (
-            profile as unknown as {
-              avatarSrc: string;
-            }
-          ).avatarSrc
-        : typeof (
-              profile as unknown as
-                | {
-                    avatarUrl?: unknown;
-                  }
-                | undefined
-            )?.avatarUrl === "string"
-          ? (
-              profile as unknown as {
-                avatarUrl: string;
-              }
-            ).avatarUrl
-          : undefined;
-  return avatarSrc?.startsWith("data:") || avatarSrc?.startsWith("blob:")
-    ? avatarSrc
-    : undefined;
-}
 export const InlineUserLabel: FC<Pick<NodeViewProps, "node">> = ({ node }) => {
   const runtime = useMemexEditorRuntime();
   const userId =

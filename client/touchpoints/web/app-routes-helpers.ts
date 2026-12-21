@@ -8,6 +8,11 @@ import {
   type UITheme,
 } from "@/utils/ui-theme-bootstrap";
 import type { DashboardRoute } from "@/features/dashboard/event-router";
+import {
+  parseSharedLinkUrl,
+  type SharedLinkUrlTarget,
+} from "@app/common/features/sharing/shared-link-url";
+import type { useLocation } from "react-router-dom";
 
 const DEFAULT_WEBSITE_THEME: UITheme = "dark";
 
@@ -65,4 +70,31 @@ export function getDashboardQuery(search: string) {
     opensAdminSettings: params.get("settings") === "admin",
     cardPreview: getCardPreview(search),
   };
+}
+
+export function buildSharedTokenInviteRedirectPath(
+  search: string,
+  token: string,
+) {
+  const params = new URLSearchParams(search);
+  params.delete("shared");
+  params.set("key", token);
+  return `/invite?${params.toString()}`;
+}
+export function getSharedLinkTargetFromLocation(
+  location: ReturnType<typeof useLocation>,
+): SharedLinkUrlTarget | null {
+  return parseSharedLinkUrl(
+    `${location.pathname}${location.search}${location.hash}`,
+  );
+}
+export function getParentWindowOrigin(): string {
+  if (typeof document === "undefined" || !document.referrer) {
+    return window.location.origin;
+  }
+  try {
+    return new URL(document.referrer).origin;
+  } catch {
+    return window.location.origin;
+  }
 }

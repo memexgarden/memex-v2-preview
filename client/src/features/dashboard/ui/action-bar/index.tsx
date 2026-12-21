@@ -32,8 +32,6 @@ import {
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { isNativeAppShell } from "@/features/ui-environment/device-info";
-import { ADD_CONTENT_MENU_MIN_WIDTH } from "../../action-bar/layout";
-import { ADD_CONTENT_MENU_VIEWPORT_PADDING } from "../../action-bar/layout";
 import { LOW_CREDIT_REMINDER_THRESHOLDS_MICROS } from "@app/common/features/entitlements/constants";
 import {
   formatCredits,
@@ -76,7 +74,7 @@ import {
   useDashboardImportProgress,
 } from "../../action-bar/global-subscriptions";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { ADD_CONTENT_MENU_OFFSET } from "../../action-bar/layout";
+import { measureAddContentMenuPlacement } from "../../action-bar/layout";
 import {
   DashboardAddContentOverlay,
   DashboardAddContentMenuPopout,
@@ -249,35 +247,6 @@ export interface DashboardActionBarProps {
     onToggleOpen: () => void;
   };
   sidebarShellState?: DashboardSidebarShellState;
-}
-// Reads layout, so it takes isOpen to be measured again when the menu
-// opens or closes.
-function measureAddContentMenuPlacement(params: {
-  displayContext: DashboardDisplayContext;
-  targetElement: HTMLElement | null;
-  isOpen: boolean;
-}): "left-start" | "right-start" {
-  const preferredPlacement =
-    params.displayContext === "sidebar" ? "left-start" : "right-start";
-  const targetElement = params.targetElement;
-  if (!targetElement || typeof window === "undefined") {
-    return preferredPlacement;
-  }
-  const targetRect = targetElement.getBoundingClientRect();
-  const requiredSideSpace =
-    ADD_CONTENT_MENU_MIN_WIDTH +
-    ADD_CONTENT_MENU_OFFSET +
-    ADD_CONTENT_MENU_VIEWPORT_PADDING;
-  const hasLeftSpace = targetRect.left >= requiredSideSpace;
-  const hasRightSpace =
-    window.innerWidth - targetRect.right >= requiredSideSpace;
-  if (preferredPlacement === "left-start" && !hasLeftSpace) {
-    return hasRightSpace ? "right-start" : preferredPlacement;
-  }
-  if (preferredPlacement === "right-start" && !hasRightSpace) {
-    return hasLeftSpace ? "left-start" : preferredPlacement;
-  }
-  return preferredPlacement;
 }
 export const DashboardActionBar = ({
   activeMode,

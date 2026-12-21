@@ -9,13 +9,11 @@ import {
 import memexLogoUrl from "@/files/icons/memexlogosolid.svg";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
-import { Badge } from "@/features/core/ui/coss/badge";
 import { Toolbar, ToolbarButton } from "@/features/core/ui/coss/toolbar";
 import {
   forwardRef,
   useContext,
   useEffect,
-  type AnchorHTMLAttributes,
   type Dispatch,
   type FC,
   type HTMLAttributes,
@@ -43,6 +41,11 @@ import {
   LandingPageChromeLogic,
 } from "./landing-page-chrome-logic";
 import { LandingPageFooterLogic } from "./landing-page-footer-logic";
+import {
+  FooterLink,
+  FooterLinkColumn,
+  FooterSoonItem,
+} from "./footer-link-column";
 import {
   FOOTER_COMPARISON_LINKS,
   FOOTER_DOWNLOAD_LINKS,
@@ -482,40 +485,6 @@ export const LandingPageChrome: FC<{
     </>
   );
 };
-const FooterLinkColumn: FC<{
-  title: string;
-  className?: string;
-  children: ReactNode;
-}> = ({ title, className, children }) => (
-  <div className={cn("flex flex-col gap-4", className)}>
-    <h2 className="font-heading text-3xl sm:text-5xl">{title}</h2>
-    <nav aria-label={title} className="flex flex-col items-start gap-3">
-      {children}
-    </nav>
-  </div>
-);
-const FooterLink: FC<AnchorHTMLAttributes<HTMLAnchorElement>> = ({
-  children,
-  ...props
-}) => (
-  <a
-    {...props}
-    className="font-medium text-sm underline-offset-4 hover:underline"
-  >
-    {children}
-  </a>
-);
-const FooterSoonItem: FC<{ children: ReactNode }> = ({ children }) => (
-  <span
-    aria-disabled="true"
-    className="inline-flex items-center gap-2 font-medium text-muted-foreground text-sm"
-  >
-    {children}
-    <Badge variant="outline" size="sm">
-      soon
-    </Badge>
-  </span>
-);
 export const WebsiteFooter: FC<HTMLAttributes<HTMLElement>> = (footerProps) => {
   const { isDark, setTheme } = useThemeState();
   const extUIContext = useContext(ExtUIContext);

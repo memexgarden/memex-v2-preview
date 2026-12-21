@@ -1,6 +1,12 @@
+import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
+import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
 import type { IconKeys } from "@/features/icons/types";
+import {
+  getAIChatModelProviderId,
+  normalizeAIChatModelProviderId,
+} from "../utils/model-provider-display";
 
-export const AI_MODEL_PROVIDER_ICON_KEYS: Record<string, IconKeys> = {
+const AI_MODEL_PROVIDER_ICON_KEYS: Record<string, IconKeys> = {
   ai21: "aiProviderAi21",
   "aion-labs": "aiProviderAionLabs",
   allenai: "aiProviderAllenai",
@@ -63,3 +69,19 @@ export const THEME_AWARE_AI_MODEL_PROVIDER_ICON_KEYS = new Set<IconKeys>([
   "aiProviderQwen",
   "openrouter",
 ]);
+
+export function getAIModelProviderIcon(
+  model: Pick<AIChatSelectedModel, "id" | "provider">,
+): IconKeys | undefined {
+  // An OpenRouter selection value wraps `vendor/model`; show the vendor's icon.
+  const runtimeModel = parseProviderRuntimeModelSelectionValue(model.id);
+  const vendorSeparator = runtimeModel?.modelId.indexOf("/") ?? -1;
+  const providerId =
+    runtimeModel?.provider === "openrouter" && vendorSeparator > 0
+      ? normalizeAIChatModelProviderId(
+          runtimeModel.modelId.slice(0, vendorSeparator),
+        )
+      : getAIChatModelProviderId(model);
+
+  return providerId ? AI_MODEL_PROVIDER_ICON_KEYS[providerId] : undefined;
+}

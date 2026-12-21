@@ -36,9 +36,6 @@ import { DashboardSettingsOverlay } from "./overlays/dashboard-settings-overlay"
 import { DashboardSearchColumnRouteSurface } from "./routes/dashboard-search-column-route";
 import { KeepAliveActivity } from "@/features/core/ui/components/keep-alive-activity";
 import { useRef, type CSSProperties } from "react";
-import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-screen-overlay/frame";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
-import { useOverlay } from "@/features/core/ui/components/overlay";
 
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
@@ -71,7 +68,6 @@ import {
 import type { DashboardRoute } from "@/ui-scripts/types";
 
 import { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
-import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state";
 
 import { getDashboardViewState } from "../utils/get-dashboard-view-state";
 
@@ -107,6 +103,7 @@ import {
   isDashboardRoutePathname,
 } from "../utils/dashboard-route-url";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/open-search-result";
+import { DashboardFullScreenOverlayHost } from "./overlays/dashboard-full-screen-overlay-host";
 
 const DashboardLandingDemoBanner = lazySurface(
   async () =>
@@ -189,68 +186,6 @@ const DashboardSaveNotificationHost = () => {
       onAddCredits={() => uiContext.globalLogic.openAddCreditsFromReminder()}
     />
   );
-};
-/** Also hosts the overlays of the mobile sidebar view, which has no dashboard page. */
-export const DashboardFullScreenOverlayHost = (props: {
-  isMobilePhone: boolean;
-}) => {
-  const uiContext = useUIContext();
-  const { fullScreenOverlayRegistry } = useUICapabilities().inPageUi;
-  const overlay = useFullScreenOverlayState(
-    uiContext.globalLogic.fullScreenOverlayStore,
-  );
-
-  const dialogOverlay1Context = useFullScreenOverlayContext();
-  const isBottomSheet =
-    props.isMobilePhone && overlay?.type === "ai-subscription-setup";
-  const dialogOverlay1 = useOverlay({
-    kind: "dialog",
-    portalToDocumentBody: overlay?.portalContainer === "document-body",
-    isOpen: overlay != null && !(overlay?.closing ?? false) && !isBottomSheet,
-    onClose: dialogOverlay1Context.globalLogic.hideFullScreenOverlay,
-    shouldClose: () => (overlay?.dismissible ?? true) && (() => true)(),
-    closeOnClickOutside:
-      (overlay?.dismissible ?? true) && !(overlay?.isClickThrough ?? false),
-    closeOnFocusOut: false,
-    restoreFocus: !(overlay?.isClickThrough ?? false),
-    disableOverlayRegistration: !(overlay?.dismissible ?? true),
-    portalContainer:
-      overlay?.portalContainer === "document-body"
-        ? undefined
-        : dialogOverlay1Context.shadowRoot,
-    documentSurface: undefined,
-    zIndex: undefined,
-  });
-  const DialogOverlay1Content = fullScreenOverlayRegistry[overlay?.type ?? ""];
-  if (overlay && isBottomSheet) {
-    if (overlay.closing) return null;
-    return (
-      <DashboardMobileSheet
-        isOpen
-        ariaLabel={"Memex dialog"}
-        portalContainer={
-          overlay.portalContainer === "document-body"
-            ? undefined
-            : dialogOverlay1Context.shadowRoot
-        }
-        bodyPadding="none"
-        onClose={dialogOverlay1Context.globalLogic.hideFullScreenOverlay}
-        shouldClose={() => overlay.dismissible ?? true}
-      >
-        {DialogOverlay1Content ? (
-          <DialogOverlay1Content {...overlay.props} isMobile />
-        ) : null}
-      </DashboardMobileSheet>
-    );
-  }
-  return overlay ? (
-    <FullScreenOverlayFrame
-      overlay={overlay}
-      binding={dialogOverlay1}
-      content={DialogOverlay1Content}
-      modal={dialogOverlay1.modal}
-    />
-  ) : null;
 };
 export const Dashboard = (props: Props) => {
   const uiContext = useUIContext();

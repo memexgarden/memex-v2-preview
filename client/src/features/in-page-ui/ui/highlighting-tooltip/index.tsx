@@ -29,6 +29,7 @@ import {
   type ShortcutActionId,
 } from "@app/common/features/users/types";
 import { HighlightColorPicker } from "./highlight-color-picker";
+import { DeleteHighlightTooltipContent } from "./delete-highlight-tooltip-content";
 import { HighlightingTooltipLogic } from "./logic";
 
 import { resolveCurrentContentEntity } from "./contracts";
@@ -179,18 +180,6 @@ export const HighlightingTooltip = (props: Props) => {
   };
   const createHighlightKeys = getActionKeys("createHighlight");
   const createAnnotationKeys = getActionKeys("createAnnotation");
-  const deleteTooltip = (
-    <div className={"flex flex-col gap-1"}>
-      <div className={"flex items-center gap-2 whitespace-nowrap"}>
-        <KeyDisplay keys={["cmd", "z"]} />
-        <span>to undo last</span>
-      </div>
-      <div className={"flex items-center gap-2 whitespace-nowrap"}>
-        <KeyDisplay keys={["Backspace"]} />
-        <span>to delete this one</span>
-      </div>
-    </div>
-  );
   const moreMenuOverlay = useResponsiveOverlay({
     kind: "menu",
     isOpen: state.isMoreMenuOpen,
@@ -547,7 +536,7 @@ export const HighlightingTooltip = (props: Props) => {
                     side="top"
                     align="center"
                     sideOffset={4}
-                    content={deleteTooltip}
+                    content={<DeleteHighlightTooltipContent />}
                   />
                 )}
                 <ButtonComponent

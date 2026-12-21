@@ -22,14 +22,10 @@ import type { SearchFilterSidebarContentProps } from "./index";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { ResourcePickerRow } from "@/features/resource-picker/ui";
 import {
-  getListKeyboardMove,
-  isListKeyboardKey,
-  scrollHighlightedRowIntoView,
-} from "@/features/resource-picker/ui/list-keyboard";
-import {
   FILTER_SIDEBAR_GROUP_SECTION_KEYS,
   getDomainRowId,
   getNamedEntityRowId,
+  handleFlatListKey,
   isBulkCollapseClick,
   isLibraryResourceLoading,
   type SidebarKeyboardEvent,
@@ -150,7 +146,7 @@ export class SearchFilterSidebarLogic extends Logic<
   handleDomainSearchKeyDown = (event: SidebarKeyboardEvent) => {
     event.stopPropagation();
     const { values, actions } = this.currentInputs.props;
-    this.handleFlatListKey({
+    handleFlatListKey({
       event,
       rowIds: values.domainOptions.map(getDomainRowId),
       highlightedRowId:
@@ -176,7 +172,7 @@ export class SearchFilterSidebarLogic extends Logic<
     event.stopPropagation();
     const { values, actions } = this.currentInputs.props;
     const ids = values.namedEntityOptions.map((entity) => entity.id);
-    this.handleFlatListKey({
+    handleFlatListKey({
       event,
       rowIds: ids.map(getNamedEntityRowId),
       highlightedRowId:
@@ -194,37 +190,6 @@ export class SearchFilterSidebarLogic extends Logic<
       },
     });
   };
-
-  /** Applies the shared arrow-key move to a flat list, and Enter to its highlighted row. */
-  private handleFlatListKey(params: {
-    event: SidebarKeyboardEvent;
-    rowIds: string[];
-    highlightedRowId: string | undefined;
-    listElement: Element | null;
-    onHighlight: (index: number) => void;
-    onActivate: () => void;
-  }) {
-    const { event } = params;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      params.onActivate();
-      return;
-    }
-    if (!isListKeyboardKey(event.key)) {
-      return;
-    }
-    const move = getListKeyboardMove(
-      event.key,
-      params.rowIds.map((rowId) => ({ rowId })),
-      params.highlightedRowId,
-    );
-    if (move?.type !== "highlight") {
-      return;
-    }
-    event.preventDefault();
-    params.onHighlight(params.rowIds.indexOf(move.rowId));
-    scrollHighlightedRowIntoView(params.listElement, move.rowId);
-  }
 
   handleDomainListScroll = (event: SidebarScrollEvent) => {
     // The coss ScrollArea viewport scrolls, so the event target is the scroller.
@@ -503,7 +468,7 @@ export class SearchFilterSidebarLogic extends Logic<
   ) => {
     if (event.key !== "Escape") {
       const rowIds = views.map((view) => `view-${view.id}`);
-      this.handleFlatListKey({
+      handleFlatListKey({
         event,
         rowIds,
         highlightedRowId:

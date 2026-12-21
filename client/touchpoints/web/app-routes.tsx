@@ -45,13 +45,15 @@ import {
   buildSharedExternalUrlPath,
   buildSharedReadPath,
   getViewerToolModeForSharedLinkMode,
-  parseSharedLinkUrl,
   type SharedLinkUrlTarget,
 } from "@app/common/features/sharing/shared-link-url";
 import {
   getDashboardQuery,
   getInitialDashboardRouteFromPathname,
   getInitialWebsiteTheme,
+  getParentWindowOrigin,
+  getSharedLinkTargetFromLocation,
+  buildSharedTokenInviteRedirectPath,
 } from "./app-routes-helpers";
 import { isForcedMobileDashboard } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { getDashboardHistoryRouteState } from "@/features/dashboard/history-state";
@@ -612,19 +614,6 @@ const DashboardRoute: FC<{ dashboardBoot?: DashboardBoot }> = ({
     />
   );
 };
-function buildSharedTokenInviteRedirectPath(search: string, token: string) {
-  const params = new URLSearchParams(search);
-  params.delete("shared");
-  params.set("key", token);
-  return `/invite?${params.toString()}`;
-}
-function getSharedLinkTargetFromLocation(
-  location: ReturnType<typeof useLocation>,
-): SharedLinkUrlTarget | null {
-  return parseSharedLinkUrl(
-    `${location.pathname}${location.search}${location.hash}`,
-  );
-}
 const ReadRouteContent: FC<{
   context: OptionsContextType;
   target: Extract<
@@ -695,16 +684,6 @@ const ReadRouteContent: FC<{
     />
   );
 };
-function getParentWindowOrigin(): string {
-  if (typeof document === "undefined" || !document.referrer) {
-    return window.location.origin;
-  }
-  try {
-    return new URL(document.referrer).origin;
-  } catch {
-    return window.location.origin;
-  }
-}
 const ReadRoute: FC = () => {
   const location = useLocation();
   const target = (() => getSharedLinkTargetFromLocation(location))();

@@ -29,6 +29,7 @@ import type {
 import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-logic";
 import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
 import { BlocklistRow } from "./blocklist-row";
+import { getInPageBlocklistItems } from "./in-page-blocklist-items";
 export function InPagePage({
   context,
   logic,
@@ -81,31 +82,11 @@ export function InPagePage({
   const currentUrl =
     currentContentEntityUrl ??
     (typeof window !== "undefined" ? window.location.href : undefined);
-  const blocklistItems = [
-    ...(sidebarTriggerItem?.config
-      ? [
-          {
-            id: sidebarTriggerItem.id,
-            label: "Sidebar",
-            blocklist: sidebarTriggerItem.config.blocklist,
-          },
-        ]
-      : []),
-    {
-      id: settings.shortcuts.id,
-      label: "Keyboard Shortcuts",
-      blocklist: settings.shortcuts.config.blocklist,
-    },
-    ...(highlightTooltipItem?.config
-      ? [
-          {
-            id: highlightTooltipItem.id,
-            label: "Highlight Tooltip",
-            blocklist: highlightTooltipItem.config.blocklist,
-          },
-        ]
-      : []),
-  ];
+  const blocklistItems = getInPageBlocklistItems({
+    settings,
+    sidebarTriggerItem,
+    highlightTooltipItem,
+  });
   return (
     <>
       {(sidebarTriggerItem || sidebarModeItem) && (

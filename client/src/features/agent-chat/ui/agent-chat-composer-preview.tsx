@@ -1,0 +1,108 @@
+import { forwardRef } from "react";
+import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
+import {
+  DEFAULT_AI_CHAT_MODEL,
+  DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+} from "@app/common/features/ai-chat/constants";
+import { useLogic } from "@/features/core/logic/use-logic";
+import { useLogicState } from "@/features/core/logic/use-logic-state";
+import type { MemexEditorRef } from "@/features/editor/ui";
+import { useUIContext } from "@/ui-scripts/context-provider";
+import { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatInputProps } from "./ai-chat-input-props";
+import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
+import { AIChatInput } from "./index";
+
+type AgentChatComposerPreviewProps = Pick<
+  AIChatInputProps,
+  | "editorId"
+  | "onConfirm"
+  | "onCancel"
+  | "placeholder"
+  | "minHeight"
+  | "editable"
+  | "editMode"
+  | "focusWhenReady"
+  | "content"
+  | "onContentChanged"
+  | "onDraftContentChanged"
+  | "onReferenceSearchStateChange"
+  | "hidePrimaryAction"
+  | "hideMentionAction"
+  | "hideModelSelector"
+  | "hideFooterActions"
+  | "disableVoiceInput"
+  | "showBeforeInitialDisplayReady"
+>;
+
+const DEFAULT_AGENT_CHAT_PREVIEW_MODELS: AIChatSelectedModel[] =
+  DEFAULT_AI_CHAT_SELECTED_MODEL_IDS.map((id) => ({ id }));
+
+export const AgentChatComposerPreview = forwardRef<
+  MemexEditorRef,
+  AgentChatComposerPreviewProps
+>((props, ref) => {
+  const context = useUIContext();
+  // The global values AIChatLogic reacts to (auth gate).
+  const globalState = useLogicState(context.globalLogic);
+  const hasUser = globalState.user != null;
+  const hasAuthSession = globalState.hasAuthSession;
+  const logicInputs1 = {
+    hasUser,
+    hasAuthSession,
+    events: context.events,
+    uiCapabilities: context.uiCapabilities,
+    shadowRoot: context.shadowRoot,
+    disableThreadBootstrap: true,
+  };
+  const { logic } = useLogic({
+    LogicClass: AIChatLogic,
+    deps: {
+      services: context.services,
+      globalLogic: context.globalLogic,
+      bgModules: context.bgModules,
+      storage: context.storage,
+    },
+    inputs: logicInputs1,
+  });
+  return (
+    <AIChatInput
+      logic={logic}
+      debugAskAIEnabled={isAskAIGlobalDebugOverrideEnabled()}
+      ref={ref}
+      editorId={props.editorId}
+      minHeight={props.minHeight}
+      selectedModelValue={DEFAULT_AI_CHAT_MODEL}
+      onSelectedModelChange={() => undefined}
+      selectedThinkingLevel={"auto"}
+      onSelectedThinkingLevelChange={() => undefined}
+      selectedModels={DEFAULT_AGENT_CHAT_PREVIEW_MODELS}
+      selectedModelIds={DEFAULT_AI_CHAT_SELECTED_MODEL_IDS}
+      hasOpenRouterKey={false}
+      isModelPickerOpen={false}
+      onModelPickerToggle={() => undefined}
+      openRouterKeyDraft={""}
+      openRouterKeyStatus={null}
+      onOpenRouterKeyDraftChange={() => undefined}
+      onSaveOpenRouterKey={() => undefined}
+      availableModelsLoadState={"pristine"}
+      availableModelsError={null}
+      onConfirm={props.onConfirm}
+      onCancel={props.onCancel}
+      placeholder={props.placeholder}
+      editable={props.editable}
+      editMode={props.editMode}
+      focusWhenReady={props.focusWhenReady}
+      content={props.content}
+      onContentChanged={props.onContentChanged}
+      onDraftContentChanged={props.onDraftContentChanged}
+      hidePrimaryAction={props.hidePrimaryAction}
+      hideMentionAction={props.hideMentionAction}
+      hideModelSelector={props.hideModelSelector}
+      hideFooterActions={props.hideFooterActions}
+      disableVoiceInput={props.disableVoiceInput ?? true}
+      showBeforeInitialDisplayReady={props.showBeforeInitialDisplayReady}
+      onReferenceSearchStateChange={props.onReferenceSearchStateChange}
+    />
+  );
+});
