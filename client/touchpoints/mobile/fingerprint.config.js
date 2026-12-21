@@ -1,4 +1,3 @@
-/** @type {import('@expo/fingerprint').Config} */
 const config = {
   preset: "balanced",
   // Keep CI, local review, and expo-updates managed-workflow fingerprinting aligned

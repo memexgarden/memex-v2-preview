@@ -1,6 +1,6 @@
 import { memexGithubUrl } from "@app/common/features/memex-services/github";
 
-export const MEMEX_CHATGPT_PLUGIN_DOWNLOAD_URL = memexGithubUrl(
+const MEMEX_CHATGPT_PLUGIN_DOWNLOAD_URL = memexGithubUrl(
   "memex-chatgpt",
   "/raw/main/memex-chatgpt.zip",
 );

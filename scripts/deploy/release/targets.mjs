@@ -12,7 +12,7 @@ export const RELEASE_TARGET_IDS = [
   "plugin-grok",
 ];
 
-export const RELEASE_TARGET_SET = new Set(RELEASE_TARGET_IDS);
+const RELEASE_TARGET_SET = new Set(RELEASE_TARGET_IDS);
 
 export const WORKFLOW_TARGETS = {
   backend: ["backend"],
@@ -23,8 +23,6 @@ export const WORKFLOW_TARGETS = {
   sdk: ["sdk"],
   agentPlugins: ["plugin-claude", "plugin-chatgpt", "plugin-grok"],
 };
-
-export const WORKFLOW_KEYS = Object.keys(WORKFLOW_TARGETS);
 
 export function assertKnownTargetId(targetId) {
   if (!RELEASE_TARGET_SET.has(targetId)) {

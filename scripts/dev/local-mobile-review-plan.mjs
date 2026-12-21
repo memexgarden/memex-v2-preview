@@ -349,7 +349,7 @@ export function selectAndroidTarget({
   };
 }
 
-export function extractEnvValue(text, key) {
+function extractEnvValue(text, key) {
   return new RegExp(`^${key}=(.*)$`, "m")
     .exec(text)?.[1]
     ?.trim()

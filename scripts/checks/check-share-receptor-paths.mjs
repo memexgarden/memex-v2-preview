@@ -21,7 +21,7 @@ const TEST_FILE_RE = /(?:^|\/)__tests__\/|\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/;
 // Shared foundation folders that do not require share-receptor E2E coverage on
 // every change (`core` and `ui-theme` per contract; `icons` and `cancellation`
 // are shared UI/abort primitives already imported by mobile-saved-page on main).
-export const DEFAULT_IGNORED_FEATURES = new Set([
+const DEFAULT_IGNORED_FEATURES = new Set([
   "core",
   "ui-theme",
   "icons",
@@ -34,7 +34,7 @@ export const DEFAULT_IGNORED_FEATURES = new Set([
 //   MOBILE_APP_BUNDLE_PATHSPECS via common/src/**).
 // - mobile-bottom-sheet/lazy.ts is a desktop-only lazy portal wrapper not
 //   imported by mobile-saved-page-main.tsx.
-export const DEFAULT_ALLOWED_IMPORTS = new Set([
+const DEFAULT_ALLOWED_IMPORTS = new Set([
   "common/src/features/mobile-saved-page/bridge-protocol.ts->common/src/features/mobile-browser",
   "client/src/features/mobile-bottom-sheet/lazy.ts->client/src/features/global-ui-state",
 ]);
@@ -154,7 +154,7 @@ function clauseHasRuntimeValue(clause) {
   );
 }
 
-export function extractRuntimeSpecifiers(source) {
+function extractRuntimeSpecifiers(source) {
   const tokens = tokenize(source);
   const specifiers = [];
 
@@ -275,7 +275,7 @@ function featureFromRepoPath(repoPath) {
   };
 }
 
-export function resolveFeatureTarget(fromFile, specifier) {
+function resolveFeatureTarget(fromFile, specifier) {
   if (specifier.startsWith("@/features/")) {
     const normalized = path.posix.normalize(
       `client/src/features/${specifier.slice("@/features/".length)}`,
@@ -326,7 +326,7 @@ function walkSourceFiles(root, relDir, out) {
   }
 }
 
-export function collectReceptorFiles(root, pathspecs) {
+function collectReceptorFiles(root, pathspecs) {
   const files = new Set();
   for (const spec of pathspecs) {
     if (spec.startsWith(":")) continue;

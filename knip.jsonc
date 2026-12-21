@@ -48,6 +48,9 @@
         // `run-parallel.mjs` gives this file to `mobile.config.ts` in
         // E2E_MOBILE_PROVIDER.
         "testing/e2e/mobile/local-device-provider.ts",
+        // `release-mobile-native.yml` gives this file to `mobile.config.ts` in
+        // E2E_MOBILE_PROVIDER.
+        "testing/e2e/mobile/ci-device-provider.ts",
         // `testing/performance/project.mjs` loads the registration, which
         // runs the bundle script.
         "testing/performance.project.mjs",
@@ -131,7 +134,10 @@
       // Deno `npm:` and `jsr:` specifiers in `functions/`.
       "ignoreDependencies": ["npm", "jsr"],
     },
-    "client/touchpoints/mobile": {},
+    "client/touchpoints/mobile": {
+      // `@expo/fingerprint` loads this file by its name.
+      "entry": ["fingerprint.config.js"],
+    },
     "client/touchpoints/sdk": {},
     "server/services/railway/provider-runtime": {
       // The runtime starts these CLIs by command name, or finds the package

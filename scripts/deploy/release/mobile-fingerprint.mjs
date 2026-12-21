@@ -19,7 +19,7 @@ const MOBILE_REL_DIR = "client/touchpoints/mobile";
 
 // Files whose change could plausibly affect the native @expo/fingerprint hash.
 // Used as a fast-path filter before creating a temporary git worktree for base.
-export const NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS = [
+const NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS = [
   "client/touchpoints/mobile/app.config.ts",
   "client/touchpoints/mobile/app.base.json",
   "client/touchpoints/mobile/fingerprint.config.js",
