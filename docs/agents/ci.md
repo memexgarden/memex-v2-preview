@@ -41,8 +41,8 @@ extension locations.
 
 ## Jobs
 
-- **Checks** always runs `ci:checks:fast`. It checks types across the app and
-  SDK, React Compiler coverage, generated agent plugins, coss CSS, vendor
+- **Checks** always runs `ci:checks:fast`. It checks types across the app,
+  SDK, scripts, agent hooks and lint plugins, React Compiler coverage, generated agent plugins, coss CSS, vendor
   source, template paths, the black box coverage manifest and
   [file sizes](#file-sizes). It also runs lint and the tests for agent hooks
   and lint rules. Lint runs the React Compiler rule only for the mobile app
