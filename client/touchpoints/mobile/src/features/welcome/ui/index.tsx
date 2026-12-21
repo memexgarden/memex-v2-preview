@@ -57,7 +57,7 @@ export function WelcomeScreen({
 }: WelcomeScreenProps = {}) {
   const appContext = useAppContext();
   const tokens = useNativeTokens();
-  // Subscribe the screen to auth changes. The Logic reads the session in its state reactions.
+  // The Logic reads the session in its state reactions.
   useNativeLogicInstance(appContext.globalLogic.plugins.auth);
   const { shareIntent, resetShareIntent, isReady, hasShareIntent } =
     useShareIntentContext();
@@ -263,7 +263,7 @@ export function WelcomeScreen({
         <WebViewStackContainer>
           {renderableCurrentWebViewUrl ? (
             <MainWebViewLayer
-              hidden={isMainCovered}
+              hidden={isMainCovered && !state.sharedSavePage}
               backgroundColor={mobileShellBackground}
               paddingBottom={mainWebViewKeyboardBottomInset}
             >

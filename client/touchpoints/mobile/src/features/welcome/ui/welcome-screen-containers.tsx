@@ -64,6 +64,8 @@ export function hiddenWebViewProps(hidden: boolean) {
 
 export const MainWebViewLayer = (
   props: ComponentProps<typeof Native.View> & {
+    // Android does not rebuild a WebView's accessibility tree after its
+    // parent was hidden, so hide the parent only when nothing returns to it.
     hidden: boolean;
     backgroundColor: string;
     paddingBottom: number;
