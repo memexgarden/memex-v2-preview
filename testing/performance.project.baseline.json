@@ -1,6 +1,6 @@
 {
   "compatibility": {
-    "dataset": "hero-preview-f6e35787448a36565606ec3a121c4ed9221370eb0061d38108d4692dc9a73775",
+    "dataset": "hero-preview-1377e3bd1556f6f3ff10c493c2c01b60843455e6b1a9e4cbd36be8e9114f84db",
     "journeyVersion": "result-card-toggle-v1",
     "browser": "145.0.7632.6",
     "widths": [
@@ -28,14 +28,14 @@
     ]
   },
   "recorded": {
-    "head": "bfdf94aac76ded2bdd3ca3337cb01afcb7c0ef26",
+    "head": "0102f207eac9dd4a9957fcad687f5b199229ac3d",
     "platform": "darwin-arm64"
   },
   "medians": {
     "1280/open/commits": {
-      "median": 122,
-      "min": 121,
-      "max": 123
+      "median": 119,
+      "min": 118,
+      "max": 120
     },
     "1280/open/mounts": {
       "median": 1228,
@@ -43,9 +43,9 @@
       "max": 1228
     },
     "1280/open/updates": {
-      "median": 417,
-      "min": 417,
-      "max": 417
+      "median": 370,
+      "min": 370,
+      "max": 370
     },
     "1280/open/unmounts": {
       "median": 108,
@@ -53,14 +53,14 @@
       "max": 108
     },
     "1280/open/rowMeasurements": {
-      "median": 42,
-      "min": 42,
-      "max": 42
+      "median": 24,
+      "min": 24,
+      "max": 24
     },
     "1280/open/measuredRows": {
-      "median": 15,
-      "min": 15,
-      "max": 15
+      "median": 12,
+      "min": 12,
+      "max": 12
     },
     "1280/open/rowRemounts": {
       "median": 0,
@@ -69,12 +69,12 @@
     },
     "1280/open/layouts": {
       "median": 22,
-      "min": 22,
-      "max": 24
+      "min": 19,
+      "max": 23
     },
     "1280/open/styleRecalculations": {
-      "median": 73,
-      "min": 71,
+      "median": 70,
+      "min": 68,
       "max": 74
     },
     "1280/expand/commits": {
@@ -98,9 +98,9 @@
       "max": 7
     },
     "1280/expand/rowMeasurements": {
-      "median": 2,
-      "min": 2,
-      "max": 2
+      "median": 1,
+      "min": 1,
+      "max": 1
     },
     "1280/expand/measuredRows": {
       "median": 1,
@@ -113,9 +113,9 @@
       "max": 0
     },
     "1280/expand/layouts": {
-      "median": 2,
-      "min": 2,
-      "max": 2
+      "median": 1,
+      "min": 1,
+      "max": 1
     },
     "1280/expand/styleRecalculations": {
       "median": 2,
@@ -143,9 +143,9 @@
       "max": 7
     },
     "1280/collapse/rowMeasurements": {
-      "median": 2,
-      "min": 2,
-      "max": 2
+      "median": 1,
+      "min": 1,
+      "max": 1
     },
     "1280/collapse/measuredRows": {
       "median": 1,
@@ -158,9 +158,9 @@
       "max": 0
     },
     "1280/collapse/layouts": {
-      "median": 2,
-      "min": 2,
-      "max": 2
+      "median": 1,
+      "min": 1,
+      "max": 1
     },
     "1280/collapse/styleRecalculations": {
       "median": 2,
@@ -168,9 +168,9 @@
       "max": 2
     },
     "1280/scroll/commits": {
-      "median": 179,
-      "min": 178,
-      "max": 182
+      "median": 181,
+      "min": 175,
+      "max": 181
     },
     "1280/scroll/mounts": {
       "median": 2821,
@@ -178,24 +178,24 @@
       "max": 2821
     },
     "1280/scroll/updates": {
-      "median": 1979,
-      "min": 1979,
-      "max": 1983
+      "median": 1947,
+      "min": 1946,
+      "max": 1953
     },
     "1280/scroll/unmounts": {
-      "median": 2546,
+      "median": 2651,
       "min": 2546,
-      "max": 2546
+      "max": 2651
     },
     "1280/scroll/rowMeasurements": {
-      "median": 36,
-      "min": 36,
-      "max": 36
+      "median": 35,
+      "min": 34,
+      "max": 35
     },
     "1280/scroll/measuredRows": {
-      "median": 33,
-      "min": 33,
-      "max": 33
+      "median": 31,
+      "min": 31,
+      "max": 31
     },
     "1280/scroll/rowRemounts": {
       "median": 0,
@@ -203,19 +203,19 @@
       "max": 0
     },
     "1280/scroll/layouts": {
-      "median": 32,
-      "min": 31,
-      "max": 33
+      "median": 34,
+      "min": 33,
+      "max": 36
     },
     "1280/scroll/styleRecalculations": {
-      "median": 60,
-      "min": 60,
-      "max": 62
+      "median": 64,
+      "min": 62,
+      "max": 66
     },
     "1280/return/commits": {
-      "median": 77,
-      "min": 74,
-      "max": 92
+      "median": 90,
+      "min": 83,
+      "max": 91
     },
     "1280/return/mounts": {
       "median": 907,
@@ -223,13 +223,13 @@
       "max": 907
     },
     "1280/return/updates": {
-      "median": 590,
-      "min": 590,
+      "median": 596,
+      "min": 588,
       "max": 618
     },
     "1280/return/unmounts": {
-      "median": 1129,
-      "min": 1129,
+      "median": 1024,
+      "min": 1024,
       "max": 1129
     },
     "1280/return/rowMeasurements": {
@@ -248,19 +248,19 @@
       "max": 16
     },
     "1280/return/layouts": {
-      "median": 6,
-      "min": 5,
-      "max": 7
+      "median": 7,
+      "min": 7,
+      "max": 8
     },
     "1280/return/styleRecalculations": {
       "median": 25,
       "min": 24,
-      "max": 27
+      "max": 26
     },
     "390/open/commits": {
-      "median": 110,
-      "min": 109,
-      "max": 111
+      "median": 109,
+      "min": 108,
+      "max": 110
     },
     "390/open/mounts": {
       "median": 969,
@@ -268,9 +268,9 @@
       "max": 969
     },
     "390/open/updates": {
-      "median": 951,
-      "min": 951,
-      "max": 951
+      "median": 927,
+      "min": 927,
+      "max": 1004
     },
     "390/open/unmounts": {
       "median": 96,
@@ -278,14 +278,14 @@
       "max": 96
     },
     "390/open/rowMeasurements": {
-      "median": 42,
-      "min": 42,
-      "max": 42
+      "median": 27,
+      "min": 27,
+      "max": 27
     },
     "390/open/measuredRows": {
-      "median": 11,
-      "min": 11,
-      "max": 11
+      "median": 9,
+      "min": 9,
+      "max": 9
     },
     "390/open/rowRemounts": {
       "median": 0,
@@ -293,14 +293,14 @@
       "max": 0
     },
     "390/open/layouts": {
-      "median": 31,
-      "min": 29,
-      "max": 33
+      "median": 27,
+      "min": 26,
+      "max": 28
     },
     "390/open/styleRecalculations": {
-      "median": 91,
-      "min": 87,
-      "max": 93
+      "median": 83,
+      "min": 80,
+      "max": 87
     },
     "390/expand/commits": {
       "median": 3,
@@ -323,9 +323,9 @@
       "max": 57
     },
     "390/expand/rowMeasurements": {
-      "median": 3,
-      "min": 3,
-      "max": 3
+      "median": 2,
+      "min": 2,
+      "max": 2
     },
     "390/expand/measuredRows": {
       "median": 2,
@@ -368,9 +368,9 @@
       "max": 7
     },
     "390/collapse/rowMeasurements": {
-      "median": 4,
-      "min": 4,
-      "max": 4
+      "median": 3,
+      "min": 3,
+      "max": 3
     },
     "390/collapse/measuredRows": {
       "median": 2,
@@ -385,7 +385,7 @@
     "390/collapse/layouts": {
       "median": 3,
       "min": 3,
-      "max": 3
+      "max": 4
     },
     "390/collapse/styleRecalculations": {
       "median": 4,
@@ -393,34 +393,34 @@
       "max": 4
     },
     "390/scroll/commits": {
-      "median": 173,
-      "min": 171,
+      "median": 186,
+      "min": 186,
       "max": 188
     },
     "390/scroll/mounts": {
-      "median": 2422,
-      "min": 2422,
+      "median": 2480,
+      "min": 2480,
       "max": 2480
     },
     "390/scroll/updates": {
-      "median": 1670,
-      "min": 1670,
-      "max": 1737
+      "median": 1737,
+      "min": 1737,
+      "max": 1741
     },
     "390/scroll/unmounts": {
-      "median": 1882,
-      "min": 1882,
+      "median": 1943,
+      "min": 1943,
       "max": 1943
     },
     "390/scroll/rowMeasurements": {
       "median": 25,
       "min": 25,
-      "max": 27
+      "max": 25
     },
     "390/scroll/measuredRows": {
       "median": 25,
       "min": 25,
-      "max": 27
+      "max": 25
     },
     "390/scroll/rowRemounts": {
       "median": 1,
@@ -428,48 +428,48 @@
       "max": 1
     },
     "390/scroll/layouts": {
-      "median": 34,
-      "min": 33,
-      "max": 36
+      "median": 36,
+      "min": 35,
+      "max": 38
     },
     "390/scroll/styleRecalculations": {
-      "median": 57,
-      "min": 55,
-      "max": 59
+      "median": 59,
+      "min": 57,
+      "max": 60
     },
     "390/return/commits": {
-      "median": 56,
-      "min": 55,
-      "max": 65
+      "median": 62,
+      "min": 60,
+      "max": 67
     },
     "390/return/mounts": {
-      "median": 508,
-      "min": 508,
+      "median": 569,
+      "min": 569,
       "max": 569
     },
     "390/return/updates": {
-      "median": 503,
-      "min": 503,
-      "max": 527
+      "median": 523,
+      "min": 519,
+      "max": 531
     },
     "390/return/unmounts": {
-      "median": 996,
-      "min": 996,
+      "median": 1054,
+      "min": 1054,
       "max": 1054
     },
     "390/return/rowMeasurements": {
-      "median": 9,
-      "min": 9,
+      "median": 10,
+      "min": 10,
       "max": 10
     },
     "390/return/measuredRows": {
-      "median": 9,
-      "min": 9,
+      "median": 10,
+      "min": 10,
       "max": 10
     },
     "390/return/rowRemounts": {
-      "median": 9,
-      "min": 9,
+      "median": 10,
+      "min": 10,
       "max": 10
     },
     "390/return/layouts": {
@@ -479,7 +479,7 @@
     },
     "390/return/styleRecalculations": {
       "median": 24,
-      "min": 23,
+      "min": 24,
       "max": 25
     }
   }
