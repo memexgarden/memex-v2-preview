@@ -87,19 +87,6 @@ function computeChromeVersion({ year, month, day, runNumber, currentVersion }) {
   return parts.join(".");
 }
 
-function computeDateMarketingVersion({ year, month, day, currentVersion }) {
-  const candidate = [year, month, day];
-  const currentParts = parseNumericParts(currentVersion);
-  if (currentParts && compareDotVersions(candidate, currentParts) < 0) {
-    return [
-      currentParts[0] ?? year,
-      currentParts[1] ?? month,
-      currentParts[2] ?? day,
-    ].join(".");
-  }
-  return candidate.join(".");
-}
-
 function computeSemverVersion({ year, month, day, runNumber, currentVersion }) {
   let parts = [year, month, day * SEMVER_DAY_STRIDE + runNumber];
   const currentParts = parseNumericParts(currentVersion);
@@ -173,10 +160,12 @@ export function applyReleaseVersions({
     if (targetId === "mobile-native-ios") {
       nextConfig.mobileApp = nextConfig.mobileApp ?? {};
       nextConfig.mobileApp.ios = nextConfig.mobileApp.ios ?? {};
-      const marketingVersion = computeDateMarketingVersion({
+      // Apple needs a higher version for each release, also on the same day.
+      const marketingVersion = computeSemverVersion({
         year,
         month,
         day,
+        runNumber: normalizedRunNumber,
         currentVersion: nextConfig.mobileApp.ios.version,
       });
       const baseBuild = Number(nextConfig.mobileApp.ios.buildNumber ?? 0);
@@ -195,10 +184,12 @@ export function applyReleaseVersions({
     if (targetId === "mobile-native-android") {
       nextConfig.mobileApp = nextConfig.mobileApp ?? {};
       nextConfig.mobileApp.android = nextConfig.mobileApp.android ?? {};
-      const versionName = computeDateMarketingVersion({
+      // Apple needs a higher version for each release, also on the same day.
+      const versionName = computeSemverVersion({
         year,
         month,
         day,
+        runNumber: normalizedRunNumber,
         currentVersion: nextConfig.mobileApp.android.version,
       });
       const baseCode = Number(nextConfig.mobileApp.android.versionCode ?? 0);

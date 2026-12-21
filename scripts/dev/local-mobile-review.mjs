@@ -142,14 +142,12 @@ async function main() {
     },
   });
 
-  // 1. Always run the share-receptor import boundary check.
   const receptorCheck = checkShareReceptorPaths({ root: repoRoot });
   if (receptorCheck.violations.length > 0) {
     console.error(formatShareReceptorViolations(receptorCheck.violations));
     process.exit(1);
   }
 
-  // 2. Compare working tree against merge base with origin/main.
   const base = resolveMergeBase(repoRoot, process.env, values.base);
   const bundleChanged = listChangedFiles(
     repoRoot,
@@ -180,7 +178,6 @@ async function main() {
     return;
   }
 
-  // 3. When native fingerprint changed, enforce store release notes against merge base.
   if (nativeComparison.changed) {
     const notesResult = await checkReleaseNotes({
       repoRoot,
@@ -195,8 +192,6 @@ async function main() {
     log(notesResult.message);
   }
 
-  // 4. Determine platforms (iOS always; Android when emulator/AVD is available)
-  //    and check pass cache before requiring runtime prerequisites.
   const iosSimulator = detectIosSimulator();
   const androidTarget = detectAndroidTarget();
   const platforms = androidTarget ? ["ios", "android"] : ["ios"];
@@ -246,7 +241,7 @@ async function main() {
     }
   }
 
-  // 5. Verify prerequisites strictly (fail with exact instructions, never silently skip).
+  // Missing setup fails with the command that fixes it; it never skips.
   const namespace =
     process.env.MEMEX_MOBILE_REVIEW_NAMESPACE?.trim() ||
     process.env.E2E_NAMESPACE?.trim() ||
@@ -290,7 +285,6 @@ async function main() {
     process.exit(1);
   }
 
-  // 6. Build or reuse cached Release app(s), then run E2E sequentially (one device at a time).
   const publishableKeyHash = sha256(namespaceKeyStatus.publishableKey).slice(
     0,
     16,
@@ -331,7 +325,7 @@ async function main() {
     }
   }
 
-  // 7. Record pass only if inputs did not change during the run.
+  // An edit during the run would make the pass describe untested inputs.
   const postBundleHash = hashPathspecs(repoRoot, MOBILE_APP_BUNDLE_PATHSPECS);
   const postShareHash = hashPathspecs(
     repoRoot,

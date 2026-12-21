@@ -174,7 +174,6 @@ export async function checkReleaseNotes({
 
     if (nativeChanged) {
       if (!validate) {
-        // Require both files to exist and be non-empty when native code changed.
         const presenceErrors = validateReleaseNotesFiles({
           repoRoot,
           requirePresent: true,

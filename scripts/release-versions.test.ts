@@ -18,7 +18,7 @@ import {
 
 const STRICT_SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const CHROME_VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){3}$/;
-const MARKETING_VERSION = /^\d{4}\.[1-9]\d?\.[1-9]\d?$/;
+const MARKETING_VERSION = /^\d{4}\.[1-9]\d?\.[1-9]\d*$/;
 
 test("repo config/release-version.json validates with chatgptPlugin rename", async () => {
   const config = await readReleaseVersionConfig();
@@ -50,15 +50,15 @@ test("formats every versioned target within store limits", async () => {
 
   // iOS: YYYY.M.D marketing version + integer buildNumber
   assert.match(nextConfig.mobileApp.ios.version, MARKETING_VERSION);
-  assert.equal(nextConfig.mobileApp.ios.version, "2026.12.21");
+  assert.equal(nextConfig.mobileApp.ios.version, "2026.12.210042");
   assert.equal(nextConfig.mobileApp.ios.buildNumber, "42");
-  assert.equal(versions["mobile-native-ios"], "2026.12.21+42");
+  assert.equal(versions["mobile-native-ios"], "2026.12.210042+42");
 
   // Android: YYYY.M.D versionName + integer versionCode
   assert.match(nextConfig.mobileApp.android.version, MARKETING_VERSION);
-  assert.equal(nextConfig.mobileApp.android.version, "2026.12.21");
+  assert.equal(nextConfig.mobileApp.android.version, "2026.12.210042");
   assert.equal(nextConfig.mobileApp.android.versionCode, 42);
-  assert.equal(versions["mobile-native-android"], "2026.12.21+42");
+  assert.equal(versions["mobile-native-android"], "2026.12.210042+42");
 
   // Semver targets: obsidian, sdk, plugin-claude, plugin-chatgpt, plugin-grok
   for (const targetId of [
@@ -124,7 +124,7 @@ test("strictly increases across consecutive runs, days, months, and years", asyn
       curr.nextConfig.mobileApp.ios.version,
       prev.nextConfig.mobileApp.ios.version,
     );
-    assert.ok(iosMarketingCmp >= 0);
+    assert.ok(iosMarketingCmp > 0, `iOS version step ${i}`);
     const iosBuildDiff =
       Number(curr.nextConfig.mobileApp.ios.buildNumber) -
       Number(prev.nextConfig.mobileApp.ios.buildNumber);

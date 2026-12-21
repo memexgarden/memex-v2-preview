@@ -55,13 +55,20 @@ export function planRelease({ currentHashes, ledger = {}, releaseTargets }) {
     }
   }
 
+  // A store build carries the bundle, so the native job also records the
+  // update target; otherwise the next merge would publish the same bundle.
+  const bundledUpdates = {};
   for (const [nativeTarget, otaTarget] of NATIVE_TO_OTA_PAIR) {
-    if (nativeTarget in scheduled && otaTarget in scheduled) {
+    if (!(nativeTarget in scheduled)) continue;
+    if (otaTarget in scheduled) {
       delete scheduled[otaTarget];
       dropped.push({
         target: otaTarget,
         reason: `superseded by ${nativeTarget}`,
       });
+    }
+    if (enabledTargets.has(otaTarget)) {
+      bundledUpdates[otaTarget] = currentHashes[otaTarget];
     }
   }
 
@@ -75,6 +82,7 @@ export function planRelease({ currentHashes, ledger = {}, releaseTargets }) {
     }
     workflows[workflowKey] = targetMap;
   }
+  Object.assign(workflows.mobileNative, bundledUpdates);
 
   return {
     workflows,

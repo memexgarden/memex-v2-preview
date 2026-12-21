@@ -48,7 +48,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+
+      # A manual run names any commit; only merged commits may ship.
+      - name: Require the release revision to be on main
+        run: git merge-base --is-ancestor HEAD origin/main
 
       - name: Set up pinned Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0

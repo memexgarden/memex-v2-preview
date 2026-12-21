@@ -182,6 +182,14 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/deploy/release/ledger.mjs record --target "$TARGET_ID" --hash "$TARGET_HASH" --sha "$TARGET_SHA"
 
+      - name: Record the bundle for over-the-air updates
+        if: ${{ fromJSON(inputs.targets)['mobile-ota-ios'] != null }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          OTA_HASH: ${{ fromJSON(inputs.targets)['mobile-ota-ios'] }}
+        run: node scripts/deploy/release/ledger.mjs record --target mobile-ota-ios --hash "$OTA_HASH" --sha "$TARGET_SHA"
+
   android:
     name: Release Android (Google Play)
     if: ${{ fromJSON(inputs.targets)['mobile-native-android'] != null }}
@@ -384,3 +392,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/deploy/release/ledger.mjs record --target "$TARGET_ID" --hash "$TARGET_HASH" --sha "$TARGET_SHA"
+
+      - name: Record the bundle for over-the-air updates
+        if: ${{ fromJSON(inputs.targets)['mobile-ota-android'] != null }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          OTA_HASH: ${{ fromJSON(inputs.targets)['mobile-ota-android'] }}
+        run: node scripts/deploy/release/ledger.mjs record --target mobile-ota-android --hash "$OTA_HASH" --sha "$TARGET_SHA"

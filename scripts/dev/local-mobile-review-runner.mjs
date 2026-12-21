@@ -110,14 +110,6 @@ function runCommand(repoRoot, command, args, options = {}) {
 function cloneArtifact(src, dest) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(path.dirname(dest), { recursive: true });
-  if (process.platform === "darwin") {
-    try {
-      execFileSync("cp", ["-cR", src, dest], { stdio: "ignore" });
-      return;
-    } catch {
-      // Fall back to regular copy on non-APFS volumes.
-    }
-  }
   cpSync(src, dest, { recursive: true });
 }
 

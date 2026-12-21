@@ -59,7 +59,7 @@ jobs:
           node-version-file: .nvmrc
 
       # npm trusted publishing (OIDC) requires npm CLI >= 11.5.1.
-      - name: Ensure npm supports trusted publishing
+      - name: Check that npm supports trusted publishing
         run: |
           check_npm_version() {
             node --input-type=module -e '
@@ -71,10 +71,7 @@ jobs:
             ' "$(npm --version)"
           }
 
-          if ! check_npm_version; then
-            npm install --global 'npm@^11.5.1'
-          fi
-
+          # The npm bundled with the Node in .nvmrc must be new enough.
           if ! check_npm_version; then
             echo "npm >= 11.5.1 is required for OIDC trusted publishing, found $(npm --version)." >&2
             exit 1

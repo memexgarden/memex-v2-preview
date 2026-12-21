@@ -59,8 +59,10 @@ test("drops mobile-ota-<platform> when mobile-native-<platform> ships", () => {
       "mobile-native-ios,mobile-ota-ios,mobile-native-android,mobile-ota-android",
   });
 
+  // The native job also records the bundle it ships for the update target.
   assert.deepEqual(plan.workflows.mobileNative, {
     "mobile-native-ios": ALL_HASHES["mobile-native-ios"],
+    "mobile-ota-ios": ALL_HASHES["mobile-ota-ios"],
   });
   assert.deepEqual(plan.workflows.mobileOta, {
     "mobile-ota-android": ALL_HASHES["mobile-ota-android"],
@@ -114,4 +116,16 @@ test("formats workflow outputs for GITHUB_OUTPUT", () => {
     "plugin-grok": ALL_HASHES["plugin-grok"],
   });
   assert.deepEqual(JSON.parse(map.hashes), ALL_HASHES);
+});
+
+test("a store build does not record the update target when updates are switched off", () => {
+  const plan = planRelease({
+    currentHashes: ALL_HASHES,
+    ledger: {},
+    releaseTargets: "mobile-native-ios",
+  });
+
+  assert.deepEqual(plan.workflows.mobileNative, {
+    "mobile-native-ios": ALL_HASHES["mobile-native-ios"],
+  });
 });

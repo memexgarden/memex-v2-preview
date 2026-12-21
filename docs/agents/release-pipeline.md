@@ -60,7 +60,7 @@ Mobile releases and the local mobile review are in
 The repository variable `RELEASE_TARGETS` lists the target IDs that may ship,
 separated by commas.
 
-- Empty: nothing ships. The plan job still shows which targets changed.
+- Empty: nothing ships.
 - Some IDs: only those ship. Add a target once its credentials are set up.
 - An unknown ID fails the plan job.
 

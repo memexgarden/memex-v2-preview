@@ -160,7 +160,6 @@ export function decideReviewMode({
   };
 }
 
-/** Computes the cache key for a recorded pass. */
 export function computePassKey({
   mode,
   platforms,
