@@ -120,21 +120,23 @@ with own models.
 
 ## Merge rules
 
-A ruleset protects `main`. It requires a pull request and the checks
-"CI passed", "Gitleaks" and "External review", and it blocks force pushes and
-deletion. Nobody can bypass it. "External review"
-(`external-review.yml`, `scripts/external-review.ts`) passes at once for a
-pull request of a maintainer, a person who can write to the repository. A
-pull request of another person needs the approval of a maintainer at its
-head commit, and a maintainer's request for changes blocks it. The workflow
-runs the script of the default branch with a token that can only read.
+Two rulesets protect `main`. "main: checks" requires a pull request, and the
+checks "CI passed" and "Gitleaks" from GitHub Actions on a branch that is up to
+date with `main`. It blocks force pushes and deletion. Nobody can bypass it.
 
-The checks do not prove that an external pull request is safe. A review
-event runs the workflow files of the pull request, and the workflows of a
-returning contributor run with no approval. Such a pull request can change a
-workflow so that a job with the name of a required check passes. Only a
-maintainer can merge, so a maintainer reads each workflow change of an
-external pull request before approving or merging it.
+"main: review" requires the approval of a person who can write to the
+repository. A new push removes earlier approvals, and the approval must come
+after the last push. The organization owners are the maintainers. Only they
+can bypass this ruleset, and only when they merge a pull request. So a
+maintainer merges an own pull request after the checks pass. A pull request of
+another person needs a maintainer's approval. The bypass works on such a pull
+request too, and GitHub records each bypass. Do not use it there.
+
+The checks do not prove that an external pull request is safe. The workflows
+of a returning contributor run with no approval, and a pull request can change
+a workflow so that a job with the name of a required check passes. A
+maintainer reads each workflow change of an external pull request before
+approving it.
 
 ## File sizes
 
