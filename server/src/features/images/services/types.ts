@@ -9,8 +9,7 @@ export type ImagesFetchedBase64Asset = {
 };
 
 export type ImagesFetchAttempt =
-  | { ok: false; status: number }
-  | ({ ok: true } & ImagesFetchedBase64Asset);
+  { ok: false; status: number } | ({ ok: true } & ImagesFetchedBase64Asset);
 
 export interface ImagesServiceInterface {
   fetchRemoteImageAsset(sourceUrl: string): Promise<ImagesFetchedAsset>;

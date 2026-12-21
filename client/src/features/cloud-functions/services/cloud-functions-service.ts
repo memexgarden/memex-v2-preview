@@ -108,8 +108,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const globalHeaders = (
       globalThis as typeof globalThis & {
         [MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY]?:
-          | CloudFunctionRequestHeaders
-          | CloudFunctionRequestHeadersProvider;
+          CloudFunctionRequestHeaders | CloudFunctionRequestHeadersProvider;
       }
     )[MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY];
     return filterFunctionRequestHeaders(

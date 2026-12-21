@@ -7,8 +7,7 @@ import type {
 
 /** A click or key event. Other events have no modifier keys. */
 export type SidebarModifierKeyEvent =
-  | Event
-  | { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean };
+  Event | { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean };
 
 export type SidebarKeyboardEvent = {
   key: string;

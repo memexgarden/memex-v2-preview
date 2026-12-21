@@ -77,9 +77,7 @@ export function consumeOAuthRelayProviderTokenFromWindow(params: {
     params.windowObject,
   );
   const value = storage?.consume(params.requestId) as
-    | Partial<StoredOAuthRelayProviderToken>
-    | null
-    | undefined;
+    Partial<StoredOAuthRelayProviderToken> | null | undefined;
   if (value == null) {
     return null;
   }

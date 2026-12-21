@@ -1,11 +1,7 @@
 export type LegacyMigrationPreflight = "available" | "already_linked";
 
 export type SelfServeMigrationRunStatus =
-  | "queued"
-  | "running"
-  | "finalizing"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "finalizing" | "completed" | "failed";
 
 export interface SelfServeMigrationStatus {
   runId: string;
@@ -24,5 +20,4 @@ export interface SelfServeMigrationStatus {
 }
 
 export type SelfServeMigrationConflict =
-  | "legacy_already_linked"
-  | "destination_already_linked";
+  "legacy_already_linked" | "destination_already_linked";

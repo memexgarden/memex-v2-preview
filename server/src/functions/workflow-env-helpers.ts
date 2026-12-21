@@ -56,8 +56,7 @@ export function isVitestRuntime(): boolean {
 function getRuntimeEnvValue(key: string): unknown {
   try {
     const importMetaEnv = Function("return import.meta.env")() as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     const value = importMetaEnv?.[key];
     if (value != null) {
       return value;

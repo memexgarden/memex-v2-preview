@@ -13,9 +13,7 @@ export function needsYoutubeAsyncEnrichment(
     needsYoutubeTranscriptEnrichment(entity) ||
     !hasStoredSummary(
       getYoutubePrimarySummaryMap(entity) as
-        | Record<string, unknown>
-        | string
-        | undefined,
+        Record<string, unknown> | string | undefined,
     )
   );
 }

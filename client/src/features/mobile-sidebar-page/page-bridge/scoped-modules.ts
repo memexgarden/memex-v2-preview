@@ -342,8 +342,7 @@ export function createPageHelperScopedModules(deps: {
 
     const publicToken = state.publicTokenByContentEntityId[scope.pageId];
     const existingAnnotation = state.contentEntities[annotationId] as
-      | AnnotationEntity
-      | undefined;
+      AnnotationEntity | undefined;
     const result = await pageInteractions.saveAnnotationWithRelationships({
       annotationId,
       annotationMetadata,
@@ -453,8 +452,7 @@ export function createPageHelperScopedModules(deps: {
       const pageIds = getPageEntityIds(state, scope);
       const selectorIds = getAuthorizedSelectorIds(scope);
       const annotation = state.contentEntities[annotationContentId] as
-        | (AnnotationEntity & { reference_content_ids?: string[] })
-        | undefined;
+        (AnnotationEntity & { reference_content_ids?: string[] }) | undefined;
       const referenceIds = [
         ...getContentEntityReferenceIds(
           state.referencesByContentEntityId[annotationContentId]

@@ -1,9 +1,7 @@
 export type JsonPrimitive = string | number | boolean | null;
 
 export type JsonValue =
-  | JsonPrimitive
-  | JsonValue[]
-  | { [key: string]: JsonValue | undefined };
+  JsonPrimitive | JsonValue[] | { [key: string]: JsonValue | undefined };
 
 export type MemexRecord = Record<string, unknown>;
 
@@ -71,12 +69,7 @@ export type TagEntity = {
 export type AvailablePlan = {
   id: string;
   tierId:
-    | "starter"
-    | "reader"
-    | "unlimited"
-    | "analyst"
-    | "creator"
-    | "lifetime";
+    "starter" | "reader" | "unlimited" | "analyst" | "creator" | "lifetime";
   planName: string;
   pricingMode: "payg" | "subscription" | "topup" | "lifetime";
   billingPeriod: "one_time" | "monthly" | "yearly";

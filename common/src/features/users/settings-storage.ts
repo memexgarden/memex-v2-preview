@@ -619,8 +619,7 @@ export function serializeUserSettingsForStorage(
     configs[SETTINGS_CONFIG.featureFlags.id] =
       serializeFeatureFlagSettingsConfig({
         config: getStoredSettingsRecord(storedFeatureFlags.config) as
-          | Record<string, boolean>
-          | undefined,
+          Record<string, boolean> | undefined,
       });
   }
 
@@ -679,8 +678,7 @@ export function hydrateUserSettingsFromStorage(
 
   const shortcutsId = SETTINGS_CONFIG.shortcuts.id;
   const storedShortcutsConfig = storedConfigs[shortcutsId] as
-    | { enabled?: boolean; blocklist?: string[] }
-    | undefined;
+    { enabled?: boolean; blocklist?: string[] } | undefined;
   const shortcutConfig = {
     enabled:
       storedShortcutsConfig?.enabled ??
@@ -692,8 +690,7 @@ export function hydrateUserSettingsFromStorage(
   const shortcutActions: UserSettings["shortcuts"]["actions"] = [];
   for (const actionDefault of SETTINGS_CONFIG.shortcuts.actions) {
     const actionStored = storedConfigs[actionDefault.id] as
-      | { enabled?: boolean; shortcut?: string[] }
-      | undefined;
+      { enabled?: boolean; shortcut?: string[] } | undefined;
     const shortcutArray =
       actionStored?.shortcut ?? actionDefault.config.shortcut;
     const shortcut: [string, string] =
@@ -751,8 +748,7 @@ export function hydrateUserSettingsFromStorage(
     SETTINGS_CONFIG.resultTemplates.id
   ] as Partial<ResultTemplatesConfig> | undefined;
   const storedMobileAppConfig = storedConfigs[SETTINGS_CONFIG.mobileApp.id] as
-    | { lastSeenAt?: unknown }
-    | undefined;
+    { lastSeenAt?: unknown } | undefined;
 
   const storedXIntegration = getStoredSettingsRecord(
     storedSettings?.xIntegration,

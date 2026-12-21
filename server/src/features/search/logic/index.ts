@@ -245,8 +245,7 @@ export {
 } from "./search-rerank-logic";
 
 type SearchPageRerankModelSelection =
-  | SearchRerankModelSelection
-  | JevSearchRerankModelSelection;
+  SearchRerankModelSelection | JevSearchRerankModelSelection;
 
 function isLegacyRerankModelSelection(
   selection: SearchPageRerankModelSelection,
@@ -3339,8 +3338,7 @@ export function prepareSearchRequestEffect(
       ? normalizeSpeculativeEmbeddingQueryText(queryText)
       : "";
     const speculativeQueryEmbedding:
-      | SpeculativeQueryEmbeddingHandle
-      | undefined =
+      SpeculativeQueryEmbeddingHandle | undefined =
       isHybridNonEmptyQuery &&
       basePrepared.requiresServerSideSearchPrep &&
       normalizedRawQueryText.length > 0 &&
@@ -3618,9 +3616,7 @@ export function prepareSearchRequestEffect(
                 kind: candidate.kind as NamedEntityKind,
                 matchedAlias: candidate.matched_alias,
                 matchMethod: candidate.match_method as
-                  | "exact"
-                  | "prefix"
-                  | "fuzzy",
+                  "exact" | "prefix" | "fuzzy",
                 similarity: candidate.similarity,
                 description: candidate.context,
               }));
@@ -4108,8 +4104,7 @@ export function executePreparedSearchEffect(
     const firstPassRetrievalMs = Date.now() - retrievalStartedAt;
     let retrievalMs = firstPassRetrievalMs;
     let retrievalConfidenceDebug:
-      | SemanticAnchorRetrievalConfidenceDebug
-      | undefined;
+      SemanticAnchorRetrievalConfidenceDebug | undefined;
     let escalationQualityDegraded = false;
 
     const deferredAnchorInputs =
@@ -5078,20 +5073,18 @@ async function summarizeEntityForChunkAwareRerank(
   ).searchableText;
   const evidence = (chunkContextsByResultId?.[normalizedEntity.id] ?? [])
     .slice(0, RERANK_EVIDENCE_LIMIT)
-    .map(
-      (context): SearchRerankEvidenceSummary => ({
-        matchedSourceContentId: context.matchedSourceContentId,
-        evidenceScore: context.evidenceScore,
-        contributionScore: context.contributionScore,
-        namedEntityEvidence: context.namedEntityEvidence,
-        chunks: context.chunks.map((chunk) => ({
-          role: isMatchedRerankChunk(chunk, context) ? "matched" : "context",
-          index: chunk.index,
-          type: chunk.type,
-          text: chunk.text.slice(0, RERANK_CHUNK_TEXT_CHAR_LIMIT),
-        })),
-      }),
-    );
+    .map((context): SearchRerankEvidenceSummary => ({
+      matchedSourceContentId: context.matchedSourceContentId,
+      evidenceScore: context.evidenceScore,
+      contributionScore: context.contributionScore,
+      namedEntityEvidence: context.namedEntityEvidence,
+      chunks: context.chunks.map((chunk) => ({
+        role: isMatchedRerankChunk(chunk, context) ? "matched" : "context",
+        index: chunk.index,
+        type: chunk.type,
+        text: chunk.text.slice(0, RERANK_CHUNK_TEXT_CHAR_LIMIT),
+      })),
+    }));
 
   return {
     id: normalizedEntity.id,
@@ -7604,8 +7597,7 @@ async function executeFreshSearch(
   };
   let preloadedChunkMatchContexts: PreloadedChunkMatchContexts | undefined;
   let preloadedChunkMatchContextsTracked:
-    | TrackedPromise<PreloadedChunkMatchContexts | undefined>
-    | undefined;
+    TrackedPromise<PreloadedChunkMatchContexts | undefined> | undefined;
   const preloadChunkMatchContextsForResultIds = async (params: {
     resultIds: string[];
     existingContextsByResultId?: SearchChunkMatchContextsByResultId;

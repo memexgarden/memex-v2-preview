@@ -5,8 +5,7 @@ import {
 import { unregisterViewerProxyServiceWorkers } from "./unregister-viewer-proxy-service-workers";
 
 function createBrowserServiceWorkerService():
-  | ServiceWorkerServiceInterface
-  | undefined {
+  ServiceWorkerServiceInterface | undefined {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
     return;
   }

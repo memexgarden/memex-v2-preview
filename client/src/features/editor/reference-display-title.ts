@@ -41,9 +41,7 @@ export const getReferenceContentTitle = (
       return pickFirstNonEmptyString(
         (
           entity as
-            | PageEntity
-            | PdfContentEntity
-            | YoutubeVideoLikeContentEntity
+            PageEntity | PdfContentEntity | YoutubeVideoLikeContentEntity
         ).title,
       );
     case "substackPublication": {

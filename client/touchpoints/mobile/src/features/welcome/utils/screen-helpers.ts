@@ -120,11 +120,7 @@ export type MainWebViewErrorState = {
 export type ChildWebViewState = MobileSaveUrlChildWebViewState;
 
 export type MobileBrowserWebViewSurface =
-  | "main"
-  | "child"
-  | "auth"
-  | "bridge"
-  | "sidebar";
+  "main" | "child" | "auth" | "bridge" | "sidebar";
 
 export type AuthWebViewState = {
   url: string;
@@ -194,8 +190,7 @@ export type FeaturebaseJwtRequestState = {
 export type PendingBridgeMessage = {
   target: MobileBrowserWebViewSurface;
   message:
-    | MobileContentScriptRpcRequestMessage
-    | MobileContentScriptRpcEventMessage;
+    MobileContentScriptRpcRequestMessage | MobileContentScriptRpcEventMessage;
 };
 
 export type FailedPageOpenTarget = {

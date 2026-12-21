@@ -42,8 +42,7 @@ export type OpenLibraryAuthorDoc = {
 };
 
 export type OpenLibrarySearchQuery =
-  | { q: string; authorKey?: string }
-  | { title: string; author: string };
+  { q: string; authorKey?: string } | { title: string; author: string };
 
 export interface BookMetadataProviderServiceInterface {
   searchOpenLibrary(params: {

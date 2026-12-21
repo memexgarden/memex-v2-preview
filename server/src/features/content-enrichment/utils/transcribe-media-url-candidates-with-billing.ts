@@ -66,12 +66,7 @@ function logTwitterEnrichmentTranscription(
     url?: string;
     elapsedMs?: number;
     status:
-      | "selected"
-      | "started"
-      | "success"
-      | "empty"
-      | "error"
-      | "no-candidates";
+      "selected" | "started" | "success" | "empty" | "error" | "no-candidates";
     error?: unknown;
     segmentCount?: number;
     hasText?: boolean;

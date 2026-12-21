@@ -15,8 +15,7 @@ const VOICE_WAVEFORM_MAX_SAMPLES = 360;
 const VOICE_WAVEFORM_SAMPLE_INTERVAL_MS = 80;
 export type EditorVoiceInputAction = "stop" | "rewrite" | "send";
 export type EditorVoiceInputProcessingStage =
-  | "transcribing"
-  | "transcribing-and-cleaning";
+  "transcribing" | "transcribing-and-cleaning";
 export interface EditorVoiceInputLogicState {
   isRecording: boolean;
   isExpanded: boolean;

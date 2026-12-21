@@ -330,10 +330,7 @@ type SearchChunkOrdinalWindow = {
 const SEARCH_CHUNK_ORDINAL_WINDOW_BATCH_SIZE = 25;
 
 type AIChatContextReferenceRelationshipType =
-  | "chunks"
-  | "selector"
-  | "reference"
-  | "reply";
+  "chunks" | "selector" | "reference" | "reply";
 
 type AIChatContextReferenceRow = {
   target_id: string;
@@ -1000,9 +997,7 @@ interface UserLibraryContentLookupRow {
   content_id: string;
   created_at: string | null;
   content_entities:
-    | JoinedContentEntityLookupRow
-    | JoinedContentEntityLookupRow[]
-    | null;
+    JoinedContentEntityLookupRow | JoinedContentEntityLookupRow[] | null;
 }
 
 const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
@@ -1592,17 +1587,15 @@ export const mapHybridSearchRowsToContentEntities = (
             chunk: SearchChunkContextEntry;
           } => match.chunk != null,
         )
-        .map(
-          (match): SearchChunkMatchContext => ({
-            matchedSourceContentId: match.sourceContentEntityId,
-            evidenceScore: match.evidenceScore,
-            contributionScore: match.contributionScore,
-            namedEntityEvidence: getNamedEntityEvidenceForSource(
-              match.sourceContentEntityId,
-            ),
-            chunks: [match.chunk],
-          }),
-        );
+        .map((match): SearchChunkMatchContext => ({
+          matchedSourceContentId: match.sourceContentEntityId,
+          evidenceScore: match.evidenceScore,
+          contributionScore: match.contributionScore,
+          namedEntityEvidence: getNamedEntityEvidenceForSource(
+            match.sourceContentEntityId,
+          ),
+          chunks: [match.chunk],
+        }));
 
       if (exactChunkMatches.length > 0) {
         exactChunkMatchesByResultId[row.entity.id] = [
@@ -2347,8 +2340,8 @@ export class PageInteractionsStorage {
       );
     }
 
-    const selectorIds = chunks.map(
-      (chunk) => primaryAnchorByChunkId.get(chunk.id)!,
+    const selectorIds = chunks.map((chunk) =>
+      primaryAnchorByChunkId.get(chunk.id)!,
     );
     const { data: storedSelectors, error: storedSelectorsError } =
       await this.deps.storage

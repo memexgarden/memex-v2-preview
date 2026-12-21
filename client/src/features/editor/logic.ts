@@ -299,9 +299,7 @@ export class MemexEditorLogic extends Logic<
   private hasNotifiedInitialDisplayReady = false;
   private hadActiveExternalReferenceSearch = false;
   private initialDocumentCommand:
-    | InitialEditorDocumentCommand
-    | null
-    | undefined;
+    InitialEditorDocumentCommand | null | undefined;
   private fallbackContentEntityResolver: {
     globalLogic: ExtUIContextType["globalLogic"];
     resolver: MemexContentEntityResolver;

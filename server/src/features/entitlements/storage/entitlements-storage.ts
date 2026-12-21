@@ -29,9 +29,7 @@ export type ModelCreditReversalRpcRow = ModelCreditBalanceRpcRow & {
 };
 
 export type BillingWebhookProvider =
-  | "stripe"
-  | "stripe-agentic-commerce"
-  | "revenuecat";
+  "stripe" | "stripe-agentic-commerce" | "revenuecat";
 
 type PostgresErrorLike = { code?: string };
 

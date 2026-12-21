@@ -86,8 +86,7 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
 
             request.onsuccess = () => {
               const cached = request.result as
-                | CachedContentViewerFile
-                | undefined;
+                CachedContentViewerFile | undefined;
               if (cached) {
                 file = {
                   ...cached,

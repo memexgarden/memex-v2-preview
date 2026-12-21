@@ -692,8 +692,7 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         );
       });
       let strictNamedEntityChunkRequirements:
-        | StrictNamedEntityChunkRequirement[]
-        | undefined;
+        StrictNamedEntityChunkRequirement[] | undefined;
       if (
         requireStrictTextMatch &&
         embedding &&

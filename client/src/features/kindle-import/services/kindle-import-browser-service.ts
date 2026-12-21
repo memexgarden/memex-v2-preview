@@ -147,11 +147,9 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
 
   canUsePopupDomSync(): boolean {
     const windowsApi = this.webExtAPIs.windows as
-      | Partial<typeof chrome.windows>
-      | undefined;
+      Partial<typeof chrome.windows> | undefined;
     const tabsApi = this.webExtAPIs.tabs as
-      | Partial<typeof chrome.tabs>
-      | undefined;
+      Partial<typeof chrome.tabs> | undefined;
     return Boolean(
       windowsApi?.create &&
       windowsApi?.remove &&
@@ -208,8 +206,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     await new Promise<void>((resolve) => {
       const finish = () => resolve();
       const maybePromise = this.webExtAPIs.windows!.remove(windowId, finish) as
-        | Promise<void>
-        | undefined;
+        Promise<void> | undefined;
       void maybePromise?.then(finish, finish);
     });
   }
@@ -230,8 +227,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         resolve(windowObject?.id ?? null);
       };
       const maybePromise = getLastFocused({ populate: false }, finish) as
-        | Promise<chrome.windows.Window>
-        | undefined;
+        Promise<chrome.windows.Window> | undefined;
       void maybePromise?.then(finish, () => resolve(null));
     });
   }
@@ -281,8 +277,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         resolve(tab);
       };
       const maybePromise = this.webExtAPIs.tabs!.get(tabId, finish) as
-        | Promise<chrome.tabs.Tab>
-        | undefined;
+        Promise<chrome.tabs.Tab> | undefined;
       void maybePromise?.then(finish, reject);
     });
   }

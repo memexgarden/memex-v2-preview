@@ -1,11 +1,7 @@
 import type { SvgRendererServiceInterface } from "./services/types";
 
 export type SvgRendererSize =
-  | "extra small"
-  | "small"
-  | "medium"
-  | "large"
-  | "extra large";
+  "extra small" | "small" | "medium" | "large" | "extra large";
 
 export interface SvgGradientStop {
   offset: string | number;

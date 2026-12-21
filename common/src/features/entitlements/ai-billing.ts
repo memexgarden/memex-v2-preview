@@ -72,10 +72,7 @@ export interface UserAiActionContext {
 export type AiBillingScope = "user_action" | "content_entity_processing";
 
 export type AiActionAuthorizationStatus =
-  | "reserved"
-  | "charged"
-  | "released"
-  | "cost_capture_failed";
+  "reserved" | "charged" | "released" | "cost_capture_failed";
 
 export interface ModelCreditBalance {
   availableMicros: UsdMicros;

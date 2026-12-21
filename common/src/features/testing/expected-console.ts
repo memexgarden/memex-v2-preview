@@ -1,10 +1,5 @@
 export type ConsoleMethodName =
-  | "error"
-  | "warn"
-  | "log"
-  | "info"
-  | "debug"
-  | "trace";
+  "error" | "warn" | "log" | "info" | "debug" | "trace";
 
 export interface ExpectedConsoleCall {
   id?: string;

@@ -15,8 +15,7 @@ export type LibraryResourceSnapshot = {
 };
 
 export type LibraryResourcesScopeInput =
-  | { type: "currentUser" }
-  | { type: "user"; userId: string };
+  { type: "currentUser" } | { type: "user"; userId: string };
 
 export type ListLibraryResourcesInput = {
   scope?: LibraryResourcesScopeInput;

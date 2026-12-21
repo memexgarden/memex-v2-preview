@@ -118,8 +118,7 @@ export class ResultCardShellLogic extends Logic<
   cardRef = createElementRef<HTMLDivElement>();
   private cardFrameBinding: {
     onFrameElementChange:
-      | ((element: HTMLDivElement | null) => void)
-      | undefined;
+      ((element: HTMLDivElement | null) => void) | undefined;
     callback: (element: HTMLDivElement | null) => void;
   } | null = null;
 
@@ -180,8 +179,7 @@ export class ResultCardShellLogic extends Logic<
     contentIds: string[];
     fields: readonly string[];
     addContentEntitiesToCache:
-      | ((entities: ContentEntity[]) => void)
-      | undefined;
+      ((entities: ContentEntity[]) => void) | undefined;
   }): Promise<ContentEntity[]> => {
     try {
       const loadedEntities =
@@ -463,8 +461,7 @@ export class ResultCardShellLogic extends Logic<
     };
     contentEntitiesById: Record<string, ContentEntity>;
     addContentEntitiesToCache:
-      | ((entities: ContentEntity[]) => void)
-      | undefined;
+      ((entities: ContentEntity[]) => void) | undefined;
     createLoad: () => Promise<Record<string, ContentEntity>>;
   }): Promise<Record<string, ContentEntity>> => {
     const {

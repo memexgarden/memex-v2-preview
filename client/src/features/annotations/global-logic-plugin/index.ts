@@ -765,8 +765,7 @@ export class HighlightAnchoringGlobalLogicPlugin extends LogicPlugin<
   async anchorAndScrollToSelector(contentId: string): Promise<void> {
     if (this.signal.aborted) return;
     const selector = this.globalState.contentEntities[contentId] as
-      | SelectorEntity
-      | undefined;
+      SelectorEntity | undefined;
 
     if (!selector || selector.type !== "selector") {
       this.deps.services.logger.error("Selector not found", { contentId });

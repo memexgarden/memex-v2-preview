@@ -253,13 +253,11 @@ while (true) {
     await startBackgroundWorkersRuntime(port);
     break;
   } catch (error) {
-    if (
-      !(
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "EADDRINUSE"
-      )
-    ) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "EADDRINUSE"
+    )) {
       throw error;
     }
 

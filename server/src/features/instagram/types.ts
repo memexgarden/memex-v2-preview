@@ -5,9 +5,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 
 export type InstagramAnalyzableMedia =
-  | ImageMediaEntry
-  | AvatarMediaEntry
-  | VideoMediaEntry;
+  ImageMediaEntry | AvatarMediaEntry | VideoMediaEntry;
 
 export type InstagramMediaPersistenceInput = {
   callerId: string | null;

@@ -168,14 +168,12 @@ export class SaveContentBatchLogic {
     const processingRequestIds = queuedItems.map((item) => item.id);
 
     return {
-      results: queuedItems.map(
-        (item): SaveContentBatchResult => ({
-          ok: true,
-          queued: true,
-          processingRequestId: item.id,
-          parentProcessingRequestId: parentRequest.id,
-        }),
-      ),
+      results: queuedItems.map((item): SaveContentBatchResult => ({
+        ok: true,
+        queued: true,
+        processingRequestId: item.id,
+        parentProcessingRequestId: parentRequest.id,
+      })),
       bulkImport: {
         parentProcessingRequestId: parentRequest.id,
         processingRequestIds,

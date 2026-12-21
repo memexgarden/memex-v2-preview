@@ -294,8 +294,7 @@ export class VideoMiniPlayerLogic extends Logic<
   }
 
   private findCachedYoutubeEntity():
-    | (YoutubeContentEntity & { unsaved?: boolean })
-    | undefined {
+    (YoutubeContentEntity & { unsaved?: boolean }) | undefined {
     return Object.values(this.deps.globalReader.state.contentEntities).find(
       (entity): entity is YoutubeContentEntity & { unsaved?: boolean } => {
         if (entity?.type !== "youtube") {

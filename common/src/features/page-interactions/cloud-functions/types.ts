@@ -234,10 +234,7 @@ export interface RetryFailedSaveContentProcessingRequestInput {
   processingRequestId: string;
 }
 export type SaveContentBulkImportProgressStatus =
-  | "queued"
-  | "running"
-  | "succeeded"
-  | "failed";
+  "queued" | "running" | "succeeded" | "failed";
 export type SaveContentBulkImportProgressItem = {
   processingRequestId: string;
   status: SaveContentBulkImportProgressStatus;

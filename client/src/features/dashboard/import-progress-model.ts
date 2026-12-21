@@ -5,10 +5,7 @@ import type {
 } from "@/features/global-ui-state/ui/base-logic";
 
 export type DashboardImportProgressJobStatus =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "completed" | "failed";
 
 export type DashboardImportProgressFailedItem = {
   id: string;

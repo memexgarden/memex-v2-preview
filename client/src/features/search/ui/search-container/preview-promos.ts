@@ -10,8 +10,7 @@ const ANDROID_PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=garden.memex.mobile";
 
 export type SearchPreviewPromoId =
-  | "claim-twitter-account"
-  | "install-capture-apps";
+  "claim-twitter-account" | "install-capture-apps";
 
 export function getSearchPreviewPromoIds(params: {
   displayContext?: "overlay-select" | "dashboard" | "sidebar";

@@ -13,15 +13,11 @@ import type { PublicUserProfile } from "../users/cloud-functions/types";
 
 export type SharedResourceType = "search_scope" | "library_entry" | "view";
 export type SharedResourceAccessMode =
-  | "granted"
-  | "public"
-  | "public_link"
-  | "public_link_contribute";
+  "granted" | "public" | "public_link" | "public_link_contribute";
 export type SharedResourceGrantRole = "viewer" | "writer";
 export type SharedResourceJoinPermission = "read" | "collaborate";
 export type SharedLibraryEntryLinkPermission =
-  | SharedResourceJoinPermission
-  | "invite_required";
+  SharedResourceJoinPermission | "invite_required";
 export type SharedLibraryEntryContentType = PersistedContentEntityType;
 
 export type PublicSharedAccessInput = {
@@ -133,8 +129,7 @@ export type VisitedSharedLibraryEntryLinkListItem = {
 };
 
 export type VisitedSharedLinkListItem =
-  | VisitedSharedSearchLinkListItem
-  | VisitedSharedLibraryEntryLinkListItem;
+  VisitedSharedSearchLinkListItem | VisitedSharedLibraryEntryLinkListItem;
 
 export type ExecuteSharedSearchInput = {
   sharedResourceId?: string;

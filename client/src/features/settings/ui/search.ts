@@ -96,14 +96,12 @@ export function getSettingsSearchItems({
       title: settings.highlightColors.label,
       text: settings.highlightColors.description,
     },
-    ...highlightColors.map(
-      (color): SettingsSearchItem => ({
-        id: `settings-highlight-color-${color.id}`,
-        page: "appearance",
-        title: color.label,
-        text: [settings.highlightColors.label, color.value],
-      }),
-    ),
+    ...highlightColors.map((color): SettingsSearchItem => ({
+      id: `settings-highlight-color-${color.id}`,
+      page: "appearance",
+      title: color.label,
+      text: [settings.highlightColors.label, color.value],
+    })),
     {
       id: "settings-date-format",
       page: "appearance",
@@ -124,14 +122,12 @@ export function getSettingsSearchItems({
         "shortcut bindings",
       ],
     },
-    ...settings.shortcuts.actions.map(
-      (action): SettingsSearchItem => ({
-        id: `settings-shortcut-${action.id}`,
-        page: "shortcuts",
-        title: action.label,
-        text: [action.description, "keyboard shortcut"],
-      }),
-    ),
+    ...settings.shortcuts.actions.map((action): SettingsSearchItem => ({
+      id: `settings-shortcut-${action.id}`,
+      page: "shortcuts",
+      title: action.label,
+      text: [action.description, "keyboard shortcut"],
+    })),
     {
       id: "settings-sidebar",
       page: "in-page",
@@ -148,14 +144,12 @@ export function getSettingsSearchItems({
       .filter(
         (item) => item.id !== "sidebarTrigger" && item.id !== "sidebarMode",
       )
-      .map(
-        (item): SettingsSearchItem => ({
-          id: `settings-inpage-${item.id}`,
-          page: "in-page",
-          title: item.label,
-          text: [item.description, "in-page ui"],
-        }),
-      ),
+      .map((item): SettingsSearchItem => ({
+        id: `settings-inpage-${item.id}`,
+        page: "in-page",
+        title: item.label,
+        text: [item.description, "in-page ui"],
+      })),
     {
       id: "settings-blocklist",
       page: "in-page",

@@ -406,8 +406,7 @@ export async function resolveContentSummaries(
         summary =
           "Reddit post: " + (reddit.title + ": " + reddit.text || "") || "";
         const redditImageAnalysis = reddit.image_analysis as
-          | Record<string, { description: string }>
-          | undefined;
+          Record<string, { description: string }> | undefined;
         summary += `\nImage descriptions:\n${Object.entries(
           redditImageAnalysis ?? {},
         )

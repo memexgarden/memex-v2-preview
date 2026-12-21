@@ -70,11 +70,7 @@ function getCreditPackOptions(isNativePurchase: boolean): CreditPackOption[] {
  * - `success`: the credits were added.
  */
 export type AddCreditsStep =
-  | "packs"
-  | "confirm"
-  | "checkout"
-  | "waiting"
-  | "success";
+  "packs" | "confirm" | "checkout" | "waiting" | "success";
 
 export interface AddCreditsLogicState {
   step: AddCreditsStep;

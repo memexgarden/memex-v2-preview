@@ -119,8 +119,7 @@ export async function runStandardIndexingHandler(
     batchSize?: number;
     concurrency?: number;
     asyncEmbeddingsFunctionName?:
-      | "process-pdf-embeddings"
-      | "process-content-embeddings";
+      "process-pdf-embeddings" | "process-content-embeddings";
     asyncEmbeddingsBatchSize?: number;
     selectorChunks?: SelectorChunkSpec[];
     afterSelectorChunksPersisted?: (params: {

@@ -625,8 +625,7 @@ type LegacyHtmlNode = {
 };
 
 type LegacyHtmlToken =
-  | { kind: "node"; node: ProseMirrorNode }
-  | { kind: "image"; legacyId: string };
+  { kind: "node"; node: ProseMirrorNode } | { kind: "image"; legacyId: string };
 
 type NormalizedAnnotationContent = {
   content: Record<string, unknown>;
@@ -1025,8 +1024,7 @@ async function rewriteProseMirrorReferenceIds(input: {
     legacyId: string,
   ) => Promise<string | null> | string | null;
   unresolvedReferenceIdPolicy?:
-    | "map-deterministic-library-id"
-    | "keep-legacy-id";
+    "map-deterministic-library-id" | "keep-legacy-id";
 }): Promise<unknown> {
   const {
     value,
@@ -3212,8 +3210,7 @@ async function stepThreadsPhase(
         const msgData = messageDoc.data;
 
         const selectors = msgData.selectors as
-          | Record<string, Record<string, unknown>>
-          | undefined;
+          Record<string, Record<string, unknown>> | undefined;
         if (selectors && typeof selectors === "object") {
           for (const [key, selectorValue] of Object.entries(selectors)) {
             if (!selectorValue || typeof selectorValue !== "object") continue;
@@ -3241,8 +3238,7 @@ async function stepThreadsPhase(
         }
 
         const llmReferences = msgData.llmReferences as
-          | Record<string, Record<string, unknown>>
-          | undefined;
+          Record<string, Record<string, unknown>> | undefined;
         if (llmReferences && typeof llmReferences === "object") {
           for (const [indexStr, refValue] of Object.entries(llmReferences)) {
             if (!refValue || typeof refValue !== "object") continue;
@@ -3270,8 +3266,7 @@ async function stepThreadsPhase(
         }
 
         const refContentIds = msgData.referenceContentIds as
-          | string[]
-          | undefined;
+          string[] | undefined;
         if (Array.isArray(refContentIds)) {
           for (const rcId of refContentIds) {
             const normalizedRcId =

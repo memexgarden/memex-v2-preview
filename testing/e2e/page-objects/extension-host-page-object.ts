@@ -128,8 +128,7 @@ export class ExtensionHostPageObject {
   async highlightsStillAttached(): Promise<boolean> {
     return this.browser.evaluate(() => {
       const marks = Reflect.get(window, "__memexObservedMarks") as
-        | Element[]
-        | undefined;
+        Element[] | undefined;
       return Boolean(marks?.length && marks.every((mark) => mark.isConnected));
     });
   }

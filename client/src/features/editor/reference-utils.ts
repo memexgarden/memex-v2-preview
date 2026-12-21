@@ -408,8 +408,7 @@ type ReferenceDisplayData = {
   readTag: (id: string) => TagEntity | undefined;
   readView: (id: string) => { title: string; favicon?: string } | undefined;
   readHighlightColors: () =>
-    | NonNullable<ReferenceSettings>["highlightColors"]
-    | undefined;
+    NonNullable<ReferenceSettings>["highlightColors"] | undefined;
 };
 
 export const buildReferenceRuntimeFromDisplayData = ({

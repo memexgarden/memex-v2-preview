@@ -9,11 +9,7 @@ import {
  * with "and" or "or", and "not" negates a condition or a group.
  */
 export type RuleConditionKind =
-  | "keyword"
-  | "contentType"
-  | "tag"
-  | "created"
-  | "ai";
+  "keyword" | "contentType" | "tag" | "created" | "ai";
 
 export type RuleAiApplyTo = "summary" | "fullContent";
 
@@ -379,8 +375,7 @@ type RuleToken =
   | { type: "condition"; key: string; value: string };
 
 type RuleParseResult =
-  | { ok: true; value: RuleExpression | null }
-  | { ok: false; message: string };
+  { ok: true; value: RuleExpression | null } | { ok: false; message: string };
 
 const SYNTAX_MESSAGE =
   "Use conditions such as keyword:word or type:web with !, &&, || and parentheses.";

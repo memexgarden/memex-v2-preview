@@ -240,8 +240,7 @@ export class PerformanceCardLogic extends Logic<
       return;
     }
     const next = nextValues[nextValues.length - 1] as
-      | MemexPerformanceSelectionId
-      | undefined;
+      MemexPerformanceSelectionId | undefined;
     if (!next) return;
 
     if (next === "custom") {

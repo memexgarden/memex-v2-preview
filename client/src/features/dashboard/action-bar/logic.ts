@@ -814,11 +814,9 @@ export class DashboardActionBarLogic extends Logic<
 
   startKindleImportLogin = async () => {
     this.closeDownloadMenu();
-    if (
-      !(
-        this.currentInputs.hasInstalledExtension ?? hasMemexExtensionInjection()
-      )
-    ) {
+    if (!(
+      this.currentInputs.hasInstalledExtension ?? hasMemexExtensionInjection()
+    )) {
       this.openKindleInstallOverlay();
       return;
     }

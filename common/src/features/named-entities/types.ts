@@ -8,16 +8,10 @@ export type NamedEntityKind =
   | "other";
 
 export type NamedEntityFeedbackType =
-  | "wrong_entity"
-  | "not_present"
-  | "wrong_kind"
-  | "duplicate_entity"
-  | "other";
+  "wrong_entity" | "not_present" | "wrong_kind" | "duplicate_entity" | "other";
 
 export type NamedEntityExtractionCertainty =
-  | "likely"
-  | "uncertain"
-  | "unlikely";
+  "likely" | "uncertain" | "unlikely";
 
 export type NamedEntityQueryRole = "subject" | "reference" | "excluded";
 

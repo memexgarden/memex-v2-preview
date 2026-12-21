@@ -9,12 +9,7 @@ const AUTHOR_SUFFIX_TOKENS = new Set([
 ]);
 
 export type AuthorMatchStrength =
-  | "key"
-  | "exact"
-  | "reordered"
-  | "middle_name"
-  | "initials"
-  | "weak";
+  "key" | "exact" | "reordered" | "middle_name" | "initials" | "weak";
 
 export function toTrimmedString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";

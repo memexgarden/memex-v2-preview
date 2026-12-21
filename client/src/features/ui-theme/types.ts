@@ -82,10 +82,7 @@ export interface ThemeColors {
 }
 
 export type ThemeColorToken =
-  | keyof ThemeRoles
-  | keyof ThemeColors
-  | "brand"
-  | "brandSurface";
+  keyof ThemeRoles | keyof ThemeColors | "brand" | "brandSurface";
 
 export interface ThemeBorderRadius {
   none: string;

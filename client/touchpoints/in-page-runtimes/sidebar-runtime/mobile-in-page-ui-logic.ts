@@ -93,8 +93,7 @@ export class MobileInPageUiLogic extends Logic<
   protected async onInitialize(): Promise<void> {
     const handleNativeMessage = (event: Event) => {
       const detail = (event as CustomEvent<unknown>).detail as
-        | MobileBrowserNavigationStateMessage
-        | undefined;
+        MobileBrowserNavigationStateMessage | undefined;
 
       if (detail?.type !== MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE) {
         return;

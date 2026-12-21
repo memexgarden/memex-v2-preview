@@ -351,8 +351,7 @@ function articleToMarkdown(articleNode: RawRecord): {
   ]) as string | undefined;
 
   const contentState = getNestedValue(articleNode, ["content_state"]) as
-    | RawRecord
-    | undefined;
+    RawRecord | undefined;
   if (!contentState) {
     const previewText = articleNode.preview_text as string | undefined;
     let markdown = title ? `# ${title}` : "";
@@ -542,8 +541,7 @@ export function extractTweetVideoTranscriptSourceMap(
     "article_results",
     "result",
   ]) ?? getNestedValue(tweetNode, ["article", "article_result"])) as
-    | RawRecord
-    | undefined;
+    RawRecord | undefined;
   const articleData = articleNode ? articleToMarkdown(articleNode) : undefined;
   const media = getTweetMediaEntries({ legacyTweet, articleData });
   const seenUrls = new Set<string>();
@@ -629,8 +627,7 @@ export function parseTweetPayload(
     "article_results",
     "result",
   ]) ?? getNestedValue(tweetNode, ["article", "article_result"])) as
-    | RawRecord
-    | undefined;
+    RawRecord | undefined;
 
   const articleData = articleNode ? articleToMarkdown(articleNode) : undefined;
 

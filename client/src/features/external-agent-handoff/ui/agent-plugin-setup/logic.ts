@@ -33,10 +33,7 @@ export type AgentPluginSetupStep =
   | "plugin-waiting"
   | "complete";
 export type AgentPluginConnectionState =
-  | "idle"
-  | "connecting"
-  | "started"
-  | "error";
+  "idle" | "connecting" | "started" | "error";
 
 export interface AgentPluginSetupLogicDependencies {
   context: ExtUIContextType;

@@ -123,10 +123,7 @@ export type AiExecutionResultContract =
     };
 
 export type AiRuntimeToolApprovalPolicy =
-  | "never"
-  | "provider_default"
-  | "writes_and_external"
-  | "always";
+  "never" | "provider_default" | "writes_and_external" | "always";
 
 export interface AiRuntimeToolPolicy {
   approval: AiRuntimeToolApprovalPolicy;
@@ -305,10 +302,7 @@ export interface AiExecutionApprovalRequest {
 }
 
 export type AiExecutionApprovalStatus =
-  | "pending"
-  | "approved"
-  | "rejected"
-  | "expired";
+  "pending" | "approved" | "rejected" | "expired";
 
 export interface AiExecutionApprovalDecision {
   approvalId: string;

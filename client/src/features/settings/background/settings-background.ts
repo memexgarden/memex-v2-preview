@@ -395,11 +395,9 @@ export class SettingsBackground extends LogicWithRPC<
           return item;
         }
         const localConfig = item.localConfig as
-          | SidebarTriggerLocalConfig
-          | undefined;
+          SidebarTriggerLocalConfig | undefined;
         const defaultLocalConfig = defaultSidebarTrigger?.localConfig as
-          | SidebarTriggerLocalConfig
-          | undefined;
+          SidebarTriggerLocalConfig | undefined;
         return {
           ...item,
           localConfig: {

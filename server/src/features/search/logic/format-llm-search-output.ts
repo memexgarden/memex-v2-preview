@@ -209,8 +209,7 @@ export function resolveEntityUrl(params: {
 
   for (const referenceId of referenceIds) {
     const referencedEntity = params.entityById.get(referenceId) as
-      | MaybeContentEntity
-      | undefined;
+      MaybeContentEntity | undefined;
 
     if (!referencedEntity) {
       continue;
@@ -453,15 +452,13 @@ function buildVideoMediaTranscriptChunks(
       const transcriptChunks = dedupeStrings(
         clusterTranscriptBySpeaker({
           mediaEntry,
-          transcript: transcript.map(
-            (segment): TranscriptSegment => ({
-              text: segment.text,
-              duration: Number(segment.duration) || 0,
-              offset: Number(segment.offset) || 0,
-              start: Number(segment.offset) || 0,
-              ...(segment.speakerId ? { speakerId: segment.speakerId } : {}),
-            }),
-          ),
+          transcript: transcript.map((segment): TranscriptSegment => ({
+            text: segment.text,
+            duration: Number(segment.duration) || 0,
+            offset: Number(segment.offset) || 0,
+            start: Number(segment.offset) || 0,
+            ...(segment.speakerId ? { speakerId: segment.speakerId } : {}),
+          })),
         }),
       );
 

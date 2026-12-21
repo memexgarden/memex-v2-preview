@@ -1,16 +1,9 @@
 import { type HighlightExportMediaServiceInterface } from "../services/export-media";
 import { HighlightExportMediaService } from "../services/export-media";
 export type HighlightAnimatorExportFormat =
-  | "png"
-  | "webp"
-  | "gif"
-  | "webm"
-  | "mp4";
+  "png" | "webp" | "gif" | "webm" | "mp4";
 export type HighlightAnimatorStyle =
-  | "chalk-underline"
-  | "cursor-select"
-  | "text-marker"
-  | "wiggly-marker";
+  "chalk-underline" | "cursor-select" | "text-marker" | "wiggly-marker";
 export type HighlightAnimatorRect = {
   x: number;
   y: number;

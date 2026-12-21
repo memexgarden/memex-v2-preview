@@ -71,8 +71,7 @@ export const isMemexServicesCredentialKind = (
   value === "instance-token" || value === "api-key";
 
 export type MemexServicesErrorCode =
-  | "MEMEX_SERVICES_NOT_CONNECTED"
-  | "MEMEX_SERVICES_INSUFFICIENT_CREDITS";
+  "MEMEX_SERVICES_NOT_CONNECTED" | "MEMEX_SERVICES_INSUFFICIENT_CREDITS";
 
 export type ConnectSelfHostedInstanceInput = {
   instanceId: string;

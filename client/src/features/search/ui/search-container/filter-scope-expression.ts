@@ -73,12 +73,10 @@ const buildContentTypeExpression = (
     return null;
   }
 
-  const children = contentTypes.map(
-    (contentType): ViewExpression => ({
-      type: "contentType",
-      contentType,
-    }),
-  );
+  const children = contentTypes.map((contentType): ViewExpression => ({
+    type: "contentType",
+    contentType,
+  }));
 
   return children.length === 1
     ? children[0]
@@ -93,12 +91,10 @@ const buildTagFilterExpression = (
     return null;
   }
 
-  const children = tagIds.map(
-    (tagId): ViewExpression => ({
-      type: "tag",
-      tagId,
-    }),
-  );
+  const children = tagIds.map((tagId): ViewExpression => ({
+    type: "tag",
+    tagId,
+  }));
 
   const positiveExpression: ViewExpression =
     children.length === 1

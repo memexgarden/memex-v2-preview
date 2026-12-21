@@ -21,8 +21,7 @@ type Dependencies = {
 
 /** What the auth screen offers: connect a self-hosted instance, or go back to the shell's default deployment. */
 export type MobileInstanceSelectionOffer =
-  | { kind: "connect" }
-  | { kind: "default"; label: string };
+  { kind: "connect" } | { kind: "default"; label: string };
 
 export interface MobileInstanceSelectionLogicState {
   offer: MobileInstanceSelectionOffer | null;

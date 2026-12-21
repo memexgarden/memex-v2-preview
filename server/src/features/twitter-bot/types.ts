@@ -3,18 +3,10 @@ import type { TwitterProfileContentEntity } from "@app/common/features/page-inte
 import type { FunctionHandlerDeps } from "../../functions/types";
 
 export type TwitterBotMentionIntent =
-  | "annotate"
-  | "transcript"
-  | "summary"
-  | "chapters"
-  | "ignored";
+  "annotate" | "transcript" | "summary" | "chapters" | "ignored";
 
 export type TwitterBotMentionStatus =
-  | "received"
-  | "processing"
-  | "ignored"
-  | "replied"
-  | "failed";
+  "received" | "processing" | "ignored" | "replied" | "failed";
 
 export type TwitterBotMentionWebhookEvent = {
   tweetId: string;

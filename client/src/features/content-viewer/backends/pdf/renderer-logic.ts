@@ -19,8 +19,7 @@ interface PdfDocumentRendererLogicDependencies {
   document: PdfViewerDocument;
   browserFile: BrowserFileServiceInterface;
   onPdfToolbarControlsChanged:
-    | ((controls: PdfToolbarControls | null) => void)
-    | undefined;
+    ((controls: PdfToolbarControls | null) => void) | undefined;
   onDocumentRendered: (() => void) | undefined;
   onPdfAnnotationStyleMenuRequested: (() => void) | undefined;
   pdfZoomPercent: number | undefined;

@@ -20,12 +20,7 @@ export const DEFAULT_SOURCE_FETCH_TIMEOUT_MS = 30_000;
 
 export type SupportedResizeMode = "cover" | "contain" | "fill";
 export type SupportedOutputFormat =
-  | "jpeg"
-  | "png"
-  | "webp"
-  | "avif"
-  | "gif"
-  | "tiff";
+  "jpeg" | "png" | "webp" | "avif" | "gif" | "tiff";
 export type RequestedImageFormat = "origin" | SupportedOutputFormat;
 
 export type NormalizedImageTransform = {

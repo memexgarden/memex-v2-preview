@@ -4325,8 +4325,7 @@ export class SearchLogic extends Logic<
   }
 
   private getPostViewSearchTimeRange():
-    | { start?: number; end?: number }
-    | undefined {
+    { start?: number; end?: number } | undefined {
     const { selectedViewScope, startDate, endDate } = this.state;
     if (
       selectedViewScope &&

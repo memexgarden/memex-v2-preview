@@ -12,10 +12,7 @@ import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CheckIcon, LinkIcon } from "@/features/icons";
 
 export type ChatThreadShareCreationState =
-  | "idle"
-  | "running"
-  | "success"
-  | "error";
+  "idle" | "running" | "success" | "error";
 export const ChatThreadShareDropdownContent: FC<{
   canCreateLink: boolean;
   shareUrl?: string;

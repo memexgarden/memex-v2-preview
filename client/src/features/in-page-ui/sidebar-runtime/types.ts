@@ -1,8 +1,5 @@
 export type SidebarRuntimeRenderMode =
-  | "extension"
-  | "mobile-browser"
-  | "demo"
-  | "viewer-frame";
+  "extension" | "mobile-browser" | "demo" | "viewer-frame";
 
 export interface MobileBrowserNavigationControls {
   url?: string;

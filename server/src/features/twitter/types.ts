@@ -82,8 +82,7 @@ export type XOwnKeys = {
 };
 
 export type UserXApiAccess =
-  | { source: "memex" }
-  | { source: "own_keys"; keys: XOwnKeys };
+  { source: "memex" } | { source: "own_keys"; keys: XOwnKeys };
 
 export class XOwnKeysUnavailableError extends Error {
   constructor(message: string) {

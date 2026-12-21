@@ -94,8 +94,7 @@ test("a person who finished onboarding on the web and signs the extension in rig
     loaded:
       (
         performance.getEntriesByType("navigation")[0] as
-          | PerformanceNavigationTiming
-          | undefined
+          PerformanceNavigationTiming | undefined
       )?.name ?? "",
     referrer: document.referrer,
   }));

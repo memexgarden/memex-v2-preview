@@ -6,11 +6,7 @@ import type { YoutubeFeedResolverServiceInterface } from "../../services/types";
 import type { ClipboardServiceInterface } from "@/services/clipboard";
 
 export type YoutubeRssFeedType =
-  | "all"
-  | "videos"
-  | "shorts"
-  | "live"
-  | "playlist";
+  "all" | "videos" | "shorts" | "live" | "playlist";
 
 export type YoutubeRssFeedKind = "youtubeChannel" | "youtubePlaylist";
 

@@ -609,8 +609,7 @@ export class OnboardingBackground extends LogicWithRPC<
   }): Promise<{
     path: OnboardingPathDoc | null;
     entitlements:
-      | ReturnType<typeof applyOnboardingOfferAction>["entitlements"]
-      | null;
+      ReturnType<typeof applyOnboardingOfferAction>["entitlements"] | null;
   }> {
     const authUser = await this.deps.services.auth.getCurrentUser();
     if (!authUser?.uid) {

@@ -62,9 +62,7 @@ export function getDefaultPromptTextFromTemplates(
 /** Shift-click customizes the Ask AI prompt only for a signed-in person. */
 export function canCustomizeAskAI(user: unknown): boolean {
   const account = user as
-    | { id?: string | null; isAnonymous?: boolean }
-    | null
-    | undefined;
+    { id?: string | null; isAnonymous?: boolean } | null | undefined;
   return account?.id != null && account.isAnonymous !== true;
 }
 

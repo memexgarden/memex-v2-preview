@@ -459,16 +459,14 @@ export type AIChatViewSource = {
   state: Readonly<AIChatState>;
   storedAiChatSettings: AIChatStoredSettings | undefined;
   userEntitlements:
-    | NonNullable<AIChatGlobalState["user"]>["entitlements"]
-    | undefined;
+    NonNullable<AIChatGlobalState["user"]>["entitlements"] | undefined;
 };
 
 export type AIChatViewSourceSnapshot = {
   state: Readonly<AIChatState>;
   aiChatSettings: ReturnType<AIChatLogic["getAiChatSettingsFor"]>;
   userEntitlements:
-    | NonNullable<AIChatGlobalState["user"]>["entitlements"]
-    | undefined;
+    NonNullable<AIChatGlobalState["user"]>["entitlements"] | undefined;
 };
 
 export class AIChatLogic extends Logic<

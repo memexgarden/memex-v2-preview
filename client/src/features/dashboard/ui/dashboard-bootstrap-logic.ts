@@ -7,8 +7,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
  * preserving React's `SetStateAction` contract for existing callbacks.
  */
 export type DashboardSetStateAction<Value> =
-  | Value
-  | ((previous: Value) => Value);
+  Value | ((previous: Value) => Value);
 
 export interface DashboardBootstrapLogicProps<Value> {
   getInitialBootstrap: () => Value;

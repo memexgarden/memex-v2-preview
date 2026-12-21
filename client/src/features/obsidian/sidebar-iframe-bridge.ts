@@ -55,9 +55,7 @@ export interface MemexHostEventMessage {
 }
 
 export type MemexSidebarHostMessage =
-  | MemexHostInitMessage
-  | MemexHostAuthSessionMessage
-  | MemexHostEventMessage;
+  MemexHostInitMessage | MemexHostAuthSessionMessage | MemexHostEventMessage;
 
 export interface MemexIframeReadyMessage {
   type: "memex:iframe:ready";

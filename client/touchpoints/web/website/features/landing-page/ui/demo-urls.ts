@@ -100,8 +100,7 @@ type MobileLandingYoutubeDemoUrlOptions = {
 };
 
 export function getMobileLandingYoutubeDemoUrlOptions():
-  | MobileLandingYoutubeDemoUrlOptions
-  | undefined {
+  MobileLandingYoutubeDemoUrlOptions | undefined {
   return isMobileLandingDemoViewport()
     ? {
         sidebarLayout: "mobile",

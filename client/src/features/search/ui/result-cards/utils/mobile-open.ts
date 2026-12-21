@@ -41,9 +41,7 @@ export type NativeOpenTarget = {
 };
 
 export function getMobilePlatformFromCurrentWindow():
-  | "ios"
-  | "android"
-  | undefined {
+  "ios" | "android" | undefined {
   if (typeof window === "undefined") {
     return undefined;
   }

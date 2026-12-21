@@ -592,8 +592,7 @@ export interface NonStreamingChatRequest extends AIChatNonStreamingOptions {
 }
 
 export type OpenRouterKeyAction =
-  | { action: "save"; openRouterApiKey?: string }
-  | { action: "remove" };
+  { action: "save"; openRouterApiKey?: string } | { action: "remove" };
 
 export type OpenRouterKeyChangeResult =
   | { settings: UserSettings }

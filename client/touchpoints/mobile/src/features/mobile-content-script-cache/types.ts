@@ -1,10 +1,7 @@
 // `app-active` and `page-open` check the manifest only once the last check is
 // stale; `manual` always checks it.
 export type MobileContentScriptRefreshReason =
-  | "app-load"
-  | "app-active"
-  | "page-open"
-  | "manual";
+  "app-load" | "app-active" | "page-open" | "manual";
 
 /**
  * The sidebar runtime ships in two stages: `core` loads with every page,

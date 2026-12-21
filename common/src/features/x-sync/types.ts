@@ -21,10 +21,7 @@ export type XSyncAuthMode = "memex" | "own_keys";
 export type XSyncInteraction = "like" | "bookmark" | "retweet";
 
 export type XSyncImportFeedStatus =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "completed" | "failed";
 
 export interface XSyncImportFeedState {
   status: XSyncImportFeedStatus;

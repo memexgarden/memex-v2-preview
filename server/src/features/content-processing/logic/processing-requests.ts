@@ -16,22 +16,12 @@ export type {
 } from "../types";
 
 export type ContentProcessingStage =
-  | "fetch"
-  | "enrichment"
-  | "indexing"
-  | "auto_tagging";
+  "fetch" | "enrichment" | "indexing" | "auto_tagging";
 export type ContentProcessingStageStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "skipped";
+  "pending" | "running" | "completed" | "failed" | "skipped";
 
 export type ContentProcessingOverallStatus =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "completed" | "failed";
 
 export type ContentProcessingProgressSummary = {
   total: number;

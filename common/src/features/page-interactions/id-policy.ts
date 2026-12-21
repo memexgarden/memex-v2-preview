@@ -703,9 +703,7 @@ export async function mapLegacyReferenceSelectorContentIdDeterministic(params: {
   userId: string;
   externalId: string;
   selectorType:
-    | "text-selector"
-    | "youtube-range-selector"
-    | "youtube-screenshot";
+    "text-selector" | "youtube-range-selector" | "youtube-screenshot";
   createdAtTimestamp: string | number;
   text: string;
   startAtSecond?: number;

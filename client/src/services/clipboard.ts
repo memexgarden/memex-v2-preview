@@ -1,7 +1,5 @@
 export type ClipboardSelectionFallback =
-  | "none"
-  | "before-api"
-  | "after-api-unavailable";
+  "none" | "before-api" | "after-api-unavailable";
 
 export interface ClipboardTextCopyOptions {
   allowPermissionPrompt?: boolean;

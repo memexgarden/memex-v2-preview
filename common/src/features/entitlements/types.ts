@@ -157,10 +157,7 @@ export type OpenCheckoutLinkOutput = Extract<
 >;
 
 export type RestorePurchaseOutcome =
-  | "up_to_date"
-  | "transferred"
-  | "transfer_pending"
-  | "no_purchase";
+  "up_to_date" | "transferred" | "transfer_pending" | "no_purchase";
 
 export interface RestoreIOSPurchaseOutput {
   outcome: RestorePurchaseOutcome;

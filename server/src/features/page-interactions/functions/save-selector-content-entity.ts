@@ -44,8 +44,7 @@ async function getUserLibraryEntryIdForContentId(params: {
 }
 
 type DeterministicSharedSegmentSelector =
-  | TranscriptSegmentSelectorEntity
-  | TextChunkSelectorEntity;
+  TranscriptSegmentSelectorEntity | TextChunkSelectorEntity;
 
 function isDeterministicSharedSegmentSelector(
   value: Partial<ContentEntity>,

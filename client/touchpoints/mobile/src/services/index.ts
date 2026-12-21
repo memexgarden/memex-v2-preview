@@ -154,8 +154,7 @@ export function setupServices(
           ? Platform.constants.interfaceIdiom
           : undefined,
       nativeModule: NativeModules.NativeHostEnvironmentModule as
-        | { isIOSAppOnMac?: boolean }
-        | undefined,
+        { isIOSAppOnMac?: boolean } | undefined,
     }),
     nativeInteraction: new NativeInteractionService({
       backHandler: BackHandler,

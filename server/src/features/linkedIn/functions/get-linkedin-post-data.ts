@@ -498,12 +498,10 @@ function buildPostMedia(
   const imageEntries = collectUrlsFromValue(
     posting.image ?? posting.imageUrl,
     baseUrl,
-  ).map(
-    (url): SocialPostMediaEntry => ({
-      type: "image",
-      original_url: url,
-    }),
-  );
+  ).map((url): SocialPostMediaEntry => ({
+    type: "image",
+    original_url: url,
+  }));
 
   const videoSource = hasJsonLdType(
     posting["@type"] ?? posting.type,

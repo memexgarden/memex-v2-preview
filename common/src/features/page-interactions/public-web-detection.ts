@@ -1,9 +1,7 @@
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 
 export type PublicWebScope =
-  | "shared-public-web"
-  | "public-web-candidate"
-  | "user-scoped-web";
+  "shared-public-web" | "public-web-candidate" | "user-scoped-web";
 
 export type PublicWebDetectionEvidence =
   | { type: "robots-meta"; value: string }

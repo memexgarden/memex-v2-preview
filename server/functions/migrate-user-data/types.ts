@@ -17,8 +17,7 @@ export type MigrateInput = {
 };
 
 export type MigrationSourceKind =
-  | "firebase-production"
-  | "local-source-override";
+  "firebase-production" | "local-source-override";
 
 export type FirestoreDoc = {
   id: string;

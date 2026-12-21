@@ -42,8 +42,7 @@ type EnrichTweetInput = {
 };
 
 type TranscriptEligibleTwitterMediaEntry =
-  | VideoMediaEntry
-  | TweetYoutubeMediaEntry;
+  VideoMediaEntry | TweetYoutubeMediaEntry;
 
 type TranscriptEnrichmentResult = {
   videos: TranscriptEligibleTwitterMediaEntry[];

@@ -14,9 +14,7 @@ export interface GetContentEntitiesRow {
 }
 
 type YoutubeSelectorType =
-  | "media_range"
-  | "transcript_chunk"
-  | "video_screenshot";
+  "media_range" | "transcript_chunk" | "video_screenshot";
 
 export type ThreadSummarySelectorRow = {
   id: string;

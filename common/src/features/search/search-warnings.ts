@@ -7,8 +7,7 @@ export type SearchRewriteStatus =
   | "llm_failed_fallback";
 
 export type SearchRewriteWarning =
-  | "search_rewrite_unavailable"
-  | "search_rewrite_failed";
+  "search_rewrite_unavailable" | "search_rewrite_failed";
 
 export type SearchQualityWarning =
   | "search_quality_degraded"
@@ -18,8 +17,6 @@ export type SearchQualityWarning =
   | "memex_credits_exhausted";
 
 export type EmbeddingFailureReason =
-  | "missing_openrouter_config"
-  | "memex_credits_exhausted"
-  | "generation_failed";
+  "missing_openrouter_config" | "memex_credits_exhausted" | "generation_failed";
 
 export type SearchPaginationWarning = "search_pagination_unavailable";

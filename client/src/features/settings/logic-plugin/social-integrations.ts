@@ -20,8 +20,7 @@ export function backfillInstagramIntegration(
 ): UserSettings["instagramIntegration"] {
   const instagramIntegrationId = SETTINGS_CONFIG.instagramIntegration.id;
   const storedConfig = storedConfigs[instagramIntegrationId] as
-    | Partial<InstagramIntegrationConfig>
-    | undefined;
+    Partial<InstagramIntegrationConfig> | undefined;
   const enabledSaveTypes = Array.isArray(storedConfig?.enabledSaveTypes)
     ? Array.from(
         new Set(storedConfig.enabledSaveTypes.filter(isInstagramSaveType)),
@@ -41,8 +40,7 @@ export function backfillTikTokIntegration(
   storedConfigs: PersistedSettingsConfig,
 ): UserSettings["tiktokIntegration"] {
   const storedConfig = storedConfigs[SETTINGS_CONFIG.tiktokIntegration.id] as
-    | Partial<TikTokIntegrationConfig>
-    | undefined;
+    Partial<TikTokIntegrationConfig> | undefined;
   const enabledSaveTypes = Array.isArray(storedConfig?.enabledSaveTypes)
     ? Array.from(
         new Set(storedConfig.enabledSaveTypes.filter(isTikTokSaveType)),

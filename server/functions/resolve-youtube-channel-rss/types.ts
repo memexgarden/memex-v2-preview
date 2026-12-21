@@ -3,11 +3,7 @@ export type ResolveYoutubeChannelRssInput = {
 };
 
 export type YoutubeRssFeedType =
-  | "all"
-  | "videos"
-  | "shorts"
-  | "live"
-  | "playlist";
+  "all" | "videos" | "shorts" | "live" | "playlist";
 
 export type YoutubeRssFeedOutput = {
   type: YoutubeRssFeedType;

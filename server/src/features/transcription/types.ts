@@ -2,9 +2,7 @@ import type { TranscriptionQuality } from "@app/common/features/transcription/ty
 import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/elevenlabs-credentials";
 
 export type ManageElevenLabsKeyInput =
-  | { action: "get" }
-  | { action: "save"; apiKey: string }
-  | { action: "remove" };
+  { action: "get" } | { action: "save"; apiKey: string } | { action: "remove" };
 
 export interface ManageElevenLabsKeyOutput {
   credential: ElevenLabsCredentialStatus;

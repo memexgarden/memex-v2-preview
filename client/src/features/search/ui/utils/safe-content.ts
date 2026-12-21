@@ -41,8 +41,7 @@ export const getAnnotationTitle = (
   }
 
   const firstNode = getSafeJsonContent(annotation.content).content?.[0] as
-    | JSONContent
-    | undefined;
+    JSONContent | undefined;
 
   if (
     firstNode &&

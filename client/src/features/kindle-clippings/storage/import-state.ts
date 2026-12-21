@@ -5,9 +5,7 @@ import type {
 } from "@app/common/features/kindle-clippings/types";
 
 export type KindleClippingsDateFilterFromPreset =
-  | "beginning"
-  | "last-success"
-  | "custom";
+  "beginning" | "last-success" | "custom";
 export type KindleClippingsDateFilterToPreset = "today" | "custom";
 
 export const LAST_IMPORT_STATE_ID = "last-import";

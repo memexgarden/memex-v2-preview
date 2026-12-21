@@ -4090,8 +4090,7 @@ export type Database = {
           backlink_count: number;
           content_id: string;
           content_type:
-            | Database["public"]["Enums"]["content_entity_type"]
-            | null;
+            Database["public"]["Enums"]["content_entity_type"] | null;
           created_at: string;
           highlight_color: number | null;
           id: string;
@@ -4101,8 +4100,7 @@ export type Database = {
           backlink_count?: number;
           content_id: string;
           content_type?:
-            | Database["public"]["Enums"]["content_entity_type"]
-            | null;
+            Database["public"]["Enums"]["content_entity_type"] | null;
           created_at?: string;
           highlight_color?: number | null;
           id?: string;
@@ -4112,8 +4110,7 @@ export type Database = {
           backlink_count?: number;
           content_id?: string;
           content_type?:
-            | Database["public"]["Enums"]["content_entity_type"]
-            | null;
+            Database["public"]["Enums"]["content_entity_type"] | null;
           created_at?: string;
           highlight_color?: number | null;
           id?: string;
@@ -8578,11 +8575,7 @@ export type Database = {
         | "summary"
         | "video_transcript";
       content_entity_relationship_type:
-        | "reference"
-        | "reply"
-        | "chunks"
-        | "selector"
-        | "feedEntry";
+        "reference" | "reply" | "chunks" | "selector" | "feedEntry";
       content_entity_type:
         | "web"
         | "pdf"
@@ -8618,10 +8611,7 @@ export type Database = {
         | "rumble"
         | "rumbleChannel";
       shared_resource_access_mode:
-        | "granted"
-        | "public_link"
-        | "public_link_contribute"
-        | "public";
+        "granted" | "public_link" | "public_link_contribute" | "public";
       shared_resource_grant_role: "viewer" | "writer";
       shared_resource_type: "search_scope" | "library_entry" | "view";
       user_query_event_type: "search-ai" | "search-fts" | "chat-ai";
@@ -9242,12 +9232,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -9269,13 +9259,12 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -9294,13 +9283,12 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -9319,13 +9307,12 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema["Enums"]
-    | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -9338,11 +9325,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }

@@ -5,8 +5,7 @@ import {
 } from "./app-store-sync-utils";
 
 const appStoreSyncModule = NativeModules.AppStoreSyncModule as
-  | AppStoreSyncModuleShape
-  | undefined;
+  AppStoreSyncModuleShape | undefined;
 
 export async function syncAppStoreIfAvailable(): Promise<void> {
   await syncAppStoreIfAvailableWithParams({

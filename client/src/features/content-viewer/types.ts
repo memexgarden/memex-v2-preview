@@ -144,10 +144,7 @@ export type PdfToolbarHistoryState = {
 };
 
 export type PdfTextMarkupStyle =
-  | "highlight"
-  | "underline"
-  | "strikeout"
-  | "squiggly";
+  "highlight" | "underline" | "strikeout" | "squiggly";
 
 export interface PdfToolbarControls {
   documentId: string;

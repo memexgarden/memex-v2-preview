@@ -51,26 +51,16 @@ export const AI_RUNTIME_AUTH_MODES = ["subscription", "api_key"] as const;
 export type AiRuntimeAuthMode = (typeof AI_RUNTIME_AUTH_MODES)[number];
 
 export type AiRuntimeConnectionStatus =
-  | "pending"
-  | "connected"
-  | "reauthentication_required"
-  | "invalid"
-  | "revoked";
+  "pending" | "connected" | "reauthentication_required" | "invalid" | "revoked";
 
 export type AiRuntimeSessionStateMode =
-  | "provider_hosted"
-  | "encrypted_bundle"
-  | "stateless";
+  "provider_hosted" | "encrypted_bundle" | "stateless";
 
 export type AiRuntimeCancellationMode =
-  | "immediate"
-  | "cooperative"
-  | "unsupported";
+  "immediate" | "cooperative" | "unsupported";
 
 export type AiRuntimeApprovalMode =
-  | "native_resume"
-  | "live_process"
-  | "unsupported";
+  "native_resume" | "live_process" | "unsupported";
 
 export interface AiRuntimeCapabilitySnapshot {
   version: 1;

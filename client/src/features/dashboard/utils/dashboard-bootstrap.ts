@@ -32,9 +32,7 @@ export interface DashboardBootstrap {
   initialActiveSidebarState: DashboardInitialActiveSidebarState | null;
   initialSurfaceLayoutState: PersistedDashboardSurfaceLayoutState | null;
   initialCollapsedFilterSections:
-    | Record<FilterSectionKey, boolean>
-    | null
-    | undefined;
+    Record<FilterSectionKey, boolean> | null | undefined;
   initialDashboardSearchState: DashboardSearchStateCache | null;
   initialDashboardFilterSidebarState: DashboardFilterSidebarStateCache | null;
 }

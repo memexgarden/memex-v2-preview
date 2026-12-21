@@ -25,8 +25,8 @@ export function captureComposerAttachmentInsertion(
   }) => {
     for (const current of [transaction, ...appendedTransactions]) {
       const insertion:
-        | { order: number; from: number; end: number }
-        | undefined = current.getMeta(INSERTION_ORDER_META);
+        { order: number; from: number; end: number } | undefined =
+        current.getMeta(INSERTION_ORDER_META);
       const followsEarlier = insertion !== undefined && insertion.order < order;
       const start = current.mapping.mapResult(from, followsEarlier ? 1 : -1);
       const end = current.mapping.mapResult(to, followsEarlier ? 1 : -1);

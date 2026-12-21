@@ -3,10 +3,7 @@ export const MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE =
 export const MOBILE_UPGRADE_RESULT_EVENT_TYPE = "memex-mobile-upgrade-result";
 
 export type MobileUpgradeResultStatus =
-  | "purchased"
-  | "restored"
-  | "cancelled"
-  | "error";
+  "purchased" | "restored" | "cancelled" | "error";
 
 export interface MobileUpgradeBridgeRequest {
   type: typeof MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE;

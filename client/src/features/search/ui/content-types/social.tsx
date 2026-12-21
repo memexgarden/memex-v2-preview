@@ -59,9 +59,7 @@ export const renderSocialPostResultCardContent = (
     viewMode,
   } = params;
   const socialEntity = entity as
-    | TweetContentEntity
-    | RedditContentEntity
-    | FacebookContentEntity;
+    TweetContentEntity | RedditContentEntity | FacebookContentEntity;
   const isTwitter = socialEntity.type === "twitter";
   const isReddit = socialEntity.type === "reddit";
   const isFacebook = socialEntity.type === "facebook";

@@ -48,9 +48,7 @@ export type NamedEntityExtractionChunk = {
 };
 
 export type SkippedNamedEntityMentionReason =
-  | "ambiguous"
-  | "insufficient_context"
-  | "low_confidence";
+  "ambiguous" | "insufficient_context" | "low_confidence";
 
 export type ResolvedMention = ExtractedMention & {
   namedEntityId: string;

@@ -11,10 +11,7 @@ export type LibraryInvalidation =
   | { kind: "view_access"; viewId: string; userId?: string };
 
 export type ListenerStatus =
-  | "unconfigured"
-  | "connecting"
-  | "connected"
-  | "disconnected";
+  "unconfigured" | "connecting" | "connected" | "disconnected";
 
 export type InvalidationSubscriber = {
   // Both callbacks must complete their cache changes synchronously.

@@ -219,8 +219,7 @@ function getResolvedReferenceFromEvent(
   }
 
   const contentEntity = getPayloadRecord(event.payload, "contentEntity") as
-    | ContentEntity
-    | undefined;
+    ContentEntity | undefined;
 
   return {
     contentEntityId,

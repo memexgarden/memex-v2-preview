@@ -858,8 +858,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): UserSettings["searchResultDateFormat"] {
     const searchResultDateFormatId = SETTINGS_CONFIG.searchResultDateFormat.id;
     const storedConfig = storedConfigs[searchResultDateFormatId] as
-      | Partial<SearchResultDateFormatConfig>
-      | undefined;
+      Partial<SearchResultDateFormatConfig> | undefined;
     return {
       id: SETTINGS_CONFIG.searchResultDateFormat.id,
       label: SETTINGS_CONFIG.searchResultDateFormat.label,
@@ -879,8 +878,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): UserSettings["xIntegration"] {
     const xIntegrationId = SETTINGS_CONFIG.xIntegration.id;
     const storedConfig = storedConfigs[xIntegrationId] as
-      | Partial<XIntegrationConfig>
-      | undefined;
+      Partial<XIntegrationConfig> | undefined;
     const enabledSaveTypes = Array.isArray(storedConfig?.enabledSaveTypes)
       ? Array.from(
           new Set(storedConfig.enabledSaveTypes.filter(isSpecialTagType)),
@@ -1119,8 +1117,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): UserSettings["featureFlags"] {
     const featureFlagsId = SETTINGS_CONFIG.featureFlags.id;
     const storedConfig = storedConfigs[featureFlagsId] as
-      | Partial<FeatureFlagsConfig>
-      | undefined;
+      Partial<FeatureFlagsConfig> | undefined;
     return {
       ...SETTINGS_CONFIG.featureFlags,
       config: normalizeFeatureFlagSettingsConfig(storedConfig),
@@ -1131,8 +1128,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): UserSettings["kindleImport"] {
     const kindleImportId = SETTINGS_CONFIG.kindleImport.id;
     const storedConfig = storedConfigs[kindleImportId] as
-      | Partial<KindleImportConfig>
-      | undefined;
+      Partial<KindleImportConfig> | undefined;
     const defaultConfig = SETTINGS_CONFIG.kindleImport.config;
     const syncsPerDay =
       typeof storedConfig?.syncsPerDay === "number" &&
@@ -1165,8 +1161,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     storedConfigs: PersistedSettingsConfig,
   ): UserSettings["resultTemplates"] {
     const storedConfig = storedConfigs[SETTINGS_CONFIG.resultTemplates.id] as
-      | Partial<ResultTemplatesConfig>
-      | undefined;
+      Partial<ResultTemplatesConfig> | undefined;
     return {
       ...SETTINGS_CONFIG.resultTemplates,
       config: {

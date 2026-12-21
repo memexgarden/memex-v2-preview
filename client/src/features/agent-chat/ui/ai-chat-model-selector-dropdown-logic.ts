@@ -19,10 +19,7 @@ import {
 export const OPENROUTER_RAIL_ID = "openrouter";
 
 export type OpenRouterModelSort =
-  | "input-price"
-  | "output-price"
-  | "name"
-  | "provider";
+  "input-price" | "output-price" | "name" | "provider";
 
 export const OPENROUTER_MODEL_SORT_OPTIONS: Array<{
   value: OpenRouterModelSort;

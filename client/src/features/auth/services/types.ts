@@ -71,11 +71,7 @@ export interface AuthBrowserWindow {
 }
 
 export type AuthBrowserTabMethod =
-  | "create"
-  | "query"
-  | "get"
-  | "update"
-  | "remove";
+  "create" | "query" | "get" | "update" | "remove";
 
 export interface AuthExtensionBrowserServiceInterface {
   hasTabs(): boolean;

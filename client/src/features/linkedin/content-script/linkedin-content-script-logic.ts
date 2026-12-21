@@ -175,15 +175,13 @@ export class LinkedInContentScriptLogic {
     ) {
       return false;
     }
-    if (
-      !(
-        event.type === "click" ||
-        event.type === "keydown" ||
-        event.type === "pointerup" ||
-        event.type === "mouseup" ||
-        event.type === "touchend"
-      )
-    ) {
+    if (!(
+      event.type === "click" ||
+      event.type === "keydown" ||
+      event.type === "pointerup" ||
+      event.type === "mouseup" ||
+      event.type === "touchend"
+    )) {
       return false;
     }
 

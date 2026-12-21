@@ -1033,9 +1033,7 @@ export class PageInteractionsBackground extends LogicWithRPC<
   ): Promise<SavedContentEntityWithJob>;
   async saveContentEntity(
     input:
-      | SaveContentReceiptInput
-      | SaveContentForCurrentAccount
-      | ContentEntity,
+      SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
   ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput> {
     if (this.isSaveContentReceiptInput(input)) {
       try {
@@ -3625,34 +3623,15 @@ export class PageInteractionsBackground extends LogicWithRPC<
       jobId: data.request_id,
       currentStage: data.current_stage,
       overallStatus: data.overall_status as
-        | "queued"
-        | "running"
-        | "completed"
-        | "failed",
+        "queued" | "running" | "completed" | "failed",
       fetchStatus: data.fetch_status as
-        | "pending"
-        | "running"
-        | "completed"
-        | "failed"
-        | "skipped",
+        "pending" | "running" | "completed" | "failed" | "skipped",
       enrichmentStatus: data.enrichment_status as
-        | "pending"
-        | "running"
-        | "completed"
-        | "failed"
-        | "skipped",
+        "pending" | "running" | "completed" | "failed" | "skipped",
       indexingStatus: data.indexing_status as
-        | "pending"
-        | "running"
-        | "completed"
-        | "failed"
-        | "skipped",
+        "pending" | "running" | "completed" | "failed" | "skipped",
       autoTaggingStatus: data.auto_tagging_status as
-        | "pending"
-        | "running"
-        | "completed"
-        | "failed"
-        | "skipped",
+        "pending" | "running" | "completed" | "failed" | "skipped",
       ...(data.content_entity_id
         ? { contentEntityId: data.content_entity_id }
         : {}),

@@ -35,10 +35,7 @@ export type ImageRenderTransform = {
 };
 
 export type ImageRenderProfileId =
-  | "original"
-  | "extension"
-  | "analysis"
-  | "thumbnail";
+  "original" | "extension" | "analysis" | "thumbnail";
 
 export const IMAGE_RENDER_PROFILES: Record<
   Exclude<ImageRenderProfileId, "original">,

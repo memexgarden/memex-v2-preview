@@ -46,8 +46,7 @@ export function createReferenceNavigation(
 }
 
 type ReferenceMediaNavigationEvent =
-  | ReferenceNavigationEvent
-  | Extract<ExtUIEvent, { type: "showError" }>;
+  ReferenceNavigationEvent | Extract<ExtUIEvent, { type: "showError" }>;
 
 export interface ReferenceMediaNavigation extends ReferenceNavigation {
   readonly events: Pick<

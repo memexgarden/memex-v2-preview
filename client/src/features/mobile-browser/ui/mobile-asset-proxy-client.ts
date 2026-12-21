@@ -107,9 +107,7 @@ function requestAssetFromNative(url: string): Promise<string> {
 
     function handleResponse(event: Event) {
       const detail = (event as CustomEvent<unknown>).detail as
-        | Partial<MobileNativeAssetFetchResponseMessage>
-        | null
-        | undefined;
+        Partial<MobileNativeAssetFetchResponseMessage> | null | undefined;
       if (
         !detail ||
         typeof detail !== "object" ||

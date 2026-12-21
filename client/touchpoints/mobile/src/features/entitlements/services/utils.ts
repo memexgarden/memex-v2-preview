@@ -1,11 +1,7 @@
 import type { MobileUpgradeBridgeResult } from "@/features/entitlements/ui/mobile-upgrade-bridge";
 
 export type RevenueCatOfferResult =
-  | "NOT_PRESENTED"
-  | "ERROR"
-  | "CANCELLED"
-  | "PURCHASED"
-  | "RESTORED";
+  "NOT_PRESENTED" | "ERROR" | "CANCELLED" | "PURCHASED" | "RESTORED";
 
 export function resolveRevenueCatApiKey(params: {
   platform: string;

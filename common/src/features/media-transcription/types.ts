@@ -40,9 +40,7 @@ export interface MediaTranscription {
  * content processing request while it transcribes a post's videos.
  */
 export type TranscriptionProgressStage =
-  | "downloading"
-  | "transcribing"
-  | "identifying-speakers";
+  "downloading" | "transcribing" | "identifying-speakers";
 
 export interface MediaTranscriptionProgress {
   stage: TranscriptionProgressStage;

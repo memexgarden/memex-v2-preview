@@ -172,8 +172,7 @@ export function setCurrentPdfUnsavedReferenceForViewer(params: {
 
   const resolvedDocument = params.resolvedDocument;
   const entity = resolvedDocument?.entity as
-    | (PdfContentEntity & { unsaved?: boolean })
-    | undefined;
+    (PdfContentEntity & { unsaved?: boolean }) | undefined;
   if (!resolvedDocument || entity?.type !== "pdf" || entity.unsaved !== true) {
     globalLogic.setCurrentPdfUnsavedReference(undefined);
     return;

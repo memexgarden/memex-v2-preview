@@ -39,9 +39,7 @@ export type CoverageStrength = (typeof UI_E2E_COVERAGE_STRENGTHS)[number];
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue =
-  | JsonPrimitive
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 
 export interface TestFlowReference {
   catalogPath: string;
@@ -64,11 +62,7 @@ export interface ProvenanceReference extends RepoFileReference {
 }
 
 export type CapabilityKind =
-  | "surface"
-  | "runtime"
-  | "model"
-  | "secret"
-  | "fixture";
+  "surface" | "runtime" | "model" | "secret" | "fixture";
 
 export interface CapabilityRequirement {
   id: string;
@@ -120,8 +114,7 @@ interface TransientSemanticCheckpoint {
 }
 
 export type SemanticCheckpoint =
-  | StableSemanticCheckpoint
-  | TransientSemanticCheckpoint;
+  StableSemanticCheckpoint | TransientSemanticCheckpoint;
 
 export type OracleOperator =
   | "equals"
@@ -215,9 +208,7 @@ export interface CanonicalScenario {
 }
 
 export type ActionEffectClass =
-  | "read_only"
-  | "idempotent_write"
-  | "non_idempotent_write";
+  "read_only" | "idempotent_write" | "non_idempotent_write";
 
 interface ExecutionActionBase {
   id: string;
@@ -294,9 +285,7 @@ export type ExecutionAction =
     });
 
 export type StateFixtureValue =
-  | JsonPrimitive
-  | StateFixtureValue[]
-  | { [key: string]: StateFixtureValue };
+  JsonPrimitive | StateFixtureValue[] | { [key: string]: StateFixtureValue };
 
 interface StateFixtureOperationBase {
   id: string;

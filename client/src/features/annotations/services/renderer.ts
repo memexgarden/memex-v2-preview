@@ -664,8 +664,7 @@ export class AnnotationRenderer {
       (d) => d.type === "TextPositionSelector",
     ) as TextPositionSelector | undefined;
     const pageSelector = descriptors.find((d) => d.type === "PageSelector") as
-      | PageSelector
-      | undefined;
+      PageSelector | undefined;
 
     if (!quoteSelector) {
       return null;
