@@ -191,10 +191,11 @@ width (1280 and 390 px) runs five times. The template section
 [Rendering benchmark](https://github.com/memexgarden/vibecoding-boilerplate/blob/main/docs/agents/testing.md#rendering-benchmark)
 describes the fields and the runner.
 
-- Automatic local runs are on. `pr:ship`, `pr:push` and `ci:all-checks` run
-  `pnpm run ci:local:project`. It measures only when a rendering input changed
-  since the merge base with `origin/main`, and it reuses
-  `.cache/render-benchmark/passed.json` while the inputs are the same.
+- Automatic local runs are on. `pr:check`, `pr:ship`, `pr:push` and
+  `ci:all-checks` run `pnpm run ci:local:project`. It measures only when a
+  rendering input changed since the merge base with `origin/main` (or the base
+  of `pr:check`), and it reuses `.cache/render-benchmark/passed.json` while
+  the inputs are the same.
 - Hosted runs are on. The "Rendering benchmark" job of `ci.yml` measures each
   ready pull request that changes a rendering input, on GitHub's Ubuntu 24.04.
   Five unchanged runs there gave false `REVIEW` flags in four runs against the

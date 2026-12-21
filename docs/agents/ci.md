@@ -91,6 +91,21 @@ passed for the same hash before, it does not run again.
 `scripts/ci-inputs.project.json` adds the files of Memex. To run each job
 without its earlier result, re-run all jobs of the run.
 
+## Contributor check
+
+`pnpm run pr:check` (`scripts/pr-check.ts`) is the one command for a
+contributor before a pull request. It needs no AI login, sign-off, private
+credential or deployed app. Its base is the merge base with the default
+branch of the `upstream` remote, or of `origin` without `upstream`, after a
+fetch, and each check gets it in `MEMEX_PUBLISH_BASE`. It selects jobs with
+the input rules of `scripts/ci-inputs.ts`, as `pr:ship` does, but it ignores
+`hostedOnly`: the app tests, the browser tests and the live start run when
+their inputs changed. It also runs Gitleaks with the version, checksum and
+options of `secret-scan.yml`, and `ci:local:project`. It stops at the first
+failure and prints each job that did not apply. `pr:ship` and `pr:push` stay
+the maintainer commands. "Build staging component artifacts" is not a
+required check and does not run.
+
 ## Pull requests from forks
 
 All public pull request checks run on GitHub's runners (`CI_RUNNER` and
