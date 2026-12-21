@@ -5816,17 +5816,9 @@
         "createAnnotationDocument": {}
       }
     },
-    "server/src/features/agent-actions/logic/agent-actions-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/agent-actions/logic/execute-account-actions.ts": {
       "exports": {
         "executeAccountAction": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/agent-actions/types.ts": {
@@ -5998,32 +5990,9 @@
         "BookIdentityAliasSource": {}
       }
     },
-    "server/src/features/content-api/logic/fetch-social-content-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/content-api/logic/get-content-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/content-api/logic/replay-memex-garden-content-logic.ts": {
       "exports": {
         "MemexGardenNotConnectedError": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/content-api/storage/content-fetch-storage.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/content-api/types.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/content-enrichment/functions/deferred-enrichment.ts": {
@@ -6075,9 +6044,6 @@
     "server/src/features/core/handlers/handler-effect.ts": {
       "exports": {
         "RequestCancelledError": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/core/storage/read-query.ts": {
@@ -6123,40 +6089,15 @@
         "server/src/features/entitlements/functions/revenuecat-usage-balance.ts": {}
       }
     },
-    "server/src/features/entitlements/logic/entitlements-checkout-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/entitlements/logic/model-credit-top-ups-logic.ts": {
       "exports": {
         "assertPaidModelCreditCheckout": {},
         "isModelCreditTopUpUsd": {}
       }
     },
-    "server/src/features/entitlements/services/index.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/entitlements/services/stripe-agentic-payment.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/entitlements/services/stripe-api-helpers.ts": {
       "types": {
         "StripeErrorResponse": {}
-      }
-    },
-    "server/src/features/entitlements/services/stripe-service.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/entitlements/utils/checkout-link-token.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/entitlements/utils/content-billing.ts": {
@@ -6347,9 +6288,6 @@
       "exports": {
         "chargeMcpApiRequestEffect": {},
         "resolveSourceProtocolVersion": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/mcp-server/logic/mcp-server.ts": {
@@ -6382,9 +6320,6 @@
     "server/src/features/media-transcription/runtime/groq-chunk-retry.mjs": {
       "exports": {
         "transcribeChunkBufferWithGroqRetryEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/media-transcription/runtime/groq-section-merge.mjs": {
@@ -6403,47 +6338,27 @@
         "attachStderrLineReader": {},
         "formatSeconds": {},
         "parseProgressTimeMs": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/media-transcription/runtime/hls-segment-download.mjs": {
       "exports": {
         "buildSegmentHlsFfmpegInputEffect": {},
         "downloadHlsSegmentsToLocalPlaylistEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/media-transcription/runtime/hls-stream-coordinator.mjs": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/media-transcription/runtime/hls-streaming-groq.mjs": {
       "exports": {
         "transcribeHlsStreamWithGroqEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/media-transcription/runtime/local-media-groq.mjs": {
       "exports": {
         "transcribeLocalMediaWithGroqEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/media-transcription/runtime/public-remote-fetch.mjs": {
       "exports": {
         "fetchPublicRemoteUrlEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/media-transcription/runtime/scripts/generate-static-synthetic-fixture-playlists.mjs": {
@@ -6471,41 +6386,6 @@
         "MediaTranscriptionSegment": {}
       }
     },
-    "server/src/features/memex-services/logic/memex-prices-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/memex-services/logic/memex-services-credential-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/memex-services/logic/memex-services-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/memex-services/services/create-memex-services-client.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/memex-services/services/memex-prices-service.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/memex-services/services/memex-services-client.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/memex-services/storage/memex-services-storage.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/memex-v1-migration/projection.ts": {
       "exports": {
         "buildMemexV1DryRunReport": {},
@@ -6515,9 +6395,6 @@
     "server/src/features/named-entities/logic/named-entities-logic.ts": {
       "types": {
         "NamedEntityCandidate": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/named-entities/services/index.ts": {
@@ -6547,34 +6424,11 @@
       "exports": {
         "OpenRouterDecisionTransportError": {},
         "createOpenRouterChatModelConfig": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/open-router/logic/open-router-embedding-logic.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/open-router/logic/transport-retry.ts": {
       "exports": {
         "waitForTransportRetry": {}
-      }
-    },
-    "server/src/features/open-router/services/embedding-request.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/open-router/services/forward-request.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/open-router/services/open-router-embedding-service.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/open-router/services/open-router-service.ts": {
@@ -6595,14 +6449,6 @@
         "OpenRouterEmbeddingDispatchResult": {},
         "SearchRewriteFallbackInfo": {},
         "StreamChatResult": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/open-router/services/post-open-router.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/open-router/types.ts": {
@@ -6612,9 +6458,6 @@
       "types": {
         "SearchRewriteFallbackInfo": {},
         "StreamChatResult": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/paced-queue/storage/index.ts": {
@@ -6708,11 +6551,6 @@
       },
       "types": {
         "FetchedPublicUrlContent": {}
-      }
-    },
-    "server/src/features/page-interactions/personal-page-status.test.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/page-interactions/utils/assert-pdf-source-available-for-new-save.ts": {
@@ -7078,14 +6916,6 @@
     "server/src/features/search/logic/has-jev-key.ts": {
       "exports": {
         "hasJevKey": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/search/logic/index-content-worker.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/search/logic/index-content.ts": {
@@ -7126,24 +6956,6 @@
         "PreparedSearchRequest": {},
         "SearchContentMeta": {},
         "SearchResultProjection": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/search/logic/jev-named-entity-ambiguity-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/search/logic/jev-search-query-classification-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/search/logic/jev-search-rerank-logic.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/search/logic/library-invalidation-listener.ts": {
@@ -7159,9 +6971,6 @@
     "server/src/features/search/logic/prepare-search-flow.ts": {
       "exports": {
         "prepareSearchFlowEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/search/logic/qdrant-scope.ts": {
@@ -7179,9 +6988,6 @@
     "server/src/features/search/logic/search-query-embedding-cache.ts": {
       "exports": {
         "persistSearchQueryEmbeddingEffect": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/search/logic/search-retrieval-logic.ts": {
@@ -7245,21 +7051,6 @@
         "server/src/features/search/storage/qdrant.ts": {}
       }
     },
-    "server/src/features/self-hosting/admin-runtime.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/backup-runtime.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/feature-settings-runtime.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/self-hosting/idle-waker.ts": {
       "types": {
         "IdleWakerCaptureError": {},
@@ -7270,41 +7061,6 @@
     "server/src/features/self-hosting/instance-setup-runtime.ts": {
       "types": {
         "InstanceSetupRuntime": {}
-      }
-    },
-    "server/src/features/self-hosting/memex-services-runtime.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/openrouter-key-service.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/provider-verification.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/search-backfill-runtime.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/server.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/setup-runtime.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/self-hosting/storage/instance-setup-storage.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/self-hosting/storage/performance-settings-storage.ts": {
@@ -7334,14 +7090,6 @@
     "server/src/features/social-content/services/provider-response-tape.ts": {
       "exports": {
         "providerResponseKey": {}
-      },
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/features/social-content/services/social-content-provider-service.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/social/utils/profile-assets.ts": {
@@ -7515,9 +7263,6 @@
     "server/src/features/typesafe/logic/jev-evaluation-logic.ts": {
       "exports": {
         "OPENROUTER_JEV_MODEL": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/typesafe/services/type-safe-service.ts": {
@@ -7549,11 +7294,6 @@
     "server/src/features/user-data-migration/types.ts": {
       "files": {
         "server/src/features/user-data-migration/types.ts": {}
-      }
-    },
-    "server/src/features/users/logic/ensure-mcp-api-key.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/features/users/services/index.ts": {
@@ -7596,11 +7336,6 @@
         "FetchYoutubeTranscriptLogic": {}
       }
     },
-    "server/src/features/youtube/logic/fetch-youtube-transcript-logic.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/features/youtube/services/index.ts": {
       "exports": {
         "YoutubeChannelService": {},
@@ -7636,16 +7371,6 @@
         "needsYoutubePostProcessing": {}
       }
     },
-    "server/src/functions/checkout-workflow.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/functions/create-content-api-workflow.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/functions/internal-invoke.ts": {
       "exports": {
         "invokeRegisteredFunctionAndEnsureSuccess": {},
@@ -7662,11 +7387,6 @@
         "RecoverableEnrichContentError": {}
       }
     },
-    "server/src/functions/youtube-workflow-types.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/runtime/background-workers/runners/pdf-ingestion.ts": {
       "exports": {
         "finalizePdfIngestionJob": {},
@@ -7677,9 +7397,6 @@
     "server/src/runtime/background-workers/runners/user-data-migration.ts": {
       "types": {
         "UserDataMigrationRunner": {}
-      },
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/runtime/background-workers/runtime.ts": {
@@ -7699,25 +7416,10 @@
         "UserDataMigrationRunner": {}
       }
     },
-    "server/src/services/create-open-router.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
     "server/src/services/index.ts": {
       "exports": {
         "resolveStripeConfig": {},
         "resolveXApiConfig": {}
-      }
-    },
-    "server/src/services/stripe-lazy-proxy.ts": {
-      "unlisted": {
-        "effect": {}
-      }
-    },
-    "server/src/services/test-stripe-service.ts": {
-      "unlisted": {
-        "effect": {}
       }
     },
     "server/src/storage/backend-storage.ts": {
