@@ -67,8 +67,7 @@ tmp
 testing/search-evals/corpora
 .tmp
 .cache
-.cache
-.cache
+.cache/local-mobile-review/
 reports
 .ui-e2e-artifacts/
 .ui-e2e-worktrees/

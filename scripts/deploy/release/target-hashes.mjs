@@ -52,6 +52,9 @@ export const TARGET_SPECS = {
     paths: [
       ...MOBILE_APP_BUNDLE_PATHSPECS,
       ":(exclude,glob)**/*.android.*",
+      // Exact JavaScript dependency versions and patches end up in the bundle.
+      "pnpm-lock.yaml",
+      "patches",
     ],
     packageFields: ["package.json", "client/touchpoints/mobile/package.json"],
     envNames: [],
@@ -61,6 +64,9 @@ export const TARGET_SPECS = {
     paths: [
       ...MOBILE_APP_BUNDLE_PATHSPECS,
       ":(exclude,glob)**/*.ios.*",
+      // Exact JavaScript dependency versions and patches end up in the bundle.
+      "pnpm-lock.yaml",
+      "patches",
     ],
     packageFields: ["package.json", "client/touchpoints/mobile/package.json"],
     envNames: [],
