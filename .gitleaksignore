@@ -11,3 +11,44 @@ b6e6f2a303dd91ee68a7d94c58bb5a855fa62c50:client/src/features/global-ui-state/sto
 # The placeholder YOUR_MEMEX_API_KEY in a curl example of a document that was later removed
 fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:curl-auth-header:92
 fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:curl-auth-header:116
+
+# The Prettier reformat moved these lines. Each is a false positive found before:
+# type and key names, the public key of the extension manifest, the Supabase
+# local demo anon JWT, the public Claude OAuth client ID, a model name, and
+# entity and URL keys in captured tweet and TikTok fixtures.
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/features/global-ui-state/storage/global-ui-storage.ts:generic-api-key:11
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/features/testing/fixtures/content-types/tiktok-video.json:generic-api-key:69
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/features/testing/fixtures/content-types/tiktok-video.json:generic-api-key:93
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/features/testing/fixtures/content-types/tiktok-video.json:generic-api-key:117
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/features/testing/fixtures/content-types/tiktok-video.json:generic-api-key:141
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/features/testing/fixtures/content-types/tiktok-video.json:generic-api-key:198
+4350fa12fed4bb55de0498706b49af02727ea57c:client/src/services/content-script/types.ts:twitter-api-key:54
+4350fa12fed4bb55de0498706b49af02727ea57c:client/touchpoints/extension/manifest.json:generic-api-key:6
+4350fa12fed4bb55de0498706b49af02727ea57c:client/touchpoints/web/scripts/run-prod-web-bundle.mjs:jwt:30
+4350fa12fed4bb55de0498706b49af02727ea57c:server/services/railway/provider-runtime/src/adapters/qwen-acp-adapter.ts:generic-api-key:12
+4350fa12fed4bb55de0498706b49af02727ea57c:server/services/railway/provider-runtime/src/auth/subscription-token-refresh.ts:generic-api-key:20
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/linkedIn/logic/linkedin-profile-enrichment-logic.ts:linkedin-client-secret:18
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/tiktok/testing/post-detail-7603570874620382478.json:generic-api-key:436
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/tiktok/testing/post-detail-7603570874620382478.json:generic-api-key:460
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/tiktok/testing/post-detail-7603570874620382478.json:generic-api-key:484
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/tiktok/testing/post-detail-7603570874620382478.json:generic-api-key:508
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/tiktok/testing/post-detail-7603570874620382478.json:generic-api-key:532
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/tiktok/testing/post-detail-7603570874620382478.json:generic-api-key:561
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1023
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1034
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1051
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1062
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1090
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1101
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1118
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1128
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1139
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1149
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1159
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1169
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1179
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1190
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1207
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1219
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1236
+4350fa12fed4bb55de0498706b49af02727ea57c:server/src/functions/types.ts:linkedin-client-secret:694
