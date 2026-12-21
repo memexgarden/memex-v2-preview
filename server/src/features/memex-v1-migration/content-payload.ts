@@ -1,3 +1,7 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { toCommonJson } from "../core/utils/to-common-json";
+import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../page-interactions/utils/save-content-entity-shared";
+import type { MigrationProcessingRequestSeed } from "./storage/progress";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   SaveContentInput,
@@ -12,6 +16,7 @@ import { normalizeMemexV1ContentUrlForSave } from "./normalize-content-url-for-s
 
 export function contentPayloadForItem(
   item: MemexV1ProjectedContent,
+  html?: string,
 ): SaveContentItemInput {
   const migrationSource = {
     project_id: MEMEX_V1_FIREBASE_PROJECT_ID,
@@ -52,6 +57,7 @@ export function contentPayloadForItem(
   }
   return {
     data: {
+      ...(html ? { html } : {}),
       url: normalizeMemexV1ContentUrlForSave(item.url),
       title: item.title ?? undefined,
       description: item.description ?? undefined,
@@ -66,4 +72,80 @@ export function contentPayloadForItem(
     waitForEnrichment: false,
     waitForIndexing: false,
   } satisfies SaveContentUrlInput;
+}
+
+export function isWebSnapshot(item: MemexV1ProjectedContent): boolean {
+  return (
+    item.contentType === "web" &&
+    item.sourceContentType === "web" &&
+    !item.pdfSourceUploadId
+  );
+}
+
+// Keep full HTML out of the large metadata-only seed batches.
+export function* stagingBatches(items: MemexV1ProjectedContent[]) {
+  for (let offset = 0; offset < items.length;) {
+    const item = items[offset];
+    const limit = isWebSnapshot(item) ? 8 : item.pdfSourceUploadId ? 20 : 250;
+    const batch: MemexV1ProjectedContent[] = [];
+    while (offset + batch.length < items.length && batch.length < limit) {
+      const next = items[offset + batch.length];
+      if (
+        isWebSnapshot(next) !== isWebSnapshot(item) ||
+        Boolean(next.pdfSourceUploadId) !== Boolean(item.pdfSourceUploadId)
+      )
+        break;
+      batch.push(next);
+    }
+    yield { batch, offset };
+    offset += batch.length;
+  }
+}
+
+function orderedMigrationRequestId(timestamp: number): string {
+  const bytes = randomBytes(16);
+  bytes.writeUIntBE(timestamp, 0, 6);
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function contentRequestSeed(params: {
+  run: { id: string; destination_user_id: string };
+  item: MemexV1ProjectedContent;
+  payload: SaveContentItemInput;
+  queueOrderTimestamp?: number;
+}): MigrationProcessingRequestSeed {
+  return {
+    id:
+      params.queueOrderTimestamp == null
+        ? randomUUID()
+        : orderedMigrationRequestId(params.queueOrderTimestamp),
+    user_id: params.run.destination_user_id,
+    source:
+      params.queueOrderTimestamp == null
+        ? "memex-v1-migration"
+        : MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
+    migration_run_id: params.run.id,
+    migration_item_id: params.item.contentId,
+    migration_item_kind: "content",
+    migration_completed_at: null,
+    migration_error: null,
+    content_entity_id: null,
+    ...(params.queueOrderTimestamp == null
+      ? {}
+      : { content_type: params.item.contentType }),
+    original_payload: toCommonJson(params.payload),
+    result_payload: toCommonJson({
+      sourceSnapshot: params.item,
+    }),
+    current_stage: "fetch",
+    overall_status: "queued",
+    fetch_status: "pending",
+    fetch_attempts: 0,
+    enrichment_status: "pending",
+    indexing_status: "pending",
+    auto_tagging_status: "pending",
+  };
 }

@@ -30,7 +30,7 @@ export type MigrationProcessingRequestSeed = Pick<
 >;
 
 const PROGRESS_COLUMNS =
-  "id,parent_request_id,source,migration_run_id,migration_item_id,migration_item_kind,migration_completed_at,migration_error,content_entity_id,content_type,original_payload,result_payload,current_stage,overall_status,fetch_status,enrichment_status,indexing_status,auto_tagging_status,last_error_message,created_at" as const;
+  "id,parent_request_id,source,migration_run_id,migration_item_id,migration_item_kind,migration_completed_at,migration_error,content_entity_id,content_type,result_payload,current_stage,overall_status,fetch_status,enrichment_status,indexing_status,auto_tagging_status,last_error_message,created_at" as const;
 
 export type MigrationProcessingRequestProgress = Pick<
   RequestTable["Row"],
@@ -44,7 +44,6 @@ export type MigrationProcessingRequestProgress = Pick<
   | "migration_error"
   | "content_entity_id"
   | "content_type"
-  | "original_payload"
   | "result_payload"
   | "current_stage"
   | "overall_status"

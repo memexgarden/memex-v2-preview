@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type {
   ContentEntity,
@@ -31,6 +31,7 @@ import {
   waitForContentProcessingStage,
 } from "../content-processing/logic/processing-requests";
 import { withForcedRetryProcessing } from "../page-interactions/utils/with-forced-retry-processing";
+import { isSaveContentUrlInput } from "../page-interactions/utils/is-save-content-url-input";
 import { assertQueuedSaveContentPayload } from "../page-interactions/utils/assert-queued-save-content-payload";
 import { resumeContentIndexing } from "../search/logic/index-content";
 import { toCommonJson } from "../core/utils/to-common-json";
@@ -39,7 +40,6 @@ import { getReturnedContentEntityId } from "../page-interactions/utils/get-retur
 import { fetchPublicWebPageContent } from "../page-interactions/utils/fetch-public-url-content";
 import { mapWithConcurrency } from "../core/utils/map-with-concurrency";
 import {
-  MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
   SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
   type SaveContentItemInput,
 } from "../page-interactions/utils/save-content-entity-shared";
@@ -49,7 +49,12 @@ import type {
   MemexV1ProjectedAnnotation,
   MemexV1Projection,
 } from "./contracts";
-import { contentPayloadForItem } from "./content-payload";
+import {
+  contentPayloadForItem,
+  contentRequestSeed,
+  isWebSnapshot,
+  stagingBatches,
+} from "./content-payload";
 import { projectMemexV1Snapshot } from "./projection";
 import {
   annotationTextBeforeRelationships,
@@ -68,7 +73,6 @@ import {
   MemexV1MigrationProgressStorage,
   type MigrationProcessingCheckpoint,
   type MigrationProcessingRequestProgress,
-  type MigrationProcessingRequestSeed,
 } from "./storage/progress";
 
 type MigrationRun = {
@@ -291,15 +295,6 @@ function earliestContentItems(
       Date.parse(left.sourceCreatedAt) - Date.parse(right.sourceCreatedAt) ||
       left.contentId.localeCompare(right.contentId),
   );
-}
-
-function orderedMigrationRequestId(timestamp: number): string {
-  const bytes = randomBytes(16);
-  bytes.writeUIntBE(timestamp, 0, 6);
-  bytes[6] = (bytes[6] & 0x0f) | 0x70;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function retryDelayMilliseconds(failureCount: number): number {
@@ -835,6 +830,15 @@ export class MemexV1MigrationWorkerService {
     item: MemexV1ProjectedContent;
     deps: FunctionHandlerDeps;
   }): Promise<SaveContentItemInput> {
+    if (isWebSnapshot(params.item)) {
+      const staged = await this.reusableStagedPayload(params.item, params.deps);
+      if (staged) return staged;
+      const html = await this.source.readStoredWebHtml(
+        params.run.legacy_firebase_uid,
+        params.item.sourceId,
+      );
+      return contentPayloadForItem(params.item, html ?? undefined);
+    }
     const payload = contentPayloadForItem(params.item);
     if (!params.item.pdfSourceUploadId) return payload;
 
@@ -855,50 +859,28 @@ export class MemexV1MigrationWorkerService {
     return { ...payload, pdfSourceStorage };
   }
 
-  private contentRequestSeed(params: {
-    run: MigrationRun;
-    item: MemexV1ProjectedContent;
-    payload: SaveContentItemInput;
-    queueOrderTimestamp?: number;
-  }): MigrationProcessingRequestSeed {
-    return {
-      id:
-        params.queueOrderTimestamp == null
-          ? randomUUID()
-          : orderedMigrationRequestId(params.queueOrderTimestamp),
-      user_id: params.run.destination_user_id,
-      source: MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
-      migration_run_id: params.run.id,
-      migration_item_id: params.item.contentId,
-      migration_item_kind: "content",
-      migration_completed_at: null,
-      migration_error: null,
-      content_entity_id: null,
-      content_type: params.item.contentType,
-      original_payload: toCommonJson(params.payload),
-      result_payload: toCommonJson({
-        sourceSnapshot: params.item,
-      }),
-      current_stage: "fetch",
-      overall_status: "queued",
-      fetch_status: "pending",
-      fetch_attempts: 0,
-      enrichment_status: "pending",
-      indexing_status: "pending",
-      auto_tagging_status: "pending",
-    };
-  }
-
-  private reusableStagedPdfPayload(
+  private async reusableStagedPayload(
     item: MemexV1ProjectedContent,
-  ): SaveContentItemInput | null {
+    deps: FunctionHandlerDeps,
+  ): Promise<SaveContentItemInput | null> {
     const request = this.requests.get(item.contentId);
     if (!request) return null;
-    const payload = request.original_payload;
+    const payload = (
+      await deps.storage.contentProcessing.loadRequest(request.id)
+    )?.original_payload;
     try {
       assertQueuedSaveContentPayload(payload);
     } catch {
       return null;
+    }
+    if (isWebSnapshot(item)) {
+      if (
+        !isSaveContentUrlInput(payload) ||
+        payload.data.migration_source?.source_id !== item.sourceId ||
+        !payload.data.html
+      )
+        return null;
+      return contentPayloadForItem(item, payload.data.html);
     }
     const queuedPayload: SaveContentItemInput = payload;
     if (
@@ -918,32 +900,24 @@ export class MemexV1MigrationWorkerService {
     const items = earliestContentItems(projection.content);
     const deps = this.createFunctionDeps(run.destination_user_id);
     const queueBaseTimestamp = Date.now();
-    for (let offset = 0; offset < items.length;) {
-      const hasPdfSource = Boolean(items[offset].pdfSourceUploadId);
-      const batchLimit = hasPdfSource ? 20 : 250;
-      const batch: MemexV1ProjectedContent[] = [];
-      while (
-        offset + batch.length < items.length &&
-        batch.length < batchLimit &&
-        Boolean(items[offset + batch.length].pdfSourceUploadId) === hasPdfSource
-      ) {
-        batch.push(items[offset + batch.length]);
-      }
+    for (const { batch, offset } of stagingBatches(items)) {
       const seeds = await mapWithConcurrency({
         items: batch,
         concurrency: 8,
         mapper: async (item, index) => {
-          const payload = !item.pdfSourceUploadId
-            ? contentPayloadForItem(item)
-            : (this.reusableStagedPdfPayload(item) ??
-              (this.completedContent.has(item.contentId)
-                ? contentPayloadForItem(item)
-                : await this.prepareContentPayloadForItem({
-                    run,
-                    item,
-                    deps,
-                  })));
-          return this.contentRequestSeed({
+          const stagedPdf = item.pdfSourceUploadId
+            ? await this.reusableStagedPayload(item, deps)
+            : null;
+          const payload =
+            stagedPdf ??
+            (this.completedContent.has(item.contentId)
+              ? contentPayloadForItem(item)
+              : await this.prepareContentPayloadForItem({
+                  run,
+                  item,
+                  deps,
+                }));
+          return contentRequestSeed({
             run,
             item,
             payload,
@@ -952,10 +926,9 @@ export class MemexV1MigrationWorkerService {
         },
       });
       await this.progressStorage.seedRequests(seeds, workerId);
-      await this.loadRequests(run.id);
       await this.renewLease(run.id, workerId);
-      offset += batch.length;
     }
+    await this.loadRequests(run.id);
   }
 
   private contentManifestProgress(): {
@@ -1004,23 +977,27 @@ export class MemexV1MigrationWorkerService {
     const deps = this.createFunctionDeps(run.destination_user_id);
     const shouldPersistProgress = Boolean(workerId || options.persistProgress);
     if (shouldPersistProgress) {
-      await this.progressStorage.seedRequests(
-        contentItems.map((item) => ({
-          id: randomUUID(),
-          user_id: run.destination_user_id,
-          source: "memex-v1-migration",
-          migration_run_id: run.id,
-          migration_item_id: item.contentId,
-          migration_item_kind: "content",
-          original_payload: toCommonJson(contentPayloadForItem(item)),
-          result_payload: toCommonJson({ sourceSnapshot: item }),
-          overall_status: "queued",
-          current_stage: "fetch",
-          fetch_status: "pending",
-          fetch_attempts: 0,
-        })),
-        workerId ?? undefined,
-      );
+      for (const { batch } of stagingBatches(contentItems)) {
+        const seeds = await mapWithConcurrency({
+          items: batch,
+          concurrency: 8,
+          mapper: async (item) =>
+            contentRequestSeed({
+              run,
+              item,
+              payload:
+                isWebSnapshot(item) &&
+                !this.completedContent.has(item.contentId)
+                  ? await this.prepareContentPayloadForItem({
+                      run,
+                      item,
+                      deps,
+                    })
+                  : contentPayloadForItem(item),
+            }),
+        });
+        await this.progressStorage.seedRequests(seeds, workerId ?? undefined);
+      }
       await this.loadRequests(run.id);
       for (const itemId of options.forceItemIds ?? []) {
         this.itemFailures.delete(itemId);
