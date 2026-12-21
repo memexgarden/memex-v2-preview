@@ -75,7 +75,6 @@ function init(context: TestContext, branch = "main"): string {
   return repo;
 }
 
-/** A repository with a `feature` branch that starts at `branch`. */
 function repository(context: TestContext, branch = "main"): string {
   const repo = init(context, branch);
   commit(repo, { "README.md": "# Base\n" });
