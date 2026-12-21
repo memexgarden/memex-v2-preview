@@ -67,12 +67,11 @@ export function createTwitterBotWorkflow({
     userId: string | null,
   ): FunctionHandlerDeps;
 }): TwitterBotWorkflow {
-  const { process: node, Deno: deno } = globalThis as typeof globalThis & {
+  const { process: node } = globalThis as typeof globalThis & {
     process?: { env?: Record<string, string | undefined> };
-    Deno?: { env?: { get(name: string): string | undefined } };
   };
   const readEnv = (name: string): string | undefined =>
-    node?.env?.[name]?.trim() || deno?.env?.get(name)?.trim() || undefined;
+    node?.env?.[name]?.trim() || undefined;
   const botHandle = readEnv("TWITTER_BOT_HANDLE") ?? "memexgarden";
   const staleMs = Number(readEnv("TWITTER_BOT_PROCESSING_STALE_MS"));
   const backgroundTask = new EdgeRuntimeBackgroundTaskService();
@@ -84,9 +83,7 @@ export function createTwitterBotWorkflow({
     openRouter: services.openRouter,
     logTiming:
       node?.env?.E2E_TIMING_LOGS === "true" ||
-      node?.env?.SUMMARY_TIMING_LOGS === "true" ||
-      deno?.env?.get("E2E_TIMING_LOGS") === "true" ||
-      deno?.env?.get("SUMMARY_TIMING_LOGS") === "true",
+      node?.env?.SUMMARY_TIMING_LOGS === "true",
     translateReplies: (params) => translation.translateReplies(params),
   });
   const user = new TwitterBotUserLogic({

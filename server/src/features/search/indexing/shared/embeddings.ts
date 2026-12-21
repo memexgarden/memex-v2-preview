@@ -51,13 +51,12 @@ function requireQdrantSearchStorage(params: { deps: EmbeddingStorageDeps }) {
 
 type RuntimeGlobals = typeof globalThis & {
   process?: { env?: Record<string, string | undefined> };
-  Deno?: { env?: { get?: (key: string) => string | undefined } };
 };
 
 function getRuntimeEnvValue(key: string): string | undefined {
   const runtime = globalThis as RuntimeGlobals;
 
-  return runtime.process?.env?.[key] ?? runtime.Deno?.env?.get?.(key);
+  return runtime.process?.env?.[key];
 }
 
 export function areContentEmbeddingsDisabled(): boolean {

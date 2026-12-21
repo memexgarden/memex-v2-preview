@@ -112,7 +112,7 @@ export async function buildFunctionsComponent(
       execFileSync(
         process.execPath,
         [
-          path.join(repoRoot, "scripts/build-tools/prepare-functions.mjs"),
+          path.join(repoRoot, "scripts/build-tools/build-edge-functions.mjs"),
           ...targetFunctions.map(({ slug }) => slug),
         ],
         {

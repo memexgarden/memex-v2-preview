@@ -1,0 +1,7 @@
+{
+  "search-named-entity-filter-options": {
+    "source": "functions/search-named-entity-filter-options.ts",
+    "handler": "searchNamedEntityFilterOptions",
+    "options": "searchNamedEntityFilterOptionsOptions"
+  }
+}

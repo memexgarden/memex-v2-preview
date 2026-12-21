@@ -1,0 +1,107 @@
+{
+  "claim-shared-resource-invite": {
+    "source": "functions/claim-shared-resource-invite.ts",
+    "handler": "claimSharedResourceInvite",
+    "options": "claimSharedResourceInviteOptions"
+  },
+  "create-shared-library-entry-invite": {
+    "source": "functions/create-shared-library-entry-invite.ts",
+    "handler": "createSharedLibraryEntryInvite",
+    "options": "createSharedLibraryEntryInviteOptions"
+  },
+  "create-shared-search-scope": {
+    "source": "functions/create-shared-search-scope.ts",
+    "handler": "createSharedSearchScope",
+    "options": "createSharedSearchScopeOptions"
+  },
+  "delete-shared-library-entry-link": {
+    "source": "functions/delete-shared-library-entry-link.ts",
+    "handler": "deleteSharedLibraryEntryLink",
+    "options": "deleteSharedLibraryEntryLinkOptions"
+  },
+  "delete-shared-resource-grant": {
+    "source": "functions/delete-shared-resource-grant.ts",
+    "handler": "deleteSharedResourceGrant",
+    "options": "deleteSharedResourceGrantOptions"
+  },
+  "delete-shared-search-link": {
+    "source": "functions/delete-shared-search-link.ts",
+    "handler": "deleteSharedSearchLink",
+    "options": "deleteSharedSearchLinkOptions"
+  },
+  "delete-visited-shared-search-link": {
+    "source": "functions/delete-visited-shared-search-link.ts",
+    "handler": "deleteVisitedSharedSearchLink",
+    "options": "deleteVisitedSharedSearchLinkOptions"
+  },
+  "ensure-shared-library-entry-link": {
+    "source": "functions/ensure-shared-library-entry-link.ts",
+    "handler": "ensureSharedLibraryEntryLink",
+    "options": "ensureSharedLibraryEntryLinkOptions"
+  },
+  "execute-shared-search": {
+    "source": "functions/execute-shared-search.ts",
+    "handler": "executeSharedSearch",
+    "options": "executeSharedSearchOptions"
+  },
+  "get-shared-resource": {
+    "source": "functions/get-shared-resource.ts",
+    "handler": "getSharedResource",
+    "options": "getSharedResourceOptions"
+  },
+  "get-shared-search-scope": {
+    "source": "functions/get-shared-search-scope.ts",
+    "handler": "getSharedSearchScope",
+    "options": "getSharedSearchScopeOptions"
+  },
+  "list-shared-library-entry-links": {
+    "source": "functions/list-shared-library-entry-links.ts",
+    "handler": "listSharedLibraryEntryLinks",
+    "options": "listSharedLibraryEntryLinksOptions"
+  },
+  "list-shared-note-sources-for-content": {
+    "source": "functions/list-shared-note-sources-for-content.ts",
+    "handler": "listSharedNoteSourcesForContent",
+    "options": "listSharedNoteSourcesForContentOptions"
+  },
+  "list-shared-resource-grants": {
+    "source": "functions/list-shared-resource-grants.ts",
+    "handler": "listSharedResourceGrants",
+    "options": "listSharedResourceGrantsOptions"
+  },
+  "list-shared-search-links": {
+    "source": "functions/list-shared-search-links.ts",
+    "handler": "listSharedSearchLinks",
+    "options": "listSharedSearchLinksOptions"
+  },
+  "list-visited-shared-search-links": {
+    "source": "functions/list-visited-shared-search-links.ts",
+    "handler": "listVisitedSharedSearchLinks",
+    "options": "listVisitedSharedSearchLinksOptions"
+  },
+  "resolve-shared-invite": {
+    "source": "functions/resolve-shared-invite.ts",
+    "handler": "resolveSharedInvite",
+    "options": "resolveSharedInviteOptions"
+  },
+  "update-shared-library-entry-link-metadata": {
+    "source": "functions/update-shared-library-entry-link-metadata.ts",
+    "handler": "updateSharedLibraryEntryLinkMetadata",
+    "options": "updateSharedLibraryEntryLinkMetadataOptions"
+  },
+  "update-shared-library-entry-link-permission": {
+    "source": "functions/update-shared-library-entry-link-permission.ts",
+    "handler": "updateSharedLibraryEntryLinkPermission",
+    "options": "updateSharedLibraryEntryLinkPermissionOptions"
+  },
+  "update-shared-search-link-metadata": {
+    "source": "functions/update-shared-search-link-metadata.ts",
+    "handler": "updateSharedSearchLinkMetadata",
+    "options": "updateSharedSearchLinkMetadataOptions"
+  },
+  "update-visited-shared-search-link-alias": {
+    "source": "functions/update-visited-shared-search-link-alias.ts",
+    "handler": "updateVisitedSharedSearchLinkAlias",
+    "options": "updateVisitedSharedSearchLinkAliasOptions"
+  }
+}

@@ -1,4 +1,4 @@
-import type { ObjectStorageServiceInterface } from "../_shared/vendored/server-src/services/object-storage.ts";
+import type { ObjectStorageServiceInterface } from "~/services/object-storage.ts";
 
 export interface PdfScreenshotStorageInterface {
   uploadScreenshot(input: {

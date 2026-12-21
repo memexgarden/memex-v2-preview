@@ -1,0 +1,7 @@
+{
+  "tiktok-enrich-content": {
+    "source": "functions/enrich-tiktok-content.ts",
+    "handler": "enrichTiktokContent",
+    "options": "enrichTiktokContentOptions"
+  }
+}

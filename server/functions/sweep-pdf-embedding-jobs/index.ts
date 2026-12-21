@@ -1,10 +1,9 @@
-/// <reference lib="deno.ns" />
 import {
   createFunctionHandler,
   type WrapperDeps,
   type WrapperOptions,
 } from "../_shared/wrapper.ts";
-import { backgroundWorkerServiceAuth } from "../_shared/vendored/server-src/functions/background-worker-service-auth.ts";
+import { backgroundWorkerServiceAuth } from "~/functions/background-worker-service-auth.ts";
 import {
   PdfEmbeddingSweepLogic,
   type SweepPdfEmbeddingJobsInput,
@@ -26,7 +25,7 @@ async function sweepPdfEmbeddingJobs(
   const dispatchService = new PdfEmbeddingDispatchService(
     fetch.bind(globalThis),
     deps.getApiUrl(),
-    Deno.env.get("MEMEX_FUNCTIONS_URL"),
+    process.env.MEMEX_FUNCTIONS_URL,
   );
   const logic = new PdfEmbeddingSweepLogic(
     storage,
@@ -43,4 +42,4 @@ async function sweepPdfEmbeddingJobs(
 
 const handler = createFunctionHandler(options, sweepPdfEmbeddingJobs);
 
-Deno.serve(handler);
+export default handler;

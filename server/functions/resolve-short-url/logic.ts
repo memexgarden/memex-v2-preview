@@ -1,4 +1,4 @@
-import type { SafeOutboundRequestServiceInterface } from "../_shared/vendored/server-src/services/safe-outbound-request-service.ts";
+import type { SafeOutboundRequestServiceInterface } from "~/services/safe-outbound-request-service.ts";
 
 export type ResolveShortUrlInput = {
   url?: string;

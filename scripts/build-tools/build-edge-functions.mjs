@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, readdir, mkdir, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -5,7 +6,12 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { EdgeDependencyCompiler } from "../edge-functions/dependency-compiler.mjs";
-import { compiledEntrypoint } from "../edge-functions/entrypoint.mjs";
+import {
+  compiledEntrypoint,
+  readFunctionRoutes,
+  routeEntrypoint,
+  routeEntrySource,
+} from "../edge-functions/entrypoint.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -36,38 +42,57 @@ function resolveInsideRepository(value) {
   }
   return resolved;
 }
-const directoryEntries = await readdir(functionsRoot, { withFileTypes: true });
-const entries = [];
-for (const directory of directoryEntries) {
-  if (!directory.isDirectory() || directory.name.startsWith("_")) continue;
-  const entry = path.join(functionsRoot, directory.name, "index.ts");
-  try {
-    await readFile(entry, "utf8");
-    entries.push(entry);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-}
-entries.sort();
-// Fail closed for new functions: every deployable entrypoint must be listed in
-// server/functions/functions.json, which decides what the runtimes serve.
+// server/functions/functions.json decides what the runtimes serve. A function
+// with a route in a feature's function-routes.json is generated from it; any
+// other function is a custom module at server/functions/<name>/index.ts.
 const { functions: configuredFunctions } = JSON.parse(
   await readFile(path.join(functionsRoot, "functions.json"), "utf8"),
 );
-for (const entry of entries) {
-  const name = path.basename(path.dirname(entry));
+const routes = await readFunctionRoutes(path.join(serverRoot, "src"));
+for (const name of Object.keys(routes)) {
   if (!Object.hasOwn(configuredFunctions, name))
     throw new Error(
       `Add "${name}" to server/functions/functions.json before building.`,
     );
 }
+const customEntries = new Set();
+for (const directory of await readdir(functionsRoot, { withFileTypes: true })) {
+  if (!directory.isDirectory() || directory.name.startsWith("_")) continue;
+  if (!existsSync(path.join(functionsRoot, directory.name, "index.ts")))
+    continue;
+  if (!Object.hasOwn(configuredFunctions, directory.name))
+    throw new Error(
+      `Add "${directory.name}" to server/functions/functions.json before building.`,
+    );
+  customEntries.add(directory.name);
+}
+const entries = [];
+for (const name of Object.keys(configuredFunctions).sort()) {
+  const route = routes[name];
+  if (Boolean(route) === customEntries.has(name))
+    throw new Error(
+      `Give "${name}" either a route in a function-routes.json or server/functions/${name}/index.ts, not both.`,
+    );
+  if (customEntries.has(name)) {
+    entries.push(path.join(functionsRoot, name, "index.ts"));
+    continue;
+  }
+  const entry = path.join(serverRoot, routeEntrypoint(name));
+  const source = routeEntrySource(route);
+  if (!existsSync(entry) || (await readFile(entry, "utf8")) !== source) {
+    await mkdir(path.dirname(entry), { recursive: true });
+    await writeFile(entry, source);
+  }
+  entries.push(entry);
+}
 for (const name of requested) {
-  if (!entries.some((entry) => path.basename(path.dirname(entry)) === name))
+  if (!Object.hasOwn(configuredFunctions, name))
     throw new Error(`Unknown cloud function: ${name}`);
 }
 const compiler = new EdgeDependencyCompiler({ root, functionsRoot, entries });
-const globalImportMap = JSON.parse(
-  await readFile(path.join(functionsRoot, "deno.json"), "utf8"),
+// Pins the npm specifiers that the Node functions build resolves.
+const importMap = JSON.parse(
+  await readFile(path.join(functionsRoot, "import-map.json"), "utf8"),
 ).imports;
 const summaries = [];
 // esbuild compiles in its own process, so several functions compile at once.
@@ -75,18 +100,11 @@ const compileConcurrency = 8;
 async function compileEntry(entry) {
   const name = path.basename(path.dirname(entry));
   const profile = compiler.analyze(entry);
-  let importMap = globalImportMap;
-  try {
-    const local = JSON.parse(
-      await readFile(path.join(path.dirname(entry), "deno.json"), "utf8"),
-    );
-    importMap = { ...globalImportMap, ...local.imports };
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
   let specialize = true;
   const options = {
     absWorkingDir: root,
+    // Its paths resolve ~/ and @app/common/ to server/src and common/src.
+    tsconfig: path.join(functionsRoot, "tsconfig.json"),
     entryPoints: [entry],
     outfile: path.join(serverRoot, compiledEntrypoint(name, local)),
     write: false,
@@ -136,14 +154,7 @@ async function compileEntry(entry) {
             const mapped = importMap[args.path];
             if (mapped && /^(npm:|jsr:|https?:)/.test(mapped))
               return { path: mapped, external: true };
-            if (args.path.startsWith("@app/common/"))
-              return {
-                path: path.join(
-                  compiler.shared,
-                  "vendored/common",
-                  args.path.slice("@app/common/".length),
-                ),
-              };
+            if (/^(?:~|@app\/common)\//.test(args.path)) return undefined;
             const packageName = args.path.startsWith("@")
               ? args.path.split("/").slice(0, 2).join("/")
               : args.path.split("/")[0];

@@ -1,0 +1,27 @@
+{
+  "analyze-image-content": {
+    "source": "functions/analyze-image-content.ts",
+    "handler": "analyzeImageContent",
+    "options": "analyzeImageContentOptions"
+  },
+  "fetch-image-proxy": {
+    "source": "functions/fetch-image-proxy.ts",
+    "handler": "fetchImageProxy",
+    "options": "fetchImageProxyOptions"
+  },
+  "prepare-image-upload": {
+    "source": "functions/prepare-image-upload.ts",
+    "handler": "prepareImageUpload",
+    "options": "prepareImageUploadOptions"
+  },
+  "public-image": {
+    "source": "functions/public-image.ts",
+    "handler": "publicImage",
+    "options": "publicImageOptions"
+  },
+  "upload-image": {
+    "source": "functions/upload-image.ts",
+    "handler": "uploadImage",
+    "options": "uploadImageOptions"
+  }
+}

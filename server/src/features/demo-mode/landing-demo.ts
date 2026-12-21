@@ -12,14 +12,11 @@ type DemoAccountMapping = {
 };
 
 function readEnv(name: string): string | undefined {
-  const globalWithDeno = globalThis as typeof globalThis & {
-    Deno?: { env?: { get?: (key: string) => string | undefined } };
+  const runtime = globalThis as typeof globalThis & {
     process?: { env?: Record<string, string | undefined> };
   };
 
-  return (
-    globalWithDeno.Deno?.env?.get?.(name) ?? globalWithDeno.process?.env?.[name]
-  );
+  return runtime.process?.env?.[name];
 }
 
 function parseAllowedSlugMappings(

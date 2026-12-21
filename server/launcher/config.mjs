@@ -984,7 +984,6 @@ export async function localDevelopmentEnvironment(options = {}) {
     ...(qdrantUseTls && existsSync(qdrantCertPath)
       ? {
           NODE_EXTRA_CA_CERTS: qdrantCertPath,
-          DENO_CERT: qdrantCertPath,
         }
       : {}),
   };

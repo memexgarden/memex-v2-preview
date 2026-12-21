@@ -3,7 +3,6 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { build } from "esbuild";
-import ts from "typescript";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const runtimeDeps = path.join(
@@ -18,38 +17,8 @@ const { packageManager } = JSON.parse(
   await readFile(path.join(repo, "package.json"), "utf8"),
 );
 
-// Preserve the deployed handler, including the original body parser and auth
-// wrapper. Only the single, top-level HTTP listener becomes a module export.
-function exportHandler(entry, source) {
-  const file = ts.createSourceFile(entry, source, ts.ScriptTarget.Latest);
-  const listeners = file.statements.filter((statement) => {
-    if (!ts.isExpressionStatement(statement)) return false;
-    const call = statement.expression;
-    return (
-      ts.isCallExpression(call) &&
-      call.expression.getText(file) === "Deno.serve"
-    );
-  });
-  if (
-    listeners.length !== 1 ||
-    listeners[0].expression.arguments.length !== 1
-  ) {
-    throw new Error(
-      "Expected exactly one top-level Deno.serve(handler) in " + entry,
-    );
-  }
-  const listener = listeners[0];
-  return (
-    source.slice(0, listener.getStart(file)) +
-    "export default (" +
-    listener.expression.arguments[0].getText(file) +
-    ");\n" +
-    source.slice(listener.end)
-  );
-}
-
-// The downloaded sources use npm: imports, sometimes with an exact version or
-// a major. Resolve unversioned imports against the repo's existing runtime pins.
+// The compiled function sources import packages as npm:<name>, sometimes with
+// an exact version or a major. Resolve unversioned imports against the repo's existing runtime pins.
 function resolveNpm(specifier, dependencies) {
   const match =
     /^(?<name>(?:@[^/@]+\/)?[^/@]+)(?:@(?<version>[^/]+))?(?<subpath>\/.*)?$/.exec(
@@ -85,13 +54,8 @@ async function compileFunction({ snapshotDir, stageDir, row, dependencies }) {
   const root = path.join(snapshotDir, "functions");
   const entry = path.join(root, row.slug, filename);
   const outfile = path.join(stageDir, "functions", row.slug, "index.mjs");
-  const source = exportHandler(entry, await readFile(entry, "utf8"));
-  const platform = "memex-node-platform";
-  const defines = {
-    Deno: "nodeFunctionHost",
-    "globalThis.Deno": "nodeFunctionHost",
-  };
-  await build({
+  const source = await readFile(entry, "utf8");
+  const { metafile } = await build({
     absWorkingDir: root,
     stdin: {
       contents: source,
@@ -106,35 +70,15 @@ async function compileFunction({ snapshotDir, stageDir, row, dependencies }) {
     format: "esm",
     charset: "utf8",
     minifyWhitespace: true,
+    metafile: true,
     logLevel: "silent",
-    inject: [platform],
-    define: defines,
     plugins: [
       {
         name: "deployed-function-imports",
         setup(plugin) {
-          plugin.onResolve({ filter: /^memex-node-platform$/ }, () => ({
-            path: platform,
-            namespace: platform,
-          }));
-          plugin.onLoad({ filter: /.*/, namespace: platform }, () => ({
-            contents: [
-              'import {readFile} from "node:fs/promises";',
-              "export const nodeFunctionHost = {env:{get:name=>process.env[name]},",
-              'readFile:path=>readFile(path),readTextFile:path=>readFile(path,"utf8")};',
-            ].join("\n"),
-          }));
           plugin.onResolve({ filter: /^npm:/ }, (args) =>
             resolveNpm(args.path.slice(4), dependencies),
           );
-          plugin.onResolve({ filter: /^jsr:@std\/uuid$/ }, () => ({
-            path: "uuid",
-            namespace: "std-uuid",
-          }));
-          plugin.onLoad({ filter: /.*/, namespace: "std-uuid" }, () => ({
-            contents:
-              'import {v5 as generate,validate} from "npm:uuid";export {validate};export const v5={generate:(namespace,bytes)=>generate(bytes,namespace)};',
-          }));
           plugin.onResolve({ filter: /^(?:https?:|jsr:)/ }, (args) => {
             throw new Error("Unresolved external dependency: " + args.path);
           });
@@ -142,6 +86,9 @@ async function compileFunction({ snapshotDir, stageDir, row, dependencies }) {
       },
     ],
   });
+  // The functions server calls the default export of each module.
+  if (!Object.values(metafile.outputs)[0].exports.includes("default"))
+    throw new Error("Expected a default export handler in " + entry);
 }
 
 export async function compileRailwayFunctionSnapshot({
