@@ -104,7 +104,7 @@ async function buildExpectedOutputs(config) {
     assertRelativePath(config.core.portableMcpOutput, "Portable MCP output");
     expected.set(
       path.join(coreRoot, config.core.portableMcpOutput),
-      `${JSON.stringify({ mcpServers: { memex: coreMcpServer } }, null, 4)}\n`,
+      `${JSON.stringify({ mcpServers: { memex: coreMcpServer } }, null, 2)}\n`,
     );
   }
 
@@ -146,7 +146,7 @@ async function buildExpectedOutputs(config) {
       };
       expected.set(
         path.join(outputRoot, adapter.mcp.target),
-        `${JSON.stringify(mcpConfig, null, 4)}\n`,
+        `${JSON.stringify(mcpConfig, null, 2)}\n`,
       );
     }
   }
