@@ -105,7 +105,29 @@ async function isNamespaceWebStale(namespaceInfo) {
     const builtWeb = state?.parts?.web;
     if (!builtWeb || builtWeb.dir !== installedDir) return true;
     const currentHash = await partInputHash("web");
-    return builtWeb.hash !== currentHash;
+    if (builtWeb.hash === currentHash) return false;
+    // pnpm scripts use .nvmrc's Node version; avoid false staleness if the
+    // caller invoked this script with a different shell Node binary.
+    const nvmrcPath = path.join(repoRoot, ".nvmrc");
+    if (existsSync(nvmrcPath)) {
+      const nvmrcVersion = `v${readFileSync(nvmrcPath, "utf8").trim().replace(/^v/, "")}`;
+      if (nvmrcVersion !== process.version) {
+        const { buildInputHash, buildParts } = await import(
+          path.join(repoRoot, "testing/e2e/scripts/build-inputs.ts")
+        );
+        const part = buildParts.web;
+        const nvmrcHash = await buildInputHash({
+          repoRoot,
+          prefix: `schema 1\0node ${nvmrcVersion}\0`,
+          paths: part.paths,
+          ignoredFiles: part.ignoredFiles,
+          envNames: part.envNames,
+          envPrefixes: part.envPrefixes,
+        });
+        if (builtWeb.hash === nvmrcHash) return false;
+      }
+    }
+    return true;
   } catch {
     return false;
   }
