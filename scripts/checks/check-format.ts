@@ -217,7 +217,6 @@ function readPrettierPins(text: string | null): string {
   }
 }
 
-/** The reason to check all files, or null. */
 function settingsChange(
   repo: string,
   base: string,
@@ -283,7 +282,6 @@ function generatedFiles(repo: string, files: string[]): Set<string> {
   return generated;
 }
 
-/** Tracked regular files in the working tree, without generated and template files. */
 function eligible(repo: string, files: string[]): string[] {
   const tracked = new Set(
     git(repo, ["ls-files", "-z"]).stdout.split("\0").filter(Boolean),
@@ -304,7 +302,6 @@ function eligible(repo: string, files: string[]): string[] {
   return present.filter((file) => !generated.has(file)).sort();
 }
 
-/** Runs `prettier --check`; true when each file is formatted. */
 function prettierCheck(repo: string, files: string[]): boolean {
   let formatted = true;
   for (let start = 0; start < files.length; start += BATCH) {
