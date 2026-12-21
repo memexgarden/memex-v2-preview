@@ -52,8 +52,8 @@ that did not apply, with the reason.
   Chromium needs a system that Playwright supports, such as Ubuntu 24.04.
 
 Hosted CI runs the checks again on the pull request. A maintainer must approve
-CI for your first pull request, and must review and approve each pull request
-before it can merge.
+CI for your first pull request. A maintainer must also review and approve each
+of your pull requests before it can merge.
 
 ## How we work
 
