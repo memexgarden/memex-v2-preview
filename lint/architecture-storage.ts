@@ -1,6 +1,7 @@
-// The rule that a feature uses another feature's Storage only through the
-// public contract that the owner publishes.
+// The rule that a feature uses its own Storage and, when the project allows
+// Storage contracts, the methods it selects from another feature's contract.
 import { camelCase } from "./paths.ts";
+import { projectOptions } from "./project-options.ts";
 import type {
   ArchitectureOptions,
   AstNode,
@@ -47,12 +48,12 @@ export const ownStorage: Rule<ArchitectureOptions> = {
     type: "problem",
     docs: {
       description:
-        "A feature uses its own Storage, and another feature's Storage only through the methods that it selects from the owner's public Storage interface.",
+        "A feature uses its own Storage. With `storageContracts`, it may also use the methods that it selects from another feature's public Storage interface.",
     },
     schema: [{ type: "object" }],
     messages: {
       foreign:
-        "Storage '{{key}}' belongs to another feature. Code in '{{feature}}' may select only Storage whose key starts with '{{prefix}}'. Select the methods it needs from the owner's <Name>StorageInterface in its types.ts. " +
+        "Storage '{{key}}' belongs to another feature. Code in '{{feature}}' may select only Storage whose key starts with '{{prefix}}'. " +
         DOC +
         " (Dependency flow).",
       collection:
@@ -61,6 +62,10 @@ export const ownStorage: Rule<ArchitectureOptions> = {
         " (Dependency flow).",
       select:
         "Select the methods that this code uses with Pick<{{name}}, ...>. The whole Storage of another feature is not available. " +
+        DOC +
+        " (Dependency flow).",
+      owner:
+        "'{{name}}' is Storage of the '{{owner}}' feature. Code in '{{feature}}' uses only its own Storage, and another feature's Storage only inside a transaction. " +
         DOC +
         " (Dependency flow).",
       contract:
@@ -89,6 +94,8 @@ export const ownStorage: Rule<ArchitectureOptions> = {
     const memberCollections = collections.filter((name) => name?.includes("."));
     /** Local name to the imported name and the feature that owns it. */
     const foreign = new Map<string, { imported: string; owner: string }>();
+    /** Local names of the collections, also under an alias. */
+    const collectionNames = new Set(collections);
 
     const reportForeignKeys = (node: AstNode, keys: unknown[]) => {
       for (const key of keys) {
@@ -123,6 +130,16 @@ export const ownStorage: Rule<ArchitectureOptions> = {
 
     return {
       ImportDeclaration(node: ImportDeclaration) {
+        for (const specifier of node.specifiers) {
+          const imported = specifier.imported?.name;
+          if (
+            imported &&
+            collections.includes(imported) &&
+            specifier.local?.name
+          ) {
+            collectionNames.add(specifier.local.name);
+          }
+        }
         const target = importedFile(context, node.source.value);
         if (
           !target?.feature ||
@@ -146,7 +163,7 @@ export const ownStorage: Rule<ArchitectureOptions> = {
           reportForeignKeys(node, literalKeys(typeArguments?.params[0]));
           return;
         }
-        if (collections.includes(name)) {
+        if (collectionNames.has(name)) {
           checkCollection(node, name);
           return;
         }
@@ -154,7 +171,13 @@ export const ownStorage: Rule<ArchitectureOptions> = {
         if (!storage) {
           return;
         }
-        if (!storage.imported.endsWith("StorageInterface")) {
+        if (!projectOptions.storageContracts) {
+          context.report({
+            node,
+            messageId: "owner",
+            data: { name: storage.imported, owner: storage.owner, feature },
+          });
+        } else if (!storage.imported.endsWith("StorageInterface")) {
           context.report({
             node,
             messageId: "contract",

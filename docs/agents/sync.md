@@ -151,6 +151,11 @@ including `vendors`, fail.
 - `rawDialogs` records justified legacy coss dialogs or drawers. Remove obsolete
   exceptions or lint fails. Use [responsive dialogs](ui-components.md#dialogs)
   for new work. `responsiveDialog` customizes the suggested import only.
+- `storageContracts: true` lets a feature use another feature's Storage outside
+  a transaction. The owner publishes a `<Name>StorageInterface` in its
+  `types.ts`, and the consumer selects the methods it calls with
+  `Pick<<Name>StorageInterface, ...>`. Whole collections and Storage classes
+  stay private.
 - `removedNames` bans reuse. `effectSourceRoots` adds repository-relative
   directories outside workspace `src/` to
   [`pnpm run check:effect`](effect.md#the-check).
