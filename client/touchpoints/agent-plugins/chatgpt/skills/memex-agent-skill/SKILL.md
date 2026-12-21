@@ -107,11 +107,11 @@ The `sharing` purpose appears only when the user has that feature enabled.
 - Out of credits: https://memex.garden/dashboard?pricing=1
 - Malformed request or unknown parameter: re-read https://docs.memex.garden/general/available-endpoints and retry with the documented field names.
 
-## ChatGPT and Codex authentication
+## ChatGPT authentication
 
-If authentication is missing or stale in Codex CLI, run
-`codex mcp login memex`. Codex opens the authorization URL automatically. Only
-open the printed URL manually if Codex reports that browser launch failed.
+If authentication is missing or stale on the command line, run
+`codex mcp login memex`. The command opens the authorization URL automatically.
+Only open the printed URL manually if it reports that browser launch failed.
 Complete sign-in, then start a new task before retrying so its tool catalogue
 includes the authenticated Memex actions. In ChatGPT, connect Memex through the
 plugin authentication prompt and start a new chat before retrying.

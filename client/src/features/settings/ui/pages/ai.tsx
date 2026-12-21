@@ -165,7 +165,7 @@ export function AiPage({
           </CardFrameTitle>
           <CardFrameDescription>
             {
-              "Run agent work through your own Codex, Claude, Grok, Muse Code, Kimi, Qwen, or OpenRouter account. Each chat stays pinned to the exact connection it started with."
+              "Run agent work through your own ChatGPT, Claude, Grok, Muse Code, Kimi, Qwen, or OpenRouter account. Each chat stays pinned to the connection it started with."
             }
           </CardFrameDescription>
 

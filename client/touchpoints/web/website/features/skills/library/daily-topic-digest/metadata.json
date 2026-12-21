@@ -3,7 +3,7 @@
   "title": "Daily Topic Digest",
   "description": "Help agents turn last week's Memex saves and #digest-tagged material into a daily update brief with topic frequency mapping and fresh web news.",
   "seoTitle": "AI Daily Digest From Saved Research Topics | Memex Skill",
-  "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to summarize last week's saved topics, include #digest sources, map topic frequency, search the web for current updates, and produce a daily digest.",
+  "seoDescription": "Use this Memex skill with Claude, OpenClaw, ChatGPT, or other agents to summarize last week's saved topics, include #digest sources, map topic frequency, search the web for current updates, and produce a daily digest.",
   "seoKeywords": [
     "AI daily digest from saved research",
     "daily news digest from bookmarks",
