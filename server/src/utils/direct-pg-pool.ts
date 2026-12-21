@@ -15,7 +15,6 @@ const pools = globalThis as typeof globalThis & { [poolKey]?: DirectPgPool };
 
 export function directDatabaseUrl(): string | undefined {
   if (
-    "Deno" in globalThis ||
     typeof process === "undefined" ||
     Boolean(process.versions?.bun) ||
     !process.versions?.node

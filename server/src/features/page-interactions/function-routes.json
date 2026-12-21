@@ -1,0 +1,82 @@
+{
+  "add-note-to-content": {
+    "source": "functions/add-note-to-content.ts",
+    "handler": "addNoteToContent",
+    "options": "addNoteToContentOptions"
+  },
+  "delete-content-entity": {
+    "source": "functions/delete-content-entity.ts",
+    "handler": "deleteContentEntity",
+    "options": "deleteContentEntityOptions"
+  },
+  "fetch-pdf-proxy": {
+    "source": "functions/fetch-pdf-proxy.ts",
+    "handler": "fetchPdfProxy",
+    "options": "fetchPdfProxyOptions"
+  },
+  "get-agent-reference-context": {
+    "source": "functions/get-agent-reference-context.ts",
+    "handler": "getAgentReferenceContext",
+    "options": "getAgentReferenceContextOptions"
+  },
+  "get-available-tag-names": {
+    "source": "functions/get-available-tag-names.ts",
+    "handler": "getAvailableTagNames",
+    "options": "getAvailableTagNamesOptions"
+  },
+  "get-content-entities": {
+    "source": "functions/get-content-entities.ts",
+    "handler": "getContentEntities",
+    "options": "getContentEntitiesOptions"
+  },
+  "get-pdf-search-snippets": {
+    "source": "functions/get-pdf-search-snippets.ts",
+    "handler": "getPdfSearchSnippets",
+    "options": "getPdfSearchSnippetsOptions"
+  },
+  "get-pdf-viewer-source": {
+    "source": "functions/get-pdf-viewer-source.ts",
+    "handler": "getPdfViewerSource",
+    "options": "getPdfViewerSourceOptions"
+  },
+  "get-referenced-content-for-content-id": {
+    "source": "functions/get-content-references.ts",
+    "handler": "getReferencedContentForContentId",
+    "options": "getContentReferencesOptions"
+  },
+  "get-references-for-content-id": {
+    "source": "functions/get-content-references.ts",
+    "handler": "getReferencesForContentId",
+    "options": "getContentReferencesOptions"
+  },
+  "patch-content-entity-metadata": {
+    "source": "functions/patch-content-entity-metadata.ts",
+    "handler": "patchContentEntityMetadata",
+    "options": "patchContentEntityMetadataOptions"
+  },
+  "prepare-pdf-source-upload": {
+    "source": "functions/prepare-pdf-source-upload.ts",
+    "handler": "preparePdfSourceUpload",
+    "options": "preparePdfSourceUploadOptions"
+  },
+  "save-content-by-url": {
+    "source": "functions/save-content-by-url.ts",
+    "handler": "saveContentByUrl",
+    "options": "saveContentByUrlOptions"
+  },
+  "save-content-entity": {
+    "source": "functions/save-content-entity.ts",
+    "handler": "saveContentEntityFunction",
+    "options": "saveContentEntityOptions"
+  },
+  "save-user-library-entry": {
+    "source": "functions/save-user-library-entry.ts",
+    "handler": "saveUserLibraryEntry",
+    "options": "saveUserLibraryEntryOptions"
+  },
+  "set-annotation-private": {
+    "source": "functions/set-annotation-private.ts",
+    "handler": "setAnnotationPrivate",
+    "options": "setAnnotationPrivateOptions"
+  }
+}

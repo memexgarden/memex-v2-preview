@@ -1,6 +1,5 @@
-/// <reference lib="deno.ns" />
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveFunctionsEndpoint } from "../_shared/vendored/common/features/cloud-functions/services/function-endpoint.ts";
+import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint.ts";
 import {
   createFunctionHandler,
   getServiceRoleKey,
@@ -121,7 +120,7 @@ function hasMatchingCredential(expected: string, actual: string): boolean {
 
 async function assertWorkerRequest(deps: WrapperDeps): Promise<void> {
   const actual = deps.request.headers.get(WORKER_HEADER)?.trim() ?? "";
-  const railwayToken = Deno.env.get("USER_DATA_MIGRATION_WORKER_TOKEN")?.trim();
+  const railwayToken = process.env.USER_DATA_MIGRATION_WORKER_TOKEN?.trim();
   if (railwayToken && hasMatchingCredential(railwayToken, actual)) {
     return;
   }
@@ -190,7 +189,7 @@ async function invokeEngine(
   input: MigrateInput,
 ): Promise<MigrationProgressResponse> {
   const response = await fetch(
-    `${resolveFunctionsEndpoint(deps.getApiUrl(), Deno.env.get("MEMEX_FUNCTIONS_URL"))}/migrate-user-data`,
+    `${resolveFunctionsEndpoint(deps.getApiUrl(), process.env.MEMEX_FUNCTIONS_URL)}/migrate-user-data`,
     {
       method: "POST",
       headers: {
@@ -472,12 +471,10 @@ async function runWorker(
   return { claimed: runs.length, advanced, failed };
 }
 
-Deno.serve(
-  createFunctionHandler(
-    {
-      requiresAuth: false,
-      oauthExposure: false,
-    },
-    runWorker,
-  ),
+export default createFunctionHandler(
+  {
+    requiresAuth: false,
+    oauthExposure: false,
+  },
+  runWorker,
 );

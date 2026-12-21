@@ -28,7 +28,6 @@
         // Package scripts run these through `run-shared-check.mjs`, `sh -c`
         // or `tsx --tsconfig`, which Knip does not parse.
         "scripts/build-tools/audit-website-seo.ts",
-        "scripts/build-tools/build-edge-functions.mjs",
         "scripts/build-tools/build-self-hosting-bundle.mjs",
         "scripts/build-tools/build-website-seo.ts",
         "scripts/build-tools/finalize-hosted-app-web.ts",
@@ -111,11 +110,9 @@
         // `database-copy/run.sh` and `launcher/prepare.mjs` run these.
         "scripts/database/cutover/index.mjs",
         "scripts/dev/seed-landing-demo-search.ts",
-        // The functions in `functions/` import these modules only through
-        // `_shared/vendored/server-src/`, a Git-ignored copy that
-        // `prepare:functions` writes. Knip does not read that copy, with or
-        // without it on disk. Add a module here when such a function is its
-        // only user.
+        // The build generates the function entries from
+        // `src/features/*/function-routes.json`, which Knip does not read.
+        // Add a module here when such a route is its only user.
         "src/functions/workflows.ts",
         "src/features/agent-actions/functions/discover-actions.ts",
         "src/features/ai-billing/functions/ai-provider-gateway.ts",
@@ -128,8 +125,6 @@
         "src/features/x-sync/functions/index.ts",
         "src/features/youtube/functions/enrich-youtube-content.ts",
       ],
-      // Deno `npm:` and `jsr:` specifiers in `functions/`.
-      "ignoreDependencies": ["npm", "jsr"],
     },
     "client/touchpoints/mobile": {},
     "client/touchpoints/sdk": {},

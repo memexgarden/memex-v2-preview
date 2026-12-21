@@ -1,11 +1,11 @@
-/// <reference lib="deno.ns" />
 import type {
   OpenRouterChatOptions,
   OpenRouterMessage,
   SearchRewriteResult,
   OpenRouterUsageMetadata,
   ChatSearchNeedDecision,
-} from "../vendored/server-src/features/open-router/services/index.ts";
+} from "~/features/open-router/services/index.ts";
+import type { OpenRouterServiceInterface } from "~/features/open-router/types.ts";
 import {
   loadFixtureBundle,
   type OpenRouterFixtureBundle,
@@ -16,35 +16,6 @@ const ZERO_USAGE: OpenRouterUsageMetadata = {
   completion_tokens: 0,
   total_tokens: 0,
   total_cost: 0,
-};
-
-export type EdgeOpenRouterService = {
-  hasApiKey(): boolean;
-  chat(options: OpenRouterChatOptions): Promise<{
-    content: string;
-    usage?: OpenRouterUsageMetadata;
-    reasoning?: boolean;
-  }>;
-  streamChat(
-    options: OpenRouterChatOptions,
-  ): AsyncGenerator<string, OpenRouterUsageMetadata | undefined, unknown>;
-  listModels(options?: { apiKey?: string; signal?: AbortSignal }): Promise<
-    Array<{
-      id: string;
-      name: string;
-      inputPricePerMillion: number;
-      outputPricePerMillion: number;
-    }>
-  >;
-  generateEmbedding(text: string): Promise<number[]>;
-  evaluateChatSearchNeed(input: {
-    question: string;
-    recentMessages: Array<{ role: string; content: string }>;
-    existingReferenceCount: number;
-  }): Promise<ChatSearchNeedDecision>;
-  planChatSearchQueries(query: string): Promise<string[]>;
-  rewriteSearchQuery(query: string): Promise<SearchRewriteResult>;
-  translateQuery(query: string): Promise<string>;
 };
 
 type RerankCandidate = {
@@ -148,6 +119,7 @@ function extractTextParts(message: OpenRouterMessage): string[] {
         typeof part === "object" &&
         "type" in part &&
         part.type === "text" &&
+        "text" in part &&
         typeof part.text === "string",
     )
     .map((part) => part.text);
@@ -319,11 +291,19 @@ function buildAssistantResponse(
 
 export function createFixtureOpenRouterService(params: {
   bundleId: string;
-}): EdgeOpenRouterService {
+}): OpenRouterServiceInterface {
   const loadBundle = () => loadFixtureBundle(params.bundleId);
 
   return {
     hasApiKey(): boolean {
+      return true;
+    },
+
+    async supportsChat() {
+      return true;
+    },
+
+    async supportsEmbeddings() {
       return true;
     },
 
@@ -433,6 +413,12 @@ export function createFixtureOpenRouterService(params: {
 
       throw new Error(
         `[fixture-bundle:${bundle.id}] Missing recorded embedding for input: ${normalizedText.slice(0, 160)}`,
+      );
+    },
+
+    async generateEmbeddings(texts, billingContext) {
+      return Promise.all(
+        texts.map((text) => this.generateEmbedding(text, billingContext)),
       );
     },
 

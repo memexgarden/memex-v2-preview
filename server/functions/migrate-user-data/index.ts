@@ -1,10 +1,9 @@
-/// <reference lib="deno.ns" />
 import {
   createFunctionHandler,
   getServiceRoleKey,
   type WrapperDeps,
 } from "../_shared/wrapper.ts";
-import { v5, validate as isUuid } from "jsr:@std/uuid";
+import { v5, validate as isUuid } from "uuid";
 import { parseHTML } from "linkedom";
 import {
   type FirestoreClientLike,
@@ -25,14 +24,24 @@ import type {
   MigrationState,
   MigrationWarning,
 } from "./types.ts";
+import {
+  toIso,
+  toEpochMs,
+  parseIsoBoundary,
+  parseIsoTimestamp,
+  shouldIncludeDocByWindow,
+  shouldIncludeByTimestampMs,
+} from "./time-window.ts";
 
 import {
   compileAnnotationWithReferences,
   extractMemexReferenceContentIdsFromTiptapJSON,
 } from "../../../common/src/features/annotations/util/compile-annotation-with-references.ts";
+// Rows built from untyped Firestore documents are cast to the insert type of
+// their table at each write; Postgres checks the columns.
+import type { Json, TablesInsert } from "@app/common/storage/database.types.ts";
 import { UUID_NAMESPACE } from "../../../common/src/features/ids/uuid-namespace.ts";
-import { indexContent } from "../_shared/vendored/server-src/features/search/logic/index-content.ts";
-import { ContentEntity } from "../_shared/vendored/common/features/page-interactions/types.ts";
+import { indexContent } from "~/features/search/logic/index-content.ts";
 
 const MIGRATION_SETTINGS_KEY = "firestoreMigrationV1";
 const MIGRATION_EXECUTION_KEY = "firestoreMigrationV1Execution";
@@ -64,8 +73,8 @@ const DETERMINISTIC_USER_OWNED_CONTENT_TYPES = new Set(["web"]);
 function isLocalApiEnv(requestUrl?: string): boolean {
   const url =
     requestUrl ??
-    Deno.env.get("MEMEX_API_URL") ??
-    Deno.env.get("LOCAL_MEMEX_URL") ??
+    process.env.MEMEX_API_URL ??
+    process.env.LOCAL_MEMEX_URL ??
     "";
   return (
     url.includes("127.0.0.1") ||
@@ -93,7 +102,7 @@ function assertSourceOverrideAllowed(request: Request): void {
     return;
   }
 
-  const expectedKey = Deno.env.get("MIGRATION_SOURCE_OVERRIDE_KEY");
+  const expectedKey = process.env.MIGRATION_SOURCE_OVERRIDE_KEY;
   const suppliedKey = request.headers.get("x-memex-migration-source-key");
   if (expectedKey && suppliedKey === expectedKey) {
     return;
@@ -126,148 +135,8 @@ function createStorageClient(
   return new StorageRestClient(serviceAccount);
 }
 
-function toIso(value: unknown, fallback?: string): string {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return new Date(value).toISOString();
-  }
-  if (typeof value === "string") {
-    const asNumber = Number(value);
-    if (
-      !Number.isNaN(asNumber) &&
-      Number.isFinite(asNumber) &&
-      value.trim() !== ""
-    ) {
-      return new Date(asNumber).toISOString();
-    }
-    const parsed = Date.parse(value);
-    if (!Number.isNaN(parsed)) {
-      return new Date(parsed).toISOString();
-    }
-  }
-  if (fallback) {
-    const parsed = Date.parse(fallback);
-    if (!Number.isNaN(parsed)) {
-      return new Date(parsed).toISOString();
-    }
-  }
-  return new Date().toISOString();
-}
-
-function toEpochMs(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && value.trim() !== "") {
-    const asNumber = Number(value);
-    if (!Number.isNaN(asNumber) && Number.isFinite(asNumber)) {
-      return asNumber;
-    }
-    const parsed = Date.parse(value);
-    if (!Number.isNaN(parsed)) {
-      return parsed;
-    }
-  }
-  return null;
-}
-
-function parseIsoBoundary(
-  value: unknown,
-  fieldName: string,
-): string | undefined {
-  if (typeof value !== "string" || value.trim() === "") {
-    return undefined;
-  }
-  const parsed = Date.parse(value);
-  if (Number.isNaN(parsed)) {
-    throw new Error(`${fieldName} must be a valid ISO timestamp`);
-  }
-  return new Date(parsed).toISOString();
-}
-
-function getDocTimestampMs(doc: {
-  data: Record<string, unknown>;
-  updateTime?: string;
-  createTime?: string;
-}): number {
-  const fromPayloadUpdated = toEpochMs(
-    doc.data.updatedAt ?? doc.data.updated_at,
-  );
-  if (fromPayloadUpdated != null) {
-    return fromPayloadUpdated;
-  }
-  const fromPayloadCreated = toEpochMs(
-    doc.data.createdAt ?? doc.data.created_at,
-  );
-  if (fromPayloadCreated != null) {
-    return fromPayloadCreated;
-  }
-  const fromFirestoreUpdate = toEpochMs(doc.updateTime);
-  if (fromFirestoreUpdate != null) {
-    return fromFirestoreUpdate;
-  }
-  const fromFirestoreCreate = toEpochMs(doc.createTime);
-  if (fromFirestoreCreate != null) {
-    return fromFirestoreCreate;
-  }
-  return Date.now();
-}
-
-function shouldIncludeDocByWindow(
-  state: MigrationState,
-  doc: {
-    data: Record<string, unknown>;
-    updateTime?: string;
-    createTime?: string;
-  },
-): boolean {
-  const ts = getDocTimestampMs(doc);
-  const cutoffMs = state.cutoffAt ? Date.parse(state.cutoffAt) : null;
-  const sinceMs = state.since ? Date.parse(state.since) : null;
-
-  if (state.mode === "delta") {
-    if (sinceMs != null && !Number.isNaN(sinceMs) && ts <= sinceMs) {
-      return false;
-    }
-    if (cutoffMs != null && !Number.isNaN(cutoffMs) && ts > cutoffMs) {
-      return false;
-    }
-    return true;
-  }
-
-  if (cutoffMs != null && !Number.isNaN(cutoffMs) && ts > cutoffMs) {
-    return false;
-  }
-  return true;
-}
-
-function shouldIncludeByTimestampMs(
-  state: MigrationState,
-  timestampMs: number | null,
-): boolean {
-  if (timestampMs == null || Number.isNaN(timestampMs)) {
-    return true;
-  }
-  const cutoffMs = state.cutoffAt ? Date.parse(state.cutoffAt) : null;
-  const sinceMs = state.since ? Date.parse(state.since) : null;
-
-  if (state.mode === "delta") {
-    if (sinceMs != null && !Number.isNaN(sinceMs) && timestampMs <= sinceMs) {
-      return false;
-    }
-    if (cutoffMs != null && !Number.isNaN(cutoffMs) && timestampMs > cutoffMs) {
-      return false;
-    }
-    return true;
-  }
-
-  if (cutoffMs != null && !Number.isNaN(cutoffMs) && timestampMs > cutoffMs) {
-    return false;
-  }
-  return true;
-}
-
 const uuidV5 = async (name: string): Promise<string> =>
-  await v5.generate(UUID_NAMESPACE, TEXT_ENCODER.encode(name));
+  v5(TEXT_ENCODER.encode(name), UUID_NAMESPACE);
 
 const mapContentIdDeterministic = async (
   userId: string,
@@ -1470,7 +1339,7 @@ async function downloadLegacyImageAsset(legacyImageId: string): Promise<{
   contentType: string | null;
 }> {
   const workerUrl = (
-    Deno.env.get("MEMEX_V1_IMAGE_WORKER_URL") ?? DEFAULT_LEGACY_IMAGE_WORKER_URL
+    process.env.MEMEX_V1_IMAGE_WORKER_URL ?? DEFAULT_LEGACY_IMAGE_WORKER_URL
   ).replace(/\/+$/, "");
   const response = await fetch(
     `${workerUrl}/images/get?id=${encodeURIComponent(legacyImageId)}`,
@@ -1983,7 +1852,7 @@ async function saveMigrationSnapshot(
   const update = deps.db
     .from("user_profiles")
     .update({
-      settings: nextSettings,
+      settings: nextSettings as Json,
       updated_at: new Date().toISOString(),
     })
     .eq("id", userId);
@@ -2140,7 +2009,9 @@ async function stepProfilePhase(
 
     const { error: publicProfileError } = await deps.db
       .from("user_public_profiles")
-      .upsert(publicProfileRow, { onConflict: "user_id" });
+      .upsert(publicProfileRow, {
+        onConflict: "user_id",
+      });
     if (publicProfileError) throw publicProfileError;
   }
   state.migratedCounts.user_profiles = shouldMigrateProfileDoc ? 1 : 0;
@@ -2287,7 +2158,9 @@ async function stepTagsPhase(
     });
   }
   if (!state.dryRun && rows.length > 0) {
-    const { error } = await deps.db.from("user_tags").upsert(rows);
+    const { error } = await deps.db
+      .from("user_tags")
+      .upsert(rows as TablesInsert<"user_tags">[]);
     if (error) throw error;
   }
   state.firestoreCounts.tags += docsToMigrate.length;
@@ -2377,7 +2250,9 @@ async function stepFoldersPhase(
   }
 
   if (!state.dryRun && userFolderRows.length > 0) {
-    const { error } = await deps.db.from("user_folders").upsert(userFolderRows);
+    const { error } = await deps.db
+      .from("user_folders")
+      .upsert(userFolderRows as TablesInsert<"user_folders">[]);
     if (error) throw error;
   }
   state.firestoreCounts.tagFolders += migratedFolderCount;
@@ -2447,7 +2322,7 @@ async function stepContentPhase(
       });
   const contentRows: Record<string, unknown>[] = [];
   const libraryRows: Record<string, unknown>[] = [];
-  const relationRows: Record<string, string>[] = [];
+  const relationRows: { user_library_id: string; tag_id: string }[] = [];
   const tagIdsForValidation: string[] = [];
   const docsToMigrate = page.docs.filter((contentDoc) =>
     shouldIncludeDocByWindow(state, contentDoc),
@@ -2937,16 +2812,24 @@ async function stepContentPhase(
     if (rowsToUpsert.length > 0) {
       const { error } = await deps.db
         .from("content_entities")
-        .upsert(await offloadContentRowBodies(deps, rowsToUpsert), {
-          onConflict: "id",
-        });
+        .upsert(
+          (await offloadContentRowBodies(
+            deps,
+            rowsToUpsert,
+          )) as TablesInsert<"content_entities">[],
+          {
+            onConflict: "id",
+          },
+        );
       if (error) throw error;
     }
   }
   if (!state.dryRun && libraryRows.length > 0) {
     const { error: bulkError } = await deps.db
       .from("user_content_entities")
-      .upsert(libraryRows, { onConflict: "id" });
+      .upsert(libraryRows as TablesInsert<"user_content_entities">[], {
+        onConflict: "id",
+      });
     if (bulkError) {
       addWarningToState(state, {
         code: "LIBRARY_UPSERT_FALLBACK_ROW_BY_ROW",
@@ -2960,7 +2843,9 @@ async function stepContentPhase(
       for (const row of libraryRows) {
         const { error: rowError } = await deps.db
           .from("user_content_entities")
-          .upsert(row, { onConflict: "id" });
+          .upsert(row as TablesInsert<"user_content_entities">, {
+            onConflict: "id",
+          });
         if (!rowError) {
           continue;
         }
@@ -3009,9 +2894,12 @@ async function stepContentPhase(
       return false;
     });
     if (filtered.length > 0) {
+      // A trigger fills content_entity_id and user_id from user_library_id.
       const { error } = await deps.db
         .from("user_content_entity_tags")
-        .upsert(filtered, { onConflict: "user_library_id,tag_id" });
+        .upsert(filtered as TablesInsert<"user_content_entity_tags">[], {
+          onConflict: "user_library_id,tag_id",
+        });
       if (error) throw error;
       state.migratedCounts.user_content_entity_tags += filtered.length;
     }
@@ -3890,7 +3778,7 @@ async function stepThreadsPhase(
     const rows = await offloadContentRowBodies(deps, contentRows);
     const { error: bulkError } = await deps.db
       .from("content_entities")
-      .upsert(rows, { onConflict: "id" });
+      .upsert(rows as TablesInsert<"content_entities">[], { onConflict: "id" });
     if (!bulkError) {
       return rows.length;
     }
@@ -3903,7 +3791,7 @@ async function stepThreadsPhase(
     for (const row of rows) {
       const { error: rowError } = await deps.db
         .from("content_entities")
-        .upsert(row, { onConflict: "id" });
+        .upsert(row as TablesInsert<"content_entities">, { onConflict: "id" });
       if (rowError) {
         throw new Error(
           `Failed to upsert thread content rows (${batchLabel}): ${rowError.message}`,
@@ -3922,7 +3810,9 @@ async function stepThreadsPhase(
     if (rows.length === 0) return 0;
     const { error: bulkError } = await deps.db
       .from("user_content_entities")
-      .upsert(rows, { onConflict: "user_id,content_id" });
+      .upsert(rows as TablesInsert<"user_content_entities">[], {
+        onConflict: "user_id,content_id",
+      });
     if (!bulkError) {
       return rows.length;
     }
@@ -3935,7 +3825,9 @@ async function stepThreadsPhase(
     for (const row of rows) {
       const { error: rowError } = await deps.db
         .from("user_content_entities")
-        .upsert(row, { onConflict: "user_id,content_id" });
+        .upsert(row as TablesInsert<"user_content_entities">, {
+          onConflict: "user_id,content_id",
+        });
       if (rowError) {
         throw new Error(
           `Failed to upsert thread library rows (${batchLabel}): ${rowError.message}`,
@@ -4019,9 +3911,12 @@ async function stepThreadsPhase(
       }));
       const { error: bulkError } = await deps.db
         .from("user_content_entity_references")
-        .upsert(insertRows, {
-          onConflict: "source_library_id,target_library_id",
-        });
+        .upsert(
+          insertRows as TablesInsert<"user_content_entity_references">[],
+          {
+            onConflict: "source_library_id,target_library_id",
+          },
+        );
       if (!bulkError) {
         persistedReferenceCount += insertRows.length;
       } else {
@@ -4033,7 +3928,7 @@ async function stepThreadsPhase(
         for (const row of insertRows) {
           const { error: rowError } = await deps.db
             .from("user_content_entity_references")
-            .upsert(row, {
+            .upsert(row as TablesInsert<"user_content_entity_references">, {
               onConflict: "source_library_id,target_library_id",
             });
           if (rowError) {
@@ -4095,7 +3990,9 @@ async function stepPromptsPhase(
     }),
   );
   if (!state.dryRun && rows.length > 0) {
-    const { error } = await deps.db.from("user_prompt_templates").upsert(rows);
+    const { error } = await deps.db
+      .from("user_prompt_templates")
+      .upsert(rows as TablesInsert<"user_prompt_templates">[]);
     if (error) throw error;
   }
   state.firestoreCounts.promptTemplates += docsToMigrate.length;
@@ -4436,9 +4333,12 @@ async function stepRelationsPhase(
         }));
         const { error } = await deps.db
           .from("user_content_entity_references")
-          .upsert(insertRows, {
-            onConflict: "source_library_id,target_library_id",
-          });
+          .upsert(
+            insertRows as TablesInsert<"user_content_entity_references">[],
+            {
+              onConflict: "source_library_id,target_library_id",
+            },
+          );
         if (error) throw error;
         state.migratedCounts.user_content_entity_references +=
           insertRows.length;
@@ -4554,9 +4454,12 @@ async function stepRelationsPhase(
       }));
       const { error } = await deps.db
         .from("user_content_entity_references")
-        .upsert(insertRows, {
-          onConflict: "source_library_id,target_library_id",
-        });
+        .upsert(
+          insertRows as TablesInsert<"user_content_entity_references">[],
+          {
+            onConflict: "source_library_id,target_library_id",
+          },
+        );
       if (error) throw error;
       state.migratedCounts.user_content_entity_references += insertRows.length;
     }
@@ -4755,9 +4658,15 @@ async function stepAssetsPhase(
     if (rowsToUpsert.length > 0) {
       const { error } = await deps.db
         .from("content_entities")
-        .upsert(await offloadContentRowBodies(deps, rowsToUpsert), {
-          onConflict: "id",
-        });
+        .upsert(
+          (await offloadContentRowBodies(
+            deps,
+            rowsToUpsert,
+          )) as TablesInsert<"content_entities">[],
+          {
+            onConflict: "id",
+          },
+        );
       if (error) throw error;
     }
     state.migratedCounts.content_entities += rowsToUpsert.length;
@@ -4766,7 +4675,9 @@ async function stepAssetsPhase(
   if (!state.dryRun && libraryRows.length > 0) {
     const { error: bulkError } = await deps.db
       .from("user_content_entities")
-      .upsert(libraryRows, { onConflict: "id" });
+      .upsert(libraryRows as TablesInsert<"user_content_entities">[], {
+        onConflict: "id",
+      });
     if (bulkError) {
       addWarningToState(state, {
         code: "ASSET_LIBRARY_UPSERT_FALLBACK_ROW_BY_ROW",
@@ -4780,7 +4691,9 @@ async function stepAssetsPhase(
       for (const row of libraryRows) {
         const { error: rowError } = await deps.db
           .from("user_content_entities")
-          .upsert(row, { onConflict: "id" });
+          .upsert(row as TablesInsert<"user_content_entities">, {
+            onConflict: "id",
+          });
         if (!rowError) {
           continue;
         }
@@ -4822,7 +4735,7 @@ async function stepEntitlementsPhase(
     const { error } = await deps.db
       .from("user_profiles")
       .update({
-        entitlements: entitlementsDoc.data,
+        entitlements: entitlementsDoc.data as Json,
         updated_at: new Date().toISOString(),
       })
       .eq("id", userId);
@@ -4873,7 +4786,7 @@ async function stepRecreateAnnotationTextPhase(
   }
 
   for (const item of contentItems) {
-    const metadata = item.metadata as ContentEntity["metadata"];
+    const metadata = item.metadata as Record<string, unknown>;
     const annotationContent = metadata.content;
 
     if (!annotationContent) continue;
@@ -4960,12 +4873,12 @@ async function stepRecreateAnnotationTextPhase(
 
         if (!targets) continue;
         for (const target of targets) {
-          const ce = target.content_entities as unknown as ContentEntity;
+          const ce = target.content_entities;
           if (ce) {
             const entityPayload = {
               id: ce.id,
               type: ce.type,
-              ...(ce.metadata as ContentEntity["metadata"]),
+              ...(ce.metadata as Record<string, unknown>),
             };
             const libraryId = String(target.id);
             const contentId = String(target.content_id);
@@ -5198,7 +5111,7 @@ async function resolveDeltaSince(
 ): Promise<string> {
   const fromInput = inputSince?.trim();
   if (fromInput) {
-    return parseIsoBoundary(fromInput, "since");
+    return parseIsoTimestamp(fromInput, "since");
   }
 
   const { data, error } = await deps.db
@@ -5219,7 +5132,7 @@ async function resolveDeltaSince(
     );
     return DELTA_SINCE_FALLBACK_ISO;
   }
-  return parseIsoBoundary(String(fromState), "since");
+  return parseIsoTimestamp(String(fromState), "since");
 }
 
 async function persistMigrationRunStarted(
@@ -5264,7 +5177,9 @@ async function persistMigrationRunStarted(
 
   const { error } = await deps.db
     .from("user_data_migration_state")
-    .upsert(payload, { onConflict: "user_id" });
+    .upsert(payload as TablesInsert<"user_data_migration_state">, {
+      onConflict: "user_id",
+    });
 
   if (error) {
     throw new Error(
@@ -5278,7 +5193,7 @@ async function persistMigrationRunCompleted(
   input: {
     userId: string;
     legacyFirebaseUid: string;
-    mode: "full" | "delta";
+    mode: MigrationState["mode"];
     completedAt: string;
     cutoffAt?: string;
   },
@@ -5312,7 +5227,9 @@ async function persistMigrationRunCompleted(
 
   const { error } = await deps.db
     .from("user_data_migration_state")
-    .upsert(payload, { onConflict: "user_id" });
+    .upsert(payload as TablesInsert<"user_data_migration_state">, {
+      onConflict: "user_id",
+    });
 
   if (error) {
     throw new Error(
@@ -5711,4 +5628,4 @@ const handler = createFunctionHandler(
   migrateUserDataFn,
 );
 
-Deno.serve(handler);
+export default handler;

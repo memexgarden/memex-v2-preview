@@ -185,7 +185,7 @@ pnpm run dev:mobile:android
 
 ### Notes
 
-- If you only need to rebuild the vendored function sources without starting the dev server, run:
+- If you only need to compile the cloud functions without starting the dev server, run:
 
 ```bash
 pnpm run prepare:functions

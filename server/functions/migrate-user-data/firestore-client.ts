@@ -1,5 +1,3 @@
-/// <reference lib="deno.ns" />
-
 import type {
   FirestoreDoc,
   FirestoreUserData,
@@ -338,7 +336,7 @@ async function createGoogleAccessToken(sa: ServiceAccount): Promise<string> {
 }
 
 export function getServiceAccountFromEnv(): ServiceAccount {
-  const inline = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+  const inline = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (inline) {
     const parsed = JSON.parse(inline) as {
       project_id?: string;
@@ -358,15 +356,11 @@ export function getServiceAccountFromEnv(): ServiceAccount {
   }
 
   const projectId =
-    Deno.env.get("FIREBASE_PROJECT_ID") ?? Deno.env.get("GCP_PROJECT_ID") ?? "";
+    process.env.FIREBASE_PROJECT_ID ?? process.env.GCP_PROJECT_ID ?? "";
   const clientEmail =
-    Deno.env.get("FIREBASE_CLIENT_EMAIL") ??
-    Deno.env.get("GCP_CLIENT_EMAIL") ??
-    "";
+    process.env.FIREBASE_CLIENT_EMAIL ?? process.env.GCP_CLIENT_EMAIL ?? "";
   const privateKeyRaw =
-    Deno.env.get("FIREBASE_PRIVATE_KEY") ??
-    Deno.env.get("GCP_PRIVATE_KEY") ??
-    "";
+    process.env.FIREBASE_PRIVATE_KEY ?? process.env.GCP_PRIVATE_KEY ?? "";
 
   if (!projectId || !clientEmail || !privateKeyRaw) {
     throw new Error(
@@ -713,7 +707,7 @@ export class StorageRestClient implements StorageClientLike {
   ) {
     this.bucket =
       bucket ??
-      Deno.env.get("FIREBASE_STORAGE_BUCKET") ??
+      process.env.FIREBASE_STORAGE_BUCKET ??
       `${sa.projectId}.appspot.com`;
     this.baseUrl = `https://storage.googleapis.com/storage/v1/b/${this.bucket}/o`;
   }

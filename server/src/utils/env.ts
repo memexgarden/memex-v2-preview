@@ -1,15 +1,6 @@
 /**
- * Cross-runtime environment variable utilities.
- * Works in both Node.js and Deno environments.
- */
-
-/**
  * Get an environment variable.
  * Returns empty string if not found.
- *
- * Works in:
- * - Node.js (process.env)
- * - Deno (Deno.env.get)
  */
 export function getEnv(name: string): string {
   try {
@@ -18,19 +9,6 @@ export function getEnv(name: string): string {
     }
   } catch {
     // Not in Node environment
-  }
-
-  // Try Deno
-  try {
-    const denoGlobal = globalThis as typeof globalThis & {
-      Deno?: { env?: { get: (key: string) => string | undefined } };
-    };
-    const value = denoGlobal.Deno?.env?.get(name);
-    if (value) {
-      return value;
-    }
-  } catch {
-    // Not in Deno environment
   }
 
   return "";

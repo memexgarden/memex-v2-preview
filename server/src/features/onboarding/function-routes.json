@@ -1,0 +1,7 @@
+{
+  "complete-onboarding": {
+    "source": "functions/complete-onboarding.ts",
+    "handler": "completeOnboarding",
+    "options": "completeOnboardingOptions"
+  }
+}
