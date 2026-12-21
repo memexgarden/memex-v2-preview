@@ -138,10 +138,8 @@ export const TARGET_SPECS = {
     paths: [
       "client/touchpoints/agent-plugins/claude",
       "client/touchpoints/agent-plugins/source",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/openai-codex",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/chatgpt",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/grok-build",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/grok-bot",
+      ":(exclude)client/touchpoints/agent-plugins/source/adapters/openai-chatgpt",
+      ":(exclude)client/touchpoints/agent-plugins/source/adapters/grok",
       ".claude-plugin/marketplace.json",
       "scripts/build-tools/sync-memex-agent-plugin.mjs",
       "scripts/build-tools/package-claude-plugin-download.sh",
@@ -154,15 +152,12 @@ export const TARGET_SPECS = {
   "plugin-chatgpt": {
     paths: [
       "client/touchpoints/agent-plugins/chatgpt",
-      "client/touchpoints/agent-plugins/codex",
       "client/touchpoints/agent-plugins/source",
       ":(exclude)client/touchpoints/agent-plugins/source/adapters/claude-code",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/grok-build",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/grok-bot",
+      ":(exclude)client/touchpoints/agent-plugins/source/adapters/grok",
       ".agents/plugins/marketplace.json",
       "scripts/build-tools/sync-memex-agent-plugin.mjs",
       "scripts/build-tools/package-chatgpt-plugin-download.sh",
-      "scripts/build-tools/package-codex-plugin-download.sh",
       "scripts/build-tools/release-version.mjs",
     ],
     packageFields: [],
@@ -172,11 +167,9 @@ export const TARGET_SPECS = {
   "plugin-grok": {
     paths: [
       "client/touchpoints/agent-plugins/grok",
-      "client/touchpoints/agent-plugins/grok-bot",
       "client/touchpoints/agent-plugins/source",
       ":(exclude)client/touchpoints/agent-plugins/source/adapters/claude-code",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/openai-codex",
-      ":(exclude)client/touchpoints/agent-plugins/source/adapters/chatgpt",
+      ":(exclude)client/touchpoints/agent-plugins/source/adapters/openai-chatgpt",
       "scripts/build-tools/sync-memex-agent-plugin.mjs",
       "scripts/build-tools/package-agent-adapter-download.sh",
       "scripts/build-tools/release-version.mjs",
@@ -225,7 +218,11 @@ async function computeMobileNativeFingerprints(repoRoot, commit) {
   const { createFingerprintAsync } = loadExpoFingerprint(repoRoot);
 
   const hashInRoot = async (rootDir) => {
-    const mobileRoot = path.join(rootDir, "client/touchpoints/mobile");
+    // @expo/fingerprint compares realpaths, so pass one.
+    const mobileRoot = path.join(
+      realpathSync(rootDir),
+      "client/touchpoints/mobile",
+    );
     // Pass only `platforms` so options come solely from fingerprint.config.js.
     const ios = await createFingerprintAsync(mobileRoot, {
       platforms: ["ios"],

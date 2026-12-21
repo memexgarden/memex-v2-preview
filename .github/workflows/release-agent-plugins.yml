@@ -239,7 +239,7 @@ jobs:
             gh release create "${TAG}" "${DOWNLOAD_ZIP}" \
               --target main \
               --title "${VERSION}" \
-              --notes "Memex ChatGPT plugin ${VERSION} (for ChatGPT and Codex). Connect to the hosted Memex MCP with OAuth." \
+              --notes "Memex ChatGPT plugin ${VERSION}. Connect to the hosted Memex MCP with OAuth." \
               --repo "${RELEASE_REPO}"
           fi
 
