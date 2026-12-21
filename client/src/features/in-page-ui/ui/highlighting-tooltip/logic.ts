@@ -3,7 +3,6 @@ import { type TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import {
   observeSelectionPosition,
-  positionSelectionOverlay,
   positionSelectionUndoOverlay,
   type SelectionAnchor,
 } from "@/features/core/ui/components/overlay/selection-position";
@@ -51,8 +50,8 @@ import {
 import { isNativeTouchPresentation } from "@/features/ui-environment/host-environment";
 import { resolveCurrentContentEntity } from "./contracts";
 import {
+  computeHighlightingTooltipStyles,
   createSelectionRangeVirtualElement,
-  getHighlightingTooltipPlacement,
   getSelectionRangeContextElement,
 } from "./positioning";
 import {
@@ -585,27 +584,19 @@ export class HighlightingTooltipLogic extends Logic<
   ): Promise<void> {
     const signal = this.tooltipPositionRequest.start();
     const clickedSelector = this.getClickedSelector();
-    const result = await positionSelectionOverlay(
+    const styles = await computeHighlightingTooltipStyles({
       reference,
       floatingElement,
-      getHighlightingTooltipPlacement({
-        isDrawingSelector: clickedSelector?.selector_type === "drawing",
-        isImageSelector: clickedSelector?.selector_type === "image",
-        isPendingPdfImageSelection:
-          this.state.pendingPdfImageSelectionId != null,
-      }),
-    );
+      selectorType: clickedSelector?.selector_type,
+      isPendingPdfImageSelection: this.state.pendingPdfImageSelectionId != null,
+      ownerWindow: this.getOwnerWindow(),
+    });
 
     if (signal.aborted || floatingElement !== this.tooltipContainerRef) {
       return;
     }
 
-    this.setTooltipFloatingStyles({
-      position: result.strategy,
-      left: 0,
-      top: 0,
-      transform: `translate(${result.x}px, ${result.y}px)`,
-    });
+    this.setTooltipFloatingStyles(styles);
   }
 
   private bindPdfTooltipListeners(contextElement: Element): void {
