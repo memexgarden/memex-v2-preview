@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../../functions/types";
 import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
-import { getInstagramMediaAssetPath } from "../functions/fetch-instagram-assets";
+import { getInstagramMediaAssetPath } from "../handlers/fetch-instagram-assets";
 import type { InstagramMediaPersistenceInput } from "../types";
 import type { InstagramServiceInterface } from "../services";
 import type { InstagramStorage } from "../storage";

@@ -8,7 +8,7 @@ import type {
   SaveContentByUrlOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { saveContentEntityFunction } from "../logic/save-content-entity-logic";
-import { withMemexGardenContent } from "../../content-api/functions/with-memex-garden-content";
+import { withMemexGardenContent } from "../../content-api/handlers/with-memex-garden-content";
 
 export { SaveContentByUrlLogic } from "../logic/save-content-by-url-logic";
 

@@ -5,12 +5,12 @@ import type { FunctionHandlerDeps } from "./types";
 
 export type SocialSaveWorkflow = RumbleSaveWorkflow & {
   syncSavedSocialPostTargets: typeof import("../features/twitter/logic/save-linked-tweet-articles").syncSavedSocialPostTargets;
-  getFacebookPostData: typeof import("../features/facebook/functions/get-facebook-post-data").getFacebookPostData;
+  getFacebookPostData: typeof import("../features/facebook/handlers/get-facebook-post-data").getFacebookPostData;
   getInstagramPostData: InstagramContentDataLogic["getInstagramPostData"];
   getInstagramProfileData: InstagramContentDataLogic["getInstagramProfileData"];
-  getLinkedInCompanySaveData: typeof import("../features/linkedIn/functions/get-linkedin-post-data").getLinkedInCompanySaveData;
-  getLinkedInPostSaveData: typeof import("../features/linkedIn/functions/get-linkedin-post-data").getLinkedInPostSaveData;
-  getLinkedInProfileSaveData: typeof import("../features/linkedIn/functions/get-linkedin-post-data").getLinkedInProfileSaveData;
+  getLinkedInCompanySaveData: typeof import("../features/linkedIn/handlers/get-linkedin-post-data").getLinkedInCompanySaveData;
+  getLinkedInPostSaveData: typeof import("../features/linkedIn/handlers/get-linkedin-post-data").getLinkedInPostSaveData;
+  getLinkedInProfileSaveData: typeof import("../features/linkedIn/handlers/get-linkedin-post-data").getLinkedInProfileSaveData;
   getTweetSaveData: (
     tweetId: string,
     deps: FunctionHandlerDeps,
@@ -23,6 +23,6 @@ export type SocialSaveWorkflow = RumbleSaveWorkflow & {
     provider?: import("@app/common/features/page-interactions/cloud-functions/types").SaveContentProvider,
     prefetchedXProfile?: import("@app/common/features/page-interactions/cloud-functions/types").PrefetchedXProfile,
   ) => ReturnType<TwitterWorkflow["getTwitterProfileData"]>;
-  mergeFacebookEntityForSave: typeof import("../features/facebook/functions/get-facebook-post-data").mergeFacebookEntityForSave;
-  resolveFacebookSourceUrl: typeof import("../features/facebook/functions/get-facebook-post-data").resolveFacebookSourceUrl;
+  mergeFacebookEntityForSave: typeof import("../features/facebook/handlers/get-facebook-post-data").mergeFacebookEntityForSave;
+  resolveFacebookSourceUrl: typeof import("../features/facebook/handlers/get-facebook-post-data").resolveFacebookSourceUrl;
 };

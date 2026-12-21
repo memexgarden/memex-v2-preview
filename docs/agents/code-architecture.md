@@ -82,7 +82,7 @@ best matches their responsibility.
 - `src/features/<feature>/storage/`: Storage classes related to feature X
 - `src/features/<feature>/ui/`: UI components, UI Logic classes, and their LogicPlugins related to feature X
 - `src/features/<feature>/utils/`: re-usable utility functions that might be used by multiple other parts of the feature X
-- `src/features/<feature>/functions/`: backend function handlers related to feature X. The template names this directory `handlers/`; Memex keeps `functions/`.
+- `src/features/<feature>/handlers/`: backend function handlers related to feature X.
 - `src/features/<feature>/scripts/`: command-line entry points related to feature X
 - `src/features/<feature>/workers/`: modules that run on a thread of their own, such as a browser Web Worker. A worker module is not a Service class. A Service of the feature starts it and exchanges messages with it, and tests use a fake of that Service
 

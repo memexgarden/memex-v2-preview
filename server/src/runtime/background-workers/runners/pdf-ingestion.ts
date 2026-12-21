@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { Client as PgClient } from "pg";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import { PdfIngestionLogic } from "../../../features/pdf-ingestion/logic";
-import { saveContentEntity } from "../../../features/page-interactions/functions/save-content-entity";
+import { saveContentEntity } from "../../../features/page-interactions/handlers/save-content-entity";
 import type { PdfIngestionInitializeInput } from "../../../features/pdf-ingestion/services";
 import { PdfDocumentRendererService } from "../../../features/pdf-ingestion/services/pdf-document-renderer-service";
 import { PdfIngestionService } from "../../../features/pdf-ingestion/services/pdf-ingestion-service";

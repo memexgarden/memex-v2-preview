@@ -1,11 +1,11 @@
 {
   "fetch-youtube-transcript": {
-    "source": "functions/fetch-transcript.ts",
+    "source": "handlers/fetch-transcript.ts",
     "handler": "fetchYoutubeTranscript",
     "options": "fetchYoutubeTranscriptOptions"
   },
   "youtube-enrich-content": {
-    "source": "functions/enrich-youtube-content.ts",
+    "source": "handlers/enrich-youtube-content.ts",
     "handler": "enrichYoutubeContent",
     "options": "enrichYoutubeContentOptions"
   }

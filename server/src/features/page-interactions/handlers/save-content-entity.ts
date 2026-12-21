@@ -6,7 +6,7 @@ import type {
 import {
   getSaveContentUrls,
   withMemexGardenContent,
-} from "../../content-api/functions/with-memex-garden-content";
+} from "../../content-api/handlers/with-memex-garden-content";
 import { saveContentEntityFunction as saveContentEntityLogicFunction } from "../logic/save-content-entity-logic";
 export {
   replaySaveContentProcessingRequest,

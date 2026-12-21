@@ -4,9 +4,9 @@ This file applies to backend feature code under `server/src/features`.
 It is specifically here because the durable save-content pipeline crosses these
 feature folders:
 
-- `page-interactions/functions/save-content-entity.ts`
+- `page-interactions/handlers/save-content-entity.ts`
 - `content-processing/logic/processing-requests.ts`
-- `content-enrichment/functions/enrich-content.ts`
+- `content-enrichment/handlers/enrich-content.ts`
 - `search/logic/index-content.ts`
 - search indexing and embedding job helpers under `search/`
 
@@ -141,7 +141,7 @@ intentionally redesigned.
 ### Enrichment
 
 Enrichment is scheduled from `save-content-entity` and executed through
-`content-enrichment/functions/enrich-content.ts`.
+`content-enrichment/handlers/enrich-content.ts`.
 
 This stage should:
 

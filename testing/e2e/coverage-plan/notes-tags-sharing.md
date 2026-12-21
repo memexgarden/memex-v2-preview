@@ -795,7 +795,7 @@ thread" (`agent-chat/ui/index.tsx:1993`), recipient routes `/invite`
 "visited shared links" (`sharing/ui/shared-resource-page.tsx`,
 `visited-shared-links-section.tsx`); ext — sidebar notes share; mobile — same
 web routes.
-Server: `server/src/features/sharing/functions/*` (create/ensure link,
+Server: `server/src/features/sharing/handlers/*` (create/ensure link,
 invite, claim, resolve, list/delete grants and links, visited links).
 Stability: stable (8 client commits, cosmetic; server hardened in
 `5eab6564e`). Keyless view access moved into the share dialog with the public
@@ -939,7 +939,7 @@ on the branch under test).
   "No public links created yet."
 - Layer: black-box E2E (web, two contexts).
 - Real data needed: real pages; search index (Qdrant) for executing the
-  shared search (`server/src/features/sharing/functions/execute-shared-search.ts`).
+  shared search (`server/src/features/sharing/handlers/execute-shared-search.ts`).
 - Blockers: Qdrant in namespace.
 - Priority: P1
 

@@ -244,7 +244,7 @@ export type {
   ContentProcessingRequestRow,
   ContentProcessingRetryPayload,
 } from "~/features/content-processing/types";
-import { normalizeTwitterProfileEntityForSave } from "../functions/normalize-twitter-profile-entity-for-save";
+import { normalizeTwitterProfileEntityForSave } from "../handlers/normalize-twitter-profile-entity-for-save";
 export { normalizeTwitterProfileEntityForSave };
 
 export type SavedContentEntity = ContentEntity & {

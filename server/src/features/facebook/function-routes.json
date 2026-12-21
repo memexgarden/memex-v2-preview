@@ -1,6 +1,6 @@
 {
   "facebook-enrich-content": {
-    "source": "functions/enrich-facebook-content.ts",
+    "source": "handlers/enrich-facebook-content.ts",
     "handler": "enrichFacebookContent",
     "options": "enrichFacebookContentOptions"
   }

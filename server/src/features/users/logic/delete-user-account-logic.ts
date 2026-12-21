@@ -1,4 +1,4 @@
-import type { DeleteUserAccountOutput } from "../functions/types";
+import type { DeleteUserAccountOutput } from "../handlers/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { BackendStorageModules } from "~/storage/types";
 import type { BackendServicesModules } from "~/services/types";

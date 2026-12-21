@@ -32,7 +32,7 @@ async function readFunctionOptionDefinition(functionName, routes) {
   if (functionName === "get-current-billing-summary") {
     return {
       importPath:
-        "../features/entitlements/functions/get-current-billing-summary.js",
+        "../features/entitlements/handlers/get-current-billing-summary.js",
       optionExport: "getCurrentBillingSummaryOptions",
     };
   }

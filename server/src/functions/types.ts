@@ -127,7 +127,7 @@ export type SharingRuntimeWorkflow = {
       deps: FunctionHandlerDeps;
     },
   ) => Promise<void>;
-  saveContentEntity: typeof import("../features/page-interactions/functions/save-content-entity").saveContentEntity;
+  saveContentEntity: typeof import("../features/page-interactions/handlers/save-content-entity").saveContentEntity;
   searchContentApi: import("../features/search/logic/search-content-api-logic").SearchContentApiLogic["execute"];
 };
 
@@ -265,7 +265,7 @@ export type McpRuntimeWorkflow = {
   listActiveClientSourcesForUser(
     userId: string,
   ): Promise<McpOAuthClientSource[]>;
-  ensureSharedLibraryEntryLink: typeof import("../features/sharing/functions/ensure-shared-library-entry-link").ensureSharedLibraryEntryLink;
+  ensureSharedLibraryEntryLink: typeof import("../features/sharing/handlers/ensure-shared-library-entry-link").ensureSharedLibraryEntryLink;
   executeAction: (
     input: import("@app/common/features/agent-actions").ExecuteMemexActionInput,
     deps: FunctionHandlerDeps,
@@ -284,9 +284,9 @@ export type McpRuntimeWorkflow = {
     language?: string,
   ) => Promise<YoutubeContentEntity>;
   isFeatureEnabledForUser: typeof import("../features/feature-flags/logic").isFeatureEnabledForUser;
-  listSharedLibraryEntryLinks: typeof import("../features/sharing/functions/list-shared-library-entry-links").listSharedLibraryEntryLinks;
+  listSharedLibraryEntryLinks: typeof import("../features/sharing/handlers/list-shared-library-entry-links").listSharedLibraryEntryLinks;
   searchContentApi: import("../features/search/logic/search-content-api-logic").SearchContentApiLogic["execute"];
-  updateSharedLibraryEntryLinkPermission: typeof import("../features/sharing/functions/update-shared-library-entry-link-permission").updateSharedLibraryEntryLinkPermission;
+  updateSharedLibraryEntryLinkPermission: typeof import("../features/sharing/handlers/update-shared-library-entry-link-permission").updateSharedLibraryEntryLinkPermission;
 };
 
 export type { SocialSaveWorkflow };

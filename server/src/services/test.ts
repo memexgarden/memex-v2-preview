@@ -40,7 +40,7 @@ import { parseTwitterProfilePayload } from "../features/twitter/utils/parse-twit
 import type { SocialServiceInterface } from "../features/social/types";
 import { ImagesService } from "../features/images/services";
 import { LinkedInService } from "../features/linkedIn/services";
-import { extractLinkedInPostSaveDataFromHtml } from "../features/linkedIn/functions/get-linkedin-post-data";
+import { extractLinkedInPostSaveDataFromHtml } from "../features/linkedIn/handlers/get-linkedin-post-data";
 import type { FacebookServiceInterface } from "../features/facebook/services";
 import type { InstagramServiceInterface } from "../features/instagram/services";
 import type { TiktokServiceInterface } from "../features/tiktok/types";

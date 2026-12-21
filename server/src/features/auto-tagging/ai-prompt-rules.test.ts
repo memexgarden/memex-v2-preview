@@ -17,7 +17,7 @@
  */
 import { withExpectedConsoleCalls } from "@app/common/features/testing/expected-console";
 import { beforeAll, describe, expect, it } from "vitest";
-import { autoTagContent } from "./functions/auto-tag-content";
+import { autoTagContent } from "./handlers/auto-tag-content";
 import {
   enqueueAutoTaggingBackfill,
   sweepAutoTaggingBackfill,

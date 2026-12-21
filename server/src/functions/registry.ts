@@ -15,7 +15,7 @@ import type {
 import type {
   DeleteUserAccountInput,
   DeleteUserAccountOutput,
-} from "../features/users/functions/types";
+} from "../features/users/handlers/types";
 import type {
   AgentCreateUserInput,
   AgentCreateUserOutput,
@@ -23,7 +23,7 @@ import type {
 import type {
   AutoTagContentInput,
   AutoTagContentOutput,
-} from "../features/auto-tagging/functions/auto-tag-content";
+} from "../features/auto-tagging/handlers/auto-tag-content";
 import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,

@@ -65,7 +65,7 @@ import {
 } from "../utils/save-content-entity-shared";
 
 import { getErrorMessage } from "../../../functions/utils/error-message";
-import { normalizeTwitterProfileEntityForSave } from "../functions/normalize-twitter-profile-entity-for-save";
+import { normalizeTwitterProfileEntityForSave } from "../handlers/normalize-twitter-profile-entity-for-save";
 import { stripNullBytes } from "../utils/strip-null-bytes";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { getContentProcessingBillingContext } from "../../../functions/utils/content-processing-billing-context";

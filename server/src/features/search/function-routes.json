@@ -6,27 +6,27 @@
     "lazy": true
   },
   "process-pdf-embeddings": {
-    "source": "functions/process-pdf-embeddings.ts",
+    "source": "handlers/process-pdf-embeddings.ts",
     "handler": "processPdfEmbeddings",
     "options": "processPdfEmbeddingsOptions"
   },
   "search": {
-    "source": "functions/search-content.ts",
+    "source": "handlers/search-content.ts",
     "handler": "searchContentApi",
     "options": "searchContentApiOptions"
   },
   "search-content": {
-    "source": "functions/search-content.ts",
+    "source": "handlers/search-content.ts",
     "handler": "searchContentApi",
     "options": "searchContentApiOptions"
   },
   "search-twitter-bot-dashboard": {
-    "source": "functions/search-content.ts",
+    "source": "handlers/search-content.ts",
     "handler": "searchContentApi",
     "options": "searchContentApiOptions"
   },
   "stream-search": {
-    "source": "functions/stream-search.ts",
+    "source": "handlers/stream-search.ts",
     "handler": "streamSearch",
     "options": "streamSearchOptions"
   }

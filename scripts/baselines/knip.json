@@ -5782,9 +5782,9 @@
         "verifyJwt": {}
       }
     },
-    "server/src/features/agent-actions/functions/get-saved-content-by-url.ts": {
+    "server/src/features/agent-actions/handlers/get-saved-content-by-url.ts": {
       "files": {
-        "server/src/features/agent-actions/functions/get-saved-content-by-url.ts": {}
+        "server/src/features/agent-actions/handlers/get-saved-content-by-url.ts": {}
       }
     },
     "server/src/features/agent-actions/logic/action-input.ts": {
@@ -5832,7 +5832,7 @@
         "server/src/features/ai-chat/constants.ts": {}
       }
     },
-    "server/src/features/annotations/functions/enrich-annotation-content.ts": {
+    "server/src/features/annotations/handlers/enrich-annotation-content.ts": {
       "exports": {
         "enrichAnnotationContentOptions": {}
       }
@@ -5842,29 +5842,29 @@
         "AssemblyAITranscriptionLimit": {}
       }
     },
-    "server/src/features/auth/functions/cleanup-anonymous-users.ts": {
+    "server/src/features/auth/handlers/cleanup-anonymous-users.ts": {
       "files": {
-        "server/src/features/auth/functions/cleanup-anonymous-users.ts": {}
+        "server/src/features/auth/handlers/cleanup-anonymous-users.ts": {}
       }
     },
-    "server/src/features/auth/functions/get-custom-token.ts": {
+    "server/src/features/auth/handlers/get-custom-token.ts": {
       "files": {
-        "server/src/features/auth/functions/get-custom-token.ts": {}
+        "server/src/features/auth/handlers/get-custom-token.ts": {}
       }
     },
-    "server/src/features/auth/functions/get-featurebase-jwt-token.ts": {
+    "server/src/features/auth/handlers/get-featurebase-jwt-token.ts": {
       "files": {
-        "server/src/features/auth/functions/get-featurebase-jwt-token.ts": {}
+        "server/src/features/auth/handlers/get-featurebase-jwt-token.ts": {}
       }
     },
-    "server/src/features/auth/functions/offscreen-oauth.ts": {
+    "server/src/features/auth/handlers/offscreen-oauth.ts": {
       "files": {
-        "server/src/features/auth/functions/offscreen-oauth.ts": {}
+        "server/src/features/auth/handlers/offscreen-oauth.ts": {}
       }
     },
-    "server/src/features/auth/functions/on-user-deleted.ts": {
+    "server/src/features/auth/handlers/on-user-deleted.ts": {
       "files": {
-        "server/src/features/auth/functions/on-user-deleted.ts": {}
+        "server/src/features/auth/handlers/on-user-deleted.ts": {}
       }
     },
     "server/src/features/auth/logic/offscreen-oauth.ts": {
@@ -5895,25 +5895,25 @@
         "generateFeaturebaseJWT": {}
       }
     },
-    "server/src/features/auto-tagging/functions/enqueue-auto-tagging-backfill.ts": {
+    "server/src/features/auto-tagging/handlers/enqueue-auto-tagging-backfill.ts": {
       "types": {
         "EnqueueAutoTaggingBackfillInput": {},
         "EnqueueAutoTaggingBackfillOutput": {}
       }
     },
-    "server/src/features/auto-tagging/functions/get-auto-tagging-backfill-estimate.ts": {
+    "server/src/features/auto-tagging/handlers/get-auto-tagging-backfill-estimate.ts": {
       "types": {
         "GetAutoTaggingBackfillEstimateInput": {},
         "GetAutoTaggingBackfillEstimateOutput": {}
       }
     },
-    "server/src/features/auto-tagging/functions/list-auto-tagging-backfill-queue.ts": {
+    "server/src/features/auto-tagging/handlers/list-auto-tagging-backfill-queue.ts": {
       "types": {
         "ListAutoTaggingBackfillQueueInput": {},
         "ListAutoTaggingBackfillQueueOutput": {}
       }
     },
-    "server/src/features/auto-tagging/functions/sweep-auto-tagging-backfill.ts": {
+    "server/src/features/auto-tagging/handlers/sweep-auto-tagging-backfill.ts": {
       "types": {
         "SweepAutoTaggingBackfillInput": {},
         "SweepAutoTaggingBackfillOutput": {}
@@ -5950,9 +5950,9 @@
         "RecordingSentryService": {}
       }
     },
-    "server/src/features/blog/functions/on-blog-webhook.ts": {
+    "server/src/features/blog/handlers/on-blog-webhook.ts": {
       "files": {
-        "server/src/features/blog/functions/on-blog-webhook.ts": {}
+        "server/src/features/blog/handlers/on-blog-webhook.ts": {}
       }
     },
     "server/src/features/books/services/index.ts": {
@@ -5971,17 +5971,17 @@
         "MemexGardenNotConnectedError": {}
       }
     },
-    "server/src/features/content-enrichment/functions/deferred-enrichment.ts": {
+    "server/src/features/content-enrichment/handlers/deferred-enrichment.ts": {
       "files": {
-        "server/src/features/content-enrichment/functions/deferred-enrichment.ts": {}
+        "server/src/features/content-enrichment/handlers/deferred-enrichment.ts": {}
       }
     },
-    "server/src/features/content-enrichment/functions/enrich-content.ts": {
+    "server/src/features/content-enrichment/handlers/enrich-content.ts": {
       "exports": {
         "ContentEnrichmentLogic": {}
       }
     },
-    "server/src/features/content-enrichment/functions/enrich-web-content.ts": {
+    "server/src/features/content-enrichment/handlers/enrich-web-content.ts": {
       "exports": {
         "extractSocialPreviewImageUrl": {}
       }
@@ -6054,15 +6054,15 @@
         "StripePriceEntitlementCatalogEntry": {}
       }
     },
-    "server/src/features/entitlements/functions/get-available-plans.ts": {
+    "server/src/features/entitlements/handlers/get-available-plans.ts": {
       "exports": {
         "resolveAvailablePlanById": {},
         "resolveBillingCatalog": {}
       }
     },
-    "server/src/features/entitlements/functions/revenuecat-usage-balance.ts": {
+    "server/src/features/entitlements/handlers/revenuecat-usage-balance.ts": {
       "files": {
-        "server/src/features/entitlements/functions/revenuecat-usage-balance.ts": {}
+        "server/src/features/entitlements/handlers/revenuecat-usage-balance.ts": {}
       }
     },
     "server/src/features/entitlements/logic/model-credit-top-ups-logic.ts": {
@@ -6085,7 +6085,7 @@
         "getTranscriptUsageMicrosForDurationSeconds": {}
       }
     },
-    "server/src/features/facebook/functions/fetch-facebook-post.ts": {
+    "server/src/features/facebook/handlers/fetch-facebook-post.ts": {
       "exports": {
         "FACEBOOK_STORY_UNSUPPORTED_ERROR": {},
         "hasMissingFacebookMediaDescriptions": {},
@@ -6093,7 +6093,7 @@
         "mergeFacebookEntityForSave": {}
       }
     },
-    "server/src/features/facebook/functions/get-facebook-post-data.ts": {
+    "server/src/features/facebook/handlers/get-facebook-post-data.ts": {
       "exports": {
         "FACEBOOK_STORY_UNSUPPORTED_ERROR": {},
         "getFacebookTranscriptSourceUrl": {}
@@ -6126,7 +6126,7 @@
         "server/src/features/groq/services/types.ts": {}
       }
     },
-    "server/src/features/images/functions/enrich-image-content.ts": {
+    "server/src/features/images/handlers/enrich-image-content.ts": {
       "exports": {
         "enrichImageContentOptions": {}
       }
@@ -6173,32 +6173,32 @@
         "assertCanonicalStorageObjectPath": {}
       }
     },
-    "server/src/features/instagram/functions/enrich-instagram-content.ts": {
+    "server/src/features/instagram/handlers/enrich-instagram-content.ts": {
       "files": {
-        "server/src/features/instagram/functions/enrich-instagram-content.ts": {}
+        "server/src/features/instagram/handlers/enrich-instagram-content.ts": {}
       }
     },
-    "server/src/features/instagram/functions/fetch-instagram-assets.ts": {
+    "server/src/features/instagram/handlers/fetch-instagram-assets.ts": {
       "exports": {
         "getInstagramAvatarAssetPath": {}
       }
     },
-    "server/src/features/kindle-clippings/functions/enrich-kindle-clippings-books.ts": {
+    "server/src/features/kindle-clippings/handlers/enrich-kindle-clippings-books.ts": {
       "exports": {
         "KindleClippingsLogic": {}
       }
     },
-    "server/src/features/linkedIn/functions/enrich-linkedin-content.ts": {
+    "server/src/features/linkedIn/handlers/enrich-linkedin-content.ts": {
       "files": {
-        "server/src/features/linkedIn/functions/enrich-linkedin-content.ts": {}
+        "server/src/features/linkedIn/handlers/enrich-linkedin-content.ts": {}
       }
     },
-    "server/src/features/linkedIn/functions/enrich-linkedin-profile-content.ts": {
+    "server/src/features/linkedIn/handlers/enrich-linkedin-profile-content.ts": {
       "files": {
-        "server/src/features/linkedIn/functions/enrich-linkedin-profile-content.ts": {}
+        "server/src/features/linkedIn/handlers/enrich-linkedin-profile-content.ts": {}
       }
     },
-    "server/src/features/linkedIn/functions/get-linkedin-post-data.ts": {
+    "server/src/features/linkedIn/handlers/get-linkedin-post-data.ts": {
       "exports": {
         "LINKEDIN_PUBLIC_POST_ERROR_CODE": {},
         "LINKEDIN_PUBLIC_POST_ERROR_MESSAGE": {},
@@ -6249,7 +6249,7 @@
         "OAUTH_SCOPE_WRITE": {}
       }
     },
-    "server/src/features/mcp-server/functions/index.ts": {
+    "server/src/features/mcp-server/handlers/index.ts": {
       "exports": {
         "McpServerLogic": {},
         "chargeMcpApiRequest": {}
@@ -6446,43 +6446,43 @@
         "server/src/features/paced-queue/storage/paced-queue-storage.ts": {}
       }
     },
-    "server/src/features/page-interactions/functions/delete-content-entity.ts": {
+    "server/src/features/page-interactions/handlers/delete-content-entity.ts": {
       "exports": {
         "DeleteContentEntityLogic": {}
       }
     },
-    "server/src/features/page-interactions/functions/patch-content-entity-metadata.ts": {
+    "server/src/features/page-interactions/handlers/patch-content-entity-metadata.ts": {
       "exports": {
         "PatchContentEntityMetadataLogic": {}
       }
     },
-    "server/src/features/page-interactions/functions/prepare-pdf-source-upload.ts": {
+    "server/src/features/page-interactions/handlers/prepare-pdf-source-upload.ts": {
       "exports": {
         "PreparePdfSourceUploadLogic": {}
       }
     },
-    "server/src/features/page-interactions/functions/save-content-by-url.ts": {
+    "server/src/features/page-interactions/handlers/save-content-by-url.ts": {
       "exports": {
         "SaveContentByUrlLogic": {}
       }
     },
-    "server/src/features/page-interactions/functions/save-content-entity.ts": {
+    "server/src/features/page-interactions/handlers/save-content-entity.ts": {
       "exports": {
         "replaySaveContentProcessingRequest": {},
         "runQueuedSaveContentBulkImport": {}
       }
     },
-    "server/src/features/page-interactions/functions/save-selector-content-entity.ts": {
+    "server/src/features/page-interactions/handlers/save-selector-content-entity.ts": {
       "files": {
-        "server/src/features/page-interactions/functions/save-selector-content-entity.ts": {}
+        "server/src/features/page-interactions/handlers/save-selector-content-entity.ts": {}
       }
     },
-    "server/src/features/page-interactions/functions/save-user-library-entry.ts": {
+    "server/src/features/page-interactions/handlers/save-user-library-entry.ts": {
       "exports": {
         "SaveUserLibraryEntryLogic": {}
       }
     },
-    "server/src/features/page-interactions/functions/set-annotation-private.ts": {
+    "server/src/features/page-interactions/handlers/set-annotation-private.ts": {
       "exports": {
         "SetAnnotationPrivateLogic": {}
       }
@@ -6703,12 +6703,12 @@
         "QueryTrackingStorageInterface": {}
       }
     },
-    "server/src/features/reddit/functions/enrich-reddit-content.ts": {
+    "server/src/features/reddit/handlers/enrich-reddit-content.ts": {
       "exports": {
         "enrichRedditContentOptions": {}
       }
     },
-    "server/src/features/reddit/functions/enrich-subreddit-content.ts": {
+    "server/src/features/reddit/handlers/enrich-subreddit-content.ts": {
       "exports": {
         "enrichSubredditContentOptions": {}
       }
@@ -6831,12 +6831,12 @@
         "extractYoutubeThumbnailDescriptionText": {}
       }
     },
-    "server/src/features/search/functions/search-content.ts": {
+    "server/src/features/search/handlers/search-content.ts": {
       "exports": {
         "SearchContentApiLogic": {}
       }
     },
-    "server/src/features/search/functions/stream-search.ts": {
+    "server/src/features/search/handlers/stream-search.ts": {
       "exports": {
         "StreamSearchLogic": {}
       }
@@ -7158,7 +7158,7 @@
         "server/src/features/twitter-bot/utils/get-or-create-twitter-bot-user.ts": {}
       }
     },
-    "server/src/features/twitter/functions/enrich-tweet.ts": {
+    "server/src/features/twitter/handlers/enrich-tweet.ts": {
       "exports": {
         "enrichTweetOptions": {}
       }
@@ -7307,7 +7307,7 @@
         "normalizeXaiSpeechToTextResponse": {}
       }
     },
-    "server/src/features/youtube/functions/fetch-transcript.ts": {
+    "server/src/features/youtube/handlers/fetch-transcript.ts": {
       "exports": {
         "FetchYoutubeTranscriptLogic": {}
       }

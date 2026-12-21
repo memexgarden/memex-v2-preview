@@ -1,6 +1,6 @@
 {
   "process-voice-input": {
-    "source": "functions/process-voice-input.ts",
+    "source": "handlers/process-voice-input.ts",
     "handler": "processVoiceInputFunction",
     "options": "processVoiceInputOptions"
   }

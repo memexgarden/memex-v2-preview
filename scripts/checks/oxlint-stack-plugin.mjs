@@ -18,9 +18,6 @@ const webFeaturePattern = new RegExp(
 const sharedRolePattern = new RegExp(
   `^(${escapedRoot}/(?:client|common|server))/src/(services|storage)/`,
 );
-const serverFeatureFunctionPattern = new RegExp(
-  `^(${escapedRoot}/server/src/features/[^/]+)/functions/(?!(?:[^/]+/)*(?:tests|testing|__tests__)/)`,
-);
 const clientFeatureComponentPattern = new RegExp(
   `^(${escapedRoot}/client/src/features/[^/]+)/((?!ui/|logic/|services/|storage/|tests/|testing/|__tests__/)[^/].*\\.[jt]sx)$`,
 );
@@ -57,7 +54,6 @@ function adaptNoEffectRunnerFilename(filename) {
       root + "/client/touchpoints/obsidian/storage/",
       root + "/client/src/features/obsidian/storage/",
     )
-    .replace(serverFeatureFunctionPattern, "$1/handlers/")
     .replace(clientFeatureComponentPattern, "$1/ui/$2")
     .replace(
       touchpointComponentPattern,

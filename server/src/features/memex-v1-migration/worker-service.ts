@@ -27,7 +27,7 @@ import {
 import {
   saveContentEntity,
   saveContentEntityWithProcessingRequest,
-} from "../page-interactions/functions/save-content-entity";
+} from "../page-interactions/handlers/save-content-entity";
 import {
   ContentProcessingPendingError,
   createContentProcessingRequest,
@@ -37,7 +37,7 @@ import {
 import { withForcedRetryProcessing } from "../page-interactions/utils/with-forced-retry-processing";
 import { resumeContentIndexing } from "../search/logic/index-content";
 import { toCommonJson } from "../core/utils/to-common-json";
-import { getLinkedInPostSaveData } from "../linkedIn/functions/get-linkedin-post-data";
+import { getLinkedInPostSaveData } from "../linkedIn/handlers/get-linkedin-post-data";
 import { getReturnedContentEntityId } from "../page-interactions/utils/get-returned-content-entity-id";
 import { fetchPublicWebPageContent } from "../page-interactions/utils/fetch-public-url-content";
 import { mapWithConcurrency } from "../core/utils/map-with-concurrency";
@@ -64,7 +64,7 @@ import {
   removeUnavailableAnnotationImageReferences,
 } from "./annotation-images";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { uploadImage } from "../images/functions/upload-image";
+import { uploadImage } from "../images/handlers/upload-image";
 import {
   createFirebaseIdToken,
   createServiceAccountAccessToken,

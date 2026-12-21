@@ -27,8 +27,8 @@ Ensure every new content type is wired end-to-end across:
 Code anchors:
 
 - the `save-content-entity`, `enrich-content` and `index-content` routes in the `function-routes.json` of their features
-- `server/src/features/page-interactions/functions/save-content-entity.ts`
-- `server/src/features/content-enrichment/functions/enrich-content.ts`
+- `server/src/features/page-interactions/handlers/save-content-entity.ts`
+- `server/src/features/content-enrichment/handlers/enrich-content.ts`
 - `server/src/features/search/logic/index-content-worker.ts`
 
 ## Checklist
@@ -46,7 +46,7 @@ Important: `client/src/features/page-interactions/types.ts` is not the canonical
 
 ### 2) Save step (fast path only)
 
-- [ ] Route the type through `saveContentEntity` in `server/src/features/page-interactions/functions/save-content-entity.ts`.
+- [ ] Route the type through `saveContentEntity` in `server/src/features/page-interactions/handlers/save-content-entity.ts`.
 - [ ] Ensure persisted metadata is the base data only (no heavy enrichment side effects in the save path).
 - [ ] Confirm these rows are created/linked:
   - `content_entities` via `saveContentEntity`/`createContentEntity` in `common/src/features/page-interactions/storage/page-interactions-storage.ts`
@@ -67,7 +67,7 @@ Do not do in save:
 
 ### 3) Enrichment step (async post-processing)
 
-- [ ] Add the type to `ENRICHABLE_CONTENT_TYPES` and enrichment switch in `server/src/features/content-enrichment/functions/enrich-content.ts`.
+- [ ] Add the type to `ENRICHABLE_CONTENT_TYPES` and enrichment switch in `server/src/features/content-enrichment/handlers/enrich-content.ts`.
 - [ ] Implement or wire a type-specific enricher if needed (examples: twitter/reddit/youtube enrichers).
 - [ ] Persist enrichment outputs through metadata patch/update APIs.
 - [ ] Ensure enrichment completion is marked by metadata status `enrichment-done`.
@@ -76,7 +76,7 @@ Trigger and status anchors:
 
 - `server/database/migrations/20260403124500_trigger_enrich_content_on_insert_only.sql`
 - `server/database/migrations/20260403123000_notify_enrich_content_direct_http_all_changes.sql`
-- `server/src/features/content-enrichment/functions/enrich-content.ts` (`ENRICHMENT_DONE_STATUS`)
+- `server/src/features/content-enrichment/handlers/enrich-content.ts` (`ENRICHMENT_DONE_STATUS`)
 - `common/src/features/page-interactions/storage/page-interactions-storage.ts` (`setContentEntityMetadataStatus`, `patchContentEntityMetadata`)
 
 ### 4) Indexing step (canonical search chunks + Qdrant indexing)
@@ -121,9 +121,9 @@ Normalization examples:
 
 Enrichment patch examples:
 
-- Twitter enrich media patch: `server/src/features/twitter/functions/enrich-tweet.ts`
-- Reddit enrich media patch + done status: `server/src/features/reddit/functions/enrich-reddit-content.ts`
-- YouTube enrich metadata + transcript + done status: `server/src/features/youtube/functions/enrich-youtube-content.ts`
+- Twitter enrich media patch: `server/src/features/twitter/handlers/enrich-tweet.ts`
+- Reddit enrich media patch + done status: `server/src/features/reddit/handlers/enrich-reddit-content.ts`
+- YouTube enrich metadata + transcript + done status: `server/src/features/youtube/handlers/enrich-youtube-content.ts`
 
 Use this shape pattern when possible:
 
@@ -170,13 +170,13 @@ Keep `original_url` when available. UI preview logic prefers `original_url` firs
   - first saver: performs upstream fetch of core data and persists shared `content_entities` metadata + indexing artifacts
   - second saver: does not re-fetch shared core data, does not create a duplicate shared `content_entities` row, and only adds a new `user_content_entities` link for the second user
 - [ ] Relevant tests are updated or added:
-  - save tests: `server/src/features/page-interactions/functions/save-content-entity.test.ts`
-  - enrich tests: `server/src/features/content-enrichment/functions/enrich-content.test.ts`
+  - save tests: `server/src/features/page-interactions/handlers/save-content-entity.test.ts`
+  - enrich tests: `server/src/features/content-enrichment/handlers/enrich-content.test.ts`
   - result card tests: `client/src/features/search/ui/result-cards/index.test.ts`
 
 Shared-flow test pattern references:
 
-- `server/src/features/page-interactions/functions/save-content-entity.test.ts` (shared-content and second-user save behavior)
+- `server/src/features/page-interactions/handlers/save-content-entity.test.ts` (shared-content and second-user save behavior)
 - `server/src/features/twitter/testing/save-index-search.test.ts` (storage-level assertions for metadata, search chunks, embeddings, and user library links)
 
 ## Practical notes

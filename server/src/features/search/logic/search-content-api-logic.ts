@@ -35,7 +35,7 @@ import {
   type SearchContentInput,
 } from ".";
 import { buildLlmReadySearchOutput } from "./build-llm-search-output";
-import { buildLightweightSearchOutput } from "../functions/format-lightweight-search-output";
+import { buildLightweightSearchOutput } from "../handlers/format-lightweight-search-output";
 import { resolveEffectiveSearchUser } from "./resolve-effective-search-user";
 import { hydrateContentEntityBodies } from "../../../utils/hydrate-content-entity-bodies";
 

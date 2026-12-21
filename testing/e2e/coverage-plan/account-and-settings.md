@@ -535,7 +535,7 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 ### Workflow: stripe-webhook-credit-grant
 
 - Intent: paid packs turn into credits exactly once.
-- Entry point(s): `server/src/features/entitlements/functions/stripe-webhook.ts`.
+- Entry point(s): `server/src/features/entitlements/handlers/stripe-webhook.ts`.
 - Acceptance: signed real test-mode event → one funding lot + ledger entry; replay → no duplicate; bad signature → rejected.
 - Layer: backend entry / provider adapter replay (captured Stripe test events).
 - Real data needed: captured Stripe test-mode events.

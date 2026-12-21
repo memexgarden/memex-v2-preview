@@ -1,8 +1,8 @@
 import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
 import { getEnv } from "~/utils/env";
 import { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
-import { ensureSharedLibraryEntryLink } from "~/features/sharing/functions/ensure-shared-library-entry-link";
-import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/functions/update-shared-library-entry-link-permission";
+import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
+import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
 import { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import { parseTweetPayload } from "~/features/twitter/utils/parse-tweet-payload";
 import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";

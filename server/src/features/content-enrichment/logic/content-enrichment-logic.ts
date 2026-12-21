@@ -258,12 +258,12 @@ async function loadContentEntityForEnrichmentOutput(params: {
 }
 
 async function loadWebEnricher(): Promise<EnricherHandler> {
-  const module = await import("../functions/enrich-web-content.js");
+  const module = await import("../handlers/enrich-web-content.js");
   return module.enrichWebContent;
 }
 
 async function loadSelectorEnricher(): Promise<EnricherHandler> {
-  const module = await import("../functions/enrich-selector-content.js");
+  const module = await import("../handlers/enrich-selector-content.js");
   return module.enrichSelectorContent;
 }
 

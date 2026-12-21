@@ -57,7 +57,7 @@ import {
   getFacebookPostData,
   mergeFacebookEntityForSave,
   resolveFacebookSourceUrl,
-} from "~/features/facebook/functions/get-facebook-post-data";
+} from "~/features/facebook/handlers/get-facebook-post-data";
 import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
 import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
@@ -69,7 +69,7 @@ import {
   getLinkedInCompanySaveData,
   getLinkedInPostSaveData,
   getLinkedInProfileSaveData,
-} from "~/features/linkedIn/functions/get-linkedin-post-data";
+} from "~/features/linkedIn/handlers/get-linkedin-post-data";
 import { LinkedInPostEnrichmentLogic } from "~/features/linkedIn/logic/linkedin-post-enrichment-logic";
 import { LinkedInProfileEnrichmentLogic } from "~/features/linkedIn/logic/linkedin-profile-enrichment-logic";
 import {
@@ -112,9 +112,9 @@ import {
 import { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
 import { SharingLogic } from "~/features/sharing/logic/sharing-logic";
 import { createSharingAccessWorkflow } from "~/features/sharing/logic/access";
-import { ensureSharedLibraryEntryLink } from "~/features/sharing/functions/ensure-shared-library-entry-link";
-import { listSharedLibraryEntryLinks } from "~/features/sharing/functions/list-shared-library-entry-links";
-import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/functions/update-shared-library-entry-link-permission";
+import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
+import { listSharedLibraryEntryLinks } from "~/features/sharing/handlers/list-shared-library-entry-links";
+import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
 import { TwitterBroadcastLogic } from "~/features/twitter/logic/twitter-broadcast-logic";
 import { TwitterMediaBackfillLogic } from "~/features/twitter/logic/twitter-media-backfill-logic";
 import { TwitterVideoTranscriptLogic } from "~/features/twitter/logic/twitter-video-transcript-logic";
@@ -123,13 +123,13 @@ import type { TwitterWorkflow } from "~/features/twitter/types";
 import { parseTweetPayload } from "~/features/twitter/utils/parse-tweet-payload";
 import { resolveUserXApiAccess } from "~/features/twitter/utils/user-x-api-access";
 import { syncSavedSocialPostTargets } from "~/features/twitter/logic/save-linked-tweet-articles";
-import { enrichTweet } from "~/features/twitter/functions/enrich-tweet";
+import { enrichTweet } from "~/features/twitter/handlers/enrich-tweet";
 import { TwitterProfileEnrichmentLogic } from "~/features/twitter/logic/twitter-profile-enrichment-logic";
 import { SocialLogic } from "~/features/social/logic/social-logic";
 import { reportAsyncEnrichmentIssue } from "~/utils/async-enrichment-error-reporting";
 import { createDeferredEnrichContentResult } from "./utils/deferred-enrichment";
-import { enrichRedditContent } from "~/features/reddit/functions/enrich-reddit-content";
-import { enrichSubredditContent } from "~/features/reddit/functions/enrich-subreddit-content";
+import { enrichRedditContent } from "~/features/reddit/handlers/enrich-reddit-content";
+import { enrichSubredditContent } from "~/features/reddit/handlers/enrich-subreddit-content";
 import { EnrichYoutubeContentLogic } from "~/features/youtube/logic/enrich-youtube-content-logic";
 import { FetchYoutubeTranscriptLogic } from "~/features/youtube/logic/fetch-youtube-transcript-logic";
 import { YoutubeTranscriptSummaryLogic } from "~/features/youtube/logic/youtube-transcript-summary-logic";
@@ -1125,37 +1125,37 @@ export function createBackendWorkflows(
     contentEnrichmentWorkflow: {
       enrichAnnotationContent: async (payload, deps) => {
         const module =
-          await import("~/features/annotations/functions/enrich-annotation-content.js");
+          await import("~/features/annotations/handlers/enrich-annotation-content.js");
         return module.enrichAnnotationContent(payload, deps);
       },
       enrichTiktokContent: async (payload, deps) => {
         const module =
-          await import("~/features/tiktok/functions/enrich-tiktok-content.js");
+          await import("~/features/tiktok/handlers/enrich-tiktok-content.js");
         return module.enrichTiktokContent(payload, deps);
       },
       enrichRumbleContent: async (payload, deps) => {
         const module =
-          await import("~/features/rumble/functions/enrich-rumble-content.js");
+          await import("~/features/rumble/handlers/enrich-rumble-content.js");
         return module.enrichRumbleContent(payload, deps);
       },
       enrichRumbleChannelContent: async (payload, deps) => {
         const module =
-          await import("~/features/rumble/functions/enrich-rumble-content.js");
+          await import("~/features/rumble/handlers/enrich-rumble-content.js");
         return module.enrichRumbleChannelContent(payload, deps);
       },
       enrichFacebookContent: async (payload, deps, collaborators) => {
         const module =
-          await import("~/features/facebook/functions/enrich-facebook-content.js");
+          await import("~/features/facebook/handlers/enrich-facebook-content.js");
         return module.enrichFacebookContent(payload, deps, collaborators);
       },
       enrichImageContent: async (payload, deps) => {
         const module =
-          await import("~/features/images/functions/enrich-image-content.js");
+          await import("~/features/images/handlers/enrich-image-content.js");
         return module.enrichImageContent(payload, deps);
       },
       enrichBookContent: async (payload, deps) => {
         const module =
-          await import("~/features/books/functions/enrich-book-content.js");
+          await import("~/features/books/handlers/enrich-book-content.js");
         return module.enrichBookContent(payload, deps);
       },
       enrichYoutubeContent: (payload, deps) => {

@@ -10,430 +10,430 @@ export async function loadRegisteredFunctionOptions(
   switch (name) {
     case "agent-create-user": {
       const module =
-        await import("../features/entitlements/functions/agent-create-user.js");
+        await import("../features/entitlements/handlers/agent-create-user.js");
       return module.agentCreateUserOptions;
     }
     case "create-landing-demo-session": {
       const module =
-        await import("../features/auth/functions/create-landing-demo-session.js");
+        await import("../features/auth/handlers/create-landing-demo-session.js");
       return module.createLandingDemoSessionOptions;
     }
     case "initialize-user": {
       const module =
-        await import("../features/auth/functions/initialize-user.js");
+        await import("../features/auth/handlers/initialize-user.js");
       return module.initializeUserOptions;
     }
     case "transcribe-media": {
       const module =
-        await import("../features/transcriptions/functions/index.js");
+        await import("../features/transcriptions/handlers/index.js");
       return module.transcribeMediaOptions;
     }
     case "process-voice-input": {
       const module =
-        await import("../features/voice-input/functions/process-voice-input.js");
+        await import("../features/voice-input/handlers/process-voice-input.js");
       return module.processVoiceInputOptions;
     }
     case "mcp-server": {
-      const module = await import("../features/mcp-server/functions/index.js");
+      const module = await import("../features/mcp-server/handlers/index.js");
       return module.mcpServerOptions;
     }
     case "execute-action": {
       const module =
-        await import("../features/agent-actions/functions/execute-action.js");
+        await import("../features/agent-actions/handlers/execute-action.js");
       return module.executeActionOptions;
     }
     case "stripe-webhook": {
       const module =
-        await import("../features/entitlements/functions/stripe-webhook.js");
+        await import("../features/entitlements/handlers/stripe-webhook.js");
       return module.stripeWebhookOptions;
     }
     case "revenuecat-webhook": {
       const module =
-        await import("../features/entitlements/functions/revenuecat-webhook.js");
+        await import("../features/entitlements/handlers/revenuecat-webhook.js");
       return module.revenueCatWebhookOptions;
     }
     case "fetch-tweet": {
       const module =
-        await import("../features/twitter/functions/fetch-tweet.js");
+        await import("../features/twitter/handlers/fetch-tweet.js");
       return module.fetchTweetOptions;
     }
     case "fetch-favicon": {
       const module =
-        await import("../features/favicon-fetcher/functions/index.js");
+        await import("../features/favicon-fetcher/handlers/index.js");
       return module.fetchFaviconOptions;
     }
     case "fetch-youtube-transcript": {
       const module =
-        await import("../features/youtube/functions/fetch-transcript.js");
+        await import("../features/youtube/handlers/fetch-transcript.js");
       return module.fetchYoutubeTranscriptOptions;
     }
     case "analyze-image-content": {
       const module =
-        await import("../features/images/functions/analyze-image-content.js");
+        await import("../features/images/handlers/analyze-image-content.js");
       return module.analyzeImageContentOptions;
     }
     case "fetch-image-proxy": {
       const module =
-        await import("../features/images/functions/fetch-image-proxy.js");
+        await import("../features/images/handlers/fetch-image-proxy.js");
       return module.fetchImageProxyOptions;
     }
     case "checkout": {
       const module =
-        await import("../features/entitlements/functions/checkout.js");
+        await import("../features/entitlements/handlers/checkout.js");
       return module.checkoutOptions;
     }
     case "open-checkout-link": {
       const module =
-        await import("../features/entitlements/functions/open-checkout-link.js");
+        await import("../features/entitlements/handlers/open-checkout-link.js");
       return module.openCheckoutLinkOptions;
     }
     case "create-billing-portal": {
       const module =
-        await import("../features/entitlements/functions/create-billing-portal.js");
+        await import("../features/entitlements/handlers/create-billing-portal.js");
       return module.createBillingPortalOptions;
     }
     case "get-saved-card": {
       const module =
-        await import("../features/entitlements/functions/get-saved-card.js");
+        await import("../features/entitlements/handlers/get-saved-card.js");
       return module.getSavedCardOptions;
     }
     case "connect-self-hosted-instance": {
       const module =
-        await import("../features/memex-services/functions/connect-self-hosted-instance.js");
+        await import("../features/memex-services/handlers/connect-self-hosted-instance.js");
       return module.connectSelfHostedInstanceOptions;
     }
     case "self-hosted-services": {
       const module =
-        await import("../features/memex-services/functions/self-hosted-services.js");
+        await import("../features/memex-services/handlers/self-hosted-services.js");
       return module.selfHostedServicesOptions;
     }
     case "get-content": {
       const module =
-        await import("../features/content-api/functions/get-content.js");
+        await import("../features/content-api/handlers/get-content.js");
       return module.getContentOptions;
     }
     case "prices": {
       const module =
-        await import("../features/memex-services/functions/prices.js");
+        await import("../features/memex-services/handlers/prices.js");
       return module.pricesOptions;
     }
     case "get-available-plans": {
       const module =
-        await import("../features/entitlements/functions/get-available-plans.js");
+        await import("../features/entitlements/handlers/get-available-plans.js");
       return module.getAvailablePlansOptions;
     }
     case "get-current-billing-summary": {
       const module =
-        await import("../features/entitlements/functions/get-current-billing-summary.js");
+        await import("../features/entitlements/handlers/get-current-billing-summary.js");
       return module.getCurrentBillingSummaryOptions;
     }
     case "restore-ios-purchase": {
       const module =
-        await import("../features/entitlements/functions/restore-ios-purchase.js");
+        await import("../features/entitlements/handlers/restore-ios-purchase.js");
       return module.restoreIOSPurchaseOptions;
     }
     case "sync-mobile-purchase": {
       const module =
-        await import("../features/entitlements/functions/sync-mobile-purchase.js");
+        await import("../features/entitlements/handlers/sync-mobile-purchase.js");
       return module.syncMobilePurchaseOptions;
     }
     case "get-available-tag-names": {
       const module =
-        await import("../features/page-interactions/functions/get-available-tag-names.js");
+        await import("../features/page-interactions/handlers/get-available-tag-names.js");
       return module.getAvailableTagNamesOptions;
     }
     case "search-named-entity-filter-options": {
       const module =
-        await import("../features/named-entities/functions/search-named-entity-filter-options.js");
+        await import("../features/named-entities/handlers/search-named-entity-filter-options.js");
       return module.searchNamedEntityFilterOptionsOptions;
     }
     case "complete-onboarding": {
       const module =
-        await import("../features/onboarding/functions/complete-onboarding.js");
+        await import("../features/onboarding/handlers/complete-onboarding.js");
       return module.completeOnboardingOptions;
     }
     case "save-linked-in-post": {
       const module =
-        await import("../features/linkedIn/functions/save-linked-post.js");
+        await import("../features/linkedIn/handlers/save-linked-post.js");
       return module.saveLinkedInPostOptions;
     }
     case "save-content-entity": {
       const module =
-        await import("../features/page-interactions/functions/save-content-entity.js");
+        await import("../features/page-interactions/handlers/save-content-entity.js");
       return module.saveContentEntityOptions;
     }
     case "save-content-by-url": {
       const module =
-        await import("../features/page-interactions/functions/save-content-by-url.js");
+        await import("../features/page-interactions/handlers/save-content-by-url.js");
       return module.saveContentByUrlOptions;
     }
     case "add-note-to-content": {
       const module =
-        await import("../features/page-interactions/functions/add-note-to-content.js");
+        await import("../features/page-interactions/handlers/add-note-to-content.js");
       return module.addNoteToContentOptions;
     }
     case "delete-content-entity": {
       const module =
-        await import("../features/page-interactions/functions/delete-content-entity.js");
+        await import("../features/page-interactions/handlers/delete-content-entity.js");
       return module.deleteContentEntityOptions;
     }
     case "save-user-library-entry": {
       const module =
-        await import("../features/page-interactions/functions/save-user-library-entry.js");
+        await import("../features/page-interactions/handlers/save-user-library-entry.js");
       return module.saveUserLibraryEntryOptions;
     }
     case "set-annotation-private": {
       const module =
-        await import("../features/page-interactions/functions/set-annotation-private.js");
+        await import("../features/page-interactions/handlers/set-annotation-private.js");
       return module.setAnnotationPrivateOptions;
     }
     case "patch-content-entity-metadata": {
       const module =
-        await import("../features/page-interactions/functions/patch-content-entity-metadata.js");
+        await import("../features/page-interactions/handlers/patch-content-entity-metadata.js");
       return module.patchContentEntityMetadataOptions;
     }
     case "prepare-pdf-source-upload": {
       const module =
-        await import("../features/page-interactions/functions/prepare-pdf-source-upload.js");
+        await import("../features/page-interactions/handlers/prepare-pdf-source-upload.js");
       return module.preparePdfSourceUploadOptions;
     }
     case "get-content-entities": {
       const module =
-        await import("../features/page-interactions/functions/get-content-entities.js");
+        await import("../features/page-interactions/handlers/get-content-entities.js");
       return module.getContentEntitiesOptions;
     }
     case "get-agent-reference-context": {
       const module =
-        await import("../features/page-interactions/functions/get-agent-reference-context.js");
+        await import("../features/page-interactions/handlers/get-agent-reference-context.js");
       return module.getAgentReferenceContextOptions;
     }
     case "get-references-for-content-id": {
       const module =
-        await import("../features/page-interactions/functions/get-content-references.js");
+        await import("../features/page-interactions/handlers/get-content-references.js");
       return module.getContentReferencesOptions;
     }
     case "get-referenced-content-for-content-id": {
       const module =
-        await import("../features/page-interactions/functions/get-content-references.js");
+        await import("../features/page-interactions/handlers/get-content-references.js");
       return module.getContentReferencesOptions;
     }
     case "get-user-profiles-by-ids": {
       const module =
-        await import("../features/users/functions/get-user-profiles-by-ids.js");
+        await import("../features/users/handlers/get-user-profiles-by-ids.js");
       return module.getUserProfilesByIdsOptions;
     }
     case "get-current-user-settings": {
       const module =
-        await import("../features/settings/functions/get-current-user-settings.js");
+        await import("../features/settings/handlers/get-current-user-settings.js");
       return module.getCurrentUserSettingsOptions;
     }
     case "update-user-profile": {
       const module =
-        await import("../features/users/functions/update-user-profile.js");
+        await import("../features/users/handlers/update-user-profile.js");
       return module.updateUserProfileOptions;
     }
     case "sync-x-profile": {
       const module =
-        await import("../features/users/functions/sync-x-profile.js");
+        await import("../features/users/handlers/sync-x-profile.js");
       return module.syncXProfileOptions;
     }
     case "unlink-x-profile": {
       const module =
-        await import("../features/users/functions/unlink-x-profile.js");
+        await import("../features/users/handlers/unlink-x-profile.js");
       return module.unlinkXProfileOptions;
     }
     case "upload-user-avatar": {
       const module =
-        await import("../features/users/functions/upload-user-avatar.js");
+        await import("../features/users/handlers/upload-user-avatar.js");
       return module.uploadUserAvatarOptions;
     }
     case "upload-user-banner": {
       const module =
-        await import("../features/users/functions/upload-user-banner.js");
+        await import("../features/users/handlers/upload-user-banner.js");
       return module.uploadUserBannerOptions;
     }
     case "get-pdf-search-snippets": {
       const module =
-        await import("../features/page-interactions/functions/get-pdf-search-snippets.js");
+        await import("../features/page-interactions/handlers/get-pdf-search-snippets.js");
       return module.getPdfSearchSnippetsOptions;
     }
     case "create-shared-search-scope": {
       const module =
-        await import("../features/sharing/functions/create-shared-search-scope.js");
+        await import("../features/sharing/handlers/create-shared-search-scope.js");
       return module.createSharedSearchScopeOptions;
     }
     case "ensure-shared-library-entry-link": {
       const module =
-        await import("../features/sharing/functions/ensure-shared-library-entry-link.js");
+        await import("../features/sharing/handlers/ensure-shared-library-entry-link.js");
       return module.ensureSharedLibraryEntryLinkOptions;
     }
     case "create-shared-library-entry-invite": {
       const module =
-        await import("../features/sharing/functions/create-shared-library-entry-invite.js");
+        await import("../features/sharing/handlers/create-shared-library-entry-invite.js");
       return module.createSharedLibraryEntryInviteOptions;
     }
     case "claim-shared-resource-invite": {
       const module =
-        await import("../features/sharing/functions/claim-shared-resource-invite.js");
+        await import("../features/sharing/handlers/claim-shared-resource-invite.js");
       return module.claimSharedResourceInviteOptions;
     }
     case "resolve-shared-invite": {
       const module =
-        await import("../features/sharing/functions/resolve-shared-invite.js");
+        await import("../features/sharing/handlers/resolve-shared-invite.js");
       return module.resolveSharedInviteOptions;
     }
     case "execute-shared-search": {
       const module =
-        await import("../features/sharing/functions/execute-shared-search.js");
+        await import("../features/sharing/handlers/execute-shared-search.js");
       return module.executeSharedSearchOptions;
     }
     case "get-shared-resource": {
       const module =
-        await import("../features/sharing/functions/get-shared-resource.js");
+        await import("../features/sharing/handlers/get-shared-resource.js");
       return module.getSharedResourceOptions;
     }
     case "get-shared-search-scope": {
       const module =
-        await import("../features/sharing/functions/get-shared-search-scope.js");
+        await import("../features/sharing/handlers/get-shared-search-scope.js");
       return module.getSharedSearchScopeOptions;
     }
     case "list-shared-library-entry-links": {
       const module =
-        await import("../features/sharing/functions/list-shared-library-entry-links.js");
+        await import("../features/sharing/handlers/list-shared-library-entry-links.js");
       return module.listSharedLibraryEntryLinksOptions;
     }
     case "list-shared-note-sources-for-content": {
       const module =
-        await import("../features/sharing/functions/list-shared-note-sources-for-content.js");
+        await import("../features/sharing/handlers/list-shared-note-sources-for-content.js");
       return module.listSharedNoteSourcesForContentOptions;
     }
     case "list-shared-resource-grants": {
       const module =
-        await import("../features/sharing/functions/list-shared-resource-grants.js");
+        await import("../features/sharing/handlers/list-shared-resource-grants.js");
       return module.listSharedResourceGrantsOptions;
     }
     case "list-shared-search-links": {
       const module =
-        await import("../features/sharing/functions/list-shared-search-links.js");
+        await import("../features/sharing/handlers/list-shared-search-links.js");
       return module.listSharedSearchLinksOptions;
     }
     case "list-visited-shared-search-links": {
       const module =
-        await import("../features/sharing/functions/list-visited-shared-search-links.js");
+        await import("../features/sharing/handlers/list-visited-shared-search-links.js");
       return module.listVisitedSharedSearchLinksOptions;
     }
     case "delete-shared-library-entry-link": {
       const module =
-        await import("../features/sharing/functions/delete-shared-library-entry-link.js");
+        await import("../features/sharing/handlers/delete-shared-library-entry-link.js");
       return module.deleteSharedLibraryEntryLinkOptions;
     }
     case "delete-shared-resource-grant": {
       const module =
-        await import("../features/sharing/functions/delete-shared-resource-grant.js");
+        await import("../features/sharing/handlers/delete-shared-resource-grant.js");
       return module.deleteSharedResourceGrantOptions;
     }
     case "delete-shared-search-link": {
       const module =
-        await import("../features/sharing/functions/delete-shared-search-link.js");
+        await import("../features/sharing/handlers/delete-shared-search-link.js");
       return module.deleteSharedSearchLinkOptions;
     }
     case "update-shared-library-entry-link-metadata": {
       const module =
-        await import("../features/sharing/functions/update-shared-library-entry-link-metadata.js");
+        await import("../features/sharing/handlers/update-shared-library-entry-link-metadata.js");
       return module.updateSharedLibraryEntryLinkMetadataOptions;
     }
     case "update-shared-library-entry-link-permission": {
       const module =
-        await import("../features/sharing/functions/update-shared-library-entry-link-permission.js");
+        await import("../features/sharing/handlers/update-shared-library-entry-link-permission.js");
       return module.updateSharedLibraryEntryLinkPermissionOptions;
     }
     case "update-shared-search-link-metadata": {
       const module =
-        await import("../features/sharing/functions/update-shared-search-link-metadata.js");
+        await import("../features/sharing/handlers/update-shared-search-link-metadata.js");
       return module.updateSharedSearchLinkMetadataOptions;
     }
     case "delete-visited-shared-search-link": {
       const module =
-        await import("../features/sharing/functions/delete-visited-shared-search-link.js");
+        await import("../features/sharing/handlers/delete-visited-shared-search-link.js");
       return module.deleteVisitedSharedSearchLinkOptions;
     }
     case "update-visited-shared-search-link-alias": {
       const module =
-        await import("../features/sharing/functions/update-visited-shared-search-link-alias.js");
+        await import("../features/sharing/handlers/update-visited-shared-search-link-alias.js");
       return module.updateVisitedSharedSearchLinkAliasOptions;
     }
     case "create-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.createViewOptions;
     }
     case "update-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.updateViewOptions;
     }
     case "delete-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.deleteViewOptions;
     }
     case "get-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.getViewOptions;
     }
     case "join-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.joinViewOptions;
     }
     case "list-views": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.listViewsOptions;
     }
     case "share-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.shareViewOptions;
     }
     case "delete-shared-view-link": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.deleteSharedViewLinkOptions;
     }
     case "execute-view-search": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.executeViewSearchOptions;
     }
     case "add-content-to-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.addContentToViewOptions;
     }
     case "remove-content-from-view": {
-      const module = await import("../features/views/functions/index.js");
+      const module = await import("../features/views/handlers/index.js");
       return module.removeContentFromViewOptions;
     }
     case "enrich-content": {
       const module =
-        await import("../features/content-enrichment/functions/enrich-content.js");
+        await import("../features/content-enrichment/handlers/enrich-content.js");
       return module.enrichContentOptions;
     }
     case "enrich-kindle-clippings-books": {
       const module =
-        await import("../features/kindle-clippings/functions/enrich-kindle-clippings-books.js");
+        await import("../features/kindle-clippings/handlers/enrich-kindle-clippings-books.js");
       return module.enrichKindleClippingsBooksOptions;
     }
     case "process-twitter-mention": {
       const module =
-        await import("../features/twitter-bot/functions/process-twitter-mention.js");
+        await import("../features/twitter-bot/handlers/process-twitter-mention.js");
       return module.processTwitterMentionOptions;
     }
     case "tiktok-enrich-content": {
       const module =
-        await import("../features/tiktok/functions/enrich-tiktok-content.js");
+        await import("../features/tiktok/handlers/enrich-tiktok-content.js");
       return module.enrichTiktokContentOptions;
     }
     case "prepare-image-upload": {
       const module =
-        await import("../features/images/functions/prepare-image-upload.js");
+        await import("../features/images/handlers/prepare-image-upload.js");
       return module.prepareImageUploadOptions;
     }
     case "upload-image": {
       const module =
-        await import("../features/images/functions/upload-image.js");
+        await import("../features/images/handlers/upload-image.js");
       return module.uploadImageOptions;
     }
     case "index-content": {
@@ -442,115 +442,115 @@ export async function loadRegisteredFunctionOptions(
     }
     case "auto-tag-content": {
       const module =
-        await import("../features/auto-tagging/functions/auto-tag-content.js");
+        await import("../features/auto-tagging/handlers/auto-tag-content.js");
       return module.autoTagContentOptions;
     }
     case "list-auto-tagging-rules": {
       const module =
-        await import("../features/auto-tagging/functions/auto-tagging-rules.js");
+        await import("../features/auto-tagging/handlers/auto-tagging-rules.js");
       return module.listAutoTaggingRulesOptions;
     }
     case "create-auto-tagging-rule": {
       const module =
-        await import("../features/auto-tagging/functions/auto-tagging-rules.js");
+        await import("../features/auto-tagging/handlers/auto-tagging-rules.js");
       return module.createAutoTaggingRuleOptions;
     }
     case "get-auto-tagging-backfill-estimate": {
       const module =
-        await import("../features/auto-tagging/functions/get-auto-tagging-backfill-estimate.js");
+        await import("../features/auto-tagging/handlers/get-auto-tagging-backfill-estimate.js");
       return module.getAutoTaggingBackfillEstimateOptions;
     }
     case "enqueue-auto-tagging-backfill": {
       const module =
-        await import("../features/auto-tagging/functions/enqueue-auto-tagging-backfill.js");
+        await import("../features/auto-tagging/handlers/enqueue-auto-tagging-backfill.js");
       return module.enqueueAutoTaggingBackfillOptions;
     }
     case "list-auto-tagging-backfill-queue": {
       const module =
-        await import("../features/auto-tagging/functions/list-auto-tagging-backfill-queue.js");
+        await import("../features/auto-tagging/handlers/list-auto-tagging-backfill-queue.js");
       return module.listAutoTaggingBackfillQueueOptions;
     }
     case "sweep-auto-tagging-backfill": {
       const module =
-        await import("../features/auto-tagging/functions/sweep-auto-tagging-backfill.js");
+        await import("../features/auto-tagging/handlers/sweep-auto-tagging-backfill.js");
       return module.sweepAutoTaggingBackfillOptions;
     }
     case "process-pdf-embeddings": {
       const module =
-        await import("../features/search/functions/process-pdf-embeddings.js");
+        await import("../features/search/handlers/process-pdf-embeddings.js");
       return module.processPdfEmbeddingsOptions;
     }
     case "search": {
       const module =
-        await import("../features/search/functions/search-content.js");
+        await import("../features/search/handlers/search-content.js");
       return module.searchContentApiOptions;
     }
     case "search-content": {
       const module =
-        await import("../features/search/functions/search-content.js");
+        await import("../features/search/handlers/search-content.js");
       return module.searchContentApiOptions;
     }
     case "llm-request-non-streaming-fn": {
-      const module = await import("../features/ai-chat/functions/chat.js");
+      const module = await import("../features/ai-chat/handlers/chat.js");
       return module.llmRequestNonStreamingOptions;
     }
     case "get-model-credit-balance": {
       const module =
-        await import("../features/ai-billing/functions/model-billing.js");
+        await import("../features/ai-billing/handlers/model-billing.js");
       return module.authenticatedModelBillingOptions;
     }
     case "get-model-credit-activity": {
       const module =
-        await import("../features/ai-billing/functions/model-billing.js");
+        await import("../features/ai-billing/handlers/model-billing.js");
       return module.authenticatedModelBillingOptions;
     }
     case "set-openrouter-credential": {
       const module =
-        await import("../features/ai-billing/functions/model-billing.js");
+        await import("../features/ai-billing/handlers/model-billing.js");
       return module.authenticatedModelBillingOptions;
     }
     case "delete-openrouter-credential": {
       const module =
-        await import("../features/ai-billing/functions/model-billing.js");
+        await import("../features/ai-billing/handlers/model-billing.js");
       return module.authenticatedModelBillingOptions;
     }
     case "get-openrouter-credential-status": {
       const module =
-        await import("../features/ai-billing/functions/model-billing.js");
+        await import("../features/ai-billing/handlers/model-billing.js");
       return module.authenticatedModelBillingOptions;
     }
     case "manage-openrouter-key": {
       const module =
-        await import("../features/ai-chat/functions/manage-openrouter-key.js");
+        await import("../features/ai-chat/handlers/manage-openrouter-key.js");
       return module.manageOpenRouterKeyOptions;
     }
     case "manage-x-developer-credentials": {
       const module =
-        await import("../features/twitter/functions/manage-x-developer-credentials.js");
+        await import("../features/twitter/handlers/manage-x-developer-credentials.js");
       return module.manageXDeveloperCredentialsOptions;
     }
     case "manage-x-sync": {
-      const module = await import("../features/x-sync/functions/index.js");
+      const module = await import("../features/x-sync/handlers/index.js");
       return module.manageXSyncOptions;
     }
     case "manage-elevenlabs-key": {
       const module =
-        await import("../features/transcription/functions/manage-elevenlabs-key.js");
+        await import("../features/transcription/handlers/manage-elevenlabs-key.js");
       return module.manageElevenLabsKeyOptions;
     }
     case "delete-user-account": {
       const module =
-        await import("../features/users/functions/delete-account.js");
+        await import("../features/users/handlers/delete-account.js");
       return module.deleteUserAccountOptions;
     }
     case "public-image": {
       const module =
-        await import("../features/images/functions/public-image.js");
+        await import("../features/images/handlers/public-image.js");
       return module.publicImageOptions;
     }
     case "stream-search": {
       const module =
-        await import("../features/search/functions/stream-search.js");
+        await import("../features/search/handlers/stream-search.js");
       return module.streamSearchOptions;
     }
   }

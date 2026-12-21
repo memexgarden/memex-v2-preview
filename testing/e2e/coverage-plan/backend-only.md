@@ -250,7 +250,7 @@ Stability: stable (small surface; SDK test nuked in `d9fbcac9d`)
 ### Workflow: sdk-agent-create-user
 
 - Intent: an agent creates a Memex user through `agentCreateUser`.
-- Entry point(s): `/agent-create-user` (`server/src/features/entitlements/functions/agent-create-user.ts`, `requiresAuth: false`).
+- Entry point(s): `/agent-create-user` (`server/src/features/entitlements/handlers/agent-create-user.ts`, `requiresAuth: false`).
 - Acceptance: auth user + `user_profiles` row; repeat with same email refused/idempotent per contract; abuse guard (rate/secret) refuses unsigned calls.
 - Layer: backend entry. Priority: P1.
 

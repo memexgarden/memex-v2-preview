@@ -1,11 +1,11 @@
 {
   "fetch-tweet": {
-    "source": "functions/fetch-tweet.ts",
+    "source": "handlers/fetch-tweet.ts",
     "handler": "fetchTweet",
     "options": "fetchTweetOptions"
   },
   "manage-x-developer-credentials": {
-    "source": "functions/manage-x-developer-credentials.ts",
+    "source": "handlers/manage-x-developer-credentials.ts",
     "handler": "manageXDeveloperCredentials",
     "options": "manageXDeveloperCredentialsOptions"
   }
