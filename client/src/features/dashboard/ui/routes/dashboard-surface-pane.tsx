@@ -3,10 +3,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { DASHBOARD_COLUMN_RESIZE_HANDLE_WIDTH } from "../../utils/dashboard-layout-constants";
 
 export type DashboardSurfacePlacement =
-  | "single"
-  | "primary"
-  | "secondary"
-  | "hidden";
+  "single" | "primary" | "secondary" | "hidden";
 
 export function DashboardSurfacePane(props: {
   testId: string;

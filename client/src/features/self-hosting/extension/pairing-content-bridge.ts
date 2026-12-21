@@ -39,8 +39,7 @@ export function setupSelfHostedPairingContentBridge(): () => void {
       try {
         const message = parsePairingMessage(rawMessage);
         const response = (await chrome.runtime.sendMessage(message)) as
-          | { status?: string; message?: string }
-          | undefined;
+          { status?: string; message?: string } | undefined;
         publishResponse(requestId, response ?? { status: "error" });
       } catch (error) {
         publishResponse(requestId, {

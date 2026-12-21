@@ -4,11 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createFunctionHandler, type WrapperDeps } from "../_shared/wrapper.ts";
 
 type MigrationRunStatus =
-  | "queued"
-  | "running"
-  | "finalizing"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "finalizing" | "completed" | "failed";
 
 type MigrationRunRow = {
   id: string;

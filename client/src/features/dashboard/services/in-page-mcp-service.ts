@@ -78,8 +78,7 @@ export class DashboardInPageMcpService {
     // Browser agents can discover the endpoint immediately. Load schemas on its
     // first call, or when the browser supports native tool registration.
     let target:
-      | ReturnType<DashboardInPageMcpService["compileTarget"]>
-      | undefined;
+      ReturnType<DashboardInPageMcpService["compileTarget"]> | undefined;
     const getTarget = () => (target ??= this.compileTarget());
     const getToolDefinitions = async () =>
       (await getTarget()).gateways.map((gateway) => ({

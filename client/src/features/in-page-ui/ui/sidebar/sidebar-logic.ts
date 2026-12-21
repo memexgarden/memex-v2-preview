@@ -1147,8 +1147,7 @@ export class SidebarLogic extends Logic<
         });
 
       let initialDashboardEventBatch:
-        | SidebarLogicState["initialDashboardEventBatch"]
-        | undefined;
+        SidebarLogicState["initialDashboardEventBatch"] | undefined;
 
       if (hasInitialEditorCommandRequest) {
         this.initialDashboardEventBatchId += 1;
@@ -1215,8 +1214,7 @@ export class SidebarLogic extends Logic<
       }
 
       return this.deps.globalLogic.state.contentEntities?.[contentEntityId] as
-        | ContentEntity
-        | undefined;
+        ContentEntity | undefined;
     };
 
     const getCachedReferencesForContentEntity = (contentEntityId: string) =>

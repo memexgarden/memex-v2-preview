@@ -204,8 +204,7 @@ export async function streamSearch(
       void (async () => {
         let buildSearchSession: (() => Promise<void>) | undefined;
         let deferredChunkContextsPromise:
-          | Promise<DeferredSearchChunkContexts>
-          | undefined;
+          Promise<DeferredSearchChunkContexts> | undefined;
         let searchPhaseTimings: SearchServerPhaseTimings | undefined;
         try {
           if (

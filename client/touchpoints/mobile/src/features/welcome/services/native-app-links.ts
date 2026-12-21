@@ -24,9 +24,7 @@ export interface NativeAppLinkServiceDependencies {
     createURL(path: string): string;
   };
   shareIntentModule:
-    | { hasShareIntent(shareExtensionKey: string): boolean }
-    | null
-    | undefined;
+    { hasShareIntent(shareExtensionKey: string): boolean } | null | undefined;
   shareExtensionKey: string;
 }
 

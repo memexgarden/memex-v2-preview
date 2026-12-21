@@ -23,8 +23,7 @@ import type {
 export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
 export type CachedContentEntity = (
-  | ContentEntity
-  | OptimisticAnnotationEntity
+  ContentEntity | OptimisticAnnotationEntity
 ) & { unsaved?: boolean };
 
 export type SaveNotificationState =

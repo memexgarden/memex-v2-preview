@@ -1,11 +1,7 @@
 import path from "node:path";
 
 export type AgentRole =
-  | "author"
-  | "tester"
-  | "classifier"
-  | "fixer"
-  | "validator";
+  "author" | "tester" | "classifier" | "fixer" | "validator";
 export type ToolAction =
   | "scenario.read"
   | "scenario.propose"

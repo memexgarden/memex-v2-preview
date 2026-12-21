@@ -83,12 +83,10 @@ export class JevEvaluationLogic {
           },
           catch: (error) => error,
         }).pipe(
-          Effect.map(
-            (response): JevEvaluation<Q> => ({
-              ...response.evaluation,
-              source: "openrouter",
-            }),
-          ),
+          Effect.map((response): JevEvaluation<Q> => ({
+            ...response.evaluation,
+            source: "openrouter",
+          })),
           Effect.catch((error) => {
             if (
               !(error instanceof OpenRouterDecisionTransportError) ||

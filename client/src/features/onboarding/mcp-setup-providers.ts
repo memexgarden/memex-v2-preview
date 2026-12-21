@@ -2,12 +2,7 @@ import type { IconSource } from "../icons/types";
 import { PuzzleIcon } from "@/features/icons";
 
 export type McpSetupProviderId =
-  | "claude"
-  | "chatgpt"
-  | "grok"
-  | "openclaw"
-  | "hermes"
-  | "mcp";
+  "claude" | "chatgpt" | "grok" | "openclaw" | "hermes" | "mcp";
 
 export interface McpSetupProvider {
   id: McpSetupProviderId;

@@ -151,9 +151,7 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
 
   private handleNativeEvent = (event: Event) => {
     const message = (event as CustomEvent<unknown>).detail as
-      | MobileSavedPageNativeMessage
-      | null
-      | undefined;
+      MobileSavedPageNativeMessage | null | undefined;
     if (!message || typeof message !== "object") return;
     switch (message.type) {
       case MOBILE_SAVED_PAGE_STATE_MESSAGE_TYPE:

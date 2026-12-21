@@ -8,10 +8,7 @@ export interface MemexHandleValidationResult {
   isValid: boolean;
   message: string | null;
   issueKind:
-    | MemexHandleProfileEditIssue["kind"]
-    | "taken"
-    | "checkError"
-    | null;
+    MemexHandleProfileEditIssue["kind"] | "taken" | "checkError" | null;
   availabilityState: TaskState;
 }
 

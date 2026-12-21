@@ -44,11 +44,9 @@ type OnDemand<Implementation extends CoreBackgroundModules[string]> = Pick<
 
 /** The declared keys of a type, without those of its index signature. */
 type NamedKeys<T> = keyof {
-  [K in keyof T as string extends K
-    ? never
-    : number extends K
-      ? never
-      : K]: T[K];
+  [
+    K in keyof T as string extends K ? never : number extends K ? never : K
+  ]: T[K];
 };
 
 /**

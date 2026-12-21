@@ -650,10 +650,7 @@ export const getAnnotationPreviewModel = ({
   };
 };
 export type ResultCardAnnotationHydrationState =
-  | "idle"
-  | "running"
-  | "success"
-  | "partial-error";
+  "idle" | "running" | "success" | "partial-error";
 type ShrinkableTextBodyRenderProps = {
   textBodyRef?: React.Ref<HTMLDivElement>;
   isTextBodyClamped?: boolean;
@@ -970,13 +967,11 @@ export const renderAnnotationResultCardContent = (
         editorId={params.props.annotationEditorId as string | undefined}
         editorRef={
           params.props.annotationEditorRef as
-            | React.Ref<MemexEditorRef>
-            | undefined
+            React.Ref<MemexEditorRef> | undefined
         }
         onConfirm={
           params.props.onAnnotationEditConfirm as
-            | ((options?: EditorConfirmEditOptions) => void)
-            | undefined
+            ((options?: EditorConfirmEditOptions) => void) | undefined
         }
         onCancel={
           params.props.onAnnotationEditCancel as (() => void) | undefined

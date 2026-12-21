@@ -410,11 +410,9 @@ type TestOpenRouterMockResponseMap = {
       ) => MaybePromise<TestOpenRouterStreamResponse>);
   generateEmbedding: number[] | ((text: string) => MaybePromise<number[]>);
   generateEmbeddings:
-    | number[][]
-    | ((texts: string[]) => MaybePromise<number[][]>);
+    number[][] | ((texts: string[]) => MaybePromise<number[][]>);
   generateImageEmbedding:
-    | number[]
-    | ((imageUrl: string) => MaybePromise<number[]>);
+    number[] | ((imageUrl: string) => MaybePromise<number[]>);
   evaluateChatSearchNeed:
     | { action: "reuse-existing" | "search"; rationale?: string }
     | ((input: {
@@ -803,8 +801,7 @@ export class TestOpenRouterService implements OpenRouterServiceInterface {
       .join("\n");
 
     const explicitMockResponse = this.mockResponses.get("chat") as
-      | TestOpenRouterMockHandlerMap["chat"]
-      | undefined;
+      TestOpenRouterMockHandlerMap["chat"] | undefined;
     if (explicitMockResponse) {
       return explicitMockResponse(options);
     }
@@ -822,8 +819,7 @@ export class TestOpenRouterService implements OpenRouterServiceInterface {
     }
 
     const defaultMockResponse = this.defaultMockResponses.get("chat") as
-      | TestOpenRouterMockHandlerMap["chat"]
-      | undefined;
+      TestOpenRouterMockHandlerMap["chat"] | undefined;
     if (defaultMockResponse) {
       return defaultMockResponse(options);
     }

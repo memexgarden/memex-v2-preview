@@ -145,8 +145,7 @@ export type RegisteredUnaryFunctionName =
 export type RegisteredStreamFunctionName = "stream-search";
 
 export type RegisteredFunctionName =
-  | RegisteredUnaryFunctionName
-  | RegisteredStreamFunctionName;
+  RegisteredUnaryFunctionName | RegisteredStreamFunctionName;
 
 export type RegisteredFunctionIOMap = Pick<
   CloudFunctionMap,

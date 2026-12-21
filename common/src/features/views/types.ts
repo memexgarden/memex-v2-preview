@@ -16,12 +16,7 @@ import type { PublicUserProfile } from "../users/cloud-functions/types";
 export type ViewExpressionOperator = "AND" | "OR";
 
 export type ViewExpressionFamily =
-  | "query"
-  | "tag"
-  | "contentType"
-  | "time"
-  | "library"
-  | "aiFilter";
+  "query" | "tag" | "contentType" | "time" | "library" | "aiFilter";
 
 export type ViewQueryExpression = {
   type: "query";
@@ -74,9 +69,7 @@ export type ViewNotExpression = {
 };
 
 export type ViewExpression =
-  | ViewLeafExpression
-  | ViewGroupExpression
-  | ViewNotExpression;
+  ViewLeafExpression | ViewGroupExpression | ViewNotExpression;
 
 export type ViewRootExpression = ViewExpression;
 

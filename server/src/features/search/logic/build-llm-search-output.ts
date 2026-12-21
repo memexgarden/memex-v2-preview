@@ -78,8 +78,7 @@ async function buildLlmReadyReferences(params: {
 
   for (const referenceId of referenceIds) {
     const entity = params.entityById.get(referenceId) as
-      | MaybeContentEntity
-      | undefined;
+      MaybeContentEntity | undefined;
 
     if (!entity) {
       continue;

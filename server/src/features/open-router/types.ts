@@ -33,8 +33,7 @@ const SEARCH_REWRITE_SUPPORTED_CONTENT_TYPES = [
 type SearchRewriteContentType =
   (typeof SEARCH_REWRITE_SUPPORTED_CONTENT_TYPES)[number];
 type SearchRewriteQueryIntent =
-  | "broad-information-gathering"
-  | "specific-content-question";
+  "broad-information-gathering" | "specific-content-question";
 
 export interface SearchRewriteFallbackInfo {
   primaryModel: string;

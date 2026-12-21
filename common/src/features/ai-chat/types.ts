@@ -68,9 +68,7 @@ interface FileContentPart {
 }
 
 export type OpenRouterContentPart =
-  | TextContentPart
-  | ImageUrlContentPart
-  | FileContentPart;
+  TextContentPart | ImageUrlContentPart | FileContentPart;
 
 export interface AIChatSelectedModel {
   id: string;
@@ -99,9 +97,7 @@ export interface OpenRouterApiKeyStatus {
 
 export type AIChatSelectedModelsMode = "default" | "custom";
 export type AIChatModelClassification =
-  | "powerful"
-  | "day-to-day-driver"
-  | "quick-and-good-enough";
+  "powerful" | "day-to-day-driver" | "quick-and-good-enough";
 
 export interface OpenRouterModelSummary extends AIChatSelectedModel {
   provider?: string;
@@ -176,8 +172,7 @@ export const DEFAULT_AI_CHAT_SELECTED_MODEL_IDS = [
 
 export function normalizeAIChatSelectedModelsMode(params: {
   storedConfig:
-    | { selectedModels?: unknown; selectedModelsMode?: unknown }
-    | undefined;
+    { selectedModels?: unknown; selectedModelsMode?: unknown } | undefined;
 }): AIChatSelectedModelsMode {
   if (params.storedConfig?.selectedModelsMode === "custom") {
     return "custom";

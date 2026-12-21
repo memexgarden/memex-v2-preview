@@ -107,7 +107,7 @@ export const scrollElementIntoLocalContainers = (
   };
   const doc = element.ownerDocument;
 
-  for (let parent = getParentNode(element); parent; ) {
+  for (let parent = getParentNode(element); parent;) {
     if (parent.nodeType !== Node.ELEMENT_NODE) {
       parent = getParentNode(parent);
       continue;

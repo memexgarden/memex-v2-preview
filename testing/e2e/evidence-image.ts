@@ -103,7 +103,7 @@ export async function measure(
       }
       if (!deepest) continue;
       let match: Element | null = null;
-      for (let node: Element | null = deepest; node; ) {
+      for (let node: Element | null = deepest; node;) {
         const rect = node.getBoundingClientRect();
         if (
           Math.abs(rect.x - box.x) <= 1.5 &&

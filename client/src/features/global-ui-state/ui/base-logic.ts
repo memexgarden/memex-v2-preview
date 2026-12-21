@@ -8254,14 +8254,11 @@ export abstract class BaseGlobalUILogic<
     tagIds: TagEntity["id"][];
   }): {
     previousAnnotationEntity:
-      | ExtGlobalUIState["contentEntities"][string]
-      | undefined;
+      ExtGlobalUIState["contentEntities"][string] | undefined;
     previousAnnotationRefs:
-      | ExtGlobalUIState["referencesByContentEntityId"][string]
-      | undefined;
+      ExtGlobalUIState["referencesByContentEntityId"][string] | undefined;
     previousTargetRefs:
-      | ExtGlobalUIState["referencesByContentEntityId"][string]
-      | undefined;
+      ExtGlobalUIState["referencesByContentEntityId"][string] | undefined;
     previousAdditionalTargetRefs: Record<
       string,
       ExtGlobalUIState["referencesByContentEntityId"][string] | undefined
@@ -8296,8 +8293,7 @@ export abstract class BaseGlobalUILogic<
     > = {};
     const changedReferenceTargetIds = new Set<ContentEntity["id"]>();
     let nextReferencesByContentEntityId:
-      | ExtGlobalUIState["referencesByContentEntityId"]
-      | undefined;
+      ExtGlobalUIState["referencesByContentEntityId"] | undefined;
     const setReferenceRow = (
       referenceTargetId: ContentEntity["id"],
       nextReferenceRow: NormalizedContentReferences,
@@ -8436,14 +8432,11 @@ export abstract class BaseGlobalUILogic<
     noteId: AnnotationEntity["id"];
     targetContentId: ContentEntity["id"];
     previousAnnotationEntity:
-      | ExtGlobalUIState["contentEntities"][string]
-      | undefined;
+      ExtGlobalUIState["contentEntities"][string] | undefined;
     previousAnnotationRefs:
-      | ExtGlobalUIState["referencesByContentEntityId"][string]
-      | undefined;
+      ExtGlobalUIState["referencesByContentEntityId"][string] | undefined;
     previousTargetRefs:
-      | ExtGlobalUIState["referencesByContentEntityId"][string]
-      | undefined;
+      ExtGlobalUIState["referencesByContentEntityId"][string] | undefined;
     previousAdditionalTargetRefs?: Record<
       string,
       ExtGlobalUIState["referencesByContentEntityId"][string] | undefined
@@ -8462,8 +8455,7 @@ export abstract class BaseGlobalUILogic<
       ...this.state.contentEntities,
     };
     let nextReferencesByContentEntityId:
-      | ExtGlobalUIState["referencesByContentEntityId"]
-      | undefined;
+      ExtGlobalUIState["referencesByContentEntityId"] | undefined;
     const changedReferenceTargetIds =
       params.changedReferenceTargetIds == null
         ? null
@@ -8476,8 +8468,7 @@ export abstract class BaseGlobalUILogic<
     const restoreReferenceRow = (
       referenceTargetId: ContentEntity["id"],
       previousRefs:
-        | ExtGlobalUIState["referencesByContentEntityId"][string]
-        | undefined,
+        ExtGlobalUIState["referencesByContentEntityId"][string] | undefined,
     ) => {
       nextReferencesByContentEntityId ??= {
         ...this.state.referencesByContentEntityId,
@@ -8533,8 +8524,7 @@ export abstract class BaseGlobalUILogic<
 
     for (const refId of params.referenceIds) {
       const entity = this.resolveCachedContentEntityByAnyId(refId) as
-        | ContentEntity
-        | undefined;
+        ContentEntity | undefined;
       if (entity?.type !== "selector") {
         continue;
       }
@@ -8983,8 +8973,7 @@ export abstract class BaseGlobalUILogic<
     return this.withTabBlocking(async () => {
       let noteId: AnnotationEntity["id"] | undefined;
       let optimisticCacheSnapshot:
-        | ReturnType<typeof this.applyOptimisticNoteToCache>
-        | undefined;
+        ReturnType<typeof this.applyOptimisticNoteToCache> | undefined;
       let didApplyOptimisticNote = false;
       let optimisticReferenceTargetId = targetContentId;
       let unsavedAnnotationSaveEntry: UnsavedAnnotationSaveEntry | undefined;

@@ -117,8 +117,7 @@ export async function isServerUpdateRequired(
     MEMEX_COMPATIBILITY_STORAGE_KEY,
   );
   const entries = stored[MEMEX_COMPATIBILITY_STORAGE_KEY] as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   const parsed = memexStoredCompatibilitySchema.safeParse(
     entries?.[profile.id],
   );

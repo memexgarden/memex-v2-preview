@@ -129,8 +129,7 @@ async function seedTestUserProfileWithRetry(params: {
 
 type GlobalWithTestFunctionHeaders = typeof globalThis & {
   [MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY]?:
-    | CloudFunctionRequestHeadersProvider
-    | undefined;
+    CloudFunctionRequestHeadersProvider | undefined;
 };
 
 let cachedLocalEnv: Record<string, string> | null = null;

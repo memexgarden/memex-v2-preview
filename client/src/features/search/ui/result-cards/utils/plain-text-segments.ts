@@ -1,8 +1,7 @@
 import type { TwitterProfileBioLink } from "@app/common/features/page-interactions/types";
 
 export type PlainTextSegment =
-  | { kind: "text"; text: string }
-  | { kind: "link"; text: string; href: string };
+  { kind: "text"; text: string } | { kind: "link"; text: string; href: string };
 
 export type PlainTextLinkOptions = {
   /** Short links (t.co) and the links that they stand for. */

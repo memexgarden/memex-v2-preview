@@ -287,8 +287,7 @@ export class UniversalResultCardViewLogic extends Logic<
     contentId: string;
     isCancelled: () => boolean;
     addContentEntitiesToCache:
-      | ((entities: ContentEntity[]) => void)
-      | undefined;
+      ((entities: ContentEntity[]) => void) | undefined;
   }): Promise<void> => {
     try {
       const [updatedEntity] =

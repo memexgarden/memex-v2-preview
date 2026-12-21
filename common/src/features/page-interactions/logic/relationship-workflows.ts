@@ -1,9 +1,5 @@
 export type ContentEntityRelationshipType =
-  | "reference"
-  | "reply"
-  | "chunks"
-  | "selector"
-  | null;
+  "reference" | "reply" | "chunks" | "selector" | null;
 
 export type ContentEntityRelationshipInput = {
   sourceContentId: string;

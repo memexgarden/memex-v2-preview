@@ -137,7 +137,7 @@
                     : ve;
                 Ge && Ge(fe, null);
                 let re = ie.length;
-                for (; re--; ) {
+                for (; re--;) {
                   let bt = ie[re];
                   if (typeof bt == "string") {
                     const $ = xe(bt);
@@ -164,7 +164,7 @@
                 return ie;
               }
               function cn(fe, ie) {
-                for (; fe !== null; ) {
+                for (; fe !== null;) {
                   const re = Q(fe, ie);
                   if (re) {
                     if (re.get) return pn(re.get);
@@ -1409,38 +1409,34 @@
                     if (!(ls && !fi[je] && gn(yr, je))) {
                       if (!(Tl && gn(Yr, je))) {
                         if (!lr[je] || fi[je]) {
-                          if (
-                            !(
-                              ($l(q) &&
-                                ((Zn.tagNameCheck instanceof RegExp &&
-                                  gn(Zn.tagNameCheck, q)) ||
-                                  (Zn.tagNameCheck instanceof Function &&
-                                    Zn.tagNameCheck(q))) &&
-                                ((Zn.attributeNameCheck instanceof RegExp &&
-                                  gn(Zn.attributeNameCheck, je)) ||
-                                  (Zn.attributeNameCheck instanceof Function &&
-                                    Zn.attributeNameCheck(je)))) ||
-                              (je === "is" &&
-                                Zn.allowCustomizedBuiltInElements &&
-                                ((Zn.tagNameCheck instanceof RegExp &&
-                                  gn(Zn.tagNameCheck, st)) ||
-                                  (Zn.tagNameCheck instanceof Function &&
-                                    Zn.tagNameCheck(st))))
-                            )
-                          )
+                          if (!(
+                            ($l(q) &&
+                              ((Zn.tagNameCheck instanceof RegExp &&
+                                gn(Zn.tagNameCheck, q)) ||
+                                (Zn.tagNameCheck instanceof Function &&
+                                  Zn.tagNameCheck(q))) &&
+                              ((Zn.attributeNameCheck instanceof RegExp &&
+                                gn(Zn.attributeNameCheck, je)) ||
+                                (Zn.attributeNameCheck instanceof Function &&
+                                  Zn.attributeNameCheck(je)))) ||
+                            (je === "is" &&
+                              Zn.allowCustomizedBuiltInElements &&
+                              ((Zn.tagNameCheck instanceof RegExp &&
+                                gn(Zn.tagNameCheck, st)) ||
+                                (Zn.tagNameCheck instanceof Function &&
+                                  Zn.tagNameCheck(st))))
+                          ))
                             return !1;
                         } else if (!hs[je]) {
                           if (!gn(Cl, mn(st, fo, ""))) {
-                            if (
-                              !(
-                                (je === "src" ||
-                                  je === "xlink:href" ||
-                                  je === "href") &&
-                                q !== "script" &&
-                                Jt(st, "data:") === 0 &&
-                                Il[q]
-                              )
-                            ) {
+                            if (!(
+                              (je === "src" ||
+                                je === "xlink:href" ||
+                                je === "href") &&
+                              q !== "script" &&
+                              Jt(st, "data:") === 0 &&
+                              Il[q]
+                            )) {
                               if (!(Al && !gn(La, mn(st, fo, "")))) {
                                 if (st) return !1;
                               }
@@ -1466,7 +1462,7 @@
                       forceKeepAttr: void 0,
                     };
                     let dn = je.length;
-                    for (; dn--; ) {
+                    for (; dn--;) {
                       const Cr = je[dn],
                         { name: wr, namespaceURI: Nr, value: _r } = Cr,
                         Rr = or(wr);
@@ -1585,14 +1581,14 @@
                     }
                     je && ds && Ea(je.firstChild);
                     const wr = vs(Yo ? mt : je);
-                    for (; (dn = wr.nextNode()); )
+                    for (; (dn = wr.nextNode());)
                       (Wl(dn),
                         ys(dn),
                         dn.content instanceof $ && Hl(dn.content));
                     if (Yo) return mt;
                     if (mo) {
                       if (hi)
-                        for (Cr = Kt.call(je.ownerDocument); je.firstChild; )
+                        for (Cr = Kt.call(je.ownerDocument); je.firstChild;)
                           Cr.appendChild(je.firstChild);
                       else Cr = je;
                       return (
@@ -3304,7 +3300,7 @@
                 er = Y.options.__e;
               Y.options.__e = function ($, ne, pe, be) {
                 if ($.then) {
-                  for (var Ae, Qe = ne; (Qe = Qe.__); )
+                  for (var Ae, Qe = ne; (Qe = Qe.__);)
                     if ((Ae = Qe.__c) && Ae.__c)
                       return (
                         ne.__e == null &&
@@ -3458,8 +3454,8 @@
                   $.props.revealOrder &&
                     ($.props.revealOrder[0] !== "t" || !$.l.size))
                 )
-                  for (pe = $.i; pe; ) {
-                    for (; pe.length > 3; ) pe.pop()();
+                  for (pe = $.i; pe;) {
+                    for (; pe.length > 3;) pe.pop()();
                     if (pe[1] < pe[0]) break;
                     $.i = pe = pe[2];
                   }
@@ -3534,7 +3530,7 @@
                   ((this.i = null), (this.l = new Map()));
                   var ne = (0, Y.toChildArray)($.children);
                   $.revealOrder && $.revealOrder[0] === "b" && ne.reverse();
-                  for (var pe = ne.length; pe--; )
+                  for (var pe = ne.length; pe--;)
                     this.l.set(ne[pe], (this.i = [1, 0, this.i]));
                   return $.children;
                 }),
@@ -3633,16 +3629,14 @@
                       Qe = be.indexOf("-") === -1;
                     for (var Rt in pe) {
                       var wn = pe[Rt];
-                      if (
-                        !(
-                          (Rt === "value" &&
-                            "defaultValue" in pe &&
-                            wn == null) ||
-                          (Vr && Rt === "children" && be === "noscript") ||
-                          Rt === "class" ||
-                          Rt === "className"
-                        )
-                      ) {
+                      if (!(
+                        (Rt === "value" &&
+                          "defaultValue" in pe &&
+                          wn == null) ||
+                        (Vr && Rt === "children" && be === "noscript") ||
+                        Rt === "class" ||
+                        Rt === "className"
+                      )) {
                         var $e = Rt.toLowerCase();
                         (Rt === "defaultValue" &&
                         "value" in pe &&
@@ -3939,7 +3933,7 @@
               }
               function wt() {
                 var G, V, le, Ee, ke, H, se, Se;
-                for (Ze.sort(ut); (G = Ze.shift()); )
+                for (Ze.sort(ut); (G = Ze.shift());)
                   G.__d &&
                     ((V = Ze.length),
                     (Ee = void 0),
@@ -4088,7 +4082,7 @@
                 )
                   return le;
                 if (Ee > (fe != null && !(2 & fe.__u) ? 1 : 0))
-                  for (ke = le - 1, H = le + 1; ke >= 0 || H < V.length; ) {
+                  for (ke = le - 1, H = le + 1; ke >= 0 || H < V.length;) {
                     if (ke >= 0) {
                       if (
                         (fe = V[ke]) &&
@@ -4354,7 +4348,7 @@
                         )
                           Se = Se.nextSibling;
                         ((H[H.indexOf(Se)] = null), (V.__e = Se));
-                      } else for (sr = H.length; sr--; ) gn(H[sr]);
+                      } else for (sr = H.length; sr--;) gn(H[sr]);
                     else ((V.__e = le.__e), (V.__k = le.__k));
                     de.__e(bn, V, le);
                   }
@@ -4476,7 +4470,7 @@
                     ),
                     H != null)
                   )
-                    for (ie = H.length; ie--; ) gn(H[ie]);
+                    for (ie = H.length; ie--;) gn(H[ie]);
                   Se ||
                     ((ie = "value"),
                     Qe == "progress" && ne == null
@@ -4621,7 +4615,7 @@
               ((Y = mn.slice),
                 (de = {
                   __e: function (G, V, le, Ee) {
-                    for (var ke, H, se; (V = V.__); )
+                    for (var ke, H, se; (V = V.__);)
                       if ((ke = V.__c) && !ke.__)
                         try {
                           if (
@@ -4868,7 +4862,7 @@
                 return Pe.__;
               }
               function wt() {
-                for (var Pe; (Pe = St.shift()); )
+                for (var Pe; (Pe = St.shift());)
                   if (Pe.__P && Pe.__H)
                     try {
                       (Pe.__H.__h.forEach(gr),
@@ -5691,7 +5685,7 @@
                       else {
                         let m = c,
                           p = 0;
-                        for (; p < h.path.length; ) {
+                        for (; p < h.path.length;) {
                           const g = h.path[p];
                           (p === h.path.length - 1
                             ? ((m[g] = m[g] || {
@@ -7637,12 +7631,10 @@
                 const { status: c, ctx: u } = this._processInputParams(s),
                   { shape: d, keys: h } = this._getCached(),
                   m = [];
-                if (
-                  !(
-                    this._def.catchall instanceof bt &&
-                    this._def.unknownKeys === "strip"
-                  )
-                )
+                if (!(
+                  this._def.catchall instanceof bt &&
+                  this._def.unknownKeys === "strip"
+                ))
                   for (const g in u.data) h.includes(g) || m.push(g);
                 const p = [];
                 for (const g of h) {
@@ -7835,7 +7827,7 @@
                     if (s && !s[c]) l[c] = this.shape[c];
                     else {
                       let d = this.shape[c];
-                      for (; d instanceof Ye; ) d = d._def.innerType;
+                      for (; d instanceof Ye;) d = d._def.innerType;
                       l[c] = d;
                     }
                   }),
@@ -11333,7 +11325,7 @@
             }
             function cy(i) {
               let s = ko(i);
-              for (; Da(s) && !yi(s); ) {
+              for (; Da(s) && !yi(s);) {
                 if (Su(s)) return s;
                 if (Yl(s)) return null;
                 s = ko(s);
@@ -11458,7 +11450,7 @@
                   _ = c && Ca(c) ? aa(c) : c;
                 let x = k,
                   S = Au(x);
-                for (; S && c && _ !== x; ) {
+                for (; S && c && _ !== x;) {
                   const C = wi(S),
                     E = S.getBoundingClientRect(),
                     A = Sa(S),
@@ -11598,7 +11590,7 @@
                 u = null;
               const d = Sa(i).position === "fixed";
               let h = d ? ko(i) : i;
-              for (; Ca(h) && !yi(h); ) {
+              for (; Ca(h) && !yi(h);) {
                 const m = Sa(h),
                   p = Su(h);
                 (!p && m.position === "fixed" && (u = null),
@@ -11688,14 +11680,14 @@
               if (Yl(i)) return l;
               if (!Da(i)) {
                 let u = ko(i);
-                for (; u && !yi(u); ) {
+                for (; u && !yi(u);) {
                   if (Ca(u) && !Ru(u)) return u;
                   u = ko(u);
                 }
                 return l;
               }
               let c = Mh(i, s);
-              for (; c && ly(c) && Ru(c); ) c = Mh(c, s);
+              for (; c && ly(c) && Ru(c);) c = Mh(c, s);
               return c && yi(c) && Ru(c) && !Su(c) ? l : c || cy(i) || l;
             }
             const _y = function (i) {
@@ -13937,7 +13929,7 @@
                   u,
                   d = "";
                 const h = i.length % 3;
-                for (let m = 0; m < i.length; ) {
+                for (let m = 0; m < i.length;) {
                   if (
                     (l = i.charCodeAt(m++)) > 255 ||
                     (c = i.charCodeAt(m++)) > 255 ||
@@ -14033,7 +14025,7 @@
                   l = "",
                   c,
                   u;
-                for (let d = 0; d < i.length; )
+                for (let d = 0; d < i.length;)
                   ((s =
                     (Xl[i.charAt(d++)] << 18) |
                     (Xl[i.charAt(d++)] << 12) |
@@ -15719,8 +15711,8 @@
                 for (let w = 0; w < h.length; w++)
                   if (s.charAt(w) === "h") {
                     let k = (M_(g / m[w], p / m[w]) / ed) * 180;
-                    for (; k < 0; ) k += 360;
-                    for (; k >= 360; ) k -= 360;
+                    for (; k < 0;) k += 360;
+                    for (; k >= 360;) k -= 360;
                     h[w] = k;
                   } else h[w] = h[w] / m[w];
                 return ((b /= c), new Me(h, s).alpha(b > 0.99999 ? 1 : b, !0));
@@ -15784,7 +15776,7 @@
                   if (m != null) {
                     const T = m.length - 1;
                     let z = 0;
-                    for (; z < T && O >= m[z]; ) z++;
+                    for (; z < T && O >= m[z];) z++;
                     return z - 1;
                   }
                   return 0;
@@ -15867,7 +15859,7 @@
                         (N = (D) => {
                           if (D <= 0 || D >= 1) return D;
                           let P = 0;
-                          for (; D >= M[P + 1]; ) P++;
+                          for (; D >= M[P + 1];) P++;
                           const L = (D - M[P]) / (M[P + 1] - M[P]);
                           return z[P] + L * (z[P + 1] - z[P]);
                         });
@@ -15903,7 +15895,7 @@
                             te = 0,
                             ee = 1,
                             ae = 20;
-                          for (; Math.abs(K) > 0.01 && ae-- > 0; )
+                          for (; Math.abs(K) > 0.01 && ae-- > 0;)
                             (function () {
                               return (
                                 D && (K *= -1),
@@ -16238,7 +16230,7 @@
                   _ = null;
                 ((_ = []), _.push(c));
                 for (let C = 1; C < l; C++) _.push(c + (C / l) * (u - c));
-                for (_.push(u); w; ) {
+                for (_.push(u); w;) {
                   for (let E = 0; E < l; E++) b[E] = 0;
                   for (let E = 0; E < p; E++) {
                     const A = d[E];
@@ -17198,7 +17190,7 @@
                   d = 4e4;
                 const h = 0.4;
                 let m;
-                for (; d - u > h; ) {
+                for (; d - u > h;) {
                   m = (d + u) * 0.5;
                   const p = fp(m);
                   p[2] / p[0] >= c / l ? (d = m) : (u = m);
@@ -17365,7 +17357,7 @@
                     l || ((s = d), (l = !0));
                   }
                 };
-                for (; i.H.size || i.M.size || i.L.size; )
+                for (; i.H.size || i.M.size || i.L.size;)
                   (i.D.clear(),
                     i.H.forEach(c),
                     i.H.clear(),
@@ -17488,7 +17480,7 @@
                       F = new Set(),
                       I = new Set(),
                       O = [[A, N]];
-                    for (; O.length > 0; ) {
+                    for (; O.length > 0;) {
                       const [T, z] = O[O.length - 1];
                       if (I.has(T)) {
                         O.pop();
@@ -18658,7 +18650,7 @@
                 s,
                 l,
                 c = "";
-              for (; i < arguments.length; )
+              for (; i < arguments.length;)
                 (s = arguments[i++]) &&
                   (l = zp(s)) &&
                   (c && (c += " "), (c += l));
@@ -19932,7 +19924,7 @@
                   : mc;
               Gp && Gp(i, null);
               let c = s.length;
-              for (; c--; ) {
+              for (; c--;) {
                 let u = s[c];
                 if (typeof u == "string") {
                   const d = l(u);
@@ -19958,7 +19950,7 @@
               return s;
             }
             function Ds(i, s) {
-              for (; i !== null; ) {
+              for (; i !== null;) {
                 const c = B2(i, s);
                 if (c) {
                   if (c.get) return oa(c.get);
@@ -21198,38 +21190,34 @@
                   if (!(Et && !dt[Fe] && Qr(te, Fe))) {
                     if (!(Lt && Qr(ee, Fe))) {
                       if (!oe[Fe] || dt[Fe]) {
-                        if (
-                          !(
-                            (_l(X) &&
-                              ((De.tagNameCheck instanceof RegExp &&
-                                Qr(De.tagNameCheck, X)) ||
-                                (De.tagNameCheck instanceof Function &&
-                                  De.tagNameCheck(X))) &&
-                              ((De.attributeNameCheck instanceof RegExp &&
-                                Qr(De.attributeNameCheck, Fe)) ||
-                                (De.attributeNameCheck instanceof Function &&
-                                  De.attributeNameCheck(Fe)))) ||
-                            (Fe === "is" &&
-                              De.allowCustomizedBuiltInElements &&
-                              ((De.tagNameCheck instanceof RegExp &&
-                                Qr(De.tagNameCheck, gt)) ||
-                                (De.tagNameCheck instanceof Function &&
-                                  De.tagNameCheck(gt))))
-                          )
-                        )
+                        if (!(
+                          (_l(X) &&
+                            ((De.tagNameCheck instanceof RegExp &&
+                              Qr(De.tagNameCheck, X)) ||
+                              (De.tagNameCheck instanceof Function &&
+                                De.tagNameCheck(X))) &&
+                            ((De.attributeNameCheck instanceof RegExp &&
+                              Qr(De.attributeNameCheck, Fe)) ||
+                              (De.attributeNameCheck instanceof Function &&
+                                De.attributeNameCheck(Fe)))) ||
+                          (Fe === "is" &&
+                            De.allowCustomizedBuiltInElements &&
+                            ((De.tagNameCheck instanceof RegExp &&
+                              Qr(De.tagNameCheck, gt)) ||
+                              (De.tagNameCheck instanceof Function &&
+                                De.tagNameCheck(gt))))
+                        ))
                           return !1;
                       } else if (!Bt[Fe]) {
                         if (!Qr(Ce, Ls(gt, ye, ""))) {
-                          if (
-                            !(
-                              (Fe === "src" ||
-                                Fe === "xlink:href" ||
-                                Fe === "href") &&
-                              X !== "script" &&
-                              W2(gt, "data:") === 0 &&
-                              Mt[X]
-                            )
-                          ) {
+                          if (!(
+                            (Fe === "src" ||
+                              Fe === "xlink:href" ||
+                              Fe === "href") &&
+                            X !== "script" &&
+                            W2(gt, "data:") === 0 &&
+                            Mt[X]
+                          )) {
                             if (!(en && !Qr(ae, Ls(gt, ye, "")))) {
                               if (gt) return !1;
                             }
@@ -21255,7 +21243,7 @@
                     forceKeepAttr: void 0,
                   };
                   let Yn = Fe.length;
-                  for (; Yn--; ) {
+                  for (; Yn--;) {
                     const Wr = Fe[Yn],
                       { name: Lr, namespaceURI: ra, value: Ga } = Wr,
                       kl = sn(Lr);
@@ -21372,12 +21360,12 @@
                   }
                   Fe && Re && Gt(Fe.firstChild);
                   const Lr = Qn(pt ? At : Fe);
-                  for (; (Yn = Lr.nextNode()); )
+                  for (; (Yn = Lr.nextNode());)
                     (wl(Yn), W1(Yn), Yn.content instanceof d && cT(Yn.content));
                   if (pt) return At;
                   if (lt) {
                     if (tt)
-                      for (Wr = T.call(Fe.ownerDocument); Fe.firstChild; )
+                      for (Wr = T.call(Fe.ownerDocument); Fe.firstChild;)
                         Wr.appendChild(Fe.firstChild);
                     else Wr = Fe;
                     return (
@@ -21864,7 +21852,7 @@
               Fs = (i, s, l) => {
                 const c = Ut(s) ? s.split(".") : s;
                 let u = 0;
-                for (; u < c.length - 1; ) {
+                for (; u < c.length - 1;) {
                   if (cg(i)) return {};
                   const d = lg(c[u]);
                   (!i[d] && l && (i[d] = new l()),
@@ -21884,7 +21872,7 @@
                 let d = s[s.length - 1],
                   h = s.slice(0, s.length - 1),
                   m = Fs(i, h, Object);
-                for (; m.obj === void 0 && h.length; )
+                for (; m.obj === void 0 && h.length;)
                   ((d = `${h[h.length - 1]}.${d}`),
                     (h = h.slice(0, h.length - 1)),
                     (m = Fs(i, h, Object)),
@@ -21982,7 +21970,7 @@
                     : void 0;
                 const c = s.split(l);
                 let u = i;
-                for (let d = 0; d < c.length; ) {
+                for (let d = 0; d < c.length;) {
                   if (!u || typeof u != "object") return;
                   let h,
                     m = "";
@@ -22824,7 +22812,7 @@
                             }
                           }
                           let F;
-                          for (; (F = R.pop()); )
+                          for (; (F = R.pop());)
                             this.isValidLookup(c) ||
                               ((d = F), (c = this.getResource(N, C, F, l)));
                         }));
@@ -23305,7 +23293,7 @@
                         this.escapeValue ? Nd(this.escape(x)) : Nd(x),
                     },
                   ].forEach((x) => {
-                    for (m = 0; (d = x.regex.exec(s)); ) {
+                    for (m = 0; (d = x.regex.exec(s));) {
                       const S = d[1].trim();
                       if (((h = g(S)), h === void 0))
                         if (typeof b == "function") {
@@ -23382,7 +23370,7 @@
                     p
                   );
                 };
-                for (; (u = this.nestingRegexp.exec(s)); ) {
+                for (; (u = this.nestingRegexp.exec(s));) {
                   let p = [];
                   ((h = W({}, c)),
                     (h = h.replace && !Ut(h.replace) ? h.replace : h),
@@ -24587,7 +24575,7 @@
                   comment: c !== -1 ? i.slice(4, c) : "",
                 };
               }
-              for (var u = new RegExp(Ex), d = null; (d = u.exec(i)) !== null; )
+              for (var u = new RegExp(Ex), d = null; (d = u.exec(i)) !== null;)
                 if (d[0].trim())
                   if (d[1]) {
                     var h = d[1].trim(),
@@ -27123,20 +27111,18 @@
               Jg = ({ size: i = "w-8 h-8", max: s = 4 }) => {
                 var l, c, u, d, h;
                 const [m] = Le(En);
-                if (
-                  !(
-                    (d =
-                      (u =
-                        (c =
-                          (l = m == null ? void 0 : m.messenger) == null
-                            ? void 0
-                            : l.config) == null
+                if (!(
+                  (d =
+                    (u =
+                      (c =
+                        (l = m == null ? void 0 : m.messenger) == null
                           ? void 0
-                          : c.style) == null
+                          : l.config) == null
                         ? void 0
-                        : u.avatars) != null && d.show
-                  )
-                )
+                        : c.style) == null
+                      ? void 0
+                      : u.avatars) != null && d.show
+                ))
                   return null;
                 const p =
                   m != null && m.activeTeam
@@ -32300,9 +32286,9 @@
             function jc() {
               if (Po > 1) Po--;
               else {
-                for (var i, s = !1; tl !== void 0; ) {
+                for (var i, s = !1; tl !== void 0;) {
                   var l = tl;
-                  for (tl = void 0, sf++; l !== void 0; ) {
+                  for (tl = void 0, sf++; l !== void 0;) {
                     var c = l.o;
                     if (((l.o = void 0), (l.f &= -3), !(8 & l.f) && eb(l)))
                       try {
@@ -32471,7 +32457,7 @@
               }
             }
             function nb(i) {
-              for (var s = i.s, l = void 0; s !== void 0; ) {
+              for (var s = i.s, l = void 0; s !== void 0;) {
                 var c = s.p;
                 (s.i === -1
                   ? (s.S.U(s),
@@ -32620,7 +32606,7 @@
                 c = y5(l);
               c.value = l;
               var u = (0, he.Kr)(function () {
-                for (var d = s, h = s.__v; (h = h.__); )
+                for (var d = s, h = s.__v; (h = h.__);)
                   if (h.__c) {
                     h.__c.__$f |= 4;
                     break;
@@ -32820,7 +32806,7 @@
               };
             function k5() {
               v(function () {
-                for (var i; (i = ib.shift()); ) Io.call(i);
+                for (var i; (i = ib.shift());) Io.call(i);
               });
             }
             function x5() {
@@ -32828,7 +32814,7 @@
             }
             function E5() {
               g5(function () {
-                for (var i; (i = sb.shift()); ) Io.call(i);
+                for (var i; (i = sb.shift());) Io.call(i);
               });
             }
             function lb() {
@@ -35280,7 +35266,7 @@
                 p = on(mf(et(on(m, Fr), d)), Fr);
               const g = (((s - 1) >>> 6) << 6) + (((s - 1) >>> 0) & 63) - 63;
               let b = 0;
-              for (; s > 64; ) {
+              for (; s > 64;) {
                 ((h = on(kr(et(et(et(h, m), l.lo), Pn(i, b + 8)), 37), ii)),
                   (m = on(kr(et(et(m, l.hi), Pn(i, b + 48)), 42), ii)),
                   (h = Mo(h, c.hi)),
@@ -35536,7 +35522,7 @@
                 d = !1;
               return new TransformStream({
                 transform(h, m) {
-                  for (l.push(h); ; ) {
+                  for (l.push(h); ;) {
                     if (c === 0) {
                       if (Gc(l) < 1) break;
                       const p = Kc(l, 1);
@@ -36263,7 +36249,7 @@
               let u = eS.exec(i || ""),
                 d = {},
                 h = 14;
-              for (; h--; ) d[tS[h]] = u[h] || "";
+              for (; h--;) d[tS[h]] = u[h] || "";
               return (
                 l != -1 &&
                   c != -1 &&
@@ -36523,13 +36509,11 @@
                 }
               }
               _getWritablePackets() {
-                if (
-                  !(
-                    this._maxPayload &&
-                    this.transport.name === "polling" &&
-                    this.writeBuffer.length > 1
-                  )
-                )
+                if (!(
+                  this._maxPayload &&
+                  this.transport.name === "polling" &&
+                  this.writeBuffer.length > 1
+                ))
                   return this.writeBuffer;
                 let l = 1;
                 for (let c = 0; c < this.writeBuffer.length; c++) {
@@ -37010,7 +36994,7 @@
                   throw new Error("unknown packet type " + c.type);
                 if (c.type === hn.BINARY_EVENT || c.type === hn.BINARY_ACK) {
                   const d = l + 1;
-                  for (; s.charAt(++l) !== "-" && l != s.length; );
+                  for (; s.charAt(++l) !== "-" && l != s.length;);
                   const h = s.substring(d, l);
                   if (h != Number(h) || s.charAt(l) !== "-")
                     throw new Error("Illegal attachments");
@@ -37018,13 +37002,13 @@
                 }
                 if (s.charAt(l + 1) === "/") {
                   const d = l + 1;
-                  for (; ++l && !(s.charAt(l) === "," || l === s.length); );
+                  for (; ++l && !(s.charAt(l) === "," || l === s.length););
                   c.nsp = s.substring(d, l);
                 } else c.nsp = "/";
                 const u = s.charAt(l + 1);
                 if (u !== "" && Number(u) == u) {
                   const d = l + 1;
-                  for (; ++l; ) {
+                  for (; ++l;) {
                     const h = s.charAt(l);
                     if (h == null || Number(h) != h) {
                       --l;
@@ -38135,7 +38119,7 @@
                 );
               }
               processBufferedEvents() {
-                for (; this.eventBuffer.length > 0; ) {
+                for (; this.eventBuffer.length > 0;) {
                   const { event: s, data: l } = this.eventBuffer.shift();
                   this.listeners[s] && this.listeners[s].forEach((c) => c(l));
                 }
@@ -41275,7 +41259,7 @@
                 if (l === RegExp) return i.toString() === s.toString();
                 if (l === Array) {
                   if ((c = i.length) === s.length)
-                    for (; c-- && Lf(i[c], s[c]); );
+                    for (; c-- && Lf(i[c], s[c]););
                   return c === -1;
                 }
                 if (!l || typeof i == "object") {
@@ -41387,7 +41371,7 @@
                   if (u) {
                     d = "#";
                     const m = iu.keys(i).sort();
-                    for (; !Zt((h = m.pop())); )
+                    for (; !Zt((h = m.pop()));)
                       Zt(i[h]) || (d += h + ":" + $f(i[h]) + ",");
                     cu.set(i, d);
                   }
@@ -41671,7 +41655,7 @@
                   let p = i;
                   const { use: g } = m,
                     b = (g || []).concat(N9);
-                  for (let w = b.length; w--; ) p = b[w](p);
+                  for (let w = b.length; w--;) p = b[w](p);
                   return p(u, d || m.fetcher || null, m);
                 },
               P9 = (i, s, l) => {
@@ -41714,7 +41698,7 @@
                   if (u) {
                     d = "#";
                     const m = Gf.keys(i).sort();
-                    for (; !Mv((h = m.pop())); )
+                    for (; !Mv((h = m.pop()));)
                       Mv(i[h]) || (d += h + ":" + Yf(i[h]) + ",");
                     du.set(i, d);
                   }
@@ -42093,7 +42077,7 @@
                   if (u) {
                     d = "#";
                     const m = Xf.keys(i).sort();
-                    for (; !Dv((h = m.pop())); )
+                    for (; !Dv((h = m.pop()));)
                       Dv(i[h]) || (d += h + ":" + eh(i[h]) + ",");
                     fu.set(i, d);
                   }
@@ -47703,7 +47687,7 @@
               }
               let c = 0;
               if (s.startsWith("."))
-                for (; c < s.length && s[c] === "."; ) c += 1;
+                for (; c < s.length && s[c] === ".";) c += 1;
               return i.length === s.length - c ? null : l6(s, i);
             }
             function u6(i, s) {
@@ -47715,8 +47699,8 @@
                 u = !1;
               if (!s) {
                 if (i.startsWith("data:")) return null;
-                for (; l < i.length && i.charCodeAt(l) <= 32; ) l += 1;
-                for (; c > l + 1 && i.charCodeAt(c - 1) <= 32; ) c -= 1;
+                for (; l < i.length && i.charCodeAt(l) <= 32;) l += 1;
+                for (; c > l + 1 && i.charCodeAt(c - 1) <= 32;) c -= 1;
                 if (i.charCodeAt(l) === 47 && i.charCodeAt(l + 1) === 47)
                   l += 2;
                 else {
@@ -47728,44 +47712,38 @@
                       _ = i.charCodeAt(l + 2),
                       x = i.charCodeAt(l + 3),
                       S = i.charCodeAt(l + 4);
-                    if (
-                      !(
-                        b === 5 &&
+                    if (!(
+                      b === 5 &&
+                      w === 104 &&
+                      k === 116 &&
+                      _ === 116 &&
+                      x === 112 &&
+                      S === 115
+                    )) {
+                      if (!(
+                        b === 4 &&
                         w === 104 &&
                         k === 116 &&
                         _ === 116 &&
-                        x === 112 &&
-                        S === 115
-                      )
-                    ) {
-                      if (
-                        !(
-                          b === 4 &&
-                          w === 104 &&
-                          k === 116 &&
-                          _ === 116 &&
-                          x === 112
-                        )
-                      ) {
+                        x === 112
+                      )) {
                         if (!(b === 3 && w === 119 && k === 115 && _ === 115)) {
                           if (!(b === 2 && w === 119 && k === 115))
                             for (let C = l; C < g; C += 1) {
                               const E = i.charCodeAt(C) | 32;
-                              if (
-                                !(
-                                  (E >= 97 && E <= 122) ||
-                                  (E >= 48 && E <= 57) ||
-                                  E === 46 ||
-                                  E === 45 ||
-                                  E === 43
-                                )
-                              )
+                              if (!(
+                                (E >= 97 && E <= 122) ||
+                                (E >= 48 && E <= 57) ||
+                                E === 46 ||
+                                E === 45 ||
+                                E === 43
+                              ))
                                 return null;
                             }
                         }
                       }
                     }
-                    for (l = g + 2; i.charCodeAt(l) === 47; ) l += 1;
+                    for (l = g + 2; i.charCodeAt(l) === 47;) l += 1;
                   }
                 }
                 let h = -1,
@@ -47792,7 +47770,7 @@
                   return m !== -1 ? i.slice(l + 1, m).toLowerCase() : null;
                 p !== -1 && p > l && p < c && (c = p);
               }
-              for (; c > l + 1 && i.charCodeAt(c - 1) === 46; ) c -= 1;
+              for (; c > l + 1 && i.charCodeAt(c - 1) === 46;) c -= 1;
               const d = l !== 0 || c !== i.length ? i.slice(l, c) : i;
               return u ? d.toLowerCase() : d;
             }
@@ -47819,13 +47797,11 @@
               for (; s < l; s += 1) {
                 const u = i.charCodeAt(s);
                 if (u === 58) c = !0;
-                else if (
-                  !(
-                    (u >= 48 && u <= 57) ||
-                    (u >= 97 && u <= 102) ||
-                    (u >= 65 && u <= 90)
-                  )
-                )
+                else if (!(
+                  (u >= 48 && u <= 57) ||
+                  (u >= 97 && u <= 102) ||
+                  (u >= 65 && u <= 90)
+                ))
                   return !1;
               }
               return c;
@@ -59010,7 +58986,7 @@
                   c = document.cookie.split(";");
                 for (let u = 0; u < c.length; u++) {
                   let d = c[u];
-                  for (; d.charAt(0) === " "; ) d = d.substring(1, d.length);
+                  for (; d.charAt(0) === " ";) d = d.substring(1, d.length);
                   if (d.indexOf(l) === 0) {
                     const h = d.split(";");
                     let m = !0;
@@ -59336,12 +59312,10 @@
                   this.syncPathWithIframe(s);
                 }
                 syncPathWithIframe(s) {
-                  if (
-                    !(
-                      !this.iframe ||
-                      !this.config.embedOptions.routeSyncingBasePath
-                    )
-                  ) {
+                  if (!(
+                    !this.iframe ||
+                    !this.config.embedOptions.routeSyncingBasePath
+                  )) {
                     this.isUpdating = !0;
                     try {
                       const l = this.config.embedOptions.routeSyncingBasePath;
@@ -59388,12 +59362,10 @@
                     }
                 }
                 handleIframeRouteChange(s) {
-                  if (
-                    !(
-                      this.isUpdating ||
-                      !this.config.embedOptions.routeSyncingBasePath
-                    )
-                  ) {
+                  if (!(
+                    this.isUpdating ||
+                    !this.config.embedOptions.routeSyncingBasePath
+                  )) {
                     this.isUpdating = !0;
                     try {
                       if (s.url) {
@@ -61545,12 +61517,9 @@
             }
             const gh = (i) => {
               var s, l, c;
-              if (
-                !(
-                  (s = _t == null ? void 0 : _t.config) != null &&
-                  s.organization
-                )
-              )
+              if (!(
+                (s = _t == null ? void 0 : _t.config) != null && s.organization
+              ))
                 return {
                   success: !1,
                   error: "Organization not provided",
@@ -61637,7 +61606,7 @@
                 setTimeout(() => {
                   const l = document.getElementById("fb-messenger-root");
                   if (l) {
-                    for (; l.firstChild; ) l.removeChild(l.firstChild);
+                    for (; l.firstChild;) l.removeChild(l.firstChild);
                     l.remove();
                   }
                   const c = document.getElementById(mh);

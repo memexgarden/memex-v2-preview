@@ -824,8 +824,7 @@ export class NotesListLogic extends Logic<
   };
 
   private getWritableSelectedSharedReferenceCacheKey = ():
-    | string
-    | undefined => {
+    string | undefined => {
     return this.getWritableSelectedSharedResourceId() != null
       ? this.getSelectedReferenceCacheKey()
       : undefined;

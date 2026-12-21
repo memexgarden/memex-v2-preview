@@ -328,18 +328,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     overallStatus: "queued" | "running" | "completed" | "failed";
     fetchStatus: "pending" | "running" | "completed" | "failed" | "skipped";
     enrichmentStatus:
-      | "pending"
-      | "running"
-      | "completed"
-      | "failed"
-      | "skipped";
+      "pending" | "running" | "completed" | "failed" | "skipped";
     indexingStatus: "pending" | "running" | "completed" | "failed" | "skipped";
     autoTaggingStatus:
-      | "pending"
-      | "running"
-      | "completed"
-      | "failed"
-      | "skipped";
+      "pending" | "running" | "completed" | "failed" | "skipped";
     contentEntityId?: string;
     error?: string;
     /** Set on a finished job whose auto-tagging or summary could not use an AI connection. */

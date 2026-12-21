@@ -180,8 +180,7 @@ export function createQdrantNamedEntitiesStorage(
 }
 
 function createDefaultQdrantNamedEntitiesStorage():
-  | QdrantNamedEntitiesStorage
-  | undefined {
+  QdrantNamedEntitiesStorage | undefined {
   const endpoint = getEnv("QDRANT_URL").trim();
   if (!endpoint) return undefined;
   const writeApiKey = getEnv("QDRANT_API_KEY").trim();

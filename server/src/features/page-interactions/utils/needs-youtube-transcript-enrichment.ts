@@ -13,8 +13,7 @@ export function needsYoutubeTranscriptEnrichment(
   return (
     !hasStoredTranscript(
       getYoutubePrimaryTranscriptMap(entity) as
-        | Record<string, unknown>
-        | undefined,
+        Record<string, unknown> | undefined,
     ) &&
     !transcriptRefHasSegments(
       extractPrimaryYoutubeVideoEntry(entity)?.transcript_ref,

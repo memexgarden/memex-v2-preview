@@ -166,8 +166,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
       shouldRunOnUrl,
       resume: () => {
         const startup = global["__memex_content_script_main_in_flight"] as
-          | Promise<void>
-          | undefined;
+          Promise<void> | undefined;
         void Promise.resolve(startup)
           .then(() => {
             if (global["__memex_cleanup"] === stopRecovery) {

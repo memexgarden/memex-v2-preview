@@ -9,8 +9,7 @@ export type AdvisoryLockClient = {
 };
 
 export type ExclusiveRunResult<Result> =
-  | { acquired: true; result: Result }
-  | { acquired: false };
+  { acquired: true; result: Result } | { acquired: false };
 
 export interface BackgroundWorkerLockServiceInterface {
   runExclusive<Result>(params: {

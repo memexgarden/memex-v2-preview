@@ -12,13 +12,7 @@ import type { ReactNode } from "@/features/core/logic/react-types";
 
 /** Bottom bar actions, in the order a host lists them. */
 export type PhoneShellActionId =
-  | "ask"
-  | "transcript"
-  | "notes"
-  | "tools"
-  | "search"
-  | "tags"
-  | "savePage";
+  "ask" | "transcript" | "notes" | "tools" | "search" | "tags" | "savePage";
 
 export interface PhoneShellMenuItem {
   id: string;

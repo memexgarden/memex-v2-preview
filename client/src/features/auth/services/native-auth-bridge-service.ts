@@ -19,8 +19,7 @@ export class NativeAuthBridgeService implements NativeAuthBridgeServiceInterface
     const startedAt = Date.now();
     while (Date.now() - startedAt < MOBILE_BRIDGE_WAIT_TIMEOUT_MS) {
       const browserWindow = this.deps.getWindow() as
-        | WindowWithNativeBridge
-        | undefined;
+        WindowWithNativeBridge | undefined;
       const bridge = browserWindow?.ReactNativeWebView;
       if (typeof bridge?.postMessage === "function") {
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ReactNativeWebView.postMessage takes only a message string, no targetOrigin

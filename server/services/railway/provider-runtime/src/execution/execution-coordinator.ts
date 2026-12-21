@@ -1016,11 +1016,9 @@ export class ExecutionCoordinator {
     let subscriptionLease: SubscriptionCredentialLease | undefined;
     let subscriptionAuthProvider: "codex" | "claude" | "muse" | undefined;
     let nativeHome:
-      | Awaited<ReturnType<NativeStateHomeManager["acquire"]>>
-      | undefined;
+      Awaited<ReturnType<NativeStateHomeManager["acquire"]>> | undefined;
     let workspace:
-      | Awaited<ReturnType<ExecutionWorkspaceManager["acquire"]>>
-      | undefined;
+      Awaited<ReturnType<ExecutionWorkspaceManager["acquire"]>> | undefined;
     let providerProcess: RuntimeProcessHandle | undefined;
     let nativeSessionId = session.nativeSessionId;
     let lastSequence = 0;
@@ -1321,11 +1319,7 @@ export class ExecutionCoordinator {
       // The final check can keep an answer with incomplete citation coverage.
       let citationRepairRequested = false;
       let terminalStatus:
-        | "completed"
-        | "failed"
-        | "cancelled"
-        | "interrupted"
-        | undefined;
+        "completed" | "failed" | "cancelled" | "interrupted" | undefined;
       for await (const output of process.output) {
         authority.signal.throwIfAborted();
         if (output.channel !== "stdout") {

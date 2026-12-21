@@ -316,9 +316,7 @@ export type SemanticAnchorEligibilityReason =
   | "none";
 
 export type SemanticAnchorEligibilityMode =
-  | "all"
-  | "explicit_relation_and_memory_only"
-  | "retrieval_confidence";
+  "all" | "explicit_relation_and_memory_only" | "retrieval_confidence";
 
 export type SearchRetrievalDebug = {
   backend?: "postgres" | "qdrant";
@@ -851,8 +849,7 @@ export type EnrichContentOutput = {
 export type CloudFunctionName = keyof CloudFunctionMap;
 export type CloudFunctionRequestHeaders = Record<string, string>;
 export type CloudFunctionRequestHeadersProvider = () =>
-  | CloudFunctionRequestHeaders
-  | undefined;
+  CloudFunctionRequestHeaders | undefined;
 
 export interface CloudFunctionMap {
   "fetch-tweet": { input: FetchTweetInput; output: FetchTweetOutput };
@@ -864,9 +861,7 @@ export interface CloudFunctionMap {
   "save-content-entity": {
     input: SaveContentFunctionInput;
     output:
-      | SaveContentOutput
-      | SaveContentBatchOutput
-      | SaveContentReceiptOutput;
+      SaveContentOutput | SaveContentBatchOutput | SaveContentReceiptOutput;
   };
   "save-content-by-url": {
     input: SaveContentByUrlInput;

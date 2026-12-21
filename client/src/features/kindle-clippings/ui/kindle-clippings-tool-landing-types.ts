@@ -21,12 +21,7 @@ import type {
 } from "@/features/kindle-clippings/storage/import-state";
 
 export type ProcessStatus =
-  | "pristine"
-  | "restoring"
-  | "parsing"
-  | "enriching"
-  | "success"
-  | "error";
+  "pristine" | "restoring" | "parsing" | "enriching" | "success" | "error";
 
 export interface KindleClippingsDatePresetOption {
   id: string;

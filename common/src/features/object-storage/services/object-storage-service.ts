@@ -70,8 +70,7 @@ export function getUploadLimitError(
 }
 
 export type ObjectStorageResult<T> =
-  | { data: T; error: null }
-  | { data: null; error: ObjectStorageError };
+  { data: T; error: null } | { data: null; error: ObjectStorageError };
 
 export interface ObjectStorageServiceInterface {
   upload(params: ObjectUpload): Promise<ObjectStorageResult<{ path: string }>>;

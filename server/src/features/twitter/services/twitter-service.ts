@@ -153,8 +153,7 @@ export class TwitterService implements TwitterServiceInterface {
       guest.guest_token,
     );
     const broadcasts = payload.broadcasts as
-      | Record<string, Record<string, unknown>>
-      | undefined;
+      Record<string, Record<string, unknown>> | undefined;
     const broadcast = broadcasts?.[broadcastId];
     if (!broadcast || typeof broadcast.media_key !== "string") {
       throw new Error(`X broadcast ${broadcastId} is unavailable`);

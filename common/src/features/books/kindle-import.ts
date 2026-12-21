@@ -4,11 +4,7 @@ import type {
 } from "../page-interactions/types";
 
 export type KindleBookImportSource =
-  | "purchase_history"
-  | "library"
-  | "notebook"
-  | "direct"
-  | "notebook_dom";
+  "purchase_history" | "library" | "notebook" | "direct" | "notebook_dom";
 
 export type KindleImportMediaType = "book" | "audiobook";
 

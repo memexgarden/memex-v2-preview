@@ -32,11 +32,7 @@ type OpenLibraryTitleAuthorMatch = {
 };
 
 type OpenLibraryTitleMatchKind =
-  | "exact"
-  | "subtitle"
-  | "expanded"
-  | "meaningful_tokens"
-  | "contains";
+  "exact" | "subtitle" | "expanded" | "meaningful_tokens" | "contains";
 
 type OpenLibraryTitleMatch = {
   confidence: BookProviderMatchConfidence;

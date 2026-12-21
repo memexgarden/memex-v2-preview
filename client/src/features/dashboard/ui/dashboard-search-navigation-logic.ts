@@ -37,8 +37,7 @@ export interface DashboardSearchNavigationInputs {
   requestAiSetupIfMissing: () => Promise<boolean>;
   hasConnectedAIProvider: (
     connections:
-      | UserSettings["aiChat"]["config"]["aiProviderConnections"]
-      | undefined,
+      UserSettings["aiChat"]["config"]["aiProviderConnections"] | undefined,
   ) => boolean;
   showAiSetup: () => void;
   dashboard: Pick<

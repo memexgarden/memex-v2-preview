@@ -979,7 +979,7 @@ export class MemexV1MigrationWorkerService {
     const items = earliestContentItems(projection.content);
     const deps = this.createFunctionDeps(run.destination_user_id);
     const queueBaseTimestamp = Date.now();
-    for (let offset = 0; offset < items.length; ) {
+    for (let offset = 0; offset < items.length;) {
       const hasPdfSource = Boolean(items[offset].pdfSourceUploadId);
       const batchLimit = hasPdfSource ? 20 : 250;
       const batch: MemexV1ProjectedContent[] = [];
@@ -2006,11 +2006,9 @@ export class MemexV1MigrationWorkerService {
     if (relationshipResult?.error) throw relationshipResult.error;
 
     const annotationMetadata = annotationResult?.data.metadata as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     const selectorMetadata = selectorResult?.data.metadata as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     const annotationContent = annotationMetadata?.content;
     const selectorContent = selectorMetadata?.content;
     const canonicalParentContentId = resolvedContentIds.get(

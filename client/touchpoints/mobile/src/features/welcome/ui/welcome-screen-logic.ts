@@ -313,8 +313,7 @@ export class WelcomeScreenLogic extends Logic<
   private isSidebarViewReady = false;
   private sidebarViewHasOpenOverlay = false;
   private pendingSidebarMessages: (
-    | MobileSidebarRelayMessage
-    | MobileSidebarCommandMessage
+    MobileSidebarRelayMessage | MobileSidebarCommandMessage
   )[] = [];
   private pendingSidebarMessagesLength = 0;
   private lastSentSidebarPageContext: string | null = null;

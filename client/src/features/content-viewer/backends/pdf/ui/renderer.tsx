@@ -1430,8 +1430,7 @@ function getPdfAnnotationText(annotation: PdfAnnotationObject): string {
 
 function getEmbedPdfTextLayerRoot(container: HTMLElement): ParentNode {
   const host = container.querySelector("embedpdf-container") as
-    | (HTMLElement & { shadowRoot?: ShadowRoot | null })
-    | null;
+    (HTMLElement & { shadowRoot?: ShadowRoot | null }) | null;
   return host?.shadowRoot ?? container;
 }
 
@@ -1487,10 +1486,7 @@ export function doesEmbedPdfTextSelectionMatchAnnotation(params: {
 
 export function getNativePdfTextSelectionFollowUp(params: {
   selector:
-    | TextSelectorEntity
-    | ImageSelectorEntity
-    | DrawingSelectorEntity
-    | null;
+    TextSelectorEntity | ImageSelectorEntity | DrawingSelectorEntity | null;
   annotation: PdfAnnotationObject;
   documentId: string;
   pendingAction: PendingEmbedPdfNativeTextSelectionAction | null;
@@ -2033,8 +2029,7 @@ function createPdfToolbarControls(params: {
   const searchState = search.forDocument(params.documentId).getState();
   const searchFlags = getEmbedPdfSearchFlagState(searchState.flags);
   const scrollState = params.registry.getStore().getState().plugins.scroll as
-    | ScrollState
-    | undefined;
+    ScrollState | undefined;
   const reportSearchError = (failure: PdfEngineError) => {
     if (failure.type === "abort") {
       return;
@@ -2493,9 +2488,7 @@ function getSelectedPendingEmbedPdfAnnotation(params: {
 }
 
 type PersistedEmbedPdfSelector =
-  | ImageSelectorEntity
-  | DrawingSelectorEntity
-  | TextSelectorEntity;
+  ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity;
 
 function getEmbedPdfAnnotationSaveKey(params: {
   documentId: string;
@@ -4140,9 +4133,7 @@ function isEmbedPdfReferenceableSelector(
 
 function stripRelatedEntitiesPayload<
   TSelector extends
-    | ImageSelectorEntity
-    | DrawingSelectorEntity
-    | TextSelectorEntity,
+    ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity,
 >(selector: TSelector): TSelector {
   const { entities: _entities, ...cleanSelector } = selector as TSelector & {
     entities?: ContentEntity[];
@@ -4161,8 +4152,7 @@ export async function saveEmbedPdfPaintedAnnotationSelector(params: {
   allowMemexSelectorId?: boolean;
   appearancePatch?: PendingEmbedPdfAnnotationAppearancePatch;
   getAppearancePatch?: () =>
-    | PendingEmbedPdfAnnotationAppearancePatch
-    | undefined;
+    PendingEmbedPdfAnnotationAppearancePatch | undefined;
   skipPersistence?: boolean;
   onOptimisticSelector?: (params: {
     selector: PersistedEmbedPdfSelector & { unsaved: true };
@@ -4217,9 +4207,7 @@ export async function saveEmbedPdfPaintedAnnotationSelector(params: {
       existingEntity.selector_type === "text_selector");
 
   let selector:
-    | ImageSelectorEntity
-    | DrawingSelectorEntity
-    | TextSelectorEntity;
+    ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity;
   let imageEntity: ImageContentEntity | null = null;
   let snapshot: EmbedPdfImageSnapshot | null = null;
 
@@ -4344,9 +4332,7 @@ export async function saveEmbedPdfPaintedAnnotationSelector(params: {
         (
           entity,
         ): entity is
-          | ImageSelectorEntity
-          | DrawingSelectorEntity
-          | TextSelectorEntity =>
+          ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity =>
           entity.id === selector.id && isEmbedPdfReferenceableSelector(entity),
       ) ?? null;
     if (savedRelatedSelector) {
@@ -4750,8 +4736,7 @@ function createEmbedPdfViewerAnnotationIntegration(params: {
 
 function getEmbedPdfViewportElement(container: HTMLElement): HTMLElement {
   const host = container.querySelector("embedpdf-container") as
-    | (HTMLElement & { shadowRoot?: ShadowRoot | null })
-    | null;
+    (HTMLElement & { shadowRoot?: ShadowRoot | null }) | null;
   const shadowRoot = host?.shadowRoot;
   if (!shadowRoot) {
     return container;

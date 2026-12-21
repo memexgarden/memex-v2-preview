@@ -14,10 +14,7 @@ import {
 } from "./text-selector-markdown";
 export { TextSelectorMarkdownQuote };
 export type PdfTextMarkupType =
-  | "highlight"
-  | "underline"
-  | "strikeout"
-  | "squiggly";
+  "highlight" | "underline" | "strikeout" | "squiggly";
 import {
   timestampBadgeStyles,
   pill,

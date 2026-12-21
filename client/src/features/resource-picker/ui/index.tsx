@@ -57,10 +57,7 @@ const RESOURCE_PICKER_ROW_ESTIMATE_PX = 40;
 const RESOURCE_PICKER_VIRTUAL_OVERSCAN = 8;
 
 export type ResourcePickerMode =
-  | "filter"
-  | "favorite-add"
-  | "content-add"
-  | "readonly";
+  "filter" | "favorite-add" | "content-add" | "readonly";
 export interface ResourcePickerSwitcherConfig {
   content: ReactNode;
 }

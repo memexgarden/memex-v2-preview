@@ -269,8 +269,7 @@ function getYoutubeVideoIdFromSourceCandidates(
 }
 
 export type EnrichedTwitterVideoEntry =
-  | VideoMediaEntry
-  | TweetYoutubeMediaEntry;
+  VideoMediaEntry | TweetYoutubeMediaEntry;
 
 export type TwitterSpeakerContext = {
   title?: string | null;

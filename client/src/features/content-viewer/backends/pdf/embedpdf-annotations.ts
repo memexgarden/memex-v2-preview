@@ -71,10 +71,7 @@ export type EmbedPdfTextSelectionData = {
 };
 
 export type NativePdfAnnotationKind =
-  | "highlight"
-  | "underline"
-  | "strikeout"
-  | "squiggly";
+  "highlight" | "underline" | "strikeout" | "squiggly";
 
 export type NativePdfAnnotationStyle = {
   selectorId: string;

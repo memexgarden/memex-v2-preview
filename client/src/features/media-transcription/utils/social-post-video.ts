@@ -12,11 +12,7 @@ import {
 } from "@app/common/utils/url-utils/tiktok-url";
 
 export type SocialVideoPostType =
-  | "tiktok"
-  | "instagram"
-  | "facebook"
-  | "linkedin"
-  | "reddit";
+  "tiktok" | "instagram" | "facebook" | "linkedin" | "reddit";
 
 /** Social post types whose videos the server transcribes. */
 export const TRANSCRIBED_SOCIAL_VIDEO_POST_TYPES = new Set<SocialVideoPostType>(

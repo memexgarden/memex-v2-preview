@@ -123,9 +123,7 @@ export function hydrateInpageUiSettings(
     }
 
     let resolvedLocalConfig:
-      | SidebarTriggerLocalConfig
-      | SidebarModeLocalConfig
-      | undefined;
+      SidebarTriggerLocalConfig | SidebarModeLocalConfig | undefined;
     if (defaultLocalConfig) {
       if (itemDefault.id === "sidebarTrigger") {
         resolvedLocalConfig = {

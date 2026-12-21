@@ -15,8 +15,7 @@ export type DeferredEnrichContentResult = {
 };
 
 export type EnrichContentResult =
-  | EnrichContentOutput
-  | DeferredEnrichContentResult;
+  EnrichContentOutput | DeferredEnrichContentResult;
 
 export function createDeferredEnrichContentResult(params: {
   requiredResult: Promise<EnrichContentOutput> | EnrichContentOutput;

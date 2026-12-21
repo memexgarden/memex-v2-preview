@@ -101,8 +101,7 @@ export function compileReferenceText(
       const targetId = entity.target_id as string | undefined;
       if (targetId) {
         const targetVideo = contentEntitiesCache[targetId] as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         const title = (targetVideo?.title as string | undefined) ?? "";
         if (title) parts.push(`title: ${title}`);
       }

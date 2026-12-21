@@ -43,11 +43,7 @@ export type LoadingRowSkeletonProps = {
 };
 
 export type LoadingRowSkeletonGridVariant =
-  | "generic"
-  | "social-post-with-media"
-  | "social-post"
-  | "image"
-  | "website";
+  "generic" | "social-post-with-media" | "social-post" | "image" | "website";
 
 const LOADING_ROW_SKELETON_VIEWBOX_WIDTH = 1000;
 const LOADING_ROW_SKELETON_VIEWBOX_HEIGHT = 1000;

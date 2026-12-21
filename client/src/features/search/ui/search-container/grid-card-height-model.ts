@@ -960,9 +960,7 @@ export const computeGridResultCardHeight = (
         quotedTweetHeightPx +
         (hasDirectMedia && hasQuotedTweet ? SOCIAL_MEDIA_AND_QUOTE_GAP_PX : 0);
       const socialEntity = entity as
-        | TweetContentEntity
-        | RedditContentEntity
-        | FacebookContentEntity;
+        TweetContentEntity | RedditContentEntity | FacebookContentEntity;
       const hasMeta = isTwitter
         ? trimNonEmpty(socialEntity.author_handle) != null ||
           (typeof (socialEntity as TweetContentEntity).published_at ===

@@ -181,8 +181,7 @@ export class SettingsViewLogic extends Logic<
     });
   }
   private searchOverlayRegistry:
-    | SettingsViewLogicDependencies["overlayRegistry"]
-    | undefined;
+    SettingsViewLogicDependencies["overlayRegistry"] | undefined;
   private searchQuery = "";
   private pendingSearchTargetObserver: MutationObserver | null = null;
   protected async onInitialize(): Promise<void> {

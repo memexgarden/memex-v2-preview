@@ -3,13 +3,9 @@ import type { JSONContent } from "@tiptap/core";
 
 export type AgentChatEditorCommandTarget = "agent-chat";
 export type EditorCommandTarget =
-  | AgentChatEditorCommandTarget
-  | "notes"
-  | "editor";
+  AgentChatEditorCommandTarget | "notes" | "editor";
 export type EditorCommandRouting =
-  | "last-active-editor"
-  | "new-draft"
-  | "explicit";
+  "last-active-editor" | "new-draft" | "explicit";
 
 export type EditorConfirmEditOptions = {
   instantExecute?: boolean;

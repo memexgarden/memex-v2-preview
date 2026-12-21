@@ -41,8 +41,7 @@ function createSurfaceErrorCapture(
   return {
     capture: async (report) => {
       const details = report.details as
-        | { message?: string; stack?: string | null }
-        | undefined;
+        { message?: string; stack?: string | null } | undefined;
       const error = new Error(details?.message ?? report.title);
       if (details?.stack) {
         error.stack = details.stack;

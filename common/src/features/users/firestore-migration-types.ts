@@ -1,9 +1,6 @@
 export type FirestoreMigrationMode = "full" | "delta";
 export type FirestoreMigrationStatus =
-  | "not_started"
-  | "running"
-  | "complete"
-  | "failed";
+  "not_started" | "running" | "complete" | "failed";
 
 export interface FirestoreMigrationState extends Record<string, unknown> {
   mode?: FirestoreMigrationMode;

@@ -10,10 +10,7 @@ export type MobileDashboardReturnState = {
 };
 
 export type MobileBackAction =
-  | "dashboard"
-  | "go-back"
-  | "open-dashboard"
-  | "allow-system";
+  "dashboard" | "go-back" | "open-dashboard" | "allow-system";
 
 function getComparableUrl(url: string): string {
   try {

@@ -30,11 +30,7 @@ export interface FeedSaveNotificationRequest {
 }
 
 export type DashboardRoute =
-  | "search"
-  | "agent-chat"
-  | "notes"
-  | "transcript"
-  | "settings";
+  "search" | "agent-chat" | "notes" | "transcript" | "settings";
 
 export type DashboardMentionTarget = "agent-chat" | "notes";
 export type DashboardMentionRouting = "new-note" | "last-active-editor";

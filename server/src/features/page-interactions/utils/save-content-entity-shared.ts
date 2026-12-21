@@ -406,5 +406,4 @@ export type SaveContentBulkImportDrainConfig = {
 };
 
 export type DeterministicSharedSegmentSelector =
-  | TranscriptSegmentSelectorEntity
-  | TextChunkSelectorEntity;
+  TranscriptSegmentSelectorEntity | TextChunkSelectorEntity;

@@ -1,10 +1,7 @@
 export type { ResolvedImageProps } from "./ui/resolved-image";
 
 export type ResolvedImageCandidateStatus =
-  | "idle"
-  | "loading"
-  | "ready"
-  | "unavailable";
+  "idle" | "loading" | "ready" | "unavailable";
 
 export type UnavailableImageRetryOptions = {
   maxAttempts: number;

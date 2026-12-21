@@ -26,11 +26,7 @@ export type {
 } from "./editor-command-types";
 
 export type DashboardRoute =
-  | "search"
-  | "agent-chat"
-  | "notes"
-  | "transcript"
-  | "settings";
+  "search" | "agent-chat" | "notes" | "transcript" | "settings";
 
 export type DashboardMentionTarget = "agent-chat" | "notes";
 export type DashboardMentionRouting = "new-note" | "last-active-editor";
@@ -222,8 +218,7 @@ function buildDashboardRouteRequest(
     searchQuery: asOptionalString(request.searchQuery),
     settingsSearchQuery: asOptionalString(request.settingsSearchQuery),
     transcriptContent: (request.transcriptContent ?? request.readerContent) as
-      | ReaderSidebarContent
-      | undefined,
+      ReaderSidebarContent | undefined,
     queryMode: asOptionalQueryMode(request.queryMode),
     agentSessionId: asOptionalString(request.agentSessionId),
     threadId: asOptionalString(request.threadId),
@@ -603,8 +598,7 @@ export function normalizeDashboardEvent(
                 ? "notes"
                 : undefined,
           sourceContext: request.sourceContext as
-            | NotesListSourceContext
-            | undefined,
+            NotesListSourceContext | undefined,
         },
       },
     ];

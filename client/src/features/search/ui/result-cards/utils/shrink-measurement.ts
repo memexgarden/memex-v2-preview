@@ -1,7 +1,5 @@
 type ElementRef<T> =
-  | ((instance: T | null) => void | (() => void))
-  | { current: T | null }
-  | null;
+  ((instance: T | null) => void | (() => void)) | { current: T | null } | null;
 
 export type ShrinkableTextBodyRenderProps = {
   textBodyRef?: ElementRef<HTMLDivElement>;

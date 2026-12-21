@@ -7,9 +7,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 
 type PromptReferenceKind =
-  | "content_sections"
-  | "image_descriptions"
-  | "transcript_segments";
+  "content_sections" | "image_descriptions" | "transcript_segments";
 
 interface PromptReferenceFixture {
   id: string;

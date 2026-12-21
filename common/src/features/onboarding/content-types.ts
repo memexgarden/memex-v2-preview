@@ -144,12 +144,7 @@ export function getOnboardingContentTypesForSelection(
 }
 
 export type SpecializedOnboardingContentType =
-  | "web"
-  | "youtube"
-  | "twitter"
-  | "reddit"
-  | "tiktok"
-  | "linkedin";
+  "web" | "youtube" | "twitter" | "reddit" | "tiktok" | "linkedin";
 
 export type GenericOnboardingContentType = Exclude<
   OnboardingContentType,

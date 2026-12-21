@@ -112,6 +112,12 @@ import type {
   AgentChatTimelineItem,
 } from "../utils/agent-chat-state";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
+import {
+  InlineReferenceSearchComponent,
+  InlineTagPickerComponent,
+  loadInlineReferenceSearchComponent,
+  loadInlineTagPickerComponent,
+} from "./inline-composer-pickers";
 
 import { EditorVoiceInputTrigger } from "@/features/voice-input/ui/editor-voice-input";
 import { AIChatComposerVoiceFooter } from "./composer-voice-footer";
@@ -169,47 +175,6 @@ const MODEL_SELECTOR_ADD_MODELS_VALUE = "__add_models__";
 
 const AI_CHAT_HISTORY_FULLSCREEN_MAX_WIDTH_PX = 560;
 const EMPTY_MOBILE_DASHBOARD_COMPOSER_MIN_HEIGHT = "160px";
-
-type InlineReferenceSearchComponentModule = {
-  default: (typeof import("@/features/search/ui/search-container"))["SearchComponent"];
-};
-
-type InlineTagPickerComponentModule = {
-  default: (typeof import("@/features/tag-picker/ui"))["TagPicker"];
-};
-
-let inlineReferenceSearchComponentPromise: Promise<InlineReferenceSearchComponentModule> | null =
-  null;
-let inlineTagPickerComponentPromise: Promise<InlineTagPickerComponentModule> | null =
-  null;
-
-const loadInlineReferenceSearchComponent =
-  (): Promise<InlineReferenceSearchComponentModule> => {
-    inlineReferenceSearchComponentPromise ??=
-      import("@/features/search/ui/search-container").then((module) => ({
-        default: module.SearchComponent,
-      }));
-
-    return inlineReferenceSearchComponentPromise;
-  };
-
-const loadInlineTagPickerComponent =
-  (): Promise<InlineTagPickerComponentModule> => {
-    inlineTagPickerComponentPromise ??= import("@/features/tag-picker/ui").then(
-      (module) => ({
-        default: module.TagPicker,
-      }),
-    );
-
-    return inlineTagPickerComponentPromise;
-  };
-
-const InlineReferenceSearchComponent = lazySurface(
-  async () => (await loadInlineReferenceSearchComponent()).default,
-);
-const InlineTagPickerComponent = lazySurface(
-  async () => (await loadInlineTagPickerComponent()).default,
-);
 
 export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
   (props, ref) => {
@@ -2177,13 +2142,13 @@ export const AgentChatView: FC<AgentChatViewProps> = (
                                     (message) => message.id === row.id,
                                   );
                               const msg:
-                                | (typeof state.messages)[number]
-                                | undefined = isInstantExecuteRow
-                                ? {
-                                    id: row.id,
-                                    content: row.content,
-                                  }
-                                : state.messages[index];
+                                (typeof state.messages)[number] | undefined =
+                                isInstantExecuteRow
+                                  ? {
+                                      id: row.id,
+                                      content: row.content,
+                                    }
+                                  : state.messages[index];
                               if (!msg) return null;
                               const isUser = row.role === "user";
                               const streaming =

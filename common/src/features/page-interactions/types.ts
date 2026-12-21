@@ -106,11 +106,7 @@ export type ContentEntity = (
 };
 
 export type InternalContentType =
-  | "annotation"
-  | "image"
-  | "transcribedMedia"
-  | "selector"
-  | "chatThread";
+  "annotation" | "image" | "transcribedMedia" | "selector" | "chatThread";
 
 export type ContentType = WebContentType | InternalContentType;
 
@@ -394,9 +390,7 @@ export type MediaEntry =
   | TweetYoutubeMediaEntry;
 
 export type TweetMediaEntry =
-  | ImageMediaEntry
-  | VideoMediaEntry
-  | TweetYoutubeMediaEntry;
+  ImageMediaEntry | VideoMediaEntry | TweetYoutubeMediaEntry;
 
 export type SocialPostMediaEntry = ImageMediaEntry | VideoMediaEntry;
 
@@ -505,8 +499,7 @@ export interface YoutubeContentEntity extends YoutubeVideoLikeContentEntityBase<
 export interface YoutubeShortsContentEntity extends YoutubeVideoLikeContentEntityBase<"youtubeShorts"> {}
 
 export type YoutubeVideoLikeContentEntity =
-  | YoutubeContentEntity
-  | YoutubeShortsContentEntity;
+  YoutubeContentEntity | YoutubeShortsContentEntity;
 
 export interface TiktokContentEntity extends ContentEntityBase<"tiktok"> {
   description: string;
@@ -743,12 +736,7 @@ export type ChatMessageRole = "user" | "assistant" | "system" | "signal";
  * `content.parts` is the runtime/provider projection.
  */
 export type ChatMessageType =
-  | "text"
-  | "tool-call"
-  | "tool-result"
-  | "reasoning"
-  | "source"
-  | "signal";
+  "text" | "tool-call" | "tool-result" | "reasoning" | "source" | "signal";
 
 export interface ChatMessagePart {
   type: string;
@@ -780,8 +768,7 @@ export function getChatMessageMemexMetadata(
   message: ChatMessageEntity,
 ): ChatMessageMemexMetadata | undefined {
   const metadata = message.content.metadata as
-    | ChatMessageContentMetadata
-    | undefined;
+    ChatMessageContentMetadata | undefined;
   return metadata?.memex;
 }
 
@@ -885,10 +872,7 @@ export type LegacyChatThreadEntity = Omit<
 export type UnsavedReference = ContentEntity;
 
 export type FailedUrlInboxSource =
-  | "mobile-share"
-  | "dashboard-manual"
-  | "dashboard-bridge"
-  | "in-page-save";
+  "mobile-share" | "dashboard-manual" | "dashboard-bridge" | "in-page-save";
 
 export type FailedUrlInboxContentType = string;
 
@@ -936,11 +920,7 @@ interface SelectorContentEntityBase extends DBDocument {
 
 export type TextSelectorEntity = SelectorContentEntityBase & {
   selector_type:
-    | "text_selector"
-    | "title"
-    | "description"
-    | "summary"
-    | "image_description";
+    "text_selector" | "title" | "description" | "summary" | "image_description";
   quote: string;
   content?: JSONContent;
   prefix?: string;
@@ -1178,9 +1158,7 @@ export type SearchResultNotePresenceByContentEntityId = Record<
 export type ContentReferenceUserProfile = PublicUserProfile;
 
 export type ContentReferenceSharedNoteSourceParticipantRole =
-  | "owner"
-  | "viewer"
-  | "writer";
+  "owner" | "viewer" | "writer";
 
 export type ContentReferenceSharedNoteSourceParticipant = {
   userId: string;

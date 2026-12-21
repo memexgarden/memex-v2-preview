@@ -130,8 +130,7 @@ function normalizeEnrichContentResult(result: EnrichContentResult): {
 }
 
 function getEdgeRuntimeWaitUntil():
-  | ((promise: Promise<unknown>) => void)
-  | null {
+  ((promise: Promise<unknown>) => void) | null {
   const globalWithEdgeRuntime = globalThis as typeof globalThis & {
     EdgeRuntime?: {
       waitUntil?: (promise: Promise<unknown>) => void;

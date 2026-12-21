@@ -10,8 +10,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 
 type AssistantMessageLike =
-  | ChatMessageEntity
-  | Pick<LegacyChatMessageEntity, "llmMessage">;
+  ChatMessageEntity | Pick<LegacyChatMessageEntity, "llmMessage">;
 
 export function extractAssistantMessageMarkdown(
   message: AssistantMessageLike,

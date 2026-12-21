@@ -11,8 +11,7 @@ export interface SocketActivationEnv {
 }
 
 export type ServerListenTarget =
-  | { kind: "fd"; fd: number }
-  | { kind: "port"; port: number };
+  { kind: "fd"; fd: number } | { kind: "port"; port: number };
 
 export interface ListenableServer {
   listen(port: number, listeningListener?: () => void): unknown;

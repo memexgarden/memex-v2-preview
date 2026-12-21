@@ -66,8 +66,7 @@ function requestSave(): void {
   const requestId = createRequestId();
   const handleResult = (event: Event): void => {
     const detail = (event as CustomEvent<unknown>).detail as
-      | { type?: unknown; requestId?: unknown }
-      | undefined;
+      { type?: unknown; requestId?: unknown } | undefined;
     if (detail?.type !== saveResultType || detail.requestId !== requestId) {
       return;
     }

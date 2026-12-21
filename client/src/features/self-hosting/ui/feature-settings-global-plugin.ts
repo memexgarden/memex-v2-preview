@@ -78,10 +78,7 @@ type OriginValueField =
   | "backupsByOrigin";
 
 type LoadTaskName =
-  | "loadFeatures"
-  | "loadMemexAccount"
-  | "loadPrices"
-  | "loadBackups";
+  "loadFeatures" | "loadMemexAccount" | "loadPrices" | "loadBackups";
 
 function withOriginError(
   current: Record<string, string>,

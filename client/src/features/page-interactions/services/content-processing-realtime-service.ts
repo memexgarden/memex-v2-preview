@@ -8,17 +8,10 @@ import type { RealtimeChannel } from "@supabase/realtime-js";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
 
 export type ContentProcessingStageStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "skipped";
+  "pending" | "running" | "completed" | "failed" | "skipped";
 
 export type ContentProcessingOverallStatus =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed";
+  "queued" | "running" | "completed" | "failed";
 
 export type ContentProcessingRealtimeChange = {
   subscriptionId: string;

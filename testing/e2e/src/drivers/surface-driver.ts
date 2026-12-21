@@ -42,11 +42,7 @@ export interface ResolvedTargetEvidence {
 }
 
 export type TargetActionKind =
-  | "activate"
-  | "fill"
-  | "upload"
-  | "select_text"
-  | "select";
+  "activate" | "fill" | "upload" | "select_text" | "select";
 
 export interface TargetActionEvidence extends ResolvedTargetEvidence {
   action: TargetActionKind;

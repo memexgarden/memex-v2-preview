@@ -144,10 +144,7 @@ import {
 
 export const SEARCH_FILTER_SIDEBAR_WIDTH = CONTEXT_SIDEBAR_WIDTH;
 export type ResolvedDashboardFilterSidebarMode =
-  | "locked"
-  | "overlay"
-  | DashboardFilterSidebarMode
-  | "fullscreen";
+  "locked" | "overlay" | DashboardFilterSidebarMode | "fullscreen";
 const MAX_COLLAPSED_VIEW_COUNT = 10;
 export interface SearchFilterSidebarProps {
   displayContext?: "overlay-select" | "dashboard" | "sidebar";

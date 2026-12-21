@@ -476,8 +476,7 @@ const MCP_BACKEND_ACTION_ADAPTERS = new Map<
         await listApiSharingLinks({
           contentId: args.contentId as string | undefined,
           contentType: args.contentType as
-            | (typeof PERSISTED_CONTENT_ENTITY_TYPES)[number]
-            | undefined,
+            (typeof PERSISTED_CONTENT_ENTITY_TYPES)[number] | undefined,
           access: args.access as SharingLinkAccess | undefined,
           deps: context.userDeps,
         }),

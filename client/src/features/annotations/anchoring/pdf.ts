@@ -238,8 +238,7 @@ function getTextLayerFromPoint(x: number, y: number): HTMLElement | undefined {
   return document
     .elementsFromPoint(x, y)
     .find((el) => el.classList.contains("textLayer")) as
-    | HTMLElement
-    | undefined;
+    HTMLElement | undefined;
 }
 
 /**
@@ -656,8 +655,7 @@ async function anchorQuote(
  */
 async function anchorRange(selectors: Selector[]): Promise<Range> {
   const quote = selectors.find((s) => s.type === "TextQuoteSelector") as
-    | TextQuoteSelector
-    | undefined;
+    TextQuoteSelector | undefined;
 
   // The quote selector is required in order to check that text position
   // selector results are still valid.
@@ -666,8 +664,7 @@ async function anchorRange(selectors: Selector[]): Promise<Range> {
   }
 
   const position = selectors.find((s) => s.type === "TextPositionSelector") as
-    | TextPositionSelector
-    | undefined;
+    TextPositionSelector | undefined;
 
   if (position) {
     // If we have a position selector, try using that first as it is the fastest
@@ -717,11 +714,9 @@ export async function anchor(
   selectors: Selector[],
 ): Promise<Range | ShapeAnchor> {
   const pageSelector = selectors.find((s) => s.type === "PageSelector") as
-    | PageSelector
-    | undefined;
+    PageSelector | undefined;
   const shapeSelector = selectors.find((s) => s.type === "ShapeSelector") as
-    | ShapeSelector
-    | undefined;
+    ShapeSelector | undefined;
 
   if (shapeSelector) {
     if (!pageSelector) {

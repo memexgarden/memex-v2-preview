@@ -82,8 +82,7 @@ export type YoutubeShortsIntegrationConfig = {
   enabledSaveTypes: YoutubeShortsSaveType[];
 };
 export type AIChatModelSource =
-  | { type: "openrouter" }
-  | { type: "provider_runtime"; connectionId: string };
+  { type: "openrouter" } | { type: "provider_runtime"; connectionId: string };
 export type ExternalAgentLaunchPreference = {
   provider: "codex" | "claude" | "grok";
   destination: "web" | "desktop";

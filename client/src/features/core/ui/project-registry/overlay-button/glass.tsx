@@ -17,12 +17,7 @@ import {
  * that floats over content elsewhere.
  */
 export type GlassButtonSize =
-  | "top-bar"
-  | "bottom-bar"
-  | "icon"
-  | "sm"
-  | "icon-xs"
-  | "xs";
+  "top-bar" | "bottom-bar" | "icon" | "sm" | "icon-xs" | "xs";
 
 export interface GlassButtonProps extends Omit<
   ButtonProps,

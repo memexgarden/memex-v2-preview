@@ -127,8 +127,7 @@ export function getReferencesForCachedContentEntity(params: {
     { contentEntityIds: ContentEntityReference[]; tagIds: string[] }
   >;
 }):
-  | { contentEntityIds: ContentEntityReference[]; tagIds: string[] }
-  | undefined {
+  { contentEntityIds: ContentEntityReference[]; tagIds: string[] } | undefined {
   const entity = resolveContentEntityByAnyId(
     { contentEntities: params.contentEntities },
     params.id,

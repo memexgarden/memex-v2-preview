@@ -381,17 +381,13 @@ export type ResultCardContentRenderParams = {
   onContentReadyForShrinkMeasurement: () => void;
 };
 export type ResultCardChildren =
-  | ReactNode
-  | ((params: ResultCardContentRenderParams) => ReactNode);
+  ReactNode | ((params: ResultCardContentRenderParams) => ReactNode);
 export type ResultCardHeightChangeHandler = (
   key: string,
   reason?: "expanded" | "collapsed" | "tags",
 ) => void;
 export type ResultCardShrinkMode =
-  | "fixed-card"
-  | "text-body"
-  | "annotation-preview"
-  | "none";
+  "fixed-card" | "text-body" | "annotation-preview" | "none";
 
 const UniversalResultCardWithInjectedContext = (
   props: UniversalResultCardResolvedProps,
@@ -467,8 +463,7 @@ const UniversalResultCardContent = ({
     ((entities: ContentEntity[]) =>
       globalLogic?.addContentEntitiesToCache(entities));
   const displayContext = props.displayContext as
-    | SearchLogicDependencies["displayContext"]
-    | undefined;
+    SearchLogicDependencies["displayContext"] | undefined;
   const openVideoMiniPlayer =
     props.openVideoMiniPlayer ?? globalLogic?.openVideoMiniPlayer;
   const emitEvent = props.emitEvent ?? ((event) => events?.emitDetached(event));
@@ -1048,13 +1043,11 @@ const UniversalResultCardContent = ({
       maxExpandedHeight={props.maxExpandedHeight}
       onFrameElementChange={
         props.onFrameElementChange as
-          | ((element: HTMLDivElement | null) => void)
-          | undefined
+          ((element: HTMLDivElement | null) => void) | undefined
       }
       onResultCardHeightMayChange={
         props.onResultCardHeightMayChange as
-          | ResultCardHeightChangeHandler
-          | undefined
+          ResultCardHeightChangeHandler | undefined
       }
       disableClickToExpand={disableClickToExpand}
       forceExpanded={

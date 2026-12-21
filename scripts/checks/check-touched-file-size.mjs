@@ -63,7 +63,7 @@ const fields = git([
 ]).split("\0");
 
 const changes = [];
-for (let index = 0; index < fields.length - 1; ) {
+for (let index = 0; index < fields.length - 1;) {
   const status = fields[index];
   const renamed = status.startsWith("R");
   const oldFile = fields[index + 1];

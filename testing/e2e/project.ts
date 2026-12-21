@@ -66,5 +66,4 @@ export const buildCommands: readonly CommandConfig[] = [
 ];
 
 export const verifyDeployedRevision:
-  | ((revision: string) => Promise<void>)
-  | undefined = undefined;
+  ((revision: string) => Promise<void>) | undefined = undefined;

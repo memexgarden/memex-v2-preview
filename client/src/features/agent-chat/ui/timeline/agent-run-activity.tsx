@@ -45,8 +45,7 @@ type AgentProgressTimelineItem = Extract<
 >;
 
 type AgentActivityTimelineItem =
-  | AgentToolCallTimelineItem
-  | AgentProgressTimelineItem;
+  AgentToolCallTimelineItem | AgentProgressTimelineItem;
 
 export const AgentRunActivity = (props: {
   agentChat: AgentChatState;

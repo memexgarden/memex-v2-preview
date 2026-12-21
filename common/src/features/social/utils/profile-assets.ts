@@ -17,12 +17,7 @@ export function normalizeSocialAccountHandle(
 }
 
 export type SocialAvatarNetwork =
-  | "twitter"
-  | "reddit"
-  | "tiktok"
-  | "facebook"
-  | "linkedin"
-  | "instagram";
+  "twitter" | "reddit" | "tiktok" | "facebook" | "linkedin" | "instagram";
 
 export function getSocialAvatarAssetPath(params: {
   network: SocialAvatarNetwork;

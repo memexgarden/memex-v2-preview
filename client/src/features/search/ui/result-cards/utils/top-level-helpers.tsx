@@ -788,10 +788,7 @@ const formatVideoDuration = (video: VideoMediaEntry): string | undefined => {
     : undefined;
 };
 export type ResultCardAnnotationHydrationState =
-  | "idle"
-  | "running"
-  | "success"
-  | "partial-error";
+  "idle" | "running" | "success" | "partial-error";
 export interface QuotedTweetExpansionState {
   canExpandQuotedTweet: boolean;
   shouldExpandQuotedTweet: boolean;

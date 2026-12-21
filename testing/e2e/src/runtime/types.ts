@@ -7,11 +7,7 @@ import type {
 import type { BrowserStorageState } from "./browser-storage.js";
 
 export type AgentRole =
-  | "author"
-  | "tester"
-  | "classifier"
-  | "fixer"
-  | "validator";
+  "author" | "tester" | "classifier" | "fixer" | "validator";
 
 interface AgentRoleResultBase {
   schemaVersion: "ui-e2e.role-result/v1";

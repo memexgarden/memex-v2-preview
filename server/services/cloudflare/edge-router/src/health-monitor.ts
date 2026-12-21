@@ -16,11 +16,7 @@ export interface HealthMonitorEnv {
 }
 
 export type CoreServiceName =
-  | "auth"
-  | "rest"
-  | "functionsAlwaysOn"
-  | "storage"
-  | "realtime";
+  "auth" | "rest" | "functionsAlwaysOn" | "storage" | "realtime";
 
 export interface CoreServiceHealthResult {
   service: CoreServiceName;

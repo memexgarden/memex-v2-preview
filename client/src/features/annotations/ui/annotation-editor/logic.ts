@@ -22,8 +22,7 @@ export class AnnotationEditorLogic extends Logic<
   getEditorProps(
     props: Omit<MemexEditorProps, "context" | "onReferenceSearchStateChange">,
     onReferenceSearchStateChange:
-      | AnnotationEditorReferenceSearchStateChange
-      | undefined,
+      AnnotationEditorReferenceSearchStateChange | undefined,
   ): MemexEditorProps {
     return {
       ...props,

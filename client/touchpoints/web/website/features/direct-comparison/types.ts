@@ -3,12 +3,7 @@ import type { ThemeColorToken } from "@/features/ui-theme/types";
 
 /** Interface icons that the comparison content names by key. */
 export type DirectComparisonContentIcon =
-  | "bookmark"
-  | "ebook"
-  | "globe"
-  | "highlight"
-  | "imageIcon"
-  | "rss";
+  "bookmark" | "ebook" | "globe" | "highlight" | "imageIcon" | "rss";
 export interface DirectComparisonPagesData {
   pages: DirectComparisonPageConfig[];
 }

@@ -45,8 +45,7 @@ export type WebViewerLiveProxyDocument = {
 };
 
 export type WebViewerDocument =
-  | WebViewerSnapshotDocument
-  | WebViewerLiveProxyDocument;
+  WebViewerSnapshotDocument | WebViewerLiveProxyDocument;
 
 type PageLikeViewerEntity = Extract<
   ContentEntity,

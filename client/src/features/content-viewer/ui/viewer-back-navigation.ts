@@ -26,8 +26,6 @@ function shouldReplaceMobileViewerBackWithDashboard(
   }
 
   const historyState = window.history.state as
-    | { idx?: unknown }
-    | null
-    | undefined;
+    { idx?: unknown } | null | undefined;
   return typeof historyState?.idx !== "number" || historyState.idx <= 0;
 }

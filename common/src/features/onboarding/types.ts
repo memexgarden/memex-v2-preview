@@ -21,18 +21,10 @@ export type OnboardingContentType = Exclude<
 >;
 
 export type OnboardingSavingTarget =
-  | OnboardingContentType
-  | "images"
-  | "pdf"
-  | "kindle-highlights";
+  OnboardingContentType | "images" | "pdf" | "kindle-highlights";
 
 export type OnboardingIntegration =
-  | "claude"
-  | "n8n"
-  | "obsidian"
-  | "custom-api-mcp"
-  | "openclaw"
-  | "codex";
+  "claude" | "n8n" | "obsidian" | "custom-api-mcp" | "openclaw" | "codex";
 
 export type OnboardingGoal =
   | "doomscrolling-to-inspiration"
@@ -55,11 +47,7 @@ export type OnboardingStepId =
   | "integrations-handoff";
 
 export type OnboardingTutorialStepIcon =
-  | "heartEmpty"
-  | "bookmark"
-  | "hashtag"
-  | "searchIcon"
-  | "memexLogo";
+  "heartEmpty" | "bookmark" | "hashtag" | "searchIcon" | "memexLogo";
 
 export type OnboardingSubstepId =
   | `save-content-${OnboardingContentType}`
@@ -88,13 +76,10 @@ export type OnboardingSubstepId =
   | "summarize-web";
 
 export type OnboardingJourneyStepId =
-  | OnboardingStepId
-  | "onboarding_complete"
-  | "pricing";
+  OnboardingStepId | "onboarding_complete" | "pricing";
 
 export type OnboardingProgressId =
-  | OnboardingJourneyStepId
-  | OnboardingSubstepId;
+  OnboardingJourneyStepId | OnboardingSubstepId;
 export type OnboardingOverlayProgressId = "overlay-paused";
 export type OnboardingPersistedProgressId =
   | OnboardingProgressId
