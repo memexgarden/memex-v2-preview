@@ -133,9 +133,16 @@ describe("highlight a page in the in-app browser", () => {
     await expect(dashboard.visibleResultTitle(saved.title)).toBeVisible();
     await dashboard.visibleResultTitle(saved.title).tap();
     await dashboard.annotateAction.tap();
-    await expect(browser.pageText(LEAD_TEXT)).toBeVisible({
-      timeout: 60_000,
-    });
+    // The stored highlight wraps the quoted word and splits the lead text, so
+    // wait for the text before the quote.
+    const beforeQuote = LEAD_TEXT.split(quote!.trim())[0]!;
+    await expect(
+      browser
+        .pageText(
+          new RegExp(`^${beforeQuote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+        )
+        .first(),
+    ).toBeVisible({ timeout: 60_000 });
     await browser.notesButton.tap();
     await expect(browser.textReferenceButtons).toHaveCount(1);
     await expect(browser.notesQuote(quote!.trim())).toBeVisible();
