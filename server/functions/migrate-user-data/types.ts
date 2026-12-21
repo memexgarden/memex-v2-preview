@@ -1,5 +1,3 @@
-/// <reference lib="deno.ns" />
-
 export type MigrateInput = {
   action?: "start" | "status" | "process";
   dryRun?: boolean;

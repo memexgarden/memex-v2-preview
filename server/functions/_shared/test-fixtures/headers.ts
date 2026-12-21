@@ -1,6 +1,5 @@
-/// <reference lib="deno.ns" />
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { Database as EdgeDatabase } from "../vendored/common/storage/database.types.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database as EdgeDatabase } from "@app/common/storage/database.types.ts";
 
 export const MEMEX_TEST_FIXTURE_BUNDLE_HEADER = "x-memex-test-fixture-bundle";
 
@@ -48,10 +47,7 @@ export function attachForwardedFixtureHeaders(
     }
   ).invoke = ((
     functionName: string,
-    options?: {
-      body?: unknown;
-      headers?: Record<string, string>;
-    },
+    options?: Parameters<typeof originalInvoke>[1],
   ) =>
     originalInvoke(functionName, {
       ...options,

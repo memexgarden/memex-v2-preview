@@ -184,51 +184,7 @@ export function resolveXApiConfig(): {
   };
 }
 
-function resolveLocalBackgroundWorkersUrl(): string {
-  const deno = (
-    globalThis as {
-      Deno?: { env?: { get(name: string): string | undefined } };
-    }
-  ).Deno;
-  if (!deno?.env) return "";
-
-  const localUrl =
-    deno.env.get("MEMEX_API_URL") ||
-    deno.env.get("LOCAL_MEMEX_URL") ||
-    deno.env.get("API_URL") ||
-    "";
-  const isLocal =
-    localUrl.includes("127.0.0.1") ||
-    localUrl.includes("localhost") ||
-    localUrl.includes("10.0.2.2") ||
-    localUrl.includes("0.0.0.0");
-
-  return isLocal ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "";
-}
-
 const FAVICON_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
-
-function resolveLocalPdfIngestionWorkerUrl(): string {
-  const deno = (
-    globalThis as {
-      Deno?: { env?: { get(name: string): string | undefined } };
-    }
-  ).Deno;
-  if (!deno?.env) return "";
-
-  const localUrl =
-    deno.env.get("MEMEX_API_URL") ||
-    deno.env.get("LOCAL_MEMEX_URL") ||
-    deno.env.get("API_URL") ||
-    "";
-  const isLocal =
-    localUrl.includes("127.0.0.1") ||
-    localUrl.includes("localhost") ||
-    localUrl.includes("10.0.2.2") ||
-    localUrl.includes("0.0.0.0");
-
-  return isLocal ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "";
-}
 
 function readFirecrawlConfig() {
   const maxConcurrency = Number.parseInt(
@@ -731,12 +687,11 @@ export function createBackendServices(options?: {
         getSharingInvites().sendInviteSignInOtp(params),
     } satisfies SharingInviteServiceInterface,
     pdfIngestionRunner: new PdfIngestionRunnerService({
-      serviceUrl:
-        (
-          getEnv("PDF_INGESTION_WORKER_URL") ||
-          getEnv("BACKGROUND_WORKERS_URL") ||
-          (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
-        ).trim() || resolveLocalPdfIngestionWorkerUrl(),
+      serviceUrl: (
+        getEnv("PDF_INGESTION_WORKER_URL") ||
+        getEnv("BACKGROUND_WORKERS_URL") ||
+        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
+      ).trim(),
       authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
     }),
     autoTaggingBackfillRunner: new AutoTaggingBackfillRunnerService({
@@ -747,21 +702,19 @@ export function createBackendServices(options?: {
       authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
     }),
     saveContentBulkImportRunner: new HttpSaveContentBulkImportRunnerService({
-      serviceUrl:
-        (
-          getEnv("SAVE_CONTENT_BULK_IMPORT_WORKER_URL") ||
-          getEnv("BACKGROUND_WORKERS_URL") ||
-          (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
-        ).trim() || resolveLocalBackgroundWorkersUrl(),
+      serviceUrl: (
+        getEnv("SAVE_CONTENT_BULK_IMPORT_WORKER_URL") ||
+        getEnv("BACKGROUND_WORKERS_URL") ||
+        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
+      ).trim(),
       authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
     }),
     mediaTranscriptionRunner: new HttpMediaTranscriptionRunnerService({
-      serviceUrl:
-        (
-          getEnv("MEDIA_TRANSCRIPTION_WORKER_URL") ||
-          getEnv("BACKGROUND_WORKERS_URL") ||
-          (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
-        ).trim() || resolveLocalBackgroundWorkersUrl(),
+      serviceUrl: (
+        getEnv("MEDIA_TRANSCRIPTION_WORKER_URL") ||
+        getEnv("BACKGROUND_WORKERS_URL") ||
+        (isEmulator() ? DEFAULT_LOCAL_BACKGROUND_WORKERS_URL : "")
+      ).trim(),
       authToken: getEnv("BACKGROUND_WORKER_SERVICE_TOKEN"),
     }),
     providerRuntime: createProviderRuntimeService(),

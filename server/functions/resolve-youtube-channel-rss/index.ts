@@ -1,4 +1,3 @@
-/// <reference lib="deno.ns" />
 import {
   createFunctionHandler,
   type WrapperOptions,
@@ -36,4 +35,4 @@ async function resolveYoutubeChannelRss(
   }
 }
 
-Deno.serve(createFunctionHandler(options, resolveYoutubeChannelRss));
+export default createFunctionHandler(options, resolveYoutubeChannelRss);

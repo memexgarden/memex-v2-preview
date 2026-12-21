@@ -1,0 +1,17 @@
+{
+  "fetch-openrouter-models": {
+    "source": "functions/fetch-openrouter-models.ts",
+    "handler": "fetchOpenRouterModels",
+    "options": "fetchOpenRouterModelsOptions"
+  },
+  "llm-request-non-streaming-fn": {
+    "source": "functions/chat.ts",
+    "handler": "llmRequestNonStreaming",
+    "options": "llmRequestNonStreamingOptions"
+  },
+  "manage-openrouter-key": {
+    "source": "functions/manage-openrouter-key.ts",
+    "handler": "manageOpenRouterKey",
+    "options": "manageOpenRouterKeyOptions"
+  }
+}

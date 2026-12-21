@@ -5,12 +5,15 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
+    "types": ["node"],
     "paths": {
-      "@app/common/*": ["./_shared/vendored/common/*"],
-      "~/*": ["./_shared/vendored/server-src/*"]
+      "@app/common/*": ["../../common/src/*"],
+      "~/*": ["../src/*"],
+      "@shared/*": ["./_shared/*"]
     }
   },
   "include": ["**/*.ts"],
-  "exclude": ["_shared/vendored/**"]
+  "exclude": ["_shared/compiled"]
 }

@@ -17,26 +17,6 @@ export class AutoTaggingAiService implements AutoTaggingChatRunnerContract {
     this.run(input);
 }
 
-function resolveLocalBackgroundWorkersUrl(): string {
-  const deno = (
-    globalThis as {
-      Deno?: { env?: { get(name: string): string | undefined } };
-    }
-  ).Deno;
-  if (!deno?.env) return "";
-  const localUrl =
-    deno.env.get("MEMEX_API_URL") ||
-    deno.env.get("LOCAL_MEMEX_URL") ||
-    deno.env.get("API_URL") ||
-    "";
-  const isLocal =
-    localUrl.includes("127.0.0.1") ||
-    localUrl.includes("localhost") ||
-    localUrl.includes("10.0.2.2") ||
-    localUrl.includes("0.0.0.0");
-  return isLocal ? "http://127.0.0.1:8082" : "";
-}
-
 export class AutoTaggingBackfillRunnerService {
   constructor(
     private readonly config: { serviceUrl?: string; authToken?: string },
@@ -45,8 +25,7 @@ export class AutoTaggingBackfillRunnerService {
   async trigger(
     input: import("../contracts").AutoTaggingBackfillRunnerTriggerInput = {},
   ): Promise<void> {
-    const serviceUrl =
-      this.config.serviceUrl?.trim() || resolveLocalBackgroundWorkersUrl();
+    const serviceUrl = this.config.serviceUrl?.trim();
     if (!serviceUrl) {
       throw new Error("Auto-tagging backfill worker URL is not configured");
     }

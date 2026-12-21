@@ -1,0 +1,7 @@
+{
+  "transcribe-media": {
+    "source": "functions/index.ts",
+    "handler": "transcribeMedia",
+    "options": "transcribeMediaOptions"
+  }
+}

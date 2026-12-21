@@ -1,5 +1,5 @@
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { Database as EdgeDatabase } from "../_shared/vendored/common/storage/database.types.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database as EdgeDatabase } from "@app/common/storage/database.types.ts";
 
 export type ClaimedPdfEmbeddingJob = {
   job_id: string;

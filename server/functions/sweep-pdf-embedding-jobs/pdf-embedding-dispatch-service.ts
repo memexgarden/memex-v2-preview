@@ -1,4 +1,4 @@
-import { resolveFunctionsEndpoint } from "../_shared/vendored/common/features/cloud-functions/services/function-endpoint.ts";
+import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint.ts";
 
 export type PdfEmbeddingDispatchCredentials = {
   workerToken?: string;

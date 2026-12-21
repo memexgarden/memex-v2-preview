@@ -1,11 +1,3 @@
-declare const Deno:
-  | {
-      env?: {
-        get?: (name: string) => string | undefined;
-      };
-    }
-  | undefined;
-
 export function getPositiveIntegerEnvValue(name: string): number | undefined {
   const processEnv =
     typeof process !== "undefined" &&
@@ -13,11 +5,7 @@ export function getPositiveIntegerEnvValue(name: string): number | undefined {
     process.env
       ? process.env
       : undefined;
-  const denoEnv =
-    typeof Deno !== "undefined" && typeof Deno.env?.get === "function"
-      ? Deno.env
-      : undefined;
-  const rawValue = processEnv?.[name] ?? denoEnv?.get?.(name);
+  const rawValue = processEnv?.[name];
   if (!rawValue?.trim()) {
     return undefined;
   }

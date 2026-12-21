@@ -1,4 +1,4 @@
-import * as mupdf from "npm:mupdf@1.27.0";
+import * as mupdf from "mupdf";
 import type { RenderedPdfPage } from "./types.ts";
 
 export interface PdfSourceServiceInterface {
