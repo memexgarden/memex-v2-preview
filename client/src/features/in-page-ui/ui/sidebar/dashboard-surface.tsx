@@ -1,6 +1,6 @@
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import {
   preloadAgentChatView,
   preloadSearchComponent,

@@ -1,4 +1,4 @@
-import { PromptTemplatesBackgroundRemoteInterface } from "@/features/prompt-templates/background/types";
+import { PromptTemplatesBackgroundRemoteInterface } from "@/features/prompt-templates/logic/types";
 import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "../event-router";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import {

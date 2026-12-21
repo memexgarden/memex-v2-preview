@@ -28,7 +28,7 @@ Shared persistence facts used in Acceptance lines:
   `client/src/features/global-ui-state/ui/base-logic.ts:9409`; delete:
   `deleteAnnotation` (`base-logic.ts:9905`) → background
   `pageInteractions.deleteAnnotation`
-  (`client/src/features/page-interactions/background/index.ts:2449`).
+  (`PageInteractionsBackgroundLogic`).
 - Note privacy: SQL function `set_annotation_private`.
 - Tags and tag folders: `user_tags`; tag ↔ content: `user_content_entity_tags`.
 - Auto-tag rules: `user_auto_tagging_rules`; queued "apply to existing items"
@@ -465,7 +465,7 @@ regression candidates). Persistence goes through
 `tag-picker/logic-plugin/index.ts` (`addTagForContentEntity`,
 `removeTagForContentEntity`, `createTagOrFolder`, `renameTagOrFolder`,
 `deleteTagOrFolder`, `moveTagOrFolder`) and folders through
-`tag-picker/background/index.ts`.
+`TagPickerBackgroundLogic`.
 
 ### Workflow: add-and-remove-tag-on-item
 

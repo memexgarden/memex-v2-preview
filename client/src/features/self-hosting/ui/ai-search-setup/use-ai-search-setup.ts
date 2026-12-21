@@ -1,7 +1,7 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminUpdateServiceInterface } from "../../services/types";
 import { AiSearchSetupLogic } from "./logic";
 

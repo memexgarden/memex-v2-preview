@@ -243,8 +243,8 @@ async function prefetchDashboardSearch(
 
 /**
  * Sends the Ask route's first reads exactly as the app sends them: the
- * settings refresh (`SettingsBackground.loadFreshSettings`) and the prompt
- * template load and sync (`PromptTemplatesBackground`).
+ * settings refresh (`SettingsBackgroundLogic.loadFreshSettings`) and the prompt
+ * template load and sync (`PromptTemplatesBackgroundLogic`).
  */
 async function prefetchAskData(
   session: DashboardBootSession,

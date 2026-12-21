@@ -7,7 +7,7 @@ import { OAuthTwoFactorRequired } from "@/features/auth/services/oauth-callback"
 type AuthResult = {
   isNewUser?: boolean;
 };
-type AuthBackground = {
+type AuthBackgroundLogic = {
   completeOAuthFromCallbackUrl(
     callbackUrl: string,
     provider?: OAuthProviderId,
@@ -16,7 +16,7 @@ type AuthBackground = {
 };
 export async function resolveMobileOAuthResult(params: {
   detail: MobileOAuthBridgeResult;
-  auth: AuthBackground;
+  auth: AuthBackgroundLogic;
 }): Promise<AuthResult> {
   if (params.detail.challenge) {
     throw new OAuthTwoFactorRequired(params.detail.challenge);

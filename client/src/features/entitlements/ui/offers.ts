@@ -1,4 +1,4 @@
-import { setupOnboardingOfferBackground } from "../background/setup-onboarding-offer";
+import { setupOnboardingOfferBackground } from "../utils/setup-onboarding-offer";
 import type { OnboardingOfferState } from "../onboarding-offer-types";
 export {
   ONBOARDING_OFFER_DURATION_MS,

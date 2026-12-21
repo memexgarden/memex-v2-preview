@@ -15,7 +15,7 @@ import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
 import { Input } from "@/features/core/ui/coss/input";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AiSearchSetupDialog } from "./ai-search-setup/dialog";
 import { AiSearchSetupLogic } from "./ai-search-setup/logic";
 import { AdminRow, AdminSection, UnloadedRow } from "./admin-section";

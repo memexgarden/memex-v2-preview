@@ -3,10 +3,10 @@ import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types"
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/ui/base-logic";
-import type { SettingsBackgroundRemoteInterface } from "@/features/settings/background/types";
+import type { SettingsBackgroundRemoteInterface } from "@/features/settings/logic/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import { createReader } from "@/features/core/logic/global-reader";
-import type { AiExecutionsBackgroundRemoteInterface } from "@/features/ai-runtime/background/types";
+import type { AiExecutionsBackgroundRemoteInterface } from "@/features/ai-runtime/logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import type { KeyboardShortcutsServiceInterface } from "@/features/keyboard-shortcuts/types";
 import type { BrowserLocationServiceInterface } from "../services/types";
@@ -53,8 +53,8 @@ import {
 } from "@app/common/features/ai-chat/utils/selected-models";
 import { normalizeAIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { SettingsBackgroundEvent } from "@/features/settings/background/types";
-import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/background/types";
+import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
+import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
 import { postMobileHotkeyDiagnostic } from "@/features/mobile-browser/ui/hotkey-diagnostics";
 import {
   normalizeResultTemplateSettings,

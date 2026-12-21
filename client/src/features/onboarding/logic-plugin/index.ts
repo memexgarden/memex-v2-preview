@@ -22,7 +22,7 @@ import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-
 import type {
   OnboardingBackgroundEvent,
   OnboardingBackgroundRemoteInterface,
-} from "../background/types";
+} from "../logic/types";
 
 export interface OnboardingGlobalLogicPluginState {
   refreshPathState: TaskState;

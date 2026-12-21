@@ -34,7 +34,7 @@ import type {
   CommonDatabaseClient,
 } from "@app/common/storage/database-client-types";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
-import { ThreadPersistencePlugin } from "../../background/thread-persistence-plugin";
+import { ThreadPersistencePlugin } from "../../logic/thread-persistence-plugin";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
   steveJobsDConferenceLocalhostAssistantContent,

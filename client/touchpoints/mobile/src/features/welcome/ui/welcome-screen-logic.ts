@@ -46,7 +46,7 @@ import {
   type MobileSidebarPanelMessage,
 } from "@app/common/features/mobile-browser/page-bridge-protocol";
 import { getJwtSubject } from "~/utils/jwt";
-import type { SavedPageContext } from "../background/saved-page";
+import type { SavedPageContext } from "../logic/saved-page-background-logic";
 import {
   MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
   type MobileUpgradeBridgeResult,
@@ -95,11 +95,7 @@ import {
   isMobileShellColorThemeChangedEvent,
   type MobileBrowserNavigationStateMessage,
   type MobileContentScriptErrorReportMessage,
-  type MobileContentScriptRpcEventMessage,
-  type MobileContentScriptRpcRequestMessage,
-  type MobileContentScriptRpcResponseMessage,
   type MobileImageFullscreenRequestMessage,
-  type MobileDocumentBoundMessage,
   getMobilePageBridgeDocumentKey,
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
   type MobileSidebarChunksRequestMessage,
@@ -212,6 +208,9 @@ import type {
   StateUpdate,
   WelcomeScreenState,
   WelcomeScreenReactionSnapshot,
+  MobileSidebarRelayMessage,
+  PendingChildWebViewOpen,
+  ForwardedImageShare,
 } from "./welcome-screen-state";
 import {
   CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX,
@@ -229,26 +228,6 @@ import {
 } from "./welcome-screen-helpers";
 // A test imports this type from here.
 export type { WelcomeScreenLogicDependencies } from "./welcome-screen-state";
-
-/** The page helper messages the app relays between the two views. */
-type MobileSidebarRelayMessage = MobileDocumentBoundMessage<
-  | MobileContentScriptRpcRequestMessage
-  | MobileContentScriptRpcResponseMessage
-  | MobileContentScriptRpcEventMessage
->;
-
-type PendingChildWebViewOpen = {
-  url: string;
-  savedUrl?: string;
-  selectorId?: string;
-};
-
-type ForwardedImageShare = {
-  id: string;
-  apiUrl: string;
-  accountGeneration: number;
-  cancelled: boolean;
-};
 
 export class WelcomeScreenLogic extends Logic<
   WelcomeScreenLogicDeps & { initialInputs: WelcomeScreenLogicProps },

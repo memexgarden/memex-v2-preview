@@ -1,7 +1,4 @@
-import {
-  previewSearch,
-  type PreviewLibrary,
-} from "./background/preview-search";
+import { previewSearch, type PreviewLibrary } from "./utils/preview-search";
 import {
   LANDING_DEMO_ACCOUNT_EMAIL,
   LOCAL_LANDING_DEMO_OWNER_USER_ID,
@@ -11,15 +8,15 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { AuthBackgroundEvent } from "@/features/auth/background/types";
-import type { DemoShadowLogic } from "./background/demo-shadow-logic";
+import type { AuthBackgroundEvent } from "@/features/auth/logic/types";
+import type { DemoShadowBackgroundLogic } from "./logic/demo-shadow-background-logic";
 import type { DemoPageServiceInterface } from "./services/types";
 import {
   createPreviewLibraryModuleOverrides,
   readPreviewResources,
   withDemoOverrides,
-} from "./background/preview-modules";
-import { createDemoPageInteractionsModule } from "./background/demo-page-interactions";
+} from "./utils/preview-modules";
+import { createDemoPageInteractionsModule } from "./utils/demo-page-interactions";
 
 export function getDemoOwnerUserId(demoMode: DemoModeConfig): string {
   return demoMode.ownerUserId ?? LOCAL_LANDING_DEMO_OWNER_USER_ID;
@@ -88,7 +85,7 @@ async function getDemoUserDoc(params: {
 export function createDemoBackgroundModules(params: {
   modules: BackgroundModuleRemoteInterfaces;
   demoMode: DemoModeConfig;
-  store: DemoShadowLogic;
+  store: DemoShadowBackgroundLogic;
   page: DemoPageServiceInterface;
   previewLibrary?: PreviewLibrary;
 }): BackgroundModuleRemoteInterfaces {

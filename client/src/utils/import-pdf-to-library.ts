@@ -4,7 +4,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { extractPdfXmpMetadataFromBytes } from "@/features/core/utils/pdf-xmp";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { decodePdfBase64 } from "@/utils/pdf-bytes";
 
 export type PdfImportPageInteractions = Pick<

@@ -1,0 +1,120 @@
+import {
+  isMemexGetStartedPage,
+  isMemexUrl,
+  getMemexUrl,
+} from "@/utils/memex-url-utils";
+import { buildSharedExternalUrlPath } from "@app/common/features/sharing/shared-link-url";
+import { detectContentType } from "@/utils/page-interactions";
+import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/onboarding/extension-progress";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+
+export function setupExtensionInstallAuthNavigation({
+  webExtAPIs,
+  logger,
+}: {
+  webExtAPIs: typeof chrome;
+  logger: LoggerServiceInterface;
+}): void {
+  webExtAPIs.runtime.onInstalled.addListener((details) => {
+    if (details.reason !== "install") {
+      return;
+    }
+
+    void openExtensionOnboarding(webExtAPIs).catch((error) => {
+      logger.error("Failed to open extension onboarding", { error });
+    });
+  });
+}
+
+async function openExtensionOnboarding(
+  webExtAPIs: typeof chrome,
+): Promise<void> {
+  const { tabs } = webExtAPIs;
+  // The auth page syncs the web login into the extension; the auth background then hands off to the tutorial.
+  const onboardingUrl = getMemexUrl(
+    `/auth?${EXTENSION_ONBOARDING_QUERY_PARAM}=1`,
+  );
+  const existingTabs = await tabs.query({});
+  const getStartedTab = existingTabs.find((tab) => {
+    const tabUrl = tab.url ?? tab.pendingUrl;
+    return (
+      tab.id != null &&
+      typeof tabUrl === "string" &&
+      isMemexGetStartedPage(tabUrl)
+    );
+  });
+
+  if (getStartedTab?.id != null) {
+    await tabs.update(getStartedTab.id, {
+      url: onboardingUrl,
+      active: true,
+    });
+    return;
+  }
+  await tabs.create({ url: onboardingUrl, active: true });
+}
+
+function resolvePdfSourceUrlFromTabUrl(tabUrl: string): string | null {
+  const trimmedUrl = tabUrl.trim();
+  if (!trimmedUrl) {
+    return null;
+  }
+
+  if (detectContentType(trimmedUrl) === "pdf") {
+    return trimmedUrl;
+  }
+
+  try {
+    const parsedUrl = new URL(trimmedUrl);
+    const pathname = parsedUrl.pathname.toLowerCase();
+
+    if (parsedUrl.hostname.toLowerCase() === "arxiv.org") {
+      if (pathname.startsWith("/pdf/")) {
+        return trimmedUrl;
+      }
+    }
+
+    const embeddedPdfSrc =
+      parsedUrl.protocol === "chrome-extension:"
+        ? parsedUrl.searchParams.get("src")
+        : null;
+    if (embeddedPdfSrc?.trim()) {
+      const decodedPdfSrc = decodeURIComponent(embeddedPdfSrc.trim());
+      return resolvePdfSourceUrlFromTabUrl(decodedPdfSrc);
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+export function resolvePdfViewerRedirectUrlForAction(params: {
+  tabUrl?: string;
+}): string | null {
+  const trimmedUrl = params.tabUrl?.trim();
+  if (!trimmedUrl) {
+    return null;
+  }
+
+  const pdfSourceUrl = resolvePdfSourceUrlFromTabUrl(trimmedUrl);
+  if (!pdfSourceUrl) {
+    return null;
+  }
+
+  try {
+    const parsedUrl = new URL(pdfSourceUrl);
+    if (
+      isMemexUrl(pdfSourceUrl) &&
+      parsedUrl.pathname.replace(/\/$/, "") === "/read"
+    ) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  return getMemexUrl(
+    buildSharedExternalUrlPath({ url: pdfSourceUrl, mode: "notes" }),
+  );
+}

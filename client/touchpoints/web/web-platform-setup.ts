@@ -236,9 +236,9 @@ async function createWebPlatformContext(
   }
 
   if (demoMode && !usePreviewLibrary) {
-    const { LandingDemoSessionBackground } =
-      await import("@/features/demo-mode/background/landing-demo-session-background");
-    const landingDemoSession = new LandingDemoSessionBackground({
+    const { LandingDemoSessionBackgroundLogic } =
+      await import("@/features/demo-mode/logic/landing-demo-session-background-logic");
+    const landingDemoSession = new LandingDemoSessionBackgroundLogic({
       auth: bgServices.auth,
       cloudFunctions: bgServices.cloudFunctions,
     });

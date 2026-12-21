@@ -1,5 +1,5 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { DashboardAppUpdateService } from "../services/app-update-service";
 
 export interface DashboardUpdateLogicInputs {

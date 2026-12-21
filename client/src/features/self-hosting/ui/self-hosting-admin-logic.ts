@@ -11,7 +11,7 @@ import type {
   MemexUpdateState,
 } from "@app/common/features/self-hosting/releases";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { FeatureSettingsReader } from "../types";
 import {
   cachedBackups,

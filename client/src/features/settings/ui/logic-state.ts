@@ -3,7 +3,7 @@ import type {
   XSyncStatus,
 } from "@app/common/features/x-sync/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { SensitiveSettingHints } from "@/features/settings/background/types";
+import type { SensitiveSettingHints } from "@/features/settings/logic/types";
 import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
 import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/x-developer-credentials";
 import type {

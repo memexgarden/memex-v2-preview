@@ -20,7 +20,7 @@ import {
 } from "@/features/tag-picker/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { DEFAULT_SPACE_BETWEEN } from "@/features/tag-picker/utils";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 
 function areTagEntitiesEqual(
   left: TagEntity | undefined,

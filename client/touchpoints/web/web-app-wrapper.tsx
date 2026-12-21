@@ -8,7 +8,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
 import { OptionsContextProvider } from "@/options-script/context-provider";
 import { WebApp } from "./app";
-import { setupOnboardingOfferBackground } from "@/features/entitlements/background/setup-onboarding-offer";
+import { setupOnboardingOfferBackground } from "@/features/entitlements/utils/setup-onboarding-offer";
 import { WebAppWrapperLogic } from "./web-app-wrapper-logic";
 const createOnboardingOfferBackground = () =>
   setupOnboardingOfferBackground(window);

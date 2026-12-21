@@ -8,7 +8,7 @@ import {
 } from "@app/common/features/memex-services/prices";
 import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog/logic";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import {
   getSelfHostedCreditPriceItems,
   type CreditPriceItem,

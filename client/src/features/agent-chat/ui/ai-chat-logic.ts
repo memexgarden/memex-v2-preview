@@ -88,7 +88,7 @@ import type {
   AIChatStreamRequest,
   AIChatStreamEvent,
   AgentChatBackgroundEvent,
-} from "../background/types";
+} from "../logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
 import { getAiChatEditorId } from "@/features/shared-composer/types";

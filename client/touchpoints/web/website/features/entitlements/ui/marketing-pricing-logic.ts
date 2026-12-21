@@ -4,7 +4,7 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { PricingTableProps } from "@/features/entitlements/ui/pricing-table";
-import type { AuthBackgroundRemoteInterface } from "@/features/auth/background/types";
+import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   resolveWebsiteStartFreePath,
   resolveWebsiteUpgradePath,

@@ -7,10 +7,10 @@ import {
   addDemoReferences,
   mergeDemoShadowIntoGlobalState,
 } from "@/features/demo-mode/shadow-store";
-import { DemoShadowLogic } from "@/features/demo-mode/background/demo-shadow-logic";
+import { DemoShadowBackgroundLogic } from "@/features/demo-mode/logic/demo-shadow-background-logic";
 import { BrowserDemoPageService } from "@/features/demo-mode/services/browser-demo-page-service";
 import { DemoShadowSyncService } from "@/features/demo-mode/services/demo-shadow-sync-service";
-import type { PreviewLibrary } from "@/features/demo-mode/background/preview-search";
+import type { PreviewLibrary } from "@/features/demo-mode/utils/preview-search";
 import {
   InMemoryDemoStorage,
   DemoShadowStorage,
@@ -28,7 +28,7 @@ export async function createDemoContext({
   previewLibrary?: PreviewLibrary;
   modules: BackgroundModuleRemoteInterfaces;
 }) {
-  const store = new DemoShadowLogic({
+  const store = new DemoShadowBackgroundLogic({
     demoMode,
     storage: previewLibrary
       ? new InMemoryDemoStorage()

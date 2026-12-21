@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
-import type { AuthBackgroundRemoteInterface } from "@/features/auth/background/types";
+import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   clearV1MigrationStarted,
   markV1MigrationStarted,

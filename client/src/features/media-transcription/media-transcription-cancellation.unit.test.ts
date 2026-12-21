@@ -14,7 +14,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import type { OptionsScriptRemoteInterface } from "@/options-script/types";
@@ -32,7 +32,7 @@ import { createDatabaseService } from "@/storage/database-service";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import instagramTranscriptJson from "../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
 import youtubeTranscriptJson from "../../../../server/database/seed/object-storage/content-bodies/05748175-a66b-5466-953d-69a9803c324f/transcript/da9f6b5454a8c616a34752d7f60090f3579dd0ca92005b72b469d41385ca2ddf.json";
-import { MediaTranscriptionBackground } from "./background/media-transcription-background";
+import { MediaTranscriptionBackgroundLogic } from "./logic/media-transcription-background-logic";
 import { TestAudioExtractionService } from "./services/test-service";
 import { VideoTranscriptSidebarLogic } from "./ui/sidebar-view/video-transcript-sidebar-logic";
 
@@ -291,7 +291,7 @@ function setupHarness() {
     },
   );
 
-  const mediaTranscription = new MediaTranscriptionBackground({
+  const mediaTranscription = new MediaTranscriptionBackgroundLogic({
     webExtAPIs,
     services: bgServices,
     storage: setupStorage({ database: createDatabaseService(db) }),

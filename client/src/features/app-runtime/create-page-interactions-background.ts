@@ -1,5 +1,5 @@
 import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { PageInteractionsBackground } from "@/features/page-interactions/background";
+import { PageInteractionsBackgroundLogic } from "@/features/page-interactions/logic/page-interactions-background-logic";
 import { BrowserPageInteractionsService } from "@/features/page-interactions/services/browser-page-interactions-service";
 import { RemoteMediaService } from "@/features/page-interactions/services/remote-media";
 import { RecentlyUsedTagsStorage } from "@/features/page-interactions/storage/recently-used-tags-storage";
@@ -7,7 +7,7 @@ import { SignedObjectUploadStorage } from "@/features/page-interactions/storage/
 import { getFunctionsUrl } from "@/setup/database-client";
 
 export function createPageInteractionsBackground(deps: BackgroundModuleDeps) {
-  return new PageInteractionsBackground({
+  return new PageInteractionsBackgroundLogic({
     ...deps,
     browser: new BrowserPageInteractionsService({
       browser: deps.webExtAPIs,

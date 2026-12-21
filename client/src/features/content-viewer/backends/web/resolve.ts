@@ -10,7 +10,7 @@ import {
   detectContentType,
 } from "@/utils/page-interactions";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type {
   ViewerBackendResolveParams,
   ViewerDocumentResolution,

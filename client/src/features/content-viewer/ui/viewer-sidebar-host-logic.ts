@@ -1,6 +1,6 @@
 import type { OptionsContextType } from "@/options-script/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import {
   READER_NOTES_DEFAULT_WIDTH,
   getReaderNotesMaxWidth,

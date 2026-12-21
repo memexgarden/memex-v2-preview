@@ -67,11 +67,6 @@
         "vite-plugin-checker": {}
       }
     },
-    "client/src/background-worker/mobile-sidebar-modules.ts": {
-      "files": {
-        "client/src/background-worker/mobile-sidebar-modules.ts": {}
-      }
-    },
     "client/src/content-script/context-provider.tsx": {
       "exports": {
         "CSContext": {},
@@ -104,7 +99,7 @@
         "client/src/features/action-menu/ui/index.tsx": {}
       }
     },
-    "client/src/features/agent-chat/background/types.ts": {
+    "client/src/features/agent-chat/logic/types.ts": {
       "types": {
         "AIChatBackgroundEvent": {},
         "AIChatBackgroundRemoteInterface": {},
@@ -623,12 +618,7 @@
         "ARXIV_HOSTNAME": {}
       }
     },
-    "client/src/features/auth/background/index.ts": {
-      "types": {
-        "Deps": {}
-      }
-    },
-    "client/src/features/auth/background/types.ts": {
+    "client/src/features/auth/logic/types.ts": {
       "types": {
         "AuthEmailPasswordResult": {}
       }
@@ -1245,11 +1235,6 @@
         "MOBILE_SIDEBAR_ACTION_BAR_WIDTH": {}
       }
     },
-    "client/src/features/dashboard/background/index.ts": {
-      "types": {
-        "DashboardBackgroundState": {}
-      }
-    },
     "client/src/features/dashboard/codex-plugin-install-url.ts": {
       "exports": {
         "MEMEX_CODEX_PLUGIN_DOWNLOAD_URL": {}
@@ -1456,19 +1441,14 @@
         "PdfTextMarkupType": {}
       }
     },
-    "client/src/features/entitlements/background/onboarding-offer-background.ts": {
+    "client/src/features/entitlements/logic/onboarding-offer-background-logic.ts": {
       "files": {
-        "client/src/features/entitlements/background/onboarding-offer-background.ts": {}
+        "client/src/features/entitlements/logic/onboarding-offer-background-logic.ts": {}
       }
     },
-    "client/src/features/entitlements/background/onboarding-offer-types.ts": {
+    "client/src/features/entitlements/logic/onboarding-offer-types.ts": {
       "types": {
         "OnboardingOfferBackgroundRemoteInterface": {}
-      }
-    },
-    "client/src/features/entitlements/background/setup-onboarding-offer.ts": {
-      "files": {
-        "client/src/features/entitlements/background/setup-onboarding-offer.ts": {}
       }
     },
     "client/src/features/entitlements/onboarding-offer-types.ts": {
@@ -1547,6 +1527,11 @@
         "isIOSMobileAppWebView": {}
       }
     },
+    "client/src/features/entitlements/utils/setup-onboarding-offer.ts": {
+      "files": {
+        "client/src/features/entitlements/utils/setup-onboarding-offer.ts": {}
+      }
+    },
     "client/src/features/external-agent-handoff/logic.ts": {
       "types": {
         "ExternalAgentLaunchProvider": {}
@@ -1566,11 +1551,6 @@
       },
       "types": {
         "FeatureFlagGateProps": {}
-      }
-    },
-    "client/src/features/global-ui-state/background/index.ts": {
-      "types": {
-        "GlobalUIBackgroundState": {}
       }
     },
     "client/src/features/global-ui-state/index.ts": {
@@ -1722,7 +1702,7 @@
         "isPublicWebsiteFaviconCandidateUrl": {}
       }
     },
-    "client/src/features/image-support/background/types.ts": {
+    "client/src/features/image-support/logic/types.ts": {
       "types": {
         "ResolveImageDownloadUrlParams": {},
         "ResolveImageDownloadUrlResult": {}
@@ -1917,11 +1897,6 @@
         "KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE": {}
       }
     },
-    "client/src/features/library-resources/background/index.ts": {
-      "types": {
-        "LibraryResourcesBackgroundDeps": {}
-      }
-    },
     "client/src/features/local-storage/services/index.ts": {
       "files": {
         "client/src/features/local-storage/services/index.ts": {}
@@ -1930,11 +1905,6 @@
     "client/src/features/local-storage/storage/index.ts": {
       "types": {
         "BrowserStorageArea": {}
-      }
-    },
-    "client/src/features/media-transcription/background/index.ts": {
-      "types": {
-        "Deps": {}
       }
     },
     "client/src/features/media-transcription/ui/sidebar-view/index.tsx": {
@@ -2025,15 +1995,10 @@
         "ObsidianSidebarBridgeFeatureFlags": {}
       }
     },
-    "client/src/features/offscreen-runtime/background/index.ts": {
+    "client/src/features/offscreen-runtime/utils/extension-offscreen-runtime.ts": {
       "exports": {
         "EXTENSION_OFFSCREEN_RUNTIME_DOCUMENT_PATH": {},
         "hasExtensionOffscreenRuntime": {}
-      }
-    },
-    "client/src/features/onboarding/background/index.ts": {
-      "exports": {
-        "resolvePdfViewerRedirectUrlForAction": {}
       }
     },
     "client/src/features/onboarding/download-target.ts": {
@@ -2066,21 +2031,7 @@
         "ACTIVATION_INTRO_EXIT_DURATION_MS": {}
       }
     },
-    "client/src/features/page-interactions/background/constants.ts": {
-      "files": {
-        "client/src/features/page-interactions/background/constants.ts": {}
-      }
-    },
-    "client/src/features/page-interactions/background/index.ts": {
-      "exports": {
-        "extractPdfSourceFileNameFromContentDisposition": {},
-        "inferPdfSourceFileName": {}
-      },
-      "types": {
-        "Deps": {}
-      }
-    },
-    "client/src/features/page-interactions/background/page-interactions-background.ts": {
+    "client/src/features/page-interactions/logic/page-interactions-background-logic.ts": {
       "exports": {
         "extractPdfSourceFileNameFromContentDisposition": {},
         "inferPdfSourceFileName": {}
@@ -2115,9 +2066,9 @@
         "Deps": {}
       }
     },
-    "client/src/features/permissions/background/index.ts": {
-      "types": {
-        "Deps": {}
+    "client/src/features/page-interactions/utils/constants.ts": {
+      "files": {
+        "client/src/features/page-interactions/utils/constants.ts": {}
       }
     },
     "client/src/features/permissions/services/index.ts": {
@@ -2156,11 +2107,6 @@
     "client/src/features/profile-card/utils.ts": {
       "exports": {
         "normalizeExternalUrl": {}
-      }
-    },
-    "client/src/features/prompt-templates/background/index.ts": {
-      "types": {
-        "PromptTemplatesBackgroundDeps": {}
       }
     },
     "client/src/features/prompt-templates/ui/prompt-template-composer-logic.ts": {
@@ -2225,16 +2171,6 @@
       "types": {
         "SaveOutboxFunctionName": {},
         "SaveOutboxSource": {}
-      }
-    },
-    "client/src/features/search-performance/background/index.ts": {
-      "types": {
-        "SearchPerformanceBackgroundState": {}
-      }
-    },
-    "client/src/features/search/background/index.ts": {
-      "types": {
-        "SearchPersistenceBackgroundState": {}
       }
     },
     "client/src/features/search/index.ts": {
@@ -2760,12 +2696,7 @@
         "buildPublicInviteUrl": {}
       }
     },
-    "client/src/features/substack-import/background/index.ts": {
-      "types": {
-        "SubstackImportBackgroundDeps": {}
-      }
-    },
-    "client/src/features/substack-import/background/types.ts": {
+    "client/src/features/substack-import/logic/types.ts": {
       "types": {
         "SubstackImportProgressCounts": {},
         "SubstackImportStatus": {}
@@ -2972,11 +2903,6 @@
         "MigrationWizardStep": {}
       }
     },
-    "client/src/features/user-profile/background/index.ts": {
-      "types": {
-        "Deps": {}
-      }
-    },
     "client/src/features/user-profile/types.ts": {
       "types": {
         "ProcessedUserBannerImage": {}
@@ -3054,7 +2980,7 @@
         "EditorVoiceInputProcessingStage": {}
       }
     },
-    "client/src/features/youtube/background/index.ts": {
+    "client/src/features/youtube/logic/youtube-transcript-background-logic.ts": {
       "exports": {
         "applyYoutubePagePlaybackRate": {}
       }
@@ -3320,14 +3246,14 @@
         "NativeAppUpdateAvailableState": {}
       }
     },
-    "client/touchpoints/mobile/src/features/mobile-content-script-cache/background/index.ts": {
+    "client/touchpoints/mobile/src/features/mobile-content-script-cache/logic/mobile-content-script-background-logic.ts": {
       "types": {
         "MobileContentScriptBackgroundInterface": {},
         "MobileContentScriptCachedBackgroundDeps": {},
         "MobileContentScriptNetworkOnlyBackgroundDeps": {}
       }
     },
-    "client/touchpoints/mobile/src/features/mobile-content-script-cache/background/types.ts": {
+    "client/touchpoints/mobile/src/features/mobile-content-script-cache/logic/types.ts": {
       "types": {
         "MobileContentScriptBackgroundInterface": {}
       }

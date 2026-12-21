@@ -1,5 +1,5 @@
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { PAGE_HELPER_ALLOWED_CALLS } from "@/features/mobile-browser/page-bridge/protocol";
 import {

@@ -8,7 +8,7 @@ import { formatEmbeddingPrice } from "@app/common/features/memex-services/prices
 import type { SearchQualityWarning } from "@app/common/features/search/search-warnings";
 import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
 import { getApiUrl } from "@/setup/api-url";
 import { AdminUpdateRequestError } from "../../admin-update-error";

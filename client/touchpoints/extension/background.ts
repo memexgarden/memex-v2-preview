@@ -31,14 +31,14 @@ import {
   setupExtensionBackendProfileConfig,
 } from "@/features/app-runtime/setup-extension-backend-profiles";
 import { isConfiguredExternalOriginSync } from "@/features/self-hosting/extension/configured-external-origins";
-import { setupExtensionInstallAuthNavigation } from "@/features/onboarding/background";
-import { setupExtensionSessionLinkNavigation } from "@/features/auth/background/extension-session-link-navigation";
+import { setupExtensionInstallAuthNavigation } from "@/features/onboarding/utils/extension-action-navigation";
+import { setupExtensionSessionLinkNavigation } from "@/features/auth/utils/extension-session-link-navigation";
 import { ExtensionSessionLinkNavigationService } from "@/features/auth/services/extension-session-link-navigation-service";
 import { setServerUpdateErrorHandling } from "@/features/self-hosting/extension/server-update";
 import {
   setExtensionCommandBridgeErrorHandling,
   setupExtensionCommandBridgeOriginCheck,
-} from "@/features/web-extension-api/background/command-bridge";
+} from "@/features/web-extension-api/utils/command-bridge";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 

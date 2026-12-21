@@ -13,9 +13,9 @@ import { MemoryLoggerService } from "@app/common/features/core/services/memory-l
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/background/types";
+import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
 import {
   createRpcClient,
@@ -27,7 +27,7 @@ import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/dire
 import { setupContentScriptTestServices } from "@/services/content-script/tests";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import type { AgentChatBackgroundEvent } from "../../background/types";
+import type { AgentChatBackgroundEvent } from "../../logic/types";
 import { AIChatLogic } from "../ai-chat-logic";
 import {
   CAPTURED_EXECUTION_IDS,

@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 
 export type PdfUrlSavePageInteractions = Pick<
   PageInteractionsBackgroundRemoteInterface,

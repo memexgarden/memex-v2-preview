@@ -9,14 +9,14 @@ import { LatestRequest } from "@app/common/features/cancellation/latest-request"
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/options-script/types";
-import { AgentChatBackground } from "@/features/agent-chat/background";
-import type { AgentChatBackgroundRemoteInterface } from "@/features/agent-chat/background/types";
+import { AgentChatBackgroundLogic } from "@/features/agent-chat/logic/agent-chat-background-logic";
+import type { AgentChatBackgroundRemoteInterface } from "@/features/agent-chat/logic/types";
 import { AgentChatPreferencesStorage } from "@/features/agent-chat/storage/agent-chat-preferences-storage";
 import { ThreadHistoryLogic } from "@/features/agent-chat/ui/thread-history-logic";
 import { createPageInteractionsBackground } from "@/features/app-runtime/create-page-interactions-background";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { setupBackgroundTestServices } from "@/services/background/tests";
 import { setupStorage } from "@/storage";
 import { createDatabaseService } from "@/storage/database-service";
@@ -303,7 +303,7 @@ function setupHarness(mode: "direct" | "extension" = "direct") {
     ...rpc,
   };
   const pageInteractions = createPageInteractionsBackground(deps);
-  const aiChat = new AgentChatBackground({
+  const aiChat = new AgentChatBackgroundLogic({
     ...deps,
     preferencesStorage: new AgentChatPreferencesStorage(
       webExtAPIs.storage.local,

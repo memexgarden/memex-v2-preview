@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import type { Services } from "~/services/types";
-import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/background/types";
+import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/types";
 import type {
   NativeAppUpdateCheckResult,
   NativeAppUpdateServiceInterface,

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { SavedPageContext } from "../../../background/saved-page";
-import type { LinkSaveQueueSnapshot } from "../../../background/save-queue";
+import type { SavedPageContext } from "../../../logic/saved-page-background-logic";
+import type { LinkSaveQueueSnapshot } from "../../../logic/link-save-queue-background-logic";
 
 export interface SavedPagePresentation {
   visible: boolean;

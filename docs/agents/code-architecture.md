@@ -15,7 +15,7 @@ Class names signal responsibility:
 - Service class (e.g., `FooService`): thin wrapper around a stateful or I/O-based external service, API, SDK, or platform capability. Pure utility packages do not need Service wrappers. Each Service has an interface named after the capability, `FooServiceInterface`, and one or more implementations named after what backs them, such as `BetterAuthService`, `SupabaseAuthService`, or `FakeAuthService`. Other code depends only on the interface. Keep vendor types and details inside the implementation, so another one can replace it behind the same interface.
 - Storage class (e.g., `FooStorage`): thin persistence abstraction with query and data-mapping logic only. A feature has one Storage class for all its tables, not one class for each table. Persistence includes databases, database RPCs, object storage, browser storage, IndexedDB, AsyncStorage, secure storage, caches, cookies, and local files used as application data.
 - UI Logic class (e.g., `FooLogic`): frontend state, UI behavior, and business logic. A Logic class may be stateless; state features are available but not required. Exists to hold **all** non-presentational logic for a part of the UI.
-- Background Logic class (e.g., `FooBackground`): business logic that UI Logic classes reach through a remote interface. It runs in the background service worker in the web extension, and on the main thread in runtimes without that worker boundary. Use it for behavior that must not be tightly coupled to one UI component, and for all workflows that use Storage.
+- Background Logic class (e.g., `FooBackgroundLogic` in `logic/foo-background-logic.ts`): business logic that UI Logic classes reach through a remote interface. It runs in the background service worker in the web extension, and on the main thread in runtimes without that worker boundary. Use it for behavior that must not be tightly coupled to one UI component, and for all workflows that use Storage.
 - Backend Logic class (e.g., `FooLogic`): backend business logic. Backend code does not need the UI/Background distinction.
 
 LogicPlugin classes encapsulate a reusable slice of state and the methods that
@@ -77,8 +77,7 @@ This list is not exhaustive. Put other feature-local files in the directory that
 best matches their responsibility.
 
 - `src/features/<feature>/services/`: Service classes related to feature X
-- `src/features/<feature>/background/`: Background Logic classes, their LogicPlugins, and their remote interface types related to feature X
-- `src/features/<feature>/logic/`: Backend Logic classes and their LogicPlugins related to feature X. In the frontend, only `features/core/logic/` uses this directory, for hooks and helpers that UI Logic classes in every feature share; a feature's own UI Logic lives in `ui/`
+- `src/features/<feature>/logic/`: Background Logic and Backend Logic classes, their LogicPlugins and their remote interface types related to feature X. In the frontend, `features/core/logic/` also holds hooks and helpers that UI Logic classes in every feature share; a feature's own UI Logic lives in `ui/`
 - `src/features/<feature>/storage/`: Storage classes related to feature X
 - `src/features/<feature>/ui/`: UI components, UI Logic classes, and their LogicPlugins related to feature X
 - `src/features/<feature>/utils/`: re-usable utility functions that might be used by multiple other parts of the feature X

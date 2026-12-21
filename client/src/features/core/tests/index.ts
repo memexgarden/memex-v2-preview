@@ -6,7 +6,7 @@ import { BrowserPointerTrackingService } from "@/features/ui-environment/service
 import { BrowserNavigationService } from "@/features/search/services/browser-navigation-service";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { AuthStorage } from "@/features/auth/storage/auth-storage";
-import { ConnectInstanceApprovalBackground } from "@/features/auth/background/connect-instance-approval-background";
+import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import { BrowserErrorCaptureService } from "../services/browser-error-capture-service";
 import type { App } from "../types";
 import { createBrowserFileService } from "@/features/app-runtime/create-browser-file-service";
@@ -55,7 +55,7 @@ export function createApp(_options: TestAppOptions = {}): TestApp {
     },
     api: {
       background: null,
-      connectInstanceApproval: new ConnectInstanceApprovalBackground(
+      connectInstanceApproval: new ConnectInstanceApprovalBackgroundLogic(
         authStorage,
       ),
     },

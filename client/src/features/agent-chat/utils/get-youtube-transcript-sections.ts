@@ -1,5 +1,5 @@
 import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
-import { YoutubeTranscriptBackgroundRemoteInterface } from "@/features/youtube/background/types";
+import { YoutubeTranscriptBackgroundRemoteInterface } from "@/features/youtube/logic/types";
 import type { TranscriptSegment as StoredTranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { TranscriptSegment as YoutubeTranscriptSegment } from "@app/common/features/youtube/types";
 

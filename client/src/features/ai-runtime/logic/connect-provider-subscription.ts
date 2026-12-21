@@ -2,7 +2,7 @@ import type {
   AiRuntimeConnection,
   AiRuntimeProvider,
 } from "@app/common/features/ai-runtime";
-import type { AiExecutionsBackgroundRemoteInterface } from "../background/types";
+import type { AiExecutionsBackgroundRemoteInterface } from "./types";
 import type { AiRuntimeSubscriptionCeremony } from "../services/types";
 
 export interface ProviderSubscriptionConnectionOperation {

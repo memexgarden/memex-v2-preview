@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import type { InstagramBackgroundRemoteInterface } from "../../background/types";
+import type { InstagramBackgroundRemoteInterface } from "../../logic/types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/services";
 import { resolveVideoOverlayHost } from "./video-overlay-host";
 

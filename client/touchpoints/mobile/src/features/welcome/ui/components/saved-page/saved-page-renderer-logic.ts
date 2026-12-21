@@ -23,8 +23,8 @@ import {
   type MobileSavedPageNativeActions,
   type MobileSavedPageNativeMessage,
 } from "@app/common/features/mobile-saved-page/bridge-protocol";
-import type { SavedPageBackgroundRemoteInterface } from "../../../background/saved-page";
-import type { LinkSaveQueueSnapshot } from "../../../background/save-queue";
+import type { SavedPageBackgroundRemoteInterface } from "../../../logic/saved-page-background-logic";
+import type { LinkSaveQueueSnapshot } from "../../../logic/link-save-queue-background-logic";
 import {
   buildDocumentGuardedScript,
   isHttpUrl,

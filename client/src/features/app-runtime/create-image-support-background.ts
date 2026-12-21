@@ -1,10 +1,11 @@
 import type { BackgroundModuleDeps } from "@/background-worker/common";
 
 export async function createImageSupportBackground(deps: BackgroundModuleDeps) {
-  const [{ ImageSupportBackground }, { ImageHttpService }] = await Promise.all([
-    import("@/features/image-support/background/image-support-background"),
-    import("@/features/image-support/services/image-http-service"),
-  ]);
+  const [{ ImageSupportBackgroundLogic }, { ImageHttpService }] =
+    await Promise.all([
+      import("@/features/image-support/logic/image-support-background-logic"),
+      import("@/features/image-support/services/image-http-service"),
+    ]);
   const imageHttp = new ImageHttpService({
     fetch: globalThis.fetch.bind(globalThis),
     runtimeConfig: deps.services.runtimeConfig,
@@ -18,7 +19,7 @@ export async function createImageSupportBackground(deps: BackgroundModuleDeps) {
     },
   });
 
-  return new ImageSupportBackground({
+  return new ImageSupportBackgroundLogic({
     ...deps,
     services: { ...deps.services, imageHttp },
   });

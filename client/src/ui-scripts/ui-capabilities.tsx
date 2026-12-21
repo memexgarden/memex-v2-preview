@@ -33,7 +33,7 @@ import type { ReferenceSearchOverlaySurfaceProps } from "@/features/search/ui/re
 import type { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import type { ViewsRouteProps } from "@/features/views/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { TagPickerProps } from "@/features/tag-picker/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert } from "@/features/core/ui/coss/alert";

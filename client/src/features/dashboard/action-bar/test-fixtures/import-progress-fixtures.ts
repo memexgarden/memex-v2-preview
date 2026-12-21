@@ -13,7 +13,7 @@ import {
 } from "@app/common/features/users/types";
 import { mapDeterministicContentUuid } from "@app/common/utils/deterministic-content-uuid";
 import type { GlobalUICachedBulkImportProgressState } from "@/features/global-ui-state/storage/types";
-import type { KindleImportBackgroundState } from "@/features/kindle-import/background/types";
+import type { KindleImportBackgroundState } from "@/features/kindle-import/logic/types";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
 

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { classifyPublicWebContent } from "@app/common/features/page-interactions/public-web-detection";
 import { parseSharedLinkUrl } from "@app/common/features/sharing/shared-link-url";
 import { isMemexUrl } from "@/utils/memex-url-utils";

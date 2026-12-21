@@ -10,14 +10,14 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { UserDoc } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import type { GlobalUICachedBulkImportProgressState } from "@/features/global-ui-state/storage/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
 import type {
   KindleImportBackgroundEvent,
   KindleImportBackgroundState,
-} from "@/features/kindle-import/background/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+} from "@/features/kindle-import/logic/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";

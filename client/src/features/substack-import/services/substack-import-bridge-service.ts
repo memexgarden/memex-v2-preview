@@ -1,6 +1,6 @@
 import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/services";
-import type { SubstackImportInput } from "../background/types";
+import type { SubstackImportInput } from "../logic/types";
 import type { SubstackImportBridgeServiceInterface } from "./types";
 
 const MOCK_EXTENSION_RUNTIME_ID = "memex-mock-extension-id";

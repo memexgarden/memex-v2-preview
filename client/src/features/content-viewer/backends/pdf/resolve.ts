@@ -5,7 +5,7 @@ import type {
 import { mapPdfContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import { extractPdfXmpMetadataFromBytes } from "@/features/pdf-metadata/logic/logic";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type {
   ViewerDocumentResolution,
   ViewerBackendResolveParams,

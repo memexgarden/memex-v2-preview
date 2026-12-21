@@ -4,25 +4,25 @@ import {
   createKindleClippingsStorage,
   createKindleImportServices,
 } from "@/features/app-runtime/create-kindle-background-dependencies";
-import { AuthBackground } from "@/features/auth/background";
+import { AuthBackgroundLogic } from "@/features/auth/logic/auth-background-logic";
 import { setupOffscreenRuntime } from "@/services/background/offscreen-runtime";
-import { SettingsBackground } from "@/features/settings/background/settings-background";
+import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
 import { ChromeExtensionManagementService } from "@/features/settings/services/chrome-extension-management-service";
 import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
-import { EntitlementsBackground } from "@/features/entitlements/background/entitlements-background";
+import { EntitlementsBackgroundLogic } from "@/features/entitlements/logic/entitlements-background-logic";
 import { WebExtensionCheckoutTabsService } from "@/features/entitlements/services/web-extension-checkout-tabs-service";
-import { DashboardBackground } from "@/features/dashboard/background";
+import { DashboardBackgroundLogic } from "@/features/dashboard/logic/dashboard-background-logic";
 import { DashboardStorage } from "@/features/dashboard/storage";
-import { SearchPersistenceBackground } from "@/features/search/background";
-import { SearchPerformanceBackground } from "@/features/search-performance/background";
+import { SearchPersistenceBackgroundLogic } from "@/features/search/logic/search-persistence-background-logic";
+import { SearchPerformanceBackgroundLogic } from "@/features/search-performance/logic/search-performance-background-logic";
 import { BrowserPageLifecycleService } from "@/features/search-performance/services/browser-page-lifecycle-service";
 import {
   SearchStorage,
   type BrowserLocalStorageInterface,
 } from "@/features/search/storage";
-import { GlobalUIBackground } from "@/features/global-ui-state/background";
+import { GlobalUIBackgroundLogic } from "@/features/global-ui-state/logic/global-ui-background-logic";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage";
-import { PermissionsBackground } from "@/features/permissions/background";
+import { PermissionsBackgroundLogic } from "@/features/permissions/logic/permissions-background-logic";
 import { createImageSupportBackground } from "@/features/app-runtime/create-image-support-background";
 import {
   isExtensionServiceWorker,
@@ -30,12 +30,12 @@ import {
   type BackgroundModuleDeps,
 } from "./common";
 import type { CoreBackgroundModules } from "./types";
-import { ErrorHandlingBackground } from "@/features/error-handling/background";
-import { SearchLogic } from "@/features/search";
-import { UserProfileBackground } from "@/features/user-profile/background";
-import { LibraryResourcesBackground } from "@/features/library-resources/background";
+import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
+import { SearchBackgroundLogic } from "@/features/search";
+import { UserProfileBackgroundLogic } from "@/features/user-profile/logic/user-profile-background-logic";
+import { LibraryResourcesBackgroundLogic } from "@/features/library-resources/logic/library-resources-background-logic";
 import { AuthMigrationStorage } from "@/features/auth/storage/auth-migration-storage";
-import { AuthMigrationBackground } from "@/features/auth/background/auth-migration-background";
+import { AuthMigrationBackgroundLogic } from "@/features/auth/logic/auth-migration-background-logic";
 import { AuthExtensionSessionLinkStorage } from "@/features/auth/storage/auth-extension-session-link-storage";
 import { AuthExtensionBrowserService } from "@/features/auth/services/auth-extension-browser-service";
 import { ensureExtensionOffscreenRuntime } from "@/features/offscreen-runtime";
@@ -55,7 +55,7 @@ export function setupCoreBackgroundModules(
   const offscreenDocuments =
     deps.offscreenDocuments ??
     setupOffscreenRuntime({ browser: deps.webExtAPIs });
-  const authMigrationBackground = new AuthMigrationBackground({
+  const authMigrationBackground = new AuthMigrationBackgroundLogic({
     services: deps.services,
     storage: new AuthMigrationStorage({
       storage: deps.webExtAPIs.storage.local,
@@ -63,7 +63,7 @@ export function setupCoreBackgroundModules(
       logger: deps.services.logger,
     }),
   });
-  const auth = new AuthBackground(
+  const auth = new AuthBackgroundLogic(
     {
       ...deps,
       extensionBrowser: new AuthExtensionBrowserService(deps.webExtAPIs, () =>
@@ -88,11 +88,11 @@ export function setupCoreBackgroundModules(
   const onboarding = lazyBackgroundModule(
     errorHandling,
     async () => {
-      const { OnboardingBackground } =
-        await import("@/features/onboarding/background");
+      const { OnboardingBackgroundLogic } =
+        await import("@/features/onboarding/logic/onboarding-background-logic");
       const { OnboardingStorage } =
         await import("@/features/onboarding/storage/onboarding-storage");
-      return new OnboardingBackground({
+      return new OnboardingBackgroundLogic({
         ...deps,
         skipExtensionSetup,
         onboardingStorage: new OnboardingStorage(deps.webExtAPIs.storage.local),
@@ -131,12 +131,12 @@ export function setupCoreBackgroundModules(
   const kindleImport = lazyBackgroundModule(
     errorHandling,
     async () => {
-      const [{ KindleImportBackground }, kindleImportServices] =
+      const [{ KindleImportBackgroundLogic }, kindleImportServices] =
         await Promise.all([
-          import("@/features/kindle-import/background"),
+          import("@/features/kindle-import/logic/kindle-import-background-logic"),
           createKindleImportServices(deps.webExtAPIs),
         ]);
-      return new KindleImportBackground({
+      return new KindleImportBackgroundLogic({
         ...deps,
         getCurrentUserProfile: () =>
           auth.getCurrentUser(false, { refreshIfStale: false }),
@@ -155,7 +155,7 @@ export function setupCoreBackgroundModules(
     },
     // Only the extension has `chrome.alarms` to schedule syncs with and
     // receives the Kindle login window's messages. Elsewhere it loads on
-    // its first call, as in mobile-sidebar-modules.ts.
+    // its first call.
     { initializeOnBoot: isExtensionServiceWorker },
   );
 
@@ -164,9 +164,9 @@ export function setupCoreBackgroundModules(
     chatgptComposer: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { ChatGptComposerBackground } =
-          await import("@/features/chatgpt-composer/background");
-        return new ChatGptComposerBackground({
+        const { ChatGptComposerBackgroundLogic } =
+          await import("@/features/chatgpt-composer/logic/chat-gpt-composer-background-logic");
+        return new ChatGptComposerBackgroundLogic({
           composerService: deps.composerService,
         });
       },
@@ -179,9 +179,9 @@ export function setupCoreBackgroundModules(
     youtubeTranscripts: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { YoutubeTranscriptBackground } =
-          await import("@/features/youtube/background");
-        return new YoutubeTranscriptBackground(deps);
+        const { YoutubeTranscriptBackgroundLogic } =
+          await import("@/features/youtube/logic/youtube-transcript-background-logic");
+        return new YoutubeTranscriptBackgroundLogic(deps);
       },
       {
         fetchTranscript: "call",
@@ -190,7 +190,7 @@ export function setupCoreBackgroundModules(
       },
     ).module,
     auth,
-    settings: new SettingsBackground({
+    settings: new SettingsBackgroundLogic({
       ...deps,
       localSettingsStorage,
       extensionManagement: new ChromeExtensionManagementService(
@@ -207,9 +207,9 @@ export function setupCoreBackgroundModules(
     twitter: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { TwitterBackground } =
-          await import("@/features/twitter/background");
-        return new TwitterBackground(deps);
+        const { TwitterBackgroundLogic } =
+          await import("@/features/twitter/logic/twitter-background-logic");
+        return new TwitterBackgroundLogic(deps);
       },
       {
         fetchTweetById: "call",
@@ -218,9 +218,9 @@ export function setupCoreBackgroundModules(
     mediaTranscription: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { MediaTranscriptionBackground } =
-          await import("@/features/media-transcription/background");
-        return new MediaTranscriptionBackground(deps);
+        const { MediaTranscriptionBackgroundLogic } =
+          await import("@/features/media-transcription/logic/media-transcription-background-logic");
+        return new MediaTranscriptionBackgroundLogic(deps);
       },
       {
         transcribeMedia: "call",
@@ -228,7 +228,7 @@ export function setupCoreBackgroundModules(
         findExistingTranscription: "call",
       },
     ).module,
-    search: new SearchLogic({
+    search: new SearchBackgroundLogic({
       ...deps,
       getExperimentalCoverageRankingEnabled: async () =>
         (await localSettingsStorage.get(
@@ -238,9 +238,9 @@ export function setupCoreBackgroundModules(
     favicons: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { FaviconsBackground } =
-          await import("@/features/favicons/background");
-        return new FaviconsBackground(deps);
+        const { FaviconsBackgroundLogic } =
+          await import("@/features/favicons/logic/favicons-background-logic");
+        return new FaviconsBackgroundLogic(deps);
       },
       {
         getFaviconDataUrlForDomain: "call",
@@ -249,9 +249,9 @@ export function setupCoreBackgroundModules(
     promptTemplates: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { PromptTemplatesBackground } =
-          await import("@/features/prompt-templates/background");
-        return new PromptTemplatesBackground(deps);
+        const { PromptTemplatesBackgroundLogic } =
+          await import("@/features/prompt-templates/logic/prompt-templates-background-logic");
+        return new PromptTemplatesBackgroundLogic(deps);
       },
       {
         savePromptTemplate: "call",
@@ -270,21 +270,21 @@ export function setupCoreBackgroundModules(
         invalidateImage: "call",
       },
     ).module,
-    entitlements: new EntitlementsBackground({
+    entitlements: new EntitlementsBackgroundLogic({
       ...deps,
       checkoutTabs: new WebExtensionCheckoutTabsService(deps.webExtAPIs.tabs),
       getCachedCurrentUser: () => auth.getCachedCurrentUser(),
     }),
-    errorHandling: new ErrorHandlingBackground(deps),
+    errorHandling: new ErrorHandlingBackgroundLogic(deps),
     tagPicker: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const [{ TagPickerBackground }, { TagPickerPreferencesStorage }] =
+        const [{ TagPickerBackgroundLogic }, { TagPickerPreferencesStorage }] =
           await Promise.all([
-            import("@/features/tag-picker/background/tag-picker-background"),
+            import("@/features/tag-picker/logic/tag-picker-background-logic"),
             import("@/features/tag-picker/storage/tag-picker-preferences-storage"),
           ]);
-        return new TagPickerBackground({
+        return new TagPickerBackgroundLogic({
           ...deps,
           preferencesStorage: new TagPickerPreferencesStorage(
             deps.webExtAPIs.storage.local,
@@ -305,7 +305,7 @@ export function setupCoreBackgroundModules(
         searchUserTags: "call",
       },
     ).module,
-    dashboard: new DashboardBackground({
+    dashboard: new DashboardBackgroundLogic({
       ...deps,
       dashboardStorage: new DashboardStorage(deps.webExtAPIs.storage.local),
     }),
@@ -313,13 +313,13 @@ export function setupCoreBackgroundModules(
       errorHandling,
       async () => {
         const [
-          { InstagramBackground },
+          { InstagramBackgroundLogic },
           { InstagramVideoMutedPreferenceStorage },
         ] = await Promise.all([
-          import("@/features/instagram/background/instagram-background"),
+          import("@/features/instagram/logic/instagram-background-logic"),
           import("@/features/instagram/storage/instagram-video-muted-preference-storage"),
         ]);
-        return new InstagramBackground({
+        return new InstagramBackgroundLogic({
           ...deps,
           videoMutedPreferenceStorage: new InstagramVideoMutedPreferenceStorage(
             deps.webExtAPIs.scripting,
@@ -331,33 +331,33 @@ export function setupCoreBackgroundModules(
         setVideoMutedPreference: "call",
       },
     ).module,
-    searchPersistence: new SearchPersistenceBackground({
+    searchPersistence: new SearchPersistenceBackgroundLogic({
       storage: new SearchStorage(
         deps.webExtAPIs.storage.local,
         (globalThis as { localStorage?: BrowserLocalStorageInterface })
           .localStorage ?? null,
       ),
     }),
-    searchPerformance: new SearchPerformanceBackground({
+    searchPerformance: new SearchPerformanceBackgroundLogic({
       ...deps,
       pageLifecycle: new BrowserPageLifecycleService(globalThis.window),
     }),
-    globalUI: new GlobalUIBackground({
+    globalUI: new GlobalUIBackgroundLogic({
       ...deps,
       globalUIStorage: new GlobalUIStorage(deps.webExtAPIs.storage.local),
     }),
     kindleClippingsTool: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const [{ KindleClippingsToolBackground }, kindleClippingsStorage] =
+        const [{ KindleClippingsToolBackgroundLogic }, kindleClippingsStorage] =
           await Promise.all([
-            import("@/features/kindle-clippings/background"),
+            import("@/features/kindle-clippings/logic/kindle-clippings-tool-background-logic"),
             createKindleClippingsStorage({
               webExtAPIs: deps.webExtAPIs,
               logger: deps.services.logger,
             }),
           ]);
-        return new KindleClippingsToolBackground({
+        return new KindleClippingsToolBackgroundLogic({
           ...deps,
           kindleClippingsStorage,
         });
@@ -375,28 +375,28 @@ export function setupCoreBackgroundModules(
     tutorial: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { TutorialBackground } =
-          await import("@/features/tutorial/background");
-        return new TutorialBackground(deps);
+        const { TutorialBackgroundLogic } =
+          await import("@/features/tutorial/logic/tutorial-background-logic");
+        return new TutorialBackgroundLogic(deps);
       },
       {
         setupTutorialSession: "call",
       },
     ).module,
-    permissions: new PermissionsBackground(deps),
+    permissions: new PermissionsBackgroundLogic(deps),
     webExtension: lazyBackgroundModule(
       errorHandling,
       async () => {
         const [
-          { WebExtensionBackground },
+          { WebExtensionBackgroundLogic },
           { PageElementService },
           { WebExtensionNavigationService },
         ] = await Promise.all([
-          import("@/features/web-extension-api/background"),
+          import("@/features/web-extension-api/logic/web-extension-background-logic"),
           import("@/features/web-extension-api/services/page-element-service"),
           import("@/features/web-extension-api/services/web-extension-navigation-service"),
         ]);
-        return new WebExtensionBackground({
+        return new WebExtensionBackgroundLogic({
           ...deps,
           navigationService: new WebExtensionNavigationService({
             runtime: deps.webExtAPIs.runtime,
@@ -411,8 +411,8 @@ export function setupCoreBackgroundModules(
         notifyWhenCustomElementDefined: "call",
       },
     ).module,
-    userProfile: new UserProfileBackground(deps),
-    libraryResources: new LibraryResourcesBackground(deps),
+    userProfile: new UserProfileBackgroundLogic(deps),
+    libraryResources: new LibraryResourcesBackgroundLogic(deps),
     // Outside the extension the alarms API is a no-op mock, so there is
     // no sync schedule to reconcile.
     kindleImport: Object.assign(kindleImport.module, {
@@ -424,9 +424,9 @@ export function setupCoreBackgroundModules(
     aiExecutions: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const { AiExecutionsBackground } =
-          await import("@/features/ai-runtime/background");
-        return new AiExecutionsBackground(deps);
+        const { AiExecutionsBackgroundLogic } =
+          await import("@/features/ai-runtime/logic/ai-executions-background-logic");
+        return new AiExecutionsBackgroundLogic(deps);
       },
       {
         resolveTaskSelection: "call",
@@ -454,12 +454,12 @@ export function setupCoreBackgroundModules(
     aiChat: lazyBackgroundModule(
       errorHandling,
       async () => {
-        const [{ AgentChatBackground }, { AgentChatPreferencesStorage }] =
+        const [{ AgentChatBackgroundLogic }, { AgentChatPreferencesStorage }] =
           await Promise.all([
-            import("@/features/agent-chat/background"),
+            import("@/features/agent-chat/logic/agent-chat-background-logic"),
             import("@/features/agent-chat/storage/agent-chat-preferences-storage"),
           ]);
-        return new AgentChatBackground({
+        return new AgentChatBackgroundLogic({
           ...deps,
           preferencesStorage: new AgentChatPreferencesStorage(
             deps.webExtAPIs.storage.local,

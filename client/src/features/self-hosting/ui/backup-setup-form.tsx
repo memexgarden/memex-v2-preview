@@ -14,7 +14,7 @@ import {
 } from "@/features/core/ui/coss/radio-group";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminRow } from "./admin-section";
 import { BackupSetupLogic } from "./backup-setup-logic";
 import { AdminInputRow, S3FieldRows } from "./s3-field-rows";

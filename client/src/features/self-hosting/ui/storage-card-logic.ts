@@ -6,7 +6,7 @@ import type {
   InstanceStorageUpdate,
 } from "@app/common/features/self-hosting/storage-settings";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminUpdateService } from "../services/admin-update-service";
 
 type Inputs = {

@@ -18,7 +18,7 @@ import {
   storeSelectedMobileOrigin,
 } from "~/storage/backend-instance";
 import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
-import { MobileInstanceBackground } from "~/features/welcome/background/mobile-instance";
+import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
 function resolveBundledMobileInstance(selected: string | null) {
   const runtime = createNativeRuntimeService();
@@ -108,7 +108,7 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
       instance,
       preloadedTheme: startup?.preloadedTheme,
       services,
-      mobileInstance: new MobileInstanceBackground({
+      mobileInstance: new MobileInstanceBackgroundLogic({
         ...instance,
         selectInstance: selectMobileInstance,
       }).remoteInterface,

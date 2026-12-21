@@ -1,7 +1,7 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { LatestRequest } from "@/features/cancellation";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
 

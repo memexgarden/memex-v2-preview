@@ -5,7 +5,7 @@ import type {
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
 import type { MobileSidebarDrawerAction } from "@/features/mobile-browser/types";
-import type { WebExtensionBackgroundRemoteInterface } from "@/features/web-extension-api/background/types";
+import type { WebExtensionBackgroundRemoteInterface } from "@/features/web-extension-api/logic/types";
 
 export type PageHelperBrowserServiceInterface = Pick<
   WebExtensionBackgroundRemoteInterface,

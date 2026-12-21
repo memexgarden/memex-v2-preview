@@ -7,8 +7,8 @@ import type { StorageModules } from "@/storage/types";
 import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type { ComposerServiceInterface } from "@/features/chatgpt-composer/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import type { OnboardingBackgroundRemoteInterface } from "@/features/onboarding/background/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { OnboardingBackgroundRemoteInterface } from "@/features/onboarding/logic/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { isOnboardingContentType } from "@app/common/features/onboarding/content-types";
 
 export type { RemotelyCallableInterface as BackgroundModuleRemoteInterface };

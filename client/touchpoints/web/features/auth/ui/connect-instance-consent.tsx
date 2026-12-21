@@ -1,5 +1,5 @@
 import type { FC, ReactNode } from "react";
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/background/connect-instance-approval-background";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import {
   MEMEX_SERVICES_MIN_BALANCE_MICROS,
   type ConnectSelfHostedInstanceRequest,

@@ -3,7 +3,7 @@ import type {
   ConnectInstanceFrameMessage,
   ConnectSelfHostedInstanceRequest,
 } from "@app/common/features/memex-services/contracts";
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/background/connect-instance-approval-background";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import type { OptionsContextType } from "@/options-script/types";
 
 type Dependencies = Pick<

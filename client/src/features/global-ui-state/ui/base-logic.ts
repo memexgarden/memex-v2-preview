@@ -48,13 +48,13 @@ import type {
 import type {
   AuthBackgroundEvent,
   CurrentUserBootResult,
-} from "@/features/auth/background/types";
-import type { ImageSupportEvent } from "@/features/image-support/background/types";
+} from "@/features/auth/logic/types";
+import type { ImageSupportEvent } from "@/features/image-support/logic/types";
 import type {
   ContentEntityTags,
   PageInteractionsEvent,
   SavedContentEntityWithJob,
-} from "@/features/page-interactions/background/types";
+} from "@/features/page-interactions/logic/types";
 import type {
   ContentProcessingJobStatus,
   ExternalCurrentPage,

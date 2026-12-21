@@ -10,12 +10,12 @@ import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import { createPageInteractionsBackground } from "@/features/app-runtime/create-page-interactions-background";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
-import { ErrorHandlingBackground } from "@/features/error-handling/background";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
 import { createPageScope } from "@/features/mobile-sidebar-page/page-bridge/page-scope";
 import { createScopedSettingsModule } from "@/features/mobile-sidebar-page/page-bridge/scoped-settings-module";
-import { SettingsBackground } from "@/features/settings/background/settings-background";
+import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
 import { ChromeExtensionManagementService } from "@/features/settings/services/chrome-extension-management-service";
 import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
@@ -261,14 +261,14 @@ async function setupShortsPage(
     storage: setupStorage({ database: createDatabaseService(db) }),
     ...rpc,
   };
-  const errorHandling = new ErrorHandlingBackground(deps);
+  const errorHandling = new ErrorHandlingBackgroundLogic(deps);
   await errorHandling.initialize();
   const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
   errorHandling.events.listen((event) => {
     capturedErrors.push(event);
   });
   const pageInteractions = createPageInteractionsBackground(deps);
-  const settings = new SettingsBackground({
+  const settings = new SettingsBackgroundLogic({
     ...deps,
     localSettingsStorage: new SettingsLocalStorage(
       webExtAPIs.storage.local,

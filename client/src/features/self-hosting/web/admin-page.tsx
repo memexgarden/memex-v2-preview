@@ -5,7 +5,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminRow, AdminSection } from "../ui/admin-section";
 import { BackupsCard } from "../ui/backups-card";
 import { FeatureSettingsCards } from "../ui/feature-settings-cards";

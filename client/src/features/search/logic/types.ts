@@ -1,3 +1,4 @@
+import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
 import type {
   SearchContentInput,
   SearchContentRawOutput,
@@ -246,4 +247,15 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
     twitterBotDashboardTid?: string;
     demoSlug?: string;
   }): Promise<ContentEntity[]>;
+}
+
+export type SearchPersistenceBackgroundEvent = { type: "nothing" };
+
+export interface SearchPersistenceBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<SearchPersistenceBackgroundEvent> {
+  getGridMaxColumnCount(): Promise<unknown>;
+  setGridMaxColumnCount(columnCount: number): Promise<void>;
+  getSelectedContentIds(): Promise<unknown>;
+  setSelectedContentIds(contentIds: string[]): Promise<void>;
+  getPendingMobileSharePayload(): Promise<string | null>;
+  removePendingMobileSharePayload(): Promise<void>;
 }

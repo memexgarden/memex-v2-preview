@@ -6,7 +6,7 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { createDemoTagEntity } from "@/features/demo-mode/shadow-store";
-import type { PreviewLibrary } from "@/features/demo-mode/background/preview-search";
+import type { PreviewLibrary } from "@/features/demo-mode/utils/preview-search";
 import { getLandingDemoContentConfigForOrigin } from "./demo-content";
 import type { PreviewEntityBuilderContext } from "./preview-pages-context";
 import { createOpeningPreviewEntities } from "./preview-pages-opening";

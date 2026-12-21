@@ -1,4 +1,4 @@
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 
 let settingsUiModulePromise: Promise<typeof import("./ui")> | null = null;
 

@@ -9,7 +9,7 @@ import {
 import { DashboardIntegrationsPageObject } from "../../page-objects/dashboard-integrations-page-object.ts";
 
 // The importer's real error when it cannot open Amazon's Kindle sign-in tab
-// (client/src/features/kindle-import/background/index.ts); it contains
+// (client/src/features/kindle-import/logic/kindle-import-background-logic.ts); it contains
 // "login", which the app treats as "sign in to Amazon again".
 const IMPORTER_LOGIN_ERROR = "Kindle login tab could not be opened";
 // The app's own texts for these states.

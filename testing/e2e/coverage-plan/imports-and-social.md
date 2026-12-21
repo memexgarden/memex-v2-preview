@@ -124,7 +124,7 @@ Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parse
 - Entry point(s): extension Settings → Kindle → set up → extension opens Kindle Notebook tab → login-complete overlay → "Sync frequency" → "Start first sync".
 - Starting state: extension installed, `kindleImport` flag, a real Amazon account with Kindle highlights.
 - Acceptance: visible: overlay progress, then books on the dashboard. Persisted: `content_entities` type `book` + annotations; `user_profiles.settings.kindleImport.config.lastSyncAt` set; alarm `memex-kindle-import-sync` exists with period `1440/syncsPerDay`.
-- Layer: not black-box on localhost. Localhost black-box: no (Amazon sign-in, 2FA, bot checks). Use: (a) unit/replay on `notebook-dom-parser.ts` with real saved Kindle Notebook HTML captured from a real account; (b) background integration for `kindle-import/background/index.ts` (`updateSettings`, `pause`, `resume`, alarm reconcile) with `setupBackgroundTestServices`.
+- Layer: not black-box on localhost. Localhost black-box: no (Amazon sign-in, 2FA, bot checks). Use: (a) unit/replay on `notebook-dom-parser.ts` with real saved Kindle Notebook HTML captured from a real account; (b) background integration for `KindleImportBackgroundLogic` (`updateSettings`, `pause`, `resume`, alarm reconcile) with `setupBackgroundTestServices`.
 - Real data needed: a captured real Kindle Notebook page (HTML) and Amazon book list response.
 - Blockers: Amazon account for capture; captures contain personal reading data (store a non-political test account's captures only).
 - Priority: P1 (feature-flagged)
@@ -151,7 +151,7 @@ Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parse
 
 ## substack-import (client/src/features/substack-import) and substack2markdown (client/src/features/substack2markdown)
 
-Surfaces: none reachable. `SubstackImportBackground.importFromUrl` (`substack-import/background/index.ts:244`) runs when the extension receives `START_SUBSTACK_IMPORT` (`common/src/features/web-extension-api/command-bridge-protocol.ts:37`), but nothing in `client/` or the website sends it: `startSubstackImportFlow` and `sendStartImportCommand` have no caller. There is no Substack **export file** (zip/CSV) import anywhere in the repo. `substack2markdown` is a vendored library (`browser.js`, `LICENSE`).
+Surfaces: none reachable. `SubstackImportBackgroundLogic.importFromUrl` runs when the extension receives `START_SUBSTACK_IMPORT` (`common/src/features/web-extension-api/command-bridge-protocol.ts:37`), but nothing in `client/` or the website sends it: `startSubstackImportFlow` and `sendStartImportCommand` have no caller. There is no Substack **export file** (zip/CSV) import anywhere in the repo. `substack2markdown` is a vendored library (`browser.js`, `LICENSE`).
 Stability: not-applicable (no user entry point) for substack-import; not-applicable (vendored library) for substack2markdown.
 
 ### Workflow: import-substack-publication (planned only if an entry point is added)
@@ -209,7 +209,7 @@ Stability: not-applicable (internal helper; behaviour shows through the profile 
 
 ## twitter (client/src/features/twitter)
 
-Surfaces: extension content script on `x.com` / `twitter.com` (`twitter/content-script/index.ts`): **no injected button**; it listens to X's own controls `[data-testid=like|bookmark|retweet|retweetConfirm|repostDropdownRepostBtn]` and saves the post with a special tag (Liked / Bookmarked / Retweeted) through `pageInteractions.saveTweetFromFeed` (`page-interactions/background/index.ts:1959`); shows the Memex save notification ("Error saving tweet (like): …" on failure); a network bridge collects tweet metadata from X's own responses (`content-script/network-bridge.ts`). Settings → Integrations → "X Integration" (`id="settings-x"`): switch "Toggle X Integration", per-type rows "Toggle Liked/Retweeted/Bookmarked" (`X_IN_FEED_SAVE_TYPES`), people rows (followers/following, behind X sync's flag), "Full sync + 50% cheaper" with own-key fields (API key, API key secret, access token, access token secret; saved on blur; "Delete credentials"). Timeline scroll anchor util keeps position in the in-page sidebar.
+Surfaces: extension content script on `x.com` / `twitter.com` (`twitter/content-script/index.ts`): **no injected button**; it listens to X's own controls `[data-testid=like|bookmark|retweet|retweetConfirm|repostDropdownRepostBtn]` and saves the post with a special tag (Liked / Bookmarked / Retweeted) through `pageInteractions.saveTweetFromFeed` (`PageInteractionsBackgroundLogic`); shows the Memex save notification ("Error saving tweet (like): …" on failure); a network bridge collects tweet metadata from X's own responses (`content-script/network-bridge.ts`). Settings → Integrations → "X Integration" (`id="settings-x"`): switch "Toggle X Integration", per-type rows "Toggle Liked/Retweeted/Bookmarked" (`X_IN_FEED_SAVE_TYPES`), people rows (followers/following, behind X sync's flag), "Full sync + 50% cheaper" with own-key fields (API key, API key secret, access token, access token secret; saved on blur; "Delete credentials"). Timeline scroll anchor util keeps position in the in-page sidebar.
 Stability: stable client; X's DOM `data-testid`s change without notice.
 
 ### Workflow: x-integration-save-types-setting

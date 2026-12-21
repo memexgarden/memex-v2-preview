@@ -44,9 +44,9 @@ import type {
   AnnotationBrowserServiceInterface,
   AnnotationHighlightingServiceInterface,
 } from "@/features/annotations/services/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { ClientBuildFlags } from "@/services/shared/types";

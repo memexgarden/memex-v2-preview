@@ -15,7 +15,7 @@ import {
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { ClipboardServiceInterface } from "@/services/clipboard";
 import type { ChatGptComposerRemoteInterface } from "@/features/chatgpt-composer/types";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 
 export type ResultCardActions = Partial<
   Pick<

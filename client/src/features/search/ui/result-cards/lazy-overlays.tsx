@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import type { ContentEntityTagPickerOverlayProps } from "@/features/content-entity-actions/types";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { TagPickerProps } from "@/features/tag-picker/types";
 import {
   Alert,

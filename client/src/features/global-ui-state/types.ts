@@ -9,7 +9,7 @@ import type { GlobalUIOptimisticAnnotationEntity as OptimisticAnnotationEntity }
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { PageContent } from "@/features/page-interactions/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import type { BrowserDeviceInfo } from "@/features/ui-environment/device-info";

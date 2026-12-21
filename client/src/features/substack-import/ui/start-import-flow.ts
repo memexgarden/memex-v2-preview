@@ -1,5 +1,5 @@
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { SubstackImportInput } from "../background/types";
+import type { SubstackImportInput } from "../logic/types";
 import type { SubstackImportBridgeServiceInterface } from "../services/types";
 
 export async function startSubstackImportFlow(params: {

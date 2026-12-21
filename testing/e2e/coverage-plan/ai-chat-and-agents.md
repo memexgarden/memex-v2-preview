@@ -13,7 +13,7 @@ reference-processing matrix). Its IDs `ASK-CHAT-*`, `ASK-REF-UI-*`,
 `ASK-REF-PROC-*` are mapped below where they still apply. Its "fake
 `streamChat` boundary" no longer exists: chat now goes through
 `bgModules.aiExecutions.startExecution/streamExecution` to the provider
-runtime (`client/src/features/ai-runtime/background/index.ts`,
+runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts`,
 `server/services/railway/provider-runtime/src/server.ts`).
 
 ## How the AI path works today (facts the tests depend on)
@@ -30,7 +30,7 @@ runtime (`client/src/features/ai-runtime/background/index.ts`,
   - thread: `content_entities` row with `type = 'chatThread'` + `user_content_entities` link;
   - messages: `chat_thread_messages` (`thread_id, id, role, type, content, sequence, agent_run_id, visibility, is_draft`), written by RPC `persist_ai_runtime_chat_messages`;
   - run: `chat_thread_executions` (`thread_id, run_id, status, state`) and `ai_runtime_executions` (`status, input, result, error, connection_id, task_kind, completed_at`), events in `ai_runtime_events`;
-  - references: `content_entities_relationships` from the thread to referenced content (`agent-chat/background/thread-persistence.ts`), unsaved pages saved through `save-content-entity`;
+  - references: `content_entities_relationships` from the thread to referenced content (`ThreadPersistencePlugin`), unsaved pages saved through `save-content-entity`;
   - connections: `ai_runtime_connections` (`provider, auth_mode, status, credential_ciphertext, credential_hint, last_error, validated_at`); task model choices: `ai_runtime_task_preferences`;
   - OpenRouter key: settings (`bgModules.settings.saveOpenRouterApiKey/removeOpenRouterApiKey`);
   - prompt templates: `user_prompt_templates` (`id, user_id, data, deleted_at`), mirrored in IndexedDB `memex-prompt-templates`.
@@ -104,7 +104,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Starting state: extension installed, signed in, provider connected; real public article open in a tab (not yet saved).
 - Steps: open sidebar, Ask, type "Summarise this page", Send.
 - Acceptance: page reference chip visible in the sent message; answer streams; persisted: page saved through `save-content-entity` (new `content_entities` row for the URL if it was unsaved), thread → page relationship in `content_entities_relationships`, `ai_runtime_executions.input` names that content id.
-- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference, `agent-chat/utils/get-youtube-transcript-sections.ts`), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `agent-chat/background/index.ts:140`).
+- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference, `agent-chat/utils/get-youtube-transcript-sections.ts`), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `AgentChatBackgroundLogic`).
 - Layer: black-box E2E (extension). Reference resolution exactness (ASK-REF-PROC-01/02/03) → UI Logic integration (option C) when approved.
 - Real data needed: real article URL, real YouTube video with captions; live provider.
 - Blockers: headless extension harness; provider key; YouTube transcript fetch needs network.

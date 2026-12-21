@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { LANDING_DEMO_DEFAULT_SLUG } from "@app/common/features/demo-mode/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import { detectViewerContentType } from "./content-type";
 import type { ViewerBackend, ViewerBackendSelectionContext } from "./types";

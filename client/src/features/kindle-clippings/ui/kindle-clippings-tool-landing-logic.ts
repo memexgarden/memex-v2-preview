@@ -39,8 +39,8 @@ import { normalizeDateFromFreeText } from "@app/common/utils/normalize-date-from
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/background/types";
-import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/background/types";
+import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/logic/types";
+import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/logic/types";
 import {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
   KINDLE_IMPORT_AUTH_QUERY_VALUE,

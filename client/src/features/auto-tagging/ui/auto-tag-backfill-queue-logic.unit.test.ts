@@ -12,9 +12,9 @@ import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-i
 import { mapDeterministicContentUuid } from "@app/common/utils/deterministic-content-uuid";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
 import maddyClaudeCodeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";

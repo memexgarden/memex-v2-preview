@@ -170,7 +170,7 @@ Stability: stable (web Add URL and file upload), unstable for mobile share (2026
 ### Workflow: upload-image-file
 
 - Intent: add a local image.
-- Entry point(s): same file input; `imageSupport.uploadImage` (`image-support/background/index.ts`).
+- Entry point(s): same file input; `imageSupport.uploadImage` (`ImageSupportBackgroundLogic`).
 - Starting state: account; real public-domain image files (Wikimedia Commons, provenance recorded).
 - Steps: choose image → pending preview card → saved image card.
 - Acceptance: image card shows the uploaded picture; reload keeps it. Persisted: `content_entities` `type='image'` + stored object in image storage for the new id.
@@ -281,7 +281,7 @@ Stability: stable (1 commit since rename)
 ### Workflow: failed-save-replays-later
 
 - Intent: a save made while the backend is unreachable is not lost.
-- Entry point(s): any save; failure path `enqueueFailedSaveRequest` and `replayQueuedSaveRequests` on an interval (`page-interactions/background/index.ts:1030-1090`); storage `save-outbox/storage/index.ts`.
+- Entry point(s): any save; failure path `enqueueFailedSaveRequest` and `replayQueuedSaveRequests` on an interval (`PageInteractionsBackgroundLogic`); storage `save-outbox/storage/index.ts`.
 - Starting state: signed in.
 - Steps: `goOffline()` → Save Page / Add URL → `goOnline()` → wait for replay.
 - Acceptance: item appears in the library after recovery without user re-entry; persisted entity row created after reconnect (count before/after).

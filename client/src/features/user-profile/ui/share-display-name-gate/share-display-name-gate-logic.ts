@@ -1,5 +1,5 @@
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
-import type { UserProfileBackgroundRemoteInterface } from "@/features/user-profile/background/types";
+import type { UserProfileBackgroundRemoteInterface } from "@/features/user-profile/logic/types";
 import {
   SettingsLogic,
   type SettingsLogicDeps,

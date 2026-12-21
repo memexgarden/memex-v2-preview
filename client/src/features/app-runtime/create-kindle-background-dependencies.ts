@@ -10,7 +10,7 @@ export async function createKindleImportServices(webExtAPIs: typeof chrome) {
     import("@/features/kindle-import/services/kindle-import-http-service"),
     import("@/features/kindle-import/services/kindle-import-browser-service"),
     import("@/features/local-storage/storage"),
-    import("@/features/web-extension-api/background/command-bridge"),
+    import("@/features/web-extension-api/utils/command-bridge"),
   ]);
   const browserService = new KindleImportBrowserService(webExtAPIs);
   return {

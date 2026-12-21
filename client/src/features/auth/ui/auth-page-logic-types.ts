@@ -1,4 +1,4 @@
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/background/connect-instance-approval-background";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import type { SupportedMobileOAuthProvider } from "@/features/auth/ui/mobile-oauth-bridge";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";

@@ -3,7 +3,7 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { parseConnectInstanceFrameMessage } from "@app/common/features/memex-services/contracts";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { getBootstrappedDocumentThemeSync } from "@/utils/ui-theme-bootstrap";
 import type {
   AdminUpdateCredentials,

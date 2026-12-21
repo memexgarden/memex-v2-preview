@@ -9,7 +9,7 @@ import {
   createMount,
   type Mount,
 } from "@/features/in-page-ui/shadow-dom-mount";
-import type { SettingsBackgroundEvent } from "@/features/settings/background/types";
+import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import {
   isMemexTutorialPage,

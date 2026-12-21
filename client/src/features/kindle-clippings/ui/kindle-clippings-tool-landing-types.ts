@@ -13,8 +13,8 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/background/types";
-import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/background/types";
+import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/logic/types";
+import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/logic/types";
 import type {
   KindleClippingsDateFilterFromPreset,
   KindleClippingsDateFilterToPreset,

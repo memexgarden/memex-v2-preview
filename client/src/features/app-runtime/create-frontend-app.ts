@@ -10,7 +10,7 @@ import { BrowserPointerTrackingService } from "@/features/ui-environment/service
 import { BrowserNavigationService } from "@/features/search/services/browser-navigation-service";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { AuthStorage } from "@/features/auth/storage/auth-storage";
-import { ConnectInstanceApprovalBackground } from "@/features/auth/background/connect-instance-approval-background";
+import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 
 export interface FrontendAppDependencies {
   storage: Partial<StorageModules>;
@@ -69,7 +69,7 @@ export function composeFrontendApp(
     },
     api: {
       background,
-      connectInstanceApproval: new ConnectInstanceApprovalBackground(
+      connectInstanceApproval: new ConnectInstanceApprovalBackgroundLogic(
         authStorage,
       ),
     },

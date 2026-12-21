@@ -29,10 +29,10 @@ without a review stop). Mapping only; no tests written here.
 - All user settings (highlight colours, date format, shortcuts, in-page UI,
   integrations toggles, AI master prompt, feature flags, MCP API key, mobile
   app seen) persist in `user_profiles.settings` through
-  `SettingsBackground.updateSettings` →
-  `storage.user.setUserSettings` (`client/src/features/settings/background/index.ts:321,369`).
+  `SettingsBackgroundLogic.updateSettings` →
+  `storage.user.setUserSettings` (`client/src/features/settings/logic/settings-background-logic.ts`).
   The MCP API key is `settings.mcpServer.config.apiKey`
-  (`settings/background/index.ts:718`). OpenRouter key and X developer
+  (`SettingsBackgroundLogic`). OpenRouter key and X developer
   credentials go through cloud functions `manage-openrouter-key`,
   `manage-x-developer-credentials`.
 - Theme is per browser origin: localStorage keys `memex-ext-ui-theme` and
@@ -55,7 +55,7 @@ without a review stop). Mapping only; no tests written here.
   is for the harness agent to confirm.
 - Anonymous users are created by `ensureAnonymousUser` on the `/read`,
   `/summarize`, `/transcribe` tool routes, shared invites, and the extension
-  tutorial (`tutorial/background/index.ts:26`). The auth page then offers
+  tutorial (`TutorialBackgroundLogic`). The auth page then offers
   "Sign up to keep your notes".
 - Recent regressions worth a test: callbacks accepting sign-ins this browser
   did not start (`a26748569`, `2c1822a47`), hosted popup origin (`df16cc3a9`),
@@ -565,7 +565,7 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 
 ### Workflow: onboarding-offer
 
-- Intent: discounted first purchase (`entitlements/background/onboarding-offer.ts`).
+- Intent: discounted first purchase (`OnboardingOfferBackgroundLogic`).
 - Blockers: Stripe coupon ids empty locally.
 - Priority: P2 (unstable)
 

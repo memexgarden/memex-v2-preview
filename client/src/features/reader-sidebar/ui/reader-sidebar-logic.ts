@@ -31,7 +31,7 @@ import {
   type TranscriptionProgressStage,
 } from "@app/common/features/media-transcription/transcription-progress";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { PageInteractionsEvent } from "@/features/page-interactions/background/types";
+import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import {
   mapCanonicalChunkSelectorContentIdDeterministic,
@@ -46,8 +46,8 @@ import {
   hasUnloadedVideoTranscript,
   resolveReaderContent,
 } from "./reader-content";
-import type { FetchTranscriptResult } from "@/features/youtube/background/types";
-import type { SavedContentEntityWithJob } from "@/features/page-interactions/background/types";
+import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
+import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
 import {
   getTranscriptionUsageMicrosForDurationSeconds,

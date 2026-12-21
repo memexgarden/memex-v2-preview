@@ -5,7 +5,7 @@ import type {
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
 import type { UIServicesDeps } from "@/services/content-script/types";
-import type { FetchImageResult } from "@/features/image-support/background/types";
+import type { FetchImageResult } from "@/features/image-support/logic/types";
 function isClaudeChatPage(document: Document): boolean {
   try {
     const url = new URL(document.location.href);

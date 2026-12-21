@@ -11,10 +11,10 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type {
-  DemoShadowLogic,
+  DemoShadowBackgroundLogic,
   DemoShadowState,
-} from "./background/demo-shadow-logic";
-export type { DemoShadowState } from "./background/demo-shadow-logic";
+} from "./logic/demo-shadow-background-logic";
+export type { DemoShadowState } from "./logic/demo-shadow-background-logic";
 
 export function mergeDemoShadowIntoGlobalState(
   globalLogic: ExtUIContextType["globalLogic"],
@@ -74,7 +74,7 @@ export function createDemoAnnotationEntity(params: {
 }
 
 export function addDemoContentEntities(
-  store: DemoShadowLogic,
+  store: DemoShadowBackgroundLogic,
   entities: ContentEntity[],
 ): void {
   store.update((state) => ({
@@ -87,7 +87,7 @@ export function addDemoContentEntities(
 }
 
 export function addDemoReferences(params: {
-  store: DemoShadowLogic;
+  store: DemoShadowBackgroundLogic;
   sourceId: string;
   targetIds: string[];
 }): void {

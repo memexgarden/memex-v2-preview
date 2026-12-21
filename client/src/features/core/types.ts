@@ -10,7 +10,7 @@ import type { BrowserFileServiceInterface } from "@/services/browser-file";
 import type { PointerTrackingServiceInterface } from "@/features/ui-environment/services/types";
 import type { BrowserNavigationServiceInterface } from "@/features/search/services/types";
 import type { AdminUpdateServiceInterface } from "@/features/self-hosting/services/types";
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/background/types";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/types";
 
 /** Existing auth capabilities; public compositions have no auth runtime. */
 export type FrontendAuthService = Pick<

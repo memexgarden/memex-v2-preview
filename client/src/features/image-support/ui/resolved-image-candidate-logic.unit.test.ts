@@ -8,7 +8,7 @@ import type {
   FetchImageResult,
   ImageSupportBackgroundRemoteInterface,
   ImageSupportEvent,
-} from "../background/types";
+} from "../logic/types";
 import {
   ResolvedImageCandidateLogic,
   type ResolvedImageCandidateChange,

@@ -11,7 +11,7 @@ import {
 } from "@/features/core/ui/coss/radio-group";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminRow, AdminSection } from "./admin-section";
 import { S3FieldRows } from "./s3-field-rows";
 import { StorageCardLogic } from "./storage-card-logic";

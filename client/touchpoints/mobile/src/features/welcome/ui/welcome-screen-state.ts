@@ -6,8 +6,14 @@ import type { AppContextType } from "~/features/global-ui-state/types";
 import type { ShareIntent } from "expo-share-intent";
 import type { NativeTokens } from "~/features/core/ui/tokens";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import type { LinkSaveQueueSnapshot } from "../background/save-queue";
-import { type MobileImageFullscreenRequestMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type { LinkSaveQueueSnapshot } from "../logic/link-save-queue-background-logic";
+import {
+  type MobileContentScriptRpcEventMessage,
+  type MobileContentScriptRpcRequestMessage,
+  type MobileContentScriptRpcResponseMessage,
+  type MobileDocumentBoundMessage,
+  type MobileImageFullscreenRequestMessage,
+} from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import { type MobileWebViewDocumentStartedMessage } from "./mobile-webview-bridge";
 import {
   AuthWebViewState,
@@ -127,3 +133,23 @@ export interface WelcomeScreenReactionSnapshot {
   hasAuthSession: boolean | null;
   inputs: WelcomeScreenLogicProps;
 }
+
+/** The page helper messages the app relays between the two views. */
+export type MobileSidebarRelayMessage = MobileDocumentBoundMessage<
+  | MobileContentScriptRpcRequestMessage
+  | MobileContentScriptRpcResponseMessage
+  | MobileContentScriptRpcEventMessage
+>;
+
+export type PendingChildWebViewOpen = {
+  url: string;
+  savedUrl?: string;
+  selectorId?: string;
+};
+
+export type ForwardedImageShare = {
+  id: string;
+  apiUrl: string;
+  accountGeneration: number;
+  cancelled: boolean;
+};

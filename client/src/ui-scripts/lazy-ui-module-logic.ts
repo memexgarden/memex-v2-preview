@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { reportLazyLoadErrorOnce, type LazyUIModule } from "./lazy-ui-modules";
 
 interface LazyUIModuleInputs<Module> {

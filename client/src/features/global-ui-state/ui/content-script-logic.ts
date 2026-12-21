@@ -56,7 +56,7 @@ import {
 } from "@app/common/features/page-interactions/id-policy";
 import { base64ToDataUrl } from "@app/common/utils/blob-utils";
 import type { UIThemeTarget } from "@/utils/ui-theme-bootstrap";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { RemoteClient } from "@/features/web-extension-rpc";
 import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
 import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";

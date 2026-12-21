@@ -1,6 +1,6 @@
 import type { MobileUpgradeBridgeResult } from "@app/common/features/entitlements/mobile-upgrade-bridge";
 
-export type { OnboardingOfferBackgroundRemoteInterface } from "./background/onboarding-offer-types";
+export type { OnboardingOfferBackgroundRemoteInterface } from "./logic/onboarding-offer-types";
 
 export {
   MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
