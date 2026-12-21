@@ -64,6 +64,11 @@ export interface ProjectOptions {
    */
   sharedRoles: string[];
   srcRootFiles: string[];
+  /**
+   * Lets a feature use another feature's Storage outside a transaction, through
+   * the methods it selects from the owner's public `<Name>StorageInterface`.
+   */
+  storageContracts: boolean;
 }
 
 /** Each entry of a list with reasons names its subject and gives the reason. */
@@ -107,6 +112,10 @@ function validate(options: object) {
     if (key === "rolesByFeature") {
       if (!isNamesByFeature(value)) {
         throw new Error(`${FILE}: "${key}" must map a feature to its roles.`);
+      }
+    } else if (key === "storageContracts") {
+      if (typeof value !== "boolean") {
+        throw new Error(`${FILE}: "${key}" must be true or false.`);
       }
     } else if (key === "responsiveDialog") {
       if (typeof value !== "string" || value.trim() === "") {
@@ -179,6 +188,7 @@ export function readProjectOptions(root: string): ProjectOptions {
     sharedFeatures: [],
     sharedRoles: [],
     srcRootFiles: [],
+    storageContracts: false,
     ...options,
   };
 }
