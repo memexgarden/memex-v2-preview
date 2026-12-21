@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 export function isRetryableSaveDatabaseError(error: unknown): boolean {
   let current: unknown = error;
   const seen = new Set<unknown>();
@@ -45,7 +46,26 @@ export function isRetryableSaveDatabaseError(error: unknown): boolean {
   return false;
 }
 
-export function saveLockRetryDelayMilliseconds(attempt: number): number {
+function saveLockRetryDelayMilliseconds(attempt: number): number {
   const baseDelayMs = Math.min(4_000, 250 * 2 ** Math.max(0, attempt - 1));
   return baseDelayMs + Math.floor(Math.random() * baseDelayMs);
+}
+
+export function saveWithLockRetry(
+  save: () => Promise<string>,
+  logRetry: (attempt: number, delayMs: number) => void,
+) {
+  return Effect.gen(function* () {
+    for (let attempt = 1; ; attempt += 1) {
+      const saved = yield* Effect.result(
+        Effect.tryPromise({ try: save, catch: (error) => error }),
+      );
+      if (Result.isSuccess(saved)) return saved.success;
+      if (attempt >= 5 || !isRetryableSaveDatabaseError(saved.failure))
+        return yield* Effect.fail(saved.failure);
+      const delayMs = saveLockRetryDelayMilliseconds(attempt);
+      logRetry(attempt, delayMs);
+      yield* Effect.sleep(delayMs);
+    }
+  });
 }

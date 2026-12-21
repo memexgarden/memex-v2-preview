@@ -76,6 +76,7 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
   const good = page(),
     missing = page(),
     failed = page();
+  let unavailable = true;
   const downloads: string[] = [];
   const source = new MemexV1FirestoreSource({
     projectId: MEMEX_V1_FIREBASE_PROJECT_ID,
@@ -93,16 +94,20 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
       downloads.push(path);
       if (path.endsWith("/" + missing.sourceId))
         return new Response(null, { status: 404 });
-      if (path.endsWith("/" + failed.sourceId))
+      if (unavailable && path.endsWith("/" + failed.sourceId))
         return new Response(null, { status: 503 });
       return new Response(html, {
         headers: { "content-type": "application/x-memex-html-body" },
       });
     },
   });
-  const seed = (item: MemexV1ProjectedContent, requestId?: string) =>
+  const seed = (
+    item: MemexV1ProjectedContent,
+    requestId?: string,
+    previousStatus?: string,
+  ) =>
     stageRequestSeed(
-      { run, item, queueOrderTimestamp: Date.now() },
+      { run, item, queueOrderTimestamp: Date.now(), previousStatus },
       prepareWebPayload({
         item,
         requestId,
@@ -117,7 +122,7 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
       concurrency: 3,
     }),
   );
-  await progress.seedRequests(seeds);
+  await progress.seedRequests(seeds.flat());
   const read = async (item: MemexV1ProjectedContent) => {
     const result = await backend.db.query(
       "select id,original_payload,overall_status,migration_error from public.content_processing_requests where migration_run_id=$1 and migration_item_id=$2",
@@ -143,14 +148,26 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
   const request = rows.find((row) => row.migration_item_id === good.contentId);
   expect(request?.id).toBe(saved.id);
   expect(request).not.toHaveProperty("original_payload");
+  const failedRetry = await Effect.runPromise(
+    seed(failed, broken.id, broken.overall_status),
+  );
+  await progress.seedRequests(failedRetry);
+  expect(await read(failed)).toEqual(broken);
+  unavailable = false;
+  await progress.seedRequests(
+    await Effect.runPromise(seed(failed, broken.id, broken.overall_status)),
+  );
+  const recovered = await read(failed);
+  expect(recovered.id).toBe(broken.id);
+  expect(recovered.overall_status).toBe("queued");
+  expect(recovered.migration_error).toBeNull();
+  expect(recovered.original_payload.data.html).toBe(html);
   downloads.length = 0;
-  await progress.seedRequests([
-    await Effect.runPromise(seed(good, request?.id)),
-  ]);
+  await progress.seedRequests(await Effect.runPromise(seed(good, request?.id)));
   expect(downloads).toEqual([]);
   expect((await read(good)).original_payload.data.html).toBe(html);
   const mismatched = await Effect.runPromise(seed(missing, request?.id));
-  expect(mismatched.original_payload).not.toHaveProperty("data.html");
+  expect(mismatched[0].original_payload).not.toHaveProperty("data.html");
   expect(downloads).toEqual([
     "u/" + legacyFirebaseUid + "/docContent/" + missing.sourceId,
   ]);

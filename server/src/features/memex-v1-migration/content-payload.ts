@@ -1,3 +1,5 @@
+import type { FunctionHandlerDeps } from "../../functions/types";
+import type { MemexV1FirestoreSource } from "./source";
 import type { MemexV1StoredWebHtmlServiceInterface } from "./source";
 import type { ContentProcessingStorageInterface } from "../content-processing/storage";
 import { Effect } from "effect";
@@ -119,6 +121,7 @@ function orderedMigrationRequestId(timestamp: number): string {
 type SeedInput = {
   run: { id: string; destination_user_id: string };
   item: MemexV1ProjectedContent;
+  previousStatus?: string;
   queueOrderTimestamp?: number;
 };
 
@@ -158,7 +161,7 @@ function contentRequestSeed(
   };
 }
 
-export function reusableStagedPayload(
+function reusableStagedPayload(
   item: MemexV1ProjectedContent,
   payload: unknown,
 ): SaveContentItemInput | null {
@@ -188,19 +191,27 @@ export function stageRequestSeed(
   input: SeedInput,
   prepare: Effect.Effect<SaveContentItemInput, unknown>,
   recordFailure: (error: unknown) => string,
-): Effect.Effect<MigrationProcessingRequestSeed> {
+): Effect.Effect<MigrationProcessingRequestSeed[]> {
   return prepare.pipe(
     Effect.match({
-      onSuccess: (payload) => contentRequestSeed({ ...input, payload }),
-      onFailure: (error) => ({
-        ...contentRequestSeed({
-          ...input,
-          payload: contentPayloadForItem(input.item),
-        }),
-        migration_error: recordFailure(error),
-        overall_status: "failed",
-        fetch_status: "failed",
-      }),
+      onSuccess: (payload) => [contentRequestSeed({ ...input, payload })],
+      onFailure: (error) => {
+        const message = recordFailure(error);
+        // The seed RPC requeues failed rows on conflict. Only retry
+        // an existing failure once we have a usable payload.
+        if (input.previousStatus === "failed") return [];
+        return [
+          {
+            ...contentRequestSeed({
+              ...input,
+              payload: contentPayloadForItem(input.item),
+            }),
+            migration_error: message,
+            overall_status: "failed",
+            fetch_status: "failed",
+          },
+        ];
+      },
     }),
   );
 }
@@ -224,5 +235,54 @@ export function prepareWebPayload(params: {
       catch: (error) => error,
     });
     return contentPayloadForItem(item, html ?? undefined);
+  });
+}
+
+export function prepareContentPayloadForItem(params: {
+  run: { legacy_firebase_uid: string; destination_user_id: string };
+  requestId?: string;
+  source: Pick<MemexV1FirestoreSource, "readStoredPdf" | "readStoredWebHtml">;
+  item: MemexV1ProjectedContent;
+  deps: FunctionHandlerDeps;
+}) {
+  return Effect.gen(function* () {
+    const { item, run, deps, requestId, source } = params;
+    if (isWebSnapshot(item)) {
+      return yield* prepareWebPayload({
+        item,
+        requestId,
+        legacyFirebaseUid: run.legacy_firebase_uid,
+        storage: deps.storage.contentProcessing,
+        source,
+      });
+    }
+    if (item.pdfSourceUploadId && requestId) {
+      const row = yield* Effect.promise(() =>
+        deps.storage.contentProcessing.loadRequest(requestId),
+      );
+      const staged = reusableStagedPayload(item, row?.original_payload);
+      if (staged) return staged;
+    }
+    const payload = contentPayloadForItem(item);
+    const uploadId = item.pdfSourceUploadId;
+    if (!uploadId) return payload;
+    const bytes = yield* Effect.tryPromise({
+      try: () => source.readStoredPdf(run.legacy_firebase_uid, uploadId),
+      catch: (error) => error,
+    });
+    const pdfSourceStorage = yield* Effect.tryPromise({
+      try: () =>
+        deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
+          {
+            userId: run.destination_user_id,
+            pdfSource: {
+              pdfBase64: Buffer.from(bytes).toString("base64"),
+              sourceFileName: item.contentId + ".pdf",
+            },
+          },
+        ),
+      catch: (error) => error,
+    });
+    return { ...payload, pdfSourceStorage };
   });
 }
