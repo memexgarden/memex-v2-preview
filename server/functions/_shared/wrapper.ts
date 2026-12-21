@@ -94,7 +94,6 @@ type CreateEdgeServices = (options?: {
   db?: SupabaseClient<EdgeDatabase>;
 }) => Promise<EdgeServicesModules>;
 
-const internalUserActionIds = new WeakMap<Request, string>();
 const edgeRuntimeDepsByFixture = new Map<
   string | null,
   ReturnType<typeof createEdgeRuntimeDeps>
@@ -132,7 +131,6 @@ function getForwardedFunctionInvokeHeaders(params: {
     params.serviceAuth?.headerName,
     params.serviceAuth?.userIdHeader,
     AI_PROVIDER_GATEWAY_HEADERS.billingScope,
-    AI_PROVIDER_GATEWAY_HEADERS.userActionId,
     AI_PROVIDER_GATEWAY_HEADERS.aiMode,
     AI_PROVIDER_GATEWAY_HEADERS.modelId,
     AI_PROVIDER_GATEWAY_HEADERS.fundingSource,
@@ -173,13 +171,7 @@ function getForwardedFunctionInvokeHeaders(params: {
     headers["x-agent-service-token"] = internalToken;
     headers["x-memex-user-id"] = params.userId;
     if (!headers[AI_PROVIDER_GATEWAY_HEADERS.billingScope]) {
-      let userActionId = internalUserActionIds.get(params.request);
-      if (!userActionId) {
-        userActionId = crypto.randomUUID();
-        internalUserActionIds.set(params.request, userActionId);
-      }
       headers[AI_PROVIDER_GATEWAY_HEADERS.billingScope] = "user_action";
-      headers[AI_PROVIDER_GATEWAY_HEADERS.userActionId] = userActionId;
       headers[AI_PROVIDER_GATEWAY_HEADERS.aiMode] = "auto";
     }
   }
