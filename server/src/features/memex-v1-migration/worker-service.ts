@@ -1,3 +1,4 @@
+import { saveWithProgress } from "./save-progress";
 import { isRetryableSaveDatabaseError, saveWithLockRetry } from "./save-retry";
 import { Effect, Result } from "effect";
 import { runBoundaryEffect } from "../core/handlers/handler-effect";
@@ -931,42 +932,42 @@ export class MemexV1MigrationWorkerService {
               this.itemFailures.get(item.contentId),
             )),
       );
-      const batchSize = shouldPersistProgress
-        ? Math.max(25, concurrency)
-        : Math.max(1, pending.length);
-      for (let offset = 0; offset < pending.length; offset += batchSize) {
-        yield* Effect.forEach(
-          pending.slice(offset, offset + batchSize),
-          (item) =>
-            Effect.gen({ self: this }, function* () {
-              if (this.leaseError) return;
-              const result = yield* Effect.result(saveItem(item));
-              if (Result.isSuccess(result)) {
-                resolvedContentIds.set(item.contentId, result.success);
-                this.itemFailures.delete(item.contentId);
-                this.checkpointItem(item.contentId, null, result.success);
-                return;
-              }
-              const error = result.failure;
-              if (error instanceof MigrationLeaseLostError) {
-                this.leaseError = error;
-                return;
-              }
-              if (error instanceof ContentProcessingPendingError) {
-                pendingError = error;
-                deferredItems += 1;
-                return;
-              }
-              if (!workerId && !options.continueOnError)
-                return yield* Effect.fail(error);
-              this.recordItemFailure(run, item.contentId, error);
-            }),
-          { concurrency, discard: true },
-        );
-        if (this.leaseError) return yield* Effect.fail(this.leaseError);
-        if (shouldPersistProgress)
-          yield* Effect.promise(() => this.persistProgress(run.id));
-      }
+      yield* saveWithProgress({
+        items: pending,
+        concurrency,
+        checkpoint: shouldPersistProgress
+          ? Effect.suspend(() =>
+              this.leaseError
+                ? Effect.fail(this.leaseError)
+                : Effect.promise(() => this.persistProgress(run.id)),
+            )
+          : undefined,
+        save: (item) =>
+          Effect.gen({ self: this }, function* () {
+            if (this.leaseError) return;
+            const result = yield* Effect.result(saveItem(item));
+            if (Result.isSuccess(result)) {
+              resolvedContentIds.set(item.contentId, result.success);
+              this.itemFailures.delete(item.contentId);
+              this.checkpointItem(item.contentId, null, result.success);
+              return;
+            }
+            const error = result.failure;
+            if (error instanceof MigrationLeaseLostError) {
+              this.leaseError = error;
+              return;
+            }
+            if (error instanceof ContentProcessingPendingError) {
+              pendingError = error;
+              deferredItems += 1;
+              return;
+            }
+            if (!workerId && !options.continueOnError)
+              return yield* Effect.fail(error);
+            this.recordItemFailure(run, item.contentId, error);
+          }),
+      });
+      if (this.leaseError) return yield* Effect.fail(this.leaseError);
       yield* Effect.promise(() => this.renewLease(run.id, workerId));
       if (pendingError) {
         this.backendContext.services.logger.warn(
