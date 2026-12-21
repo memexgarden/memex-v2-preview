@@ -56,7 +56,7 @@ const AGENT_PLUGIN_OPTIONS: Array<{
 }> = [
   {
     id: "chatgpt",
-    label: "Codex",
+    label: "ChatGPT",
     icon: "appChatgpt",
   },
   {
@@ -76,7 +76,7 @@ const SUBSCRIPTION_LABELS: Record<AgentPluginId, string> = {
   grok: "Grok",
 };
 const AGENT_PLUGIN_LABELS: Record<AgentPluginId, string> = {
-  chatgpt: "Codex",
+  chatgpt: "ChatGPT",
   claude: "Claude",
   grok: "Grok",
 };

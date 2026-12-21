@@ -667,7 +667,7 @@ Surfaces: account menu on web, extension sidebar and mobile (bottom sheet); exte
 
 - Intent: reach credits, settings, help, feedback, downloads and log out.
 - Entry point(s): account menu button (desktop menu, 390 px bottom sheet).
-- Acceptance: menu lists credits row, Settings, "Report Bugs & Features", Help, docs link, "Install Chrome extension", "Download for iOS/Android", Obsidian/Codex/Claude plugin links, Log out; each opens its view or a new tab with the expected URL. No mutation.
+- Acceptance: menu lists credits row, Settings, "Report Bugs & Features", Help, docs link, "Install Chrome extension", "Download for iOS/Android", Obsidian/ChatGPT/Claude plugin links, Log out; each opens its view or new tab at the expected URL. No mutation.
 - Cases: support chat blocked → "support chat unavailable" notification (`help/ui/support-chat-unavailable-notification.tsx`).
 - Layer: black-box E2E (web, mobile width).
 - Real data needed: Featurebase (network) for embedded views.

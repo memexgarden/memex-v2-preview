@@ -243,7 +243,12 @@ async function readNormalizedPackageDeps(repoRoot, relPath, ref) {
   });
 }
 
-async function hashSpec(repoRoot, name, spec, { ref = null, indexFile } = {}) {
+export async function hashSpec(
+  repoRoot,
+  name,
+  spec,
+  { ref = null, indexFile } = {},
+) {
   const pathspecs = ["--", ...spec.paths, ...TEST_EXCLUDES];
   const hash = createHash("sha256");
   hash.update(
@@ -344,21 +349,37 @@ export async function readMigrationLedger(repoRoot = defaultRepoRoot) {
   return { entries, ledger };
 }
 
-export async function computeStagingStateInputs({
-  repoRoot = defaultRepoRoot,
-  ref = null,
-} = {}) {
-  if (!ref) return collectInputs(repoRoot, null);
+export async function withRefIndex(
+  { repoRoot = defaultRepoRoot, ref = null } = {},
+  fn,
+) {
+  if (!ref) return fn({ commit: null, indexFile: undefined });
   // ls-tree cannot apply the same exclusions as ls-files.
   const dir = await mkdtemp(path.join(tmpdir(), "staging-index-"));
   try {
     const indexFile = path.join(dir, "index");
     const commit = git(repoRoot, ["rev-parse", "--verify", ref]).trim();
     git(repoRoot, ["read-tree", commit], indexFile);
-    return await collectInputs(repoRoot, commit, indexFile);
+    return await fn({ commit, indexFile });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+export async function computeStagingStateInputsWithIndex(
+  repoRoot,
+  { ref = null, indexFile } = {},
+) {
+  return collectInputs(repoRoot, ref, indexFile);
+}
+
+export async function computeStagingStateInputs({
+  repoRoot = defaultRepoRoot,
+  ref = null,
+} = {}) {
+  return withRefIndex({ repoRoot, ref }, ({ commit, indexFile }) =>
+    collectInputs(repoRoot, commit, indexFile),
+  );
 }
 
 async function collectInputs(repoRoot, ref, indexFile) {

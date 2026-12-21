@@ -1,0 +1,293 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA on main to release (defaults to HEAD of main)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan changed release targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      hashes: ${{ steps.plan.outputs.hashes }}
+      backend_hash: ${{ steps.plan.outputs.backend_hash }}
+      backend_has_targets: ${{ steps.plan.outputs.backend_has_targets }}
+      mobile_ota_targets: ${{ steps.plan.outputs.mobile_ota_targets }}
+      mobile_ota_has_targets: ${{ steps.plan.outputs.mobile_ota_has_targets }}
+      mobile_native_targets: ${{ steps.plan.outputs.mobile_native_targets }}
+      mobile_native_has_targets: ${{ steps.plan.outputs.mobile_native_has_targets }}
+      extension_targets: ${{ steps.plan.outputs.extension_targets }}
+      extension_has_targets: ${{ steps.plan.outputs.extension_has_targets }}
+      obsidian_targets: ${{ steps.plan.outputs.obsidian_targets }}
+      obsidian_has_targets: ${{ steps.plan.outputs.obsidian_has_targets }}
+      sdk_targets: ${{ steps.plan.outputs.sdk_targets }}
+      sdk_has_targets: ${{ steps.plan.outputs.sdk_has_targets }}
+      agent_plugins_targets: ${{ steps.plan.outputs.agent_plugins_targets }}
+      agent_plugins_has_targets: ${{ steps.plan.outputs.agent_plugins_has_targets }}
+    steps:
+      - name: Check out release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A manual run names any commit; only merged commits may ship.
+      - name: Require the release revision to be on main
+        run: git merge-base --is-ancestor HEAD origin/main
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compute target hashes and release plan
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TARGETS: ${{ vars.RELEASE_TARGETS }}
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse --verify HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+          HASHES_FILE="$RUNNER_TEMP/release-hashes.json"
+          LEDGER_FILE="$RUNNER_TEMP/release-ledger.json"
+
+          node scripts/deploy/release/target-hashes.mjs --ref "$SHA" > "$HASHES_FILE"
+          node scripts/deploy/release/ledger.mjs read > "$LEDGER_FILE"
+          node scripts/deploy/release/plan.mjs \
+            --hashes-file "$HASHES_FILE" \
+            --ledger-file "$LEDGER_FILE" \
+            --release-targets "${RELEASE_TARGETS:-}" \
+            --github-output "$GITHUB_OUTPUT"
+
+  backend:
+    name: Release backend via memex-ops
+    needs: [plan]
+    if: ${{ needs.plan.outputs.backend_has_targets == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Check out release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Remember the last released backend revision
+        id: previous
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PREVIOUS_SHA=$(node scripts/deploy/release/ledger.mjs read --targets backend | jq -r '.backend.sha // empty')
+          echo "sha=${PREVIOUS_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch and watch backend release
+        env:
+          GH_TOKEN: ${{ secrets.MEMEX_OPS_DISPATCH_TOKEN }}
+          OPS_REPOSITORY: ${{ vars.OPS_REPOSITORY }}
+          PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
+          HASHES_JSON: ${{ needs.plan.outputs.hashes }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "Missing required secret MEMEX_OPS_DISPATCH_TOKEN for backend release." >&2
+            exit 1
+          fi
+          if [ -z "${OPS_REPOSITORY:-}" ]; then
+            echo "Missing required variable OPS_REPOSITORY for backend release." >&2
+            exit 1
+          fi
+
+          REQUEST_ID=$(node -e "console.log(crypto.randomUUID())")
+          EXPECTED_NAME="backend release ${REQUEST_ID}"
+          echo "Dispatching ${OPS_REPOSITORY} release-backend.yml (request_id=${REQUEST_ID})"
+
+          gh workflow run release-backend.yml \
+            -R "$OPS_REPOSITORY" \
+            -f "product_repository=${GITHUB_REPOSITORY}" \
+            -f "product_sha=${PRODUCT_SHA}" \
+            -f "request_id=${REQUEST_ID}" \
+            -f "hashes=${HASHES_JSON}"
+
+          RUN_ID=""
+          for _ in $(seq 1 30); do
+            RUN_ID=$(gh run list \
+              -R "$OPS_REPOSITORY" \
+              --workflow release-backend.yml \
+              --event workflow_dispatch \
+              --limit 20 \
+              --json databaseId,displayTitle,name \
+              | jq -r --arg name "$EXPECTED_NAME" \
+                  'map(select(.displayTitle == $name or .name == $name)) | .[0].databaseId // empty')
+            if [ -n "$RUN_ID" ]; then
+              break
+            fi
+            sleep 5
+          done
+
+          if [ -z "$RUN_ID" ]; then
+            echo "Timed out waiting for memex-ops run named '${EXPECTED_NAME}'." >&2
+            exit 1
+          fi
+
+          echo "Watching ${OPS_REPOSITORY} run ${RUN_ID} (${EXPECTED_NAME})"
+          gh run watch "$RUN_ID" -R "$OPS_REPOSITORY" --exit-status
+
+      - name: Ask for a ChatGPT MCP rescan when MCP tools changed
+        env:
+          PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
+          PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          NEW_HASH=$(node scripts/deploy/release/mcp-tools-hash.mjs --ref "$PRODUCT_SHA")
+          OLD_HASH=""
+          if [ -n "$PREVIOUS_SHA" ] && git cat-file -e "${PREVIOUS_SHA}^{commit}" 2>/dev/null; then
+            OLD_HASH=$(node scripts/deploy/release/mcp-tools-hash.mjs --ref "$PREVIOUS_SHA" || true)
+          fi
+          if [ "$NEW_HASH" = "$OLD_HASH" ]; then
+            echo "MCP tools are unchanged since the last backend release."
+            exit 0
+          fi
+          echo "::warning title=ChatGPT MCP rescan needed::The MCP tools changed. Open https://platform.openai.com/plugins and click Rescan on the Memex plugin."
+          {
+            echo "## ChatGPT MCP rescan needed"
+            echo ""
+            echo "This backend release changed the MCP tools. OpenAI has no rescan API, so open the Memex plugin at https://platform.openai.com/plugins and click **Rescan**. Without it, ChatGPT picks up the change at its next daily scan."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record backend release in ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_HASH: ${{ needs.plan.outputs.backend_hash }}
+          PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          node scripts/deploy/release/ledger.mjs record \
+            --target backend \
+            --hash "$TARGET_HASH" \
+            --sha "$PRODUCT_SHA"
+
+  mobile-ota:
+    name: Release mobile OTA
+    needs: [plan, backend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && needs.plan.outputs.mobile_ota_has_targets == 'true' }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/release-mobile-ota.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      targets: ${{ needs.plan.outputs.mobile_ota_targets }}
+    secrets: inherit
+
+  mobile-native:
+    name: Release mobile native
+    needs: [plan, backend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && needs.plan.outputs.mobile_native_has_targets == 'true' }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/release-mobile-native.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      targets: ${{ needs.plan.outputs.mobile_native_targets }}
+    secrets: inherit
+
+  extension:
+    name: Release Chrome extension
+    needs: [plan, backend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && needs.plan.outputs.extension_has_targets == 'true' }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/release-extension.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      targets: ${{ needs.plan.outputs.extension_targets }}
+    secrets: inherit
+
+  obsidian:
+    name: Release Obsidian plugin
+    needs: [plan, backend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && needs.plan.outputs.obsidian_has_targets == 'true' }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/release-obsidian.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      targets: ${{ needs.plan.outputs.obsidian_targets }}
+    secrets: inherit
+
+  sdk:
+    name: Release SDK
+    needs: [plan, backend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && needs.plan.outputs.sdk_has_targets == 'true' }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/release-sdk.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      targets: ${{ needs.plan.outputs.sdk_targets }}
+    secrets: inherit
+
+  agent-plugins:
+    name: Release agent plugins
+    needs: [plan, backend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && needs.plan.outputs.agent_plugins_has_targets == 'true' }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/release-agent-plugins.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      targets: ${{ needs.plan.outputs.agent_plugins_targets }}
+    secrets: inherit

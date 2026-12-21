@@ -54,10 +54,13 @@ const swapFrom =
     : cliArgs[swapFlag + 1] && !cliArgs[swapFlag + 1].startsWith("--")
       ? cliArgs.splice(swapFlag, 2)[1]
       : (cliArgs.splice(swapFlag, 1), null);
+const outputDirFlag = cliArgs.indexOf("--output-dir");
+const explicitOutputDir =
+  outputDirFlag === -1 ? undefined : cliArgs.splice(outputDirFlag, 2)[1];
 const [namespace, platform = "ios"] = cliArgs;
 if (!namespace || (platform !== "ios" && platform !== "android")) {
   console.error(
-    "Usage: build-app.mjs <namespace> [ios|android] [--jobs N] [--swap-bundle [<from-namespace>]]",
+    "Usage: build-app.mjs <namespace> [ios|android] [--jobs N] [--output-dir <dir>] [--swap-bundle [<from-namespace>]]",
   );
   process.exit(2);
 }
@@ -84,12 +87,9 @@ if (!publishableKey) {
   throw new Error(`${stack.envFile} has no MEMEX_PUBLISHABLE_KEY.`);
 }
 const origin = new URL(stack.baseUrl);
-const outputDir = path.join(
-  repoRoot,
-  ".cache/e2e",
-  `${namespace}-app`,
-  platform,
-);
+const outputDir = explicitOutputDir
+  ? path.resolve(repoRoot, explicitOutputDir)
+  : path.join(repoRoot, ".cache/e2e", `${namespace}-app`, platform);
 mkdirSync(outputDir, { recursive: true });
 
 const env = {
@@ -172,6 +172,21 @@ if (platform === "ios" && swapFrom !== undefined) {
     repoRoot,
     "testing/e2e/mobile/scripts/android-e2e-cleartext.init.gradle",
   );
+  if (!existsSync(path.join(mobileRoot, "android/gradlew"))) {
+    // Fresh worktrees and CI checkouts have no prebuilt android/ folder yet.
+    execFileSync(
+      process.execPath,
+      [
+        "scripts/run-expo-command.mjs",
+        "--local-backend",
+        "prebuild",
+        "--platform",
+        "android",
+        "--no-install",
+      ],
+      { cwd: mobileRoot, env: gradleEnv, stdio: "inherit" },
+    );
+  }
   const child = spawn(
     "./gradlew",
     [

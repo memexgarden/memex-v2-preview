@@ -1,0 +1,129 @@
+name: Release SDK
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      targets:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  deployments: write
+  id-token: write
+
+jobs:
+  release:
+    name: Release memex-sdk
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+
+    steps:
+      - name: Validate target input
+        id: target
+        env:
+          TARGETS_JSON: ${{ inputs.targets }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync } from "node:fs";
+          const targets = JSON.parse(process.env.TARGETS_JSON || "{}");
+          const hash = targets.sdk;
+          if (typeof hash !== "string" || hash.trim().length === 0) {
+            console.error('Missing non-empty "sdk" target hash in inputs.targets.');
+            process.exit(1);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `hash=${hash.trim()}\n`);
+          EOF
+
+      - name: Verify GitHub OIDC is enabled for npm trusted publishing
+        run: |
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "GitHub OIDC token endpoint is unavailable; ensure the caller workflow grants id-token: write." >&2
+            exit 1
+          fi
+
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      # Omit registry-url so setup-node does not write a NODE_AUTH_TOKEN placeholder into .npmrc.
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      # npm trusted publishing (OIDC) requires npm CLI >= 11.5.1.
+      - name: Check that npm supports trusted publishing
+        run: |
+          check_npm_version() {
+            node --input-type=module -e '
+              const [major, minor, patch] = process.argv[1].split(".").map(Number);
+              const ok =
+                major > 11 ||
+                (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+              process.exit(ok ? 0 : 1);
+            ' "$(npm --version)"
+          }
+
+          # The npm bundled with the Node in .nvmrc must be new enough.
+          if ! check_npm_version; then
+            echo "npm >= 11.5.1 is required for OIDC trusted publishing, found $(npm --version)." >&2
+            exit 1
+          fi
+          echo "Using npm $(npm --version)"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set SDK release version
+        run: |
+          node scripts/deploy/release/set-release-versions.mjs --targets sdk
+          pnpm run sync:release-version
+
+      - name: Build SDK
+        run: pnpm run build:sdk
+
+      - name: Verify staged SDK package
+        run: |
+          test -f dist/client/sdk/package.json
+          test -f dist/client/sdk/index.js
+          test -f dist/client/sdk/index.d.ts
+          node --input-type=module <<'EOF'
+          import { readFileSync } from "node:fs";
+          const releaseConfig = JSON.parse(readFileSync("config/release-version.json", "utf8"));
+          const pkg = JSON.parse(readFileSync("dist/client/sdk/package.json", "utf8"));
+          if (pkg.name !== "memex-sdk") {
+            console.error(`Expected staged package name memex-sdk, found ${pkg.name}`);
+            process.exit(1);
+          }
+          if (pkg.version !== releaseConfig.sdk.version) {
+            console.error(`Staged SDK version ${pkg.version} does not match config/release-version.json (${releaseConfig.sdk.version})`);
+            process.exit(1);
+          }
+          EOF
+
+      - name: Publish memex-sdk to npm with trusted publishing
+        run: |
+          unset NPM_TOKEN NODE_AUTH_TOKEN
+          npm publish dist/client/sdk --access public --provenance
+
+      - name: Record SDK release in ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_HASH: ${{ steps.target.outputs.hash }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target sdk \
+            --hash "$TARGET_HASH" \
+            --sha "$RELEASE_SHA"

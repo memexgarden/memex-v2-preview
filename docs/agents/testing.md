@@ -22,7 +22,9 @@ approval is required. Publishing covers the local shipping checks.
 2. Never use synthetic data in expectations: assertions rest on real source
    data or captured real responses.
 3. Run only the tests that the change created or directly affected. Run a full
-   suite only when the person asks, and confirms again when you ask.
+   suite only when the person asks, and confirms again when you ask. The one
+   exception: the local review runs the native mobile suite by itself when the
+   app bundle or its fingerprint changed ([details](release-pipeline-mobile.md#local-mobile-review)).
 4. Never run `:human` scripts, and never point tests at the production database:
    legacy test setups wipe the database, and the isolated suites create and
    delete accounts.
@@ -160,7 +162,7 @@ Run commands from repo root unless noted.
   - `cd server && MEMEX_TEST_NAMESPACE=<ns> pnpm exec vitest run <file>` (backend integration)
   - `pnpm run ui-e2e:check`, `pnpm run check:black-box-coverage`
 
-Full test harness commands like `pnpm run test:ext` or `pnpm run test:backend` must only be considered after the task is otherwise complete, and only after the user has explicitly requested a full run and then confirmed again when asked a second time.
+Full test harness commands like `pnpm run test:ext` or `pnpm run test:backend` must only be considered after the task is otherwise complete, and only after the user has explicitly requested a full run and then confirmed again when asked a second time. The local review's native mobile run is the exception in Gate 3.
 
 ## Guardrails
 

@@ -23,6 +23,7 @@ const PRODUCTION_PUBLISHABLE_KEY =
 
 export interface NativeRuntimeServiceInterface {
   readonly platform: MobilePlatform;
+  readonly osVersion?: string;
   readonly isDevelopment: boolean;
   readonly appVersion: string;
   readonly androidPackageName: string | undefined;
@@ -48,6 +49,7 @@ export interface NativeRuntimeServiceDependencies {
   webRuntimeConfig?: MemexWebRuntimeConfig;
   localWebPort?: string;
   platform: MobilePlatform;
+  osVersion?: string;
   constants: typeof ExpoConstants;
   linking: Pick<typeof ExpoLinking, "createURL">;
   getShareExtensionKey: typeof getShareExtensionKey;
@@ -68,10 +70,12 @@ function extractHost(value: string | undefined): string | undefined {
 
 export class NativeRuntimeService implements NativeRuntimeServiceInterface {
   readonly platform: MobilePlatform;
+  readonly osVersion: string | undefined;
   readonly webBackendConfigScript: string;
 
   constructor(private readonly deps: NativeRuntimeServiceDependencies) {
     this.platform = deps.platform;
+    this.osVersion = deps.osVersion;
     const globals = {
       MEMEX_PUBLIC_ORIGIN: this.getNativeMobilePublicOrigin(),
       MEMEX_PUBLISHABLE_KEY: this.getNativeMobilePublishableKey(),

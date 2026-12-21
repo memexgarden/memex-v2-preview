@@ -3,7 +3,7 @@
   "title": "Short-Form Idea Generator",
   "description": "Help agents turn user-defined topics, Memex saves, annotations, tags, transcripts, and source material into specific short-form content ideas and production briefs.",
   "seoTitle": "AI Short-Form Content Idea Generator From Saved Sources | Memex Skill",
-  "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to generate short-form video and social post ideas from user topics, saved articles, tweets, videos, PDFs, annotations, and tagged research.",
+  "seoDescription": "Use this Memex skill with Claude, OpenClaw, ChatGPT, or other agents to generate short-form video and social post ideas from user topics, saved articles, tweets, videos, PDFs, annotations, and tagged research.",
   "seoKeywords": [
     "AI short form content ideas from saved sources",
     "generate TikTok Reels and Shorts ideas with AI",

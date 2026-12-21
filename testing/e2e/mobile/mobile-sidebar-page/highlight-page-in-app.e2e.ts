@@ -5,10 +5,12 @@ import { launchSignedIn, savePage, test } from "../fixtures.ts";
 import { InAppBrowserPageObject } from "../../page-objects/mobile/in-app-browser-page-object.ts";
 import { MobileDashboardPageObject } from "../../page-objects/mobile/mobile-dashboard-page-object.ts";
 
-const ARTICLE_URL = "https://en.wikipedia.org/wiki/Photosynthesis";
-// A run of plain text (no link) in the live article's lead sentence, high
-// enough on a phone screen to sit above the Memex footer.
-const LEAD_TEXT = ", such as most";
+const ARTICLE_URL =
+  "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/204";
+// A single-line run of plain text (no link or inline code) high enough on a
+// phone screen to sit above the Memex footer and free of seasonal pop-in
+// banners that shift the layout mid-tap.
+const LEAD_TEXT = ": The action was successful, and the";
 
 interface EntityRow {
   id: string;
@@ -59,10 +61,11 @@ describe("highlight a page in the in-app browser", () => {
 
     await browser.selectWordIn(LEAD_TEXT);
     await expect(browser.highlightButton).toBeVisible();
-    // Allow one line, the gap and half a toolbar, but reject a docked toolbar.
+    // Allow one line, the gap and half a toolbar (~2.2 button heights, ~64pt
+    // on iOS), but reject a docked toolbar.
     await expect
       .poll(() => browser.selectionDistance(LEAD_TEXT))
-      .toBeLessThan(64);
+      .toBeLessThan(2.2);
     await browser.highlightButton.tap();
 
     // Persisted: exactly one new annotation, linked to this page.
@@ -130,9 +133,16 @@ describe("highlight a page in the in-app browser", () => {
     await expect(dashboard.visibleResultTitle(saved.title)).toBeVisible();
     await dashboard.visibleResultTitle(saved.title).tap();
     await dashboard.annotateAction.tap();
-    await expect(browser.pageText(LEAD_TEXT)).toBeVisible({
-      timeout: 60_000,
-    });
+    // The stored highlight wraps the quoted word and splits the lead text, so
+    // wait for the text before the quote.
+    const beforeQuote = LEAD_TEXT.split(quote!.trim())[0]!;
+    await expect(
+      browser
+        .pageText(
+          new RegExp(`^${beforeQuote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+        )
+        .first(),
+    ).toBeVisible({ timeout: 60_000 });
     await browser.notesButton.tap();
     await expect(browser.textReferenceButtons).toHaveCount(1);
     await expect(browser.notesQuote(quote!.trim())).toBeVisible();

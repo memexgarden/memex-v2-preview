@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "memex": {
-      "type": "http",
-      "url": "https://memex.garden/api/mcp"
-    }
-  }
-}

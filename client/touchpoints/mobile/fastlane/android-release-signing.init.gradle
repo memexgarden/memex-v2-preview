@@ -1,0 +1,25 @@
+// Gradle init script for CI production Android AAB signing and versionCode.
+// Reads signing material from environment variables so secrets stay out of
+// project files and generated Gradle configs.
+beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.configure('androidComponents') { components ->
+            components.finalizeDsl { androidExt ->
+                def keystorePath = System.getenv('MEMEX_ANDROID_KEYSTORE_PATH')
+                def storePassword = System.getenv('MEMEX_ANDROID_KEYSTORE_PASSWORD')
+                def keyAlias = System.getenv('MEMEX_ANDROID_KEY_ALIAS')
+                def keyPassword = System.getenv('MEMEX_ANDROID_KEY_PASSWORD')
+                def versionCodeStr = System.getenv('MEMEX_ANDROID_VERSION_CODE')
+                if (versionCodeStr != null && !versionCodeStr.isEmpty()) {
+                    androidExt.defaultConfig.versionCode = Integer.parseInt(versionCodeStr)
+                }
+                def releaseSigning = androidExt.signingConfigs.maybeCreate('release')
+                releaseSigning.storeFile = new File(keystorePath)
+                releaseSigning.storePassword = storePassword
+                releaseSigning.keyAlias = keyAlias
+                releaseSigning.keyPassword = keyPassword
+                androidExt.buildTypes.getByName('release').signingConfig = releaseSigning
+            }
+        }
+    }
+}
