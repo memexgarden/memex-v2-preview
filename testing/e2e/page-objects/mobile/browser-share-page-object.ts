@@ -91,9 +91,9 @@ export class BrowserSharePageObject {
     // On a fresh iOS 26 simulator, Safari's first open shows a popover
     // ("View Bookmarks, Share Menu and Open Tabs") that hides the toolbar.
     const tipClose = this.#device
-      .locator("role=popover")
-      .filter({ hasText: /Share Menu/ })
-      .getByRole("button", "Close");
+      .locator("role=window")
+      .filter({ hasText: /View Bookmarks, Share Menu and Open Tabs/ })
+      .getByRole("button", { name: "Close", exact: true });
     // On iOS 26 Share lives under "More" ("Page Menu" opens PageFormatMenu
     // without Share); on iOS 27 there is no "More" button and Share lives
     // under "Page Menu".
@@ -136,7 +136,7 @@ export class BrowserSharePageObject {
   /**
    * iOS renders the share sheet in a remote view whose XCTest frames start at
    * (0,0) instead of screen coordinates, so a plain tap on the cell lands on
-   * the page behind the sheet. Read the hosting popover's screen frame and
+   * the page behind the sheet. Read the hosting container's screen frame and
    * translate the cell's center into screen coordinates (or tap directly when
    * XCTest already reports screen coordinates).
    */
@@ -149,15 +149,12 @@ export class BrowserSharePageObject {
       .locator("role=collection")
       .filter({ has: memexCell })
       .boundingBox();
-    const container = await this.#device
-      .locator("role=popover")
-      .filter({ has: memexCell })
-      .boundingBox();
-    if (!cell || !sheet || !container) {
+    if (!cell || !sheet) {
       throw new Error(
         "The share sheet reported no frames for its Memex target.",
       );
     }
+    const container = await this.#iosShareSheetContainerFrame(memexCell, sheet);
     const offsetX = container.x - sheet.x;
     const offsetY = container.y - sheet.y;
     if (Math.abs(offsetX) < 1 && Math.abs(offsetY) < 1) {
@@ -169,6 +166,33 @@ export class BrowserSharePageObject {
       });
     }
     await this.#waitForIosShareHandover();
+  }
+
+  /**
+   * Finds the host-side container of the remote share sheet: an ancestor
+   * container with the same dimensions as `sheet` whose origin is in screen
+   * coordinates rather than the remote view's (0,0).
+   */
+  async #iosShareSheetContainerFrame(
+    memexCell: Locator,
+    sheet: { x: number; y: number; width: number; height: number },
+  ): Promise<{ x: number; y: number; width: number; height: number }> {
+    const ancestors = await this.#device
+      .locator("role=other")
+      .filter({ has: memexCell })
+      .all();
+    for (const ancestor of ancestors) {
+      const box = await ancestor.boundingBox();
+      if (
+        box &&
+        Math.abs(box.width - sheet.width) < 1 &&
+        Math.abs(box.height - sheet.height) < 1 &&
+        (Math.abs(box.x - sheet.x) >= 1 || Math.abs(box.y - sheet.y) >= 1)
+      ) {
+        return box;
+      }
+    }
+    return sheet;
   }
 
   /**
