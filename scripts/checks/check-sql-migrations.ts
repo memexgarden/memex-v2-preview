@@ -164,7 +164,8 @@ function findBase({
 const sha256 = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
 
-/** The `.sql` files that the runner reads at the base, with their bytes. */
+// migrate.mjs reads only the `.sql` files directly in the folder, so the
+// listing is not recursive.
 function baseMigrations(repo: string, base: string): Map<string, Buffer> {
   const listing = git(repo, ["ls-tree", "-z", base, "--", `${MIGRATIONS}/`]);
   if (listing.status !== 0) {
@@ -196,7 +197,6 @@ function readOrNull(file: string): Buffer | null {
   }
 }
 
-/** One line for each migration of the base that the working tree lost or changed. */
 function problemsOf({ repo, base }: { repo: string; base: string }): string[] {
   const directory = path.join(repo, MIGRATIONS);
   let names: string[] = [];
