@@ -1,0 +1,26 @@
+{
+    "hooks": {
+        "PreToolUse": [
+            {
+                "matcher": "Bash",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "pnpm --dir \"${CLAUDE_PROJECT_DIR}\" exec node \"${CLAUDE_PROJECT_DIR}/.agents/hooks/guard-pr-commands.ts\" claude",
+                        "timeout": 10
+                    }
+                ]
+            },
+            {
+                "matcher": "^(Edit|Write|MultiEdit)$",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "pnpm --dir \"${CLAUDE_PROJECT_DIR}\" exec node \"${CLAUDE_PROJECT_DIR}/scripts/dev/guard-memex-instructions.mjs\"",
+                        "timeout": 10
+                    }
+                ]
+            }
+        ]
+    }
+}

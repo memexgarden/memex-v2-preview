@@ -1,0 +1,232 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if [ -n "${MEMEX_INSTALL_DIR:-}" ]; then
+    install_dir=$MEMEX_INSTALL_DIR
+elif [ -f "$root/server/launcher/cli.mjs" ]; then
+    install_dir=$root
+elif [ -f "$root/../../../server/launcher/cli.mjs" ]; then
+    install_dir=$(CDPATH= cd -- "$root/../../.." && pwd)
+else
+    install_dir=/opt/memex/current
+fi
+
+memex_home=${MEMEX_HOME:-${MEMEX_LAUNCHER_HOME:-/var/lib/memex}}
+env_file=${MEMEX_ENV_FILE:-/etc/memex/memex.env}
+if [ ! -f "$env_file" ] && [ -f "$root/.env" ]; then
+    env_file="$root/.env"
+fi
+
+launcher_cli="$install_dir/server/launcher/cli.mjs"
+ops_runner="$install_dir/client/touchpoints/self-hosting/ops/runner.mjs"
+if [ ! -f "$ops_runner" ] && [ -f "$install_dir/ops/runner.mjs" ]; then
+    ops_runner="$install_dir/ops/runner.mjs"
+fi
+
+command_name=${1:-status}
+shift || true
+
+node_major() {
+    "$1" -p "process.versions.node.split('.')[0]" 2>/dev/null || printf '0'
+}
+
+find_node24() {
+    if [ -n "${MEMEX_NODE_BIN:-}" ] && [ -x "$MEMEX_NODE_BIN" ] && [ "$(node_major "$MEMEX_NODE_BIN")" -ge 24 ]; then
+        printf '%s' "$MEMEX_NODE_BIN"
+        return 0
+    fi
+    if command -v node >/dev/null 2>&1; then
+        found=$(command -v node)
+        if [ "$(node_major "$found")" -ge 24 ]; then
+            printf '%s' "$found"
+            return 0
+        fi
+    fi
+    for candidate in /opt/homebrew/opt/node@24/bin/node /usr/local/opt/node@24/bin/node /usr/bin/node; do
+        if [ -x "$candidate" ] && [ "$(node_major "$candidate")" -ge 24 ]; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    echo "Node.js 24 or later is required." >&2
+    exit 1
+}
+
+node_bin=$(find_node24)
+
+as_root() {
+    if [ "$(id -u)" -eq 0 ]; then
+        "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo "$@"
+    else
+        "$@"
+    fi
+}
+
+use_systemd() {
+    [ "$(uname -s)" = "Linux" ] && command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files memex.target >/dev/null 2>&1
+}
+
+run_launcher() {
+    "$node_bin" "$launcher_cli" "$@" \
+        --mode self-hosted \
+        --home "$memex_home" \
+        --repo-root "$install_dir" \
+        ${env_file:+--env-file "$env_file"}
+}
+
+run_ops() {
+    MEMEX_INSTALL_DIR="$install_dir" \
+    MEMEX_INSTALL_ROOT="$install_dir" \
+    MEMEX_HOME="$memex_home" \
+    MEMEX_LAUNCHER_HOME="$memex_home" \
+    MEMEX_STATE_ROOT="$memex_home/state" \
+    MEMEX_ENV_FILE="$env_file" \
+    MEMEX_NODE_BIN="$node_bin" \
+        "$node_bin" "$ops_runner" "$@"
+}
+
+redact() {
+    sed -E \
+        -e 's/^([A-Z0-9_]*(KEY|JWKS|SECRET|TOKEN|PASSWORD|PASS)[A-Z0-9_]*)=.*/\1=[REDACTED]/' \
+        -e 's/(Bearer|x-memex-key:)[[:space:]]+[A-Za-z0-9._~+\/-]+/\1 [REDACTED]/g' \
+        -e 's/("?([Xx]-)?[Aa][Pp][Ii]-?[Kk][Ee][Yy]"?[[:space:]]*:[[:space:]]*\[?[[:space:]]*"?)[^]",[:space:]]+/\1[REDACTED]/g' \
+        -e 's/([?&]([Aa][Pp][Ii]_?[Kk][Ee][Yy]|[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|access_token|refresh_token)=)[^&"[:space:]]+/\1[REDACTED]/g' \
+        -e 's#(://[^:/@[:space:]]+:)[^@/[:space:]]+@#\1[REDACTED]@#g'
+}
+
+read_public_origin() {
+    if [ -f "$env_file" ]; then
+        sed -n 's/^MEMEX_PUBLIC_ORIGIN=//p' "$env_file" | tr -d '"' | tail -1
+    fi
+}
+
+case "$command_name" in
+    start)
+        if use_systemd; then
+            as_root systemctl start memex.target
+        else
+            run_launcher start all
+        fi
+        ;;
+    stop)
+        if use_systemd; then
+            as_root systemctl stop memex.target
+        else
+            run_launcher stop all
+        fi
+        ;;
+    restart)
+        if use_systemd; then
+            as_root systemctl restart memex.target
+        else
+            run_launcher stop all
+            run_launcher start all
+        fi
+        ;;
+    status)
+        if use_systemd; then
+            systemctl status memex.target --no-pager || true
+        fi
+        run_launcher status
+        ;;
+    logs)
+        service_name=${1:-core}
+        lines=${MEMEX_LOG_LINES:-300}
+        if use_systemd; then
+            [ "$service_name" != server ] || service_name=core
+            journalctl -u "memex-${service_name}.service" -n "$lines" --no-pager | redact
+        else
+            run_launcher logs "$service_name" --lines "$lines" | redact
+        fi
+        ;;
+    update)
+        if [ "$(uname -s)" = "Linux" ]; then
+            as_root env \
+                MEMEX_INSTALL_DIR="$install_dir" \
+                MEMEX_INSTALL_ROOT="$install_dir" \
+                MEMEX_HOME="$memex_home" \
+                MEMEX_LAUNCHER_HOME="$memex_home" \
+                MEMEX_STATE_ROOT="$memex_home/state" \
+                MEMEX_ENV_FILE="$env_file" \
+                MEMEX_NODE_BIN="$node_bin" \
+                "$node_bin" "$ops_runner" update "$@"
+        else
+            run_ops update "$@"
+        fi
+        ;;
+    backup)
+        run_ops backup "$@"
+        ;;
+    backups)
+        find "$memex_home/state/backups" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | sort -r || true
+        ;;
+    restore)
+        backup_id=${1:-}
+        [ -n "$backup_id" ] || {
+            echo "Usage: memex restore <backup-id>" >&2
+            exit 64
+        }
+        printf 'Type the backup ID to confirm destructive restore (%s): ' "$backup_id"
+        read -r confirmation
+        [ "$confirmation" = "$backup_id" ] || {
+            echo "Restore cancelled" >&2
+            exit 1
+        }
+        run_ops restore "$backup_id"
+        ;;
+    ready)
+        public_origin=$(read_public_origin)
+        [ -n "$public_origin" ] || {
+            echo "MEMEX_PUBLIC_ORIGIN is not configured in $env_file" >&2
+            exit 1
+        }
+        curl -fsS "$public_origin/readyz"
+        ;;
+    setup)
+        public_origin=$(read_public_origin)
+        [ -n "$public_origin" ] || {
+            echo "MEMEX_PUBLIC_ORIGIN is not configured in $env_file" >&2
+            exit 1
+        }
+        url="$public_origin/get-started"
+        case "$(uname -s)" in
+            Darwin) open "$url" ;;
+            *) printf '%s\n' "$url" ;;
+        esac
+        ;;
+    diagnostics)
+        umask 077
+        destination=${1:-"$memex_home/memex-support-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"}
+        temporary=$(mktemp -d)
+        trap 'rm -rf "$temporary"' EXIT INT TERM
+        run_launcher status >"$temporary/services.txt" 2>&1 || true
+        if use_systemd; then
+            journalctl -u 'memex-*' -n 500 --no-pager 2>&1 | redact >"$temporary/logs.txt" || true
+        else
+            for log_file in "$memex_home/state/logs/"*.log; do
+                [ -f "$log_file" ] || continue
+                printf '=== %s ===\n' "$(basename "$log_file")" >>"$temporary/logs.txt"
+                tail -n 200 "$log_file" 2>&1 | redact >>"$temporary/logs.txt" || true
+            done
+        fi
+        if [ -f "$env_file" ]; then
+            redact <"$env_file" >"$temporary/config-redacted.env"
+        fi
+        public_origin=$(read_public_origin)
+        if [ -n "$public_origin" ]; then
+            curl -fsS "$public_origin/readyz" >"$temporary/readiness.json" 2>/dev/null || true
+        fi
+        cp "$memex_home/state/migration-status.json" "$temporary/" 2>/dev/null || true
+        cp "$memex_home/last-backup.json" "$temporary/" 2>/dev/null || true
+        cp "$memex_home/last-update.json" "$temporary/" 2>/dev/null || true
+        tar -czf "$destination" -C "$temporary" .
+        printf 'Support bundle: %s\n' "$destination"
+        ;;
+    *)
+        echo "Usage: memex {start|stop|restart|status|logs|update|backup|backups|restore|ready|setup|diagnostics}" >&2
+        exit 64
+        ;;
+esac

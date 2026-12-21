@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+jobs="${MEMEX_MOBILE_BUILD_JOBS:-2}"
+nice_level="${MEMEX_MOBILE_BUILD_NICE_LEVEL:-10}"
+
+if ! [[ "$jobs" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MEMEX_MOBILE_BUILD_JOBS must be a positive integer, got: $jobs" >&2
+    exit 2
+fi
+
+if ! [[ "$nice_level" =~ ^(0|[1-9]|1[0-9]|20)$ ]]; then
+    echo "MEMEX_MOBILE_BUILD_NICE_LEVEL must be between 0 and 20, got: $nice_level" >&2
+    exit 2
+fi
+
+derived_data_args=()
+# An own DerivedData folder per caller (for example one per E2E namespace), so
+# two builds of the same workspace can run at once without sharing a build
+# database. Unset: Xcode's default folder, as before.
+if [[ -n "${MEMEX_MOBILE_DERIVED_DATA_PATH:-}" ]]; then
+    derived_data_args=(-derivedDataPath "$MEMEX_MOBILE_DERIVED_DATA_PATH")
+fi
+
+exec /usr/bin/nice -n "$nice_level" /usr/bin/xcodebuild -jobs "$jobs" ${derived_data_args[@]+"${derived_data_args[@]}"} "$@"

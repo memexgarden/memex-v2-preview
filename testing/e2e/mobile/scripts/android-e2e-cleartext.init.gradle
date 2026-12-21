@@ -1,0 +1,26 @@
+// Gradle init script for E2E builds only (testing/e2e/mobile/scripts/build-app.mjs).
+//
+// A release APK refuses cleartext HTTP, but an E2E namespace stack serves
+// http://localhost:<port> (forwarded with `adb reverse`). This script lets
+// the E2E build's merged manifest allow cleartext; the app's own manifest and
+// config are not changed. The task input below gives the patched output its
+// own up-to-date key, so a later build without this script re-merges a clean
+// manifest instead of reusing the patched one.
+gradle.projectsEvaluated {
+    def app = rootProject.findProject(':app')
+    if (app == null) return
+    app.tasks.matching { it.name == 'processReleaseMainManifest' }.configureEach { task ->
+        task.inputs.property('memexE2eCleartextLocalhost', true)
+        task.doLast {
+            task.outputs.files.asFileTree.matching { include '**/AndroidManifest.xml' }.each { manifest ->
+                def text = manifest.getText('UTF-8')
+                if (!text.contains('android:usesCleartextTraffic')) {
+                    manifest.write(
+                        text.replaceFirst(/<application(\s)/, '<application android:usesCleartextTraffic="true"$1'),
+                        'UTF-8',
+                    )
+                }
+            }
+        }
+    }
+}

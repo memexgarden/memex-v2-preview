@@ -1,0 +1,952 @@
+{
+    "task": "transcribe",
+    "language": "English",
+    "duration": 395.76809525,
+    "text": " TikTok is training you to leave the people who love you. And the most disturbing part is that you think it's your own idea. There's a very persuasive new attitude that has started to quietly colonize how we think about our relationships, romantic relationships, friendships, family relationships. And it tells you one thing over and over again, which is you deserve better. you are the prize if he wanted to he would and you gotta leave when no longer serves you and i'm not telling women to stay in abusive or toxic relationships that's a very real historical pattern that's not what i'm talking about i'm talking about the rest of us the young free chronically online people who sit on our phones at midnight post-argument um feeding the algorithm our pain and the algorithm feeds us back an answer. Here's what actually happens in your brain when you're scrolling. Your prefrontal cortex, the part that's responsible for impulse control, empathy, long-term thinking, that all gets progressively weakened by chronic short-term video consumption. A 2023 study done by Dartmouth actually confirmed that heavy short-form video use actually degrades attention coherence and emotional regulation over time and you literally lose the neurological capacity to sit with discomfort without immediately needing to resolve it And love real love requires exactly that capacity Love requires you to hold ambiguity without turning it into an accusation And it requires you to endure friction without outsourcing your interpretation of it to strangers online. and the feed destroys that. Let's say that you have a really bad night with your partner or a friend. You're stressed, you're tired, your prefrontal cortex is already depleted. You go home, you get into bed, and then you just reach for your phone, you know, subconsciously. And it's for relief, but it's also anesthesia. And anesthesia is precisely the state in which beliefs get implanted without resistance. So you pause on a TikTok or a reel about emotional unavailability and that's it. That's all it takes for the system to register that pause and infer your vulnerability and then all of a sudden your feed is filled with girls talking about men doing the bare minimum or love bombing, choosing yourself, you know, you're not his priority, all of this stuff. You didn't actually search for it but now it's all over your feed and here's the part that should actually disturb you is it's the second exposure that does the most damage because after the second time you see it it no longer feels like something that you were shown it feels like something that you know and you stop saying this is what i saw and instead you say this is how i see and this is when on a subconscious level that person your partner your friend stops becoming a person a fully dimensional human and they start becoming a problem to diagnose and I've been thinking about this a lot because these ideas have affected me a lot more than I would like to admit especially in the past few years. I was literally told from birth, from my family. You can have your ambitions, have your goals, but your ultimate goal in life should be to marry fucking rich. And I really refuted that idea my whole life. But then as I started to get into my 20s and get older and I started to see some of that rhetoric online, it really did start to influence me and somewhere along the line I did start to actually believe it. Not in the way that my family meant it but in this new slick repackaged way that is sort of labeled as empowerment. It does kind of remind me of something that this filmmaker Celine Song said when she was doing her press tour for the film The Materialist and she was talking about how capitalism has started to dictate literally every aspect of our life to the point that now it's dictating our own hearts. I think now the way that so many of us evaluate love is the way that we evaluate a business. Like what is the ROI here? What is the value that I'm getting? Am I due for an upgrade And we financialized intimacy and started to label it as self And the fee doesn show you how to repair It shows you how to leave And content about repair, about mutual containment, and the very unglamorous, slow work of staying and working on something, that doesn't trend. Do you know what does? Departure that's reframed as this awakening. and disillusionment marketed as growth. And the bond is no longer this shared interior space. It is a public performance. And the audience is invisible. It is everywhere. And it is always watching. Discernment is literally being trained out of us. And we think we're becoming more aware. We think that our standards are being constantly raised. but awareness and programming can literally look identical from the inside and the feed will find you at your most fractured that loneliness right before you're about to fall asleep and it doesn't offer you perspective it offers you a narrative and once that narrative settles it doesn't feel imposed anymore it feels like you and that is the trap love is not something that you just find It's something that you build over time and building love requires a tolerance for imperfection and friction. The question was never whether you deserve better. The question is whether you still know how to love what is real without scrolling away.",
+    "segments": [
+        {
+            "id": 0,
+            "seek": 0,
+            "start": 0,
+            "end": 3.52,
+            "text": " TikTok is training you to leave the people who love you.",
+            "tokens": [
+                50365, 20211, 307, 3097, 291, 281, 1856, 264, 561, 567, 959,
+                291, 13, 50541
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.17190684,
+            "compression_ratio": 1.6801802,
+            "no_speech_prob": 7.3755715e-13
+        },
+        {
+            "id": 1,
+            "seek": 0,
+            "start": 4.22,
+            "end": 8.62,
+            "text": " And the most disturbing part is that you think it's your own idea.",
+            "tokens": [
+                50576, 400, 264, 881, 21903, 644, 307, 300, 291, 519, 309, 311,
+                428, 1065, 1558, 13, 50796
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.17190684,
+            "compression_ratio": 1.6801802,
+            "no_speech_prob": 7.3755715e-13
+        },
+        {
+            "id": 2,
+            "seek": 0,
+            "start": 9.28,
+            "end": 18.26,
+            "text": " There's a very persuasive new attitude that has started to quietly colonize how we think about our relationships,",
+            "tokens": [
+                50829, 821, 311, 257, 588, 16336, 23686, 777, 10157, 300, 575,
+                1409, 281, 19141, 8255, 1125, 577, 321, 519, 466, 527, 6159, 11,
+                51278
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.17190684,
+            "compression_ratio": 1.6801802,
+            "no_speech_prob": 7.3755715e-13
+        },
+        {
+            "id": 3,
+            "seek": 0,
+            "start": 18.86,
+            "end": 22.32,
+            "text": " romantic relationships, friendships, family relationships.",
+            "tokens": [
+                51308, 13590, 6159, 11, 30003, 11, 1605, 6159, 13, 51481
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.17190684,
+            "compression_ratio": 1.6801802,
+            "no_speech_prob": 7.3755715e-13
+        },
+        {
+            "id": 4,
+            "seek": 0,
+            "start": 23.04,
+            "end": 28.36,
+            "text": " And it tells you one thing over and over again, which is you deserve better.",
+            "tokens": [
+                51517, 400, 309, 5112, 291, 472, 551, 670, 293, 670, 797, 11,
+                597, 307, 291, 9948, 1101, 13, 51783
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.17190684,
+            "compression_ratio": 1.6801802,
+            "no_speech_prob": 7.3755715e-13
+        },
+        {
+            "id": 5,
+            "seek": 2836,
+            "start": 28.36,
+            "end": 36.26,
+            "text": " you are the prize if he wanted to he would and you gotta leave when no longer serves you",
+            "tokens": [
+                50365, 291, 366, 264, 12818, 498, 415, 1415, 281, 415, 576, 293,
+                291, 3428, 1856, 562, 572, 2854, 13451, 291, 50760
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.07428567,
+            "compression_ratio": 1.6741072,
+            "no_speech_prob": 1.0081328e-12
+        },
+        {
+            "id": 6,
+            "seek": 2836,
+            "start": 36.26,
+            "end": 43.6,
+            "text": " and i'm not telling women to stay in abusive or toxic relationships that's a very real historical",
+            "tokens": [
+                50760, 293, 741, 478, 406, 3585, 2266, 281, 1754, 294, 32828,
+                420, 12786, 6159, 300, 311, 257, 588, 957, 8584, 51127
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.07428567,
+            "compression_ratio": 1.6741072,
+            "no_speech_prob": 1.0081328e-12
+        },
+        {
+            "id": 7,
+            "seek": 2836,
+            "start": 43.6,
+            "end": 49.78,
+            "text": " pattern that's not what i'm talking about i'm talking about the rest of us the young free",
+            "tokens": [
+                51127, 5102, 300, 311, 406, 437, 741, 478, 1417, 466, 741, 478,
+                1417, 466, 264, 1472, 295, 505, 264, 2037, 1737, 51436
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.07428567,
+            "compression_ratio": 1.6741072,
+            "no_speech_prob": 1.0081328e-12
+        },
+        {
+            "id": 8,
+            "seek": 2836,
+            "start": 49.78,
+            "end": 56.76,
+            "text": " chronically online people who sit on our phones at midnight post-argument um feeding the algorithm",
+            "tokens": [
+                51436, 19393, 984, 2950, 561, 567, 1394, 322, 527, 10216, 412,
+                19006, 2183, 12, 33544, 2206, 1105, 12919, 264, 9284, 51785
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.07428567,
+            "compression_ratio": 1.6741072,
+            "no_speech_prob": 1.0081328e-12
+        },
+        {
+            "id": 9,
+            "seek": 5676,
+            "start": 56.76,
+            "end": 63.82,
+            "text": " our pain and the algorithm feeds us back an answer. Here's what actually happens in your brain when",
+            "tokens": [
+                50365, 527, 1822, 293, 264, 9284, 23712, 505, 646, 364, 1867,
+                13, 1692, 311, 437, 767, 2314, 294, 428, 3567, 562, 50718
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.095646285,
+            "compression_ratio": 1.5328186,
+            "no_speech_prob": 8.1320763e-13
+        },
+        {
+            "id": 10,
+            "seek": 5676,
+            "start": 63.82,
+            "end": 70.7,
+            "text": " you're scrolling. Your prefrontal cortex, the part that's responsible for impulse control, empathy,",
+            "tokens": [
+                50718, 291, 434, 29053, 13, 2260, 659, 11496, 304, 33312, 11,
+                264, 644, 300, 311, 6250, 337, 26857, 1969, 11, 18701, 11, 51062
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.095646285,
+            "compression_ratio": 1.5328186,
+            "no_speech_prob": 8.1320763e-13
+        },
+        {
+            "id": 11,
+            "seek": 5676,
+            "start": 71.1,
+            "end": 77.5,
+            "text": " long-term thinking, that all gets progressively weakened by chronic short-term video consumption.",
+            "tokens": [
+                51082, 938, 12, 7039, 1953, 11, 300, 439, 2170, 46667, 42613,
+                538, 14493, 2099, 12, 7039, 960, 12126, 13, 51402
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.095646285,
+            "compression_ratio": 1.5328186,
+            "no_speech_prob": 8.1320763e-13
+        },
+        {
+            "id": 12,
+            "seek": 5676,
+            "start": 77.78,
+            "end": 85.56,
+            "text": " A 2023 study done by Dartmouth actually confirmed that heavy short-form video use actually degrades",
+            "tokens": [
+                51416, 316, 44377, 2979, 1096, 538, 47883, 767, 11341, 300,
+                4676, 2099, 12, 837, 960, 764, 767, 368, 22626, 51805
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.095646285,
+            "compression_ratio": 1.5328186,
+            "no_speech_prob": 8.1320763e-13
+        },
+        {
+            "id": 13,
+            "seek": 8556,
+            "start": 85.56,
+            "end": 91.8,
+            "text": " attention coherence and emotional regulation over time and you literally lose the neurological",
+            "tokens": [
+                50365, 3202, 26528, 655, 293, 6863, 15062, 670, 565, 293, 291,
+                3736, 3624, 264, 48185, 50677
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.110678375,
+            "compression_ratio": 1.5571429,
+            "no_speech_prob": 7.8185185e-13
+        },
+        {
+            "id": 14,
+            "seek": 93,
+            "start": 91.8,
+            "end": 111.98603,
+            "text": " capacity to sit with discomfort without immediately needing to resolve it And love real love requires exactly that capacity Love requires you to hold ambiguity without turning it into an accusation And it",
+            "tokens": [
+                50677, 6042, 281, 1394, 365, 28552, 1553, 4258, 18006, 281,
+                14151, 309, 293, 400, 959, 11, 957, 959, 11, 7029, 2293, 300,
+                50802, 50802, 6042, 13, 5956, 7029, 291, 281, 1797, 46519, 1553,
+                6246, 309, 666, 364, 11168, 399, 13, 400, 309, 51267
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.09016024,
+            "compression_ratio": 1.6511627,
+            "no_speech_prob": 6.5344073e-13
+        },
+        {
+            "id": 15,
+            "seek": 93,
+            "start": 111.98603,
+            "end": 119.286026,
+            "text": " requires you to endure friction without outsourcing your interpretation of it to strangers online.",
+            "tokens": [
+                51267, 7029, 291, 281, 24732, 17710, 1553, 14758, 41849, 428,
+                14174, 295, 309, 281, 22724, 2950, 13, 51632
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.09016024,
+            "compression_ratio": 1.6511627,
+            "no_speech_prob": 6.5344073e-13
+        },
+        {
+            "id": 16,
+            "seek": 2627,
+            "start": 119.286026,
+            "end": 125.18603,
+            "text": " and the feed destroys that. Let's say that you have a really bad night with your partner or a",
+            "tokens": [
+                50365, 293, 264, 3154, 36714, 300, 13, 961, 311, 584, 300, 291,
+                362, 257, 534, 1578, 1818, 365, 428, 4975, 420, 257, 50660
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.0978096,
+            "compression_ratio": 1.6406926,
+            "no_speech_prob": 8.7244215e-13
+        },
+        {
+            "id": 17,
+            "seek": 2627,
+            "start": 125.18603,
+            "end": 132.06602,
+            "text": " friend. You're stressed, you're tired, your prefrontal cortex is already depleted. You go home,",
+            "tokens": [
+                50660, 1277, 13, 509, 434, 14471, 11, 291, 434, 5868, 11, 428,
+                659, 11496, 304, 33312, 307, 1217, 37546, 10993, 13, 509, 352,
+                1280, 11, 51004
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.0978096,
+            "compression_ratio": 1.6406926,
+            "no_speech_prob": 8.7244215e-13
+        },
+        {
+            "id": 18,
+            "seek": 2627,
+            "start": 132.06602,
+            "end": 137.04602,
+            "text": " you get into bed, and then you just reach for your phone, you know, subconsciously. And it's",
+            "tokens": [
+                51004, 291, 483, 666, 2901, 11, 293, 550, 291, 445, 2524, 337,
+                428, 2593, 11, 291, 458, 11, 27389, 356, 13, 400, 309, 311,
+                51253
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.0978096,
+            "compression_ratio": 1.6406926,
+            "no_speech_prob": 8.7244215e-13
+        },
+        {
+            "id": 19,
+            "seek": 2627,
+            "start": 137.04602,
+            "end": 143.70602,
+            "text": " for relief, but it's also anesthesia. And anesthesia is precisely the state in which beliefs get",
+            "tokens": [
+                51253, 337, 10915, 11, 457, 309, 311, 611, 31750, 42464, 13,
+                400, 31750, 42464, 307, 13402, 264, 1785, 294, 597, 13585, 483,
+                51586
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.0978096,
+            "compression_ratio": 1.6406926,
+            "no_speech_prob": 8.7244215e-13
+        },
+        {
+            "id": 20,
+            "seek": 5069,
+            "start": 143.70602,
+            "end": 152.42603,
+            "text": " implanted without resistance. So you pause on a TikTok or a reel about emotional unavailability",
+            "tokens": [
+                50365, 8484, 15587, 1553, 7335, 13, 407, 291, 10465, 322, 257,
+                20211, 420, 257, 34973, 466, 6863, 36541, 864, 2310, 50801
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.06852848,
+            "compression_ratio": 1.6581197,
+            "no_speech_prob": 7.065614e-13
+        },
+        {
+            "id": 21,
+            "seek": 5069,
+            "start": 152.42603,
+            "end": 159.68604,
+            "text": " and that's it. That's all it takes for the system to register that pause and infer your vulnerability",
+            "tokens": [
+                50801, 293, 300, 311, 309, 13, 663, 311, 439, 309, 2516, 337,
+                264, 1185, 281, 7280, 300, 10465, 293, 13596, 428, 24210, 51164
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.06852848,
+            "compression_ratio": 1.6581197,
+            "no_speech_prob": 7.065614e-13
+        },
+        {
+            "id": 22,
+            "seek": 5069,
+            "start": 159.68604,
+            "end": 165.70602,
+            "text": " and then all of a sudden your feed is filled with girls talking about men doing the bare minimum",
+            "tokens": [
+                51164, 293, 550, 439, 295, 257, 3990, 428, 3154, 307, 6412, 365,
+                4519, 1417, 466, 1706, 884, 264, 6949, 7285, 51465
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.06852848,
+            "compression_ratio": 1.6581197,
+            "no_speech_prob": 7.065614e-13
+        },
+        {
+            "id": 23,
+            "seek": 5069,
+            "start": 165.70602,
+            "end": 170.92603,
+            "text": " or love bombing, choosing yourself, you know, you're not his priority, all of this stuff. You",
+            "tokens": [
+                51465, 420, 959, 31292, 11, 10875, 1803, 11, 291, 458, 11, 291,
+                434, 406, 702, 9365, 11, 439, 295, 341, 1507, 13, 509, 51726
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.06852848,
+            "compression_ratio": 1.6581197,
+            "no_speech_prob": 7.065614e-13
+        },
+        {
+            "id": 24,
+            "seek": 7791,
+            "start": 170.92603,
+            "end": 176.18604,
+            "text": " didn't actually search for it but now it's all over your feed and here's the part that should",
+            "tokens": [
+                50365, 994, 380, 767, 3164, 337, 309, 457, 586, 309, 311, 439,
+                670, 428, 3154, 293, 510, 311, 264, 644, 300, 820, 50628
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.037601396,
+            "compression_ratio": 1.902439,
+            "no_speech_prob": 1.0689612e-12
+        },
+        {
+            "id": 25,
+            "seek": 7791,
+            "start": 176.18604,
+            "end": 183.04602,
+            "text": " actually disturb you is it's the second exposure that does the most damage because after the second",
+            "tokens": [
+                50628, 767, 18071, 291, 307, 309, 311, 264, 1150, 10420, 300,
+                775, 264, 881, 4344, 570, 934, 264, 1150, 50971
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.037601396,
+            "compression_ratio": 1.902439,
+            "no_speech_prob": 1.0689612e-12
+        },
+        {
+            "id": 26,
+            "seek": 7791,
+            "start": 183.04602,
+            "end": 188.98602,
+            "text": " time you see it it no longer feels like something that you were shown it feels like something that",
+            "tokens": [
+                50971, 565, 291, 536, 309, 309, 572, 2854, 3417, 411, 746, 300,
+                291, 645, 4898, 309, 3417, 411, 746, 300, 51268
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.037601396,
+            "compression_ratio": 1.902439,
+            "no_speech_prob": 1.0689612e-12
+        },
+        {
+            "id": 27,
+            "seek": 192,
+            "start": 188.98602,
+            "end": 206.21207,
+            "text": " you know and you stop saying this is what i saw and instead you say this is how i see and this is when on a subconscious level that person your partner your friend stops becoming a person a fully dimensional human and they start becoming a",
+            "tokens": [
+                51268, 291, 458, 293, 291, 1590, 1566, 341, 307, 437, 741, 1866,
+                293, 2602, 291, 584, 341, 307, 577, 741, 536, 293, 341, 307,
+                51623, 50365, 562, 322, 257, 27389, 1496, 300, 954, 428, 4975,
+                50709, 50709, 428, 1277, 10094, 5617, 257, 954, 257, 4498,
+                18795, 1952, 293, 436, 722, 5617, 257, 51031
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.065157056,
+            "compression_ratio": 1.6666666,
+            "no_speech_prob": 1.7691818e-12
+        },
+        {
+            "id": 28,
+            "seek": 192,
+            "start": 206.21207,
+            "end": 212.45206,
+            "text": " problem to diagnose and I've been thinking about this a lot because these ideas have affected me",
+            "tokens": [
+                51031, 1154, 281, 36238, 293, 286, 600, 668, 1953, 466, 341,
+                257, 688, 570, 613, 3487, 362, 8028, 385, 51343
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.065157056,
+            "compression_ratio": 1.6666666,
+            "no_speech_prob": 1.7691818e-12
+        },
+        {
+            "id": 29,
+            "seek": 192,
+            "start": 212.45206,
+            "end": 219.63206,
+            "text": " a lot more than I would like to admit especially in the past few years. I was literally told from",
+            "tokens": [
+                51343, 257, 688, 544, 813, 286, 576, 411, 281, 9796, 2318, 294,
+                264, 1791, 1326, 924, 13, 286, 390, 3736, 1907, 490, 51702
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.065157056,
+            "compression_ratio": 1.6666666,
+            "no_speech_prob": 1.7691818e-12
+        },
+        {
+            "id": 30,
+            "seek": 2866,
+            "start": 219.63206,
+            "end": 226.97206,
+            "text": " birth, from my family. You can have your ambitions, have your goals, but your ultimate goal in life",
+            "tokens": [
+                50365, 3965, 11, 490, 452, 1605, 13, 509, 393, 362, 428, 34475,
+                11, 362, 428, 5493, 11, 457, 428, 9705, 3387, 294, 993, 50732
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.08277729,
+            "compression_ratio": 1.5434783,
+            "no_speech_prob": 5.311979e-13
+        },
+        {
+            "id": 31,
+            "seek": 2866,
+            "start": 226.97206,
+            "end": 236.99207,
+            "text": " should be to marry fucking rich. And I really refuted that idea my whole life. But then as I",
+            "tokens": [
+                50732, 820, 312, 281, 9747, 5546, 4593, 13, 400, 286, 534, 1895,
+                4866, 300, 1558, 452, 1379, 993, 13, 583, 550, 382, 286, 51233
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.08277729,
+            "compression_ratio": 1.5434783,
+            "no_speech_prob": 5.311979e-13
+        },
+        {
+            "id": 32,
+            "seek": 2866,
+            "start": 236.99207,
+            "end": 243.05206,
+            "text": " started to get into my 20s and get older and I started to see some of that rhetoric online,",
+            "tokens": [
+                51233, 1409, 281, 483, 666, 452, 945, 82, 293, 483, 4906, 293,
+                286, 1409, 281, 536, 512, 295, 300, 29604, 2950, 11, 51536
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.08277729,
+            "compression_ratio": 1.5434783,
+            "no_speech_prob": 5.311979e-13
+        },
+        {
+            "id": 33,
+            "seek": 5208,
+            "start": 243.05206,
+            "end": 250.65205,
+            "text": " it really did start to influence me and somewhere along the line I did start to actually believe it.",
+            "tokens": [
+                50365, 309, 534, 630, 722, 281, 6503, 385, 293, 4079, 2051, 264,
+                1622, 286, 630, 722, 281, 767, 1697, 309, 13, 50745
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.16051063,
+            "compression_ratio": 1.6653061,
+            "no_speech_prob": 8.4563335e-13
+        },
+        {
+            "id": 34,
+            "seek": 5208,
+            "start": 250.65205,
+            "end": 258.01205,
+            "text": " Not in the way that my family meant it but in this new slick repackaged way that is sort of labeled as",
+            "tokens": [
+                50745, 1726, 294, 264, 636, 300, 452, 1605, 4140, 309, 457, 294,
+                341, 777, 37406, 1085, 501, 2980, 636, 300, 307, 1333, 295,
+                21335, 382, 51113
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.16051063,
+            "compression_ratio": 1.6653061,
+            "no_speech_prob": 8.4563335e-13
+        },
+        {
+            "id": 35,
+            "seek": 5208,
+            "start": 258.01205,
+            "end": 264.81207,
+            "text": " empowerment. It does kind of remind me of something that this filmmaker Celine Song said when she was",
+            "tokens": [
+                51113, 34825, 13, 467, 775, 733, 295, 4160, 385, 295, 746, 300,
+                341, 34700, 42704, 11862, 848, 562, 750, 390, 51453
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.16051063,
+            "compression_ratio": 1.6653061,
+            "no_speech_prob": 8.4563335e-13
+        },
+        {
+            "id": 36,
+            "seek": 5208,
+            "start": 264.81207,
+            "end": 272.01205,
+            "text": " doing her press tour for the film The Materialist and she was talking about how capitalism has started",
+            "tokens": [
+                51453, 884, 720, 1886, 3512, 337, 264, 2007, 440, 29160, 468,
+                293, 750, 390, 1417, 466, 577, 19704, 575, 1409, 51813
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.16051063,
+            "compression_ratio": 1.6653061,
+            "no_speech_prob": 8.4563335e-13
+        },
+        {
+            "id": 37,
+            "seek": 8104,
+            "start": 272.01205,
+            "end": 278.21207,
+            "text": " to dictate literally every aspect of our life to the point that now it's dictating our own",
+            "tokens": [
+                50365, 281, 36071, 3736, 633, 4171, 295, 527, 993, 281, 264,
+                935, 300, 586, 309, 311, 12569, 990, 527, 1065, 50675
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.14158064,
+            "compression_ratio": 1.6213992,
+            "no_speech_prob": 6.534393e-13
+        },
+        {
+            "id": 38,
+            "seek": 8104,
+            "start": 278.21207,
+            "end": 279.21207,
+            "text": " hearts.",
+            "tokens": [50675, 8852, 13, 50725],
+            "temperature": 0,
+            "avg_logprob": -0.14158064,
+            "compression_ratio": 1.6213992,
+            "no_speech_prob": 6.534393e-13
+        },
+        {
+            "id": 39,
+            "seek": 8104,
+            "start": 279.21207,
+            "end": 285.31207,
+            "text": " I think now the way that so many of us evaluate love is the way that we evaluate a business.",
+            "tokens": [
+                50725, 286, 519, 586, 264, 636, 300, 370, 867, 295, 505, 13059,
+                959, 307, 264, 636, 300, 321, 13059, 257, 1606, 13, 51030
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.14158064,
+            "compression_ratio": 1.6213992,
+            "no_speech_prob": 6.534393e-13
+        },
+        {
+            "id": 40,
+            "seek": 8104,
+            "start": 285.31207,
+            "end": 287.15207,
+            "text": " Like what is the ROI here?",
+            "tokens": [51030, 1743, 437, 307, 264, 49808, 510, 30, 51122],
+            "temperature": 0,
+            "avg_logprob": -0.14158064,
+            "compression_ratio": 1.6213992,
+            "no_speech_prob": 6.534393e-13
+        },
+        {
+            "id": 41,
+            "seek": 8104,
+            "start": 287.15207,
+            "end": 289.57205,
+            "text": " What is the value that I'm getting?",
+            "tokens": [
+                51122, 708, 307, 264, 2158, 300, 286, 478, 1242, 30, 51243
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.14158064,
+            "compression_ratio": 1.6213992,
+            "no_speech_prob": 6.534393e-13
+        },
+        {
+            "id": 42,
+            "seek": 291,
+            "start": 289.57205,
+            "end": 303.4381,
+            "text": " Am I due for an upgrade And we financialized intimacy and started to label it as self And the fee doesn show you how to repair It shows you how to leave",
+            "tokens": [
+                51243, 2012, 286, 3462, 337, 364, 11484, 30, 51382, 51382, 400,
+                321, 4669, 1602, 34450, 293, 1409, 281, 7645, 309, 382, 2698,
+                12, 19575, 13, 50644, 50674, 400, 264, 12054, 1177, 380, 855,
+                291, 577, 281, 10535, 13, 50826, 50848, 467, 3110, 291, 577,
+                281, 1856, 13, 50945
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.23696971,
+            "compression_ratio": 1.5945946,
+            "no_speech_prob": 7.9750735e-13
+        },
+        {
+            "id": 43,
+            "seek": 291,
+            "start": 303.9981,
+            "end": 307.6981,
+            "text": " And content about repair, about mutual containment,",
+            "tokens": [
+                50973, 400, 2701, 466, 10535, 11, 466, 16917, 44058, 11, 51158
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.23696971,
+            "compression_ratio": 1.5945946,
+            "no_speech_prob": 7.9750735e-13
+        },
+        {
+            "id": 44,
+            "seek": 291,
+            "start": 308.25812,
+            "end": 313.25812,
+            "text": " and the very unglamorous, slow work of staying and working on something,",
+            "tokens": [
+                51186, 293, 264, 588, 29038, 4326, 16099, 11, 2964, 589, 295,
+                7939, 293, 1364, 322, 746, 11, 51436
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.23696971,
+            "compression_ratio": 1.5945946,
+            "no_speech_prob": 7.9750735e-13
+        },
+        {
+            "id": 45,
+            "seek": 291,
+            "start": 313.6181,
+            "end": 314.5981,
+            "text": " that doesn't trend.",
+            "tokens": [51454, 300, 1177, 380, 6028, 13, 51503],
+            "temperature": 0,
+            "avg_logprob": -0.23696971,
+            "compression_ratio": 1.5945946,
+            "no_speech_prob": 7.9750735e-13
+        },
+        {
+            "id": 46,
+            "seek": 291,
+            "start": 314.8581,
+            "end": 315.8181,
+            "text": " Do you know what does?",
+            "tokens": [51516, 1144, 291, 458, 437, 775, 30, 51564],
+            "temperature": 0,
+            "avg_logprob": -0.23696971,
+            "compression_ratio": 1.5945946,
+            "no_speech_prob": 7.9750735e-13
+        },
+        {
+            "id": 47,
+            "seek": 291,
+            "start": 316.3581,
+            "end": 319.1781,
+            "text": " Departure that's reframed as this awakening.",
+            "tokens": [
+                51591, 4056, 446, 540, 300, 311, 1895, 2356, 292, 382, 341,
+                31550, 13, 51732
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.23696971,
+            "compression_ratio": 1.5945946,
+            "no_speech_prob": 7.9750735e-13
+        },
+        {
+            "id": 48,
+            "seek": 3025,
+            "start": 319.1781,
+            "end": 322.7381,
+            "text": " and disillusionment marketed as growth.",
+            "tokens": [
+                50365, 293, 717, 373, 5704, 518, 49089, 382, 4599, 13, 50543
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 49,
+            "seek": 3025,
+            "start": 322.9981,
+            "end": 326.5581,
+            "text": " And the bond is no longer this shared interior space.",
+            "tokens": [
+                50556, 400, 264, 6086, 307, 572, 2854, 341, 5507, 10636, 1901,
+                13, 50734
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 50,
+            "seek": 3025,
+            "start": 327.0581,
+            "end": 328.7381,
+            "text": " It is a public performance.",
+            "tokens": [50759, 467, 307, 257, 1908, 3389, 13, 50843],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 51,
+            "seek": 3025,
+            "start": 329.4981,
+            "end": 331.53812,
+            "text": " And the audience is invisible.",
+            "tokens": [50881, 400, 264, 4034, 307, 14603, 13, 50983],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 52,
+            "seek": 3025,
+            "start": 332.0181,
+            "end": 332.7381,
+            "text": " It is everywhere.",
+            "tokens": [51007, 467, 307, 5315, 13, 51043],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 53,
+            "seek": 3025,
+            "start": 333.1381,
+            "end": 334.9781,
+            "text": " And it is always watching.",
+            "tokens": [51063, 400, 309, 307, 1009, 1976, 13, 51155],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 54,
+            "seek": 3025,
+            "start": 335.8981,
+            "end": 338.8381,
+            "text": " Discernment is literally being trained out of us.",
+            "tokens": [
+                51201, 19839, 1248, 518, 307, 3736, 885, 8895, 484, 295, 505,
+                13, 51348
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 55,
+            "seek": 3025,
+            "start": 338.9381,
+            "end": 340.8381,
+            "text": " And we think we're becoming more aware.",
+            "tokens": [
+                51353, 400, 321, 519, 321, 434, 5617, 544, 3650, 13, 51448
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 56,
+            "seek": 3025,
+            "start": 340.8381,
+            "end": 344.1181,
+            "text": " We think that our standards are being constantly raised.",
+            "tokens": [
+                51448, 492, 519, 300, 527, 7787, 366, 885, 6460, 6005, 13, 51612
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.24151838,
+            "compression_ratio": 1.6150235,
+            "no_speech_prob": 7.3757667e-13
+        },
+        {
+            "id": 57,
+            "seek": 5519,
+            "start": 344.1181,
+            "end": 352.6181,
+            "text": " but awareness and programming can literally look identical from the inside and the feed will find",
+            "tokens": [
+                50365, 457, 8888, 293, 9410, 393, 3736, 574, 14800, 490, 264,
+                1854, 293, 264, 3154, 486, 915, 50790
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.053431075,
+            "compression_ratio": 1.7636364,
+            "no_speech_prob": 8.4562793e-13
+        },
+        {
+            "id": 58,
+            "seek": 5519,
+            "start": 352.6181,
+            "end": 358.6781,
+            "text": " you at your most fractured that loneliness right before you're about to fall asleep and it doesn't",
+            "tokens": [
+                50790, 291, 412, 428, 881, 17948, 3831, 300, 28144, 558, 949,
+                291, 434, 466, 281, 2100, 11039, 293, 309, 1177, 380, 51093
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.053431075,
+            "compression_ratio": 1.7636364,
+            "no_speech_prob": 8.4562793e-13
+        },
+        {
+            "id": 59,
+            "seek": 5519,
+            "start": 358.6781,
+            "end": 365.3781,
+            "text": " offer you perspective it offers you a narrative and once that narrative settles it doesn't feel",
+            "tokens": [
+                51093, 2626, 291, 4585, 309, 7736, 291, 257, 9977, 293, 1564,
+                300, 9977, 5584, 904, 309, 1177, 380, 841, 51428
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.053431075,
+            "compression_ratio": 1.7636364,
+            "no_speech_prob": 8.4562793e-13
+        },
+        {
+            "id": 60,
+            "seek": 5519,
+            "start": 365.3781,
+            "end": 373.3381,
+            "text": " imposed anymore it feels like you and that is the trap love is not something that you just find",
+            "tokens": [
+                51428, 26491, 3602, 309, 3417, 411, 291, 293, 300, 307, 264,
+                11487, 959, 307, 406, 746, 300, 291, 445, 915, 51826
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.053431075,
+            "compression_ratio": 1.7636364,
+            "no_speech_prob": 8.4562793e-13
+        },
+        {
+            "id": 61,
+            "seek": 8441,
+            "start": 373.3381,
+            "end": 379.7781,
+            "text": " It's something that you build over time and building love requires a tolerance for",
+            "tokens": [
+                50365, 467, 311, 746, 300, 291, 1322, 670, 565, 293, 2390, 959,
+                7029, 257, 23368, 337, 50687
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.10785823,
+            "compression_ratio": 1.5796179,
+            "no_speech_prob": 5.74406e-13
+        },
+        {
+            "id": 62,
+            "seek": 8441,
+            "start": 379.7781,
+            "end": 385.1581,
+            "text": " imperfection and friction. The question was never whether you deserve better.",
+            "tokens": [
+                50687, 26714, 313, 293, 17710, 13, 440, 1168, 390, 1128, 1968,
+                291, 9948, 1101, 13, 50956
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.10785823,
+            "compression_ratio": 1.5796179,
+            "no_speech_prob": 5.74406e-13
+        },
+        {
+            "id": 63,
+            "seek": 8441,
+            "start": 385.7181,
+            "end": 391.2381,
+            "text": " The question is whether you still know how to love what is real without scrolling away.",
+            "tokens": [
+                50984, 440, 1168, 307, 1968, 291, 920, 458, 577, 281, 959, 437,
+                307, 957, 1553, 29053, 1314, 13, 51260
+            ],
+            "temperature": 0,
+            "avg_logprob": -0.10785823,
+            "compression_ratio": 1.5796179,
+            "no_speech_prob": 5.74406e-13
+        }
+    ],
+    "x_groq": { "id": "req_01kktvd7bjfwmawgc5e648y52t" }
+}

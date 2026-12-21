@@ -1,0 +1,37 @@
+name: Pull request intent
+
+# Use only the script from the default branch, even for a pull request from a fork.
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-intent-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  intent:
+    name: PR intent
+    # A project that puts several changes in one pull request can save runner
+    # time. It sets the variable PR_INTENT to "off", and then no runner
+    # starts. GitHub counts the skipped job as passed.
+    if: >-
+      vars.PR_INTENT != 'off' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login != 'renovate[bot]' &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/pr-intent.ts

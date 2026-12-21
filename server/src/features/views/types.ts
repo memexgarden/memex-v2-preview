@@ -1,0 +1,45 @@
+import type {
+    ExecuteViewSearchInput,
+    ExecuteViewSearchOutput,
+    ShareViewInput,
+    ShareViewOutput,
+} from '@app/common/features/views/types'
+import type { FunctionHandlerDeps, SearchWorkflow } from '../../functions/types'
+import type { ViewsLogic } from './logic'
+
+export interface ViewSearchContext {
+    userId: string | null
+    search(
+        input: Parameters<SearchWorkflow['searchContentApi']>[0],
+        userId: string,
+    ): ReturnType<SearchWorkflow['searchContentApi']>
+}
+
+export interface ViewReadAccessWorkflow {
+    assertViewsAccessible(
+        viewIds: string[],
+        userId: string | null,
+    ): Promise<void>
+}
+
+export type ViewsWorkflow = Pick<
+    ViewsLogic,
+    | 'addContentToView'
+    | 'createView'
+    | 'deleteSharedViewLink'
+    | 'deleteView'
+    | 'getView'
+    | 'joinView'
+    | 'listViews'
+    | 'removeContentFromView'
+    | 'updateView'
+> & {
+    shareView(
+        input: ShareViewInput,
+        context: FunctionHandlerDeps,
+    ): Promise<ShareViewOutput>
+    executeViewSearch(
+        input: ExecuteViewSearchInput,
+        context: FunctionHandlerDeps,
+    ): Promise<ExecuteViewSearchOutput>
+}

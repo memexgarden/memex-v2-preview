@@ -1,0 +1,86 @@
+---
+title: 'OpenClaw plugin'
+description: 'Use memex-agent-skill with OpenClaw and configure Memex credentials separately'
+icon: 'brain'
+---
+
+OpenClaw should use the same portable [Skill.md](/for-agents/skill-md) file.
+
+Use these values to connect OpenClaw to Memex.
+
+<CardGroup cols={2}>
+    <Card
+        title="Open the skill"
+        icon="file"
+        href="/for-agents/skill-md"
+        cta="View skill"
+        arrow
+    >
+        Use the same `memex-agent-skill` markdown in OpenClaw.
+    </Card>
+    <Card
+        title="Get credentials"
+        icon="key"
+        href="/general/authentication"
+        cta="Open auth guide"
+        arrow
+    >
+        OpenClaw needs the same Memex API key as every other integration.
+    </Card>
+</CardGroup>
+
+## Required values
+
+OpenClaw integrations need:
+
+- `MEMEX_API_KEY`
+
+If your setup uses MCP directly, also keep:
+
+- `MEMEX_MCP_URL=https://memex.garden/api/mcp`
+
+## Environment variables
+
+```bash
+export MEMEX_API_KEY="YOUR_MEMEX_API_KEY"
+export MEMEX_MCP_URL="https://memex.garden/api/mcp"
+```
+
+## Config example
+
+If your OpenClaw install supports env-backed per-skill settings, wire the Memex values into the skill entry:
+
+```json5
+{
+    skills: {
+        entries: {
+            'memex-agent-skill': {
+                enabled: true,
+                apiKey: {
+                    source: 'env',
+                    provider: 'default',
+                    id: 'MEMEX_API_KEY',
+                },
+                mcpUrl: {
+                    source: 'env',
+                    provider: 'default',
+                    id: 'MEMEX_MCP_URL',
+                },
+            },
+        },
+    },
+}
+```
+
+If your OpenClaw version uses different field names, keep the same underlying env vars and map them to your local schema.
+
+## Which Memex surface to call
+
+- If OpenClaw can speak MCP, point it at `https://memex.garden/api/mcp`.
+- If OpenClaw only issues HTTP requests, use the routes and parameter shapes from [Available endpoints](/general/available-endpoints) and send `X-Api-Key: YOUR_MEMEX_API_KEY` on each request.
+
+## Troubleshooting
+
+- Missing credentials: [Authentication](/general/authentication)
+- Out of credits: [Buy credits](/general/buy-credits)
+- Bad request shape: [Available endpoints](/general/available-endpoints)

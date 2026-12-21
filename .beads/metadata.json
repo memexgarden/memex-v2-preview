@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "memex",
+  "project_id": "8b4d423f-7d1f-4dfd-af51-38b7fa32b728"
+}

@@ -1,0 +1,4 @@
+interface:
+    display_name: 'Test Sweep'
+    short_description: 'Recover Memex V2 test suites'
+    default_prompt: 'Use $test-sweep to coordinate a Memex V2 test-suite cleanup until the unified CI test command passes.'

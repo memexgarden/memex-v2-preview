@@ -1,0 +1,61 @@
+---
+title: 'Content viewer backends'
+description: 'How to add a new backend module to the content viewer'
+icon: 'layers-3'
+---
+
+Use this guide when you want to add support for a new content type in the viewer, such as web pages or EPUBs.
+
+## How the viewer is split
+
+The viewer has three layers:
+
+- `client/src/features/content-viewer/ui/page.tsx` is the generic shell.
+- `client/src/features/content-viewer/registry.ts` chooses the backend.
+- `client/src/features/content-viewer/backends/<name>/` contains the backend implementation.
+
+The shell stays generic. It resolves a backend, asks it to load a document, and renders the backend's `DocumentRenderer`.
+
+## Add a backend
+
+1. Create `client/src/features/content-viewer/backends/<name>/resolve.ts`.
+    - Load or resolve the document for the content type.
+    - Return `{ entity, sourceUrl, document }`.
+    - Keep backend-specific loading, extraction, and persistence here.
+2. Create `client/src/features/content-viewer/backends/<name>/renderer.tsx`.
+    - Accept `ViewerBackendRenderProps`.
+    - Render the resolved document.
+    - Call `onDocumentRendered()` when the document is ready for highlight scrolling.
+3. Create `client/src/features/content-viewer/backends/<name>/index.ts`.
+    - Export a `ViewerBackend`.
+    - Set `key`, `supportedContentTypes`, `capabilities`, `matches`, `resolveDocument`, and `DocumentRenderer`.
+    - Mark one backend `isFallback: true` if it should handle broad default cases.
+4. Register the backend in `client/src/features/content-viewer/registry.ts`.
+    - Put more specific matches before fallback matches.
+    - Keep the registry ordered so the first explicit match wins.
+5. Add the tests that the change's risk calls for.
+    - Add a backend selection test.
+    - Add a resolver test.
+    - Add a renderer smoke test if the backend has document readiness logic.
+
+## Widen dependencies when needed
+
+If a backend needs more background RPCs, widen `ViewerBackendResolveParams` instead of threading ad hoc props through the shell.
+
+Prefer widening the resolver context over special casing the shell. That keeps the viewer easy to extend.
+
+## Web page example
+
+A web-page backend would likely:
+
+- use `getHtmlFromContentEntity`, `getHtmlFromTab`, or `saveContentEntity` with `data.url`
+- resolve a saved `PageEntity` or fetch HTML from a live URL
+- render sanitized HTML or an iframe-backed viewer
+- report readiness once the DOM is attached and scroll targets are available
+
+## Extension PDFs and verifying `/read` locally
+
+- The extension redirects PDF tabs to the web app's `/read` route (`ContentViewerPage`), so PDF sidebar behaviour follows the web build (`:3002` or web deploy), not an extension reload. Check whether the web build has the change before hunting for a PDF-specific bug.
+- When port `3000` is occupied, start the local stack with `pnpm run db:reset --port-offset 100` and launch the edge router with `--var <SERVICE>_ORIGIN:http://127.0.0.1:<offset-port>` overrides alongside `pnpm run dev:web:fast` on `:3002`.
+- Create a local test user via `POST /api/v1/auth/admin/users` (`email_confirm: true`) using the service key in `.cache/native-backend/.env`, sign in, and call `functions/initialize-user`.
+- Vite dev 404s `/read/...` URLs containing a dot or colon: load `/read/abc` in a same-origin iframe and `history.replaceState` to the real path before the app module runs (do not call `window.stop()`, which aborts module loads).

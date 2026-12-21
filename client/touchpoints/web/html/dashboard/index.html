@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="robots" content="noindex,nofollow" />
+        <script src="/runtime-config.js"></script>
+        <meta name="mcp-server" content="/api/mcp" />
+        <meta name="mcp-action-catalog" content="#memex-mcp-action-catalog" />
+        <title>Memex</title>
+        <link
+            rel="alternate"
+            type="application/json"
+            href="/.well-known/mcp/server-card.json"
+            title="Memex MCP server card"
+        />
+        <link
+            rel="icon"
+            type="image/png"
+            href="/public/files/icons/logo-128.webp"
+        />
+        <script>
+            ;(() => {
+                const THEME_STORAGE_KEY = 'memex-ext-ui-theme'
+                const THEME_LOCAL_STORAGE_FALLBACK_KEY = 'ui-theme'
+                const THEME_SETTING_KEY = 'ui-theme'
+                const LIGHT_THEME_BACKGROUND = 'rgb(252, 252, 252)'
+                const DARK_THEME_BACKGROUND = '#080808'
+                const DEFAULT_THEME_PREFERENCE =
+                    new URLSearchParams(window.location.search).get(
+                        'mobileApp',
+                    ) === '1'
+                        ? 'light'
+                        : 'dark'
+
+                const normalizeThemePreference = (theme) =>
+                    theme === 'light'
+                        ? 'light'
+                        : theme === 'dark'
+                          ? 'dark'
+                          : theme === 'system'
+                            ? 'system'
+                            : null
+
+                const resolveThemePreference = (themePreference) => {
+                    if (
+                        themePreference === 'light' ||
+                        themePreference === 'dark'
+                    ) {
+                        return themePreference
+                    }
+
+                    return window.matchMedia &&
+                        window.matchMedia('(prefers-color-scheme: dark)')
+                            .matches
+                        ? 'dark'
+                        : 'light'
+                }
+
+                const parseThemeValue = (value) => {
+                    const normalizedValue = normalizeThemePreference(value)
+                    if (normalizedValue != null) {
+                        return normalizedValue
+                    }
+
+                    if (typeof value !== 'string') {
+                        return null
+                    }
+
+                    try {
+                        return normalizeThemePreference(JSON.parse(value))
+                    } catch (error) {
+                        return null
+                    }
+                }
+
+                const applyTheme = (theme) => {
+                    const backgroundColor =
+                        theme === 'light'
+                            ? LIGHT_THEME_BACKGROUND
+                            : DARK_THEME_BACKGROUND
+                    document.documentElement.dataset.memexTheme = theme
+                    document.documentElement.style.colorScheme = theme
+                    document.documentElement.style.backgroundColor =
+                        backgroundColor
+                }
+
+                const getMirroredTheme = () => {
+                    const storageKeys = [
+                        THEME_STORAGE_KEY,
+                        THEME_LOCAL_STORAGE_FALLBACK_KEY,
+                    ]
+
+                    for (const storageKey of storageKeys) {
+                        try {
+                            const theme = parseThemeValue(
+                                localStorage.getItem(storageKey),
+                            )
+
+                            if (theme != null) {
+                                return theme
+                            }
+                        } catch (error) {
+                            continue
+                        }
+                    }
+
+                    return null
+                }
+
+                const bootDashboard = (themePreference) => {
+                    const normalizedThemePreference =
+                        normalizeThemePreference(themePreference) ??
+                        DEFAULT_THEME_PREFERENCE
+                    const resolvedTheme = resolveThemePreference(
+                        normalizedThemePreference,
+                    )
+
+                    try {
+                        localStorage.setItem(
+                            THEME_STORAGE_KEY,
+                            JSON.stringify(normalizedThemePreference),
+                        )
+                        localStorage.setItem(
+                            THEME_LOCAL_STORAGE_FALLBACK_KEY,
+                            normalizedThemePreference,
+                        )
+                    } catch (error) {}
+
+                    applyTheme(resolvedTheme)
+
+                    const appScript = document.createElement('script')
+                    appScript.type = 'module'
+                    appScript.src = '/touchpoints/web/app/index.tsx'
+                    document.head.appendChild(appScript)
+                }
+
+                try {
+                    const storageLocal = globalThis.chrome?.storage?.local
+
+                    if (storageLocal?.get == null) {
+                        bootDashboard(getMirroredTheme())
+                        return
+                    }
+
+                    let didBoot = false
+                    const finish = (themePreference) => {
+                        if (didBoot) {
+                            return
+                        }
+                        didBoot = true
+                        bootDashboard(themePreference ?? getMirroredTheme())
+                    }
+
+                    const result = storageLocal.get(
+                        [THEME_SETTING_KEY],
+                        (items) => {
+                            if (globalThis.chrome?.runtime?.lastError != null) {
+                                finish(null)
+                                return
+                            }
+
+                            finish(items?.[THEME_SETTING_KEY])
+                        },
+                    )
+
+                    if (result != null && typeof result.then === 'function') {
+                        result
+                            .then((items) => finish(items?.[THEME_SETTING_KEY]))
+                            .catch(() => finish(null))
+                    } else if (result != null && typeof result === 'object') {
+                        finish(result[THEME_SETTING_KEY])
+                    }
+                } catch (error) {
+                    bootDashboard(getMirroredTheme())
+                }
+            })()
+        </script>
+        <style>
+            @keyframes memex-boot-spin {
+                0% {
+                    transform: rotate(0deg);
+                }
+                100% {
+                    transform: rotate(360deg);
+                }
+            }
+            body,
+            html {
+                margin: 0;
+                padding: 0;
+                height: 100%;
+                width: 100%;
+                overflow: hidden;
+                background: #080808;
+                font-family: var(--font-sans, sans-serif);
+            }
+            html[data-memex-theme='light'],
+            html[data-memex-theme='light'] body {
+                background: rgb(252, 252, 252);
+                color-scheme: light;
+            }
+            html[data-memex-theme='dark'],
+            html[data-memex-theme='dark'] body {
+                background: #080808;
+                color-scheme: dark;
+            }
+            #app {
+                width: 100%;
+                height: 100%;
+            }
+            #memex-boot-loading {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: transparent;
+            }
+            .memex-boot-spinner {
+                width: 40px;
+                height: 40px;
+                border: 4px solid #6d727d;
+                border-bottom-color: #18cc58;
+                border-radius: 50%;
+                animation: memex-boot-spin 1s linear infinite;
+            }
+            .memex-agent-access {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                padding: 0;
+                margin: -1px;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
+                white-space: nowrap;
+                border: 0;
+            }
+        </style>
+        <script id="memex-mcp-action-catalog" type="application/json">
+            {
+                "schemaVersion": "1.0",
+                "name": "Memex dashboard MCP discovery manifest",
+                "mcpServer": {
+                    "endpoint": "/api/mcp",
+                    "serverCard": "/.well-known/mcp/server-card.json",
+                    "transport": "streamable-http",
+                    "authentication": "oauth2"
+                },
+                "instructions": [
+                    "Connect to the MCP endpoint and authenticate.",
+                    "Call discover_actions to select relevant actions.",
+                    "Call execute_action with the selected actionId and input."
+                ]
+            }
+        </script>
+    </head>
+    <body>
+        <aside class="memex-agent-access" aria-label="Memex agent access">
+            Memex exposes its dashboard actions through MCP.
+            <a rel="service" href="/api/mcp"
+                >Connect to the Memex MCP server</a
+            >.
+            <a
+                rel="alternate"
+                type="application/json"
+                href="/.well-known/mcp/server-card.json"
+                >Read the Memex MCP server card</a
+            >. The discovery manifest and two-tool gateway are embedded as
+            <a href="#memex-mcp-action-catalog">memex-mcp-action-catalog</a>
+            and are also available to page scripts as window.memexMcpCatalog;
+            discover_actions returns matching actions on demand.
+        </aside>
+        <div id="app">
+            <div id="memex-boot-loading" aria-hidden="true">
+                <div class="memex-boot-spinner"></div>
+            </div>
+        </div>
+    </body>
+</html>

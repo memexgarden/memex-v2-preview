@@ -1,0 +1,153 @@
+import type { SaveContentProvider } from '@app/common/features/page-interactions/cloud-functions/types'
+import type { TwitterProfileBioLink } from '@app/common/features/page-interactions/types'
+
+import type {
+    XDeveloperCredentialInput,
+    XDeveloperCredentialStatus,
+} from '@app/common/features/twitter/x-developer-credentials'
+import type { TweetContentEntity } from '@app/common/features/page-interactions/types'
+import type { FunctionHandlerDeps } from '../../functions/types'
+import type { XCredentialSetupLogic } from './logic/x-credential-setup-logic'
+import type {
+    TwitterVideoTranscriptInput,
+    TwitterVideoTranscriptLogic,
+} from './logic/twitter-video-transcript-logic'
+import type { TwitterContentEnrichmentCollaborators } from './content-enrichment'
+
+export interface TwitterServiceInterface {
+    fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast>
+    fetchTweet(
+        tweetId: string,
+        params?: {
+            bearerToken?: string
+            provider?: SaveContentProvider
+        },
+    ): Promise<unknown>
+    fetchUserProfileByUsername(
+        username: string,
+        params?: { provider?: SaveContentProvider },
+    ): Promise<unknown>
+    resolveTcoUrl(url: string): Promise<string>
+    fetchPublicXUserProfileByUsername(
+        username: string,
+        params?: { bearerToken?: string; provider?: SaveContentProvider },
+    ): Promise<TwitterAuthenticatedUserProfile>
+    fetchPublicXUserProfileByUserId(
+        userId: string,
+        params?: { bearerToken?: string },
+    ): Promise<TwitterAuthenticatedUserProfile>
+    fetchAuthenticatedUserProfile(params: {
+        accessToken: string
+    }): Promise<TwitterAuthenticatedUserProfile>
+    fetchRemoteImageAsset(sourceUrl: string): Promise<TwitterRemoteImageAsset>
+}
+
+export interface TwitterBroadcast {
+    state: string
+    availableForReplay: boolean
+    playbackUrl: string
+    duration?: number
+}
+
+export type TwitterRemoteImageAsset = {
+    bytes: Uint8Array
+    contentType: string
+}
+
+export interface TwitterAuthenticatedUserProfile {
+    id: string
+    name: string | null
+    username: string | null
+    description: string | null
+    bioLinks?: TwitterProfileBioLink[]
+    profileImageUrl: string | null
+    profileBannerUrl?: string | null
+}
+
+export type { TwitterContentEnrichmentCollaborators } from './content-enrichment'
+
+export type XOwnKeys = {
+    // App-only token of the user's app; derived from the API key and secret
+    // when the user did not paste one.
+    bearerToken: string
+    // User-context values. Missing only for credentials saved before the four
+    // values were required; user-context work then fails instead of falling
+    // back to Memex's keys.
+    oauth1: {
+        apiKey: string
+        apiKeySecret: string
+        accessToken: string
+        accessTokenSecret: string
+    } | null
+}
+
+export type UserXApiAccess =
+    | { source: 'memex' }
+    | { source: 'own_keys'; keys: XOwnKeys }
+
+export class XOwnKeysUnavailableError extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = 'XOwnKeysUnavailableError'
+    }
+}
+
+export interface XOwnKeysServiceInterface {
+    requestAppBearerToken(params: {
+        apiKey: string
+        apiKeySecret: string
+        fetch: typeof globalThis.fetch
+    }): Promise<string>
+    getAuthenticatedAccount(params: {
+        oauth1: NonNullable<XOwnKeys['oauth1']>
+        fetch: typeof globalThis.fetch
+    }): Promise<{ xUserId: string; username: string }>
+}
+
+export type ResolveUserXApiAccess =
+    typeof import('./utils/user-x-api-access').resolveUserXApiAccess
+
+export type TwitterWorkflow = Pick<
+    import('./logic/twitter-logic').TwitterLogic,
+    | 'fetchTweet'
+    | 'getTwitterProfileData'
+    | 'hasTwitterImageAsset'
+    | 'uploadTwitterImageAsset'
+    | 'uploadTwitterProfileImageAsset'
+> & {
+    enrichTweetVideosWithTranscripts(
+        params: TwitterVideoTranscriptInput & {
+            deps: FunctionHandlerDeps
+            contentEnrichment: TwitterContentEnrichmentCollaborators
+        },
+    ): ReturnType<TwitterVideoTranscriptLogic['enrich']>
+    parseTweetPayload: typeof import('./utils/parse-tweet-payload').parseTweetPayload
+    resolveUserXApiAccess: ResolveUserXApiAccess
+    resolveBroadcastReplay: import('./logic/twitter-broadcast-logic').TwitterBroadcastLogic['resolveReplay']
+    manageXDeveloperCredentials(
+        input: ManageXDeveloperCredentialsInput,
+        deps: FunctionHandlerDeps,
+    ): Promise<ManageXDeveloperCredentialsOutput>
+    credentialSetup: {
+        status: XCredentialSetupLogic['status']
+        prepare: XCredentialSetupLogic['prepare']
+        save(
+            input: Record<string, unknown>,
+            deps: FunctionHandlerDeps,
+        ): ReturnType<XCredentialSetupLogic['save']>
+    }
+}
+
+export type ManageXDeveloperCredentialsInput =
+    | { action: 'get' }
+    | { action: 'save'; credentials: XDeveloperCredentialInput }
+    | { action: 'remove' }
+
+export interface ManageXDeveloperCredentialsOutput {
+    credential: XDeveloperCredentialStatus
+}
+
+export type TweetSaveData = {
+    entity: TweetContentEntity
+    quotedTweetExternalId?: string
+}

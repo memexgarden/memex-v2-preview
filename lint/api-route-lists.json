@@ -1,0 +1,50 @@
+{
+  "noCacheRoutes": [
+    {
+      "route": "POST /api/session",
+      "reason": "Sign-in. The auth plugin sets the session from the result, and the user change resets each cache."
+    },
+    {
+      "route": "DELETE /api/session",
+      "reason": "Sign-out. The user change resets each cache."
+    },
+    {
+      "route": "POST /api/sign-up",
+      "reason": "Sign-up. The auth plugin sets the session from the result, and the user change resets each cache."
+    },
+    {
+      "route": "POST /api/session/second-factor",
+      "reason": "The second step of a sign-in. The auth plugin sets the session from the result, and the user change resets each cache."
+    },
+    {
+      "route": "POST /api/two-factor/setup",
+      "reason": "It gives a new secret and backup codes. No cache holds them, and the account does not change until the confirmation."
+    },
+    {
+      "route": "POST /api/two-factor/setup/confirm",
+      "reason": "It turns two-factor authentication on. The auth plugin sets its state from the result."
+    },
+    {
+      "route": "POST /api/two-factor/backup-codes",
+      "reason": "It gives new backup codes. No cache holds them."
+    },
+    {
+      "route": "POST /api/errors",
+      "reason": "The error history delivers its own entries. ErrorsLogic keeps its own copy, and no global cache holds them."
+    },
+    {
+      "route": "POST /api/errors/resolve",
+      "reason": "The error history delivers its own entries. ErrorsLogic keeps its own copy, and no global cache holds them."
+    },
+    {
+      "route": "POST /api/errors/:errorId/dismiss",
+      "reason": "The error history delivers its own entries. ErrorsLogic keeps its own copy, and no global cache holds them."
+    }
+  ],
+  "localLoads": [
+    {
+      "file": "client/src/features/core/ui/registry/errors/errors-logic.ts",
+      "reason": "The error history of the app. ErrorTrackingProvider owns it for the life of the app, and it keeps its own copy of the entries that it sends."
+    }
+  ]
+}

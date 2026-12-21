@@ -1,0 +1,66 @@
+import type { ExtUIContextType } from '@/ui-scripts/types'
+import type { GlobalReader } from '@/features/core/logic/global-reader'
+import type { RuleExpression } from '@/features/core/ui/components/rules-designer/expression'
+import type { TaskState } from '@app/common/features/core/logic/logic'
+import type { PersistedContentEntityType } from '@app/common/features/page-interactions/content-entity-types'
+import type {
+    ListViewsOutput,
+    ViewExpressionOperator,
+    ViewListItem,
+} from '@app/common/features/views/types'
+
+export interface ViewsGlobalLogicPluginState {
+    loadState: TaskState
+    loadError: string | null
+    views: ViewListItem[]
+}
+
+export type ViewsReader = GlobalReader<
+    ViewsGlobalLogicPluginState,
+    never,
+    {
+        loadViewsIntoCache(options?: {
+            force?: boolean
+        }): Promise<ListViewsOutput>
+        setCachedViews(views: ViewListItem[]): void
+    }
+>
+
+export type ViewsRouteOperator = ViewExpressionOperator | 'NOT'
+
+export type ViewsCreateDraft = {
+    titleDraft?: string
+    descriptionDraft?: string
+    faviconDraft?: string
+    queryDraft?: string
+    selectedTagIds?: string[]
+    tagOperator?: ViewsRouteOperator
+    tagGroups?: Array<{
+        operator: ViewExpressionOperator
+        tagIds: string[]
+    }>
+    selectedContentTypes?: PersistedContentEntityType[]
+    timeStartDraft?: string
+    timeEndDraft?: string
+    rulesExpression?: RuleExpression | null
+}
+
+export type ViewsRouteViewActionRequest = {
+    id: number
+    type: 'share' | 'edit'
+    viewId: string
+}
+
+export type ViewsRouteOpenRequest = {
+    /** Only mounts the views route hidden, so a later open request finds it ready. */
+    preloadOnly?: boolean
+    createDraft?: ViewsCreateDraft
+    viewAction?: ViewsRouteViewActionRequest
+}
+
+export interface ViewsRouteProps extends Omit<ExtUIContextType, 'globalState'> {
+    portalRoot?: HTMLElement | ShadowRoot | null
+    onEditSharingIdentity?: () => void
+    openRequest?: ViewsRouteOpenRequest | null
+    onOpenRequestHandled?: (request: ViewsRouteOpenRequest) => void
+}

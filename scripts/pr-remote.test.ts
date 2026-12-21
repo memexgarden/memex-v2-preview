@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { git, setup, pullRequest, withPull } from "./pr-ship-fixture.ts";
+
+function draft(root: string) {
+  const head = git(root, "rev-parse", "HEAD");
+  return {
+    ...withPull,
+    PULLS: JSON.stringify([
+      {
+        ...JSON.parse(pullRequest(true, head))[0],
+        labels: [{ name: "remote-babysit" }],
+      },
+    ]),
+    RUNS: JSON.stringify({
+      workflow_runs: [
+        {
+          id: 11,
+          display_title: "Draft CI",
+          head_sha: head,
+          run_number: 1,
+          pull_requests: [{ number: 7 }],
+        },
+      ],
+    }),
+    JOBS: JSON.stringify({
+      jobs: [{ name: "CI passed", status: "completed", conclusion: "success" }],
+    }),
+  };
+}
+
+test("remote preparation labels a draft and waits without review", (t) => {
+  const x = setup(t);
+  const result = x.run("ship-all --remote", {
+    PULLS: pullRequest(true, "old"),
+  });
+  assert.equal(result.status, 2, result.output);
+  assert.match(x.calls(), /labels\[\]=remote-babysit/);
+  assert.equal(
+    git(x.origin, "rev-parse", "feature/trial"),
+    git(x.root, "rev-parse", "HEAD"),
+  );
+  assert.doesNotMatch(x.calls(), /run review|gh pr ready/);
+});
+test("remote review requires a current successful aggregate", (t) => {
+  const x = setup(t);
+  const input = draft(x.root);
+  for (const patch of [
+    { RUNS: input.RUNS.replace(git(x.root, "rev-parse", "HEAD"), "stale") },
+    { JOBS: input.JOBS.replace("completed", "in_progress") },
+    { RUNS: input.RUNS.replace("Draft CI", "Other") },
+  ]) {
+    assert.equal(x.run("ship-all --remote", { ...input, ...patch }).status, 2);
+  }
+  for (const state of ["failure", "cancelled", "skipped"]) {
+    const JOBS = input.JOBS.replace("success", state);
+    assert.equal(x.run("ship-all --remote", { ...input, JOBS }).status, 1);
+  }
+  assert.doesNotMatch(x.calls(), /run review|gh pr ready/);
+});
+test("remote publication reviews locally and requires sign-off before readiness", (t) => {
+  const x = setup(t);
+  const input = draft(x.root);
+  assert.equal(
+    x.run("ship-all --remote", { ...input, REVIEW_STATUS: "1" }).status,
+    1,
+  );
+  assert.equal(
+    x.run("ship-all --remote", { ...input, FAIL_POST: "1" }).status,
+    1,
+  );
+  assert.doesNotMatch(x.calls(), /gh pr ready/);
+  const result = x.run("ship-all --remote", input);
+  assert.equal(result.status, 0, result.output);
+  assert.match(
+    x.calls(),
+    /jobs\?.*\nrun review:local[\s\S]*agent-review-local-pass[\s\S]*gh pr ready 7/,
+  );
+  assert.doesNotMatch(x.calls(), /run ci:checks|run test:/);
+});
+
+test("repository visibility never opts a project into hosted checks", (t) => {
+  const x = setup(t);
+  for (const visibility of ["PUBLIC", "PRIVATE", "INTERNAL", ""]) {
+    assert.equal(
+      x.run("mode", { VISIBILITY: visibility }).output.trim(),
+      "local",
+    );
+  }
+});
+test("a changed description blocks remote publication", (t) => {
+  const x = setup(t);
+  const input = draft(x.root);
+  const result = x.run("ship-all --remote", {
+    ...input,
+    PULLS: input.PULLS.replace("The reason.", "Edited"),
+  });
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(x.calls(), /agent-review-local-pass|gh pr ready/);
+});
+test("a ready update requires confirmed draft status before pushing", (t) => {
+  const x = setup(t);
+  const result = x.run("push-all --remote", {
+    PULLS: pullRequest(false, "old"),
+  });
+  assert.equal(result.status, 1);
+  assert.match(x.calls(), /gh pr ready 7 --undo/);
+  assert.equal(git(x.origin, "branch", "--list", "feature/trial"), "");
+  assert.doesNotMatch(x.calls(), /run review|agent-review-local-pass/);
+});
+
+test("a ready fix returns to draft, checks the new commit and runs the benchmark before review", (t) => {
+  const x = setup(t);
+  const old = git(x.root, "rev-parse", "HEAD");
+  writeFileSync(
+    path.join(x.root, "package.json"),
+    JSON.stringify({ scripts: { "ci:local:project": "benchmark" } }),
+  );
+  git(x.root, "add", "package.json");
+  git(x.root, "commit", "-m", "Add benchmark");
+  const input = draft(x.root);
+  const dir = path.join(x.root, ".git");
+  writeFileSync(path.join(dir, "1"), pullRequest(false, old));
+  writeFileSync(
+    path.join(dir, "2"),
+    input.PULLS.replace(git(x.root, "rev-parse", "HEAD"), old),
+  );
+  const result = x.run("push-all --remote", { ...input, PULLS_SEQ: dir });
+  assert.equal(result.status, 2, result.output);
+  assert.match(x.calls(), /gh pr ready 7 --undo/);
+  assert.doesNotMatch(x.calls(), /run review/);
+  assert.equal(
+    git(x.origin, "rev-parse", "feature/trial"),
+    git(x.root, "rev-parse", "HEAD"),
+  );
+  const done = x.run("push-all --remote", input);
+  assert.equal(done.status, 0, done.output);
+  assert.match(x.calls(), /run ci:local:project\nrun review:local/);
+});

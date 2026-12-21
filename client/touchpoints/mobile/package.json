@@ -1,0 +1,91 @@
+{
+    "license": "MIT",
+    "name": "mobile",
+    "main": "index.js",
+    "version": "2026.7.120",
+    "scripts": {
+        "start": "node run-dev.mjs",
+        "start:prod-backend": "node run-dev.mjs --production-backend",
+        "expo-start": "expo start",
+        "reset-project": "node ./scripts/reset-project.js",
+        "android": "node run-dev.mjs --android",
+        "ios": "node run-dev.mjs --ios",
+        "ios:prod-backend": "node run-dev.mjs --ios --production-backend",
+        "ios:build:local-backend": "node scripts/run-expo-command.mjs --local-backend run:ios --configuration Release",
+        "ios:build:prod-backend": "node scripts/run-expo-command.mjs --production-backend run:ios --configuration Release",
+        "eas:build:ios:local": "pnpm --dir ../../.. run validate:release-version && node scripts/build-ios-production-local.mjs",
+        "eas:build:ios:eas-local": "pnpm --dir ../../.. run validate:release-version && node scripts/run-eas-command.mjs --production-env build --platform ios --profile production --local --output ../../../dist/client/mobile/memex-production.ipa",
+        "eas:build:android:local": "pnpm --dir ../../.. run validate:release-version && node scripts/run-eas-command.mjs --production-env build --platform android --profile production-android --local --output ../../../dist/client/mobile/memex-production.aab",
+        "eas:submit:ios": "node scripts/run-eas-command.mjs --production-env submit --platform ios --profile production --path ../../../dist/client/mobile/memex-production.ipa",
+        "eas:submit:android": "node scripts/run-eas-command.mjs --production-env submit --platform android --profile production --path ../../../dist/client/mobile/memex-production.aab",
+        "web": "node run-dev.mjs --web",
+        "lint": "node ../../../scripts/checks/run-shared-check.mjs --no-confirm lint-mobile oxlint",
+        "check": "node ../../../scripts/checks/run-shared-check.mjs --no-confirm --watcher-tsconfig tsconfig.checker.json check-mobile tsc --noEmit --project tsconfig.checker.json",
+        "check:tests": "node ../../../scripts/checks/run-shared-check.mjs --no-confirm check-mobile-tests tsc --noEmit --project tsconfig.tests.json",
+        "check:all": "pnpm run check && pnpm run check:tests",
+        "check:watch": "tsc --noEmit --watch --project tsconfig.checker.json",
+        "test": "vitest run --silent=passed-only",
+        "test:human": "vitest",
+        "test:watch": "vitest watch",
+        "test:run": "vitest run --silent=passed-only",
+        "test:run:human": "vitest run",
+        "test:ui": "vitest --ui",
+        "test:coverage": "vitest run --coverage"
+    },
+    "dependencies": {
+        "@react-native-async-storage/async-storage": "2.2.0",
+        "@react-native-google-signin/google-signin": "16.1.2",
+        "@supabase/supabase-js": "2.93.2",
+        "expo": "^58.1.0",
+        "expo-constants": "~58.0.16",
+        "expo-crypto": "~58.0.9",
+        "expo-dev-client": "~58.0.22",
+        "expo-file-system": "~58.0.15",
+        "expo-linking": "~58.0.17",
+        "expo-share-intent": "9.0.0",
+        "expo-splash-screen": "~58.0.15",
+        "expo-status-bar": "~58.0.5",
+        "expo-system-ui": "~58.0.7",
+        "expo-updates": "~58.0.23",
+        "expo-web-browser": "~58.1.0",
+        "minisearch": "7.2.0",
+        "react": "19.3.0",
+        "react-native": "0.88.1",
+        "react-native-gesture-handler": "~3.3.0",
+        "react-native-mmkv": "4.3.2",
+        "react-native-nitro-modules": "0.35.9",
+        "react-native-purchases": "11.1.0",
+        "react-native-purchases-ui": "11.1.0",
+        "react-native-safe-area-context": "~5.11.1",
+        "react-native-svg": "15.16.0",
+        "react-native-webview": "14.0.1"
+    },
+    "devDependencies": {
+        "@expo/config-plugins": "~58.0.14",
+        "@tailwindcss/postcss": "4.3.5",
+        "@types/react": "19.3.3",
+        "happy-dom": "20.10.2",
+        "react-native-svg-transformer": "1.5.3",
+        "tailwindcss": "4.3.5",
+        "vitest": "4.1.8"
+    },
+    "expo": {
+        "autolinking": {
+            "buildFromSource": [
+                "@expo/.*",
+                "EX.*",
+                "Expo.*",
+                "expo",
+                "expo-.*"
+            ]
+        },
+        "doctor": {
+            "reactNativeDirectoryCheck": {
+                "exclude": [
+                    "expo-modules-jsi"
+                ]
+            }
+        }
+    },
+    "private": true
+}

@@ -1,0 +1,9 @@
+{
+    "extends": "../tsconfig.json",
+    "include": [
+        "./**/*.ts",
+        "../extension.config.ts",
+        "../page-objects/extension-*-page-object.ts",
+        "../scenarios/extension/**/*.ts"
+    ]
+}

@@ -1,0 +1,20 @@
+diff --git a/dist/index.js b/dist/index.js
+index b92a713..4922a26 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,13 +1,13 @@
+ /// <reference path="dom.KeyboardMapAPI.d.ts" />
+ (function (factory) {
+     if (typeof module === "object" && typeof module.exports === "object") {
+-        var v = factory(require, exports);
++        var v = factory(undefined, exports);
+         if (v !== undefined) module.exports = v;
+     }
+     else if (typeof define === "function" && define.amd) {
+         define(["require", "exports"], factory);
+     }
+-})(function (require, exports) {
++})(function (_require, exports) {
+     "use strict";
+     Object.defineProperty(exports, "__esModule", { value: true });
+     exports.Sorensen = exports.VIRTUAL_ANY_POSITION_KEYS = void 0;

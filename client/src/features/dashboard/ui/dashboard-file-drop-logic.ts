@@ -1,0 +1,167 @@
+import { Logic } from '@app/common/features/core/logic/logic'
+import type { DashboardInnerProps } from '../types'
+import { isKindleClippingsDropFile } from '../utils/dashboard-drop-files'
+import type { DashboardDroppedKindleImport } from '../utils/dashboard-kindle-import-types'
+import { isFileDrag } from '../utils/dashboard-overlay-meta'
+
+/** The parts of a React drag event the file drop reads. */
+interface FileDragEvent {
+    dataTransfer: DataTransfer
+    preventDefault(): void
+    stopPropagation(): void
+}
+
+export interface DashboardFileDropInputs {
+    events: DashboardInnerProps['events']
+    kindleClippingsTool: DashboardInnerProps['bgModules']['kindleClippingsTool']
+    getIsFileDragActive: () => boolean
+    setFileDragActive: (value: boolean) => void
+    uploadDroppedFiles: (files: File[]) => Promise<void>
+}
+
+export interface DashboardFileDropDeps {
+    initialInputs: DashboardFileDropInputs
+}
+
+export interface DashboardFileDropState {
+    isFileDropOverlayOpen: boolean
+    /** A dropped Kindle clippings file waiting for the import dialog. */
+    droppedKindleImport: DashboardDroppedKindleImport | null
+}
+
+/**
+ * Files dropped on the dashboard or picked in its file drop overlay: Kindle
+ * clippings and other files to upload.
+ */
+export class DashboardFileDropLogic extends Logic<
+    DashboardFileDropDeps,
+    DashboardFileDropState
+> {
+    /** Drag enter and leave also fire for the dashboard's children. */
+    private fileDragDepth = 0
+    private filePickerInput: HTMLInputElement | null = null
+
+    constructor(deps: DashboardFileDropDeps) {
+        super({
+            deps,
+            initialState: {
+                isFileDropOverlayOpen: false,
+                droppedKindleImport: null,
+            },
+        })
+    }
+
+    setFilePickerInput = (input: HTMLInputElement | null): void => {
+        this.filePickerInput = input
+    }
+
+    openFileDropOverlay = (): void => {
+        this.setState({ isFileDropOverlayOpen: true })
+    }
+
+    closeFileDropOverlay = (): void => {
+        this.fileDragDepth = 0
+        this.currentInputs.setFileDragActive(false)
+        this.setState({ isFileDropOverlayOpen: false })
+    }
+
+    closeDroppedKindleImport = (): void => {
+        this.setState({ droppedKindleImport: null })
+    }
+
+    openFilePicker = (): void => {
+        this.filePickerInput?.click()
+    }
+
+    handleFileDragEnter = (event: FileDragEvent): void => {
+        if (!isFileDrag(event.dataTransfer)) {
+            return
+        }
+        event.preventDefault()
+        this.fileDragDepth += 1
+        this.currentInputs.setFileDragActive(true)
+    }
+
+    handleFileDragOver = (event: FileDragEvent): void => {
+        if (!isFileDrag(event.dataTransfer)) {
+            return
+        }
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        const { getIsFileDragActive, setFileDragActive } = this.currentInputs
+        if (!getIsFileDragActive()) {
+            setFileDragActive(true)
+        }
+    }
+
+    handleFileDragLeave = (event: FileDragEvent): void => {
+        if (!isFileDrag(event.dataTransfer)) {
+            return
+        }
+        event.preventDefault()
+        this.fileDragDepth = Math.max(0, this.fileDragDepth - 1)
+        if (this.fileDragDepth === 0) {
+            this.currentInputs.setFileDragActive(false)
+        }
+    }
+
+    handleFileDrop = (event: FileDragEvent): boolean => {
+        if (!isFileDrag(event.dataTransfer)) {
+            return false
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        this.closeFileDropOverlay()
+        return this.importDashboardFiles(Array.from(event.dataTransfer.files))
+    }
+
+    handleFilePickerChange = (event: {
+        currentTarget: HTMLInputElement
+    }): void => {
+        const selectedFiles = Array.from(event.currentTarget.files ?? [])
+        event.currentTarget.value = ''
+        if (selectedFiles.length === 0) {
+            return
+        }
+        this.setState({ isFileDropOverlayOpen: false })
+        this.importDashboardFiles(selectedFiles)
+    }
+
+    private importDashboardFiles(files: File[]): boolean {
+        if (files.length === 0) {
+            return false
+        }
+        const kindleClippingsFile = files.find(isKindleClippingsDropFile)
+        if (kindleClippingsFile) {
+            void this.openKindleClippingsImport(kindleClippingsFile)
+            return true
+        }
+        void this.currentInputs.uploadDroppedFiles(files)
+        return true
+    }
+
+    private async openKindleClippingsImport(file: File): Promise<void> {
+        const { kindleClippingsTool, events } = this.currentInputs
+        try {
+            const previousManualImportStartedAt =
+                await kindleClippingsTool.getLastManualImportStartedAt()
+            this.setState({
+                droppedKindleImport: {
+                    fileName: file.name,
+                    sourceText: await file.text(),
+                    manualImportStartedAt: Date.now(),
+                    previousManualImportStartedAt,
+                },
+            })
+        } catch (error) {
+            events.emitDetached({
+                type: 'showError',
+                errorCategory: 'red',
+                message:
+                    error instanceof Error
+                        ? error.message
+                        : 'Failed to read My Clippings file.',
+            })
+        }
+    }
+}

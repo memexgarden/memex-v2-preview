@@ -1,0 +1,104 @@
+{
+    "manifest_version": 3,
+    "name": "Memex",
+    "version": "0.0.0",
+    "description": "Memex browser extension",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkdrb48ARN2RRebkHlTUV6W2POyeL750rvChhcdE2QMx2OVphD2wEvfaMqFZtAMWPxXMGfoSnZWgeg0Y/TIQqSwq1Qoy6bR4QQuZqvfRKqq3RB1tJ6Pw5+OiaT6sed8Xnnuo3nEuYPzSRx1lCA5iyvadgOxB6VNmzV/BwPeeJ/ZO7Qw/uWf4drM1ha+dmH5Kxfp6lzHPcIcyi1qg9rLPgufjE+2lwmB4Zy6r5duxYOq1BDhWAls6EMPy4YaZ47NAnmcLvGpH4dX/QFfkqvhzlpiiBZSjgAVSSIIbuF5LR9RAuq62q4WEL1yzVWZuff1WfF9L8aqhvY+GV7w1ckDhGWQIDAQAB",
+    "permissions": [
+        "contextMenus",
+        "storage",
+        "tabs",
+        "unlimitedStorage",
+        "offscreen",
+        "webNavigation",
+        "commands",
+        "alarms",
+        "scripting"
+    ],
+    "commands": {
+        "reload": {
+            "suggested_key": {
+                "default": "Ctrl+Shift+E",
+                "mac": "Command+Shift+E"
+            },
+            "description": "Reload the extension"
+        }
+    },
+    "host_permissions": [
+        "<all_urls>",
+        "https://memex.garden/*",
+        "https://www.google.com/*",
+        "https://*.gstatic.com/*",
+        "https://amazon.com/*",
+        "https://*.amazon.com/*",
+        "https://amazon.co.uk/*",
+        "https://*.amazon.co.uk/*",
+        "https://amazon.de/*",
+        "https://*.amazon.de/*",
+        "https://amazon.co.jp/*",
+        "https://*.amazon.co.jp/*",
+        "https://amazon.ca/*",
+        "https://*.amazon.ca/*",
+        "https://amazon.com.au/*",
+        "https://*.amazon.com.au/*"
+    ],
+    "content_scripts": [
+        {
+            "matches": [
+                "https://x.com/*",
+                "https://*.x.com/*",
+                "https://twitter.com/*",
+                "https://*.twitter.com/*"
+            ],
+            "js": ["twitter-main-world.js"],
+            "run_at": "document_start",
+            "world": "MAIN"
+        },
+        {
+            "matches": ["<all_urls>"],
+            "exclude_matches": ["https://accounts.google.com/v3/signin*"],
+            "js": ["pdf-probe.js"],
+            "all_frames": true,
+            "match_about_blank": true,
+            "match_origin_as_fallback": true
+        },
+        {
+            "matches": ["<all_urls>"],
+            "exclude_matches": ["https://accounts.google.com/v3/signin*"],
+            "js": ["content-script.js"],
+            "all_frames": false
+        }
+    ],
+    "icons": {
+        "16": "public/files/icons/logo-16.png",
+        "48": "public/files/icons/logo-48.png",
+        "128": "public/files/icons/logo-128.png"
+    },
+    "action": {
+        "default_icon": {
+            "16": "public/files/icons/logo-16.png",
+            "48": "public/files/icons/logo-48.png",
+            "128": "public/files/icons/logo-128.png"
+        }
+    },
+    "background": {
+        "service_worker": "background.js"
+    },
+    "content_security_policy": {
+        "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; frame-src 'self' https://memex.garden/ https://feedback.memex.garden/ https://help.memex.garden/ https://*.featurebase.app;"
+    },
+    "options_ui": {
+        "page": "options.html",
+        "open_in_tab": true
+    },
+    "web_accessible_resources": [
+        {
+            "resources": ["public/files/icons/*", "public/files/fonts/*"],
+            "matches": ["<all_urls>"]
+        },
+        {
+            "resources": ["content-script-ui.js", "content-script-chunks/*"],
+            "matches": ["<all_urls>"]
+        }
+    ]
+}

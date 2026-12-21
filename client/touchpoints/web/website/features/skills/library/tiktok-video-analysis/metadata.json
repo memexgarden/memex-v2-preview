@@ -1,0 +1,34 @@
+{
+    "id": "tiktok-video-analysis",
+    "title": "Analyze Winning TikTok Formats",
+    "description": "Help agents analyze winning TikTok formats saved in Memex, build a reusable format library, and turn sourced ideas into short-form video scripts.",
+    "seoTitle": "Analyze Winning TikTok Formats With AI | Memex Skill",
+    "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to analyze winning TikTok videos, extract repeatable content formats, and write scripts from saved articles, PDFs, tweets, YouTube videos, Reddit posts, and research.",
+    "seoKeywords": [
+        "AI TikTok video analysis",
+        "copy winning TikTok video formats",
+        "TikTok script writing from research",
+        "build a TikTok content format library",
+        "Memex skill for short form video strategy"
+    ],
+    "faq": [
+        {
+            "question": "How can I analyze winning TikTok videos with AI?",
+            "answer": "Use this skill to make the agent retrieve TikTok examples from Memex, fetch transcripts, cover images, descriptions, metrics, and notes, then identify the hook, structure, proof, pacing, and reusable format."
+        },
+        {
+            "question": "How do I build a library of TikTok formats I can reuse?",
+            "answer": "Tag strong examples in Memex with labels such as #tiktok-winning-formats, ask the agent to analyze each format, and save the resulting markdown analyses to a folder you choose outside Memex."
+        },
+        {
+            "question": "Can AI write TikTok scripts from articles, PDFs, tweets, YouTube videos, and Reddit posts?",
+            "answer": "Yes. Provide source tags or direct URLs, then ask the agent to index or fetch the material through Memex so transcripts, OCR, structured metadata, and discussion context can shape the script."
+        },
+        {
+            "question": "What should I copy from a high-performing TikTok video?",
+            "answer": "Copy the repeatable structure, hook type, tension, proof pattern, visual rhythm, and payoff. Do not blindly copy the creator's personality, niche-specific claims, or unsupported performance assumptions."
+        }
+    ],
+    "tags": ["marketing"],
+    "featured": true
+}

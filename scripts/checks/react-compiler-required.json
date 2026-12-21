@@ -1,0 +1,11 @@
+[
+    "client/src/features/dashboard/ui/index.tsx › DashboardInner",
+    "client/src/features/resource-picker/ui/index.tsx › ResourcePickerList",
+    "client/src/features/search/ui/result-cards/index.tsx › UniversalResultCard",
+    "client/src/features/search/ui/search-container/index.tsx › SearchComponentInner",
+    "client/src/features/search/ui/search-container/index.tsx › SearchContentResultCard",
+    "client/src/features/search/ui/search-container/index.tsx › SearchResultCardSlot",
+    "client/src/features/search/ui/search-container/index.tsx › SearchResultsPane",
+    "client/src/features/search/ui/search-filter-sidebar/index.tsx › SearchFilterSidebarContent",
+    "client/src/features/tag-picker/ui/index.tsx › TagPicker"
+]

@@ -1,0 +1,23 @@
+{
+    "date": "2026-12-03",
+    "files": [
+        "AGENTS.md",
+        "package.json",
+        "docs/for-agents-internal/instance/AGENTS.md",
+        ".agents/skills/sync-memex/SKILL.md",
+        ".agents/skills/customize-memex/SKILL.md",
+        ".claude/skills/sync-memex",
+        ".claude/skills/customize-memex",
+        "scripts/memex-sync/cli.ts",
+        "scripts/memex-sync/common.ts",
+        "scripts/memex-sync/customizations.ts",
+        "scripts/memex-sync/plan.ts",
+        "scripts/memex-sync/apply.ts",
+        "scripts/memex-sync/decisions.ts",
+        "scripts/memex-sync/finish.ts"
+    ],
+    "summary": "Adds `pnpm run memex:sync`, which updates a changed copy of Memex (an instance with memex-version.json) from Memex upstream. It replays each upstream commit, stops at every conflict or failed per-commit check, lets an agent weave the change with the owner's customizations, and halts for the owner only when intents conflict. Owner changes are logged with their intent in customizations/.",
+    "breakingChanges": "",
+    "userFacingImprovements": "Owners of self-hosted instances can take Memex updates without losing their own changes. Only the owner can skip an upstream commit or decide an intent conflict.",
+    "refactors": ""
+}

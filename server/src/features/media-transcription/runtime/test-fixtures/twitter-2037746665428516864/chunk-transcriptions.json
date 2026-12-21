@@ -1,0 +1,582 @@
+{
+    "version": 1,
+    "fixtureId": "twitter-2037746665428516864",
+    "sourceUrl": "https://video.twimg.com/amplify_video/2037746665428516864/pl/y3zefRH5nvF4ue5J.m3u8",
+    "chunkCount": 1,
+    "chunks": [
+        {
+            "chunkIndex": 0,
+            "contentType": "audio/mp4",
+            "cutReason": "final-tail",
+            "endMs": 531975,
+            "fileName": "chunk-0.m4a",
+            "response": {
+                "text": " On first pass, we've defeated every single jammer that the US military has put us up against. So we played a bit of a prank on the soldiers. They knew our frequencies we were operating on. We'd already done a bunch of testing runs and they collected data. We flew seven kilometers over to the jammer and then just hovered in front of them for like 10 minutes. After 10 minutes, with five jammers going at once, they got to taking out one of our control links. We have two. We asked them on the radio, like, hey, can you guys see the payload? And they're like, yep, We see you have a payload. And we're like, no, can you see what the payload is? We strapped a jar of Smucker's Strawberry Jam to our drone as the payload. And then the soldier saw the Smucker's Jam. The jammer has been defeated by the jam. In a real world scenario, we would just have come in and hit the target. Today, I have the pleasure of sitting down with Soren Monroe Anderson, the co-founder and CEO of Neuros. Neuros is, I think, today the biggest FPV drone maker in America. When I interviewed you last, I think you were just moving into your old warehouse, which has like a max capacity of 10, 20, 30,000 drones a year. And we are now in your new 250,000 square foot warehouse with a max capacity of a million drones per year. Do you want to just start with like what was the ramp like at that old warehouse and what are you going to be able to do here? Yeah, so we moved into our old facility in March of 2024. We had been in a very small garage before that. We had built like a couple hundred drones out of that little garage, but we knew ramping production capacity was kind of the number one goal of the company at that point. And we wanted to be able to, we didn't have the orders for lots of drones, but we wanted to be able to say like, look, we can do it. It took us about six months after moving into that facility to really have like a real assembly line going that we could kind of credibly say like, give us the order, we'll start delivering. Um, but it wasn't until early 2025 that we were really, um, like shipping more than a few hundred drones per month. So it's honestly been a really fast ramp up over the last 12 months. And also just to fill that facility not just from the production side but the team size uh you we were near us with 16 people when 2025 started And we are currently about 125 And I'd guess that number is going to be even higher just by the time this interview comes out. We're growing the team very rapidly. Almost to next year. Yeah. At this rate, yeah. So, you know, we thought we only had like a, I think three-year lease on the old building. So it's not like we were planning to be in there for a really long time, but we did, you know, we really pushed the old facility to its limits now with both production and engineering. And so when we were, we started looking for a new building actually almost a year ago now, because we were very picky on certain things. So we wanted to start the process early and we went through a few different phases of like what size of building we were going to get. And, you know, we ended up landing on this 250,000 because we, over the past 12 months, have really oriented the company around being the first American drone company that can build a million drones per year. So we wanted to spec a facility that could support that goal and not just assembly and test, but component manufacturing. We've been, with our current production, running into limitations on what we can get from suppliers outside of China. And we've sort of known for a long time that to do what we want to do eventually, it will really involve vertical integration. But with the demand signal we're seeing right now from the US government and from our allied partners, and just the, honestly, just the direction that the world is going and how important FPV systems are. Building massive sovereign capacity is really our number one mandate. So we wanted to find a size facility that could support the long-term growth of the company, not be another two, three-year stepping stone, be something that we can actually build into the global headquarters of NEROS It be a lot of construction even to just get the office space that we need in here And then you know an empty building doesn't equal a million drones per year. There's huge CapEx investments and build out and just great engineering that needs to be done to actually turn this into a factory. So it's, you know, we haven't done the thing, but we've bought ourself a canvas to do the thing. basically have all the paints and the canvas ready to go and now you just got to go paint something. Yeah. I'd say the paint is still, you know, some of that's still lacking with talent that we need to hire. You know, we have an amazing team and we have the right building blocks, but we got to get a lot more great people in to be able to do this. Very few people have kind of had a pulse like you have on how the Russia-Ukraine conflict has kind of evolved. So do you want to just talk about what it was like going into early 2022 and what's happened over the past three and a half years yeah coming up on i mean basically four years now uh yeah you know neuras has not been around for for all of that uh but i've i've been closely tracking since the full-scale invasion started and when it started it was a very impactful moment for me and i've talked about this in the past, so I won't go totally deep into that. But it's been very, very interesting to see how it's made the world react to the technology that Nearest is building. Because we sort of had our own ideas even before we saw the Ukrainians doing it. And before Nearest was a company, we had our own ideas of drone racing technology applied to defense applications and you know, thought it could be meaningful, but couldn't prove it really. And then the Ukrainians went and proved it. And then in 2023, when we were starting the company, we were just focused on building a better product for the Ukrainians that we were working with. And the excitement from the US side was really limited There was like most people in the Pentagon did not care about small quadcopters kind of understandably because they had not been a meaningful capability increase for the most part from what they had seen Focusing on Ukraine for the first 12 months of the company was, I think, the right decision, because we ended up making a much more useful product out of that. And it's still a really big focus of the company. But it's been interesting to see that the, you know, the mindset in America has totally flipped 180. Small drones are now a top priority from, you know, the senior leaders of the Pentagon and of the country. So we definitely started at the right time and built up a... Like a competency incredibly fast. Exactly. We built up a competency and then we were ready to deliver for these initial programs that the U.S. is spinning up. And now we are trying to build capacity ahead of the government actually putting out contracts for millions of drones per year. There's been some talk from the Pentagon and from the Army saying that they're going to try to acquire a million drones over the next year or two. Nobody exists to deliver that right now. And I think that's not going to happen on a one or two year timeline. I think two to three years, we're going to start to be able to deliver that. And the country is going to start to be able to deliver that. And we're going to push to go as fast as possible. But the government is trying to provide some amount of demand signal. Industry is responding. I would say we are out ahead in terms of FPV drone manufacturers, just in terms of our actual proven production scale. And now with this facility, again, it's just a big empty box right now. but it will be the largest small drone factory in America. And yeah, it's gonna allow us to, the way we think about it is it's going to allow us to create credible deterrence. I think under this scale and without having the blueprint for factories like this, America does not have credible deterrence. And so that's what we were trying to build to put it most simply.",
+                "segments": [
+                    {
+                        "start": 0,
+                        "end": 4.66,
+                        "text": " On first pass, we've defeated every single jammer that the US military has put us up against."
+                    },
+                    {
+                        "start": 4.78,
+                        "end": 8.84,
+                        "text": " So we played a bit of a prank on the soldiers. They knew our frequencies we were operating on."
+                    },
+                    {
+                        "start": 8.94,
+                        "end": 13.18,
+                        "text": " We'd already done a bunch of testing runs and they collected data. We flew seven kilometers"
+                    },
+                    {
+                        "start": 13.18,
+                        "end": 18.8,
+                        "text": " over to the jammer and then just hovered in front of them for like 10 minutes. After 10 minutes,"
+                    },
+                    {
+                        "start": 18.92,
+                        "end": 23.74,
+                        "text": " with five jammers going at once, they got to taking out one of our control links. We have two."
+                    },
+                    {
+                        "start": 23.92,
+                        "end": 26.6,
+                        "text": " We asked them on the radio, like, hey, can you guys see the payload? And they're like, yep,"
+                    },
+                    {
+                        "start": 26.6,
+                        "end": 27.36,
+                        "text": " We see you have a payload."
+                    },
+                    {
+                        "start": 27.52,
+                        "end": 29.12,
+                        "text": " And we're like, no, can you see what the payload is?"
+                    },
+                    {
+                        "start": 29.22,
+                        "end": 34.6,
+                        "text": " We strapped a jar of Smucker's Strawberry Jam to our drone as the payload."
+                    },
+                    {
+                        "start": 34.78,
+                        "end": 37.22,
+                        "text": " And then the soldier saw the Smucker's Jam."
+                    },
+                    {
+                        "start": 37.5,
+                        "end": 39.4,
+                        "text": " The jammer has been defeated by the jam."
+                    },
+                    {
+                        "start": 39.58,
+                        "end": 43.28,
+                        "text": " In a real world scenario, we would just have come in and hit the target."
+                    },
+                    {
+                        "start": 45.38,
+                        "end": 48.28,
+                        "text": " Today, I have the pleasure of sitting down with Soren Monroe Anderson,"
+                    },
+                    {
+                        "start": 48.66,
+                        "end": 50.52,
+                        "text": " the co-founder and CEO of Neuros."
+                    },
+                    {
+                        "start": 50.8,
+                        "end": 55.44,
+                        "text": " Neuros is, I think, today the biggest FPV drone maker in America."
+                    },
+                    {
+                        "start": 55.44,
+                        "end": 63.54,
+                        "text": " When I interviewed you last, I think you were just moving into your old warehouse, which has like a max capacity of 10, 20, 30,000 drones a year."
+                    },
+                    {
+                        "start": 63.72,
+                        "end": 68.92,
+                        "text": " And we are now in your new 250,000 square foot warehouse with a max capacity of a million drones per year."
+                    },
+                    {
+                        "start": 69.26,
+                        "end": 74.44,
+                        "text": " Do you want to just start with like what was the ramp like at that old warehouse and what are you going to be able to do here?"
+                    },
+                    {
+                        "start": 75.18,
+                        "end": 80.28,
+                        "text": " Yeah, so we moved into our old facility in March of 2024."
+                    },
+                    {
+                        "start": 81.14,
+                        "end": 83.96,
+                        "text": " We had been in a very small garage before that."
+                    },
+                    {
+                        "start": 83.96,
+                        "end": 93.64,
+                        "text": " We had built like a couple hundred drones out of that little garage, but we knew ramping production capacity was kind of the number one goal of the company at that point."
+                    },
+                    {
+                        "start": 95.32,
+                        "end": 100.74,
+                        "text": " And we wanted to be able to, we didn't have the orders for lots of drones, but we wanted to be able to say like, look, we can do it."
+                    },
+                    {
+                        "start": 100.74,
+                        "end": 112.96,
+                        "text": " It took us about six months after moving into that facility to really have like a real assembly line going that we could kind of credibly say like, give us the order, we'll start delivering."
+                    },
+                    {
+                        "start": 112.96,
+                        "end": 120.46,
+                        "text": " Um, but it wasn't until early 2025 that we were really, um, like shipping more than a few hundred drones per month."
+                    },
+                    {
+                        "start": 120.46,
+                        "end": 125.46,
+                        "text": " So it's honestly been a really fast ramp up over the last 12 months."
+                    },
+                    {
+                        "start": 125.46,
+                        "end": 140.31229,
+                        "text": " And also just to fill that facility not just from the production side but the team size uh you we were near us with 16 people when 2025 started And we are currently about 125"
+                    },
+                    {
+                        "start": 141.25229,
+                        "end": 143.25229,
+                        "text": " And I'd guess that number is going to be even higher"
+                    },
+                    {
+                        "start": 143.25229,
+                        "end": 145.2723,
+                        "text": " just by the time this interview comes out."
+                    },
+                    {
+                        "start": 145.2723,
+                        "end": 147.7723,
+                        "text": " We're growing the team very rapidly."
+                    },
+                    {
+                        "start": 148.25229,
+                        "end": 148.83229,
+                        "text": " Almost to next year."
+                    },
+                    {
+                        "start": 149.11229,
+                        "end": 149.59229,
+                        "text": " Yeah."
+                    },
+                    {
+                        "start": 150.55229,
+                        "end": 151.79228,
+                        "text": " At this rate, yeah."
+                    },
+                    {
+                        "start": 153.05229,
+                        "end": 156.93228,
+                        "text": " So, you know, we thought we only had like a,"
+                    },
+                    {
+                        "start": 156.93228,
+                        "end": 159.25229,
+                        "text": " I think three-year lease on the old building."
+                    },
+                    {
+                        "start": 159.49228,
+                        "end": 163.17229,
+                        "text": " So it's not like we were planning to be in there for a really long time,"
+                    },
+                    {
+                        "start": 163.37228,
+                        "end": 165.71228,
+                        "text": " but we did, you know,"
+                    },
+                    {
+                        "start": 165.97229,
+                        "end": 170.61229,
+                        "text": " we really pushed the old facility to its limits now with both production and"
+                    },
+                    {
+                        "start": 170.61229,
+                        "end": 173.45229,
+                        "text": " engineering. And so when we were,"
+                    },
+                    {
+                        "start": 173.71228,
+                        "end": 178.61229,
+                        "text": " we started looking for a new building actually almost a year ago now,"
+                    },
+                    {
+                        "start": 179.19229,
+                        "end": 181.71228,
+                        "text": " because we were very picky on certain things."
+                    },
+                    {
+                        "start": 182.05229,
+                        "end": 185.47229,
+                        "text": " So we wanted to start the process early and we went through a few different"
+                    },
+                    {
+                        "start": 185.47229,
+                        "end": 191.6323,
+                        "text": " phases of like what size of building we were going to get. And, you know, we ended up landing"
+                    },
+                    {
+                        "start": 191.6323,
+                        "end": 199.43228,
+                        "text": " on this 250,000 because we, over the past 12 months, have really oriented the company around"
+                    },
+                    {
+                        "start": 199.43228,
+                        "end": 203.1323,
+                        "text": " being the first American drone company that can build a million drones per year."
+                    },
+                    {
+                        "start": 203.7923,
+                        "end": 211.47229,
+                        "text": " So we wanted to spec a facility that could support that goal and not just assembly and test,"
+                    },
+                    {
+                        "start": 211.47229,
+                        "end": 217.9123,
+                        "text": " but component manufacturing. We've been, with our current production, running into limitations"
+                    },
+                    {
+                        "start": 217.9123,
+                        "end": 225.23228,
+                        "text": " on what we can get from suppliers outside of China. And we've sort of known for a long time"
+                    },
+                    {
+                        "start": 225.23228,
+                        "end": 229.49228,
+                        "text": " that to do what we want to do eventually, it will really involve vertical integration."
+                    },
+                    {
+                        "start": 230.1323,
+                        "end": 236.11229,
+                        "text": " But with the demand signal we're seeing right now from the US government and from our allied"
+                    },
+                    {
+                        "start": 236.11229,
+                        "end": 240.75229,
+                        "text": " partners, and just the, honestly, just the direction that the world is going and how"
+                    },
+                    {
+                        "start": 240.75229,
+                        "end": 247.67229,
+                        "text": " important FPV systems are. Building massive sovereign capacity is really our number one"
+                    },
+                    {
+                        "start": 247.67229,
+                        "end": 254.65228,
+                        "text": " mandate. So we wanted to find a size facility that could support the long-term growth of the company,"
+                    },
+                    {
+                        "start": 254.89229,
+                        "end": 259.55228,
+                        "text": " not be another two, three-year stepping stone, be something that we can actually build into"
+                    },
+                    {
+                        "start": 259.55228,
+                        "end": 272.88458,
+                        "text": " the global headquarters of NEROS It be a lot of construction even to just get the office space that we need in here And then you know an empty building"
+                    },
+                    {
+                        "start": 272.88458,
+                        "end": 274.44458,
+                        "text": " doesn't equal a million drones per year."
+                    },
+                    {
+                        "start": 275.1446,
+                        "end": 279.00458,
+                        "text": " There's huge CapEx investments and build out"
+                    },
+                    {
+                        "start": 279.00458,
+                        "end": 282.3446,
+                        "text": " and just great engineering that needs to be done"
+                    },
+                    {
+                        "start": 282.3446,
+                        "end": 284.10458,
+                        "text": " to actually turn this into a factory."
+                    },
+                    {
+                        "start": 284.8246,
+                        "end": 288.0846,
+                        "text": " So it's, you know, we haven't done the thing,"
+                    },
+                    {
+                        "start": 288.2646,
+                        "end": 290.7046,
+                        "text": " but we've bought ourself a canvas to do the thing."
+                    },
+                    {
+                        "start": 290.9846,
+                        "end": 294.9046,
+                        "text": " basically have all the paints and the canvas ready to go and now you just got to go paint something."
+                    },
+                    {
+                        "start": 295.3046,
+                        "end": 302.4246,
+                        "text": " Yeah. I'd say the paint is still, you know, some of that's still lacking with talent that we need to"
+                    },
+                    {
+                        "start": 302.4246,
+                        "end": 309.06458,
+                        "text": " hire. You know, we have an amazing team and we have the right building blocks, but we got to"
+                    },
+                    {
+                        "start": 309.06458,
+                        "end": 315.66458,
+                        "text": " get a lot more great people in to be able to do this. Very few people have kind of had a pulse"
+                    },
+                    {
+                        "start": 315.66458,
+                        "end": 320.5246,
+                        "text": " like you have on how the Russia-Ukraine conflict has kind of evolved. So do you want to just talk"
+                    },
+                    {
+                        "start": 320.5246,
+                        "end": 326.3246,
+                        "text": " about what it was like going into early 2022 and what's happened over the past three and a half"
+                    },
+                    {
+                        "start": 326.3246,
+                        "end": 331.9846,
+                        "text": " years yeah coming up on i mean basically four years now uh yeah you know neuras has not been"
+                    },
+                    {
+                        "start": 331.9846,
+                        "end": 338.2846,
+                        "text": " around for for all of that uh but i've i've been closely tracking since the full-scale invasion"
+                    },
+                    {
+                        "start": 338.2846,
+                        "end": 343.2846,
+                        "text": " started and when it started it was a very impactful moment for me and i've talked about"
+                    },
+                    {
+                        "start": 343.2846,
+                        "end": 350.8046,
+                        "text": " this in the past, so I won't go totally deep into that. But it's been very, very interesting"
+                    },
+                    {
+                        "start": 350.8046,
+                        "end": 357.0246,
+                        "text": " to see how it's made the world react to the technology that Nearest is building. Because"
+                    },
+                    {
+                        "start": 357.0246,
+                        "end": 362.6446,
+                        "text": " we sort of had our own ideas even before we saw the Ukrainians doing it. And before Nearest was"
+                    },
+                    {
+                        "start": 362.6446,
+                        "end": 369.1446,
+                        "text": " a company, we had our own ideas of drone racing technology applied to defense applications and"
+                    },
+                    {
+                        "start": 369.1446,
+                        "end": 374.8246,
+                        "text": " you know, thought it could be meaningful, but couldn't prove it really. And then the Ukrainians"
+                    },
+                    {
+                        "start": 374.8246,
+                        "end": 382.06458,
+                        "text": " went and proved it. And then in 2023, when we were starting the company, we were just focused on"
+                    },
+                    {
+                        "start": 382.06458,
+                        "end": 387.8646,
+                        "text": " building a better product for the Ukrainians that we were working with. And the excitement from the"
+                    },
+                    {
+                        "start": 387.8646,
+                        "end": 406.51688,
+                        "text": " US side was really limited There was like most people in the Pentagon did not care about small quadcopters kind of understandably because they had not been a meaningful capability increase for the most part from what they had seen Focusing on Ukraine for the first"
+                    },
+                    {
+                        "start": 406.51688,
+                        "end": 414.61688,
+                        "text": " 12 months of the company was, I think, the right decision, because we ended up making a much more"
+                    },
+                    {
+                        "start": 414.61688,
+                        "end": 421.09686,
+                        "text": " useful product out of that. And it's still a really big focus of the company. But it's been"
+                    },
+                    {
+                        "start": 421.09686,
+                        "end": 425.69687,
+                        "text": " interesting to see that the, you know, the mindset in America has totally flipped 180."
+                    },
+                    {
+                        "start": 426.47687,
+                        "end": 432.01688,
+                        "text": " Small drones are now a top priority from, you know, the senior leaders of the Pentagon and"
+                    },
+                    {
+                        "start": 432.01688,
+                        "end": 438.85687,
+                        "text": " of the country. So we definitely started at the right time and built up a..."
+                    },
+                    {
+                        "start": 438.85687,
+                        "end": 440.37686,
+                        "text": " Like a competency incredibly fast."
+                    },
+                    {
+                        "start": 440.43686,
+                        "end": 445.29688,
+                        "text": " Exactly. We built up a competency and then we were ready to deliver for these initial programs"
+                    },
+                    {
+                        "start": 445.29688,
+                        "end": 446.51688,
+                        "text": " that the U.S. is spinning up."
+                    },
+                    {
+                        "start": 446.95688,
+                        "end": 450.59686,
+                        "text": " And now we are trying to build capacity"
+                    },
+                    {
+                        "start": 450.59686,
+                        "end": 453.33685,
+                        "text": " ahead of the government actually putting out contracts"
+                    },
+                    {
+                        "start": 453.33685,
+                        "end": 455.23688,
+                        "text": " for millions of drones per year."
+                    },
+                    {
+                        "start": 456.17688,
+                        "end": 458.17688,
+                        "text": " There's been some talk from the Pentagon"
+                    },
+                    {
+                        "start": 458.17688,
+                        "end": 460.73688,
+                        "text": " and from the Army saying"
+                    },
+                    {
+                        "start": 460.73688,
+                        "end": 463.09686,
+                        "text": " that they're going to try to acquire"
+                    },
+                    {
+                        "start": 463.09686,
+                        "end": 465.29688,
+                        "text": " a million drones over the next year or two."
+                    },
+                    {
+                        "start": 466.5569,
+                        "end": 468.73688,
+                        "text": " Nobody exists to deliver that right now."
+                    },
+                    {
+                        "start": 469.49686,
+                        "end": 471.59686,
+                        "text": " And I think that's not going to happen"
+                    },
+                    {
+                        "start": 471.59686,
+                        "end": 474.49686,
+                        "text": " on a one or two year timeline."
+                    },
+                    {
+                        "start": 474.49686,
+                        "end": 478.83685,
+                        "text": " I think two to three years, we're going to start to be able to deliver that."
+                    },
+                    {
+                        "start": 478.91687,
+                        "end": 481.03687,
+                        "text": " And the country is going to start to be able to deliver that."
+                    },
+                    {
+                        "start": 481.51688,
+                        "end": 483.61688,
+                        "text": " And we're going to push to go as fast as possible."
+                    },
+                    {
+                        "start": 484.81686,
+                        "end": 489.35687,
+                        "text": " But the government is trying to provide some amount of demand signal."
+                    },
+                    {
+                        "start": 489.71686,
+                        "end": 491.21686,
+                        "text": " Industry is responding."
+                    },
+                    {
+                        "start": 491.97687,
+                        "end": 499.43686,
+                        "text": " I would say we are out ahead in terms of FPV drone manufacturers, just in terms of our actual proven production scale."
+                    },
+                    {
+                        "start": 500.03687,
+                        "end": 504.31686,
+                        "text": " And now with this facility, again, it's just a big empty box right now."
+                    },
+                    {
+                        "start": 504.49686,
+                        "end": 509.49686,
+                        "text": " but it will be the largest small drone factory in America."
+                    },
+                    {
+                        "start": 511.53687,
+                        "end": 514.3569,
+                        "text": " And yeah, it's gonna allow us to,"
+                    },
+                    {
+                        "start": 514.3569,
+                        "end": 516.1769,
+                        "text": " the way we think about it is it's going to allow us"
+                    },
+                    {
+                        "start": 516.1769,
+                        "end": 517.9969,
+                        "text": " to create credible deterrence."
+                    },
+                    {
+                        "start": 517.9969,
+                        "end": 522.9969,
+                        "text": " I think under this scale and without having the blueprint"
+                    },
+                    {
+                        "start": 523.0769,
+                        "end": 524.8569,
+                        "text": " for factories like this,"
+                    },
+                    {
+                        "start": 524.8569,
+                        "end": 527.59686,
+                        "text": " America does not have credible deterrence."
+                    },
+                    {
+                        "start": 528.59686,
+                        "end": 530.83685,
+                        "text": " And so that's what we were trying to build"
+                    },
+                    {
+                        "start": 530.83685,
+                        "end": 531.9369,
+                        "text": " to put it most simply."
+                    }
+                ],
+                "transcription_info": {
+                    "duration": 531.94687075,
+                    "language": "English"
+                }
+            },
+            "source": "groq",
+            "startMs": 0
+        }
+    ],
+    "capturedAt": "2026-03-30T18:16:34.198Z"
+}

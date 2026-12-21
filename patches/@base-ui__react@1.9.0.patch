@@ -1,0 +1,89 @@
+diff --git a/.npmignore b/.npmignore
+deleted file mode 100644
+index 43370fa915f41f8f30bc80824ea230c03a680192..0000000000000000000000000000000000000000
+diff --git a/drawer/viewport/DrawerViewport.js b/drawer/viewport/DrawerViewport.js
+index 58242e1e3b8db08c78999202ce5ce420da9ef011..6076566eede050ec39cf94feb8faa65fed27fb5f 100644
+--- a/drawer/viewport/DrawerViewport.js
++++ b/drawer/viewport/DrawerViewport.js
+@@ -521,6 +521,15 @@ const DrawerViewport = exports.DrawerViewport = /*#__PURE__*/React.forwardRef(fu
+     reset: resetSwipe
+   } = swipe;
+   resetSwipeRef.current = resetSwipe;
++  // Patched (memex): a nested drawer that opens during a press, such as a long press that opens
++  // an actions sheet, turns the swipe off before the release arrives. The drawer then stays
++  // marked as swiping and does not stack behind the nested drawer. End that swipe when the
++  // nested drawer opens.
++  (0, _useIsoLayoutEffect.useIsoLayoutEffect)(() => {
++    if (nestedDrawerOpen && swipingRef.current) {
++      resetSwipe();
++    }
++  }, [nestedDrawerOpen, resetSwipe]);
+   React.useEffect(() => {
+     const rootElement = viewportElement ?? popupElementState;
+     // A non-passive document listener makes all touch scrolling wait on the main thread.
+@@ -856,10 +865,21 @@ function shouldYieldTouchMove(touchState, event, touch, isVerticalScrollAxis) {
+   // Attribution happens once per gesture. Re-arbitrating after the drawer axis has won would let
+   // the pre-attribution branches below fire mid-drag (the slop is measured from the touch origin,
+   // which is never re-baselined), freezing the popup and dropping `preventDefault()`.
+-  if (touchState.drawerAxisAttributed || touchState.allowSwipe === true || !touchState.hasCrossAxisGestureTarget) {
++  if (touchState.drawerAxisAttributed || touchState.allowSwipe === true) {
+     return false;
+   }
+ 
++  // Patched (memex): a tap whose finger moves a few pixels must stay a tap. Without a slop the
++  // first touchmove is claimed with `preventDefault()`, and iOS WebKit then drops the click.
++  if (!touchState.hasCrossAxisGestureTarget) {
++    const drawerAxisDelta = isVerticalScrollAxis ? touch.clientY - touchState.startY : touch.clientX - touchState.startX;
++    if (Math.abs(drawerAxisDelta) >= AXIS_LOCK_SLOP) {
++      touchState.drawerAxisAttributed = true;
++      return false;
++    }
++    return true;
++  }
++
+   // A non-cancelable touchmove means the browser has already committed the gesture to a native
+   // scroll; claiming it for the swipe would drag the popup alongside the scrolling content.
+   if (!event.cancelable) {
+diff --git a/drawer/viewport/DrawerViewport.mjs b/drawer/viewport/DrawerViewport.mjs
+index 2cbf2cf08f26493e606c5b895bbb4e556c042e63..b8962cc1a6f19f0e0ba2553501813c1bfea1cb1e 100644
+--- a/drawer/viewport/DrawerViewport.mjs
++++ b/drawer/viewport/DrawerViewport.mjs
+@@ -515,6 +515,15 @@ export const DrawerViewport = /*#__PURE__*/React.forwardRef(function DrawerViewp
+     reset: resetSwipe
+   } = swipe;
+   resetSwipeRef.current = resetSwipe;
++  // Patched (memex): a nested drawer that opens during a press, such as a long press that opens
++  // an actions sheet, turns the swipe off before the release arrives. The drawer then stays
++  // marked as swiping and does not stack behind the nested drawer. End that swipe when the
++  // nested drawer opens.
++  useIsoLayoutEffect(() => {
++    if (nestedDrawerOpen && swipingRef.current) {
++      resetSwipe();
++    }
++  }, [nestedDrawerOpen, resetSwipe]);
+   React.useEffect(() => {
+     const rootElement = viewportElement ?? popupElementState;
+     // A non-passive document listener makes all touch scrolling wait on the main thread.
+@@ -850,10 +859,21 @@ function shouldYieldTouchMove(touchState, event, touch, isVerticalScrollAxis) {
+   // Attribution happens once per gesture. Re-arbitrating after the drawer axis has won would let
+   // the pre-attribution branches below fire mid-drag (the slop is measured from the touch origin,
+   // which is never re-baselined), freezing the popup and dropping `preventDefault()`.
+-  if (touchState.drawerAxisAttributed || touchState.allowSwipe === true || !touchState.hasCrossAxisGestureTarget) {
++  if (touchState.drawerAxisAttributed || touchState.allowSwipe === true) {
+     return false;
+   }
+ 
++  // Patched (memex): a tap whose finger moves a few pixels must stay a tap. Without a slop the
++  // first touchmove is claimed with `preventDefault()`, and iOS WebKit then drops the click.
++  if (!touchState.hasCrossAxisGestureTarget) {
++    const drawerAxisDelta = isVerticalScrollAxis ? touch.clientY - touchState.startY : touch.clientX - touchState.startX;
++    if (Math.abs(drawerAxisDelta) >= AXIS_LOCK_SLOP) {
++      touchState.drawerAxisAttributed = true;
++      return false;
++    }
++    return true;
++  }
++
+   // A non-cancelable touchmove means the browser has already committed the gesture to a native
+   // scroll; claiming it for the swipe would drag the popup alongside the scrolling content.
+   if (!event.cancelable) {

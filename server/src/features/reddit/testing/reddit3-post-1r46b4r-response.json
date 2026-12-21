@@ -1,0 +1,203 @@
+{
+    "status": 200,
+    "headers": {
+        "x-ratelimit-requests-limit": "100",
+        "x-ratelimit-requests-remaining": "93",
+        "x-ratelimit-requests-reset": "2035687"
+    },
+    "body": {
+        "meta": {
+            "version": "v1.0",
+            "status": 200,
+            "copywrite": "https://steadyapi.com",
+            "totalComments": 0
+        },
+        "body": {
+            "post": {
+                "approved_at_utc": null,
+                "subreddit": "HubermanSerious",
+                "selftext": "What do you think?  \nApp Store  \n[https://apps.apple.com/kz/app/first-morning-routine/id6757344123](https://apps.apple.com/kz/app/first-morning-routine/id6757344123)  \n  \nGoogle Play  \n[https://play.google.com/store/apps/details?id=com.trickybusinessllc.first](https://play.google.com/store/apps/details?id=com.trickybusinessllc.first)",
+                "user_reports": [],
+                "saved": false,
+                "mod_reason_title": null,
+                "gilded": 0,
+                "clicked": false,
+                "title": "Feeling like sh*t? Try the Huberman inspired morning Routine - framed as perfect 10 gymnastics routine | FIRST: Morning Routine",
+                "link_flair_richtext": [],
+                "subreddit_name_prefixed": "r/HubermanSerious",
+                "hidden": false,
+                "pwls": 6,
+                "link_flair_css_class": "",
+                "downs": 0,
+                "thumbnail_height": 140,
+                "top_awarded_type": null,
+                "hide_score": false,
+                "name": "t3_1r46b4r",
+                "quarantine": false,
+                "link_flair_text_color": "dark",
+                "upvote_ratio": 0.5,
+                "author_flair_background_color": null,
+                "ups": 0,
+                "total_awards_received": 0,
+                "media_embed": [],
+                "thumbnail_width": 140,
+                "author_flair_template_id": null,
+                "is_original_content": false,
+                "author_fullname": "t2_22gc1iw113",
+                "secure_media": {
+                    "reddit_video": {
+                        "bitrate_kbps": 5000,
+                        "fallback_url": "https://v.redd.it/2kd88if3wcjg1/CMAF_1080.mp4?source=fallback",
+                        "has_audio": true,
+                        "height": 1920,
+                        "width": 1080,
+                        "scrubber_media_url": "https://v.redd.it/2kd88if3wcjg1/CMAF_96.mp4",
+                        "dash_url": "https://v.redd.it/2kd88if3wcjg1/DASHPlaylist.mpd?a=1777180153%2CYjFiNmZjYmM0ODdkMDVjY2ViYzEwMmU0YjY1MDAyNDgyMmU4N2RmN2I1ZTMxMjUxYzlhYjcxZWUxNzk1YjMxNg%3D%3D&amp;amp;v=1&amp;amp;f=sd",
+                        "duration": 55,
+                        "hls_url": "https://v.redd.it/2kd88if3wcjg1/HLSPlaylist.m3u8?a=1777180153%2COWU2NTc1MTE3OTY3NTZlM2UwYTQxZGZmNDg5MjkzNzhhNDdjZGI1YTMyM2M3NjViYjJiMWNlNDY1MmE5NzAzNA%3D%3D&amp;amp;v=1&amp;amp;f=sd",
+                        "is_gif": false,
+                        "transcoding_status": "completed"
+                    }
+                },
+                "is_reddit_media_domain": true,
+                "is_meta": false,
+                "category": null,
+                "secure_media_embed": [],
+                "link_flair_text": "Helpful Resource",
+                "can_mod_post": false,
+                "score": 0,
+                "approved_by": null,
+                "is_created_from_ads_ui": false,
+                "author_premium": false,
+                "thumbnail": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=140&amp;amp;height=140&amp;amp;crop=1:1,smart&amp;amp;format=jpg&amp;amp;auto=webp&amp;amp;s=0707f18b819cc4739ffaf00a840819d8787249cb",
+                "edited": false,
+                "author_flair_css_class": null,
+                "author_flair_richtext": [],
+                "gildings": [],
+                "post_hint": "hosted:video",
+                "content_categories": null,
+                "is_self": false,
+                "subreddit_type": "public",
+                "created": 1771029669,
+                "link_flair_type": "text",
+                "wls": 6,
+                "removed_by_category": null,
+                "banned_by": null,
+                "author_flair_type": "text",
+                "domain": "v.redd.it",
+                "allow_live_comments": false,
+                "selftext_html": "&amp;lt;!-- SC_OFF --&amp;gt;&amp;lt;div class=\"md\"&amp;gt;&amp;lt;p&amp;gt;What do you think?&amp;lt;br/&amp;gt;\nApp Store&amp;lt;br/&amp;gt;\n&amp;lt;a href=\"https://apps.apple.com/kz/app/first-morning-routine/id6757344123\"&amp;gt;https://apps.apple.com/kz/app/first-morning-routine/id6757344123&amp;lt;/a&amp;gt;  &amp;lt;/p&amp;gt;\n\n&amp;lt;p&amp;gt;Google Play&amp;lt;br/&amp;gt;\n&amp;lt;a href=\"https://play.google.com/store/apps/details?id=com.trickybusinessllc.first\"&amp;gt;https://play.google.com/store/apps/details?id=com.trickybusinessllc.first&amp;lt;/a&amp;gt;&amp;lt;/p&amp;gt;\n&amp;lt;/div&amp;gt;&amp;lt;!-- SC_ON --&amp;gt;",
+                "likes": null,
+                "suggested_sort": null,
+                "banned_at_utc": null,
+                "url_overridden_by_dest": "https://v.redd.it/2kd88if3wcjg1",
+                "view_count": null,
+                "archived": false,
+                "no_follow": true,
+                "is_crosspostable": false,
+                "pinned": false,
+                "over_18": false,
+                "preview": {
+                    "images": [
+                        {
+                            "source": {
+                                "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?format=pjpg&amp;amp;auto=webp&amp;amp;s=04ec61f6fa2377010ff8cdc471be0a2e18008a22",
+                                "width": 1440,
+                                "height": 2560
+                            },
+                            "resolutions": [
+                                {
+                                    "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=108&amp;amp;crop=smart&amp;amp;format=pjpg&amp;amp;auto=webp&amp;amp;s=ee5aa2fd95b63ea3ca18cc53f07665a91a009ea3",
+                                    "width": 108,
+                                    "height": 192
+                                },
+                                {
+                                    "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=216&amp;amp;crop=smart&amp;amp;format=pjpg&amp;amp;auto=webp&amp;amp;s=1952046d25d083b8be44749bfd9bb3f42ad32f2f",
+                                    "width": 216,
+                                    "height": 384
+                                },
+                                {
+                                    "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=320&amp;amp;crop=smart&amp;amp;format=pjpg&amp;amp;auto=webp&amp;amp;s=8de3d09b93bbe268bfa2ea2cdfd6a5bfb31ab621",
+                                    "width": 320,
+                                    "height": 568
+                                },
+                                {
+                                    "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=640&amp;amp;crop=smart&amp;amp;format=pjpg&amp;amp;auto=webp&amp;amp;s=14c94d2156b126edd345ed5a8d817cfa2c5e119b",
+                                    "width": 640,
+                                    "height": 1137
+                                },
+                                {
+                                    "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=960&amp;amp;crop=smart&amp;amp;format=pjpg&amp;amp;auto=webp&amp;amp;s=26023a13d1092d269dda4cda6f0a654d75626615",
+                                    "width": 960,
+                                    "height": 1706
+                                },
+                                {
+                                    "url": "https://external-preview.redd.it/cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh.png?width=1080&amp;amp;crop=smart&amp;amp;format=pjpg&amp;amp;auto=webp&amp;amp;s=5b674cb1a7eb4ad5dbc15de1bf06f453f2ab48d3",
+                                    "width": 1080,
+                                    "height": 1920
+                                }
+                            ],
+                            "variants": [],
+                            "id": "cXlxb3d1ZjN3Y2pnMUpi3xfstwKJM_nS4fCtwu2hxn5bTo9G3Pl1WKHAoaXh"
+                        }
+                    ],
+                    "enabled": false
+                },
+                "all_awardings": [],
+                "awarders": [],
+                "media_only": false,
+                "link_flair_template_id": "4bddec52-b7f9-11ee-a86b-eaa9cfe1a8d1",
+                "can_gild": false,
+                "spoiler": false,
+                "locked": false,
+                "author_flair_text": null,
+                "treatment_tags": [],
+                "visited": false,
+                "removed_by": null,
+                "mod_note": null,
+                "distinguished": null,
+                "subreddit_id": "t5_amjyb5",
+                "author_is_blocked": false,
+                "mod_reason_by": null,
+                "num_reports": null,
+                "removal_reason": null,
+                "link_flair_background_color": "#ff66ac",
+                "id": "1r46b4r",
+                "is_robot_indexable": true,
+                "num_duplicates": 0,
+                "report_reasons": null,
+                "author": "_the_horses_mouth",
+                "discussion_type": null,
+                "num_comments": 0,
+                "send_replies": true,
+                "media": {
+                    "reddit_video": {
+                        "bitrate_kbps": 5000,
+                        "fallback_url": "https://v.redd.it/2kd88if3wcjg1/CMAF_1080.mp4?source=fallback",
+                        "has_audio": true,
+                        "height": 1920,
+                        "width": 1080,
+                        "scrubber_media_url": "https://v.redd.it/2kd88if3wcjg1/CMAF_96.mp4",
+                        "dash_url": "https://v.redd.it/2kd88if3wcjg1/DASHPlaylist.mpd?a=1777180153%2CYjFiNmZjYmM0ODdkMDVjY2ViYzEwMmU0YjY1MDAyNDgyMmU4N2RmN2I1ZTMxMjUxYzlhYjcxZWUxNzk1YjMxNg%3D%3D&amp;amp;v=1&amp;amp;f=sd",
+                        "duration": 55,
+                        "hls_url": "https://v.redd.it/2kd88if3wcjg1/HLSPlaylist.m3u8?a=1777180153%2COWU2NTc1MTE3OTY3NTZlM2UwYTQxZGZmNDg5MjkzNzhhNDdjZGI1YTMyM2M3NjViYjJiMWNlNDY1MmE5NzAzNA%3D%3D&amp;amp;v=1&amp;amp;f=sd",
+                        "is_gif": false,
+                        "transcoding_status": "completed"
+                    }
+                },
+                "contest_mode": false,
+                "author_patreon_flair": false,
+                "author_flair_text_color": null,
+                "permalink": "/r/HubermanSerious/comments/1r46b4r/feeling_like_sht_try_the_huberman_inspired/",
+                "stickied": false,
+                "url": "https://v.redd.it/2kd88if3wcjg1",
+                "subreddit_subscribers": 1452,
+                "created_utc": 1771029669,
+                "num_crossposts": 0,
+                "mod_reports": [],
+                "is_video": true
+            },
+            "post_comments": []
+        }
+    }
+}

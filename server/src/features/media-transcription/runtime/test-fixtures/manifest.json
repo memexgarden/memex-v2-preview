@@ -1,0 +1,110 @@
+{
+    "version": 1,
+    "fixtures": [
+        {
+            "id": "twitter-2037746665428516864",
+            "sourceUrl": "https://video.twimg.com/amplify_video/2037746665428516864/pl/y3zefRH5nvF4ue5J.m3u8",
+            "chunkTranscriptionsPath": "twitter-2037746665428516864/chunk-transcriptions.json",
+            "responseStatus": 200,
+            "capturedAt": "2026-03-30T18:16:34.200Z",
+            "mode": "synthetic_hls",
+            "syntheticHls": {
+                "segmentDurationMs": 3000,
+                "totalDurationMs": 531975,
+                "silenceWindowsMs": []
+            },
+            "playlistPath": "twitter-2037746665428516864/master.m3u8"
+        },
+        {
+            "id": "twitter-2037163584556601344",
+            "sourceUrl": "https://video.twimg.com/amplify_video/2037163584556601344/pl/qHzto0MZ5XtEJ2FD.m3u8",
+            "chunkTranscriptionsPath": "twitter-2037163584556601344/chunk-transcriptions.json",
+            "responseStatus": 200,
+            "capturedAt": "2026-03-30T18:16:51.823Z",
+            "mode": "synthetic_hls",
+            "syntheticHls": {
+                "segmentDurationMs": 3000,
+                "totalDurationMs": 2337682,
+                "silenceWindowsMs": [
+                    [889527, 909527],
+                    [1790000, 1810000]
+                ]
+            },
+            "playlistPath": "twitter-2037163584556601344/master.m3u8"
+        },
+        {
+            "id": "twitter-2038398539517038592",
+            "sourceUrl": "https://video.twimg.com/amplify_video/2038398539517038592/pl/9c-wMRJsKT0sBv6u.m3u8",
+            "chunkTranscriptionsPath": "twitter-2038398539517038592/chunk-transcriptions.json",
+            "responseStatus": 200,
+            "capturedAt": "2026-03-30T18:17:12.194Z",
+            "mode": "synthetic_hls",
+            "syntheticHls": {
+                "segmentDurationMs": 3000,
+                "totalDurationMs": 5058580,
+                "silenceWindowsMs": [
+                    [890536, 910536],
+                    [1792968, 1812968],
+                    [2697647, 2717647],
+                    [3598269, 3618269],
+                    [4495221, 4515221]
+                ]
+            },
+            "playlistPath": "twitter-2038398539517038592/master.m3u8"
+        },
+        {
+            "id": "twitter-2002993549122703360",
+            "sourceUrl": "https://video.twimg.com/amplify_video/2002993549122703360/pl/w-j8vUc_82dmjY1u.m3u8",
+            "chunkTranscriptionsPath": "twitter-2002993549122703360/chunk-transcriptions.json",
+            "responseStatus": 200,
+            "capturedAt": "2026-03-30T18:17:34.607Z",
+            "mode": "synthetic_hls",
+            "syntheticHls": {
+                "segmentDurationMs": 3000,
+                "totalDurationMs": 14033538,
+                "silenceWindowsMs": [
+                    [891639, 911639],
+                    [1792253, 1812253],
+                    [2693662, 2713662],
+                    [3591840, 3611840],
+                    [4495617, 4515617],
+                    [5390178, 5410178],
+                    [6289520, 6309520],
+                    [7189096, 7209096],
+                    [8088719, 8108719],
+                    [8986521, 9006521],
+                    [9887110, 9907110],
+                    [10785535, 10805535],
+                    [11691596, 11711596],
+                    [12593081, 12613081],
+                    [13493540, 13513540]
+                ]
+            },
+            "playlistPath": "twitter-2002993549122703360/master.m3u8"
+        },
+        {
+            "id": "twitter-1998043365942947841",
+            "sourceUrl": "https://video.twimg.com/amplify_video/1998043365942947841/pl/k4QM3EephAg7hNiE.m3u8",
+            "chunkTranscriptionsPath": "twitter-1998043365942947841/chunk-transcriptions.json",
+            "responseStatus": 200,
+            "capturedAt": "2026-03-30T18:17:53.488Z",
+            "mode": "synthetic_hls",
+            "syntheticHls": {
+                "segmentDurationMs": 3000,
+                "totalDurationMs": 8991576,
+                "silenceWindowsMs": [
+                    [884900, 904900],
+                    [1787648, 1807648],
+                    [2693144, 2713144],
+                    [3587604, 3607604],
+                    [4509224, 4529224],
+                    [5400983, 5420983],
+                    [6301622, 6321622],
+                    [7214547, 7234547],
+                    [8115495, 8135495]
+                ]
+            },
+            "playlistPath": "twitter-1998043365942947841/master.m3u8"
+        }
+    ]
+}

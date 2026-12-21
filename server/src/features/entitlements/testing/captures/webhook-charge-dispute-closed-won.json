@@ -1,0 +1,28 @@
+{
+    "provenance": {
+        "source": "Stripe test-mode event made by a real test-mode payment in server/src/features/entitlements/stripe-billing.test.ts, read from Stripe GET /v1/events (account API version), delivered to the local namespace stripe-webhook function; outcome is that function's real answer",
+        "provider": "stripe",
+        "capturedAt": "2026-12-08T02:03:05.178Z",
+        "redactions": [
+            "request.headers.stripe-signature",
+            "request.body.data.object.evidence.customer_email_address"
+        ]
+    },
+    "request": {
+        "method": "POST",
+        "url": "http://localhost/api/v1/functions/stripe-webhook",
+        "headers": {
+            "content-type": "application/json",
+            "stripe-signature": "[REDACTED]"
+        },
+        "body": "{\"id\":\"evt_1UkDk7FbLFjCGD4YT2CY5hKr\",\"object\":\"event\",\"api_version\":\"2020-08-27\",\"created\":1796695379,\"data\":{\"object\":{\"id\":\"du_1UkDjwFbLFjCGD4YKLs9Zf2Z\",\"object\":\"dispute\",\"amount\":1000,\"balance_transaction\":\"txn_1UkDjwFbLFjCGD4Ya2va0o2h\",\"balance_transactions\":[{\"id\":\"txn_1UkDjwFbLFjCGD4Ya2va0o2h\",\"object\":\"balance_transaction\",\"amount\":-1000,\"available_on\":1796695368,\"balance_type\":\"payments\",\"created\":1796695368,\"currency\":\"usd\",\"description\":\"Chargeback withdrawal for ch_3UkDjuFbLFjCGD4Y0BfHSl8s\",\"exchange_rate\":null,\"fee\":1500,\"fee_details\":[{\"amount\":1500,\"application\":null,\"currency\":\"usd\",\"description\":\"Dispute fee\",\"type\":\"stripe_fee\"}],\"net\":-2500,\"reporting_category\":\"dispute\",\"source\":\"du_1UkDjwFbLFjCGD4YKLs9Zf2Z\",\"status\":\"available\",\"type\":\"adjustment\"},{\"id\":\"txn_1UkDk6FbLFjCGD4Y2eGC7JCx\",\"object\":\"balance_transaction\",\"amount\":1000,\"available_on\":1796860800,\"balance_type\":\"payments\",\"created\":1796695377,\"currency\":\"usd\",\"description\":\"Chargeback reversal for ch_3UkDjuFbLFjCGD4Y0BfHSl8s\",\"exchange_rate\":null,\"fee\":0,\"fee_details\":[],\"net\":1000,\"reporting_category\":\"dispute_reversal\",\"source\":\"du_1UkDjwFbLFjCGD4YKLs9Zf2Z\",\"status\":\"pending\",\"type\":\"adjustment\"}],\"charge\":\"ch_3UkDjuFbLFjCGD4Y0BfHSl8s\",\"created\":1796695368,\"currency\":\"usd\",\"enhanced_eligibility_types\":[],\"evidence\":{\"access_activity_log\":null,\"appeal\":null,\"billing_address\":\"354 Oyster Point Blvd\\nSouth San Francisco, CA, 94080, US\",\"cancellation_policy\":null,\"cancellation_policy_disclosure\":null,\"cancellation_rebuttal\":null,\"customer_communication\":null,\"customer_email_address\":\"[REDACTED]\",\"customer_name\":\"Jenny Rosen\",\"customer_purchase_ip\":null,\"customer_signature\":null,\"duplicate_charge_documentation\":null,\"duplicate_charge_explanation\":null,\"duplicate_charge_id\":null,\"enhanced_evidence\":{},\"product_description\":null,\"receipt\":null,\"refund_policy\":null,\"refund_policy_disclosure\":null,\"refund_refusal_explanation\":null,\"service_date\":null,\"service_documentation\":null,\"shipping_address\":null,\"shipping_carrier\":null,\"shipping_date\":null,\"shipping_documentation\":null,\"shipping_tracking_number\":null,\"uncategorized_file\":null,\"uncategorized_text\":\"winning_evidence\"},\"evidence_details\":{\"due_by\":1797465599,\"enhanced_eligibility\":{},\"has_evidence\":true,\"past_due\":false,\"submission_count\":1,\"submission_method\":\"manual\"},\"intended_submission_method\":\"prefer_manual\",\"is_charge_refundable\":true,\"livemode\":false,\"metadata\":{},\"payment_intent\":\"pi_3UkDjuFbLFjCGD4Y0QaoAQNx\",\"payment_method_details\":{\"card\":{\"brand\":\"visa\",\"case_type\":\"chargeback\",\"network\":\"visa\",\"network_reason_code\":\"10.4\"},\"type\":\"card\"},\"reason\":\"fraudulent\",\"status\":\"won\"}},\"livemode\":false,\"pending_webhooks\":0,\"request\":{\"id\":null,\"idempotency_key\":null},\"type\":\"charge.dispute.closed\"}"
+    },
+    "outcome": {
+        "type": "response",
+        "status": 200,
+        "headers": {
+            "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "OK"
+    }
+}

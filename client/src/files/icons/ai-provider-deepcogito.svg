@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="deepcogito logo">
+  <rect width="256" height="256" rx="56" fill="#F4F6F8"/>
+  <rect x="1" y="1" width="254" height="254" rx="55" fill="none" stroke="#D7DEE5" stroke-width="2"/>
+  <image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAV1BMVEX///89TPV9h/ijqvpGVfVWY/b9/f9nc/dATvXp6/5EU/WwtvtKWPXi5P5we/dzfvjv8P+Ol/m+w/zX2v1kcPeAiviepvrCx/zf4f62vPvq7P7l5/6IkfnizERQAAAAqElEQVQ4jc2S2xKDIAxEiaIgoqLgpaX//50V24oMt5m+tOctswuBTRD6O7p+6BKyGCkAHUVErksMB7isQ/pUwUk1ebJU4ECkI+sZPObmYijs5bZR4RvYsp9qFhozsHcEG44Y2k/Zhg3s/H3NggZia/KdIdsCbplHAr+/Ks1iQfHVFCuPJrlblOKhqIPD0uiKJK6s3HEbMguD8iu3Ix6QWlrDNvSptf8RT+deBeyi4FGFAAAAAElFTkSuQmCC" x="36" y="36" width="184" height="184" preserveAspectRatio="xMidYMid meet"/>
+</svg>

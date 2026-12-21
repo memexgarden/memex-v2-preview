@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="robots" content="noindex,nofollow" />
+        <title>Memex</title>
+        <link
+            rel="icon"
+            type="image/png"
+            href="/public/files/icons/logo-128.webp"
+        />
+        <script>
+            ;(() => {
+                const stored = localStorage.getItem('memex-ext-ui-theme')
+                const theme =
+                    stored === 'light' || stored === 'dark'
+                        ? stored
+                        : matchMedia('(prefers-color-scheme: light)').matches
+                          ? 'light'
+                          : 'dark'
+                document.documentElement.dataset.memexTheme = theme
+                document.documentElement.style.colorScheme = theme
+            })()
+        </script>
+        <style>
+            html,
+            body,
+            #root {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+            }
+            html,
+            body {
+                background: #161616;
+                font-family:
+                    Inter,
+                    -apple-system,
+                    BlinkMacSystemFont,
+                    'Segoe UI',
+                    sans-serif;
+            }
+            html[data-memex-theme='light'],
+            html[data-memex-theme='light'] body {
+                background: #ffffff;
+            }
+        </style>
+        {{STYLES}}
+    </head>
+    <body>
+        <div id="root"></div>
+        <script>
+            // Native mobile WebViews inject the runtime config before the
+            // page loads; only other browsers fetch it. A parser-inserted
+            // classic script still runs before the deferred module entry.
+            if (!globalThis.__memexRuntimeConfig) {
+                document.write('<script src="/runtime-config.js"><\/script>')
+            }
+        </script>
+        <script type="module" src="{{ENTRY}}"></script>
+    </body>
+</html>

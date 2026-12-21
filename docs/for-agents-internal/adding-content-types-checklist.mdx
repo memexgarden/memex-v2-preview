@@ -1,0 +1,187 @@
+---
+title: 'Adding content types checklist'
+description: 'Required implementation checklist when adding a new content type'
+icon: 'check-square'
+---
+
+Use this checklist whenever you add a new content type. Treat it as required implementation scope, not optional guidance.
+
+## Purpose
+
+Ensure every new content type is wired end-to-end across:
+
+1. save (`content_entities`, `user_content_entities`, references)
+2. enrich (async metadata/media/transcript/image completion)
+3. index (canonical `content_search_chunks` + Qdrant lexical/vector indexing)
+4. UI rendering (search result cards)
+5. shared type definitions
+
+## Canonical flow
+
+`save-content-entity` -> `enrich-content` -> `index-content`
+
+- Save step must stay fast and minimal.
+- Enrichment step is where expensive or external post-processing belongs.
+- Indexing step runs after enrichment is marked complete via metadata status.
+
+Code anchors:
+
+- `server/functions/save-content-entity/index.ts`
+- `server/src/features/page-interactions/functions/save-content-entity.ts`
+- `server/functions/enrich-content/index.ts`
+- `server/src/features/content-enrichment/functions/enrich-content.ts`
+- `server/functions/index-content/index.ts`
+- `server/src/features/search/logic/index-content-worker.ts`
+
+## Checklist
+
+### 1) Types and content classification
+
+- [ ] Add or update the entity shape in `common/src/features/page-interactions/types.ts`.
+- [ ] Include the type in `ContentEntity` and `ContentType` unions where appropriate.
+- [ ] If the type can be detected from URL input, update:
+    - `common/src/features/page-interactions/utils.ts` (`detectContentType`, `getContentIdForUrl`, `getContentEntityUrl`)
+- [ ] Decide whether the type is shared or user-owned and update ID policy lists in:
+    - `common/src/features/page-interactions/id-policy.ts`
+
+Important: `client/src/features/page-interactions/types.ts` is not the canonical content-entity type definition file. Core entity metadata types are in `common/src/features/page-interactions/types.ts`.
+
+### 2) Save step (fast path only)
+
+- [ ] Route the type through `saveContentEntity` in `server/src/features/page-interactions/functions/save-content-entity.ts`.
+- [ ] Ensure persisted metadata is the base data only (no heavy enrichment side effects in the save path).
+- [ ] Confirm these rows are created/linked:
+    - `content_entities` via `saveContentEntity`/`createContentEntity` in `common/src/features/page-interactions/storage/page-interactions-storage.ts`
+    - `user_content_entities` via `saveUserLibraryEntry`
+    - `user_content_entity_references` via `saveUserLibraryReference` when references exist
+
+Do in save:
+
+- fetch minimal canonical metadata needed for immediate client response
+- normalize incoming metadata shape
+- return quickly
+
+Do not do in save:
+
+- expensive transcript/image analysis
+- embedding generation
+- long-running enrichment tasks
+
+### 3) Enrichment step (async post-processing)
+
+- [ ] Add the type to `ENRICHABLE_CONTENT_TYPES` and enrichment switch in `server/src/features/content-enrichment/functions/enrich-content.ts`.
+- [ ] Implement or wire a type-specific enricher if needed (examples: twitter/reddit/youtube enrichers).
+- [ ] Persist enrichment outputs through metadata patch/update APIs.
+- [ ] Ensure enrichment completion is marked by metadata status `enrichment-done`.
+
+Trigger and status anchors:
+
+- `server/database/migrations/20260403124500_trigger_enrich_content_on_insert_only.sql`
+- `server/database/migrations/20260403123000_notify_enrich_content_direct_http_all_changes.sql`
+- `server/src/features/content-enrichment/functions/enrich-content.ts` (`ENRICHMENT_DONE_STATUS`)
+- `common/src/features/page-interactions/storage/page-interactions-storage.ts` (`setContentEntityMetadataStatus`, `patchContentEntityMetadata`)
+
+### 4) Indexing step (canonical search chunks + Qdrant indexing)
+
+- [ ] Register the type in `loadHandler` in `server/src/features/search/logic/index-content-worker.ts`.
+- [ ] Add handler implementation in `server/src/features/search/indexing/handlers/<type>.ts`.
+- [ ] Ensure the handler persists canonical `content_search_chunks` (and `content_search_chunk_anchors` where applicable) and enqueues embeddings so Qdrant receives the lexical payload and dense vectors.
+- [ ] Verify indexing runs only after enrichment completion logic for this type.
+
+Related guidance:
+
+- `docs/for-agents-internal/embedding-provenance.mdx`
+- `server/docs/fts-indexing.md`
+
+### 5) Search UI result cards
+
+- [ ] Add or reuse card rendering in `client/src/features/search/ui/result-cards/index.tsx`.
+- [ ] Prefer reusing existing cards/components for social-like content instead of creating near-duplicates.
+- [ ] If the type has media, conform to existing media rendering expectations to keep card behavior DRY.
+
+Reuse anchors:
+
+- Main type switch: `client/src/features/search/ui/result-cards/index.tsx` (`switch (entity.type)`)
+- Social card shared branch (`twitter`/`reddit`/`facebook`) and preview grid:
+    - `buildSocialMediaPreviewItems`
+    - `SocialMediaPreviewGrid`
+
+### 6) Media object contract (important)
+
+When a type contains media, normalize metadata into the existing media entry shapes used across enriching, indexing, and UI:
+
+- shared media shapes: `common/src/features/page-interactions/types.ts`
+    - `ImageMediaEntry`
+    - `VideoMediaEntry`
+    - `SocialPostMediaEntry`
+    - `TweetMediaEntry`
+
+Normalization examples:
+
+- Twitter: `common/src/features/twitter/utils/media.ts` (`normalizeTwitterMediaEntries`)
+- Reddit: `common/src/features/reddit/utils/media.ts` (`normalizeRedditMediaEntries`)
+
+Enrichment patch examples:
+
+- Twitter enrich media patch: `server/src/features/twitter/functions/enrich-tweet.ts`
+- Reddit enrich media patch + done status: `server/src/features/reddit/functions/enrich-reddit-content.ts`
+- YouTube enrich metadata + transcript + done status: `server/src/features/youtube/functions/enrich-youtube-content.ts`
+
+Use this shape pattern when possible:
+
+```ts
+media: [
+    {
+        type: 'image',
+        original_url: 'https://...',
+        asset_id: '...',
+        description: '...',
+    },
+    {
+        type: 'video',
+        original_url: 'https://...',
+        audio_url: 'https://...',
+        thumbnail: {
+            type: 'image',
+            original_url: 'https://...',
+            asset_id: '...',
+            description: '...',
+        },
+        transcript: {
+            en: [{ text: '...', offset: 0, duration: 1.2 }],
+        },
+    },
+]
+```
+
+Keep `original_url` when available. UI preview logic prefers `original_url` first and falls back to asset paths.
+
+### 7) Minimum validation before handoff
+
+- [ ] `save-content-entity` path works for create and update cases of the new type.
+- [ ] Enrichment no-ops and success paths both behave correctly.
+- [ ] Indexing handler executes and produces expected searchable content.
+- [ ] Result card renders without runtime errors in list/grid views.
+- [ ] Test fixtures are built from real payloads/metadata captured from the actual upstream source for that content type (do not invent synthetic-only fixtures when real capture is feasible).
+- [ ] Test implementation follows `docs/for-agents-internal/testing-logic-classes.mdx` conventions for logic-class testing style, fakes, and assertions.
+- [ ] Tests verify real end-to-end persistence after save/enrich/index by asserting storage state (not only returned payloads):
+    - `content_entities` row exists with expected metadata
+    - `content_search_chunks` rows (and `content_search_chunk_anchors` where applicable) exist for the entity, and Qdrant receives the indexed lexical/vector points
+    - `user_content_entities` row exists for the saving user
+- [ ] Tests cover both first saver and second saver flows for shared content types (example: same subreddit):
+    - first saver: performs upstream fetch of core data and persists shared `content_entities` metadata + indexing artifacts
+    - second saver: does not re-fetch shared core data, does not create a duplicate shared `content_entities` row, and only adds a new `user_content_entities` link for the second user
+- [ ] Relevant tests are updated or added:
+    - save tests: `server/src/features/page-interactions/functions/save-content-entity.test.ts`
+    - enrich tests: `server/src/features/content-enrichment/functions/enrich-content.test.ts`
+    - result card tests: `client/src/features/search/ui/result-cards/index.test.ts`
+
+Shared-flow test pattern references:
+
+- `server/src/features/page-interactions/functions/save-content-entity.test.ts` (shared-content and second-user save behavior)
+- `server/src/features/twitter/testing/save-index-search.test.ts` (storage-level assertions for metadata, search chunks, embeddings, and user library links)
+
+## Practical notes
+
+- Keep diffs minimal and avoid introducing new rendering primitives when existing social/media card logic already fits.
+- For viewer-specific content rendering, also review `docs/for-agents-internal/content-viewer-backends.mdx`.

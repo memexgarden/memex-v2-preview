@@ -1,0 +1,272 @@
+[
+    {
+        "query": "that tweet about iran conflict",
+        "category": "entity-plus-generic-noun",
+        "expected": {
+            "contentTypes": ["twitter"],
+            "requiredTerms": ["iran", "conflict"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that tweet about desalination policy",
+        "category": "entity-plus-topic",
+        "expected": {
+            "contentTypes": ["twitter"],
+            "requiredTerms": ["desalination", "policy"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that post about sam altman governance",
+        "category": "social-post",
+        "expected": {
+            "contentTypes": ["twitter", "reddit", "tiktok"],
+            "requiredTerms": ["sam", "altman", "governance"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that youtube video about fusion startups",
+        "category": "platform-specific",
+        "expected": {
+            "contentTypes": ["youtube"],
+            "requiredTerms": ["fusion", "startups"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that tiktok about european defense",
+        "category": "platform-specific",
+        "expected": {
+            "contentTypes": ["tiktok"],
+            "requiredTerms": ["european", "defense"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that article about desalination",
+        "category": "platform-specific",
+        "expected": {
+            "contentTypes": ["web"],
+            "requiredTerms": ["desalination"],
+            "intentConfidence": "medium"
+        }
+    },
+    {
+        "query": "that website about anthrophic model cards",
+        "category": "platform-specific",
+        "expected": {
+            "contentTypes": ["web"],
+            "requiredTerms": ["anthrophic", "model", "cards"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that image about gaza aid corridor",
+        "category": "platform-specific",
+        "expected": {
+            "contentTypes": ["image", "twitter"],
+            "requiredTerms": ["gaza", "aid", "corridor"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "\"iran conflict\"",
+        "category": "quoted-phrase",
+        "expected": {
+            "requiredPhrases": ["iran conflict"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "\"open source\" licensing",
+        "category": "quoted-phrase",
+        "expected": {
+            "requiredPhrases": ["open source"],
+            "requiredTerms": ["licensing"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "iran conflict -biotech",
+        "category": "negation",
+        "expected": {
+            "requiredTerms": ["iran", "conflict"],
+            "excludedTerms": ["biotech"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that tweet not about israel but about iran conflict",
+        "category": "negation",
+        "expected": {
+            "contentTypes": ["twitter"],
+            "requiredTerms": ["iran", "conflict"],
+            "excludedTerms": ["israel"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "show me things i bookmarked about tehran sanctions",
+        "category": "conversational-filler",
+        "expected": {
+            "requiredTerms": ["tehran", "sanctions"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "find me that tweet about vance",
+        "category": "conversational-filler",
+        "expected": {
+            "contentTypes": ["twitter"],
+            "requiredTerms": ["vance"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "show me the video i saved about context windows",
+        "category": "conversational-filler",
+        "expected": {
+            "contentTypes": ["youtube", "twitter", "tiktok"],
+            "requiredTerms": ["context", "windows"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "the one about biotech supply chains",
+        "category": "deictic",
+        "expected": {
+            "requiredTerms": ["biotech", "supply", "chains"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "that thing about starlink ukraine",
+        "category": "deictic",
+        "expected": {
+            "requiredTerms": ["starlink", "ukraine"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "iran",
+        "category": "broad-keyword",
+        "expected": {
+            "optionalTerms": ["iran"],
+            "intentConfidence": "low"
+        }
+    },
+    {
+        "query": "conflict",
+        "category": "broad-keyword",
+        "expected": {
+            "optionalTerms": ["conflict"],
+            "intentConfidence": "low"
+        }
+    },
+    {
+        "query": "market",
+        "category": "broad-keyword",
+        "expected": {
+            "optionalTerms": ["market"],
+            "intentConfidence": "low"
+        }
+    },
+    {
+        "query": "iran conflict",
+        "category": "short-keyword",
+        "expected": {
+            "requiredTerms": ["iran", "conflict"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "gaza aid",
+        "category": "short-keyword",
+        "expected": {
+            "requiredTerms": ["gaza", "aid"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "openai o3 pricing",
+        "category": "short-keyword",
+        "expected": {
+            "requiredTerms": ["openai", "o3", "pricing"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "tweet about iran nuclear program",
+        "category": "platform-specific-short",
+        "expected": {
+            "contentTypes": ["twitter"],
+            "requiredTerms": ["iran", "nuclear", "program"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "video about ai context engineering",
+        "category": "platform-specific-short",
+        "expected": {
+            "contentTypes": ["youtube", "twitter", "tiktok"],
+            "requiredTerms": ["ai", "context", "engineering"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "image of tesla optimus demo",
+        "category": "media-intent",
+        "expected": {
+            "contentTypes": ["image", "twitter"],
+            "requiredTerms": ["tesla", "optimus", "demo"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "photo about china property crisis",
+        "category": "media-intent",
+        "expected": {
+            "contentTypes": ["image", "twitter"],
+            "requiredTerms": ["china", "property", "crisis"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "tweets about sam bankman fried sentencing",
+        "category": "plural-platform",
+        "expected": {
+            "contentTypes": ["twitter"],
+            "requiredTerms": ["sam", "bankman", "fried", "sentencing"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "posts about miami zoning reform",
+        "category": "plural-platform",
+        "expected": {
+            "contentTypes": ["twitter", "reddit", "tiktok"],
+            "requiredTerms": ["miami", "zoning", "reform"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "website about pgvector hybrid search",
+        "category": "web-search",
+        "expected": {
+            "contentTypes": ["web"],
+            "requiredTerms": ["pgvector", "hybrid", "search"],
+            "intentConfidence": "high"
+        }
+    },
+    {
+        "query": "article on memex embeddings provenance",
+        "category": "web-search",
+        "expected": {
+            "contentTypes": ["web"],
+            "requiredTerms": ["memex", "embeddings", "provenance"],
+            "intentConfidence": "high"
+        }
+    }
+]

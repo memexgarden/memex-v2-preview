@@ -1,0 +1,565 @@
+import { Logic, type TaskState } from '@app/common/features/core/logic/logic'
+import type { AuthServiceInterface } from '@app/common/features/auth/services/types'
+import { combineSignals } from '@app/common/features/cancellation/combine-signals'
+import type {
+    MemexPerformanceCatalogue,
+    MemexPerformanceOperationResult,
+    MemexPerformancePendingRequest,
+    MemexPerformanceSelectionId,
+    MemexPerformanceSettingDefinition,
+    MemexPerformanceSettingValue,
+    MemexPerformanceSettingsDocument,
+    MemexPerformanceStatusResponse,
+} from '@app/common/features/self-hosting/performance'
+import {
+    buildNumericInputText,
+    buildValuesFromPreset,
+    deriveSyncedDraft,
+    isAbortError,
+    validateNumericSetting,
+} from './performance-card-draft'
+import { LatestRequest } from '@/features/cancellation/latest-request'
+import { ConfirmationDialogLogic } from '@/features/core/ui/components/confirmation-dialog/logic'
+import { getMemexWebRuntimeConfig } from '@/setup/api-url'
+import type { ExtUIContextType } from '@/ui-scripts/types'
+import type { AdminUpdateServiceInterface } from '../services/types'
+
+const PENDING_POLL_INTERVAL_MS = 3_000
+const PENDING_POLL_TIMEOUT_MS = 10_000
+
+const SERVICE_LABELS: Record<string, string> = {
+    postgres: 'Postgres',
+    rest: 'Database API (PostgREST)',
+    qdrant: 'Search index (Qdrant)',
+    realtime: 'Realtime',
+    gateway: 'Gateway',
+    'object-storage': 'Object storage',
+    workers: 'Background workers',
+    auth: 'Auth',
+    'storage-gateway': 'Storage gateway',
+    'functions-always-on': 'Always-on functions',
+    'functions-serverless': 'Serverless functions',
+    'provider-runtime': 'Provider runtime',
+}
+
+export function formatPerformanceServiceName(service: string): string {
+    return SERVICE_LABELS[service] ?? service
+}
+
+export function formatSettingRestartText(
+    setting: MemexPerformanceSettingDefinition,
+): string {
+    if (setting.restartServices.length === 0) {
+        return 'Applies without restart'
+    }
+    const labels = setting.restartServices.map((service, index) => {
+        const label = formatPerformanceServiceName(service)
+        if (index === 0) return label
+        return label.charAt(0).toLowerCase() + label.slice(1)
+    })
+    return `Restarts ${labels.join(', ')}`
+}
+
+export interface PerformanceChangeSummary {
+    hasChanges: boolean
+    changedSettingIds: string[]
+    downtimeServices: string[]
+    noDowntimeServices: string[]
+}
+
+export function computePerformanceChanges(params: {
+    catalogue: MemexPerformanceCatalogue | null
+    current: MemexPerformanceSettingsDocument | null
+    selectedPreset: MemexPerformanceSelectionId | null
+    draftValues: Record<string, MemexPerformanceSettingValue>
+}): PerformanceChangeSummary {
+    const { catalogue, current, selectedPreset, draftValues } = params
+    if (!catalogue || !selectedPreset) {
+        return {
+            hasChanges: false,
+            changedSettingIds: [],
+            downtimeServices: [],
+            noDowntimeServices: [],
+        }
+    }
+
+    const changedSettings = current
+        ? catalogue.settings.filter(
+              (setting) =>
+                  current.values[setting.id] !== draftValues[setting.id],
+          )
+        : catalogue.settings
+
+    const hasChanges =
+        current === null ||
+        changedSettings.length > 0 ||
+        (selectedPreset !== 'custom' && selectedPreset !== current.preset)
+
+    const downtimeSet = new Set<string>()
+    const allServiceOrder: string[] = []
+    const seenServices = new Set<string>()
+
+    for (const setting of changedSettings) {
+        for (const service of setting.restartServices) {
+            if (!seenServices.has(service)) {
+                seenServices.add(service)
+                allServiceOrder.push(service)
+            }
+            if (setting.downtime) {
+                downtimeSet.add(service)
+            }
+        }
+    }
+
+    const downtimeServices = allServiceOrder.filter((service) =>
+        downtimeSet.has(service),
+    )
+    const noDowntimeServices = allServiceOrder.filter(
+        (service) => !downtimeSet.has(service),
+    )
+
+    return {
+        hasChanges,
+        changedSettingIds: changedSettings.map((setting) => setting.id),
+        downtimeServices,
+        noDowntimeServices,
+    }
+}
+
+export type PerformanceCardInputs = {
+    auth: Pick<AuthServiceInterface, 'refreshIdToken'>
+}
+
+export type PerformanceCardDependencies = {
+    bgModules: Pick<ExtUIContextType['bgModules'], 'errorHandling'>
+    adminUpdate: AdminUpdateServiceInterface
+    initialInputs: PerformanceCardInputs
+}
+
+export interface PerformanceCardState {
+    loadState: TaskState
+    loadError: string | null
+    applyState: TaskState
+    applyError: string | null
+    pollError: string | null
+    catalogue: MemexPerformanceCatalogue | null
+    current: MemexPerformanceSettingsDocument | null
+    pending: MemexPerformancePendingRequest | null
+    lastResult: MemexPerformanceOperationResult | null
+    selectedPreset: MemexPerformanceSelectionId | null
+    draftValues: Record<string, MemexPerformanceSettingValue>
+    numericInputText: Record<string, string>
+    fieldErrors: Record<string, string>
+}
+
+export class PerformanceCardLogic extends Logic<
+    PerformanceCardDependencies,
+    PerformanceCardState,
+    never,
+    { confirmation: ConfirmationDialogLogic }
+> {
+    private readonly publicOrigin = getMemexWebRuntimeConfig()?.publicOrigin
+    private loadRequest = new LatestRequest(this.signal)
+    private stopPolling: (() => void) | null = null
+    private pendingPollInFlight = false
+    private capturedFailureRequestId: string | null = null
+
+    constructor(deps: PerformanceCardDependencies) {
+        super({
+            deps,
+            initialState: {
+                loadState: 'pristine',
+                loadError: null,
+                applyState: 'pristine',
+                applyError: null,
+                pollError: null,
+                catalogue: null,
+                current: null,
+                pending: null,
+                lastResult: null,
+                selectedPreset: null,
+                draftValues: {},
+                numericInputText: {},
+                fieldErrors: {},
+            },
+            plugins: {
+                confirmation: () => new ConfirmationDialogLogic({}),
+            },
+        })
+    }
+
+    protected async onInitialize(): Promise<void> {
+        this.loadRequest = new LatestRequest(this.signal)
+        await this.load()
+    }
+
+    protected onInputsChange(previous: PerformanceCardInputs): void {
+        if (previous.auth !== this.currentInputs.auth) {
+            void this.load()
+        }
+    }
+
+    load = async (): Promise<void> => {
+        const publicOrigin = this.publicOrigin
+        if (publicOrigin === undefined) {
+            this.setState({
+                loadState: 'error',
+                loadError: 'Self-hosted runtime configuration is missing.',
+            })
+            return
+        }
+
+        await this.executeTask('load', async () => {
+            const signal = this.loadRequest.start()
+            try {
+                const session = await this.currentInputs.auth.refreshIdToken()
+                if (this.signal.aborted || signal.aborted) return
+                const response = await this.deps.adminUpdate.getPerformance({
+                    publicOrigin,
+                    accessToken: session.accessToken,
+                    signal,
+                })
+                if (this.signal.aborted || signal.aborted) return
+                this.applyLoadedResponse(response, true)
+            } catch (error) {
+                if (
+                    this.signal.aborted ||
+                    signal.aborted ||
+                    isAbortError(error)
+                ) {
+                    return
+                }
+                this.captureError(error, 'self-hosting:performance-load')
+                throw error
+            }
+        })
+    }
+
+    selectPreset = (nextValues: string[]): void => {
+        const catalogue = this.state.catalogue
+        if (
+            !catalogue ||
+            this.state.pending ||
+            this.state.applyState === 'running'
+        ) {
+            return
+        }
+        const next = nextValues[nextValues.length - 1] as
+            | MemexPerformanceSelectionId
+            | undefined
+        if (!next) return
+
+        if (next === 'custom') {
+            this.setState({
+                selectedPreset: 'custom',
+                applyError: null,
+            })
+            return
+        }
+
+        const nextDraftValues = buildValuesFromPreset(catalogue, next)
+        this.setState({
+            selectedPreset: next,
+            draftValues: nextDraftValues,
+            numericInputText: buildNumericInputText(catalogue, nextDraftValues),
+            fieldErrors: {},
+            applyError: null,
+        })
+    }
+
+    setNumericInput = (settingId: string, rawText: string): void => {
+        const catalogue = this.state.catalogue
+        if (
+            !catalogue ||
+            this.state.pending ||
+            this.state.applyState === 'running'
+        ) {
+            return
+        }
+        const setting = catalogue.settings.find((item) => item.id === settingId)
+        if (!setting) return
+
+        const validation = validateNumericSetting(setting, rawText)
+        const nextNumericInputText = {
+            ...this.state.numericInputText,
+            [settingId]: rawText,
+        }
+        const nextFieldErrors = { ...this.state.fieldErrors }
+        const nextDraftValues = { ...this.state.draftValues }
+
+        if (validation.error !== null) {
+            nextFieldErrors[settingId] = validation.error
+        } else {
+            delete nextFieldErrors[settingId]
+            nextDraftValues[settingId] = validation.value
+        }
+
+        this.setState({
+            selectedPreset: 'custom',
+            draftValues: nextDraftValues,
+            numericInputText: nextNumericInputText,
+            fieldErrors: nextFieldErrors,
+            applyError: null,
+        })
+    }
+
+    setBooleanValue = (settingId: string, checked: boolean): void => {
+        if (
+            !this.state.catalogue ||
+            this.state.pending ||
+            this.state.applyState === 'running'
+        ) {
+            return
+        }
+        const nextFieldErrors = { ...this.state.fieldErrors }
+        delete nextFieldErrors[settingId]
+        this.setState({
+            selectedPreset: 'custom',
+            draftValues: {
+                ...this.state.draftValues,
+                [settingId]: checked,
+            },
+            fieldErrors: nextFieldErrors,
+            applyError: null,
+        })
+    }
+
+    setEnumValue = (settingId: string, value: string | null): void => {
+        if (
+            value === null ||
+            !this.state.catalogue ||
+            this.state.pending ||
+            this.state.applyState === 'running'
+        ) {
+            return
+        }
+        const nextFieldErrors = { ...this.state.fieldErrors }
+        delete nextFieldErrors[settingId]
+        this.setState({
+            selectedPreset: 'custom',
+            draftValues: {
+                ...this.state.draftValues,
+                [settingId]: value,
+            },
+            fieldErrors: nextFieldErrors,
+            applyError: null,
+        })
+    }
+
+    apply = async (): Promise<void> => {
+        const publicOrigin = this.publicOrigin
+        const {
+            catalogue,
+            current,
+            selectedPreset,
+            draftValues,
+            fieldErrors,
+            pending,
+        } = this.state
+        if (
+            publicOrigin === undefined ||
+            !catalogue ||
+            !selectedPreset ||
+            pending ||
+            Object.keys(fieldErrors).length > 0
+        ) {
+            return
+        }
+
+        const changes = computePerformanceChanges({
+            catalogue,
+            current,
+            selectedPreset,
+            draftValues,
+        })
+        if (!changes.hasChanges) return
+
+        const descriptionParts: string[] = []
+        if (selectedPreset === 'custom') {
+            const count = changes.changedSettingIds.length
+            descriptionParts.push(
+                `Apply custom performance settings (${count} ${count === 1 ? 'setting' : 'settings'} changed).`,
+            )
+        } else {
+            const presetLabel =
+                catalogue.presets.find((preset) => preset.id === selectedPreset)
+                    ?.label ?? selectedPreset
+            descriptionParts.push(
+                `Apply the ${presetLabel} performance preset.`,
+            )
+        }
+
+        if (changes.downtimeServices.length > 0) {
+            descriptionParts.push(
+                `Restarts with brief downtime: ${changes.downtimeServices
+                    .map(formatPerformanceServiceName)
+                    .join(', ')}.`,
+            )
+        }
+        if (changes.noDowntimeServices.length > 0) {
+            descriptionParts.push(
+                `Restarts without downtime: ${changes.noDowntimeServices
+                    .map(formatPerformanceServiceName)
+                    .join(', ')}.`,
+            )
+        }
+        if (
+            changes.downtimeServices.length === 0 &&
+            changes.noDowntimeServices.length === 0
+        ) {
+            descriptionParts.push('No services need to restart.')
+        }
+
+        const hasRestarts =
+            changes.downtimeServices.length > 0 ||
+            changes.noDowntimeServices.length > 0
+
+        const confirmed = await this.plugins.confirmation.request({
+            title: 'Apply performance settings?',
+            description: descriptionParts.join(' '),
+            confirmLabel: hasRestarts ? 'Apply and restart' : 'Apply settings',
+        })
+        if (!confirmed || this.signal.aborted) return
+
+        const payload = {
+            preset: selectedPreset,
+            values: { ...draftValues },
+        }
+
+        // User write: let the PUT finish even if the view unmounts (Rule W).
+        await this.executeTask('apply', async () => {
+            try {
+                const session = await this.currentInputs.auth.refreshIdToken()
+                const response = await this.deps.adminUpdate.savePerformance({
+                    publicOrigin,
+                    accessToken: session.accessToken,
+                    payload,
+                })
+                if (this.signal.aborted) return
+                this.applyLoadedResponse(response, true)
+            } catch (error) {
+                this.captureError(error, 'self-hosting:performance-apply')
+                if (!this.signal.aborted && this.state.catalogue) {
+                    const reverted = deriveSyncedDraft(
+                        this.state.catalogue,
+                        this.state.current,
+                    )
+                    this.setState({
+                        selectedPreset: reverted.selectedPreset,
+                        draftValues: reverted.draftValues,
+                        numericInputText: reverted.numericInputText,
+                        fieldErrors: {},
+                    })
+                }
+                throw error
+            }
+        })
+    }
+
+    private applyLoadedResponse(
+        response: MemexPerformanceStatusResponse,
+        syncDraft: boolean,
+    ): void {
+        const draftPatch = syncDraft
+            ? {
+                  ...deriveSyncedDraft(response.catalogue, response.current),
+                  fieldErrors: {},
+              }
+            : {}
+
+        this.setState({
+            catalogue: response.catalogue,
+            current: response.current,
+            pending: response.pending,
+            lastResult: response.lastResult,
+            pollError: null,
+            ...draftPatch,
+        })
+
+        if (response.pending) {
+            this.startPendingPolling()
+        } else {
+            this.stopPendingPolling()
+            if (
+                response.lastResult?.status === 'failed' &&
+                this.capturedFailureRequestId !== response.lastResult.requestId
+            ) {
+                this.capturedFailureRequestId = response.lastResult.requestId
+                this.captureError(
+                    new Error(
+                        response.lastResult.error ??
+                            'Applying performance settings failed',
+                    ),
+                    'self-hosting:performance-operation-failed',
+                )
+            }
+        }
+    }
+
+    private startPendingPolling(): void {
+        if (this.stopPolling) return
+        const timer = window.setInterval(
+            () => void this.pollPending(),
+            PENDING_POLL_INTERVAL_MS,
+        )
+        this.stopPolling = this.registerCleanup(() => {
+            window.clearInterval(timer)
+            this.stopPolling = null
+        })
+    }
+
+    private stopPendingPolling(): void {
+        this.stopPolling?.()
+    }
+
+    private pollPending = async (): Promise<void> => {
+        const publicOrigin = this.publicOrigin
+        if (
+            publicOrigin === undefined ||
+            this.signal.aborted ||
+            this.pendingPollInFlight ||
+            this.state.loadState === 'running'
+        ) {
+            return
+        }
+        const signal = this.loadRequest.start()
+        this.pendingPollInFlight = true
+        try {
+            const session = await this.currentInputs.auth.refreshIdToken()
+            if (this.signal.aborted || signal.aborted) return
+            const response = await this.deps.adminUpdate.getPerformance({
+                publicOrigin,
+                accessToken: session.accessToken,
+                signal: combineSignals(
+                    signal,
+                    AbortSignal.timeout(PENDING_POLL_TIMEOUT_MS),
+                ),
+            })
+            if (this.signal.aborted || signal.aborted) return
+            const finishedNow =
+                this.state.pending !== null && response.pending === null
+            this.applyLoadedResponse(response, finishedNow)
+        } catch (error) {
+            if (this.signal.aborted || signal.aborted || isAbortError(error)) {
+                return
+            }
+            this.captureError(error, 'self-hosting:performance-poll')
+            this.setState({
+                pollError:
+                    error instanceof Error
+                        ? error.message
+                        : 'Could not check performance update status.',
+            })
+        } finally {
+            this.pendingPollInFlight = false
+        }
+    }
+
+    private captureError(error: unknown, context: string): void {
+        this.deps.bgModules.errorHandling.events.emitDetached({
+            type: 'captureError',
+            error,
+            options: { context, errorClass: 'yellow' },
+        })
+    }
+}

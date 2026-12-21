@@ -1,0 +1,76 @@
+{
+    "kind": "books#volumes",
+    "totalItems": 1,
+    "items": [
+        {
+            "kind": "books#volume",
+            "id": "BM7woQEACAAJ",
+            "etag": "d0vhrJkPctE",
+            "selfLink": "https://www.googleapis.com/books/v1/volumes/BM7woQEACAAJ",
+            "volumeInfo": {
+                "title": "Designing Data-intensive Applications",
+                "subtitle": "The Big Ideas Behind Reliable, Scalable, and Maintainable Systems",
+                "authors": ["Martin Kleppmann"],
+                "publisher": "Oreilly & Associates Incorporated",
+                "publishedDate": "2017",
+                "description": "Want to know how the best software engineers and architects structure their applications to make them scalable, reliable, and maintainable in the long term? This book examines the key principles, algorithms, and trade-offs of data systems, using the internals of various popular software packages and frameworks as examples. Tools at your disposal are evolving and demands on applications are increasing, but the principles behind them remain the same. You'll learn how to determine what kind of tool is appropriate for which purpose, and how certain tools can be combined to form the foundation of a good application architecture. You'll learn how to develop an intuition for what your systems are doing, so that you're better able to track down any problems that arise.",
+                "industryIdentifiers": [
+                    {
+                        "type": "ISBN_10",
+                        "identifier": "1449373321"
+                    },
+                    {
+                        "type": "ISBN_13",
+                        "identifier": "9781449373320"
+                    }
+                ],
+                "readingModes": {
+                    "text": false,
+                    "image": false
+                },
+                "pageCount": 590,
+                "printType": "BOOK",
+                "categories": ["Computers"],
+                "maturityRating": "NOT_MATURE",
+                "allowAnonLogging": false,
+                "contentVersion": "preview-1.0.0",
+                "panelizationSummary": {
+                    "containsEpubBubbles": false,
+                    "containsImageBubbles": false
+                },
+                "imageLinks": {
+                    "smallThumbnail": "http://books.google.com/books/content?id=BM7woQEACAAJ&printsec=frontcover&img=1&zoom=5&source=gbs_api",
+                    "thumbnail": "http://books.google.com/books/content?id=BM7woQEACAAJ&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+                },
+                "language": "en",
+                "previewLink": "http://books.google.com.vn/books?id=BM7woQEACAAJ&dq=isbn:9781449373320&hl=&cd=1&source=gbs_api",
+                "infoLink": "http://books.google.com.vn/books?id=BM7woQEACAAJ&dq=isbn:9781449373320&hl=&source=gbs_api",
+                "canonicalVolumeLink": "https://books.google.com/books/about/Designing_Data_intensive_Applications.html?hl=&id=BM7woQEACAAJ"
+            },
+            "saleInfo": {
+                "country": "VN",
+                "saleability": "NOT_FOR_SALE",
+                "isEbook": false
+            },
+            "accessInfo": {
+                "country": "VN",
+                "viewability": "NO_PAGES",
+                "embeddable": false,
+                "publicDomain": false,
+                "textToSpeechPermission": "ALLOWED",
+                "epub": {
+                    "isAvailable": false
+                },
+                "pdf": {
+                    "isAvailable": false
+                },
+                "webReaderLink": "http://play.google.com/books/reader?id=BM7woQEACAAJ&hl=&source=gbs_api",
+                "accessViewStatus": "NONE",
+                "quoteSharingAllowed": false
+            },
+            "searchInfo": {
+                "textSnippet": "This book examines the key principles, algorithms, and trade-offs of data systems, using the internals of various popular software packages and frameworks as examples."
+            }
+        }
+    ]
+}

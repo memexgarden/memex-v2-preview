@@ -1,0 +1,320 @@
+import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { Browser } from '@e2e-dev/web'
+import {
+    CdpConnection,
+    cdpSend,
+    listTargets,
+    readDevToolsEndpoint,
+    waitFor,
+    type CdpTargetInfo,
+} from './cdp.ts'
+import { ExtensionRibbonPageObject } from '../page-objects/extension-ribbon-page-object.ts'
+import { MEMEX_EXTENSION_ID, type ExtensionNamespace } from './namespace.ts'
+
+/** The element the content script mounts the in-page UI (sidebar, tooltip, ribbon) into, with an open shadow root. */
+export const IN_PAGE_UI_HOST_SELECTOR = '#memex-in-page-ui-host'
+
+/**
+ * The sidebar's corner trigger, rendered only once the in-page sidebar has
+ * loaded. A readiness signal, not a control to use: hovering it swaps it for
+ * the action ribbon. (CSS through the open shadow root.)
+ */
+const IN_PAGE_UI_TRIGGER = '[aria-label="Open Memex actions"]'
+const IN_PAGE_UI_READY_SELECTOR = `${IN_PAGE_UI_HOST_SELECTOR} ${IN_PAGE_UI_TRIGGER}`
+
+/** Longer than the background's content-script check: 1.5 s timeout plus one retry. */
+const IN_PAGE_UI_STABLE_MS = 3_500
+
+/** Options page routes (`options.html#<route>`): sign-in, self-hosted servers, help. */
+export type OptionsRoute = 'auth' | 'instances' | 'help'
+
+/**
+ * What scenarios use to drive the installed extension like a person: its
+ * pages, its in-page UI on a real website, and its service worker.
+ */
+export class ExtensionHarness {
+    readonly id = MEMEX_EXTENSION_ID
+    readonly origin = `chrome-extension://${MEMEX_EXTENSION_ID}`
+
+    constructor(readonly namespace: ExtensionNamespace) {}
+
+    url(path: string): string {
+        return `${this.origin}/${path.replace(/^\//, '')}`
+    }
+
+    private async devToolsPort(): Promise<number> {
+        const endpoint = await readDevToolsEndpoint(this.namespace.profileDir)
+        if (!endpoint) {
+            throw new Error(
+                `No DevToolsActivePort in ${this.namespace.profileDir}: the extension browser is not running`,
+            )
+        }
+        return endpoint.port
+    }
+
+    /**
+     * Waits until the extension's MV3 service worker is registered and
+     * answers. Chrome stops an idle worker after about 30 s; any extension
+     * event (opening one of its pages, a content-script message) wakes it, so
+     * call this after such an action when a scenario needs the background.
+     */
+    async serviceWorker(timeoutMs = 30_000): Promise<CdpTargetInfo> {
+        const port = await this.devToolsPort()
+        const worker = await waitFor(
+            'the extension service worker',
+            async () =>
+                (await listTargets(port)).find(
+                    (target) =>
+                        target.type === 'service_worker' &&
+                        target.url === this.url('background.js'),
+                ),
+            timeoutMs,
+        )
+        // The target is listed before the worker's script context runs; on a
+        // loaded machine the first evaluation can come back without a value.
+        const answer = await waitFor(
+            'the extension service worker to run its script',
+            async () =>
+                (
+                    await cdpSend<{ result: { value?: string } }>(
+                        worker.webSocketDebuggerUrl,
+                        'Runtime.evaluate',
+                        {
+                            expression: 'chrome.runtime.id',
+                            returnByValue: true,
+                        },
+                    )
+                ).result.value,
+            timeoutMs,
+        )
+        if (answer !== this.id) {
+            throw new Error(
+                `The service worker answered ${answer}, expected ${this.id}`,
+            )
+        }
+        return worker
+    }
+
+    /** Count only reads observed in the extension worker, excluding fixture traffic. */
+    async observePageReads() {
+        const worker = await this.serviceWorker()
+        const session = await CdpConnection.open(worker.webSocketDebuggerUrl)
+        const counts = { status: 0, personal: 0, shared: 0 }
+        session.onRequest((url) => {
+            const path = new URL(url).pathname
+            if (path.endsWith('/rpc/get_personal_page_status')) counts.status++
+            if (path.endsWith('/rpc/get_current_user_page_annotations_grouped'))
+                counts.personal++
+            if (path.endsWith('/rpc/get_social_page_annotations'))
+                counts.shared++
+        })
+        await session.send('Network.enable')
+        return { counts, close: () => session.close() }
+    }
+
+    /**
+     * Shows an extension page (`chrome-extension://<id>/<path>`) in the active
+     * tab, as a person typing its address would. `browser.goto` refuses
+     * non-http schemes, so the navigation goes over the tab's own DevTools
+     * target; everything after it (screen queries, `expect`) works as usual.
+     */
+    async openPage(browser: Browser, path: string): Promise<void> {
+        const url = this.url(path)
+        // Find the active tab's DevTools target by a unique title.
+        await browser.goto('about:blank')
+        const marker = `memex-e2e-tab-${randomUUID()}`
+        await browser.evaluate((title: string) => {
+            document.title = title
+            return true
+        }, marker)
+        const port = await this.devToolsPort()
+        const tab = await waitFor(
+            'the active tab',
+            async () =>
+                (await listTargets(port)).find(
+                    (target) =>
+                        target.type === 'page' && target.title === marker,
+                ),
+            10_000,
+        )
+        await cdpSend(tab.webSocketDebuggerUrl, 'Page.navigate', { url })
+        await browser.waitForURL(url)
+    }
+
+    /**
+     * Stops the extension's MV3 service worker, as Chrome does to an idle
+     * worker (prerequisite for "Memex keeps working after the worker stops").
+     * Goes over a page target's DevTools session (`ServiceWorker.stopAllWorkers`)
+     * and waits until the worker is gone; the next extension event starts it again.
+     */
+    async stopServiceWorker(): Promise<void> {
+        const port = await this.devToolsPort()
+        const backgroundUrl = this.url('background.js')
+        const page = (await listTargets(port)).find(
+            (target) => target.type === 'page',
+        )
+        if (!page) {
+            throw new Error('No page target to stop the service worker from')
+        }
+        const session = await CdpConnection.open(page.webSocketDebuggerUrl)
+        try {
+            await session.send('ServiceWorker.enable')
+            await session.send('ServiceWorker.stopAllWorkers')
+        } finally {
+            session.close()
+        }
+        await waitFor(
+            'the extension service worker to stop',
+            async () =>
+                (await listTargets(port)).some(
+                    (target) =>
+                        target.type === 'service_worker' &&
+                        target.url === backgroundUrl,
+                )
+                    ? null
+                    : true,
+            15_000,
+        )
+    }
+
+    /**
+     * Cuts the extension background's network, as a lost connection would
+     * (prerequisite for the offline cases; the action under test still goes
+     * through the UI). Emulation lasts while the returned session is open:
+     * `restore()` brings the connection back. A restarted worker is online
+     * again, like after a real reconnect.
+     */
+    async cutBackgroundNetwork(): Promise<{ restore(): Promise<void> }> {
+        const worker = await this.serviceWorker()
+        const session = await CdpConnection.open(worker.webSocketDebuggerUrl)
+        await session.send('Network.enable')
+        await session.send('Network.emulateNetworkConditions', {
+            offline: true,
+            latency: 0,
+            downloadThroughput: -1,
+            uploadThroughput: -1,
+        })
+        return {
+            async restore() {
+                try {
+                    await session.send('Network.emulateNetworkConditions', {
+                        offline: false,
+                        latency: 0,
+                        downloadThroughput: -1,
+                        uploadThroughput: -1,
+                    })
+                } catch {
+                    // The worker stopped since: its new instance is online.
+                } finally {
+                    session.close()
+                }
+            },
+        }
+    }
+
+    /**
+     * The addresses of every open tab of the browser, including tabs the
+     * extension opened on its own (on install, after a sign-in), which the
+     * engine's `browser.tabs()` lists only once it has seen them load.
+     */
+    async openTabUrls(): Promise<string[]> {
+        const port = await this.devToolsPort()
+        return (await listTargets(port))
+            .filter((target) => target.type === 'page')
+            .map((target) => target.url)
+    }
+
+    /** Opens the extension's options page on one of its routes. */
+    async openOptions(browser: Browser, route: OptionsRoute): Promise<void> {
+        await this.openPage(browser, `options.html#${route}`)
+    }
+
+    /**
+     * Opens a real website and waits until the extension's in-page UI is
+     * ready for a person to use, which takes two signals:
+     *
+     * 1. The sidebar finished loading: its corner trigger ("Open Memex
+     *    actions") renders only once its load state is `success`.
+     * 2. The mount is stable. On a tab update the background asks the
+     *    content script `lifecycle.checkLoaded` (1.5 s timeout, one retry);
+     *    when the script is still starting, the check fails and the
+     *    background injects it again, which replaces the whole in-page UI and
+     *    drops a sidebar opened in between. So the same host element must
+     *    survive longer than that check window.
+     */
+    async openWebsite(browser: Browser, url: string): Promise<void> {
+        await browser.goto(url)
+        const deadline = Date.now() + 45_000
+        while (Date.now() < deadline) {
+            await browser
+                .locator(IN_PAGE_UI_READY_SELECTOR)
+                .waitFor({ state: 'attached', timeout: 30_000 })
+            // A JS property on the host (no DOM change the extension could see).
+            const mark = randomUUID()
+            const marked = await browser.evaluate(
+                ({ selector, mark }: { selector: string; mark: string }) => {
+                    const host = document.querySelector(selector)
+                    if (!host) return false
+                    Reflect.set(host, '__memexE2eMount', mark)
+                    return true
+                },
+                { selector: IN_PAGE_UI_HOST_SELECTOR, mark },
+            )
+            if (!marked) continue
+            await sleep(IN_PAGE_UI_STABLE_MS)
+            const stable = await browser.evaluate(
+                ({
+                    selector,
+                    trigger,
+                    mark,
+                }: {
+                    selector: string
+                    trigger: string
+                    mark: string
+                }) => {
+                    const host = document.querySelector(selector)
+                    return (
+                        host !== null &&
+                        Reflect.get(host, '__memexE2eMount') === mark &&
+                        host.shadowRoot?.querySelector(trigger) != null
+                    )
+                },
+                {
+                    selector: IN_PAGE_UI_HOST_SELECTOR,
+                    trigger: IN_PAGE_UI_TRIGGER,
+                    mark,
+                },
+            )
+            if (stable) return
+        }
+        throw new Error(
+            `The extension's in-page UI on ${url} did not settle within 45 s`,
+        )
+    }
+
+    /**
+     * The one way across the in-page UI boundary: a locator on the content
+     * script's shadow host. Every query on it (`getByRole`, `getByLabel`,
+     * `getByText`) runs inside the open shadow root, and never matches the
+     * host page's own controls:
+     *
+     *     await extension.inPage(browser).getByRole('button', 'Save').tap()
+     */
+    inPage(browser: Browser) {
+        return browser.locator(IN_PAGE_UI_HOST_SELECTOR)
+    }
+}
+
+export async function openRibbon(
+    browser: Browser,
+    extension: ExtensionHarness,
+) {
+    const ribbon = new ExtensionRibbonPageObject(
+        extension.inPage(browser),
+        browser,
+    )
+    await ribbon.reveal()
+    await ribbon.open()
+    return ribbon
+}

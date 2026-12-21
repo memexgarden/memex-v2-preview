@@ -1,0 +1,24 @@
+id: 14fcaf59-e59a-4a14-9e7a-0a8356d42af6
+name: optional-feature
+description: Install or update one feature from the project's template revision.
+version: 1
+inputs:
+  properties:
+    action:
+      type: string
+      enum: ["add", "update"]
+    feature:
+      type: string
+      pattern: "^[a-z][a-z-]+$"
+  required: ["action", "feature"]
+jobs:
+  - name: apply
+    steps:
+      - name: apply
+        task:
+          type: model_method
+          modelType: command/shell
+          modelName: optional-feature-apply
+          methodName: execute
+          inputs:
+            run: pnpm exec node scripts/optional-feature.ts ${{ inputs.action }} ${{ inputs.feature }}

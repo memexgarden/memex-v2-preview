@@ -1,0 +1,1 @@
+export const SEARCH_CENTER_COLUMN_MAX_WIDTH = 600

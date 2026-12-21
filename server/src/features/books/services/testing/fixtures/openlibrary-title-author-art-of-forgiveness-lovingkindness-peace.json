@@ -1,0 +1,43 @@
+{
+    "numFound": 2,
+    "docs": [
+        {
+            "key": "/works/OL3953116W",
+            "title": "The Art of Forgiveness, Lovingkindness and Peace",
+            "author_name": ["Jack Kornfield"],
+            "first_publish_year": 2002,
+            "publisher": ["Ebury Publishing", "Bantam", "Rider & Co"],
+            "language": ["eng"],
+            "isbn": [
+                "0712659692",
+                "0553802054",
+                "9780553802054",
+                "9780712659697",
+                "9781407060897",
+                "1407060899"
+            ],
+            "cover_i": 374051,
+            "edition_key": ["OL7850511M", "OL7794307M", "OL24269220M"],
+            "number_of_pages_median": 224,
+            "subject": [
+                "Nonfiction",
+                "Religion & Spirituality",
+                "Forgiveness",
+                "Love",
+                "Peace"
+            ]
+        },
+        {
+            "key": "/works/OL15133277W",
+            "title": "The art of forgiveness, lovingkindness, and peace",
+            "author_name": ["Jack Kornfield"],
+            "first_publish_year": 2002,
+            "publisher": ["Bantam Books"],
+            "isbn": ["0553802054", "9780553802054"],
+            "cover_i": 6383010,
+            "edition_key": ["OL24200595M"],
+            "number_of_pages_median": 215,
+            "subject": ["Love", "Peace", "Forgiveness"]
+        }
+    ]
+}

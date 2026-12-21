@@ -1,0 +1,222 @@
+import type {
+    TypeSafeEvaluateOptions,
+    TypeSafeEvaluation,
+    TypeSafeQuestions,
+} from '../typesafe/services/types'
+import type { getContentProcessingBillingContext } from '../../functions/utils/content-processing-billing-context'
+import type {
+    EnrichContentInput,
+    EnrichContentOutput,
+} from '@app/common/features/cloud-functions/services/types'
+
+/** Why a page retrieval failed: decides whether the paid provider may retry it. */
+export type WebFetchFailureReason =
+    | 'not_found'
+    | 'gone'
+    | 'unauthorized'
+    | 'forbidden'
+    | 'legal_block'
+    | 'rate_limited'
+    | 'server_error'
+    | 'http_error'
+    | 'dns_not_found'
+    | 'timeout'
+    | 'connection_failed'
+    | 'transport_error'
+    | 'empty_response'
+    | 'not_html'
+    | 'login_redirect'
+    | 'challenge_redirect'
+    | 'paywall_redirect'
+    | 'root_redirect'
+    | 'content_mismatch'
+    | 'empty_body'
+    | 'missing_declared_body'
+    | 'still_loading'
+    | 'blocked'
+    | 'paywalled'
+    | 'wrong_page'
+    | 'uncertain'
+    | 'provider_unavailable'
+    | 'provider_failed'
+    | 'unknown'
+
+// Firecrawl is paid: it cannot help with a page that does not exist, needs
+// the user's own login, or is paywalled.
+const PROVIDER_FALLBACK_INELIGIBLE_REASONS = new Set<WebFetchFailureReason>([
+    'not_found',
+    'gone',
+    'unauthorized',
+    'legal_block',
+    'dns_not_found',
+    'login_redirect',
+    'paywall_redirect',
+    'paywalled',
+])
+
+function getWebFetchFailureReasonForStatus(
+    status: number | undefined,
+): WebFetchFailureReason {
+    if (status === undefined) return 'unknown'
+    if (status === 404) return 'not_found'
+    if (status === 410) return 'gone'
+    if (status === 401) return 'unauthorized'
+    if (status === 403) return 'forbidden'
+    if (status === 429) return 'rate_limited'
+    if (status === 451) return 'legal_block'
+    if (status >= 500) return 'server_error'
+    return 'http_error'
+}
+
+export class WebFetchFailedError extends Error {
+    readonly code = 'WEB_FETCH_FAILED'
+    readonly reasonCode: WebFetchFailureReason
+    readonly providerFallbackEligible: boolean
+
+    constructor(
+        message: string,
+        public readonly status?: number,
+        public readonly source: 'origin' | 'provider' | 'unknown' = 'unknown',
+        options: {
+            reasonCode?: WebFetchFailureReason
+            providerFallbackEligible?: boolean
+        } = {},
+    ) {
+        super(message)
+        this.name = 'WebFetchFailedError'
+        this.reasonCode =
+            options.reasonCode ?? getWebFetchFailureReasonForStatus(status)
+        this.providerFallbackEligible =
+            options.providerFallbackEligible ??
+            !PROVIDER_FALLBACK_INELIGIBLE_REASONS.has(this.reasonCode)
+    }
+}
+
+export type FetchedPublicUrlContent = {
+    url: string
+    bytes: Uint8Array
+    status?: number
+    contentType?: string
+    contentDisposition?: string
+    xRobotsTag?: string
+    html?: string
+    title?: string
+    description?: string
+    image_url?: string
+    favicon_url?: string
+    published_at?: number
+}
+
+export type SaveContentPreparation = Pick<
+    import('./logic/save-content-preparation-logic').SaveContentPreparationLogic,
+    | 'applyPublicWebDetectionForTypedSave'
+    | 'applyRequestedSaveTagsToContentEntity'
+    | 'completeAutoTaggingSkippedIfNoActiveRules'
+    | 'hasCompleteSocialIdentitySearchChunks'
+    | 'hasCompleteTwitterProfileSearchChunks'
+    | 'hasUsableFetchedAutoTaggingContent'
+    | 'hydrateWebEntityForSave'
+    | 'initializePdfContentForSave'
+>
+
+export type SaveContentSharing = Pick<
+    import('./logic/save-content-sharing-logic').SaveContentSharingLogic,
+    'ensurePublicSharedGrantForSaveRequest'
+>
+
+export type AsyncFailureInbox = Pick<
+    import('./logic/async-failure-inbox-logic').AsyncFailureInboxLogic,
+    'clearAsyncIngestionFailure' | 'recordAsyncIngestionFailure'
+>
+
+export type UrlSavePreparation = Pick<
+    import('./logic/build-save-payload-from-url-input-logic').BuildSavePayloadFromUrlInputLogic,
+    'buildSavePayloadFromUrlInput'
+>
+
+export type EnrichContentInvocation = (
+    input: EnrichContentInput,
+) => Promise<EnrichContentOutput | null>
+
+export type SaveContentEnrichmentInput = {
+    contentEntityId: string
+    contentType: string
+    reason: 'insert' | 'update'
+    waitForEnrichment?: boolean
+    waitForIndexing?: boolean
+    deferIndexing?: boolean
+    deferProcessingStageCompletion?: boolean
+    skipMediaTranscription?: boolean
+    skipBilling?: boolean
+    provider?: EnrichContentInput['provider']
+    bestEffort?: boolean
+    maxAttempts?: number
+    processingRequestId?: string
+    takeId?: string
+}
+
+export type SaveContentEnrichment = Pick<
+    import('./logic/save-content-enrichment-logic').SaveContentEnrichmentLogic,
+    | 'ensureContentEntityRequiredEnrichment'
+    | 'hydrateMediaRangeSelectorForSave'
+    | 'invokeEnrichContentFunction'
+>
+
+export {
+    MEDIA_TRANSCRIPTION_SOURCE,
+    getMediaTranscriptionPayloadMetadata,
+    sortMediaTranscriptionRows,
+    type MediaTranscriptionPayloadMetadata,
+} from './utils/media-transcription-processing-queue'
+
+export type MediaTranscriptionQueueCreateRequest = (params: {
+    userId: string | null
+    payload: unknown
+    source: string
+    parentRequestId?: string
+    contentEntityId: string
+    contentType: string
+    status: 'queued'
+    resultPayload: Record<string, unknown>
+}) => Promise<{ id: string }>
+
+export type MediaTranscriptionQueueCompleteStage = (params: {
+    requestId: string
+    stage: 'fetch'
+    contentEntityId: string
+    contentType: string
+    resultPatch: Record<string, unknown>
+}) => Promise<void>
+
+export type MediaTranscriptionQueue = Pick<
+    import('./logic/media-transcription-queue-logic').MediaTranscriptionQueueLogic,
+    | 'ensureMediaTranscriptionProcessingRequests'
+    | 'claimNextQueuedMediaTranscriptionRequest'
+>
+
+export type PageRetrievalRequest = {
+    url: string
+    browserHtml?: string
+    title?: string
+    userId: string | null
+    processingRequestId?: string
+    billingContext: ReturnType<typeof getContentProcessingBillingContext>
+    loadStoredPersonalCopy?: (
+        error: WebFetchFailedError,
+    ) => Promise<{ html: string; sourceId: string } | null>
+}
+
+export type PageRetrievalEvaluation = <const Q extends TypeSafeQuestions>(
+    options: TypeSafeEvaluateOptions<Q>,
+    billingContext: PageRetrievalRequest['billingContext'],
+) => Promise<TypeSafeEvaluation<Q>>
+
+export type PageContentRetrieval = Pick<
+    import('./logic/page-content-retrieval-logic').PageContentRetrievalLogic,
+    'retrieve'
+>
+
+export type ContentEntityPersistence = Pick<
+    import('./logic/content-entity-persistence-logic').ContentEntityPersistenceLogic,
+    'saveContentEntity' | 'patchContentEntityMetadata'
+>

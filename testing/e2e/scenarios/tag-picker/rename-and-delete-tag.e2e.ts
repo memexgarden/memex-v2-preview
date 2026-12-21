@@ -1,0 +1,249 @@
+import { describe } from '@e2e-dev/web'
+import { expect } from 'e2e'
+import {
+    type BackendProbe,
+    savePage,
+    signIn,
+    tagContent,
+    type TestAccount,
+    test,
+} from '../../fixtures.ts'
+import { AppShellPageObject } from '../../page-objects/app-shell-page-object.ts'
+import { LibraryPageObject } from '../../page-objects/library-page-object.ts'
+import { TagFilterListPageObject } from '../../page-objects/tag-filter-list-page-object.ts'
+import { TagPickerPageObject } from '../../page-objects/tag-picker-page-object.ts'
+
+// Real public pages; their titles are the ones Wikipedia serves.
+const PAGE_URL = 'https://en.wikipedia.org/wiki/Sourdough'
+const PAGE_TITLE = 'Sourdough - Wikipedia'
+const SECOND_URL = 'https://en.wikipedia.org/wiki/Kefir'
+
+interface TagRow {
+    id: string
+    name: string
+}
+
+describe('rename a tag', () => {
+    test('renames a tag everywhere it is used and keeps the same tag', async ({
+        app,
+        browser,
+        screen,
+        accounts,
+        backend,
+    }) => {
+        const account = await accounts.create()
+        const page = await savePage(account, PAGE_URL)
+        const tag = await tagContent(account, 'Baking', [page.id])
+        await signIn(app, browser, account)
+        const library = new LibraryPageObject(app, screen)
+        const appShell = new AppShellPageObject(app, screen)
+        const tags = new TagFilterListPageObject(screen)
+        await library.goto()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeVisible()
+
+        await tags.rename('Baking', 'Bread baking')
+
+        await expect(tags.row('Bread baking')).toBeVisible()
+        await expect(library.cardTag(PAGE_TITLE, 'Bread baking')).toBeVisible()
+        await expect
+            .poll(async () => tagRows(backend, account, tag.id))
+            .toEqual([{ id: tag.id, name: 'Bread baking' }])
+        await browser.reload()
+        await expect(appShell.accountMenuButton).toBeEnabled()
+        await expect(library.cardTag(PAGE_TITLE, 'Bread baking')).toBeVisible()
+        expect(await tagIdsOf(backend, account, page.id)).toEqual([tag.id])
+    })
+
+    test('cancels a rename with Escape', async ({
+        app,
+        browser,
+        screen,
+        accounts,
+        backend,
+    }) => {
+        const account = await accounts.create()
+        const page = await savePage(account, PAGE_URL)
+        const tag = await tagContent(account, 'Baking', [page.id])
+        await signIn(app, browser, account)
+        const library = new LibraryPageObject(app, screen)
+        const appShell = new AppShellPageObject(app, screen)
+        const tags = new TagFilterListPageObject(screen)
+        await library.goto()
+
+        await tags.chooseAction('Baking', 'Edit')
+        await tags.nameField.fill('Pastry')
+        await tags.nameField.press('Escape')
+
+        await expect(tags.nameField).toBeHidden()
+        await expect(tags.row('Baking')).toBeVisible()
+        await browser.reload()
+        await expect(appShell.accountMenuButton).toBeEnabled()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeVisible()
+        expect(await tagRows(backend, account, tag.id)).toEqual([
+            { id: tag.id, name: 'Baking' },
+        ])
+    })
+
+    test('refuses a name that another tag has', async ({
+        app,
+        browser,
+        screen,
+        accounts,
+        backend,
+    }) => {
+        const account = await accounts.create()
+        const page = await savePage(account, PAGE_URL)
+        const tag = await tagContent(account, 'Baking', [page.id])
+        const other = await tagContent(account, 'Fermentation', [])
+        await signIn(app, browser, account)
+        const library = new LibraryPageObject(app, screen)
+        const appShell = new AppShellPageObject(app, screen)
+        const tags = new TagFilterListPageObject(screen)
+        await library.goto()
+
+        await tags.rename('Baking', 'fermentation')
+
+        // The refusal comes as an error dialog with a support link.
+        await expect(
+            tags.renameErrorDialog(
+                'Tag name already exists for this user: fermentation',
+            ),
+        ).toBeVisible()
+        await browser.reload()
+        await expect(appShell.accountMenuButton).toBeEnabled()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeVisible()
+        expect(await tagRows(backend, account, tag.id)).toEqual([
+            { id: tag.id, name: 'Baking' },
+        ])
+        expect(await tagRows(backend, account, other.id)).toEqual([
+            { id: other.id, name: 'Fermentation' },
+        ])
+    })
+
+    test('renames from the tag picker of a result card', async ({
+        app,
+        browser,
+        screen,
+        accounts,
+        backend,
+    }) => {
+        const account = await accounts.create()
+        const page = await savePage(account, PAGE_URL)
+        const tag = await tagContent(account, 'Baking', [page.id])
+        await signIn(app, browser, account)
+        const library = new LibraryPageObject(app, screen)
+        const picker = new TagPickerPageObject(screen)
+        const tags = new TagFilterListPageObject(screen)
+        await library.goto()
+        await library.chooseCardAction(PAGE_TITLE, 'Tag')
+        await picker.search('Baking')
+        await picker.tagRow('Baking').hover()
+        await picker.tagActionsButton('Baking').click()
+
+        await picker.rowMenuItem('Edit').click()
+
+        await expect(tags.nameField).toBeVisible({ timeout: 5_000 })
+        await tags.nameField.fill('Bread baking')
+        await tags.nameField.press('Enter')
+        await expect
+            .poll(async () => tagRows(backend, account, tag.id))
+            .toEqual([{ id: tag.id, name: 'Bread baking' }])
+    })
+})
+
+describe('delete a tag', () => {
+    test('deletes a tag from every item and keeps the other tags', async ({
+        app,
+        browser,
+        screen,
+        accounts,
+        backend,
+    }) => {
+        const account = await accounts.create()
+        const page = await savePage(account, PAGE_URL)
+        const second = await savePage(account, SECOND_URL)
+        const removed = await tagContent(account, 'Baking', [
+            page.id,
+            second.id,
+        ])
+        const kept = await tagContent(account, 'Fermentation', [second.id])
+        await signIn(app, browser, account)
+        const library = new LibraryPageObject(app, screen)
+        const appShell = new AppShellPageObject(app, screen)
+        const tags = new TagFilterListPageObject(screen)
+        await library.goto()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeVisible()
+
+        await tags.chooseAction('Baking', 'Delete')
+        await expect(tags.deleteConfirmation).toContainText(
+            'Delete tag "Baking"? This action is irreversible.',
+        )
+        await tags.confirmDelete()
+
+        await expect(tags.row('Baking')).toBeHidden()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeHidden()
+        await expect
+            .poll(async () => tagRows(backend, account, removed.id))
+            .toEqual([])
+        expect(await tagIdsOf(backend, account, page.id)).toEqual([])
+        expect(await tagIdsOf(backend, account, second.id)).toEqual([kept.id])
+        await browser.reload()
+        await expect(appShell.accountMenuButton).toBeEnabled()
+        await expect(library.card(PAGE_TITLE)).toBeVisible()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeHidden()
+        await expect(
+            library.cardTag(second.title!, 'Fermentation'),
+        ).toBeVisible()
+    })
+
+    test('keeps the tag when the delete is cancelled', async ({
+        app,
+        browser,
+        screen,
+        accounts,
+        backend,
+    }) => {
+        const account = await accounts.create()
+        const page = await savePage(account, PAGE_URL)
+        const tag = await tagContent(account, 'Baking', [page.id])
+        await signIn(app, browser, account)
+        const library = new LibraryPageObject(app, screen)
+        const appShell = new AppShellPageObject(app, screen)
+        const tags = new TagFilterListPageObject(screen)
+        await library.goto()
+
+        await tags.chooseAction('Baking', 'Delete')
+        await tags.cancelDelete()
+
+        await expect(tags.deleteConfirmation).toBeHidden()
+        await expect(tags.row('Baking')).toBeVisible()
+        await browser.reload()
+        await expect(appShell.accountMenuButton).toBeEnabled()
+        await expect(library.cardTag(PAGE_TITLE, 'Baking')).toBeVisible()
+        expect(await tagIdsOf(backend, account, page.id)).toEqual([tag.id])
+    })
+})
+
+async function tagRows(
+    backend: BackendProbe,
+    account: TestAccount,
+    tagId: string,
+): Promise<TagRow[]> {
+    return backend.rows<TagRow>(account, 'user_tags', {
+        select: 'id,name',
+        id: `eq.${tagId}`,
+    })
+}
+
+async function tagIdsOf(
+    backend: BackendProbe,
+    account: TestAccount,
+    contentId: string,
+): Promise<string[]> {
+    const rows = await backend.rows<{ tag_id: string }>(
+        account,
+        'user_content_entity_tags',
+        { select: 'tag_id', content_entity_id: `eq.${contentId}` },
+    )
+    return rows.map((row) => row.tag_id).sort()
+}

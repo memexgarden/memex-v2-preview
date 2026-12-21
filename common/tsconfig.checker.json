@@ -1,0 +1,30 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "jsx": "react-jsx",
+        "resolveJsonModule": true,
+        "types": ["vite/client", "chrome-types"],
+        "paths": {
+            "@/*": ["../client/src/*"],
+            "@app/common/*": ["./src/*"]
+        },
+        "lib": ["DOM", "DOM.Iterable", "ESNext", "WebWorker"]
+    },
+    "include": [
+        "src/**/*",
+        "src/**/*.json",
+        "../client/src/chrome-augmentation.d.ts"
+    ],
+    "exclude": [
+        "**/vendored/**",
+        "src/features/testing/**/*",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "../client/**/*.test.ts",
+        "../client/**/*.test.tsx",
+        "../client/**/*.spec.ts",
+        "../client/**/*.spec.tsx"
+    ]
+}

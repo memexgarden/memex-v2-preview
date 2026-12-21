@@ -1,0 +1,4 @@
+interface:
+    display_name: 'Install Memex'
+    short_description: 'Install the official release or your own Memex fork'
+    default_prompt: 'Use $install-memex to set up my Memex and guide me through onboarding.'

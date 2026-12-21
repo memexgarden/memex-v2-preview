@@ -1,0 +1,66 @@
+import type { ContentScriptServices, ContentScriptServicesDeps } from './types'
+import { isArxivHost } from '@/features/arxiv/content-script/host'
+import { isLinkedInHost } from '@/features/linkedin/content-script/host'
+import { isTikTokHost } from '@/features/tiktok/content-script/host'
+import { isXVideoSummaryHost } from '@/features/twitter-video-summary/content-script/host'
+import { setupBaseContentScriptServices } from './base'
+
+/**
+ * Like `setupContentScriptServices`, but loads the site logic that only acts
+ * on its own site (X video summary, TikTok, arXiv, LinkedIn) on that site
+ * only, after the other services are set up. For runtimes that load their
+ * code in chunks, so other pages do not load that logic.
+ */
+export function setupContentScriptServicesWithLazySiteLogic(
+    deps: Omit<ContentScriptServicesDeps, 'getServices'>,
+): ContentScriptServices {
+    const services = setupBaseContentScriptServices(deps)
+    const siteDeps: ContentScriptServicesDeps = {
+        ...deps,
+        getServices: () => services,
+    }
+    const location = deps.window.location
+    const loadSiteLogic = async (): Promise<void> => {
+        if (isXVideoSummaryHost(location)) {
+            const [
+                { XVideoSummaryContentScriptLogic },
+                { TwitterVideoSummaryAssetService },
+            ] = await Promise.all([
+                import('@/features/twitter-video-summary/content-script'),
+                import('@/features/twitter-video-summary/services/assets'),
+            ])
+            services.xVideoSummary = new XVideoSummaryContentScriptLogic(
+                siteDeps,
+                new TwitterVideoSummaryAssetService({
+                    fetch: globalThis.fetch.bind(globalThis),
+                }),
+            )
+        } else if (isTikTokHost(location)) {
+            const { TikTokContentScriptLogic } =
+                await import('@/features/tiktok/content-script')
+            services.tiktok = new TikTokContentScriptLogic(siteDeps)
+        } else if (isArxivHost(location)) {
+            const { ArxivContentScriptLogic } =
+                await import('@/features/arxiv/content-script')
+            services.arxiv = new ArxivContentScriptLogic(siteDeps)
+        } else if (isLinkedInHost(location)) {
+            const { LinkedInContentScriptLogic } =
+                await import('@/features/linkedin/content-script')
+            services.linkedin = new LinkedInContentScriptLogic({
+                ...siteDeps,
+                services: { logger: services.logger },
+            })
+        }
+    }
+    void loadSiteLogic().catch((error: unknown) => {
+        deps.bgModules.errorHandling.events.emitDetached({
+            type: 'captureError',
+            error,
+            options: {
+                context: 'content-script-services:load-site-logic',
+                errorClass: 'yellow',
+            },
+        })
+    })
+    return services
+}

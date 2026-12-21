@@ -1,0 +1,14 @@
+{
+    "title": "Dashboard Load",
+    "subtitle": "with 15k saved items",
+    "headline": "12×",
+    "start": {
+        "value": 6,
+        "label": "6 s"
+    },
+    "end": {
+        "value": 0.5,
+        "label": "0.5 s"
+    },
+    "seed": 3
+}

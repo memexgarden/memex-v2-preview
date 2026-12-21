@@ -1,0 +1,13 @@
+# False positives of the "Secret scan" workflow, one fingerprint per finding.
+# Read the line of a finding before you add it. Never add a real secret: rotate it.
+
+# The word before a batch name in a sentence
+706adedf961f3aefa0e2e6f53d6c27d156a4566f:audit-handoff/README.md:generic-api-key:73
+# TypeScript type names
+75c5581b3bd8b7d15a425e316bcccd96eb41de6d:server/src/features/linkedIn/logic/linkedin-profile-enrichment-logic.ts:linkedin-client-secret:18
+75c5581b3bd8b7d15a425e316bcccd96eb41de6d:server/src/functions/types.ts:linkedin-client-secret:286
+# The name of a browser storage key
+b6e6f2a303dd91ee68a7d94c58bb5a855fa62c50:client/src/features/global-ui-state/storage/global-ui-storage.ts:generic-api-key:11
+# The placeholder YOUR_MEMEX_API_KEY in a curl example of a document that was later removed
+fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:curl-auth-header:92
+fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:curl-auth-header:116

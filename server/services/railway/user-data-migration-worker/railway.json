@@ -1,0 +1,31 @@
+{
+    "$schema": "https://railway.com/railway.schema.json",
+    "build": {
+        "builder": "RAILPACK",
+        "buildCommand": "pnpm run railway:build:user-data-migration-worker",
+        "watchPatterns": [
+            "server/src/**",
+            "server/launcher/**",
+            "server/services/railway/auth/credential.mjs",
+            "server/scripts/ops/dry-run-memex-v1-migration.ts",
+            "server/scripts/ops/repair-memex-v1-annotations.ts",
+            "common/**",
+            "package.json",
+            "pnpm-workspace.yaml",
+            "pnpm-lock.yaml"
+        ]
+    },
+    "deploy": {
+        "startCommand": "pnpm run railway:start:user-data-migration-worker",
+        "healthcheckPath": "/ping",
+        "healthcheckTimeout": 120,
+        "sleepApplication": true,
+        "restartPolicyType": "ON_FAILURE",
+        "restartPolicyMaxRetries": 10,
+        "multiRegionConfig": {
+            "europe-west4-drams3a": {
+                "numReplicas": 1
+            }
+        }
+    }
+}

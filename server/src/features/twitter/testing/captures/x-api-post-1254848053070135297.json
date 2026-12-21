@@ -1,0 +1,24 @@
+{
+    "provenance": {
+        "source": "X API v2 GET /2/tweets/1254848053070135297 with the post fields X sync requests (x-sync-api-service.ts POST_QUERY), app-only bearer token, run inside production functions-always-on",
+        "provider": "x",
+        "capturedAt": "2026-12-17T01:20:23.016Z",
+        "redactions": ["request.headers.authorization"]
+    },
+    "request": {
+        "method": "GET",
+        "url": "https://api.x.com/2/tweets/1254848053070135297?tweet.fields=author_id%2Ccreated_at%2Centities%2Cattachments%2Creferenced_tweets%2Cnote_tweet%2Carticle&expansions=author_id%2Cattachments.media_keys%2Creferenced_tweets.id%2Creferenced_tweets.id.author_id&user.fields=name%2Cusername%2Cprofile_image_url%2Cverified%2Cverified_type&media.fields=type%2Curl%2Cpreview_image_url%2Cvariants%2Cduration_ms%2Cwidth%2Cheight%2Calt_text",
+        "headers": {
+            "authorization": "[REDACTED]"
+        },
+        "body": null
+    },
+    "outcome": {
+        "type": "response",
+        "status": 200,
+        "headers": {
+            "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"data\":{\"author_id\":\"11348282\",\"created_at\":\"2020-04-27T19:01:04.000Z\",\"edit_history_tweet_ids\":[\"1254848053070135297\"],\"entities\":{\"hashtags\":[{\"end\":22,\"start\":10,\"tag\":\"NASAScience\"}],\"urls\":[{\"display_url\":\"x.com/i/broadcasts/1…\",\"end\":247,\"expanded_url\":\"https://x.com/i/broadcasts/1BRJjQqegjZGw\",\"start\":224,\"url\":\"https://t.co/9qmSwc2jJr\"},{\"display_url\":\"x.com/i/broadcasts/1…\",\"end\":271,\"expanded_url\":\"https://x.com/i/broadcasts/1BRJjQqegjZGw\",\"start\":248,\"url\":\"https://t.co/9qmSwc2jJr\"}]},\"id\":\"1254848053070135297\",\"text\":\"LIVE NOW: #NASAScience Live answers all your questions about the asteroid close-approach on April 29! Although we are completely safe from Asteroid 1998 OR2, this is your opportunity to learn about Planetary Defense. Watch: https://t.co/9qmSwc2jJr https://t.co/9qmSwc2jJr\"},\"includes\":{\"users\":[{\"id\":\"11348282\",\"name\":\"NASA\",\"profile_image_url\":\"https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB_normal.jpg\",\"username\":\"NASA\",\"verified\":true,\"verified_type\":\"government\"}]}}"
+    }
+}

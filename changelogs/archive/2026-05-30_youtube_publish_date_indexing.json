@@ -1,0 +1,12 @@
+{
+    "date": "2026-05-30",
+    "files": [
+        "backend/src/features/page-interactions/functions/save-content-entity.ts",
+        "backend/src/features/page-interactions/functions/save-content-entity.test.ts",
+        "backend/src/features/youtube/utils/get-transcript-data.ts"
+    ],
+    "summary": "YouTube save/index hydration no longer treats client-provided YouTube metadata as trusted indexed data. Tests should preserve the baseline that first-save YouTube rows use server-resolved title, description, channel metadata, media, transcript, and publish date even when the incoming payload contains plausible but wrong placeholder values.",
+    "breakingChanges": "For YouTube content, saveContentEntity may use incoming data only for identity and bookkeeping fields such as id, external_id, created_at, and updated_at. Indexed metadata fields must come from the YouTube metadata endpoint or from an already-persisted YouTube entity: title, description, channel_id, channel_title, channel_avatar_path, media, transcript, summary, summary_data, and published_at must not fall back to the client payload. Missing or invalid publish_date values from the YouTube metadata endpoint now normalize to undefined instead of Date.now(), so test fixtures must provide publish_date when asserting persisted published_at. Existing indexed YouTube rows that are already complete should still short-circuit without refetching metadata or transcript.",
+    "userFacingImprovements": "",
+    "refactors": "Added a dedicated YouTube published_at merge helper so published_at precedence is explicit: server-resolved value first, existing persisted value second, and no client fallback. The first-save YouTube regression test now disables async enrichment scheduling so it validates inline canonical metadata persistence without depending on background worker timing."
+}

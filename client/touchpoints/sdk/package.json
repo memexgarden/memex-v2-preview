@@ -1,0 +1,40 @@
+{
+    "name": "memex-sdk",
+    "version": "2026.09.050",
+    "description": "TypeScript SDK for the public Memex REST API",
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist",
+        "README.md"
+    ],
+    "sideEffects": false,
+    "engines": {
+        "node": ">=18"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/memexgarden/memex.git",
+        "directory": "client/touchpoints/sdk"
+    },
+    "homepage": "https://docs.memex.garden/general/sdk",
+    "license": "MIT",
+    "scripts": {
+        "build": "tsc --project tsconfig.build.json && node stage.mjs",
+        "check": "tsc --noEmit --project tsconfig.json",
+        "lint": "oxlint src",
+        "test": "vitest run --silent=passed-only",
+        "test:human": "vitest",
+        "test:run:human": "vitest run"
+    }
+}

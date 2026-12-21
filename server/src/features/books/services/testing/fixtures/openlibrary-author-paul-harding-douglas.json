@@ -1,0 +1,32 @@
+{
+    "numFound": 1,
+    "start": 0,
+    "numFoundExact": true,
+    "docs": [
+        {
+            "key": "OL455891A",
+            "name": "Paul Harding Douglas",
+            "top_subjects": [
+                "Popular works",
+                "Acquired Immunodeficiency Syndrome",
+                "AIDS (Disease)"
+            ],
+            "top_work": "The essential AIDS fact book",
+            "type": "author",
+            "work_count": 2,
+            "ratings_average": 0,
+            "ratings_sortable": 2.047372,
+            "ratings_count": 0,
+            "ratings_count_1": 0,
+            "ratings_count_2": 0,
+            "ratings_count_3": 0,
+            "ratings_count_4": 0,
+            "ratings_count_5": 0,
+            "want_to_read_count": 0,
+            "already_read_count": 0,
+            "currently_reading_count": 0,
+            "readinglog_count": 0,
+            "_version_": 1843738968392204300
+        }
+    ]
+}

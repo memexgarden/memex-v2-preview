@@ -1,0 +1,97 @@
+{
+    "cli": {
+        "version": ">= 16.0.0",
+        "appVersionSource": "remote"
+    },
+    "build": {
+        "development": {
+            "channel": "development",
+            "developmentClient": true,
+            "distribution": "internal"
+        },
+        "preview": {
+            "channel": "preview",
+            "distribution": "internal"
+        },
+        "preview-simulator": {
+            "channel": "preview",
+            "distribution": "internal",
+            "ios": {
+                "simulator": true
+            },
+            "environment": "production",
+            "env": {
+                "FASTLANE_XCODEBUILD_SETTINGS_RETRIES": "1",
+                "FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT": "120",
+                "NPM_CONFIG_LEGACY_PEER_DEPS": "true"
+            }
+        },
+        "production": {
+            "channel": "production",
+            "environment": "production",
+            "credentialsSource": "local",
+            "autoIncrement": false,
+            "ios": {
+                "image": "auto"
+            },
+            "env": {
+                "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
+                "GYM_SUPPRESS_XCODE_OUTPUT": "false",
+                "GYM_XCARGS": "-UseModernBuildSystem=YES",
+                "USE_FRAMEWORKS": "static"
+            }
+        },
+        "production-android": {
+            "extends": "production",
+            "credentialsSource": "remote",
+            "android": {
+                "autoIncrement": "versionCode"
+            }
+        },
+        "development-simulator": {
+            "channel": "development",
+            "developmentClient": true,
+            "distribution": "internal",
+            "ios": {
+                "simulator": true
+            },
+            "environment": "development",
+            "env": {
+                "FASTLANE_XCODEBUILD_SETTINGS_RETRIES": "1",
+                "FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT": "120",
+                "NPM_CONFIG_LEGACY_PEER_DEPS": "true"
+            }
+        }
+    },
+    "submit": {
+        "production": {
+            "ios": {
+                "ascAppId": "6759632078"
+            },
+            "android": {
+                "serviceAccountKeyPath": "./.secrets/google-play-service-account.json",
+                "track": "production",
+                "releaseStatus": "completed"
+            }
+        },
+        "internal": {
+            "android": {
+                "serviceAccountKeyPath": "./.secrets/google-play-service-account.json",
+                "track": "internal",
+                "releaseStatus": "completed"
+            }
+        },
+        "internal-draft": {
+            "extends": "internal",
+            "android": {
+                "releaseStatus": "draft"
+            }
+        },
+        "closed": {
+            "extends": "internal",
+            "android": {
+                "track": "alpha"
+            }
+        }
+    }
+}

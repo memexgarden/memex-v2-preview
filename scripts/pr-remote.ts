@@ -1,0 +1,217 @@
+import { spawnSync } from "node:child_process";
+import {
+  githubRepository,
+  type GithubRepository,
+} from "./github-repository.ts";
+import { fail, git } from "./template-files.ts";
+import {
+  hasProjectLocalCiScript,
+  type ReviewResult,
+} from "./pr-ready-checks.ts";
+const root = process.cwd();
+const command = (...args: string[]) => git({ root, args });
+export interface Pull {
+  number: number;
+  draft: boolean;
+  labels: { name: string }[];
+  html_url: string;
+  title: string;
+  body: string | null;
+  head: { sha: string };
+}
+
+let cachedRepository: GithubRepository | undefined;
+export function repository() {
+  cachedRepository ??= githubRepository(root);
+  if (!cachedRepository) {
+    fail("The origin remote is not a GitHub repository.");
+  }
+  return cachedRepository;
+}
+export function github<Result>(endpoint: string): Result {
+  const result = spawnSync("gh", ["api", "--method", "GET", endpoint], {
+    encoding: "utf8",
+  });
+  if (result.error || result.status !== 0) {
+    fail(
+      `Remote browser evidence blocked: authenticated gh read failed. ${result.error?.message ?? result.stderr}`,
+    );
+  }
+  try {
+    return JSON.parse(result.stdout) as Result;
+  } catch {
+    fail("Remote browser evidence blocked: gh returned invalid JSON.");
+  }
+}
+export const pullsRoute = () => {
+  const { owner, name } = repository();
+  const branch = command("branch", "--show-current").stdout;
+  if (!branch || branch === "main") {
+    fail("Use a feature branch. HEAD must not be detached or on main.");
+  }
+  return `repos/${owner}/${name}/pulls?head=${owner}:${encodeURIComponent(branch)}&state=open`;
+};
+// A failed read gives nothing, so that the caller runs its step again.
+export function openPull(): Pull | undefined {
+  const result = spawnSync("gh", ["api", "--method", "GET", pullsRoute()], {
+    encoding: "utf8",
+  });
+  try {
+    return result.status === 0
+      ? (JSON.parse(result.stdout) as Pull[])[0]
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function publishedPull() {
+  const [pull] = github<Pull[]>(pullsRoute());
+  if (!pull) {
+    fail("No open pull request exists for this branch. Open one first.");
+  }
+  return pull;
+}
+
+const label = "remote-babysit";
+function execute(program: string, ...args: string[]) {
+  const result = spawnSync(program, args, { stdio: "inherit" });
+  if (result.status !== 0) {
+    fail(`${program} ${args.join(" ")} failed.`);
+  }
+}
+function waiting(message: string): never {
+  console.log(message);
+  process.exit(2);
+}
+function requireCI(pull: Pull) {
+  const { owner, name } = repository();
+  const repo = `repos/${owner}/${name}`;
+  const { workflow_runs } = github<{
+    workflow_runs: {
+      id: number;
+      head_sha: string;
+      run_number: number;
+      pull_requests: { number: number }[];
+      html_url: string;
+      display_title: string;
+    }[];
+  }>(
+    `${repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${pull.head.sha}&per_page=100`,
+  );
+  const run = workflow_runs
+    .filter(
+      (r) =>
+        r.head_sha === pull.head.sha &&
+        r.display_title === "Draft CI" &&
+        r.pull_requests.some((p) => p.number === pull.number),
+    )
+    .toSorted((a, b) => b.run_number - a.run_number)[0];
+  if (!run) {
+    waiting("Wait for draft CI on this commit, then repeat the command.");
+  }
+  const { jobs } = github<{
+    jobs: { name: string; status: string; conclusion: string | null }[];
+  }>(`${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
+  const gate = jobs.find((j) => j.name === "CI passed");
+  if (gate?.status !== "completed") {
+    waiting(`Wait for draft CI at ${run.html_url} and repeat this command.`);
+  }
+  if (gate.conclusion !== "success") {
+    fail(
+      `Draft CI: ${gate?.conclusion ?? "pending"}. Check ${run.html_url} before retrying.`,
+    );
+  }
+  return run.id;
+}
+
+export function remoteShip({
+  update,
+  reviewIfNeeded,
+  review,
+  signOff,
+  warnings,
+}: {
+  update: boolean;
+  reviewIfNeeded: () => void;
+  review: () => ReviewResult | null | undefined;
+  signOff: (input: { pull: Pull; passed: ReviewResult }) => boolean;
+  warnings: () => void;
+}) {
+  const { owner, name } = repository();
+  const repo = `${owner}/${name}`;
+  const branch = command("branch", "--show-current").stdout;
+  const head = command("rev-parse", "HEAD").stdout;
+  let pull = publishedPull();
+  if (!pull.draft) {
+    if (!update || pull.head.sha === head) {
+      fail("Remote preparation requires a draft or a new commit for pr:push.");
+    }
+    execute("gh", "pr", "ready", String(pull.number), "--undo", "--repo", repo);
+    const draft = publishedPull();
+    if (!draft.draft || draft.number !== pull.number) {
+      fail("Could not confirm draft status.");
+    }
+    pull = draft;
+  }
+  const needsLabel = !pull.labels.some((l) => l.name === label);
+  if (needsLabel) {
+    const exists = spawnSync("gh", ["api", `repos/${repo}/labels/${label}`], {
+      stdio: "ignore",
+    });
+    if (exists.status !== 0) {
+      execute(
+        "gh",
+        "label",
+        "create",
+        label,
+        "--repo",
+        repo,
+        "--color",
+        "1D76DB",
+      );
+    }
+    execute(
+      "gh",
+      "api",
+      "--silent",
+      "--method",
+      "POST",
+      `repos/${repo}/issues/${pull.number}/labels`,
+      "-f",
+      `labels[]=${label}`,
+    );
+  }
+  if (pull.head.sha !== head) {
+    execute("git", "push", "origin", `${head}:refs/heads/${branch}`);
+  }
+  if (needsLabel || pull.head.sha !== head) {
+    waiting(
+      `Wait for draft CI on ${head}, then repeat this command. ${pull.html_url}`,
+    );
+  }
+  const run = requireCI(pull);
+  if (hasProjectLocalCiScript(root)) {
+    execute("pnpm", "run", "ci:local:project");
+  }
+  reviewIfNeeded();
+  warnings();
+  const current = publishedPull();
+  const passed = review();
+  if (
+    !current.draft ||
+    current.number !== pull.number ||
+    current.head.sha !== head ||
+    command("rev-parse", "HEAD").stdout !== head ||
+    command("status", "--porcelain").stdout ||
+    !passed ||
+    passed.base !== command("rev-parse", "origin/main").stdout ||
+    requireCI(current) !== run ||
+    !signOff({ pull: current, passed })
+  ) {
+    fail(
+      "Remote publication stopped. Check the draft, CI and local review sign-off.",
+    );
+  }
+  execute("gh", "pr", "ready", String(current.number), "--repo", repo);
+  console.log(current.html_url);
+}

@@ -1,0 +1,43 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 50rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
+  --breakpoint-3xl: 100rem;
+  --breakpoint-4xl: 125rem;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", sans-serif;
+  --font-heading: "Inter Variable", sans-serif;
+  --font-mono: "Geist Mono Variable", monospace;
+}
+
+@layer base {
+  :root {
+    --leading-page-title: 1.2;
+    --width-content: 1440px;
+    --width-page: 1120px;
+    color-scheme: light;
+    font-family: var(--font-sans);
+  }
+
+  :root.dark {
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  .ui-page-content {
+    @apply mx-auto flex w-full min-w-0 max-w-(--width-page) flex-col gap-4 px-4 pt-6 pb-8;
+  }
+
+  .ui-app-content h1,
+  .ui-page-content h1 {
+    @apply text-2xl leading-(--leading-page-title) font-semibold text-balance;
+  }
+}

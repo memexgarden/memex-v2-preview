@@ -1,0 +1,13 @@
+{
+    "license": "MIT",
+    "name": "memex-auth",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@12.26.0",
+    "engines": { "node": ">=24 <25" },
+    "dependencies": {
+        "better-auth": "1.7.27",
+        "jsonwebtoken": "9.0.3",
+        "pg": "8.20.0"
+    }
+}

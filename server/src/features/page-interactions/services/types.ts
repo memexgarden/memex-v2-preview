@@ -1,0 +1,50 @@
+import type { FetchedPublicUrlContent } from '../types'
+
+export interface PageInteractionsServiceInterface {
+    fetchPdfSource(params: {
+        url: string
+        rangeHeader: string | null
+        timeoutMs: number
+        maxResponseBytes: number
+    }): Promise<Response>
+    fetchPublicUrlResponse(params: {
+        url: string
+        headers: Record<string, string>
+        timeoutMs: number
+        ignoreConfiguredPrivateHosts?: boolean
+    }): Promise<{ response: Response; bytes: Uint8Array }>
+    fetchFeedCandidateResponse(
+        feedUrl: string,
+        method: 'HEAD' | 'GET',
+    ): Promise<Response>
+    fetchFirecrawlWebContent(
+        url: string,
+        options?: { waitForMs?: number; maxAgeMs?: number },
+    ): Promise<FetchedPublicUrlContent>
+    fetchRedirectResponse(url: string): Promise<Response>
+}
+
+export type SaveContentBulkImportRunnerTriggerInput = {
+    parentRequestId?: string
+    claimBatchSize?: number
+    refillBatchSize?: number
+    concurrency?: number
+    staleAfterMinutes?: number
+}
+
+export type MediaTranscriptionRunnerTriggerInput = {
+    requestIds?: string[]
+    contentEntityId?: string
+    mediaIndex?: number
+    claimBatchSize?: number
+    concurrency?: number
+    staleAfterMinutes?: number
+}
+
+export interface SaveContentBulkImportRunnerServiceInterface {
+    trigger(input?: SaveContentBulkImportRunnerTriggerInput): Promise<void>
+}
+
+export interface MediaTranscriptionRunnerServiceInterface {
+    trigger(input?: MediaTranscriptionRunnerTriggerInput): Promise<void>
+}

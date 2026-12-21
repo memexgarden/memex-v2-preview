@@ -1,0 +1,84 @@
+{
+    "numFound": 248,
+    "start": 0,
+    "numFoundExact": true,
+    "num_found": 248,
+    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+    "q": "",
+    "offset": null,
+    "docs": [
+        {
+            "author_name": ["Όμηρος"],
+            "cover_i": 12474938,
+            "edition_key": ["OL36303383M", "OL36303063M"],
+            "first_publish_year": 1946,
+            "isbn": [
+                "0199925895",
+                "9781402789083",
+                "9780451627179",
+                "1434488950",
+                "9780199925896"
+            ],
+            "key": "/works/OL26446888W",
+            "language": ["eng"],
+            "number_of_pages_median": 352,
+            "publisher": [
+                "Buccaneer Books, Incorporated",
+                "ReadHowYouWant.com, Limited",
+                "Penguin Publishing Group"
+            ],
+            "title": "The Odyssey",
+            "subject": [
+                "Greek Epic poetry",
+                "Translations into English",
+                "Poetry",
+                "Classical Epic poetry",
+                "Translations"
+            ]
+        },
+        {
+            "author_name": ["Όμηρος", "Emily R. Wilson"],
+            "cover_i": 8100018,
+            "edition_key": ["OL30300210M", "OL30283955M"],
+            "first_publish_year": 1967,
+            "isbn": [
+                "9781405868020",
+                "9781589880986",
+                "0393041336",
+                "9781694671202"
+            ],
+            "key": "/works/OL17812254W",
+            "language": ["eng"],
+            "number_of_pages_median": 379,
+            "publisher": [
+                "Lerner Publishing Group",
+                "Norton & Company Limited, W. W."
+            ],
+            "title": "The Odyssey",
+            "subject": [
+                "Epic poetry",
+                "Greek poetry, translations into english",
+                "Classical philology"
+            ]
+        },
+        {
+            "author_name": ["Όμηρος"],
+            "cover_i": 12621987,
+            "edition_key": ["OL45986999M", "OL38174888M"],
+            "first_publish_year": 2005,
+            "isbn": ["9781435171756", "1466880384", "9781429973427"],
+            "key": "/works/OL27292337W",
+            "language": ["eng"],
+            "number_of_pages_median": 388,
+            "publisher": [
+                "Ryerson Pressbooks",
+                "Sterling Publishing Co., Inc."
+            ],
+            "title": "The Odyssey",
+            "subject": [
+                "Homer -- Translations into English",
+                "Epic poetry, Greek -- Translations into English"
+            ]
+        }
+    ]
+}

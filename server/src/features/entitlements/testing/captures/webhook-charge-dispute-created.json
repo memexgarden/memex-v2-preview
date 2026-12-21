@@ -1,0 +1,25 @@
+{
+    "provenance": {
+        "source": "Stripe test-mode event made by a real test-mode payment in server/src/features/entitlements/stripe-billing.test.ts, read from Stripe GET /v1/events (account API version), delivered to the local namespace stripe-webhook function; outcome is that function's real answer",
+        "provider": "stripe",
+        "capturedAt": "2026-12-08T02:02:53.438Z",
+        "redactions": ["request.headers.stripe-signature"]
+    },
+    "request": {
+        "method": "POST",
+        "url": "http://localhost/api/v1/functions/stripe-webhook",
+        "headers": {
+            "content-type": "application/json",
+            "stripe-signature": "[REDACTED]"
+        },
+        "body": "{\"id\":\"evt_1UkDjxFbLFjCGD4YwQl2fWwA\",\"object\":\"event\",\"api_version\":\"2020-08-27\",\"created\":1796695369,\"data\":{\"object\":{\"id\":\"du_1UkDjwFbLFjCGD4YKLs9Zf2Z\",\"object\":\"dispute\",\"amount\":1000,\"balance_transaction\":\"txn_1UkDjwFbLFjCGD4Ya2va0o2h\",\"balance_transactions\":[{\"id\":\"txn_1UkDjwFbLFjCGD4Ya2va0o2h\",\"object\":\"balance_transaction\",\"amount\":-1000,\"available_on\":1796695368,\"balance_type\":\"payments\",\"created\":1796695368,\"currency\":\"usd\",\"description\":\"Chargeback withdrawal for ch_3UkDjuFbLFjCGD4Y0BfHSl8s\",\"exchange_rate\":null,\"fee\":1500,\"fee_details\":[{\"amount\":1500,\"application\":null,\"currency\":\"usd\",\"description\":\"Dispute fee\",\"type\":\"stripe_fee\"}],\"net\":-2500,\"reporting_category\":\"dispute\",\"source\":\"du_1UkDjwFbLFjCGD4YKLs9Zf2Z\",\"status\":\"available\",\"type\":\"adjustment\"}],\"charge\":\"ch_3UkDjuFbLFjCGD4Y0BfHSl8s\",\"created\":1796695368,\"currency\":\"usd\",\"enhanced_eligibility_types\":[],\"evidence\":{\"access_activity_log\":null,\"appeal\":null,\"billing_address\":null,\"cancellation_policy\":null,\"cancellation_policy_disclosure\":null,\"cancellation_rebuttal\":null,\"customer_communication\":null,\"customer_email_address\":null,\"customer_name\":null,\"customer_purchase_ip\":null,\"customer_signature\":null,\"duplicate_charge_documentation\":null,\"duplicate_charge_explanation\":null,\"duplicate_charge_id\":null,\"enhanced_evidence\":{},\"product_description\":null,\"receipt\":null,\"refund_policy\":null,\"refund_policy_disclosure\":null,\"refund_refusal_explanation\":null,\"service_date\":null,\"service_documentation\":null,\"shipping_address\":null,\"shipping_carrier\":null,\"shipping_date\":null,\"shipping_documentation\":null,\"shipping_tracking_number\":null,\"uncategorized_file\":null,\"uncategorized_text\":null},\"evidence_details\":{\"due_by\":1797465599,\"enhanced_eligibility\":{},\"has_evidence\":false,\"past_due\":false,\"submission_count\":0,\"submission_method\":\"not_submitted\"},\"intended_submission_method\":\"prefer_manual\",\"is_charge_refundable\":false,\"livemode\":false,\"metadata\":{},\"payment_intent\":\"pi_3UkDjuFbLFjCGD4Y0QaoAQNx\",\"payment_method_details\":{\"card\":{\"brand\":\"visa\",\"case_type\":\"chargeback\",\"network\":\"visa\",\"network_reason_code\":\"10.4\"},\"type\":\"card\"},\"reason\":\"fraudulent\",\"status\":\"needs_response\"}},\"livemode\":false,\"pending_webhooks\":3,\"request\":{\"id\":null,\"idempotency_key\":\"b8d6e2f1-068a-446e-9271-4f03c68d55f9\"},\"type\":\"charge.dispute.created\"}"
+    },
+    "outcome": {
+        "type": "response",
+        "status": 200,
+        "headers": {
+            "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "OK"
+    }
+}

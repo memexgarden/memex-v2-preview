@@ -1,0 +1,223 @@
+import { getChatMessageMemexMetadata } from '@app/common/features/page-interactions/types'
+import { createProviderRuntimeModelSelectionValue } from '@app/common/features/ai-runtime/types'
+import type { JSONContent } from '@app/common/types/tiptap-json-content'
+import type {
+    ChatMessageEntity,
+    ChatThreadAgentState,
+    ChatThreadEntity,
+    ContentEntity,
+} from '@app/common/features/page-interactions/types'
+import type {
+    AgentSource,
+    AgentSourceAnnotation,
+    SaveContentUnsavedReference,
+} from '@app/common/features/page-interactions/cloud-functions/types'
+import type { AIThinkingLevel } from '@app/common/features/prompt-templates/storage/types'
+import type { AIModelSelection } from '@app/common/features/entitlements/types'
+
+export { getChatMessageMemexMetadata }
+
+export function createChatThreadAgentState(
+    revision: number = 0,
+): ChatThreadAgentState {
+    return {
+        revision,
+    }
+}
+
+export function isChatMessageConversationVisible(
+    message: ChatMessageEntity,
+): boolean {
+    if (message.role !== 'user' && message.role !== 'assistant') {
+        return false
+    }
+
+    if (
+        message.type === 'tool-call' ||
+        message.type === 'reasoning' ||
+        message.type === 'signal'
+    ) {
+        return false
+    }
+
+    if (!message.content.parts.some((part) => part.type === 'text')) {
+        return false
+    }
+
+    return getChatMessageMemexMetadata(message)?.visibility !== 'internal'
+}
+
+interface TextContentPart {
+    type: 'text'
+    text: string
+}
+
+interface ImageUrlContentPart {
+    type: 'image_url'
+    image_url: {
+        url: string
+    }
+}
+
+interface FileContentPart {
+    type: 'file'
+    file: {
+        filename: string
+        file_data: string // Can be URL or base64 data URL for PDFs
+    }
+}
+
+export type OpenRouterContentPart =
+    | TextContentPart
+    | ImageUrlContentPart
+    | FileContentPart
+
+export interface AIChatSelectedModel {
+    id: string
+    provider?: string
+    name?: string
+    contextWindowTokens?: number
+    inputPricePerMillion?: number
+    outputPricePerMillion?: number
+    supportsThinking?: boolean
+    /** Reasoning levels the model accepts; absent when unknown. */
+    thinkingLevels?: AIThinkingLevel[]
+    /** Whether the model has a fast mode (`metadata.supportsFastMode`). */
+    supportsFastMode?: boolean
+}
+
+export const AI_CHAT_MODEL_SPEEDS = ['standard', 'fast'] as const
+export type AIChatModelSpeed = (typeof AI_CHAT_MODEL_SPEEDS)[number]
+
+export interface OpenRouterApiKeyStatus {
+    valid: boolean
+    maskedKey: string | null
+    validatedAt?: number
+    invalidatedAt?: number
+    errorMessage?: string
+}
+
+export type AIChatSelectedModelsMode = 'default' | 'custom'
+export type AIChatModelClassification =
+    | 'powerful'
+    | 'day-to-day-driver'
+    | 'quick-and-good-enough'
+
+export interface OpenRouterModelSummary extends AIChatSelectedModel {
+    provider?: string
+    name: string
+    inputPricePerMillion: number
+    outputPricePerMillion: number
+    supportsThinking?: boolean
+    supportsTools?: boolean
+    inputModalities?: string[]
+    outputModalities?: string[]
+    releaseDateUnixSeconds?: number
+    benchmarkElo?: number
+    popularityRank?: number
+    refreshedAt?: string
+}
+
+export interface OpenRouterModelCatalogEntry extends OpenRouterModelSummary {
+    provider: string
+    rawMetadata: Record<string, unknown>
+}
+
+export interface OpenRouterMessage {
+    role: 'user' | 'assistant' | 'system'
+    content: string | OpenRouterContentPart[]
+}
+
+export type AIChatNonStreamingPurpose = 'chat' | 'thread-title'
+
+export interface AIChatNonStreamingOptions {
+    userActionId: string
+    modelSelection: AIModelSelection
+    thinkingLevel?: AIThinkingLevel
+    purpose?: AIChatNonStreamingPurpose
+}
+
+export type AIChatThreadSaveInput = ChatThreadEntity & {
+    referenceContentIds?: string[]
+}
+
+export interface ProviderOwnedChatSourcePreparationInput {
+    preparationId: string
+    selectedContentIds: string[]
+    selectedUnsavedReferenceIds: string[]
+    unsavedReferences: SaveContentUnsavedReference[]
+    sourceUrls?: string[]
+}
+
+export interface ProviderOwnedChatSourcePreparationOutput {
+    contentEntityIds: string[]
+    contentEntities: ContentEntity[]
+    contentProcessingRequestIds: string[]
+    hydratedReferenceIdMap: Record<string, string>
+    // Saved passages (selectors) the message refers to; the chat keeps them as
+    // its references next to their pages.
+    selectorContentEntityIds: string[]
+    sources: AgentSource[]
+    annotations: AgentSourceAnnotation[]
+}
+
+export const DEFAULT_AI_CHAT_SELECTED_MODEL_IDS = [
+    'openai/gpt-5.6-sol',
+    'openai/gpt-5.5',
+    'anthropic/claude-opus-4.8',
+    'z-ai/glm-5.2',
+    'x-ai/grok-4.5',
+    'anthropic/claude-sonnet-5',
+    'openai/gpt-5.4-mini',
+    'qwen/qwen3.6-35b-a3b',
+    'qwen/qwen3.6-flash',
+    'deepseek/deepseek-v4-flash',
+]
+
+export function normalizeAIChatSelectedModelsMode(params: {
+    storedConfig:
+        | { selectedModels?: unknown; selectedModelsMode?: unknown }
+        | undefined
+}): AIChatSelectedModelsMode {
+    if (params.storedConfig?.selectedModelsMode === 'custom') {
+        return 'custom'
+    }
+
+    if (params.storedConfig?.selectedModelsMode === 'default') {
+        return 'default'
+    }
+
+    return Array.isArray(params.storedConfig?.selectedModels) &&
+        params.storedConfig.selectedModels.length > 0
+        ? 'custom'
+        : 'default'
+}
+
+/**
+ * The favourite model selection values, in order. Settings stored before
+ * favourites existed turn their custom OpenRouter shortlist into favourites
+ * once; the next settings write stores the result.
+ */
+export function normalizeAIChatFavoriteModelIds(params: {
+    storedFavoriteModelIds: unknown
+    selectedModels: AIChatSelectedModel[]
+    selectedModelsMode: AIChatSelectedModelsMode
+}): string[] {
+    const ids = Array.isArray(params.storedFavoriteModelIds)
+        ? params.storedFavoriteModelIds.filter(
+              (id): id is string =>
+                  typeof id === 'string' && id.trim().length > 0,
+          )
+        : params.selectedModelsMode === 'custom'
+          ? params.selectedModels.map(({ id }) =>
+                createProviderRuntimeModelSelectionValue('openrouter', id),
+            )
+          : []
+    return Array.from(new Set(ids))
+}
+
+export function normalizeAIChatModelSpeed(
+    value: unknown,
+): AIChatModelSpeed | null {
+    return value === 'standard' || value === 'fast' ? value : null
+}

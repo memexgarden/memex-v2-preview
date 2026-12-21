@@ -1,0 +1,2150 @@
+{
+    "features": {
+        "action-menu": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "agent-chat": {
+            "workflows": {
+                "ask-library-new-thread": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/agent-chat/ask-library-new-thread.e2e.ts"
+                    ]
+                },
+                "continue-and-reopen-thread": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/agent-chat/continue-and-reopen-thread.e2e.ts"
+                    ]
+                },
+                "new-chat": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "scenario agent-chat/new-chat.e2e.ts is written and marked fail: on local/self-hosted stacks every Ask run fails (Provider MCP upstream must be HTTPS); it passed with that check relaxed in the test namespace"
+                },
+                "thread-history-search-and-delete": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "scenario agent-chat/thread-history-search-and-delete.e2e.ts is written and marked fail: on local/self-hosted stacks every Ask run fails (Provider MCP upstream must be HTTPS); it passed with that check relaxed in the test namespace; search only, delete not written yet"
+                },
+                "stop-generating": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
+                    ]
+                },
+                "queued-follow-ups-steer-and-stop": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/agent-chat/queued-follow-ups.e2e.ts"
+                    ]
+                },
+                "chat-error-states": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "no-provider case covered in agent-chat/chat-error-states.e2e.ts and refused key in ai-runtime/connect-provider-with-api-key.e2e.ts; offline, reauthentication and out-of-credit cases not written yet"
+                },
+                "add-reference-from-search-result": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop contract (Add to AI hands off to an outside agent); the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
+                },
+                "add-reference-from-composer-picker": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "agent-chat/add-reference-from-composer-picker.e2e.ts covers picking pages into the composer; the send half (references on the sent message) needs a finished Ask run (Provider MCP upstream must be HTTPS on local stacks)"
+                },
+                "choose-model-and-thinking-level": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "agent-chat/choose-model-and-thinking-level.e2e.ts covers picking an OpenRouter model, search, name sort, favourites with Alt+1/Alt+2, reasoning up to High, Standard-only for OpenRouter models and Refresh on the OpenRouter tab. Marked fail (product bugs): no prices on rows of a connected OpenRouter key, so the price sorts cannot be read; Extra High and Max are not offered for OpenRouter models. Not written: provider sort and the vendor-less fallback icon (the row icon has no accessible name); Fast mode and Refresh of a provider connection (POST /connections/:id/models/refresh) need a Codex or Claude subscription connection"
+                },
+                "manage-openrouter-key-in-chat": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "agent-chat/manage-openrouter-key-in-chat.e2e.ts covers saving a working key from the picker's OpenRouter tab; the unknown-key case is marked fail (product bug: the picker never shows the save error)"
+                },
+                "include-web-results": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/agent-chat/include-web-results.e2e.ts"
+                    ]
+                },
+                "reconnect-provider-from-model-picker": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written: needs a provider connection in reauthentication_required, invalid or revoked state, which application APIs only produce for a subscription connection whose login lapsed or an API key that stopped working after it was saved; test namespaces have neither"
+                },
+                "edit-and-resend-message": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written yet (P1); product rule for history after an edit is open"
+                },
+                "share-thread": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written yet (P1)"
+                },
+                "use-an-answer": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written yet (P2)"
+                },
+                "queue-and-steer-follow-up": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "timing race; UI Logic integration test instead of black box (no setupLogicTest yet)"
+                },
+                "approve-or-reject-agent-action": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "depends on provider approval events; runtime-side tools are off"
+                },
+                "open-citation-on-page": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/agent-chat/click-chat-citations.e2e.ts",
+                        "testing/e2e/scenarios/extension/signed-in/agent-chat/click-chat-citations-scroll.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "agent-runs": {
+            "status": "not-applicable",
+            "reason": "Single behaviour-instructions constant sent to the provider; its effect is model behaviour."
+        },
+        "ai-chat": {
+            "status": "not-applicable",
+            "reason": "Internal model catalog and formatting utilities, exercised through agent-chat workflows."
+        },
+        "ai-runtime": {
+            "workflows": {
+                "connect-provider-with-api-key": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/ai-runtime/connect-provider-with-api-key.e2e.ts"
+                    ]
+                },
+                "connect-provider-with-subscription": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written yet (P1); automatable only up to the external OAuth login"
+                },
+                "reconnect-after-auth-failure": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written yet (P1)"
+                },
+                "manage-connections-in-settings": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "blocked: a connected OpenRouter account is not listed in Settings (expected-fail case in ai-runtime/connect-provider-with-api-key.e2e.ts)"
+                },
+                "choose-model-per-task": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written yet (P1)"
+                }
+            }
+        },
+        "annotations": {
+            "workflows": {
+                "add-page-note": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/annotations/page-notes.e2e.ts"
+                    ]
+                },
+                "edit-note": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/annotations/page-notes.e2e.ts"
+                    ]
+                },
+                "delete-note": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/annotations/page-notes.e2e.ts"
+                    ]
+                },
+                "highlight-selection": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "Extension part covered by scenarios/extension/signed-in/highlight-text.e2e.ts (its quick-second-highlight case is marked fail: product bug, the second highlight is lost). Web reader part blocked by a product bug: the desktop reader notes column collapses (annotations/reader-notes-sidebar.e2e.ts marked fail)"
+                },
+                "annotate-selection": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "Extension part covered by scenarios/extension/signed-in/annotate-text.e2e.ts. Web reader part blocked by the same reader layout bug (annotations/reader-notes-sidebar.e2e.ts marked fail)"
+                },
+                "delete-highlight-and-undo": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "extension part: scenarios/extension/signed-in/highlight-colour-and-delete.e2e.ts; undo/redo pass, toolbar delete marked fail (a text highlight never offers \"Delete highlight\": shared selector has no owner)"
+                },
+                "change-highlight-color": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/highlight-colour-and-delete.e2e.ts"
+                    ]
+                },
+                "set-note-privacy": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet: needs a page-notes share to a second account"
+                },
+                "youtube-timestamp-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "extension in-page UI; owned by the extension implementers"
+                },
+                "youtube-snapshot-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "extension in-page UI; owned by the extension implementers"
+                },
+                "pdf-area-screenshot-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "reader workflow; not written (reader notes column bug, see reader-notes-sidebar.e2e.ts)"
+                },
+                "export-notes-to-clipboard": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "deferred: the web target grants no clipboard permission (testing/e2e/project.ts webApp has no permissions)"
+                },
+                "open-note-route": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                },
+                "select-highlight-keeps-its-shape": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/select-highlight-shape.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "app-entry-points": {
+            "status": "not-applicable",
+            "reason": "Route and entry-point wiring; exercised by every scenario that opens a page."
+        },
+        "app-runtime": {
+            "status": "not-applicable",
+            "reason": "Runtime bootstrap code with no own user workflow."
+        },
+        "arxiv": {
+            "workflows": {
+                "save-paper-from-abstract-page": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/arxiv/save-and-view-paper.e2e.ts"
+                    ]
+                },
+                "listing-page-memex-links": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/arxiv/save-and-view-paper.e2e.ts"
+                    ]
+                },
+                "view-paper-in-memex": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "scenario extension/signed-in/arxiv/save-and-view-paper.e2e.ts written, marked fail: product bug, 'View in Memex' carries a relative /read/… address (no Memex origin in the content script) and opens no tab"
+                }
+            }
+        },
+        "auth": {
+            "workflows": {
+                "sign-up-with-email": {
+                    "status": "covered",
+                    "scenarios": ["testing/e2e/scenarios/auth/sign-up.e2e.ts"]
+                },
+                "sign-in-and-sign-out": {
+                    "status": "covered",
+                    "scenarios": ["testing/e2e/scenarios/auth/session.e2e.ts"]
+                },
+                "session-restore-and-signed-out-gate": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auth/session.e2e.ts",
+                        "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts"
+                    ]
+                },
+                "password-recovery": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auth/password-reset.e2e.ts"
+                    ]
+                },
+                "anonymous-to-account-conversion": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "not reachable in the web app: /read/<url> sends a signed-out visitor to /auth; anonymous sessions start on the standalone website tool landing (website-tool-landing-logic.ts), which a namespace does not serve"
+                },
+                "reject-unrequested-sign-in-callback": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts"
+                    ]
+                },
+                "extension-session-link": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes)"
+                },
+                "mcp-connector-oauth-consent": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auth/mcp-connector-consent.e2e.ts"
+                    ]
+                },
+                "social-oauth-sign-in": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "needs real Google/Apple/X provider apps"
+                },
+                "ai-subscription-sign-in": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "needs real ChatGPT/Claude/Grok accounts"
+                },
+                "native-mobile-sign-in": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "mobile runner"
+                }
+            }
+        },
+        "auto-tagging": {
+            "workflows": {
+                "create-keyword-rule-for-future-saves": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/keyword-rule.e2e.ts",
+                        "testing/e2e/scenarios/auto-tagging/tag-new-saves.e2e.ts"
+                    ]
+                },
+                "auto-tag-several-links-saved-at-once": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/tag-new-saves.e2e.ts"
+                    ]
+                },
+                "keyword-matches-whole-words-in-order": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/keyword-matching.e2e.ts"
+                    ]
+                },
+                "keyword-matches-readable-text-only": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/keyword-matching.e2e.ts"
+                    ]
+                },
+                "rule-changes-affect-new-saves": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/rule-changes-affect-new-saves.e2e.ts"
+                    ]
+                },
+                "keyword-edit-affects-new-saves": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/rule-changes-affect-new-saves.e2e.ts"
+                    ]
+                },
+                "multiple-tags-and-rules": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/multiple-tags.e2e.ts"
+                    ]
+                },
+                "auto-tag-uploaded-pdf": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/pdf-upload.e2e.ts"
+                    ]
+                },
+                "apply-rule-to-existing-items": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/apply-rule-to-existing.e2e.ts",
+                        "testing/e2e/scenarios/auto-tagging/backfill-edge-cases.e2e.ts",
+                        "testing/e2e/scenarios/auto-tagging/backfill-failures.e2e.ts"
+                    ]
+                },
+                "backfill-queue": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/backfill-queue.e2e.ts"
+                    ]
+                },
+                "rule-for-future-saves-only": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/only-future-saves.e2e.ts"
+                    ]
+                },
+                "edit-enable-disable-delete-rule": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/maintain-rules.e2e.ts"
+                    ]
+                },
+                "phone-rules-sheet-actions": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/rules-sheet-on-phone.e2e.ts"
+                    ]
+                },
+                "rule-designer-input-rules": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/designer-input-rules.e2e.ts"
+                    ]
+                },
+                "enter-adds-or-keyword": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/enter-adds-or-keyword.e2e.ts"
+                    ]
+                },
+                "compound-rule-conditions": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/compound-conditions.e2e.ts"
+                    ]
+                },
+                "create-and-apply-rule-on-phone": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/create-rule-on-phone.e2e.ts"
+                    ]
+                },
+                "library-backfill-tags-show-without-reload": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/create-rule-on-phone.e2e.ts"
+                    ]
+                },
+                "has-tag-condition": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "compound-conditions.e2e.ts 'has tag' case is marked fail: the auto-tagging designer offers no tag condition although the server evaluates one (bead memex-x52)"
+                },
+                "rules-of-deleted-tag": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/auto-tagging/deleted-tag-rules.e2e.ts"
+                    ]
+                },
+                "ai-prompt-rule": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "refusal path covered in auto-tagging/keyword-rule.e2e.ts; the success path is covered by the backend integration test server/src/features/auto-tagging/ai-prompt-rules.test.ts (this manifest accepts only e2e scenario paths)"
+                }
+            }
+        },
+        "boot-prefetch": {
+            "status": "not-applicable",
+            "reason": "Boot-time data prefetch; a performance detail without its own user workflow."
+        },
+        "browser-pdf-viewer": {
+            "workflows": {
+                "open-pdf-from-viewer-link": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/pdf-viewer.e2e.ts",
+                        "testing/e2e/scenarios/extension/fresh-install/pdf-viewer-before-web-sign-in.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "cancellation": {
+            "status": "not-applicable",
+            "reason": "Internal cancellation helpers."
+        },
+        "chatgpt-composer": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "clipboard": {
+            "status": "not-applicable",
+            "reason": "Internal clipboard helpers; copy actions are tested in the features that offer them."
+        },
+        "cloud-functions": {
+            "status": "not-applicable",
+            "reason": "Client wrappers for backend functions; exercised through feature workflows."
+        },
+        "component-library": {
+            "status": "not-applicable",
+            "reason": "Internal developer component gallery."
+        },
+        "connection": {
+            "status": "not-applicable",
+            "reason": "Internal connection-state plumbing; offline behaviour is tested in feature workflows."
+        },
+        "content-entity-actions": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "content-extraction": {
+            "status": "not-applicable",
+            "reason": "Page content extraction used by save workflows, which test its outcome."
+        },
+        "content-viewer": {
+            "workflows": {
+                "read-saved-web-page": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
+                    ]
+                },
+                "read-pdf": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/read-pdf.e2e.ts",
+                        "testing/e2e/scenarios/content-viewer/pdf-reader-notes-and-ai.e2e.ts"
+                    ]
+                },
+                "watch-youtube-in-viewer": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "content-viewer/watch-youtube-in-viewer.e2e.ts is fail-marked: local SocialCrawl account has 0 credits (402)."
+                },
+                "open-chat-citation-in-pdf": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/pdf-chat-citations.e2e.ts"
+                    ]
+                },
+                "pdf-highlight-and-screenshot": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "Not implemented this round."
+                },
+                "phone-reader-panel-switching": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/phone-reader-panels.e2e.ts",
+                        "testing/e2e/scenarios/content-viewer/phone-reader-geometry.e2e.ts"
+                    ]
+                },
+                "phone-footer-ai-reuses-open-chat": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/ask-ai-reuses-open-chat.e2e.ts"
+                    ]
+                },
+                "pdf-sidebar-ask-reuses-open-chat": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/ask-ai-reuses-open-chat.e2e.ts"
+                    ]
+                },
+                "unsupported-type-shows-placeholder": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "Needs a saved social item; blocked by the unfunded social provider."
+                },
+                "pdf-notes-beside-document": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/pdf-reader-notes-and-ai.e2e.ts"
+                    ]
+                },
+                "pdf-chat-question": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/pdf-reader-notes-and-ai.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "context-sidebar": {
+            "workflows": {
+                "context-sidebar-shell": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "contextual-actions": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "core": {
+            "status": "not-applicable",
+            "reason": "Shared shell and infrastructure covered across feature workflows and build checks."
+        },
+        "dashboard": {
+            "workflows": {
+                "open-library": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/dashboard/open-library.e2e.ts"
+                    ]
+                },
+                "empty-library": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/dashboard/open-library.e2e.ts"
+                    ]
+                },
+                "route-switching": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/dashboard/route-switching.e2e.ts"
+                    ]
+                },
+                "restore-dashboard-state": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/dashboard/restore-dashboard-state.e2e.ts"
+                    ]
+                },
+                "open-view-deep-link": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Scenario dashboard/open-view-deep-link.e2e.ts: own-view case marked fail (bug: ?viewId= leaves the result list unfiltered); foreign-view case passes."
+                },
+                "drop-files-on-dashboard": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "Not written: the e2e runner cannot drop OS files (dragTo is element to element). The drop overlay is rendered by dashboard, so this entry owns the workflow (was also listed as save-outbox.drop-files-on-dashboard); upload by file picker is covered in save-outbox/upload-files.e2e.ts."
+                },
+                "import-kindle-clippings-drop": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written: needs a real Kindle clippings export."
+                },
+                "save-anywhere-prompt": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2)."
+                },
+                "app-update-button": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Needs two builds; UI Logic integration once setupLogicTest exists."
+                },
+                "unsaved-settings-guard": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Settings area owns it."
+                },
+                "mobile-dashboard-shell": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/dashboard/phone-dashboard-shell.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "demo-mode": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "editor": {
+            "workflows": {
+                "mention-content-reference": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/editor/mention-content-reference.e2e.ts"
+                    ]
+                },
+                "open-reference-preview": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/editor/open-reference-preview.e2e.ts"
+                    ]
+                },
+                "open-highlight-reference-preview": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet: needs a highlight made in the reader before the note links it"
+                },
+                "tag-reference-in-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                },
+                "paste-or-drop-image-in-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet: needs a real image file with provenance and file drop"
+                }
+            }
+        },
+        "editor-copy": {
+            "workflows": {
+                "copy-chat-message-formats": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/agent-chat/copy-answer-formats.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "emoji-picker": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "entitlements": {
+            "workflows": {
+                "billing-overview": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/entitlements/billing-overview.e2e.ts"
+                    ]
+                },
+                "add-credits-new-card-checkout": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/entitlements/add-credits.e2e.ts"
+                    ]
+                },
+                "add-credits-purchase-completion": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "written but skipped: namespace core takes STRIPE_WEBHOOK_SECRET from repo server/functions/.env, so stripe listen events fail the signature check"
+                },
+                "add-credits-saved-card": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "needs completed purchase first (see above)"
+                },
+                "billing-portal-manage": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "not written yet (P2)"
+                },
+                "pricing-overlay-and-checkout-route": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "credits-only pricing rework pending"
+                },
+                "mobile-in-app-purchase-and-restore": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "App Store/Play sandbox and RevenueCat; not localhost"
+                },
+                "onboarding-offer": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Stripe coupon not configured locally"
+                }
+            }
+        },
+        "error-handling": {
+            "status": "not-applicable",
+            "reason": "Error reporting plumbing; user-visible failures are asserted in feature workflows."
+        },
+        "external-agent-handoff": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "facebook": {
+            "workflows": {
+                "facebook-reels-save-types-setting": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/facebook/facebook-reels-save-types-setting.e2e.ts"
+                    ]
+                },
+                "save-facebook-reel-by-interaction": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs a Facebook login and social provider; no real capture yet."
+                }
+            }
+        },
+        "favicons": {
+            "status": "not-applicable",
+            "reason": "Internal favicon lookup."
+        },
+        "feature-flags": {
+            "status": "not-applicable",
+            "reason": "Internal feature-flag plumbing."
+        },
+        "global-ui-state": {
+            "status": "not-applicable",
+            "reason": "Shared UI state container; exercised through feature workflows."
+        },
+        "help": {
+            "workflows": {
+                "account-menu": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/help/account-menu.e2e.ts"
+                    ]
+                },
+                "help-center": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/help/account-menu.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "icons": {
+            "status": "not-applicable",
+            "reason": "Icon registry."
+        },
+        "image-support": {
+            "workflows": {
+                "uploaded-and-remote-images-render": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "Uploaded image rendering after reload is asserted in save-outbox/upload-files.e2e.ts; the remote lead-image and unreachable-host cases are not implemented."
+                }
+            }
+        },
+        "images": {
+            "status": "not-applicable",
+            "reason": "Internal image helpers."
+        },
+        "in-page-ui": {
+            "workflows": {
+                "open-ribbon-and-sidebar": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
+                    ]
+                },
+                "save-page-from-ribbon": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/save-page-from-ribbon.e2e.ts",
+                        "testing/e2e/scenarios/extension/signed-in/save-page.e2e.ts"
+                    ]
+                },
+                "self-hosted-private-page-copy": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/self-hosted-private-page-copy.e2e.ts"
+                    ]
+                },
+                "save-page-by-hotkey": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/save-page-by-hotkey.e2e.ts"
+                    ]
+                },
+                "delete-saved-page": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/delete-page.e2e.ts"
+                    ]
+                },
+                "save-current-window-tabs": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/save-all-tabs.e2e.ts"
+                    ]
+                },
+                "tag-page-from-ribbon": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/tag-page.e2e.ts"
+                    ]
+                },
+                "tag-page-by-hotkey": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/tag-page.e2e.ts"
+                    ]
+                },
+                "highlight-selected-text": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/highlight-text.e2e.ts"
+                    ]
+                },
+                "annotate-selected-text": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/annotate-text.e2e.ts"
+                    ]
+                },
+                "personal-and-shared-note-counts-and-notes-tab": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/notes-tab.e2e.ts",
+                        "testing/e2e/scenarios/extension/signed-in/add-note.e2e.ts"
+                    ]
+                },
+                "service-worker-restart": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/service-worker-restart.e2e.ts"
+                    ]
+                },
+                "hide-for-session-and-block-site": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "Hide covered by signed-in/hide-for-session.e2e.ts; signed-in/block-site.e2e.ts marked fail: \"Block this site\" opens Settings on Appearance, not the Blocklist (product bug)"
+                },
+                "spa-and-hash-navigation": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "The notes tab now covers stable highlights and personal counts across section jumps. hash-navigation.e2e.ts still expects a save after a #section jump to use the page URL without its fragment."
+                },
+                "search-from-ribbon": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "Alt+F opening the library search covered in signed-in/ribbon-and-sidebar.e2e.ts; finding a saved item from the in-page search not written"
+                },
+                "auto-tagging-rules-from-ribbon": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/auto-tagging-rule-from-ribbon.e2e.ts"
+                    ]
+                },
+                "highlight-colour-and-delete": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "signed-in/highlight-colour-and-delete.e2e.ts: colour change and per-account colour isolation pass (colour stored per user since 20261208700000); toolbar delete marked fail for a product bug: a text highlight never offers \"Delete highlight\" (owner check selector.user_id === current user). Undo/redo cases pass."
+                },
+                "highlight-undo-redo": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/highlight-colour-and-delete.e2e.ts"
+                    ]
+                },
+                "auto-highlighter": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/auto-highlighter.e2e.ts"
+                    ]
+                },
+                "ask-ai-page-summary": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "scenario extension/signed-in/agent-chat/ask-ai-on-a-page.e2e.ts: the no-provider case passes; the summary case is marked fail: on local/self-hosted stacks every Ask run fails (Provider MCP upstream must be HTTPS, provider-runtime mcp-proxy.ts). Was also listed as agent-chat.ask-about-current-page-in-extension."
+                },
+                "ask-ai-selection": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/agent-chat/ask-ai-on-a-page.e2e.ts"
+                    ]
+                },
+                "ask-ai-insta-ask-pathways": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "scenario extension/signed-in/agent-chat/ask-ai-on-a-page.e2e.ts (client side only: the sent message with the page chip and the default prompt, no draft left, no \"Could not send message\"): Alt+K passes; the sidebar actions' \"Ask AI\" from Notes and from Search fail intermittently on a product bug, not marked: when the client answers the instant ask with its own model error (\"No model is selected for this AI provider\" / \"Connect an AI provider or OpenRouter before sending a message.\"), the composer is refilled with the page and the default prompt. Ribbon \"Ask\" once left the prompt unsent with \"Could not send message: Cannot send an empty AI chat message\" (2026-12-09)."
+                },
+                "ask-ai-normal-ask-pathways": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "scenario extension/signed-in/agent-chat/ask-ai-on-a-page.e2e.ts: Shift with the ribbon's Ask, Shift+Alt+K and Shift with the sidebar's Ask AI pass; Alt+K with a passage selected is marked fail (2026-12-17, floating panel branch): it also sends the instant summary, so the passage lands in a sent message instead of an unsent composer."
+                },
+                "ask-ai-into-existing-thread": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "scenario extension/signed-in/agent-chat/ask-ai-on-a-page.e2e.ts: \"Ask AI\" on a clicked highlight adds no chip (product bug 2026-12-09, marked fail). The selection-while-chat and last-used-editor cases, marked fail on 2026-12-09, passed in every run on 2026-12-17 and are unmarked."
+                },
+                "open-highlight-from-dashboard": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "not written (P2)"
+                },
+                "sidebar-mode-and-resize": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/sidebar-mode-and-resize.e2e.ts"
+                    ]
+                },
+                "floating-ask-ai-panel": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/floating-ask-ai-panel.e2e.ts"
+                    ]
+                },
+                "sidebar-layout-menu": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/sidebar-layout-menu.e2e.ts",
+                        "testing/e2e/scenarios/extension/signed-in/floating-ask-ai-panel.e2e.ts",
+                        "testing/e2e/scenarios/extension/signed-in/sidebar-mode-and-resize.e2e.ts"
+                    ]
+                },
+                "ribbon-appearance-settings": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/ribbon-appearance.e2e.ts"
+                    ]
+                },
+                "save-image": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "not drivable: the only entry is the native context menu \"Save Image\"; the sidebar drag-and-drop image save (SidebarLogic.saveDraggedImage) has no rendered drop zone. Needs a UI Logic/background integration test."
+                },
+                "youtube-action-bar-save": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "scenario extension/signed-in/youtube/youtube-action-bar.e2e.ts, marked fail: SocialCrawl 402 no credits locally (video data comes from the social provider). Was also listed as youtube.youtube-action-bar-save."
+                },
+                "youtube-screenshot-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "scenario extension/signed-in/youtube/youtube-action-bar.e2e.ts (Snapshot case), marked fail: SocialCrawl 402 no credits; headless frame capture not verified yet. Was also listed as youtube.youtube-snapshot."
+                },
+                "social-site-save-hooks": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "needs logged-in third-party accounts; covered per site plan"
+                },
+                "extension-update-notice": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "not written: chrome.runtime.reload() unloads the extension in Chrome for Testing, both when loaded with --load-extension and with CDP Extensions.loadUnpacked (headless and headed, checked 2026-12-08)."
+                },
+                "full-screen-overlays": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "mostly hosted billing state; UI Logic integration"
+                },
+                "mobile-browser-layout": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "phone in-app browser chrome redesigned 2026-11-29/30; mobile plan"
+                },
+                "notes-sidebar-header-and-quote-layout": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/notes-sidebar-layout.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "indexed-db": {
+            "status": "not-applicable",
+            "reason": "Local persistence plumbing."
+        },
+        "instagram": {
+            "workflows": {
+                "instagram-save-types-setting": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/instagram/instagram-save-types-setting.e2e.ts"
+                    ]
+                },
+                "save-instagram-post-by-interaction": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs an Instagram login and social provider; no real capture yet."
+                },
+                "instagram-video-controls": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Instagram login wall in headless browsers."
+                }
+            }
+        },
+        "keyboard-shortcuts": {
+            "workflows": {
+                "global-hotkeys": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not covered: the dashboard search box retakes focus after Tab/click, so Alt+F from elsewhere cannot be set up; Alt+K with search focused does nothing. Product question for Oliver."
+                }
+            }
+        },
+        "kindle-clippings": {
+            "workflows": {
+                "import-clippings-file": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "not written: waiting for a real My Clippings.txt from Oliver (no synthetic file)"
+                },
+                "filter-and-export-clippings": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "not written: needs the real clippings file"
+                },
+                "resume-unsaved-import": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "UI Logic integration (background storage state)"
+                }
+            }
+        },
+        "kindle-import": {
+            "workflows": {
+                "kindle-setup-without-extension": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "scenario kindle-import/kindle-on-the-web.e2e.ts written, marked fail: product bug, the web app's own extension mock id ('mock-extension-id') is not excluded by the installed-extension check ('memex-mock-extension-id'), so the install dialog never shows"
+                },
+                "kindle-entry-hidden-without-flag": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
+                    ]
+                },
+                "kindle-sync-needs-attention": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
+                    ]
+                },
+                "kindle-first-sync": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs an Amazon sign-in; parser replay and background integration tests instead."
+                },
+                "kindle-sync-frequency-and-pause": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Runs on the Amazon Kindle Notebook page; background integration tests instead."
+                }
+            }
+        },
+        "library-resources": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "linkedin": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "local-storage": {
+            "status": "not-applicable",
+            "reason": "Local persistence plumbing."
+        },
+        "media-transcription": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+            "note": "Blocked: needs a saved YouTube or social video; the local SocialCrawl account has 0 credits (402). See coverage plan."
+        },
+        "mobile-bottom-sheet": {
+            "workflows": {
+                "menu-opens-as-bottom-sheet": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/mobile-bottom-sheet/menu-opens-as-bottom-sheet.e2e.ts",
+                        "testing/e2e/scenarios/mobile-bottom-sheet/trigger-edge.e2e.ts"
+                    ]
+                },
+                "native-sheet-swipe-dismiss": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Swipe-to-close of the sheet is covered on the web layer by a pointer drag (menu-opens-as-bottom-sheet.e2e.ts); the touch swipe inside the app's WebView waits for native round 2."
+                }
+            }
+        },
+        "mobile-browser": {
+            "workflows": {
+                "open-saved-page-in-in-app-browser": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native scenario testing/e2e/mobile/mobile-browser/open-saved-page.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android: test.fail — the in-app browser chrome is drawn but missing from the accessibility tree (testing/e2e/mobile/fixtures.ts ANDROID_IN_APP_CHROME_A11Y_DEFECT)."
+                },
+                "in-app-browser-link-navigation": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native testing/e2e/mobile/mobile-browser/in-app-browser-navigation.e2e.ts checks Wikipedia header clearance on the first page, after navigation and on Back. Native scenarios are tracked separately from web coverage."
+                },
+                "in-app-browser-footer-panels": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/mobile-webviews.e2e.ts"
+                    ]
+                },
+                "phone-webview-header-and-sticky-navigation": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/mobile-webviews.e2e.ts"
+                    ]
+                },
+                "phone-webview-selection-tooltip": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/content-viewer/mobile-webviews.e2e.ts"
+                    ]
+                },
+                "native-transports-contract": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Integration layer, not a native black-box scenario; not written."
+                }
+            }
+        },
+        "mobile-saved-page": {
+            "workflows": {
+                "share-url-from-other-app-saves-it": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native scenario testing/e2e/mobile/mobile-saved-page/share-url-from-browser.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS (Safari share sheet). Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
+                },
+                "add-note-on-saved-screen": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
+                },
+                "add-tags-on-saved-screen": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
+                },
+                "annotate-from-saved-screen": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
+                },
+                "failed-saves-queue": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Needs offline (Android only); on Android every local save fails on the issuer defect, so retry cannot succeed. Not written."
+                },
+                "saved-screen-bridge-contract": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Integration layer; not written."
+                }
+            }
+        },
+        "mobile-share": {
+            "workflows": {
+                "share-note-or-link-native-sheet": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native share sheet: native round 2 (simulator)."
+                },
+                "share-falls-back-on-web": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Not written: in a browser without the Web Share API (headless Chromium, desktop Firefox) the card sheet's Share closes the sheet and does nothing visible (requestShareFlow returns 'unsupported' and the result card ignores it). The intended web behaviour (hide Share, or copy the link) needs Oliver's decision."
+                }
+            }
+        },
+        "mobile-sidebar-page": {
+            "workflows": {
+                "highlight-and-annotate-page-in-app": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native testing/e2e/mobile/mobile-sidebar-page/highlight-page-in-app.e2e.ts checks tooltip proximity to the long-pressed text, then saves and reopens the highlight. Native scenarios are tracked separately from web coverage."
+                },
+                "tag-page-from-sidebar": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Native scenario testing/e2e/mobile/mobile-sidebar-page/tag-page-from-sidebar.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android: test.fail — the in-app browser chrome is drawn but missing from the accessibility tree (testing/e2e/mobile/fixtures.ts ANDROID_IN_APP_CHROME_A11Y_DEFECT)."
+                },
+                "ask-ai-about-page-in-app": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "P2, paid provider; not written."
+                },
+                "page-bridge-scope-and-trust": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/mobile.md",
+                    "note": "Integration layer (WelcomeLogic fixture missing); not written."
+                }
+            }
+        },
+        "notes-list": {
+            "workflows": {
+                "notes-panel-for-result": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/annotations/page-notes.e2e.ts"
+                    ]
+                },
+                "leave-page-while-note-saves": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/annotations/leave-page-while-note-saves.e2e.ts"
+                    ]
+                },
+                "shared-note-sources": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2); sharing area."
+                },
+                "named-entity-associations": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Beta flag + AI extraction; UI Logic integration."
+                }
+            }
+        },
+        "obsidian": {
+            "workflows": {
+                "edit-copy-template": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/obsidian/edit-copy-template.e2e.ts"
+                    ]
+                },
+                "copy-result-with-template": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "not written: the web target grants no clipboard permission"
+                },
+                "obsidian-plugin-sign-in-sidebar-and-pull-import": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Runs only inside Obsidian Desktop; plugin integration tests instead."
+                }
+            }
+        },
+        "offscreen-runtime": {
+            "status": "not-applicable",
+            "reason": "Extension offscreen document runtime without its own user workflow."
+        },
+        "onboarding": {
+            "workflows": {
+                "new-user-get-started": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/onboarding/get-started.e2e.ts"
+                    ]
+                },
+                "get-started-with-extension": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Install opens /auth?extensionOnboarding=1: scenarios/extension/fresh-install/install-onboarding.e2e.ts; after the extension signs in, that tab keeps showing the sign-in page (marked fail in fresh-install/sign-in.e2e.ts)"
+                },
+                "onboarding-resume-overlay": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "the dashboard shows the overlay only with the extension installed (dashboard/index.tsx shouldShowOnboardingResumeOverlay needs hasInstalledExtension): extension harness"
+                },
+                "extension-tutorial-steps": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "extension harness; social steps need third-party logins"
+                },
+                "mobile-onboarding": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "mobile runner"
+                }
+            }
+        },
+        "page-interactions": {
+            "workflows": {
+                "offline-save-queued-and-replayed": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/offline-save.e2e.ts"
+                    ]
+                },
+                "saved-page-body-stored": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/extension.md",
+                    "note": "not written: the web reader route for stored pages is affected by the self-hosted /read 404 and viewer-proxy bugs"
+                },
+                "realtime-update-across-tabs": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/realtime-across-tabs.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "pdf-metadata": {
+            "status": "not-applicable",
+            "reason": "Internal PDF metadata extraction used by save workflows."
+        },
+        "permissions": {
+            "status": "not-applicable",
+            "reason": "Internal browser permission helpers."
+        },
+        "profile-card": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "prompt-templates": {
+            "workflows": {
+                "prompt-templates-crud": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/prompt-templates/prompt-templates-crud.e2e.ts"
+                    ]
+                },
+                "apply-prompt-template": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/prompt-templates/prompt-templates-crud.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "reader-sidebar": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+            "note": "Blocked: needs a saved YouTube or social video; the local SocialCrawl account has 0 credits (402). See coverage plan."
+        },
+        "reddit": {
+            "workflows": {
+                "save-reddit-post-from-page": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "scenario extension/signed-in/reddit/save-reddit-post.e2e.ts written; fails as a source failure: Reddit serves its 'Prove your humanity' bot check to the headless test browser"
+                },
+                "save-reddit-post-via-native-save": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs a Reddit login."
+                }
+            }
+        },
+        "resource-picker": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "save-outbox": {
+            "workflows": {
+                "add-single-url": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts"
+                    ]
+                },
+                "add-url-with-tags": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts",
+                        "testing/e2e/scenarios/save-outbox/add-url-with-tag-on-phone.e2e.ts"
+                    ]
+                },
+                "add-multiple-urls": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts"
+                    ]
+                },
+                "retry-or-remove-failed-import": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts",
+                        "testing/e2e/scenarios/save-outbox/failed-save-replays-later.e2e.ts"
+                    ]
+                },
+                "failed-save-replays-later": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/failed-save-replays-later.e2e.ts"
+                    ]
+                },
+                "processing-failure-is-visible": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts",
+                        "testing/e2e/scenarios/save-outbox/upload-files.e2e.ts"
+                    ]
+                },
+                "upload-pdf-file": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/upload-files.e2e.ts"
+                    ]
+                },
+                "rejected-uploads-leave-storage-unchanged": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/upload-files.e2e.ts"
+                    ]
+                },
+                "upload-image-file": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/upload-files.e2e.ts",
+                        "testing/e2e/scenarios/save-outbox/upload-image-formats.e2e.ts"
+                    ]
+                },
+                "pdf-pages-ingested": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/upload-files.e2e.ts"
+                    ]
+                },
+                "image-gets-description": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/upload-files.e2e.ts"
+                    ]
+                },
+                "add-url-per-content-type": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "Web and PDF links covered in save-outbox/add-urls.e2e.ts; YouTube case fail-marked (local SocialCrawl account has 0 credits, 402); other social types need a funded social provider. Dashboard-rendered workflows are listed here because the dashboard entry was being edited by the library agent."
+                },
+                "saved-content-becomes-searchable": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/saved-content-becomes-searchable.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "search": {
+            "workflows": {
+                "keyword-search": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/keyword-search.e2e.ts"
+                    ]
+                },
+                "ai-search": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/ai-search.e2e.ts"
+                    ]
+                },
+                "filter-by-content-type": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/filter-by-content-type.e2e.ts"
+                    ]
+                },
+                "filter-by-tags": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/filter-by-tags.e2e.ts",
+                        "testing/e2e/scenarios/dashboard/restore-dashboard-state.e2e.ts"
+                    ]
+                },
+                "filter-by-time": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/filter-by-time.e2e.ts",
+                        "testing/e2e/scenarios/search/filter-by-custom-time-range.e2e.ts"
+                    ]
+                },
+                "list-grid-and-preview": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/list-grid-and-sort.e2e.ts"
+                    ]
+                },
+                "infinite-scroll": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/infinite-scroll.e2e.ts"
+                    ]
+                },
+                "open-result": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/open-result.e2e.ts"
+                    ]
+                },
+                "card-actions": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/card-actions.e2e.ts"
+                    ]
+                },
+                "bulk-select-and-act": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/bulk-select-and-act.e2e.ts"
+                    ]
+                },
+                "search-in-scope": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/search/search-in-scope.e2e.ts"
+                    ]
+                },
+                "keyboard-navigation": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Result cards expose no accessible focused/current state on ArrowDown; needs e.g. aria-current on the card first."
+                },
+                "ask-from-search": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Needs a connected AI provider; agent-chat area. The no-connection gate is in dashboard/route-switching.e2e.ts."
+                },
+                "filter-by-domain-and-entities": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2)."
+                },
+                "drop-content-on-folder-or-tag": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2); drag support."
+                },
+                "share-search-link": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written; overlaps sharing area."
+                },
+                "import-url-from-search-bar": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts"
+                    ]
+                },
+                "reference-search-overlay": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Notes/Ask areas own insertion (P2)."
+                },
+                "mobile-share-inbox": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Mobile area owns it."
+                }
+            }
+        },
+        "search-performance": {
+            "workflows": {
+                "recent-searches-recorded": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/search-activity.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "self-hosting": {
+            "workflows": {
+                "instance-admin-page": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "scenario written, marked fail: web app redirects /admin to /dashboard (product bug)"
+                },
+                "extension-pairing-link": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "scenario written, marked fail: web app redirects /auth/extension-pairing to /dashboard (product bug)"
+                },
+                "extension-add-self-hosted-server": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Server list, compatibility check and the refusal of unreachable or invalid addresses covered by scenarios/extension/fresh-install/memex-servers.e2e.ts. Adding a second reachable server is not black-box testable here: \"Add server\" calls chrome.runtime.reload(), which unloads the test browser's extension (verified with a second namespace and with CDP Extensions.loadUnpacked)."
+                },
+                "performance-preset": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "recent churn; applying restarts services"
+                },
+                "server-update-required-notice": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "needs version mismatch; UI Logic integration"
+                },
+                "server-update-overlay": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "needs release channel"
+                },
+                "mobile-instance-selection": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "mobile runner"
+                }
+            }
+        },
+        "settings": {
+            "workflows": {
+                "open-and-search-settings": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/open-and-search-settings.e2e.ts"
+                    ]
+                },
+                "appearance": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/appearance.e2e.ts"
+                    ]
+                },
+                "keyboard-shortcuts": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/keyboard-shortcuts.e2e.ts"
+                    ]
+                },
+                "in-page-ui-and-blocklist": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/in-page-ui.e2e.ts"
+                    ]
+                },
+                "ai-master-prompt": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/ai-and-mcp.e2e.ts"
+                    ]
+                },
+                "mcp-api-key": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/ai-and-mcp.e2e.ts"
+                    ]
+                },
+                "integrations-save-type-toggles": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/ai-and-mcp.e2e.ts"
+                    ]
+                },
+                "delete-account": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/delete-account.e2e.ts"
+                    ]
+                },
+                "ai-openrouter-api-key": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "OpenRouter key invalid (401); AI area owns provider connections"
+                },
+                "ai-provider-connections-and-model-choices": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "AI runtime area; real subscription accounts"
+                },
+                "x-sync-and-developer-credentials": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "flagged; real X API keys"
+                },
+                "kindle-import": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "flagged; needs Amazon session"
+                },
+                "beta-feature-flags": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Beta Features shows only to hard-coded owner emails in a non-dev build; no test identity"
+                },
+                "search-activity-page": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/search-activity.e2e.ts"
+                    ]
+                },
+                "settings-save-failure": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/save-failure.e2e.ts"
+                    ]
+                },
+                "extension-effects": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "effects of shortcuts, blocklist, sidebar and colours on real pages: extension harness"
+                }
+            }
+        },
+        "shared-composer": {
+            "workflows": {
+                "switch-ask-and-search": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "on the web dashboard 'Ask AI' in the search mode menu opens the outside-agent setup (asserted in agent-chat/chat-error-states.e2e.ts), not Memex's Ask chat; intended behaviour is an open question"
+                }
+            }
+        },
+        "sharing": {
+            "workflows": {
+                "share-view-link": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/sharing/share-view-link.e2e.ts"
+                    ]
+                },
+                "revoke-view-link": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/sharing/share-view-link.e2e.ts"
+                    ]
+                },
+                "keyless-view-access": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "owner switch covered in sharing/keyless-view-access.e2e.ts; the signed-out visit fails on a product bug (stream-search 500 \"User not authenticated\"), case marked fail"
+                },
+                "claim-invite-link": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts",
+                        "testing/e2e/scenarios/sharing/share-view-link.e2e.ts"
+                    ]
+                },
+                "share-page-notes": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                },
+                "manage-visited-shared-links": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                },
+                "share-search-link": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                },
+                "share-chat-thread": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "agent-chat plan; not written"
+                },
+                "share-single-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                }
+            }
+        },
+        "social": {
+            "status": "not-applicable",
+            "reason": "Internal link-formatting helper; its output is covered through the profile card."
+        },
+        "substack-import": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "substack2markdown": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "svg-renderer": {
+            "status": "not-applicable",
+            "reason": "Internal SVG rendering helper."
+        },
+        "tag-picker": {
+            "workflows": {
+                "add-and-remove-tag-on-item": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/tag-picker/add-and-remove-tag-on-item.e2e.ts"
+                    ]
+                },
+                "create-tag-from-picker": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/tag-picker/create-tag-from-picker.e2e.ts"
+                    ]
+                },
+                "rename-tag-in-picker": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/tag-picker/rename-and-delete-tag.e2e.ts"
+                    ]
+                },
+                "delete-tag-in-picker": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/tag-picker/rename-and-delete-tag.e2e.ts"
+                    ]
+                },
+                "search-tags-in-picker": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                },
+                "organize-tags-in-folders": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet: needs drag and drop"
+                },
+                "bulk-tag-selected-items": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
+                    "note": "not written yet"
+                }
+            }
+        },
+        "testing": {
+            "status": "not-applicable",
+            "reason": "Test setup code."
+        },
+        "tiktok": {
+            "workflows": {
+                "tiktok-save-types-setting": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/ai-and-mcp.e2e.ts"
+                    ]
+                },
+                "save-tiktok-video-from-menu": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "TikTok blocks headless browsers; content needs the social provider (SocialCrawl 402 no credits)."
+                },
+                "save-tiktok-video-by-like-or-favourite": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs a TikTok login."
+                }
+            }
+        },
+        "transcript-display": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+            "note": "Blocked: needs a saved YouTube or social video; the local SocialCrawl account has 0 credits (402). See coverage plan."
+        },
+        "tutorial": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "twitter": {
+            "workflows": {
+                "x-integration-save-types-setting": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/twitter/x-integration-save-types-setting.e2e.ts",
+                        "testing/e2e/scenarios/settings/ai-and-mcp.e2e.ts"
+                    ]
+                },
+                "save-post-by-x-interaction": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/twitter/bookmark-post.e2e.ts"
+                    ]
+                },
+                "x-own-developer-keys": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Validation calls X with real keys; backend entry tests with replayed X responses."
+                }
+            }
+        },
+        "twitter-bot": {
+            "workflows": {
+                "view-bot-dashboard-by-handle": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "not reachable: no client code calls resolveTwitterBotDashboardViewer or setTwitterBotDashboardViewer, and a signed-out /dashboard?tid=<handle> redirects to /auth; question for Oliver"
+                },
+                "claim-bot-account": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs X OAuth identity."
+                },
+                "bot-replies-to-mention": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Server-only X webhook flow; backend entry tests with captured payloads."
+                }
+            }
+        },
+        "twitter-video-summary": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "ui-components": {
+            "status": "not-applicable",
+            "reason": "Shared UI parts; exercised inside feature workflows."
+        },
+        "ui-environment": {
+            "status": "not-applicable",
+            "reason": "UI environment detection."
+        },
+        "ui-scrollbars": {
+            "status": "not-applicable",
+            "reason": "Scrollbar styling."
+        },
+        "ui-theme": {
+            "workflows": {
+                "theme-switch": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "user-data-migration": {
+            "workflows": {
+                "migrate-page-error-states": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/user-data-migration/migrate-page.e2e.ts"
+                    ]
+                },
+                "migration-progress-banner": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "not reachable: MigrationStatusBanner (user-data-migration/ui/banner.tsx) is not mounted anywhere in the app; question for Oliver"
+                },
+                "migrate-v1-account": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs a real Memex V1 Firebase account; backend entry tests instead. Also the former auth.v1-migration-screen (same /migrate screen)."
+                }
+            }
+        },
+        "user-profile": {
+            "workflows": {
+                "share-display-name-gate": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "video": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+            "note": "Blocked: needs a saved YouTube or social video; the local SocialCrawl account has 0 credits (402). See coverage plan."
+        },
+        "views": {
+            "workflows": {
+                "create-view": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/views/create-view.e2e.ts"
+                    ]
+                },
+                "select-and-search-view": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/views/select-and-search-view.e2e.ts"
+                    ]
+                },
+                "edit-view": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/views/edit-and-delete-view.e2e.ts"
+                    ]
+                },
+                "delete-view": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/views/edit-and-delete-view.e2e.ts"
+                    ]
+                },
+                "ai-filter-view": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2): live AI classification."
+                },
+                "share-view": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written; overlaps sharing area."
+                },
+                "join-shared-view": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written; overlaps sharing area."
+                },
+                "add-view-to-ask": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2); needs AI connection."
+                },
+                "favourite-view": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/",
+                    "note": "Not written (P2)."
+                }
+            }
+        },
+        "voice-input": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "web-extension-api": {
+            "workflows": {
+                "web-app-detects-extension": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/web-app-detects-extension.e2e.ts"
+                    ]
+                }
+            }
+        },
+        "web-extension-rpc": {
+            "status": "not-applicable",
+            "reason": "Extension messaging plumbing."
+        },
+        "webmcp": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "website-session": {
+            "status": "unstable",
+            "issue": "testing/e2e/coverage-plan/",
+            "note": "planned — see testing/e2e/coverage-plan"
+        },
+        "window-scroll": {
+            "status": "not-applicable",
+            "reason": "Internal scroll helpers."
+        },
+        "youtube": {
+            "workflows": {
+                "youtube-transcript-in-sidebar": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "scenario extension/signed-in/youtube/youtube-action-bar.e2e.ts written, marked fail: SocialCrawl 402 no credits (fetch-youtube-transcript 500)"
+                },
+                "youtube-add-note": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "scenario extension/signed-in/youtube/youtube-action-bar.e2e.ts written, marked fail: SocialCrawl 402 no credits; the note shows in the sidebar but is never persisted"
+                },
+                "youtube-summarize": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+                    "note": "not written: every Ask run fails on local/self-hosted stacks (Provider MCP upstream must be HTTPS)"
+                },
+                "youtube-playback-speed": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/content-add-and-view.md",
+                    "note": "not written yet (P2)"
+                },
+                "youtube-save-provider-failure": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/youtube/youtube-save-provider-failure.e2e.ts"
+                    ]
+                },
+                "youtube-shorts-save-types-setting": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/settings/youtube-shorts-save-types-setting.e2e.ts"
+                    ]
+                },
+                "youtube-shorts-save-on-like": {
+                    "status": "covered",
+                    "scenarios": [
+                        "testing/e2e/scenarios/extension/signed-in/youtube/shorts-like-save.e2e.ts"
+                    ]
+                },
+                "youtube-shorts-save-on-bookmark": {
+                    "status": "unstable",
+                    "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+                    "note": "Needs a signed-in YouTube browser profile; when logged out, YouTube renders the Shorts Save action as a Google Sign-in anchor instead of a toggle button. Signed-in Bookmark DOM detection is covered by client/src/features/youtube/content-script/index.test.ts."
+                }
+            }
+        }
+    }
+}

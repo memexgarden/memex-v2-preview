@@ -1,0 +1,451 @@
+name: CI
+
+# Ready pull requests and pushes to develop and main share checks.
+on:
+    push:
+        branches: [main, develop]
+    pull_request:
+        types:
+            [
+                opened,
+                synchronize,
+                reopened,
+                ready_for_review,
+                converted_to_draft,
+            ]
+
+permissions:
+    contents: read
+
+concurrency:
+    # Separate draft and ready groups so a late draft synchronize webhook from
+    # `pr:ship` pushing right before `gh pr ready` never cancels the ready run.
+    group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+    cancel-in-progress: true
+
+# Each job runs on GitHub's runners, or on the runners that the variable
+# CI_RUNNER names. A memexgarden repository sets it to `railway`, the label
+# of self-hosted runners of memexgarden/ci-runner. Jobs on those runners share
+# a disk, so no job of this file may get a secret or token that can write.
+# docs/agents/ci.md (Runners) has the details.
+#
+# Each job does its own setup. `build` makes the backend and web build once for
+# the tests, the browser checks and the live start.
+# A push to `main` has no pull request, so the draft condition is true there.
+# To run every job without caches, re-run all jobs of the run.
+jobs:
+    plan:
+        name: Find a passed run of the same files
+        if: ${{ !github.event.pull_request.draft }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 5
+        # A push to `main` reads the list of caches, and a PR checks recent browser runs.
+        permissions:
+            contents: read
+            actions: read
+        outputs:
+            key: ${{ steps.key.outputs.key }}
+            passed: ${{ steps.lookup.outputs.cache-hit == 'true' || steps.lookup-main.outputs.app-found == 'true' }}
+            scripts-key: ${{ steps.key.outputs.scripts-key }}
+            scripts-passed: ${{ steps.lookup-scripts.outputs.cache-hit == 'true' || steps.lookup-main.outputs.scripts-found == 'true' }}
+            browser-key: ${{ steps.key.outputs.browser-key }}
+            browser-passed: ${{ (steps.lookup-browser.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.browser-found == 'true' }}
+            build-key: ${{ steps.build-key.outputs.key }}
+            build-found: ${{ steps.lookup-build.outputs.cache-hit == 'true' }}
+            live-start-key: ${{ steps.key.outputs.live-start-key }}
+            live-start-passed: ${{ (steps.lookup-live-start.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.live-start-found == 'true' }}
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # `scripts/ci-inputs.ts` uses only Node built-ins, so this job installs
+            # nothing and sets up the pinned Node to run the TypeScript file directly.
+            - name: Set up the pinned Node
+              uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+              with:
+                  node-version-file: .nvmrc
+
+            # On a pull request, the checkout is the merge with the base branch, so a
+            # change on the base branch also changes any affected key.
+            - name: Make keys from the files
+              id: key
+              run: node scripts/ci-inputs.ts --github-output
+
+            - name: Make the key of the test build
+              id: build-key
+              run: |
+                  key=$(node testing/e2e/scripts/backend-namespace.mjs build-key)
+                  echo "key=e2e-build-$RUNNER_OS-$RUNNER_ARCH-$key" >> "$GITHUB_OUTPUT"
+
+            - name: Look for the test build
+              id: lookup-build
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/e2e/_build
+                  key: ${{ steps.build-key.outputs.key }}
+                  lookup-only: true
+
+            # A pull request finds the markers of its own earlier runs and of `main`.
+            # A re-run of all jobs has a second attempt, and runs every job.
+            - name: Look for the marker of passed app tests
+              id: lookup
+              if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .ci-passed
+                  key: ${{ steps.key.outputs.key }}
+                  lookup-only: true
+
+            - name: Look for the marker of passed script tests
+              id: lookup-scripts
+              if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .scripts-passed
+                  key: ${{ steps.key.outputs.scripts-key }}
+                  lookup-only: true
+
+            - name: Look for the marker of passed browser tests
+              id: lookup-browser
+              if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .browser-passed
+                  key: ${{ steps.key.outputs.browser-key }}
+                  lookup-only: true
+
+            - name: Look for the marker of passed live start
+              id: lookup-live-start
+              if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .live-start-passed
+                  key: ${{ steps.key.outputs.live-start-key }}
+                  lookup-only: true
+
+            # A cache marker stays after a later failure on the same head, such as a
+            # failed manual re-run. Block the skip if the newest non-skipped browser
+            # job of this head failed or if the API lookup fails.
+            - name: Check whether this head failed a recent browser run
+              id: latest-browser
+              if: ${{ github.event_name == 'pull_request' && (steps.lookup-browser.outputs.cache-hit == 'true' || steps.lookup-live-start.outputs.cache-hit == 'true') }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                  JOB: Browser tests and live start (${{ github.event.pull_request.head.sha }})
+              run: |
+                  blocked=false
+                  if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=20" --jq '.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber)) | .id'); then
+                    blocked=true
+                  else
+                    for id in $runs; do
+                      if ! found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name == env.JOB and .conclusion != "skipped" and .conclusion != null)][0].conclusion // ""'); then
+                        blocked=true
+                        break
+                      fi
+                      if [ -n "$found" ]; then
+                        if [ "$found" != "success" ]; then
+                          blocked=true
+                        fi
+                        break
+                      fi
+                    done
+                  fi
+                  echo "Browser skip blocked for $HEAD_SHA: $blocked"
+                  echo "blocked=$blocked" >> "$GITHUB_OUTPUT"
+
+            # A run on `main` cannot restore a cache that a pull request saved, but
+            # the API lists the caches of each branch. Every key includes this file,
+            # so only a run of the same workflow can make a marker for these files.
+            - name: Look for markers of a passed pull request
+              id: lookup-main
+              if: ${{ github.event_name == 'push' && github.run_attempt == 1 }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  APP_KEY: ${{ steps.key.outputs.key }}
+                  SCRIPTS_KEY: ${{ steps.key.outputs.scripts-key }}
+                  BROWSER_KEY: ${{ steps.key.outputs.browser-key }}
+                  LIVE_START_KEY: ${{ steps.key.outputs.live-start-key }}
+              run: |
+                  lookup() {
+                    name="$1"
+                    key="$2"
+                    if ! count=$(KEY="$key" gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$key" --jq '[.actions_caches[] | select(.key == env.KEY)] | length'); then
+                      echo "::warning::Cache lookup failed for $name, so the job runs."
+                      count=0
+                    fi
+                    if [ "$count" -gt 0 ]; then found=true; else found=false; fi
+                    echo "$name=$found" >> "$GITHUB_OUTPUT"
+                  }
+                  lookup app-found "$APP_KEY"
+                  lookup scripts-found "$SCRIPTS_KEY"
+                  lookup browser-found "$BROWSER_KEY"
+                  lookup live-start-found "$LIVE_START_KEY"
+
+    checks:
+        name: Checks
+        if: ${{ !github.event.pull_request.draft }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 25
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # check:touched-file-size compares with `origin/main`.
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            # No `version`: pnpm is the one that package.json pins.
+            - name: Set up pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+            # No step sets up Node. pnpm downloads the Node version in
+            # `devEngines.runtime` and runs each script on it. pnpm itself runs on the
+            # Node of the runner image.
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Run checks
+              run: pnpm run ci:checks:fast
+    scripts:
+        name: Script tests
+        needs: plan
+        if: ${{ !github.event.pull_request.draft && needs.plan.outputs.scripts-passed != 'true' }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 15
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Run script tests
+              run: pnpm run test:scripts
+
+    # A backend build takes longer than all tests, so it runs once, and not at all
+    # when an earlier run saved a build of the same files.
+    build:
+        name: Build the test backend
+        needs: plan
+        if: ${{ !github.event.pull_request.draft && needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 30
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Build and save the test build
+              uses: ./.github/actions/test-build
+              with:
+                  key: ${{ needs.plan.outputs.build-key }}
+
+    # Shard 1 has the tests that need no backend. Shard 2 has the backend tests,
+    # which run against a test backend with an empty database.
+    tests:
+        name: Tests ${{ matrix.shard }} of 2
+        needs: [plan, build]
+        if: ${{ !cancelled() && !github.event.pull_request.draft && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 20
+        strategy:
+            # Report the failures of each shard, not only of the first one.
+            fail-fast: false
+            matrix:
+                shard: [1, 2]
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Get the test build
+              if: ${{ matrix.shard == 2 }}
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/e2e/_build
+                  key: ${{ needs.plan.outputs.build-key }}
+
+            # The database and the other programs of the test backend.
+            - name: Keep the downloaded backend programs
+              if: ${{ matrix.shard == 2 }}
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/native-backend/programs
+                  key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+
+            - name: Run tests
+              env:
+                  MEMEX_BACKEND_TEST_WORKERS: 2
+              run: pnpm run test:app --shard=${{ matrix.shard }}/2
+
+    browser:
+        name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
+        needs: [plan, build]
+        if: ${{ !cancelled() && !github.event.pull_request.draft && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 20
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Get the test build
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/e2e/_build
+                  key: ${{ needs.plan.outputs.build-key }}
+
+            # The database and the other programs of the test backend.
+            - name: Keep the downloaded backend programs
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/native-backend/programs
+                  key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+
+            # This command has no `--with-deps`. GitHub's runner image and the image
+            # of memexgarden/ci-runner have each system library that the browser
+            # needs. On GitHub's image, the flag adds only fonts and takes 20
+            # seconds. If a new image cannot start the browser, add the flag.
+            - name: Install the browser for the browser tests
+              if: ${{ needs.plan.outputs.browser-passed != 'true' }}
+              run: pnpm run test:browser:install
+
+            - name: Run browser tests
+              if: ${{ needs.plan.outputs.browser-passed != 'true' }}
+              run: pnpm run test:browser --forbid-only
+
+            - name: Start the live server
+              if: ${{ needs.plan.outputs.live-start-passed != 'true' }}
+              run: pnpm run test:live-start
+
+            # Save PR markers as soon as each step passes so a failure in another job
+            # does not force a repeat of browser or live-start checks on the next push.
+            - name: Make the marker of passed browser tests
+              if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.browser-passed != 'true' }}
+              run: mkdir -p .browser-passed && touch .browser-passed/marker
+
+            - name: Save the marker of passed browser tests
+              if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.browser-passed != 'true' }}
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .browser-passed
+                  key: ${{ needs.plan.outputs.browser-key }}
+
+            - name: Make the marker of passed live start
+              if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.live-start-passed != 'true' }}
+              run: mkdir -p .live-start-passed && touch .live-start-passed/marker
+
+            - name: Save the marker of passed live start
+              if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.live-start-passed != 'true' }}
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .live-start-passed
+                  key: ${{ needs.plan.outputs.live-start-key }}
+
+    # GitHub counts a skipped job as passed for a required check, and blocks
+    # merging draft pull requests natively. On ready pull requests and pushes to
+    # `main`, this job aggregates readiness and verifies every skip had a passed
+    # input-hash marker from `plan`.
+    passed:
+        name: CI passed
+        needs: [plan, checks, scripts, build, tests, browser]
+        if: ${{ always() && !github.event.pull_request.draft }}
+        runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+        timeout-minutes: 5
+        steps:
+            - name: Fail unless each job passed
+              if: >-
+                  ${{
+                    contains(needs.*.result, 'failure') ||
+                    contains(needs.*.result, 'cancelled') ||
+                    needs.plan.result != 'success' ||
+                    needs.checks.result != 'success' ||
+                    !(needs.scripts.result == 'success' || (needs.scripts.result == 'skipped' && needs.plan.outputs.scripts-passed == 'true')) ||
+                    !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
+                    !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true'))
+                  }}
+              run: |
+                  echo 'CI is blocked until all required jobs pass.'
+                  exit 1
+
+            # Save markers on `push` to `main` also after a skip, because a pull
+            # request finds only its own markers and those of `main`.
+            - name: Make the marker of passed app tests
+              if: ${{ needs.plan.outputs.passed != 'true' || github.event_name == 'push' }}
+              run: mkdir -p .ci-passed && touch .ci-passed/marker
+
+            - name: Save the app tests marker
+              if: ${{ needs.plan.outputs.passed != 'true' || github.event_name == 'push' }}
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .ci-passed
+                  key: ${{ needs.plan.outputs.key }}
+
+            - name: Make the marker of passed script tests
+              if: ${{ needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
+              run: mkdir -p .scripts-passed && touch .scripts-passed/marker
+
+            - name: Save the script tests marker
+              if: ${{ needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .scripts-passed
+                  key: ${{ needs.plan.outputs.scripts-key }}
+
+            - name: Make the marker of passed browser tests on main
+              if: ${{ github.event_name == 'push' }}
+              run: mkdir -p .browser-passed && touch .browser-passed/marker
+
+            - name: Save the browser tests marker on main
+              if: ${{ github.event_name == 'push' }}
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .browser-passed
+                  key: ${{ needs.plan.outputs.browser-key }}
+
+            - name: Make the marker of passed live start on main
+              if: ${{ github.event_name == 'push' }}
+              run: mkdir -p .live-start-passed && touch .live-start-passed/marker
+
+            - name: Save the live start marker on main
+              if: ${{ github.event_name == 'push' }}
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .live-start-passed
+                  key: ${{ needs.plan.outputs.live-start-key }}

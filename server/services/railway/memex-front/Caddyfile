@@ -1,0 +1,97 @@
+{
+	admin off
+	auto_https off
+}
+
+(preview) {
+	reverse_proxy 127.0.0.1:3210
+}
+
+:{$FRONT_PORT:8080} {
+	request_body {
+		max_size 2MB
+	}
+	redir /auth https://memex.garden{uri} 302
+	@page {
+		method GET HEAD
+		path /dashboard /read/*
+	}
+	handle @page {
+		reverse_proxy 127.0.0.1:3210 {
+			header_down -X-Frame-Options
+			header_down Content-Security-Policy "frame-ancestors 'self' https://memex.garden https://www.memex.garden http://localhost:3002"
+		}
+	}
+	@seedImage {
+		method GET HEAD
+		path_regexp ^/media/(images/)?(global|avatars|banners|favicons|[0-9a-f-]{36})/
+	}
+	handle @seedImage {
+		root * ./preview-images
+		route {
+			uri strip_prefix /media
+			uri strip_prefix /images
+			try_files {path}.jpg {path}.png {path}.webp {path}.ico =404
+			file_server
+		}
+	}
+	# Each restart creates new instance credentials. A cached runtime-config.js
+	# authenticates the first visit after a release against the previous instance.
+	handle /app-shell/manifest.json {
+		header Content-Type application/json
+		header Cache-Control no-store
+		respond `{"enabled":false}` 200
+	}
+	@read {
+		method GET HEAD
+		path /healthz /runtime-config.js /assets/* /public/* /sidebar-runtime/* /viewer-content-runtime.js /version.json /app-shell-service-worker.js /inter-*.woff2 /geist-mono-*.woff2 /CalSansVF.woff2 /CalSansVF.ttf /mobile-* /files/* /images/* /media/* /api/v1/storage/* /api/v1/auth/user /api/v1/rest/* /api/v1/functions/public-image/*
+	}
+	handle @read {
+		import preview
+	}
+	# PostgREST receives these read-only library and reader lookups as POSTs.
+	@readRpc {
+		method POST
+		path /api/v1/rest/rpc/get_accessible_chat_thread_with_references
+		path /api/v1/rest/rpc/get_accessible_content_entity_tags
+		path /api/v1/rest/rpc/get_ai_chat_context_references_for_targets
+		path /api/v1/rest/rpc/get_annotation_relationship_context
+		path /api/v1/rest/rpc/get_content_entities
+		path /api/v1/rest/rpc/get_current_user_page_annotations_grouped
+		path /api/v1/rest/rpc/get_search_result_note_presence
+		path /api/v1/rest/rpc/get_social_page_annotations
+		path /api/v1/rest/rpc/list_chat_thread_first_references
+		path /api/v1/rest/rpc/list_chat_thread_history
+		path /api/v1/rest/rpc/list_library_resources
+		path /api/v1/rest/rpc/memex_get_current_user_boot_bundle
+		path /api/v1/rest/rpc/memex_get_current_user_entitlements
+		path /api/v1/rest/rpc/memex_get_current_user_profile_version
+		path /api/v1/rest/rpc/memex_get_current_user_settings
+		path /api/v1/rest/rpc/memex_get_page_user_profile
+		path /api/v1/rest/rpc/search_chat_thread_history
+		path /api/v1/rest/rpc/search_user_tags
+		path /api/v1/rest/rpc/search_user_web_domains
+	}
+	handle @readRpc {
+		import preview
+	}
+	@functions {
+		method POST
+		path_regexp ^/api/v1/functions/(create-landing-demo-session|get-current-user-settings|get-available-tag-names|get-pdf-search-snippets|search-named-entity-filter-options|get-user-profiles-by-ids|get-view|list-views|get-content-entities|get-agent-reference-context|get-content-references|fetch-youtube-transcript|list-shared-note-sources-for-content|stream-search|search-content)$
+	}
+	handle @functions {
+		import preview
+	}
+	@refresh {
+		method POST
+		path /api/v1/auth/token
+		query grant_type=refresh_token
+	}
+	handle @refresh {
+		import preview
+	}
+	handle {
+		header Content-Type application/json
+		respond `{"errorCode":"READ_ONLY_DEMO_ACCOUNT","message":"This is a read-only demo account. Sign up with your own account to make changes."}` 403
+	}
+}

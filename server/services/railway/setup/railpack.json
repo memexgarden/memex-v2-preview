@@ -1,0 +1,13 @@
+{
+    "$schema": "https://schema.railpack.com",
+    "provider": "node",
+    "packages": {
+        "node": "24"
+    },
+    "deploy": {
+        "variables": {
+            "MEMEX_LAUNCHER_MODE": "railway"
+        },
+        "startCommand": "node server/launcher/cli.mjs setup --mode railway"
+    }
+}

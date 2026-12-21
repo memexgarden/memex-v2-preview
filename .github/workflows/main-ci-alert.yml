@@ -1,0 +1,48 @@
+name: Main CI alert
+
+# Posts to Slack when CI fails on a push to the default branch, `main` or
+# `master`. A separate workflow, because `ci.yml` must not read secrets: pull
+# requests run it. `workflow_run` always runs this file from the default
+# branch, and the job checks out no code of the CI run. A cancelled CI run
+# ends as `cancelled`, not `failure`, so a later push that cancels an earlier
+# run sends no alert.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  alert:
+    name: Alert on failed CI
+    # The script checks the same conditions. This copy only saves a runner
+    # for each CI run that needs no alert.
+    if: >-
+      ${{
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'failure' &&
+        github.event.workflow_run.head_branch == github.event.repository.default_branch
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the alert script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Send the Slack alert
+        env:
+          MAIN_CI_WEBHOOK_URL: ${{ secrets.MAIN_CI_WEBHOOK_URL }}
+        run: node scripts/main-ci-alert.ts

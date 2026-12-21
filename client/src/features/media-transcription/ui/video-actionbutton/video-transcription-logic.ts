@@ -1,0 +1,503 @@
+import { Logic } from '@app/common/features/core/logic/logic'
+import type { CSContextType } from '@/content-script/types'
+import type { ExtUIEvent } from '@/ui-scripts/types'
+import type { VideoMetadata } from '@app/common/features/media-transcription/types'
+import { mapSharedContentIdDeterministic } from '@app/common/features/page-interactions/id-policy'
+import type { ContentEntity } from '@app/common/features/page-interactions/types'
+import { normalizeUrl } from '@app/common/utils/url-utils/normalize'
+import { getContentIdForUrl } from '@/utils/page-interactions'
+import { attachUiStylesToShadowRoot } from '@/features/ui-theme/shadow-root-styles'
+import { ICON_EXT_PATH_REGISTRY } from '@/features/icons/constants'
+import {
+    findSocialPageVideos,
+    getSocialVideoPostTypeForHost,
+    isSocialVideoPostUrl,
+    isTranscribedSocialVideoPostType,
+    pickActiveVideo,
+    resolveSocialPostUrlForVideo,
+    type SocialPageVideo,
+    type SocialVideoPostType,
+} from '../../utils/social-post-video'
+import { buildVideoTimestampSelector } from '../../utils/video-timestamp-note'
+
+export type { VideoMetadata }
+
+const VIDEO_OVERLAY_SIZE_PX = 32
+const VIDEO_OVERLAY_INSET_PX = 10
+const VIDEO_OVERLAY_ICON_SIZE_PX = 18
+const VIDEO_SCAN_INTERVAL_MS = 2000
+const IN_PAGE_UI_HOST_ID = 'memex-in-page-ui-host'
+
+type SelectorReferenceRouting = 'new-note' | 'last-active-editor'
+
+interface VideoOverlay extends SocialPageVideo {
+    overlay: HTMLElement
+    removeListeners: () => void
+}
+
+export interface VideoTranscriptionLogicState {}
+
+export type VideoTranscriptionLogicDependencies = Pick<
+    CSContextType,
+    'events' | 'services' | 'bgModules' | 'globalLogic'
+>
+
+/**
+ * Puts a Memex button in the top-right corner of post videos on social sites
+ * (other than X, which has its own button in the player controls). The button
+ * opens the shared video action menu.
+ */
+export class VideoTranscriptionLogic extends Logic<
+    VideoTranscriptionLogicDependencies,
+    VideoTranscriptionLogicState
+> {
+    private postType: SocialVideoPostType | null = null
+    private observer: MutationObserver | null = null
+    private scanInterval: ReturnType<typeof setInterval> | null = null
+    private overlays = new Map<HTMLVideoElement, VideoOverlay>()
+    private scanFrame: number | null = null
+
+    constructor(deps: VideoTranscriptionLogicDependencies) {
+        super({ deps, initialState: {} })
+    }
+
+    protected async onInitialize() {
+        this.postType = getSocialVideoPostTypeForHost(window.location.hostname)
+        if (!this.postType || !document.body) {
+            return
+        }
+
+        this.listen(this.deps.events, this.handleEvent)
+
+        this.observer = new MutationObserver(this.scheduleScan)
+        this.observer.observe(document.body, { childList: true, subtree: true })
+        // Reddit renders videos inside player shadow roots, which the
+        // observer can't see, so also rescan periodically.
+        this.scanInterval = setInterval(
+            this.scheduleScan,
+            VIDEO_SCAN_INTERVAL_MS,
+        )
+        window.addEventListener('scroll', this.updateOverlayPositions, {
+            passive: true,
+            capture: true,
+        })
+        window.addEventListener('resize', this.updateOverlayPositions, {
+            passive: true,
+        })
+        this.scanVideos()
+    }
+
+    protected async onCleanup() {
+        this.observer?.disconnect()
+        this.observer = null
+        if (this.scanFrame != null) {
+            cancelAnimationFrame(this.scanFrame)
+            this.scanFrame = null
+        }
+        if (this.scanInterval != null) {
+            clearInterval(this.scanInterval)
+            this.scanInterval = null
+        }
+        window.removeEventListener('scroll', this.updateOverlayPositions, {
+            capture: true,
+        })
+        window.removeEventListener('resize', this.updateOverlayPositions)
+        for (const entry of this.overlays.values()) {
+            this.removeOverlay(entry)
+        }
+        this.overlays.clear()
+    }
+
+    private handleEvent = (event: ExtUIEvent) => {
+        if (event.type === 'videoActionRequested') {
+            const entry = this.findOverlayEntry(event.targetElement)
+            if (!entry) {
+                return
+            }
+            entry.overlay.style.display = 'none'
+            if (event.action === 'ask') {
+                void this.ask(entry, event.shiftKey === true)
+            } else if (event.action === 'transcript') {
+                this.showTranscript(entry)
+            } else if (event.startTime != null) {
+                void this.addTimestampNote(entry, event.startTime, 'new-note')
+            }
+            return
+        }
+
+        if (event.type === 'videoTimestampReferenceRequested') {
+            const entry = pickActiveVideo([...this.overlays.values()])
+            if (!entry || !Number.isFinite(entry.video.currentTime)) {
+                this.showError('yellow', 'Could not find a video on this page.')
+                return
+            }
+            void this.addTimestampNote(
+                entry,
+                entry.video.currentTime,
+                event.routing,
+            )
+        }
+    }
+
+    private scheduleScan = () => {
+        if (this.scanFrame != null) {
+            return
+        }
+        this.scanFrame = requestAnimationFrame(() => {
+            this.scanFrame = null
+            this.scanVideos()
+        })
+    }
+
+    private scanVideos = () => {
+        // These sites navigate without page loads, so re-check on every scan.
+        const isPostPage = isSocialVideoPostUrl(window.location.href)
+        for (const entry of Array.from(this.overlays.values())) {
+            if (
+                !isPostPage ||
+                !entry.anchor.isConnected ||
+                !entry.video.isConnected
+            ) {
+                this.removeOverlay(entry)
+                this.overlays.delete(entry.video)
+            }
+        }
+
+        if (!isPostPage) {
+            return
+        }
+
+        for (const pageVideo of findSocialPageVideos(document)) {
+            if (!this.overlays.has(pageVideo.video)) {
+                this.addOverlay(pageVideo)
+            }
+        }
+    }
+
+    private addOverlay(pageVideo: SocialPageVideo) {
+        const overlay = document.createElement('div')
+        overlay.className = 'memex-video-overlay'
+        overlay.setAttribute('role', 'button')
+        overlay.setAttribute('aria-label', 'Memex video actions')
+        overlay.title = 'Memex video actions'
+        // `all: initial` and the shadow root below keep the host site's CSS
+        // from resizing or shifting the button and its icon.
+        overlay.style.cssText = `
+            all: initial;
+            box-sizing: border-box;
+            position: fixed;
+            width: ${VIDEO_OVERLAY_SIZE_PX}px;
+            height: ${VIDEO_OVERLAY_SIZE_PX}px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 2147483647;
+            transition: opacity 0.2s ease;
+            pointer-events: auto;
+        `
+
+        const icon = document.createElement('img')
+        icon.alt = ''
+        icon.src = this.deps.services.webExtension.getRuntimeUrl(
+            ICON_EXT_PATH_REGISTRY.memexLogoSolid ?? '',
+        )
+        icon.style.cssText = `
+            display: block;
+            width: ${VIDEO_OVERLAY_ICON_SIZE_PX}px;
+            height: ${VIDEO_OVERLAY_ICON_SIZE_PX}px;
+            margin: 0;
+            padding: 0;
+            object-fit: contain;
+            pointer-events: none;
+            user-select: none;
+        `
+        const shadowRoot = overlay.attachShadow({ mode: 'open' })
+        attachUiStylesToShadowRoot(shadowRoot)
+        const surface = document.createElement('span')
+        surface.className =
+            'flex size-full items-center justify-center rounded-full border bg-background text-foreground'
+        surface.appendChild(icon)
+        shadowRoot.appendChild(surface)
+
+        const entry: VideoOverlay = {
+            ...pageVideo,
+            overlay,
+            removeListeners: () => {},
+        }
+        const trigger = this.findHoverTrigger(pageVideo.anchor)
+
+        const show = () => {
+            // Only offer actions for videos that belong to a post we can find.
+            if (!this.resolvePostUrl(entry)) {
+                return
+            }
+            overlay.style.display = 'flex'
+            this.positionOverlay(entry)
+        }
+        const hide = (event: MouseEvent) => {
+            const relatedTarget = event.relatedTarget
+            if (
+                relatedTarget instanceof Node &&
+                (trigger.contains(relatedTarget) ||
+                    overlay.contains(relatedTarget))
+            ) {
+                return
+            }
+            // Keep the button while the pointer moves into the action menu,
+            // which is anchored to it.
+            if (
+                relatedTarget instanceof Element &&
+                relatedTarget.closest(`#${IN_PAGE_UI_HOST_ID}`)
+            ) {
+                return
+            }
+            overlay.style.display = 'none'
+        }
+        const handleClick = (event: MouseEvent) => {
+            event.preventDefault()
+            event.stopPropagation()
+            const currentTime = entry.video.currentTime
+            this.deps.events.emitDetached({
+                type: 'videoActionMenuRequested',
+                targetElement: overlay,
+                video: entry.video,
+                startTime: Number.isFinite(currentTime) ? currentTime : null,
+                placement: 'bottom-end',
+                canShowTranscript: isTranscribedSocialVideoPostType(
+                    this.postType ?? undefined,
+                ),
+            })
+        }
+
+        trigger.addEventListener('mouseover', show)
+        trigger.addEventListener('mouseout', hide)
+        overlay.addEventListener('mouseout', hide)
+        overlay.addEventListener('click', handleClick)
+        entry.removeListeners = () => {
+            trigger.removeEventListener('mouseover', show)
+            trigger.removeEventListener('mouseout', hide)
+            overlay.removeEventListener('mouseout', hide)
+            overlay.removeEventListener('click', handleClick)
+        }
+
+        document.body.appendChild(overlay)
+        this.overlays.set(pageVideo.video, entry)
+    }
+
+    /**
+     * Sites often layer controls above the video, so listen for hover on the
+     * nearest positioned container around it.
+     */
+    private findHoverTrigger(anchor: HTMLElement): HTMLElement {
+        let trigger = anchor
+        let current = anchor.parentElement
+        for (let i = 0; i < 5 && current; i++) {
+            if (window.getComputedStyle(current).position !== 'static') {
+                trigger = current
+            }
+            current = current.parentElement
+        }
+        return trigger
+    }
+
+    private removeOverlay(entry: VideoOverlay) {
+        entry.removeListeners()
+        entry.overlay.remove()
+    }
+
+    private updateOverlayPositions = () => {
+        for (const entry of this.overlays.values()) {
+            if (entry.overlay.style.display !== 'none') {
+                this.positionOverlay(entry)
+            }
+        }
+    }
+
+    private positionOverlay(entry: VideoOverlay) {
+        const rect = entry.anchor.getBoundingClientRect()
+        if (
+            rect.width === 0 ||
+            rect.height === 0 ||
+            rect.bottom < 0 ||
+            rect.top > window.innerHeight ||
+            rect.right < 0 ||
+            rect.left > window.innerWidth
+        ) {
+            entry.overlay.style.display = 'none'
+            return
+        }
+        entry.overlay.style.top = `${rect.top + VIDEO_OVERLAY_INSET_PX}px`
+        entry.overlay.style.left = `${
+            rect.right - VIDEO_OVERLAY_SIZE_PX - VIDEO_OVERLAY_INSET_PX
+        }px`
+    }
+
+    private findOverlayEntry(target: HTMLElement): VideoOverlay | null {
+        for (const entry of this.overlays.values()) {
+            if (entry.overlay === target) {
+                return entry
+            }
+        }
+        return null
+    }
+
+    private showTranscript(entry: VideoOverlay) {
+        const url = this.resolvePostUrl(entry)
+        if (!url) {
+            this.showError('yellow', 'Could not find the post for this video.')
+            return
+        }
+        this.deps.events.emitDetached({
+            type: 'sidebarOpen',
+            route: 'transcript',
+            mode: 'sidebar',
+            forceOpen: true,
+            readerContent: { type: 'social-video-transcript', sourceUrl: url },
+        })
+    }
+
+    private resolvePostUrl(entry: VideoOverlay): string | null {
+        return resolveSocialPostUrlForVideo({
+            anchor: entry.anchor,
+            pageUrl: window.location.href,
+        })
+    }
+
+    private async resolvePostEntity(
+        entry: VideoOverlay,
+        signal: AbortSignal,
+    ): Promise<ContentEntity | null> {
+        const url = this.resolvePostUrl(entry)
+        const type = this.postType
+        if (!url || !type) {
+            this.showError('yellow', 'Could not find the post for this video.')
+            return null
+        }
+        const externalId = getContentIdForUrl(url)
+        const { page } =
+            await this.deps.bgModules.pageInteractions.getContentInfoByExternalId(
+                {
+                    externalId,
+                    normalizedUrl: normalizeUrl(url),
+                },
+            )
+        if (signal.aborted) return null
+
+        let entity: ContentEntity
+        if (page?.type === type) {
+            entity = { ...page, unsaved: false }
+        } else {
+            const now = Date.now()
+            const id = await mapSharedContentIdDeterministic({
+                type,
+                externalId,
+            })
+            if (signal.aborted) return null
+            // The server fills in the remaining fields when a note or chat
+            // saves a reference to this post.
+            const provisional: Pick<
+                ContentEntity,
+                | 'id'
+                | 'external_id'
+                | 'type'
+                | 'url'
+                | 'tag_ids'
+                | 'created_at'
+                | 'updated_at'
+                | 'unsaved'
+            > & { type: SocialVideoPostType } = {
+                id,
+                external_id: externalId,
+                type,
+                url,
+                tag_ids: [],
+                created_at: now,
+                updated_at: now,
+                unsaved: true,
+            }
+            entity = provisional as Extract<
+                ContentEntity,
+                { type: SocialVideoPostType }
+            >
+        }
+        this.deps.globalLogic.addContentEntitiesToCache([entity])
+        this.deps.events.emitDetached({ type: 'entityCreated', entity })
+        return entity
+    }
+
+    private async ask(entry: VideoOverlay, shiftKey: boolean) {
+        const signal = this.signal
+        try {
+            const entity = await this.resolvePostEntity(entry, signal)
+            if (!entity || signal.aborted) {
+                return
+            }
+            this.deps.events.emitDetached({
+                type: 'sidebarOpen',
+                tab: 'summarize',
+                initEditor: {
+                    'memex-reference': {
+                        contentId: entity.id,
+                    },
+                },
+                instantExecute: !shiftKey,
+            })
+        } catch (error) {
+            this.showError(
+                'red',
+                'Failed to open the video in chat: ' + (error as Error).message,
+            )
+        }
+    }
+
+    private async addTimestampNote(
+        entry: VideoOverlay,
+        startTime: number,
+        routing: SelectorReferenceRouting,
+    ) {
+        const signal = this.signal
+        try {
+            if (!this.deps.globalLogic.state.user?.id) {
+                throw new Error('You need to be logged in to add notes')
+            }
+            const entity = await this.resolvePostEntity(entry, signal)
+            if (!entity || signal.aborted) {
+                return
+            }
+            const selector = await buildVideoTimestampSelector({
+                target: entity,
+                externalId: entity.external_id ?? entity.id,
+                startTime,
+                color:
+                    this.deps.globalLogic.plugins.settings.state.settings
+                        ?.highlightColors.localConfig.defaultColor ?? 1,
+            })
+            if (signal.aborted) return
+            this.deps.globalLogic.addContentEntitiesToCache([selector])
+            this.deps.events.emitDetached({
+                type: 'sidebarOpen',
+                tab: 'notes',
+                selectorReferenceRouting: routing,
+                initEditor: {
+                    'memex-reference': {
+                        contentId: selector.id,
+                    },
+                },
+            })
+        } catch (error) {
+            this.showError(
+                'red',
+                'Failed to add video timestamp: ' + (error as Error).message,
+            )
+        }
+    }
+
+    private showError(errorCategory: 'yellow' | 'red', message: string) {
+        this.deps.events.emitDetached({
+            type: 'showError',
+            errorCategory,
+            message,
+        })
+    }
+}

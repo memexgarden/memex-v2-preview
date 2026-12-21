@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="relace logo">
+  <rect width="256" height="256" rx="56" fill="#F4F6F8"/>
+  <rect x="1" y="1" width="254" height="254" rx="55" fill="none" stroke="#D7DEE5" stroke-width="2"/>
+  <image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAY1BMVEUUFBT////8/PzExMSJiYlOTk4zMzM3NzcpKSlDQ0McHBy5ubkaGhqsrKy9vb3Pz89+fn719fVJSUlycnKRkZGkpKTc3Nxubm7t7e1cXFwhISFVVVXX19ednZ3n5+c+Pj6Dg4MGAWq/AAAA7klEQVQ4ja1T2RKDIAwMKt5WUVttPf//K5sUsEMNPnVfzLCbZBMQ4N9IZHxFt7UQQhWTj++EQe8pH1iB6FhBcfAi4JyUVKAqkzspIkaQEZFgcMPvgxEMeD5S8KQe5VnQ4HlNQUylGBOHIPUIBtv6YyY9CyS1zo1SMSZflEhbLmyvX8xILGgh8OwBeiRWgMXj0ZiTkgrcOB5gJWokWcYLentXFc/DZvg65/m40fzMLCmXezWa/NDNDxGz5bTAzRVnbF7BGm3qNIMlVRi1oNcYOCYjxD5MdrXJxavXoAepmDkPtELfqR+h77dwSnwHeQM87webSC10/QAAAABJRU5ErkJggg==" x="36" y="36" width="184" height="184" preserveAspectRatio="xMidYMid meet"/>
+</svg>

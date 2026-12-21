@@ -1,0 +1,34 @@
+{
+    "id": "daily-topic-digest",
+    "title": "Daily Topic Digest",
+    "description": "Help agents turn last week's Memex saves and #digest-tagged material into a daily update brief with topic frequency mapping and fresh web news.",
+    "seoTitle": "AI Daily Digest From Saved Research Topics | Memex Skill",
+    "seoDescription": "Use this Memex skill with Claude, OpenClaw, Codex, or other agents to summarize last week's saved topics, include #digest sources, map topic frequency, search the web for current updates, and produce a daily digest.",
+    "seoKeywords": [
+        "AI daily digest from saved research",
+        "daily news digest from bookmarks",
+        "track updates on saved topics",
+        "Memex skill for topic monitoring",
+        "weekly saves daily digest workflow"
+    ],
+    "faq": [
+        {
+            "question": "How can I make a daily digest from topics I saved this week?",
+            "answer": "Use this skill to make the agent retrieve summaries for Memex items saved in the last seven days, include anything tagged #digest, group recurring topics by frequency, then search the open web for current news and updates on those topics."
+        },
+        {
+            "question": "Can an AI agent combine my saved sources with current news?",
+            "answer": "Yes. The agent should use Memex only to understand the user's saved topics and source context, then use the agent's native web search tool for current news, product updates, launches, papers, changelogs, and market developments."
+        },
+        {
+            "question": "What should I tag for a recurring research digest?",
+            "answer": "Tag evergreen sources, priority topics, and items that should always be considered with #digest. The agent should combine those tagged items with the last seven days of saves before ranking topics."
+        },
+        {
+            "question": "How does the digest avoid generic news summaries?",
+            "answer": "The topic list starts from the user's own Memex saves, annotations, titles, descriptions, tags, and summaries, so web updates are selected because they connect to demonstrated interests rather than broad news categories."
+        }
+    ],
+    "tags": ["productivity", "research", "writing"],
+    "featured": true
+}

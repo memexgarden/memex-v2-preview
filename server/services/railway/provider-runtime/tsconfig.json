@@ -1,0 +1,22 @@
+{
+    "extends": "../../../../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["ESNext"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "types": ["node"],
+        "paths": {
+            "@app/common/*": ["../../../../common/src/*"]
+        }
+    },
+    "include": [
+        "src/**/*.ts",
+        "../../../../common/src/features/ai-runtime/**/*.ts"
+    ],
+    "exclude": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx"
+    ]
+}

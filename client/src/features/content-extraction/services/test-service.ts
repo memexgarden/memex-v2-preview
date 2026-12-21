@@ -1,0 +1,75 @@
+import type { PageContent } from '@/features/page-interactions/types'
+import type { PageEntity } from '@app/common/features/page-interactions/types'
+import type { ContentExtractionServiceInterface } from './index'
+import type { FetchImageResult } from '@/features/image-support/background/types'
+
+function buildDefaultPageMetadata(): Omit<
+    PageEntity,
+    'id' | 'type' | 'user_id' | 'tag_ids' | 'html' | 'full_text'
+> {
+    const now = Date.now()
+    return {
+        url: 'https://memex.garden/test-page',
+        normalized_url: 'memex.garden/test-page',
+        title: 'Test Page',
+        description: 'Test page description',
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+export class TestContentExtractionService implements ContentExtractionServiceInterface {
+    private pageContent: PageContent = {
+        cleanedHtml: '<html><body>Test page content</body></html>',
+        innerText: 'Test page content',
+    }
+
+    private pageMetadata = buildDefaultPageMetadata()
+
+    private fetchImageResult: FetchImageResult = {
+        bytesBase64: '',
+        mimeType: 'image/jpeg',
+    }
+
+    setPageContent(pageContent: PageContent) {
+        this.pageContent = pageContent
+    }
+
+    setPageMetadata(
+        pageMetadata: Omit<
+            PageEntity,
+            'id' | 'type' | 'user_id' | 'tag_ids' | 'html' | 'full_text'
+        >,
+    ) {
+        this.pageMetadata = pageMetadata
+    }
+
+    setFetchImageResult(fetchImageResult: FetchImageResult) {
+        this.fetchImageResult = fetchImageResult
+    }
+
+    async fetchImage(_url: string): Promise<FetchImageResult> {
+        return this.fetchImageResult
+    }
+
+    getCurrentPageContent(): PageContent {
+        return this.pageContent
+    }
+
+    getCurrentPageText(): string {
+        return this.pageContent.innerText
+    }
+
+    async getPageMetadata(): Promise<
+        Omit<
+            PageEntity,
+            'id' | 'type' | 'user_id' | 'tag_ids' | 'html' | 'full_text'
+        >
+    > {
+        return this.pageMetadata
+    }
+
+    async getPageEntityData(): Promise<Partial<PageEntity>> {
+        return this.pageMetadata
+    }
+}

@@ -1,0 +1,85 @@
+{
+    "schemaVersion": 1,
+    "platform": "apple",
+    "store": "app-store",
+    "locale": {
+        "tag": "en-US",
+        "languageCode": "en",
+        "countryCode": "US"
+    },
+    "source": {
+        "status": "draft",
+        "appStoreConnectAppId": "6759632078",
+        "basedOnVersion": "2026.8.070",
+        "retrievedAt": "2026-08-09"
+    },
+    "listing": {
+        "title": "Memex Go",
+        "subtitle": null,
+        "promotionalText": null,
+        "description": "Memex Go is a second brain for your research and reading.\n\nHOW TO USE\n\n• Save anything you come across through the Share menu\n• Start audio recordings from widgets or your Apple Watch\n\nSAVE FROM ANYWHERE\n\n• Websites\n• Tweets and X posts\n• YouTube videos\n• TikTok videos\n• PDFs\n• Reddit posts\n• LinkedIn posts\n• Images\n\nVOICE MEMOS\n\n• Record voice memos while listening to podcasts\n• Automatically transcribe your recordings\n• Identify different speakers\n• Summarize recordings with custom prompts or reusable templates\n\nSEARCH, ASK, AND SUMMARIZE\n\n• Summarize anything you read while on the go\n• Ask questions across everything you have saved\n• Find things using vague memories instead of exact keywords\n\nANNOTATE\n\n• Take notes on anything you save\n• Add timestamped notes to YouTube videos\n• Highlight websites\n• Annotate PDFs on mobile\n\nSHARE AND COLLABORATE\n\n• Share annotated versions of pages\n• Discuss any content with other people\n• Create and share lists of resources\n\nWORK WITH AI AGENTS\n\n• Hand off tasks and research through voice memos\n• Send research tasks to your AI agents directly from the browser while you work\n\nTerms of Service: By using this app, you are subject to Apple's Standard EULA and our terms of service:\nhttps://memex.garden/terms",
+        "keywords": [
+            "productivity",
+            "bookmarking",
+            "note-taking",
+            "tools for thought",
+            "ai",
+            "summary",
+            "youtube"
+        ],
+        "whatsNew": "Fixes to audio recorder",
+        "supportUrl": "https://memex.garden",
+        "marketingUrl": null,
+        "copyright": "Literary Machines, Inc."
+    },
+    "screenshotSets": [
+        {
+            "id": "iphone",
+            "directory": "images/iphone",
+            "items": [
+                {
+                    "id": "save",
+                    "position": 1,
+                    "filename": "01-save.png",
+                    "headline": "Save your favourite content"
+                },
+                {
+                    "id": "summarize",
+                    "position": 2,
+                    "filename": "02-summarize.png",
+                    "headline": "Summarize & Chat with what you saved"
+                },
+                {
+                    "id": "search",
+                    "position": 3,
+                    "filename": "03-search.png",
+                    "headline": "Search everything on the go"
+                }
+            ]
+        },
+        {
+            "id": "ipad",
+            "directory": "images/ipad",
+            "items": [
+                {
+                    "id": "save",
+                    "position": 1,
+                    "filename": "01-save.png",
+                    "headline": "Save your favourite content"
+                },
+                {
+                    "id": "summarize",
+                    "position": 2,
+                    "filename": "02-summarize.png",
+                    "headline": "Summarize & Chat with what you saved"
+                },
+                {
+                    "id": "search",
+                    "position": 3,
+                    "filename": "03-search.png",
+                    "headline": "Search everything on the go"
+                }
+            ]
+        }
+    ]
+}

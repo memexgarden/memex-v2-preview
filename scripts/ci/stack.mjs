@@ -1,0 +1,121 @@
+/* oxlint-disable no-console */
+// An isolated local backend (a namespace of testing/e2e/scripts/
+// backend-namespace.mjs) for one CI job or one local ship step. It starts with
+// no provider key and an empty database, and is deleted afterwards.
+import { spawn } from 'node:child_process'
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+
+const namespace = process.env.MEMEX_CI_NAMESPACE?.trim() || 'ci'
+// 7000 puts the highest ports above the range that Linux gives to outgoing
+// connections (32768-60999), so none of them takes a port of the stack.
+const portOffset = process.env.MEMEX_CI_PORT_OFFSET?.trim() || '7000'
+const home = path.join(repoRoot, '.cache/e2e', namespace)
+const lockFile = path.join(repoRoot, `.cache/e2e/${namespace}.ci-lock`)
+
+export function run(command, args, { env, cwd = repoRoot } = {}) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+            cwd,
+            env: { ...process.env, ...env },
+            stdio: 'inherit',
+        })
+        child.once('error', reject)
+        child.once('close', (code, signal) =>
+            code === 0
+                ? resolve()
+                : reject(
+                      new Error(
+                          `${command} ${args.slice(0, 4).join(' ')} ended with ${signal ?? `exit code ${code}`}.`,
+                      ),
+                  ),
+        )
+    })
+}
+
+export const namespaceTool = (...args) =>
+    run(process.execPath, [
+        'testing/e2e/scripts/backend-namespace.mjs',
+        ...args,
+    ])
+
+function takeLock() {
+    mkdirSync(path.dirname(lockFile), { recursive: true })
+    if (existsSync(lockFile)) {
+        const owner = Number(readFileSync(lockFile, 'utf8'))
+        let alive = true
+        try {
+            process.kill(owner, 0)
+        } catch {
+            alive = false
+        }
+        if (alive) {
+            throw new Error(
+                `Process ${owner} of this checkout uses the test backend "${namespace}". Wait for it, or set MEMEX_CI_NAMESPACE and MEMEX_CI_PORT_OFFSET.`,
+            )
+        }
+        rmSync(lockFile)
+    }
+    writeFileSync(lockFile, String(process.pid), { flag: 'wx' })
+}
+
+function printLogs() {
+    const infoFile = path.join(home, 'namespace.json')
+    if (!existsSync(infoFile)) return
+    const { logsDir } = JSON.parse(readFileSync(infoFile, 'utf8'))
+    if (!existsSync(logsDir)) return
+    for (const name of readdirSync(logsDir)) {
+        if (!name.endsWith('.log')) continue
+        const lines = readFileSync(path.join(logsDir, name), 'utf8').split('\n')
+        console.log(`--- ${name}\n${lines.slice(-40).join('\n')}`)
+    }
+}
+
+/** Builds what changed, starts the backend, runs `use`, and deletes it. */
+export async function withStack(use) {
+    takeLock()
+    // Ctrl-C also reaches the running child, so the cleanup below still runs.
+    const keepAlive = () => {}
+    process.on('SIGINT', keepAlive)
+    process.on('SIGTERM', keepAlive)
+    try {
+        // `up` downloads the pinned programs that this folder does not have.
+        mkdirSync(path.join(repoRoot, '.cache/native-backend/programs'), {
+            recursive: true,
+        })
+        await namespaceTool('build')
+        // What an interrupted run left behind.
+        if (existsSync(home)) await namespaceTool('destroy', namespace)
+        await namespaceTool(
+            'up',
+            namespace,
+            '--port-offset',
+            portOffset,
+            '--no-seed',
+            '--no-optional',
+        )
+        const { baseUrl } = JSON.parse(
+            readFileSync(path.join(home, 'namespace.json'), 'utf8'),
+        )
+        await use({ namespace, home, baseUrl })
+    } catch (error) {
+        // The cleanup deletes the logs, and nobody can look at a CI runner.
+        if (process.env.CI) printLogs()
+        throw error
+    } finally {
+        if (existsSync(home)) await namespaceTool('destroy', namespace)
+        rmSync(lockFile, { force: true })
+        process.off('SIGINT', keepAlive)
+        process.off('SIGTERM', keepAlive)
+    }
+}

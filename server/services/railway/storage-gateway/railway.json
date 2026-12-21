@@ -1,0 +1,19 @@
+{
+    "$schema": "https://railway.com/railway.schema.json",
+    "build": {
+        "builder": "RAILPACK",
+        "buildCommand": "pnpm --dir server/services/railway/storage-gateway install --frozen-lockfile --prod"
+    },
+    "deploy": {
+        "startCommand": "/bin/sh server/launcher/exec.sh storage-gateway --mode railway --service-env-only --cache-dir /app/.memex-programs",
+        "sleepApplication": false,
+        "healthcheckPath": "/healthz",
+        "healthcheckTimeout": 120,
+        "restartPolicyType": "ALWAYS",
+        "multiRegionConfig": {
+            "europe-west4-drams3a": {
+                "numReplicas": 1
+            }
+        }
+    }
+}

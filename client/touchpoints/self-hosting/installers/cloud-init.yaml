@@ -1,0 +1,22 @@
+#cloud-config
+package_update: true
+packages:
+    - ca-certificates
+    - curl
+    - openssl
+
+write_files:
+    - path: /usr/local/sbin/install-memex-self-hosted
+      permissions: '0750'
+      content: |
+          #!/bin/sh
+          set -eu
+          export MEMEX_BUNDLE_URL="__MEMEX_BUNDLE_URL__"
+          export MEMEX_BUNDLE_SHA256="__MEMEX_BUNDLE_SHA256__"
+          export MEMEX_INSTALL_ROOT=/opt/memex-self-hosted
+          curl -fsSL "__MEMEX_BOOTSTRAP_URL__" | sh
+
+runcmd:
+    - [sh, -lc, /usr/local/sbin/install-memex-self-hosted]
+
+final_message: 'Memex is installed. Open <your Memex URL>/get-started to create the admin account.'

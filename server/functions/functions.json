@@ -1,0 +1,406 @@
+{
+    "functions": {
+        "create-landing-demo-session": {
+            "verify_jwt": false
+        },
+        "initialize-user": {
+            "verify_jwt": false
+        },
+        "fetch-tweet": {
+            "verify_jwt": false
+        },
+        "twitter-bot-webhook": {
+            "verify_jwt": false
+        },
+        "railway-deployment-webhook": {
+            "verify_jwt": false
+        },
+        "process-twitter-mention": {
+            "verify_jwt": false
+        },
+        "claim-twitter-bot-account": {
+            "verify_jwt": false
+        },
+        "resolve-twitter-bot-dashboard-viewer": {
+            "verify_jwt": false
+        },
+        "resolve-short-url": {
+            "verify_jwt": false
+        },
+        "resolve-youtube-channel-rss": {
+            "verify_jwt": false
+        },
+        "embed-content": {
+            "verify_jwt": false
+        },
+        "index-content": {
+            "verify_jwt": false
+        },
+        "auto-tag-content": {
+            "verify_jwt": false
+        },
+        "list-auto-tagging-rules": {
+            "verify_jwt": false
+        },
+        "create-auto-tagging-rule": {
+            "verify_jwt": false
+        },
+        "get-auto-tagging-backfill-estimate": {
+            "verify_jwt": true
+        },
+        "enqueue-auto-tagging-backfill": {
+            "verify_jwt": true
+        },
+        "list-auto-tagging-backfill-queue": {
+            "verify_jwt": true
+        },
+        "sweep-auto-tagging-backfill": {
+            "verify_jwt": true
+        },
+        "process-pdf-embeddings": {
+            "verify_jwt": false
+        },
+        "sweep-pdf-embedding-jobs": {
+            "verify_jwt": false
+        },
+        "enrich-content": {
+            "verify_jwt": false
+        },
+        "enrich-kindle-clippings-books": {
+            "verify_jwt": false
+        },
+        "save-content-entity": {
+            "verify_jwt": false
+        },
+        "prepare-pdf-source-upload": {
+            "verify_jwt": false
+        },
+        "save-content-by-url": {
+            "verify_jwt": false
+        },
+        "add-note-to-content": {
+            "verify_jwt": false
+        },
+        "delete-content-entity": {
+            "verify_jwt": false
+        },
+        "save-user-library-entry": {
+            "verify_jwt": false
+        },
+        "set-annotation-private": {
+            "verify_jwt": false
+        },
+        "patch-content-entity-metadata": {
+            "verify_jwt": false
+        },
+        "fetch-pdf-proxy": {
+            "verify_jwt": false
+        },
+        "create-shared-search-scope": {
+            "verify_jwt": false
+        },
+        "claim-shared-resource-invite": {
+            "verify_jwt": false
+        },
+        "resolve-shared-invite": {
+            "verify_jwt": false
+        },
+        "execute-shared-search": {
+            "verify_jwt": false
+        },
+        "get-shared-resource": {
+            "verify_jwt": false
+        },
+        "get-shared-search-scope": {
+            "verify_jwt": false
+        },
+        "list-shared-search-links": {
+            "verify_jwt": false
+        },
+        "list-shared-library-entry-links": {
+            "verify_jwt": false
+        },
+        "ensure-shared-library-entry-link": {
+            "verify_jwt": false
+        },
+        "list-shared-note-sources-for-content": {
+            "verify_jwt": false
+        },
+        "list-shared-resource-grants": {
+            "verify_jwt": false
+        },
+        "update-shared-search-link-metadata": {
+            "verify_jwt": false
+        },
+        "update-shared-library-entry-link-metadata": {
+            "verify_jwt": false
+        },
+        "update-shared-library-entry-link-permission": {
+            "verify_jwt": false
+        },
+        "list-visited-shared-search-links": {
+            "verify_jwt": false
+        },
+        "delete-visited-shared-search-link": {
+            "verify_jwt": false
+        },
+        "update-visited-shared-search-link-alias": {
+            "verify_jwt": false
+        },
+        "delete-shared-search-link": {
+            "verify_jwt": false
+        },
+        "delete-shared-library-entry-link": {
+            "verify_jwt": false
+        },
+        "delete-shared-resource-grant": {
+            "verify_jwt": false
+        },
+        "create-view": {
+            "verify_jwt": false
+        },
+        "update-view": {
+            "verify_jwt": false
+        },
+        "delete-view": {
+            "verify_jwt": false
+        },
+        "get-view": {
+            "verify_jwt": false
+        },
+        "join-view": {
+            "verify_jwt": false
+        },
+        "list-views": {
+            "verify_jwt": false
+        },
+        "share-view": {
+            "verify_jwt": false
+        },
+        "delete-shared-view-link": {
+            "verify_jwt": false
+        },
+        "execute-view-search": {
+            "verify_jwt": false
+        },
+        "add-content-to-view": {
+            "verify_jwt": false
+        },
+        "remove-content-from-view": {
+            "verify_jwt": false
+        },
+        "search": {
+            "verify_jwt": false
+        },
+        "search-content": {
+            "verify_jwt": false
+        },
+        "search-twitter-bot-dashboard": {
+            "verify_jwt": false
+        },
+        "stream-search": {
+            "verify_jwt": false
+        },
+        "fetch-favicon": {
+            "verify_jwt": false
+        },
+        "fetch-openrouter-models": {
+            "verify_jwt": false
+        },
+        "manage-openrouter-key": {
+            "verify_jwt": false
+        },
+        "manage-x-sync": {
+            "verify_jwt": false
+        },
+        "x-sync-webhook": {
+            "verify_jwt": false
+        },
+        "manage-x-developer-credentials": {
+            "verify_jwt": false
+        },
+        "manage-elevenlabs-key": {
+            "verify_jwt": false
+        },
+        "get-model-credit-balance": {
+            "verify_jwt": false
+        },
+        "get-model-credit-activity": {
+            "verify_jwt": false
+        },
+        "set-openrouter-credential": {
+            "verify_jwt": false
+        },
+        "delete-openrouter-credential": {
+            "verify_jwt": false
+        },
+        "get-openrouter-credential-status": {
+            "verify_jwt": false
+        },
+        "debug-openrouter-embedding": {
+            "verify_jwt": false
+        },
+        "llm-request-non-streaming-fn": {
+            "verify_jwt": false
+        },
+        "ai-provider-gateway": {
+            "verify_jwt": false
+        },
+        "upload-image": {
+            "verify_jwt": false
+        },
+        "prepare-image-upload": {
+            "verify_jwt": false
+        },
+        "public-image": {
+            "verify_jwt": false
+        },
+        "analyze-image-content": {
+            "verify_jwt": false
+        },
+        "tiktok-enrich-content": {
+            "verify_jwt": false
+        },
+        "facebook-enrich-content": {
+            "verify_jwt": false
+        },
+        "youtube-enrich-content": {
+            "verify_jwt": false
+        },
+        "fetch-image-proxy": {
+            "verify_jwt": false
+        },
+        "emoji-data": {
+            "verify_jwt": false
+        },
+        "get-user-profiles-by-ids": {
+            "verify_jwt": false
+        },
+        "get-current-user-settings": {
+            "verify_jwt": false
+        },
+        "sync-x-profile": {
+            "verify_jwt": false
+        },
+        "unlink-x-profile": {
+            "verify_jwt": false
+        },
+        "update-user-profile": {
+            "verify_jwt": false
+        },
+        "upload-user-avatar": {
+            "verify_jwt": false
+        },
+        "upload-user-banner": {
+            "verify_jwt": false
+        },
+        "discover-actions": {
+            "verify_jwt": false
+        },
+        "execute-action": {
+            "verify_jwt": false
+        },
+        "get-pdf-search-snippets": {
+            "verify_jwt": false
+        },
+        "get-pdf-viewer-source": {
+            "verify_jwt": false
+        },
+        "pdf-screenshot-mupdf": {
+            "verify_jwt": false
+        },
+        "save-linked-in-post": {
+            "verify_jwt": false
+        },
+        "delete-user-account": {
+            "verify_jwt": false
+        },
+        "create-billing-portal": {
+            "verify_jwt": false
+        },
+        "get-saved-card": {
+            "verify_jwt": false
+        },
+        "connect-self-hosted-instance": {
+            "verify_jwt": false
+        },
+        "self-hosted-services": {
+            "verify_jwt": false
+        },
+        "get-content": {
+            "verify_jwt": false
+        },
+        "prices": {
+            "verify_jwt": false
+        },
+        "checkout": {
+            "verify_jwt": false
+        },
+        "open-checkout-link": {
+            "verify_jwt": false
+        },
+        "complete-onboarding": {
+            "verify_jwt": false
+        },
+        "restore-ios-purchase": {
+            "verify_jwt": false
+        },
+        "sync-mobile-purchase": {
+            "verify_jwt": false
+        },
+        "transcribe-media": {
+            "verify_jwt": false
+        },
+        "process-voice-input": {
+            "verify_jwt": false
+        },
+        "stripe-webhook": {
+            "verify_jwt": false
+        },
+        "revenuecat-webhook": {
+            "verify_jwt": false
+        },
+        "agent-create-user": {
+            "verify_jwt": false
+        },
+        "get-available-plans": {
+            "verify_jwt": false
+        },
+        "get-available-tag-names": {
+            "verify_jwt": false
+        },
+        "search-named-entity-filter-options": {
+            "verify_jwt": false
+        },
+        "get-content-entities": {
+            "verify_jwt": false
+        },
+        "get-referenced-content-for-content-id": {
+            "verify_jwt": false
+        },
+        "get-references-for-content-id": {
+            "verify_jwt": false
+        },
+        "mcp-server": {
+            "verify_jwt": false
+        },
+        "migrate-user-data": {
+            "verify_jwt": false
+        },
+        "self-serve-user-data-migration": {
+            "verify_jwt": false
+        },
+        "run-user-data-migration-worker": {
+            "verify_jwt": false
+        },
+        "fetch-youtube-transcript": {
+            "verify_jwt": false
+        },
+        "create-shared-library-entry-invite": {
+            "verify_jwt": true
+        },
+        "get-agent-reference-context": {
+            "verify_jwt": false
+        }
+    }
+}

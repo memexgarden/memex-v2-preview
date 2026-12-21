@@ -1,0 +1,223 @@
+{
+    "schemaVersion": 1,
+    "supportedPlatforms": ["darwin-arm64", "linux-amd64", "linux-arm64"],
+    "slots": {
+        "gateway": {
+            "status": "wired",
+            "owner": "server/services/railway/rest-gateway/ (shared Caddyfile + start.sh)",
+            "note": "Launcher runs server/services/railway/rest-gateway/start.sh with server/services/railway/rest-gateway/Caddyfile, supplying only upstream host:port pairs, keys, and listen port."
+        },
+        "objectStorage": {
+            "status": "wired",
+            "owner": "versitygw S3 gateway (posix local disk by default, or external S3 bucket backend)",
+            "note": "Configured via MEMEX_OBJECT_STORAGE_* (backend: posix or s3). storage-gateway MEMEX_S3_* always target versitygw."
+        },
+        "imageTransform": {
+            "status": "wired",
+            "owner": "sharp inside background-workers (POST /image/render)",
+            "note": "storage-gateway receives BACKGROUND_WORKERS_URL and MEMEX_STORAGE_WORKER_TOKEN to render images through workers."
+        },
+        "mediaTranscription": {
+            "status": "pending-parallel-agent",
+            "owner": "Cloudflare media-transcription -> background-workers",
+            "note": "Workers already expose MEDIA_TRANSCRIPTION_* on their HTTP port and receive FFMPEG_BIN from the launcher manifest."
+        }
+    },
+    "programs": {
+        "postgres": {
+            "version": "17.12.0.005-r0",
+            "source": "https://github.com/supabase/slim-services",
+            "format": "tar.zst",
+            "stripComponents": 0,
+            "binaries": {
+                "postgres": "bin/postgres",
+                "initdb": "bin/initdb",
+                "pg_ctl": "bin/pg_ctl",
+                "pg_isready": "bin/pg_isready",
+                "psql": "bin/psql",
+                "pg_dump": "bin/pg_dump",
+                "pg_restore": "bin/pg_restore",
+                "supabase-postgres-start": "bin/supabase-postgres-start"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/supabase/slim-services/releases/download/postgres-17.12.0.005-r0/postgres-17.12.0.005-r0-darwin-arm64.tar.zst",
+                    "sha256": "a09777c27e1f13bc77334e782fd9065c334ebda286ab5bc9c7c18e1ba9b4c50e"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/supabase/slim-services/releases/download/postgres-17.12.0.005-r0/postgres-17.12.0.005-r0-linux-amd64.tar.zst",
+                    "sha256": "25a333c8c565c01fca8ea1a3323458cc6ef737889f2b582435befeea094a35d2"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/supabase/slim-services/releases/download/postgres-17.12.0.005-r0/postgres-17.12.0.005-r0-linux-arm64.tar.zst",
+                    "sha256": "39c52234775d7f0d9a541c23e5018e114ecfa7038cb370f02803cbccd5e524c7"
+                }
+            }
+        },
+        "realtime": {
+            "version": "v2.180.3-r0",
+            "source": "https://github.com/supabase/slim-services",
+            "format": "tar.zst",
+            "stripComponents": 0,
+            "binaries": {
+                "realtime": "bin/realtime",
+                "server": "bin/server",
+                "prepare": "bin/prepare"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/supabase/slim-services/releases/download/realtime-v2.180.3-r0/realtime-v2.180.3-r0-darwin-arm64.tar.zst",
+                    "sha256": "5957940570b663108dee0801c63f95d617d867c5c3839d622066da29049cadfb"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/supabase/slim-services/releases/download/realtime-v2.180.3-r0/realtime-v2.180.3-r0-linux-amd64.tar.zst",
+                    "sha256": "07c1c126002ce42ce7470f3224081bf2bdf6841ddfd4013d9b7dd386e91f73b7"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/supabase/slim-services/releases/download/realtime-v2.180.3-r0/realtime-v2.180.3-r0-linux-arm64.tar.zst",
+                    "sha256": "88dc2c97e2b64616f9fa06df1019fc7261be734a503e468ad7878089aa597269"
+                }
+            }
+        },
+        "postgrest": {
+            "version": "v16.6",
+            "source": "https://github.com/PostgREST/postgrest",
+            "format": "tar.xz",
+            "stripComponents": 0,
+            "binaries": {
+                "postgrest": "postgrest"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/PostgREST/postgrest/releases/download/v16.6/postgrest-v16.6-macos-aarch64.tar.xz",
+                    "sha256": "8cde0b4272939cf2f7c8e081068a41e9da4335bfd1d7c94716772a4ee4b324d4"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/PostgREST/postgrest/releases/download/v16.6/postgrest-v16.6-linux-static-x86-64.tar.xz",
+                    "sha256": "335ea29f00145705fb569b1268b9c8e53d062f8f6f9188192e92ea3781d2dca1"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/PostgREST/postgrest/releases/download/v16.6/postgrest-v16.6-linux-static-aarch64.tar.xz",
+                    "sha256": "bceeb740e954da0163d9f05fee4355b24af45522ecf9099aacb396400ea8852d"
+                }
+            }
+        },
+        "qdrant": {
+            "version": "v1.20.2",
+            "source": "https://github.com/qdrant/qdrant",
+            "format": "tar.gz",
+            "stripComponents": 0,
+            "binaries": {
+                "qdrant": "qdrant"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/qdrant/qdrant/releases/download/v1.20.2/qdrant-aarch64-apple-darwin.tar.gz",
+                    "sha256": "385b244e6283968b2be926358541b5bc19b9ada7ea9586e900684388bc912d5f"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/qdrant/qdrant/releases/download/v1.20.2/qdrant-x86_64-unknown-linux-musl.tar.gz",
+                    "sha256": "7c3e956b97830a9faa6391540330380c2fa4aa2f92df99bd8d1880a703b922af"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/qdrant/qdrant/releases/download/v1.20.2/qdrant-aarch64-unknown-linux-musl.tar.gz",
+                    "sha256": "c0c16a08440213b89facfbd2dd3cf4cd6fa222c1260b057a0ea77b41a75774c0"
+                }
+            }
+        },
+        "caddy": {
+            "version": "v2.11.9",
+            "source": "https://github.com/caddyserver/caddy",
+            "format": "tar.gz",
+            "stripComponents": 0,
+            "binaries": {
+                "caddy": "caddy"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_mac_arm64.tar.gz",
+                    "sha256": "d075afc620376679a77b453399bf7ada264cab3280b2833e4ed1372abc0c1c13"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_amd64.tar.gz",
+                    "sha256": "5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_arm64.tar.gz",
+                    "sha256": "5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165"
+                }
+            }
+        },
+        "versitygw": {
+            "version": "v1.11.0",
+            "source": "https://github.com/versity/versitygw",
+            "format": "tar.gz",
+            "stripComponents": 1,
+            "binaries": {
+                "versitygw": "versitygw"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/versity/versitygw/releases/download/v1.11.0/versitygw_v1.11.0_Darwin_arm64.tar.gz",
+                    "sha256": "678555913e0eb574f38d1daef36fcc584392e9ae2bb966ee6d3d6bbab1e14c31"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/versity/versitygw/releases/download/v1.11.0/versitygw_v1.11.0_Linux_x86_64.tar.gz",
+                    "sha256": "1f075c9dc92fef232f5b3c7465711ddc5e1b062b2b6df4a3bd246a4be5b35b52"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/versity/versitygw/releases/download/v1.11.0/versitygw_v1.11.0_Linux_arm64.tar.gz",
+                    "sha256": "8bd88019511c288de3ce2e5f0efb86f4092a98f7067371a1a8fa461ec0cc161b"
+                }
+            }
+        },
+        "ffmpeg": {
+            "version": "b6.1.1",
+            "source": "https://github.com/eugeneware/ffmpeg-static",
+            "format": "gz",
+            "binaryFilename": "ffmpeg",
+            "optional": true,
+            "binaries": {
+                "ffmpeg": "ffmpeg"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64.gz",
+                    "sha256": "8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa"
+                },
+                "linux-amd64": {
+                    "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64.gz",
+                    "sha256": "bfe8a8fc511530457b528c48d77b5737527b504a3797a9bc4866aeca69c2dffa"
+                },
+                "linux-arm64": {
+                    "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-arm64.gz",
+                    "sha256": "754a678672298bc68156adff58aa7385a592c2b30b1d0ae8750c45c915c4bac0"
+                }
+            }
+        },
+        "muse": {
+            "version": "1.4.2-R4684.1",
+            "source": "https://lookaside.facebook.com/lookaside/muse/download/",
+            "format": "raw",
+            "binaryFilename": "muse",
+            "optional": true,
+            "binaries": {
+                "muse": "muse"
+            },
+            "platforms": {
+                "darwin-arm64": {
+                    "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.4.2-R4684.1&file=muse-aarch64-macos",
+                    "sha256": "e9987ef4267a648dc1931c2836a23f6f16f8b4417368b126a810bece2abd308d"
+                },
+                "linux-amd64": {
+                    "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.4.2-R4684.1&file=muse-x86-linux",
+                    "sha256": "dfb3096c91f4767c4d98006460800b7ba906a0b1a408280a926a8dc19a1af64f"
+                },
+                "linux-arm64": {
+                    "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.4.2-R4684.1&file=muse-aarch64-linux",
+                    "sha256": "fa6974c23307a0d5db91367549e41505a5e7b55dcd66c672eb2dd89c1a125ad6"
+                }
+            }
+        }
+    }
+}

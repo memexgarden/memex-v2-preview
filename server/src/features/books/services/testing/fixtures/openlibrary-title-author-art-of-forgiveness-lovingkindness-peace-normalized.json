@@ -1,0 +1,80 @@
+{
+    "numFound": 2,
+    "start": 0,
+    "numFoundExact": true,
+    "num_found": 2,
+    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+    "q": "",
+    "offset": null,
+    "docs": [
+        {
+            "author_key": ["OL721310A"],
+            "author_name": ["Jack Kornfield"],
+            "cover_i": 374051,
+            "edition_key": ["OL7850511M", "OL7794307M", "OL24269220M"],
+            "first_publish_year": 2002,
+            "isbn": [
+                "0712659692",
+                "0553802054",
+                "9780553802054",
+                "9780712659697",
+                "9781407060897",
+                "1407060899"
+            ],
+            "key": "/works/OL3953116W",
+            "language": ["eng"],
+            "number_of_pages_median": 224,
+            "publisher": ["Ebury Publishing", "Bantam", "Rider & Co"],
+            "title": "The Art of Forgiveness, Lovingkindness and Peace",
+            "subject": [
+                "Nonfiction",
+                "Religion & Spirituality",
+                "Forgiveness",
+                "Love",
+                "Peace"
+            ],
+            "editions": {
+                "numFound": 3,
+                "start": 0,
+                "numFoundExact": true,
+                "docs": [
+                    {
+                        "key": "/books/OL7850511M",
+                        "title": "The Art of Forgiveness, Lovingkindness, and Peace",
+                        "cover_i": 374051,
+                        "language": ["eng"],
+                        "publisher": ["Bantam"],
+                        "isbn": ["9780553802054", "0553802054"]
+                    }
+                ]
+            }
+        },
+        {
+            "author_key": ["OL721310A"],
+            "author_name": ["Jack Kornfield"],
+            "cover_i": 6383010,
+            "edition_key": ["OL24200595M"],
+            "first_publish_year": 2002,
+            "isbn": ["0553802054", "9780553802054"],
+            "key": "/works/OL15133277W",
+            "number_of_pages_median": 215,
+            "publisher": ["Bantam Books"],
+            "title": "The art of forgiveness, lovingkindness, and peace",
+            "subject": ["Love", "Peace", "Forgiveness"],
+            "editions": {
+                "numFound": 1,
+                "start": 0,
+                "numFoundExact": true,
+                "docs": [
+                    {
+                        "key": "/books/OL24200595M",
+                        "title": "The art of forgiveness, lovingkindness, and peace",
+                        "cover_i": 6383010,
+                        "publisher": ["Bantam Books"],
+                        "isbn": ["9780553802054", "0553802054"]
+                    }
+                ]
+            }
+        }
+    ]
+}

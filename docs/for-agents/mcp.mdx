@@ -1,0 +1,261 @@
+---
+title: 'MCP'
+description: 'High-level instructions for using the hosted Memex MCP server'
+icon: 'robot'
+---
+
+Use the hosted Memex MCP server when your agent runtime supports the Model Context Protocol.
+
+Server URL:
+
+`https://memex.garden/api/mcp`
+
+Use the same base URL for both OAuth and API-key clients. Do not point clients at `/oauth/*` directly unless the client explicitly asks for issuer metadata.
+
+## Before your first call
+
+1. Connect with your client's OAuth flow. No API keys or bearer-token exports are required for the default setup.
+2. Call `discover_actions` with no input to list the available purposes, then call it with a `purpose` to get its action IDs and input descriptions.
+3. Parse responses using [Response shape](/general/response-shape).
+4. If credits run out, follow [Buy credits](/general/buy-credits).
+
+To add usage balance, open https://memex.garden/dashboard?pricing=1 in your browser.
+
+## Available tools
+
+- `discover_actions`
+- `read_action`
+- `write_action`
+
+Use the execution tool in the discovered card's `name` field. Reads use `read_action`; mutations and external effects use `write_action`. Both take the chosen `actionId` and its input object. The server enforces that separation. Read tools declare `readOnlyHint: true`; write tools declare `destructiveHint: true`. Additional app-only tools have their own permission annotations. See the [Action catalog](/for-agents/action-catalog).
+
+This inventory is registered from the shared action catalogue. Tool identity, descriptions, schemas, ordering, and required scopes must be changed there rather than in the MCP server bootstrap.
+
+REST clients can use the equivalent `POST /actions/discover` endpoint.
+
+These wrap the Memex operations documented on [Available endpoints](/general/available-endpoints).
+
+REST-only operations are also documented in [Available endpoints](/general/available-endpoints). For example, use authenticated REST calls to `POST /list-auto-tagging-rules` and `POST /create-auto-tagging-rule` when a client needs to read or create auto-tagging rules.
+
+For `library.search` through `read_action`:
+
+- pass `responseMode: "lightweight"` for discovery cards: each result has transport-only `contentEntityId` and `url`, plus a type-specific semantic `context` object. URLs and IDs are not intended for model context.
+- pass `responseMode: "compact"` for the existing LLM-ready source response, or `responseMode: "full"` for the rich raw payload. `responseMode` takes precedence over the legacy `raw` boolean.
+- omit `raw` or pass `raw: false` to get the default compact response array with `type`, `url`, `createdAt`, `title?`, `text`, and optional slim `media`
+- pass `raw: true` to get the richer machine-readable payload with `results`, `referencesByResultId`, and related entity lists
+- if the client asks for `llm` or `full`, use `llm` for `raw: false` and `full` for `raw: true`
+- compact `raw: false` search defaults reranking on when the query is eligible for rerank
+- raw `raw: true` search defaults reranking off unless you set `enableRerank: true`
+- `contentTypes` accepts a list of exact `content_entity.type` values:
+  `web`, `pdf`, `youtube`, `twitter`, `instagram`, `tiktok`, `facebook`, `linkedin`, `pinterest`, `reddit`, `chatgpt`, `claude`, `annotation`, `image`, `transcribedMedia`, `selector`, `chatThread`, `twitterProfile`, `subreddit`, `youtubeChannel`
+- to search inside private saved views from MCP or Claude, pass `viewIds` with one or more view IDs
+
+For saved views:
+
+- use `library.search` with `viewIds` when an MCP or Claude client needs to search inside a private saved view
+- use `raw: false` or omit `raw` for the `llm` response option
+- use `raw: true` for the `full` response option
+- use authenticated REST `POST /create-view` and `POST /list-views` to create or list saved views
+- use authenticated or public-token REST `POST /execute-view-search` only when the full/raw shape is acceptable or when searching a public shared view token
+
+For `sharing.create_link` through `write_action`:
+
+- pass a saved `contentId` returned by `library.search` or `library.save_url`
+- set `access` to `view` for read-only sharing or `collaborate` for collaborative access
+- the response includes `shareUrl`, `publicToken`, `access`, and `accessMode`
+
+For `sharing.list_links`:
+
+- omit arguments to list all public content sharing links
+- optionally filter by `contentId`, `contentType`, or `access`
+- each link includes `shareUrl`, `publicToken`, `access`, `accessMode`, `contentId`, and `contentType`
+
+## Choose an auth mode
+
+### Claude Code or raw MCP client
+
+Use API-key auth when the MCP client can send custom headers or query parameters directly.
+
+Send the API key as either query parameters:
+
+```text
+https://memex.garden/api/mcp?apiKey=YOUR_MEMEX_API_KEY
+https://memex.garden/api/mcp?userId=YOUR_USER_ID&apiKey=YOUR_MEMEX_API_KEY
+```
+
+Or as headers:
+
+```http
+X-Api-Key: YOUR_MEMEX_API_KEY
+X-User-Id: YOUR_USER_ID
+```
+
+If your MCP client already has an OAuth access token or Memex Auth session JWT, it can also send:
+
+```http
+Authorization: Bearer YOUR_BEARER_TOKEN
+```
+
+### Set up an account without a browser
+
+An agent can create or sign in to a Memex account, get its API key and hand the user a sign-in link with no browser and no action from the user. The same API works on memex.garden and on a self-hosted Memex server.
+
+1. Read `GET https://memex.garden/.well-known/mem` (or `/.well-known/mem` on the self-hosted server). Use its `publicOrigin` as `<origin>`. Send its `publishableKey` as the `X-Memex-Key` header on every request to `<origin>/api/v1/auth/`.
+2. Create the account with the user's email address and a strong password that you generate:
+
+    ```http
+    POST <origin>/api/v1/auth/signup
+    X-Memex-Key: PUBLISHABLE_KEY
+    Content-Type: application/json
+
+    { "email": "user@example.com", "password": "GENERATED_PASSWORD" }
+    ```
+
+    For an existing account, send the same body to `POST <origin>/api/v1/auth/token?grant_type=password`. Both return `access_token` (valid for 10 minutes), `refresh_token`, `expires_at` and `user`. Renew with `POST <origin>/api/v1/auth/token?grant_type=refresh_token` and `{ "refresh_token": "..." }`. The account works before its email is confirmed.
+
+3. After a sign-up, call `POST <origin>/api/v1/functions/initialize-user` once with `Authorization: Bearer <access_token>` and `{}`.
+4. Get the account API key with the `account.create_api_key` action, called over REST with the session (API keys and MCP tokens cannot call it):
+
+    ```http
+    POST <origin>/api/v1/functions/execute-action
+    Authorization: Bearer ACCESS_TOKEN
+    Content-Type: application/json
+
+    { "actionId": "account.create_api_key", "input": {} }
+    ```
+
+    The result's `output.apiKey` is the existing key, or a new one when the account had none. Send it as `X-Api-Key`.
+
+On a self-hosted Memex server, the server's memex.garden account pays for the social content and AI search it fetches. Do steps 1–4 with `https://memex.garden` as `<origin>`, then store the key in the server's memex.garden account setting with the server owner's session from the server's own `/api/v1/auth/token`:
+
+```http
+PUT <server>/api/admin/memex-services/api-key
+Authorization: Bearer SERVER_OWNER_ACCESS_TOKEN
+Content-Type: application/json
+
+{ "apiKey": "MEMEX_GARDEN_API_KEY" }
+```
+
+The server checks the key with memex.garden before it saves it.
+
+5. Save the email, password and API key on the agent's side wherever the user wants, such as their password manager or the agent's secret store.
+6. Finish the setup with a one-time sign-in link:
+
+    ```http
+    POST <origin>/api/v1/auth/sign-in-link
+    X-Memex-Key: PUBLISHABLE_KEY
+    Authorization: Bearer ACCESS_TOKEN
+    ```
+
+    The response is `{ "url": "...", "expires_at": 1767225600 }`. Give the user the `url`: it signs them in to the dashboard immediately, works once and expires after 5 minutes. After that, they sign in with the saved email and password. Guest and read-only demo sessions cannot create links, and an account with two-factor authentication needs a session that verified its second factor.
+
+## Request shape
+
+### List tools
+
+```json
+{
+    "jsonrpc": "2.0",
+    "id": "tools-list-1",
+    "method": "tools/list",
+    "params": {}
+}
+```
+
+### Call a tool
+
+```json
+{
+    "jsonrpc": "2.0",
+    "id": "call-1",
+    "method": "tools/call",
+    "params": {
+        "name": "search_content",
+        "arguments": {
+            "query": "vector databases",
+            "contentTypes": ["web", "pdf"],
+            "limit": 5
+        }
+    }
+}
+```
+
+### Call `library.search` in raw mode
+
+```json
+{
+    "jsonrpc": "2.0",
+    "id": "call-2",
+    "method": "tools/call",
+    "params": {
+        "name": "search_content",
+        "arguments": {
+            "query": "vector databases",
+            "limit": 5,
+            "raw": true,
+            "includeNotes": true
+        }
+    }
+}
+```
+
+### Call `library.search` inside a saved view
+
+Use this shape for the LLM-ready response:
+
+```json
+{
+    "jsonrpc": "2.0",
+    "id": "call-3",
+    "method": "tools/call",
+    "params": {
+        "name": "search_content",
+        "arguments": {
+            "viewIds": ["view_id"],
+            "query": "vector database benchmarks",
+            "limit": 10,
+            "raw": false
+        }
+    }
+}
+```
+
+Use this shape for the full response:
+
+```json
+{
+    "jsonrpc": "2.0",
+    "id": "call-4",
+    "method": "tools/call",
+    "params": {
+        "name": "search_content",
+        "arguments": {
+            "viewIds": ["view_id"],
+            "query": "vector database benchmarks",
+            "limit": 10,
+            "raw": true,
+            "includeNotes": true
+        }
+    }
+}
+```
+
+## Response parsing
+
+For successful Memex MCP calls:
+
+- use `result.structuredContent` as the parsed object
+- treat `result.content[0].text` as the serialized text copy of the same payload
+
+If the tool call fails before `structuredContent` exists, re-check the request against [Available endpoints](/general/available-endpoints).
+
+## Related agent setups
+
+- Copyable markdown skill: [Skill.md](/for-agents/skill-md)
+- Hosted plugin bundle for Codex: [Codex plugin](/for-agents/codex-plugin)
+- Claude plugin: [Claude plugin](/for-agents/claude-plugin)
+- GenSpark MCP setup: [GenSpark MCP](/for-agents/genspark-mcp)
+- GBrain MCP setup: [GBrain MCP](/for-agents/gbrain-mcp)
+- GPT Researcher MCP setup: [GPT Researcher MCP](/for-agents/gptr-mcp)
+- OpenClaw wiring notes: [OpenClaw plugin](/for-agents/openclaw-plugin)
+- Obsidian desktop integration: [Obsidian plugin](/for-agents/obsidian-plugin)

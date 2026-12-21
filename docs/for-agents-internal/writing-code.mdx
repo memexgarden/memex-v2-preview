@@ -1,0 +1,132 @@
+---
+title: 'Writing code'
+description: 'Code-writing conventions for clarity, comments, naming, and dependencies'
+icon: 'pen-tool'
+---
+
+Use this guide for day-to-day implementation choices.
+
+Lots of existing code was not written to these guidelines. Report code that
+breaks them; refactor it only when the person asks.
+
+## Default style
+
+- Prefer descriptive names and structure over comments.
+- Keep classes and files focused on one responsibility.
+- Use kebab-case for file names unless a tool or framework requires something else.
+- Prefer proper interfaces, adapters or narrower types over `as unknown as SomeType`. When a double cast cannot be avoided, name it and its reason in the handoff.
+
+The goal is not to make code clever. The goal is to make code easy to understand, easy to move, and easy to test.
+
+## Import rules
+
+- Prefer absolute imports across features.
+- Prefer relative imports within the same feature.
+- Do not rely on barrel exports as an architectural shortcut.
+- If logic needs to be reused across workspaces, move it into `common/`, then have each workspace import it from there instead of duplicating the implementation or importing across workspace boundaries.
+
+## Comments
+
+Add comments only when they explain intent that would otherwise stay non-obvious.
+
+Good reasons to comment:
+
+- a surprising constraint
+- a deliberate tradeoff
+- an ordering requirement
+- a behavior that is easy to break by refactoring
+
+Avoid comments that just restate the code.
+
+## Thin edge wrappers stay thin
+
+- `Service` classes wrap external APIs or non-pure package access.
+- `Storage` classes wrap database interactions.
+- Move product rules and state transitions into logic classes.
+- For services, prefer an interface plus separate real and test implementations.
+- The real implementation should contact the actual external dependency.
+- The test implementation should satisfy the same interface while avoiding real external calls and allowing tests to override responses.
+- When creating a new `Service` class, design the interface so a test counterpart can be added, usually as `services/test.ts`.
+- Create and wire a test-only service implementation when a test of the change needs it.
+- If a service boundary cannot support a later test implementation cleanly, call that out explicitly in your handoff.
+- In tests, prefer configuring those shared test service implementations over building ad hoc partial service objects with `vi.fn()` method bags.
+
+If a wrapper starts making business decisions, it probably belongs in a higher layer.
+
+## Edge functions
+
+For new edge functions, default to a runtime-agnostic handler plus a thin entry point in `server/functions/`.
+
+Preferred shape:
+
+- backend-owned handler function typed with `FunctionHandlerDeps` / `FunctionHandlerOptions`
+- thin Deno entrypoint that forwards to the same handler
+- direct-invoke registry entry when the function is part of the normal callable surface
+
+When writing a new edge function:
+
+- put product logic in the shared handler, not in the raw edge entrypoint
+- avoid backend-only alias or runtime assumptions in the shared handler path
+- keep request parsing, CORS, and transport-only details in the thin edge wrapper
+- if the function triggers other backend functions internally, prefer the backend-owned invoke helpers so tests can observe the same behavior without real HTTP
+
+If a new edge function cannot follow this pattern, treat that as an exception and explain why in your handoff.
+
+## Error capture
+
+Do not assume that every important failure will reach Sentry automatically.
+
+Good default:
+
+- If an error is uncaught and will naturally hit an existing global error handler, extra Sentry capture is usually unnecessary.
+- If code catches an error and then downgrades it, logs it, retries it, converts it into a status/message, writes it to an inbox, or otherwise prevents it from staying uncaught, explicitly capture it to Sentry when the failure is still operationally important.
+
+This matters especially for:
+
+- async/background processing
+- enrichment/indexing pipelines
+- fallback paths that are meant to prevent silent failures
+- provider/API failures that are caught and converted into partial success
+
+Practical rule:
+
+- frontend/content-script/background code: use the existing error-handling event/service path such as `bgModules.errorHandling.events.emit(...)` or `services.errorHandling.captureError(...)`
+- backend code: use `captureBackendSentryException(...)` directly or a small feature-local helper that wraps it
+
+When capturing explicitly:
+
+- include a stable context string
+- include enough identifiers in extras to make the failure traceable, such as `entityId`, `userId`, `url`, or external ids
+- if practical, classify whether the issue looks like an external-service failure or an implementation/runtime failure
+
+Sentry capture is not a substitute for product behavior.
+If the user should see an error, still surface it in the UI or persist it durably as appropriate.
+
+## Testing
+
+- Most code that is written in Logic classes needs to have test coverage.
+- Consider testability and ease-of-testing when writing your code.
+- Plan and add that test coverage with the change, choosing tests by risk ([testing](../agents/testing.md#choose-the-test-by-risk)).
+- Avoid writing unit tests for Service and Storage classes.
+    - Storage classes will be covered as part of testing Logic classes.
+    - Service classes should usually have dedicated test/fake implementations used by Logic tests, since they mostly wrap external services which should not be accessed in normal tests.
+- Do not add tests that depend on shelling out to raw database CLIs like `psql`; use the database client and test harness instead.
+- See `testing-logic-classes.mdx` for more specific.
+
+## Dependency changes
+
+Use `pnpm` for install or update commands.
+
+Ask for confirmation before adding a new production dependency.
+
+Prefer using what the repo already depends on unless a new dependency clearly solves a real problem that:
+
+1. existing code cannot solve cleanly
+2. cannot be implemented from scratch simply
+
+## Editing mindset
+
+- Make the smallest change that solves the problem cleanly.
+- Preserve existing patterns unless there is a good reason to improve them.
+- When you make a broad refactor, validate it in small steps.
+- If you cannot fully validate a change, say so plainly in your handoff.

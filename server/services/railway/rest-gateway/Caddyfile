@@ -1,0 +1,540 @@
+# Memex API gateway (Caddy). One configuration for hosted Railway, self-hosted
+# Compose, self-hosted Railway, and local development.
+#
+# Routes (public prefix -> backend):
+#   /api/v1/auth/verify*               -> auth /verify*                 open
+#   /api/v1/auth/callback*             -> auth /callback*               open
+#   /api/v1/auth/authorize*            -> auth /authorize*              open
+#   /api/v1/auth/.well-known/jwks.json* -> auth /.well-known/jwks.json* open
+#   /.well-known/oauth-authorization-server* -> auth (path kept)        open
+#   /api/v1/auth/sso/saml/acs*         -> auth /sso/saml/acs*           open
+#   /api/v1/auth/sso/saml/metadata*    -> auth /sso/saml/metadata*      open
+#   /api/v1/functions/*                -> functions (path kept, 150s)   open (no key/auth mutation)
+#   /api/v1/storage/*                  -> storage (path kept)           open (injects storage gateway secret)
+#   /api/v1/auth/*                     -> auth /*                       key required
+#   /api/v1/rest/ (exact)              -> rest /                        service-role key only (OpenAPI root)
+#   /api/v1/rest/*                     -> rest /*                       key required
+#   /api/v1/realtime/api/openapi*      -> 403 blocked
+#   /api/v1/realtime/api/tenants*      -> 403 blocked
+#   /api/v1/realtime/api*              -> realtime /api*                key required (Host: realtime-dev)
+#   /api/v1/realtime/*                 -> realtime /socket/* (WS)       key required (Host: realtime-dev)
+#   (unmatched)                        -> 403 RBAC: access denied
+#
+# Clients send the project key in the x-memex-key header, or in the key query
+# parameter where a header is impossible (WebSocket URLs). The gateway
+# translates mx_ keys to the project JWTs; Realtime receives the JWT in its own
+# apikey and x-api-key headers and apikey query parameter.
+#
+# Each request first gets a route class (vars gw_class) from path matchers.
+# The CORS, key and RBAC steps then run once, in a fixed order, for the
+# classes that need them, so Caddy compiles each CEL expression once instead
+# of once per route. The per-route handle blocks below only proxy.
+#
+# Route classes:
+#   open       open Auth routes and storage: key translation, no key required
+#   functions  CORS only
+#   protected  protected Auth and REST: key required
+#   rest_root  the REST OpenAPI root: key required, service role only
+#   rt_api     Realtime HTTP API: key required, Realtime key headers
+#   rt_ws      Realtime WebSocket: as rt_api, no Authorization synthesis
+#   blocked    Realtime admin endpoints: CORS, then 403
+#   (none)     unmatched: 403 without CORS
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+	log {
+		format filter {
+			request>headers>X-Memex-Key delete
+			request>headers>X-Api-Key delete
+			request>headers>Apikey delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>X-Memex-Storage-Gateway-Secret delete
+			request>uri query {
+				delete key
+				delete apikey
+				delete token
+				delete access_token
+			}
+			wrap json
+		}
+	}
+}
+
+# Sets gw_class. Caddy tries the path routes most specific first, so each
+# narrower class below overrides the broader one set before it.
+(classify_route) {
+	@class_auth_protected path /api/v1/auth/*
+	vars @class_auth_protected gw_class protected
+
+	@class_open path /api/v1/auth/verify* /api/v1/auth/callback* /api/v1/auth/authorize* /api/v1/auth/.well-known/jwks.json* /.well-known/oauth-authorization-server* /api/v1/auth/sso/saml/acs* /api/v1/auth/sso/saml/metadata* /api/v1/storage/*
+	vars @class_open gw_class open
+
+	@class_functions path /api/v1/functions/*
+	vars @class_functions gw_class functions
+
+	@class_rest path /api/v1/rest/*
+	vars @class_rest gw_class protected
+
+	@class_rest_root path /api/v1/rest/
+	vars @class_rest_root gw_class rest_root
+
+	@class_rt_ws path /api/v1/realtime/*
+	vars @class_rt_ws gw_class rt_ws
+
+	@class_rt_api path /api/v1/realtime/api*
+	vars @class_rt_api gw_class rt_api
+
+	@class_blocked path /api/v1/realtime/api/openapi* /api/v1/realtime/api/tenants*
+	vars @class_blocked gw_class blocked
+}
+
+# CORS for every matched route: preflight short-circuits before auth/RBAC,
+# and non-preflight responses mirror Origin and expose all headers (including
+# on 401/403 gateway responses).
+(cors_matched_route) {
+	@cors_preflight {
+		vars gw_class open functions protected rest_root rt_api rt_ws blocked
+		method OPTIONS
+		header Origin *
+		header Access-Control-Request-Method *
+	}
+	route @cors_preflight {
+		header Access-Control-Allow-Origin {http.request.header.Origin}
+		header Access-Control-Allow-Methods "GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD,CONNECT,TRACE"
+		header Access-Control-Allow-Headers {http.request.header.Access-Control-Request-Headers}
+		header Access-Control-Max-Age 3600
+		header Access-Control-Expose-Headers *
+		respond 200
+	}
+
+	@has_origin {
+		vars gw_class open functions protected rest_root rt_api rt_ws blocked
+		header Origin *
+	}
+	header @has_origin {
+		defer
+		Access-Control-Allow-Origin {http.request.header.Origin}
+		Access-Control-Expose-Headers *
+	}
+}
+
+# Blocked Realtime admin endpoints (403 even without key).
+(deny_blocked_route) {
+	@blocked_route vars gw_class blocked
+	route @blocked_route {
+		header Content-Type text/plain
+		respond "RBAC: access denied" 403
+	}
+}
+
+# Copies ?key=... from the URL into x-memex-key when the header is absent.
+(copy_query_key) {
+	@copy_query_key {
+		vars gw_class open protected rest_root rt_api rt_ws
+		expression `!header({'X-Memex-Key': ['*']}) && {http.request.uri.query.key} != null && {http.request.uri.query.key} != ''`
+	}
+	request_header @copy_query_key X-Memex-Key {http.request.uri.query.key}
+}
+
+# Returns 401 for missing/invalid API keys on protected routes.
+(require_valid_key) {
+	# Scoped JWTs are only REST credentials. The bearer is checked by
+	# PostgREST and pinned to the installed role by memex.authorize_runtime.
+	@runtime_key {
+		path /api/v1/rest/*
+		expression `{http.request.header.X-Memex-Key} != null && {http.request.header.X-Memex-Key} != '' && {http.request.header.X-Memex-Key} in [{env.MEMEX_ALWAYS_ON_KEY}, {env.MEMEX_SERVERLESS_KEY}, {env.MEMEX_CORE_KEY}, {env.MEMEX_WORKERS_KEY}, {env.MEMEX_PROVIDER_KEY}]`
+	}
+	request_header @runtime_key X-Memex-Key {env.ANON_KEY}
+	@invalid_key {
+		vars gw_class protected rest_root rt_api rt_ws
+		expression `{http.request.header.X-Memex-Key} == null || {http.request.header.X-Memex-Key} == '' || !(({env.SERVICE_ROLE_KEY} != null && {env.SERVICE_ROLE_KEY} != '' && {http.request.header.X-Memex-Key} == {env.SERVICE_ROLE_KEY}) || ({env.ANON_KEY} != null && {env.ANON_KEY} != '' && {http.request.header.X-Memex-Key} == {env.ANON_KEY}) || ({env.MEMEX_SECRET_KEY} != null && {env.MEMEX_SECRET_KEY} != '' && {env.MEMEX_PUBLISHABLE_KEY} != null && {env.MEMEX_PUBLISHABLE_KEY} != '' && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != null && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != '' && {env.ANON_KEY_ASYMMETRIC} != null && {env.ANON_KEY_ASYMMETRIC} != '' && ({http.request.header.X-Memex-Key} == {env.MEMEX_SECRET_KEY} || {http.request.header.X-Memex-Key} == {env.MEMEX_PUBLISHABLE_KEY})))`
+	}
+	route @invalid_key {
+		header Content-Type text/plain
+		respond "Unauthorized" 401
+	}
+}
+
+# Translates ?key=<mx_...> into the internal JWT and rewrites the query string
+# in place. Non-Realtime routes keep the parameter name "key"; Realtime routes
+# rename it to "apikey", the name Realtime reads.
+(translate_query_key) {
+	@qkey_realtime vars gw_class rt_api rt_ws
+	@qkey_standard not vars gw_class rt_api rt_ws
+
+	@qkey_secret {
+		vars gw_class open protected rest_root rt_api rt_ws
+		expression `{env.MEMEX_SECRET_KEY} != null && {env.MEMEX_SECRET_KEY} != '' && {env.MEMEX_PUBLISHABLE_KEY} != null && {env.MEMEX_PUBLISHABLE_KEY} != '' && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != null && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != '' && {env.ANON_KEY_ASYMMETRIC} != null && {env.ANON_KEY_ASYMMETRIC} != '' && {http.request.uri.query.key} != null && {http.request.uri.query.key} == {env.MEMEX_SECRET_KEY}`
+	}
+	route @qkey_secret {
+		request_header X-Memex-Key {env.SERVICE_ROLE_KEY_ASYMMETRIC}
+		uri @qkey_standard query key {env.SERVICE_ROLE_KEY_ASYMMETRIC}
+		uri @qkey_realtime query -key
+		uri @qkey_realtime query apikey {env.SERVICE_ROLE_KEY_ASYMMETRIC}
+	}
+
+	@qkey_publishable {
+		vars gw_class open protected rest_root rt_api rt_ws
+		expression `{env.MEMEX_SECRET_KEY} != null && {env.MEMEX_SECRET_KEY} != '' && {env.MEMEX_PUBLISHABLE_KEY} != null && {env.MEMEX_PUBLISHABLE_KEY} != '' && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != null && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != '' && {env.ANON_KEY_ASYMMETRIC} != null && {env.ANON_KEY_ASYMMETRIC} != '' && {http.request.uri.query.key} != null && {http.request.uri.query.key} == {env.MEMEX_PUBLISHABLE_KEY}`
+	}
+	route @qkey_publishable {
+		request_header X-Memex-Key {env.ANON_KEY_ASYMMETRIC}
+		uri @qkey_standard query key {env.ANON_KEY_ASYMMETRIC}
+		uri @qkey_realtime query -key
+		uri @qkey_realtime query apikey {env.ANON_KEY_ASYMMETRIC}
+	}
+}
+
+# Translates an x-memex-key header into the matching internal JWT.
+(translate_header_key) {
+	@hkey_secret {
+		vars gw_class open protected rest_root rt_api rt_ws
+		expression `{env.MEMEX_SECRET_KEY} != null && {env.MEMEX_SECRET_KEY} != '' && {env.MEMEX_PUBLISHABLE_KEY} != null && {env.MEMEX_PUBLISHABLE_KEY} != '' && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != null && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != '' && {env.ANON_KEY_ASYMMETRIC} != null && {env.ANON_KEY_ASYMMETRIC} != '' && {http.request.header.X-Memex-Key} != null && {http.request.header.X-Memex-Key} == {env.MEMEX_SECRET_KEY}`
+	}
+	request_header @hkey_secret X-Memex-Key {env.SERVICE_ROLE_KEY_ASYMMETRIC}
+
+	@hkey_publishable {
+		vars gw_class open protected rest_root rt_api rt_ws
+		expression `{env.MEMEX_SECRET_KEY} != null && {env.MEMEX_SECRET_KEY} != '' && {env.MEMEX_PUBLISHABLE_KEY} != null && {env.MEMEX_PUBLISHABLE_KEY} != '' && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != null && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != '' && {env.ANON_KEY_ASYMMETRIC} != null && {env.ANON_KEY_ASYMMETRIC} != '' && {http.request.header.X-Memex-Key} != null && {http.request.header.X-Memex-Key} == {env.MEMEX_PUBLISHABLE_KEY}`
+	}
+	request_header @hkey_publishable X-Memex-Key {env.ANON_KEY_ASYMMETRIC}
+}
+
+# Realtime reads the project key from its own apikey and x-api-key headers.
+(set_realtime_api_headers) {
+	@has_rt_key {
+		vars gw_class rt_api rt_ws
+		expression `{http.request.header.X-Memex-Key} != null && {http.request.header.X-Memex-Key} != ''`
+	}
+	route @has_rt_key {
+		request_header X-Memex-Key {env.MEMEX_REALTIME_ANON_KEY}
+		uri query -key
+		uri query apikey {env.MEMEX_REALTIME_ANON_KEY}
+	}
+	request_header @has_rt_key Apikey {http.request.header.X-Memex-Key}
+	request_header @has_rt_key X-Api-Key {http.request.header.X-Memex-Key}
+}
+
+# Synthesizes Authorization (Bearer ...) from x-memex-key when the caller does
+# not supply a real JWT (absent, non-Bearer, or Bearer mx_*). Not on the
+# Realtime WebSocket.
+(synthesize_authorization) {
+	@synth_auth_bearer {
+		vars gw_class open protected rest_root rt_api
+		expression `({http.request.header.X-Memex-Key} != null && {http.request.header.X-Memex-Key} != '') && !({http.request.header.Authorization} != null && {http.request.header.Authorization}.startsWith('Bearer ') && !{http.request.header.Authorization}.startsWith('Bearer mx_')) && !{http.request.header.X-Memex-Key}.startsWith('Bearer ')`
+	}
+	request_header @synth_auth_bearer Authorization "Bearer {http.request.header.X-Memex-Key}"
+
+	@synth_auth_raw {
+		vars gw_class open protected rest_root rt_api
+		expression `({http.request.header.X-Memex-Key} != null && {http.request.header.X-Memex-Key} != '') && !({http.request.header.Authorization} != null && {http.request.header.Authorization}.startsWith('Bearer ') && !{http.request.header.Authorization}.startsWith('Bearer mx_')) && {http.request.header.X-Memex-Key}.startsWith('Bearer ')`
+	}
+	request_header @synth_auth_raw Authorization {http.request.header.X-Memex-Key}
+}
+
+# Restricts the PostgREST OpenAPI root to service-role keys (after translation).
+(require_service_role_rbac) {
+	@not_service_role {
+		vars gw_class rest_root
+		expression `!(({env.SERVICE_ROLE_KEY} != null && {env.SERVICE_ROLE_KEY} != '' && {http.request.header.X-Memex-Key} == {env.SERVICE_ROLE_KEY}) || ({env.SERVICE_ROLE_KEY_ASYMMETRIC} != null && {env.SERVICE_ROLE_KEY_ASYMMETRIC} != '' && {http.request.header.X-Memex-Key} == {env.SERVICE_ROLE_KEY_ASYMMETRIC}))`
+	}
+	route @not_service_role {
+		header Content-Type text/plain
+		respond "RBAC: access denied" 403
+	}
+}
+
+# Preserves incoming X-Forwarded-Host / Port / Proto (ADD_IF_ABSENT semantics).
+(prepare_forwarded_headers) {
+	vars x_fwd_host {http.request.hostport}
+	@has_xfh header X-Forwarded-Host *
+	vars @has_xfh x_fwd_host {http.request.header.X-Forwarded-Host}
+
+	vars x_fwd_port {http.request.local.port}
+	@has_xfport header X-Forwarded-Port *
+	vars @has_xfport x_fwd_port {http.request.header.X-Forwarded-Port}
+
+	vars x_fwd_proto {http.request.scheme}
+	@has_xfproto header X-Forwarded-Proto *
+	vars @has_xfproto x_fwd_proto {http.request.header.X-Forwarded-Proto}
+}
+
+(set_forwarded_prefix) {
+	@no_xfprefix not header X-Forwarded-Prefix *
+	request_header @no_xfprefix X-Forwarded-Prefix {args[0]}
+}
+
+(standard_proxy_headers) {
+	header_up X-Forwarded-Host {vars.x_fwd_host}
+	header_up X-Forwarded-Port {vars.x_fwd_port}
+	header_up X-Forwarded-Proto {vars.x_fwd_proto}
+}
+
+# keepalive: close an idle upstream connection before the upstream does.
+# Some Node upstreams use the default 5 s keep-alive timeout. The always-on
+# and self-hosted function tiers use 60 s. An upstream that closes a connection
+# as the gateway sends a request on it can cause a 502 response.
+(standard_transport) {
+	transport http {
+		dial_timeout 5s
+		response_header_timeout 30s
+		keepalive 4s
+	}
+}
+
+# Compresses PostgREST responses (including vendor +json types such as
+# application/vnd.pgrst.object+json and application/openapi+json that Caddy's
+# default matcher skips). Scoped to REST routes so SSE streams on /functions
+# and binary objects on /storage are untouched.
+(rest_encode) {
+	encode zstd gzip {
+		match {
+			header Content-Type application/json*
+			header Content-Type *+json*
+			header Content-Type text/*
+		}
+	}
+}
+
+:{$MEMEX_GATEWAY_LISTEN_PORT:8000} {
+	log {
+		output stdout
+		format filter {
+			request>headers>X-Memex-Key delete
+			request>headers>X-Api-Key delete
+			request>headers>Apikey delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>X-Memex-Storage-Gateway-Secret delete
+			request>uri query {
+				delete key
+				delete apikey
+				delete token
+				delete access_token
+			}
+			wrap json
+		}
+	}
+
+	# Reject escaped slashes (%2f / %5c) in the request path (not query string)
+	# before any route matches.
+	route {
+		@escaped_slash vars_regexp {http.request.orig_uri} ^[^?]*(?i)(%2f|%5c)
+		respond @escaped_slash 400
+
+		# One pass of the CORS, key and RBAC steps, in this order.
+		import classify_route
+		import cors_matched_route
+		import deny_blocked_route
+		import copy_query_key
+		import require_valid_key
+		import translate_query_key
+		import translate_header_key
+		import set_realtime_api_headers
+		import synthesize_authorization
+		import require_service_role_rbac
+		import prepare_forwarded_headers
+
+		handle {
+			# --- Open Auth routes ---
+
+			@auth_verify path /api/v1/auth/verify*
+			handle @auth_verify {
+				route {
+					import set_forwarded_prefix /api/v1/auth/verify
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			@auth_callback path /api/v1/auth/callback*
+			handle @auth_callback {
+				route {
+					import set_forwarded_prefix /api/v1/auth/callback
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			@auth_authorize path /api/v1/auth/authorize*
+			handle @auth_authorize {
+				route {
+					import set_forwarded_prefix /api/v1/auth/authorize
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			@auth_jwks path /api/v1/auth/.well-known/jwks.json*
+			handle @auth_jwks {
+				route {
+					import set_forwarded_prefix /api/v1/auth/.well-known/jwks.json
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			@oauth_as path /.well-known/oauth-authorization-server*
+			handle @oauth_as {
+				route {
+					import set_forwarded_prefix /.well-known/oauth-authorization-server
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			@auth_saml_acs path /api/v1/auth/sso/saml/acs*
+			handle @auth_saml_acs {
+				route {
+					import set_forwarded_prefix /api/v1/auth/sso/saml/acs
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			@auth_saml_metadata path /api/v1/auth/sso/saml/metadata*
+			handle @auth_saml_metadata {
+				route {
+					import set_forwarded_prefix /api/v1/auth/sso/saml/metadata
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			# --- Functions (path kept, no key/auth mutation, 150s timeout) ---
+
+			@functions path /api/v1/functions/*
+			handle @functions {
+				route {
+					import set_forwarded_prefix /api/v1/functions/
+					reverse_proxy {$MEMEX_GATEWAY_FUNCTIONS_UPSTREAM} {
+						import standard_proxy_headers
+						flush_interval -1
+						transport http {
+							dial_timeout 5s
+							response_header_timeout 150s
+							keepalive 4s
+						}
+					}
+				}
+			}
+
+			# --- Storage (path kept, always injects storage gateway secret) ---
+
+			@storage path /api/v1/storage/*
+			handle @storage {
+				reverse_proxy {$MEMEX_GATEWAY_STORAGE_UPSTREAM} {
+					import standard_proxy_headers
+					header_up X-Memex-Storage-Gateway-Secret {env.MEMEX_STORAGE_GATEWAY_SECRET}
+					import standard_transport
+				}
+			}
+
+			# --- Protected Auth ---
+
+			@auth_protected path /api/v1/auth/*
+			handle @auth_protected {
+				route {
+					import set_forwarded_prefix /api/v1/auth/
+					uri strip_prefix /api/v1/auth
+					reverse_proxy {$MEMEX_GATEWAY_AUTH_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			# --- Protected REST OpenAPI root (exact /api/v1/rest/, service-role only) ---
+
+			@rest_openapi path /api/v1/rest/
+			handle @rest_openapi {
+				route {
+					import rest_encode
+					import set_forwarded_prefix /api/v1/rest/
+					uri strip_prefix /api/v1/rest
+					reverse_proxy {$MEMEX_GATEWAY_REST_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			# --- Protected REST ---
+
+			@rest_protected path /api/v1/rest/*
+			handle @rest_protected {
+				route {
+					import rest_encode
+					import set_forwarded_prefix /api/v1/rest/
+					uri strip_prefix /api/v1/rest
+					reverse_proxy {$MEMEX_GATEWAY_REST_UPSTREAM} {
+						import standard_proxy_headers
+						import standard_transport
+					}
+				}
+			}
+
+			# --- Protected Realtime HTTP API ---
+
+			@realtime_api path /api/v1/realtime/api*
+			handle @realtime_api {
+				route {
+					import set_forwarded_prefix /api/v1/realtime/api
+					uri strip_prefix /api/v1/realtime
+					reverse_proxy {$MEMEX_GATEWAY_REALTIME_UPSTREAM} {
+						import standard_proxy_headers
+						header_up Host {$SELF_HOST_TENANT_NAME:realtime-dev}
+						import standard_transport
+					}
+				}
+			}
+
+			# --- Protected Realtime WebSocket ---
+
+			@realtime_ws path /api/v1/realtime/*
+			handle @realtime_ws {
+				route {
+					import set_forwarded_prefix /api/v1/realtime/
+					uri replace /api/v1/realtime/ /socket/ 1
+					reverse_proxy {$MEMEX_GATEWAY_REALTIME_UPSTREAM} {
+						import standard_proxy_headers
+						header_up Host {$SELF_HOST_TENANT_NAME:realtime-dev}
+						import standard_transport
+					}
+				}
+			}
+
+			# --- Unmatched routes (matches Envoy global RBAC default-deny) ---
+
+			handle {
+				header Content-Type text/plain
+				respond "RBAC: access denied" 403
+			}
+		}
+	}
+}

@@ -1,0 +1,533 @@
+{
+    "source": {
+        "description": "Real AI chat turn from Oliver's own production account (read-only, pnpm run db:guard:sql:read). User ids and nativeSessionId removed; content ids are production ids and are mapped to the namespace's own ids by the fixture.",
+        "threadId": "2454d4e0-aca7-4557-a87b-862643fe01ac",
+        "agentRunId": "9934c4a1-13ee-460d-9790-827170dd7028",
+        "threadCreatedAt": "2026-12-09T10:46:39.666Z",
+        "capturedAt": "2026-12-09"
+    },
+    "page": {
+        "id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+        "url": "https://en.wikipedia.org/wiki/Raymond_Benson",
+        "title": "Raymond Benson - Wikipedia",
+        "externalId": "en.wikipedia.org--wiki--Raymond_Benson"
+    },
+    "title": "Summarize the key ideas of this page in a clear and concise bullet list.",
+    "question": "Summarize the key ideas of this page in a clear and concise bullet list.",
+    "answer": "- Raymond Benson is an American writer best known for writing James Bond novels from 1997 to 2003. He wrote six original Bond novels, three film novelizations, and three short stories. {{content:6670b0cf-85e0-5003-b2e6-5cd2b807bbe8}}{{content:da137117-3471-5ecf-86f5-066748460262}}\n- His original Bond novels include *Zero Minus Ten*, *The Facts of Death*, *High Time to Kill*, *DoubleShot*, *Never Dream of Dying*, and *The Man with the Red Tattoo*. {{content:db75b8b7-53de-5a88-bf44-40de2907db6a}}\n- Beyond Bond, Benson wrote suspense and crime fiction, the *Black Stiletto* series, and novelizations based on video games including *Metal Gear Solid* and *Hitman: Damnation*. {{content:35701c58-0392-5c4e-9bff-bb38c101a066}}{{content:a82b5450-a947-5a00-9459-ca18a28065a0}}\n- He also worked as a video game writer and designer, including on *Ultima VII: The Black Gate* and several James Bond games. {{content:e78e1db7-7ab8-5319-8243-d10b18bbd8b0}}\n- Benson’s *The Man with the Red Tattoo* inspired a museum in Japan, and he later wrote *The Hook and the Eye*, a Felix Leiter novel set in Ian Fleming’s 1950s timeline. {{content:db75b8b7-53de-5a88-bf44-40de2907db6a}}{{content:80855a87-b4d1-56e4-90c5-56df42f55aa2}}",
+    "editorContent": {
+        "type": "doc",
+        "content": [
+            {
+                "type": "bulletList",
+                "content": [
+                    {
+                        "type": "listItem",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {
+                                        "text": "Raymond Benson is an American writer best known for writing James Bond novels from 1997 to 2003. He wrote six original Bond novels, three film novelizations, and three short stories. ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "6670b0cf-85e0-5003-b2e6-5cd2b807bbe8",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "6670b0cf-85e0-5003-b2e6-5cd2b807bbe8"
+                                        }
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "da137117-3471-5ecf-86f5-066748460262",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "da137117-3471-5ecf-86f5-066748460262"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "listItem",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {
+                                        "text": "His original Bond novels include ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "Zero Minus Ten",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ", ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "The Facts of Death",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ", ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "High Time to Kill",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ", ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "DoubleShot",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ", ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "Never Dream of Dying",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ", and ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "The Man with the Red Tattoo",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ". ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "db75b8b7-53de-5a88-bf44-40de2907db6a"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "listItem",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {
+                                        "text": "Beyond Bond, Benson wrote suspense and crime fiction, the ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "Black Stiletto",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": " series, and novelizations based on video games including ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "Metal Gear Solid",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": " and ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "Hitman: Damnation",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ". ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "35701c58-0392-5c4e-9bff-bb38c101a066",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "35701c58-0392-5c4e-9bff-bb38c101a066"
+                                        }
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "a82b5450-a947-5a00-9459-ca18a28065a0",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "a82b5450-a947-5a00-9459-ca18a28065a0"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "listItem",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {
+                                        "text": "He also worked as a video game writer and designer, including on ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "Ultima VII: The Black Gate",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": " and several James Bond games. ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "e78e1db7-7ab8-5319-8243-d10b18bbd8b0",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "e78e1db7-7ab8-5319-8243-d10b18bbd8b0"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "listItem",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {
+                                        "text": "Benson’s ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "The Man with the Red Tattoo",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": " inspired a museum in Japan, and he later wrote ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "text": "The Hook and the Eye",
+                                        "type": "text",
+                                        "marks": [
+                                            {
+                                                "type": "italic"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "text": ", a Felix Leiter novel set in Ian Fleming’s 1950s timeline. ",
+                                        "type": "text"
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "db75b8b7-53de-5a88-bf44-40de2907db6a"
+                                        }
+                                    },
+                                    {
+                                        "type": "memex-reference",
+                                        "attrs": {
+                                            "contentId": "80855a87-b4d1-56e4-90c5-56df42f55aa2",
+                                            "content_id": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c",
+                                            "citation_content_id": "80855a87-b4d1-56e4-90c5-56df42f55aa2"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "citations": [
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:1",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=%7C%20Raymond%20Benson%20%7C%0A%7C%20---%20%7C%0A%7C%20Benson%20in%20Park%20Ridge%2C%20IL%2C%202022%20%7C%0A%7C%20Born%20%7C%201955%20(age70%E2%80%9371)Midland%2C%20Texas%2C%20U.S.%20%7C%0A%7C%20Occupation%20%7C%20Writer%20%7C%0A%7C%20Almamater%20%7C%20University%20of%20Texas%20at%20Austin%20%7C%0A%7C%20Genre%20%7C%20Spy%20fiction%2C%20suspense%20thriller%20%7C%0A%0ARaymond%20Benson%20(born%201955)%20is%20an%20American%20writer%20known%20for%20his%20James%20Bond%20novels%20published%20between%201997%20and%202003.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 0,
+                "contentEntityId": "6670b0cf-85e0-5003-b2e6-5cd2b807bbe8",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "6670b0cf-85e0-5003-b2e6-5cd2b807bbe8",
+            "canonicalToken": "{{content:6670b0cf-85e0-5003-b2e6-5cd2b807bbe8}}",
+            "sourceSegmentIds": ["6670b0cf-85e0-5003-b2e6-5cd2b807bbe8"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:2",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=In%201984%2C%20Benson%20wrote%20The%20James%20Bond%20Bedside%20Companion%2C%20a%20book%20dedicated%20to%20Ian%20Fleming%2C%20the%20official%20novels%2C%20and%20the%20films.%20The%20book%20was%20updated%20in%201988%20and%20has%20since%20been%20re-released%20digitally%20without%20further%20updating.%20It%20was%20nominated%20for%20an%20Edgar%20Award%20by%20Mystery%20Writers%20of%20America%20in%20the%20Best%20Biographical%2FCritical%20Work%20category.%0A%0AIn%201985%2C%20he%20worked%20as%20a%20designer%20and%20writer%20on%20the%20computer%20game%20James%20Bond%20007%3A%20A%20View%20to%20a%20Kill.%20%20He%20followed%20this%20in%201986%20with%20work%20on%20a%20computer%20game%20version%20of%20Goldfinger%20and%20co-authoring%20the%20You%20Only%20Live%20Twice%20II%20module%20of%20the%20popular%20role-playing%20game%20James%20Bond%20007.%0A%0AIn%201996%2C%20John%20Gardner%20resigned%20from%20writing%20Bond%20books.%20Glidrose%20Publications%20promptly%20chose%20Benson%20to%20replace%20him.%20As%20a%20James%20Bond%20novelist%2C%20Raymond%20Benson%20was%20initially%20controversial%20for%20being%20American%2C%20and%20for%20ignoring%20much%20of%20the%20continuity%20established%20by%20Gardner.%20The%20author%20did%20much%20to%20placate%20these%20concerns%2C%20however%2C%20and%20promptly%20embarked%20on%20regular%20tours%20to%20promote%20his%20novels%20in%20the%20UK%2C%20as%20well%20as%20occasional%20trips%20to%20mainland%20Europe.%20Several%20signing%20sessions%20were%20held%20at%20the%20offices%20of%20his%20UK%20publisher%20Hodder%20%26%20Stoughton%2C%20and%20at%20London%20booksellers%20Murder%20One%20and%20James%20Bond%20specialists%20Adrian%20Harrington%20Ltd.%20In%20total%2C%20Benson%20wrote%20six%20James%20Bond%20novels%2C%20three%20novelizations%2C%20and%20three%20short%20stories.%20He%20was%20the%20first%20Bond%20author%20since%20Ian%20Fleming%20to%20write%20short%20stories%20(published%20in%20Playboy%20and%20TV%20Guide%20magazines%20and%20collected%20in%20anthologies%20published%20in%202008%20and%202010).%0A%0AGlidrose%20changed%20its%20name%20to%20Ian%20Fleming%20Publications%20commencing%20with%20Benson's%20novel%2C%20High%20Time%20to%20Kill.%20Benson%20resigned%20from%20writing%20Bond%20books%20in%202003.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 1,
+                "contentEntityId": "da137117-3471-5ecf-86f5-066748460262",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "da137117-3471-5ecf-86f5-066748460262",
+            "canonicalToken": "{{content:da137117-3471-5ecf-86f5-066748460262}}",
+            "sourceSegmentIds": ["da137117-3471-5ecf-86f5-066748460262"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:3",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=1.%20%22Blast%20from%20the%20Past%22%20(short%20story%2C%201997)%0A2.%20Zero%20Minus%20Ten%20(1997)%0A3.%20Tomorrow%20Never%20Dies%20(novelization%2C%201997)%0A4.%20The%20Facts%20of%20Death%20(1998)%0A5.%20%22Midsummer%20Night's%20Doom%22%20(short%20story%2C%201999)%0A6.%20%22Live%20at%20Five%22%20(short%20story%2C%201999)%0A7.%20The%20World%20Is%20Not%20Enough%20(novelization%2C%201999)%0A8.%20High%20Time%20to%20Kill%20(1999)%0A9.%20DoubleShot%20(2000)%0A10.%20Never%20Dream%20of%20Dying%20(2001)%0A11.%20The%20Man%20with%20the%20Red%20Tattoo%20(2002)%0A12.%20Die%20Another%20Day%20(novelization%2C%202002)%0A13.%20The%20Hook%20and%20the%20Eye%20(Felix%20Leiter%20Novel%2C%202025)%0A%0ABenson's%20novel%20The%20Man%20with%20the%20Red%20Tattoo%20inspired%20the%20government%20of%20Japan's%20Kagawa%20Prefecture%20in%202005%20to%20erect%20a%20museum%20(the%20%22007%20Man%20with%20the%20Red%20Tattoo%20Museum%22%2C%20dedicated%20to%20the%20book)%20and%20honor%20Benson%20with%20the%20title%20of%20Goodwill%20Ambassador.%0A%0AIn%202008%20High%20Time%20to%20Kill%2C%20Doubleshot%2C%20Never%20Dream%20of%20Dying%20and%20an%20extended%20version%20of%20his%201997%20short%20story%20%22Blast%20from%20the%20Past%22%20(a%20sequel%20to%20Fleming's%20novel%2C%20You%20Only%20Live%20Twice)%20were%20grouped%20and%20released%20as%20an%20omnibus%20called%20The%20Union%20Trilogy%3A%20Three%20007%20Novels.%20A%20second%20anthology%20entitled%20Choice%20of%20Weapons%20was%20published%20in%202010%20and%20contained%20Zero%20Minus%20Ten%2C%20The%20Facts%20of%20Death%2C%20The%20Man%20with%20the%20Red%20Tattoo%2C%20and%20the%20short%20stories%20%22Midsummer%20Night's%20Doom%22%20and%20%22Live%20at%20Five%22.%0A%0AIn%20April%202014%2C%20Benson%20and%20former%20Bond%20author%20Jeffery%20Deaver%20collaborated%E2%80%94the%20first%20such%20collaboration%20between%20former%20Bond%20continuation%20authors%E2%80%94as%20co-editors%20of%20Ice%20Cold--Tales%20of%20Intrigue%20from%20the%20Cold%20War%2C%20an%20anthology%20sponsored%20by%20Mystery%20Writers%20of%20America%20containing%20short%20stories%20about%20the%20Cold%20War.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 2,
+                "contentEntityId": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+            "canonicalToken": "{{content:db75b8b7-53de-5a88-bf44-40de2907db6a}}",
+            "sourceSegmentIds": ["db75b8b7-53de-5a88-bf44-40de2907db6a"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:4",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=Further%20video%20game%20novelizations%20continued%20in%202011%2C%20when%20Benson%20co-authored%20Homefront--the%20Voice%20of%20Freedom%20with%20John%20Milius%2C%20as%20a%20prequel%20to%20the%20THQ%20videogame%20Homefront.%202012%20saw%20the%20announcement%20that%20Benson%20would%20also%20write%20Hitman%3A%20Damnation%2C%20a%20prequel%20to%20the%20Square%20Enix%20videogame%20Hitman%3A%20Absolution.%0A%0ABenson's%20first%20novel%20in%20a%20series%20of%20%22women's%20action%2Fadventure%20thrillers%2C%22%20The%20Black%20Stiletto%2C%20was%20published%20in%20September%202011.%20In%20anticipation%20of%20the%20book's%20publication%2C%20Benson%20released%20a%20free%20downloadable%20e-book%20short%20story%2C%20%22The%20Black%20Stiletto's%20Autograph%22.%20The%20second%20book%20in%20the%20series%2C%20The%20Black%20Stiletto%3A%20Black%20%26%20White%2C%20was%20published%20on%20May%2030%2C%202012.%20The%20Black%20Stiletto%3A%20Stars%20%26%20Stripes%2C%20was%20published%20in%202013%2C%20and%20The%20Black%20Stiletto%3A%20Secrets%20%26%20Lies%20was%20published%20in%20early%202014.%20The%20fifth%20and%20final%20book%20of%20the%20saga%2C%20The%20Black%20Stiletto%3A%20Endings%20%26%20Beginnings%2C%20was%20published%20in%20November%202014.%0A%0AOn%20October%2014%2C%202015%2C%20it%20was%20announced%20that%20Mila%20Kunis%20will%20be%20executive%20producing%20a%20television%20series%20based%20on%20The%20Black%20Stiletto%20book%20series%20for%20ABC%20Studios.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 3,
+                "contentEntityId": "35701c58-0392-5c4e-9bff-bb38c101a066",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "35701c58-0392-5c4e-9bff-bb38c101a066",
+            "canonicalToken": "{{content:35701c58-0392-5c4e-9bff-bb38c101a066}}",
+            "sourceSegmentIds": ["35701c58-0392-5c4e-9bff-bb38c101a066"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:5",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=Since%20authoring%20Bond%20novels%2C%20Benson%20has%20had%20a%20number%20of%20books%20published%2C%20including%20original%20suspense%20novels%20Face%20Blind%20(2003)%2C%20Evil%20Hours%20(2004)%2C%20the%20Shamus%20Award-nominated%20Dark%20Side%20of%20the%20Morgue%20(2009)%2C%20The%20Secrets%20on%20Chicory%20Lane%20(2017)%2C%20and%20The%20Mad%2C%20Mad%20Murders%20of%20Marigold%20Way%20(2022)%2C%20as%20well%20as%20the%20non-fiction%20work%20The%20Pocket%20Essential%20Guide%20to%20Jethro%20Tull%20(Jethro%20Tull%20biography)%20(2002).%0A%0ABenson%20was%20awarded%20the%20IPPY%20Gold%20(1st%20Place%2C%20tied)%20Medal%20in%20the%20Mystery%20Category%20from%20the%20Independent%20Publisher%20Book%20Awards%20for%20The%20Mad%2C%20Mad%20Murders%20of%20Marigold%20Way.%0A%0AIn%202004%2C%20Benson%20began%20writing%20the%20first%20of%20two%20books%20based%20on%20the%20acclaimed%20video%20game%20series%2C%20Splinter%20Cell%2C%20although%20both%20are%20credited%20to%20the%20pseudonym%2C%20David%20Michaels.%20Further%20titles%20in%20the%20Splinter%20Cell%20series%20have%20also%20been%20credited%20to%20David%20Michaels%2C%20but%20were%20not%20authored%20by%20Benson.%20The%20first%20book%2C%20Tom%20Clancy's%20Splinter%20Cell%20was%20published%20in%202004%20followed%20by%20Tom%20Clancy's%20Splinter%20Cell%3A%20Operation%20Barracuda%20in%202005.%0A%0AIn%202008%2C%20Benson%20wrote%20A%20Hard%20Day's%20Death%20about%20a%20private%20investigator%20who%20looks%20into%20the%20death%20of%20a%20rock%20star.%20The%20book%20spawned%20a%20second%20novel%20in%202009%20called%20Dark%20Side%20of%20the%20Morgue%2C%20which%20was%20nominated%20for%20a%20Shamus%20Award%20for%20Best%20Paperback%20Original%20PI%20Novel%20by%20the%20Private%20Eye%20Writers%20of%20America.%20The%20two%20novels%20plus%20a%20short%20story%2C%20%22On%20the%20Threshold%20of%20a%20Death%22%2C%20were%20collected%20in%202011%20as%20an%20e-book%20anthology%2C%20The%20Rock%20'n'%20Roll%20Detective's%20Greatest%20Hits.%0A%0ABenson%20also%20wrote%20the%20novelization%20of%20the%20video%20game%20Metal%20Gear%20Solid%20in%202008%20and%20followed%20it%20in%202009%20with%20a%20novelization%20of%20Metal%20Gear%20Solid%202%3A%20Sons%20of%20Liberty.%20His%20entry%20in%20the%20Gabriel%20Hunt%20pulp%20adventure%20series%2C%20Hunt%20Through%20Napoleon's%20Web%2C%20appeared%20as%20an%20e-book%20in%202010%20and%20was%20published%20in%20print%20in%202011.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 4,
+                "contentEntityId": "a82b5450-a947-5a00-9459-ca18a28065a0",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "a82b5450-a947-5a00-9459-ca18a28065a0",
+            "canonicalToken": "{{content:a82b5450-a947-5a00-9459-ca18a28065a0}}",
+            "sourceSegmentIds": ["a82b5450-a947-5a00-9459-ca18a28065a0"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:6",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=%E2%80%A2%201985%20Stephen%20King's%20The%20Mist%20(Designer%2FWriter%3B%20Mindscape)%0A%E2%80%A2%201985%20A%20View%20to%20a%20Kill%20(Designer%2FWriter%3B%20Mindscape)%0A%E2%80%A2%201986%20Goldfinger%20(Designer%2FWriter%3B%20Mindscape)%0A%E2%80%A2%201992%20Ultima%20VII%3A%20The%20Black%20Gate%20(Story%20Direction%2C%20Head%20Writer%2C%20Composer--%22Love%20Theme%22%3B%20Origin%20Systems)%0A%E2%80%A2%201992%20Ultima%3A%20Runes%20of%20Virtue%20(Score%20Co-composer%3B%20Origin%20Systems)%0A%E2%80%A2%201993%20Ultima%20VII%20Part%20Two%3A%20Serpent%20Isle%20(Co-Writer%3B%20Origin%20Systems)%0A%E2%80%A2%201993%20Return%20of%20the%20Phantom%20(Designer%2FWriter%3B%20MicroProse)%0A%E2%80%A2%201994%20Are%20You%20Afraid%20of%20the%20Dark%3F%20The%20Tale%20of%20Orpheo's%20Curse%20(Story%20Direction%2C%20Head%20Writer%3B%20Composer--%22Frederico's%20Song%22%3B%20Viacom%20New%20Media)%0A%E2%80%A2%201995%20The%20Indian%20in%20the%20Cupboard%20(Designer%2FWriter%3B%20Viacom%20New%20Media)%0A%E2%80%A2%201995%20Dark%20Seed%20II%20(Designer%2FWriter%3B%20Cyberdreams)",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 5,
+                "contentEntityId": "e78e1db7-7ab8-5319-8243-d10b18bbd8b0",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "e78e1db7-7ab8-5319-8243-d10b18bbd8b0",
+            "canonicalToken": "{{content:e78e1db7-7ab8-5319-8243-d10b18bbd8b0}}",
+            "sourceSegmentIds": ["e78e1db7-7ab8-5319-8243-d10b18bbd8b0"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:7",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=1.%20%22Blast%20from%20the%20Past%22%20(short%20story%2C%201997)%0A2.%20Zero%20Minus%20Ten%20(1997)%0A3.%20Tomorrow%20Never%20Dies%20(novelization%2C%201997)%0A4.%20The%20Facts%20of%20Death%20(1998)%0A5.%20%22Midsummer%20Night's%20Doom%22%20(short%20story%2C%201999)%0A6.%20%22Live%20at%20Five%22%20(short%20story%2C%201999)%0A7.%20The%20World%20Is%20Not%20Enough%20(novelization%2C%201999)%0A8.%20High%20Time%20to%20Kill%20(1999)%0A9.%20DoubleShot%20(2000)%0A10.%20Never%20Dream%20of%20Dying%20(2001)%0A11.%20The%20Man%20with%20the%20Red%20Tattoo%20(2002)%0A12.%20Die%20Another%20Day%20(novelization%2C%202002)%0A13.%20The%20Hook%20and%20the%20Eye%20(Felix%20Leiter%20Novel%2C%202025)%0A%0ABenson's%20novel%20The%20Man%20with%20the%20Red%20Tattoo%20inspired%20the%20government%20of%20Japan's%20Kagawa%20Prefecture%20in%202005%20to%20erect%20a%20museum%20(the%20%22007%20Man%20with%20the%20Red%20Tattoo%20Museum%22%2C%20dedicated%20to%20the%20book)%20and%20honor%20Benson%20with%20the%20title%20of%20Goodwill%20Ambassador.%0A%0AIn%202008%20High%20Time%20to%20Kill%2C%20Doubleshot%2C%20Never%20Dream%20of%20Dying%20and%20an%20extended%20version%20of%20his%201997%20short%20story%20%22Blast%20from%20the%20Past%22%20(a%20sequel%20to%20Fleming's%20novel%2C%20You%20Only%20Live%20Twice)%20were%20grouped%20and%20released%20as%20an%20omnibus%20called%20The%20Union%20Trilogy%3A%20Three%20007%20Novels.%20A%20second%20anthology%20entitled%20Choice%20of%20Weapons%20was%20published%20in%202010%20and%20contained%20Zero%20Minus%20Ten%2C%20The%20Facts%20of%20Death%2C%20The%20Man%20with%20the%20Red%20Tattoo%2C%20and%20the%20short%20stories%20%22Midsummer%20Night's%20Doom%22%20and%20%22Live%20at%20Five%22.%0A%0AIn%20April%202014%2C%20Benson%20and%20former%20Bond%20author%20Jeffery%20Deaver%20collaborated%E2%80%94the%20first%20such%20collaboration%20between%20former%20Bond%20continuation%20authors%E2%80%94as%20co-editors%20of%20Ice%20Cold--Tales%20of%20Intrigue%20from%20the%20Cold%20War%2C%20an%20anthology%20sponsored%20by%20Mystery%20Writers%20of%20America%20containing%20short%20stories%20about%20the%20Cold%20War.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 6,
+                "contentEntityId": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+            "canonicalToken": "{{content:db75b8b7-53de-5a88-bf44-40de2907db6a}}",
+            "sourceSegmentIds": ["db75b8b7-53de-5a88-bf44-40de2907db6a"]
+        },
+        {
+            "id": "9934c4a1-13ee-460d-9790-827170dd7028:citation:8",
+            "url": "https://en.wikipedia.org/wiki/Raymond_Benson#:~:text=On%20August%2012%2C%202023%2C%20Ian%20Fleming%20Publications%20announced%20that%20Benson's%20first%20novel%2C%20Zero%20Minus%20Ten%2C%20would%20be%20reprinted%20in%20the%20U.K.%20along%20with%20other%20continuation%20authors'%20works.%20Subsequently%2C%20on%20January%2029%2C%202024%2C%20Ian%20Fleming%20Publications%20announced%20the%20publication%20of%20an%20e-book%20omnibus%2C%20James%20Bond%3A%20The%20Raymond%20Benson%20Years%2C%20containing%20his%20six%20original%20007%20novels.%0A%0AOn%20March%2026%2C%202025%2C%20Ian%20Fleming%20Publications%20announced%20the%20first-ever%20Felix%20Leiter%20novel%20(James%20Bond's%20American%20friend%20and%20ally)%2C%20written%20by%20Benson.%20The%20Hook%20and%20the%20Eye%20will%20be%20set%20in%20Fleming's%201950s%20timeline%20and%20published%20first%20as%20a%20serial%20e-book%20followed%20by%20a%20print%20publication%20in%202025.",
+            "label": "Raymond Benson - Wikipedia",
+            "status": "resolved",
+            "metadata": {
+                "kind": "content_block",
+                "rootUrl": "https://en.wikipedia.org/wiki/Raymond_Benson",
+                "markerIndex": 7,
+                "contentEntityId": "80855a87-b4d1-56e4-90c5-56df42f55aa2",
+                "rootContentEntityId": "d69d42f7-6114-54f5-a9d6-fc95f18c3a4c"
+            },
+            "sourceId": "80855a87-b4d1-56e4-90c5-56df42f55aa2",
+            "canonicalToken": "{{content:80855a87-b4d1-56e4-90c5-56df42f55aa2}}",
+            "sourceSegmentIds": ["80855a87-b4d1-56e4-90c5-56df42f55aa2"]
+        }
+    ],
+    "citedSelectors": [
+        {
+            "id": "6670b0cf-85e0-5003-b2e6-5cd2b807bbe8",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 1,
+            "quote": "| Raymond Benson |\n| --- |\n| Benson in Park Ridge, IL, 2022 |\n| Born | 1955 (age70–71)Midland, Texas, U.S. |\n| Occupation | Writer |\n| Almamater | University of Texas at Austin |\n| Genre | Spy fiction, suspense thriller |\n\nRaymond Benson (born 1955) is an American writer known for his James Bond novels published between 1997 and 2003.",
+            "position": 0,
+            "element_type": "table",
+            "selector_type": "text_chunk",
+            "source_element_types": ["table", "paragraph"]
+        },
+        {
+            "id": "da137117-3471-5ecf-86f5-066748460262",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 3,
+            "quote": "In 1984, Benson wrote The James Bond Bedside Companion, a book dedicated to Ian Fleming, the official novels, and the films. The book was updated in 1988 and has since been re-released digitally without further updating. It was nominated for an Edgar Award by Mystery Writers of America in the Best Biographical/Critical Work category.\n\nIn 1985, he worked as a designer and writer on the computer game James Bond 007: A View to a Kill.  He followed this in 1986 with work on a computer game version of Goldfinger and co-authoring the You Only Live Twice II module of the popular role-playing game James Bond 007.\n\nIn 1996, John Gardner resigned from writing Bond books. Glidrose Publications promptly chose Benson to replace him. As a James Bond novelist, Raymond Benson was initially controversial for being American, and for ignoring much of the continuity established by Gardner. The author did much to placate these concerns, however, and promptly embarked on regular tours to promote his novels in the UK, as well as occasional trips to mainland Europe. Several signing sessions were held at the offices of his UK publisher Hodder & Stoughton, and at London booksellers Murder One and James Bond specialists Adrian Harrington Ltd. In total, Benson wrote six James Bond novels, three novelizations, and three short stories. He was the first Bond author since Ian Fleming to write short stories (published in Playboy and TV Guide magazines and collected in anthologies published in 2008 and 2010).\n\nGlidrose changed its name to Ian Fleming Publications commencing with Benson's novel, High Time to Kill. Benson resigned from writing Bond books in 2003.",
+            "position": 2,
+            "element_type": "paragraph",
+            "heading_path": ["James Bond works"],
+            "selector_type": "text_chunk",
+            "source_element_types": ["paragraph"]
+        },
+        {
+            "id": "db75b8b7-53de-5a88-bf44-40de2907db6a",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 4,
+            "quote": "1. \"Blast from the Past\" (short story, 1997)\n2. Zero Minus Ten (1997)\n3. Tomorrow Never Dies (novelization, 1997)\n4. The Facts of Death (1998)\n5. \"Midsummer Night's Doom\" (short story, 1999)\n6. \"Live at Five\" (short story, 1999)\n7. The World Is Not Enough (novelization, 1999)\n8. High Time to Kill (1999)\n9. DoubleShot (2000)\n10. Never Dream of Dying (2001)\n11. The Man with the Red Tattoo (2002)\n12. Die Another Day (novelization, 2002)\n13. The Hook and the Eye (Felix Leiter Novel, 2025)\n\nBenson's novel The Man with the Red Tattoo inspired the government of Japan's Kagawa Prefecture in 2005 to erect a museum (the \"007 Man with the Red Tattoo Museum\", dedicated to the book) and honor Benson with the title of Goodwill Ambassador.\n\nIn 2008 High Time to Kill, Doubleshot, Never Dream of Dying and an extended version of his 1997 short story \"Blast from the Past\" (a sequel to Fleming's novel, You Only Live Twice) were grouped and released as an omnibus called The Union Trilogy: Three 007 Novels. A second anthology entitled Choice of Weapons was published in 2010 and contained Zero Minus Ten, The Facts of Death, The Man with the Red Tattoo, and the short stories \"Midsummer Night's Doom\" and \"Live at Five\".\n\nIn April 2014, Benson and former Bond author Jeffery Deaver collaborated—the first such collaboration between former Bond continuation authors—as co-editors of Ice Cold--Tales of Intrigue from the Cold War, an anthology sponsored by Mystery Writers of America containing short stories about the Cold War.",
+            "position": 3,
+            "element_type": "list",
+            "heading_path": ["James Bond works"],
+            "selector_type": "text_chunk",
+            "source_element_types": ["list", "paragraph"]
+        },
+        {
+            "id": "35701c58-0392-5c4e-9bff-bb38c101a066",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 7,
+            "quote": "Further video game novelizations continued in 2011, when Benson co-authored Homefront--the Voice of Freedom with John Milius, as a prequel to the THQ videogame Homefront. 2012 saw the announcement that Benson would also write Hitman: Damnation, a prequel to the Square Enix videogame Hitman: Absolution.\n\nBenson's first novel in a series of \"women's action/adventure thrillers,\" The Black Stiletto, was published in September 2011. In anticipation of the book's publication, Benson released a free downloadable e-book short story, \"The Black Stiletto's Autograph\". The second book in the series, The Black Stiletto: Black & White, was published on May 30, 2012. The Black Stiletto: Stars & Stripes, was published in 2013, and The Black Stiletto: Secrets & Lies was published in early 2014. The fifth and final book of the saga, The Black Stiletto: Endings & Beginnings, was published in November 2014.\n\nOn October 14, 2015, it was announced that Mila Kunis will be executive producing a television series based on The Black Stiletto book series for ABC Studios.",
+            "position": 6,
+            "element_type": "paragraph",
+            "heading_path": ["Other works"],
+            "selector_type": "text_chunk",
+            "source_element_types": ["paragraph"]
+        },
+        {
+            "id": "a82b5450-a947-5a00-9459-ca18a28065a0",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 6,
+            "quote": "Since authoring Bond novels, Benson has had a number of books published, including original suspense novels Face Blind (2003), Evil Hours (2004), the Shamus Award-nominated Dark Side of the Morgue (2009), The Secrets on Chicory Lane (2017), and The Mad, Mad Murders of Marigold Way (2022), as well as the non-fiction work The Pocket Essential Guide to Jethro Tull (Jethro Tull biography) (2002).\n\nBenson was awarded the IPPY Gold (1st Place, tied) Medal in the Mystery Category from the Independent Publisher Book Awards for The Mad, Mad Murders of Marigold Way.\n\nIn 2004, Benson began writing the first of two books based on the acclaimed video game series, Splinter Cell, although both are credited to the pseudonym, David Michaels. Further titles in the Splinter Cell series have also been credited to David Michaels, but were not authored by Benson. The first book, Tom Clancy's Splinter Cell was published in 2004 followed by Tom Clancy's Splinter Cell: Operation Barracuda in 2005.\n\nIn 2008, Benson wrote A Hard Day's Death about a private investigator who looks into the death of a rock star. The book spawned a second novel in 2009 called Dark Side of the Morgue, which was nominated for a Shamus Award for Best Paperback Original PI Novel by the Private Eye Writers of America. The two novels plus a short story, \"On the Threshold of a Death\", were collected in 2011 as an e-book anthology, The Rock 'n' Roll Detective's Greatest Hits.\n\nBenson also wrote the novelization of the video game Metal Gear Solid in 2008 and followed it in 2009 with a novelization of Metal Gear Solid 2: Sons of Liberty. His entry in the Gabriel Hunt pulp adventure series, Hunt Through Napoleon's Web, appeared as an e-book in 2010 and was published in print in 2011.",
+            "position": 5,
+            "element_type": "paragraph",
+            "heading_path": ["Other works"],
+            "selector_type": "text_chunk",
+            "source_element_types": ["paragraph"]
+        },
+        {
+            "id": "e78e1db7-7ab8-5319-8243-d10b18bbd8b0",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 13,
+            "quote": "• 1985 Stephen King's The Mist (Designer/Writer; Mindscape)\n• 1985 A View to a Kill (Designer/Writer; Mindscape)\n• 1986 Goldfinger (Designer/Writer; Mindscape)\n• 1992 Ultima VII: The Black Gate (Story Direction, Head Writer, Composer--\"Love Theme\"; Origin Systems)\n• 1992 Ultima: Runes of Virtue (Score Co-composer; Origin Systems)\n• 1993 Ultima VII Part Two: Serpent Isle (Co-Writer; Origin Systems)\n• 1993 Return of the Phantom (Designer/Writer; MicroProse)\n• 1994 Are You Afraid of the Dark? The Tale of Orpheo's Curse (Story Direction, Head Writer; Composer--\"Frederico's Song\"; Viacom New Media)\n• 1995 The Indian in the Cupboard (Designer/Writer; Viacom New Media)\n• 1995 Dark Seed II (Designer/Writer; Cyberdreams)",
+            "position": 12,
+            "element_type": "list",
+            "heading_path": ["Bibliography", "Computer games"],
+            "selector_type": "text_chunk",
+            "source_element_types": ["list"]
+        },
+        {
+            "id": "80855a87-b4d1-56e4-90c5-56df42f55aa2",
+            "externalId": "en.wikipedia.org--wiki--Raymond_Benson",
+            "color": 1,
+            "index": 5,
+            "quote": "On August 12, 2023, Ian Fleming Publications announced that Benson's first novel, Zero Minus Ten, would be reprinted in the U.K. along with other continuation authors' works. Subsequently, on January 29, 2024, Ian Fleming Publications announced the publication of an e-book omnibus, James Bond: The Raymond Benson Years, containing his six original 007 novels.\n\nOn March 26, 2025, Ian Fleming Publications announced the first-ever Felix Leiter novel (James Bond's American friend and ally), written by Benson. The Hook and the Eye will be set in Fleming's 1950s timeline and published first as a serial e-book followed by a print publication in 2025.",
+            "position": 4,
+            "element_type": "paragraph",
+            "heading_path": ["James Bond works"],
+            "selector_type": "text_chunk",
+            "source_element_types": ["paragraph"]
+        }
+    ]
+}

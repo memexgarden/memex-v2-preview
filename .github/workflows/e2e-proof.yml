@@ -1,0 +1,99 @@
+name: E2E regression proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Full SHA of the buggy application revision
+        required: true
+        type: string
+      scenario:
+        description: Selected testing/e2e/scenarios/*.e2e.ts file
+        required: true
+        type: string
+      assertion_line:
+        description: Assertion line that must fail on base and pass on head
+        required: true
+        type: string
+      find:
+        description: Exact valued matcher call to mutate
+        required: true
+        type: string
+      replace:
+        description: Same matcher with a wrong JSON literal expectation
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    name: E2E regression proof (${{ github.sha }})
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    env:
+      SOURCE_SHA: ${{ github.sha }}
+      RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      PROOF_BASE: ${{ inputs.base }}
+      PROOF_SCENARIO: ${{ inputs.scenario }}
+      PROOF_LINE: ${{ inputs.assertion_line }}
+      MUTATION_FIND: ${{ inputs.find }}
+      MUTATION_REPLACE: ${{ inputs.replace }}
+    steps:
+      - name: Check out the selected source revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record the source revision
+        run: |
+          E2E_TMPDIR="$RUNNER_TEMP/e2e-proof-$RUN_ID"
+          printf 'E2E_TMPDIR=%s\n' "$E2E_TMPDIR" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          mkdir -p "$E2E_TMPDIR" testing/e2e/.artifacts
+          printf '{"sourceHead":"%s","runId":"%s"}\n' "$SOURCE_SHA" "$RUN_ID" > testing/e2e/.artifacts/ci-revision.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the E2E browser
+        run: pnpm run test:e2e:install
+
+      - name: Prove the historical regression and assertion sensitivity
+        run: |
+          export TMPDIR="$E2E_TMPDIR"
+          setsid pnpm run test:e2e:proof --base "$PROOF_BASE" --scenario "$PROOF_SCENARIO" --assertion-line "$PROOF_LINE" &
+          runner_pid=$!
+          trap 'kill -TERM -- "-$runner_pid" 2>/dev/null || true' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          wait "$runner_pid"
+          setsid pnpm run test:e2e:mutate "$PROOF_SCENARIO" --find "$MUTATION_FIND" --replace "$MUTATION_REPLACE" &
+          runner_pid=$!
+          wait "$runner_pid"
+
+      - name: Keep the exact-revision proof, including failures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-proof-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: testing/e2e/.artifacts/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove run-specific resources
+        if: ${{ always() }}
+        run: rm -rf -- "$E2E_TMPDIR" testing/e2e/.artifacts testing/e2e/.proof

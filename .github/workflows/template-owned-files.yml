@@ -1,0 +1,61 @@
+name: Template-owned files
+
+# A project takes some files from the template, and changes them only with a
+# sync. This check fails a pull request that changes one of them, until a
+# maintainer approves the change. `scripts/check-template-owned-files.ts`
+# has the rules, and `docs/agents/sync.md` the setup for a project.
+#
+# The trigger is `pull_request_target`, so GitHub runs this file and the
+# script as they are on the default branch, also for a pull request to another
+# branch. A pull request cannot change the check that it gets. The token of
+# this trigger can write, so the job must never check out or run code from the
+# pull request.
+#
+# The job runs for each label event, also for other labels. A skipped job
+# counts as a pass for a required check. Unlike CI, it also runs for a draft,
+# because a push to a draft must remove an old approval.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+# One run at a time for each pull request, in order. A push must remove an
+# old approval before a later run reads the labels.
+concurrency:
+  group: template-owned-files-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Template-owned files
+    # The template can change each of its files, so the check always passes
+    # there, and GitHub still bills a full minute for each run. The ID of the
+    # template's repository stays the same when the repository gets a new name
+    # or owner. A project made from the template has a new repository and ID.
+    if: github.repository_id != '1405059690'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The scripts are TypeScript, and the pinned Node removes their types.
+      # The Node of the runner image can be too old for that.
+      - name: Set up the pinned Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # The script uses only the modules of Node, so it needs no install. A
+      # result after a new label then takes seconds.
+      - name: Check the changed files
+        run: node scripts/check-template-owned-files.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEMPLATE_MAINTAINERS: ${{ vars.TEMPLATE_MAINTAINERS }}

@@ -1,0 +1,122 @@
+---
+title: 'Buy usage balance'
+description: 'How humans and agents add dollar-denominated Memex usage balance'
+---
+
+Use this page when a Memex response indicates that the account needs more usage balance. Usage balance is represented in USD micros: `1,000,000` micros equals `$1.00`. Memex shows the balance as credits: one credit is `$0.01`, or `10,000` micros.
+
+## Insufficient usage balance response
+
+Memex search responses can include:
+
+- `errorCode: "INSUFFICIENT_CREDITS"` (legacy-compatible error code)
+- `meta.remainingUsageBalance`
+- `upgradeOptions`
+
+Example:
+
+```json
+{
+    "results": [],
+    "extraEntities": [],
+    "referencesByResultId": {},
+    "referencedEntities": [],
+    "referencedTags": [],
+    "meta": {
+        "offset": 0,
+        "limit": 0,
+        "returnedCount": 0,
+        "rerankApplied": false,
+        "usageMicrosCharged": 0,
+        "remainingUsageBalance": {
+            "usageBalancePaygMicros": 0,
+            "usageBalanceSubscriptionMicros": 0,
+            "total": 0
+        }
+    },
+    "error": "Insufficient usage balance.",
+    "errorCode": "INSUFFICIENT_CREDITS",
+    "upgradeOptions": {
+        "environment": "production",
+        "isProduction": true,
+        "defaultPlanId": "unlimited-subscription-yearly",
+        "plans": []
+    }
+}
+```
+
+## Buy usage balance in the browser
+
+Humans can add usage balance directly from the Memex website:
+
+- Open `https://memex.garden/dashboard?pricing=1`
+- Pick a plan and complete checkout in the browser
+
+## Buy usage balance from an agent
+
+### Step 1: fetch the current pricing catalog
+
+```bash
+curl -X POST "https://memex.garden/api/get-available-plans" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+Use `plans[].id` or `plans[].variantId` in the checkout request.
+
+### Step 2: call checkout
+
+Call `/checkout` with the user's Memex API key and a Stripe Shared Payment
+Token. Without a token, `/checkout` returns a payment link
+(`status: "payment_link"`, `checkoutUrl`) for the user. It stays valid for 7
+days and opens the Stripe page, without a sign-in, when the user follows it.
+Ask for it once: it creates nothing until it is opened. MCP clients
+reach the same checkout with `write_action` and action ID `billing.checkout`.
+
+```bash
+curl -X POST "https://memex.garden/api/checkout" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: YOUR_MEMEX_API_KEY" \
+  -H "Idempotency-Key: UNIQUE_AGENT_PAYMENT_KEY" \
+  -d '{
+    "planId": "credit-pack-1000",
+    "payment": {
+      "provider": "stripe",
+      "sharedPaymentToken": "spt_..."
+    }
+  }'
+```
+
+Use `/checkout` for the credit packs (`credit-pack-1000`, `credit-pack-2625`,
+`credit-pack-5500`, `credit-pack-12500`). For subscription plans, send the user
+to `https://memex.garden/dashboard?pricing=1`.
+
+When an MCP request fails with `402` because the balance is empty, the response
+also carries `checkoutUrl`: the same kind of payment link, for the smallest
+credit pack.
+
+### Agent operating rule
+
+When an agent sees `errorCode: "INSUFFICIENT_CREDITS"`:
+
+1. Show the user the available upgrade options if the response already contains `upgradeOptions`.
+2. If `upgradeOptions` is missing or stale, call `POST /get-available-plans`.
+3. Ask the human which plan they want.
+4. If the selected plan is a credit pack, obtain a Stripe Shared Payment Token from the agent payment harness.
+5. Call `POST /checkout` with the user's Memex API key and Shared Payment Token. Without a token, give the user the returned `checkoutUrl`.
+6. If the selected plan is a subscription plan, send the user to `https://memex.garden/dashboard?pricing=1`.
+
+## Which requests currently consume usage balance
+
+- Search responses expose charges as `usageMicrosCharged` and balances as `remainingUsageBalance`.
+- Search currently reports `usageMicrosCharged: 0`.
+- Save prices vary by content type. PDFs are billed in blocks of five pages. Notes and highlights are free.
+- Instagram, TikTok and Rumble saves cost 20 credits per hour, rounded up to five-minute blocks, with a minimum of two credits per save. Standard transcription is included.
+- Transcription costs 20 credits per hour, and 70 credits per hour for premium transcription.
+- A save that the balance cannot cover fails with `errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS"`.
+
+## Related docs
+
+- Auth for checkout requests: [Authentication](/general/authentication)
+- Current plan and operation list: [Available endpoints](/general/available-endpoints)
+- Response fields like `upgradeOptions`: [Response shape](/general/response-shape)

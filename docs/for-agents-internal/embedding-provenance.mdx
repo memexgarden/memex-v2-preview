@@ -1,0 +1,171 @@
+---
+title: 'Embedding Provenance'
+description: 'How embeddings should relate back to content entities and canonical chunk rows'
+icon: 'database'
+---
+
+Use this guide when adding a new content type, changing chunking strategy, or introducing a new embedding strategy for an existing content type.
+
+The core rule is:
+
+- every embedding strategy must have a clear, durable provenance target
+
+That means future code must make it obvious how to get from a `content_search_chunks` row back to the exact `content_entities` row that should be used for:
+
+- semantic result provenance
+- snippet or context reconstruction
+- future re-indexing
+- debugging and migration work
+
+## Canonical model
+
+There is one valid live provenance shape:
+
+1. Search-chunk provenance
+
+Canonical retrieval chunks are persisted as `content_search_chunks` rows in Postgres, while dense vectors and lexical search payloads are indexed in Qdrant keyed by `content_search_chunks.id`. If a content type is indexed as one whole-entity input, it should still create a canonical search chunk for that input.
+
+Examples:
+
+- `web` page chunks: must use search-chunk provenance
+- `youtube` transcript chunks: must use search-chunk provenance
+- `pdf` document chunks: should use search-chunk provenance
+- `image` descriptions: must use `image_description` search chunks with image-derived embeddings
+- `twitter` post text: use a canonical search chunk for the post text
+- future "large document" chunks (e.g., epub): should use search-chunk provenance
+
+## Current schema contract
+
+Today:
+
+- `content_search_chunks.content_entity_id` points to the parent content entity
+- `content_search_chunks` stores the chunk text, metadata, `model_version`, `embedding_updated_at`, and embedding queue/lease status (`pgvector` and `content_search_chunks.embedding` were removed; dense vectors and lexical indexes live in Qdrant keyed by `content_search_chunks.id`)
+- `content_search_chunk_anchors` links chunks to selector rows for citation/highlight anchoring
+- embedding writes to Qdrant require an existing `content_search_chunks.id`
+
+Interpretation:
+
+- an embedding hit is traced through `content_search_chunks` and then through `content_search_chunk_anchors` for citation/highlight anchoring
+- selector rows are anchors; they are not an alternate embedding table
+- if no persisted search chunk exists, no embedding should be written
+
+Do not create fake intermediate provenance layers unless they are intentionally becoming part of the domain model.
+
+## Chunked content types
+
+For genuinely chunked or document-scale content, the retrieval chunks must be persisted as `content_search_chunks`.
+
+Selector rows remain citation/highlight anchors. Search chunks may point to one or more selector anchors through `content_search_chunk_anchors`.
+
+Current limitation:
+
+- the schema allows multiple anchors per search chunk, but the indexing write path currently writes exactly one anchor per generated chunk
+- that anchor is always `role = 'primary'` and `ordinal = 0`
+- retrieval and chat citation hydration use the primary anchor as the click/scroll/highlight target
+- the UI should be treated as primary-anchor-only until the write path emits multiple anchors and citation payloads expose the full ordered anchor list
+
+The multi-anchor shape is reserved for future cases where one retrieval chunk spans several separately anchorable source units, such as multiple web paragraphs or a PDF passage crossing text blocks/pages.
+
+Current examples:
+
+- `web` uses search chunks for contextual retrieval text and selector anchors for verbatim page text
+- `youtube` uses search chunks for title/summary/transcript retrieval text and selector anchors for media/text anchoring
+- `pdf` uses search chunks for document passages and selector anchors for the current citation target
+
+Requirements for chunked types:
+
+- search chunk rows must be persisted during save/index time, not lazily later in chat or annotation flows
+- the chunking function used for embeddings must match the chunking function used to persist search chunk rows
+- search chunk rows must contain enough metadata to reconstruct ordering and context windows
+- search chunk rows must contain the retrieval text needed for Qdrant lexical and dense vector indexing
+- selector anchors must contain only the text/metadata needed for anchoring, not retrieval-only context prefixes
+
+For any new large-document type such as `epub`, define the canonical persisted search chunk and anchor selector shapes before shipping embeddings.
+
+## Non-chunked content types
+
+For non-chunked types, do not create selector rows just to hang embeddings off them. If a content type is indexed through the canonical generated chunk pipeline, persist those units as `content_search_chunks` so Qdrant embeddings and lexical points reference those chunk IDs.
+
+Borderline cases:
+
+- `twitterProfile`
+- `annotation`
+
+Those may have multiple embedding inputs such as `main`, `summary`, or `reference`, but unless product requirements need sub-entity provenance, keep them as canonical chunks on the parent.
+
+The existence of multiple embedding rows is not by itself a reason to create child selector rows. Generated search chunks are the preferred persisted sub-unit when those rows need retrieval provenance.
+
+## How to decide for a new embedding strategy
+
+When adding a new embedding strategy, ask:
+
+1. Is the source text a real child unit the product may need to reference directly later?
+2. Do we need to reconstruct a precise sub-part of the parent entity from the embedding hit?
+3. Do we need adjacency or neighborhood traversal around the matched unit?
+4. Will lexical chunk search and semantic chunk search need to agree on the same persisted unit?
+
+Use search-chunk provenance in all cases. For whole-entity inputs, create one canonical chunk.
+
+## Search-chunk requirements
+
+If you choose search-chunk provenance for a content type, define all of the following explicitly:
+
+- the search chunk type
+- the selector subtype used for citation/highlight anchoring
+- the canonical chunking function
+- the stable ID strategy
+- the ordering metadata
+- the context-window reconstruction strategy
+- whether Qdrant lexical chunk search should index those search chunk rows
+
+Generated anchor selector IDs should be stable for the source unit identity, not for the current text. Use the source field/item/index identity so concurrent or repeated reindexes update the same anchor row when the text changes.
+
+Do not ship a chunked embedding strategy where the chunk text exists only transiently in memory.
+
+## Recommended defaults by category
+
+- Small social posts and simple media metadata:
+  use one canonical search chunk
+
+- Large documents and transcript-like content:
+  use search-chunk provenance
+
+- Derived entity summaries:
+  use one canonical search chunk unless the summary should be split into multiple chunks
+
+- Entity sub-sections that are product-addressable:
+  use search-chunk provenance
+
+## Examples
+
+### Example: new `epub` content type
+
+Recommended:
+
+- persist canonical chapter or passage search chunk rows at save/index time
+- persist anchor selector rows for citation/highlight targets
+- index embeddings in Qdrant keyed by the persisted epub search chunk IDs
+- use the same chunk rows for Qdrant lexical search and semantic provenance
+
+### Example: new company-name embedding for `twitterProfile`
+
+Recommended by default:
+
+- create one canonical search chunk on the `twitterProfile` parent
+
+Only introduce child selector rows if the product starts treating those embedded fields as independently addressable sub-entities.
+
+## Anti-patterns
+
+Avoid these:
+
+- generating embeddings from transient chunks that are never persisted
+- using one chunking strategy for embeddings and a different one for persisted provenance
+- creating generic child rows for every multi-field embedding strategy without a real need
+- relying on chat-time or annotation-time lazy materialization to make provenance work
+
+## Current rule of thumb
+
+If the content type is "big" and chunked, persist canonical search chunk rows and anchor selector rows.
+
+If the content type is not truly chunked, create one canonical search chunk on the parent content entity.

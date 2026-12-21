@@ -1,0 +1,69 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	log {
+		format filter {
+			request>headers>X-Memex-Key delete
+			request>headers>X-Api-Key delete
+			request>uri query {
+				delete key
+			}
+			wrap json
+		}
+	}
+}
+
+(tenant_proxy) {
+	reverse_proxy 127.0.0.1:{$REALTIME_INTERNAL_PORT:4000} {
+		# Phoenix selects the tenant from the first label of Host.
+		header_up Host {$SELF_HOST_TENANT_NAME:realtime-dev}
+		header_up -Apikey
+		header_up -X-Memex-Key
+	}
+}
+
+:{$PORT:8080} {
+	# The pinned native ping endpoint also checks that the configured tenant exists.
+	handle /healthz {
+		rewrite * /api/ping
+		import tenant_proxy
+	}
+
+	@client path /api/v1/realtime/websocket /api/v1/realtime/longpoll /api/v1/realtime/api/ping /api/v1/realtime/api/broadcast /api/v1/realtime/api/broadcast/*/events/*
+	handle @client {
+		route {
+			@preflight method OPTIONS
+			header @preflight {
+				Access-Control-Allow-Origin *
+				Access-Control-Allow-Headers {http.request.header.Access-Control-Request-Headers}
+				Access-Control-Allow-Methods "GET, HEAD, POST, OPTIONS"
+				Vary Access-Control-Request-Headers
+			}
+			respond @preflight 204
+
+			# Memex clients supply the project key in the key query parameter or an
+			# X-Memex-Key header; Realtime itself reads it from X-Api-Key.
+			vars project_key {http.request.uri.query.key}
+			@header_key header X-Memex-Key *
+			vars @header_key project_key {http.request.header.X-Memex-Key}
+			@anon expression `{vars.project_key} != null && {vars.project_key} != '' && ({vars.project_key} == {env.ANON_KEY} || {vars.project_key} == {env.MEMEX_PUBLISHABLE_KEY})`
+			request_header -X-Api-Key
+			request_header @anon X-Api-Key {env.MEMEX_REALTIME_ANON_KEY}
+			@unknown_key header !X-Api-Key
+			respond @unknown_key 401
+
+			# Translate project credentials for HTTP broadcast. A user's own bearer
+			# and Phoenix channel access_token are verified by native Realtime.
+			@project_bearer expression `!header({'Authorization': ['*']}) || header({'Authorization': ['Bearer mx_*']})`
+			request_header @project_bearer Authorization "Bearer {http.request.header.X-Api-Key}"
+			uri query -key
+			uri strip_prefix /api/v1/realtime
+			@socket path /websocket /longpoll
+			rewrite @socket /socket{uri}
+			import tenant_proxy
+		}
+	}
+
+	respond 404
+}

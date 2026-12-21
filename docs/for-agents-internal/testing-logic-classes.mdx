@@ -1,0 +1,293 @@
+---
+title: 'Testing logic classes'
+description: 'How coding agents should write and verify logic class tests in Memex V2'
+icon: 'flask'
+---
+
+Use this guide when a change to a `Logic` class needs a test, as
+[testing](../agents/testing.md#choose-the-test-by-risk) says.
+
+## Logic core contracts
+
+Use the real foundations from `@app/common/features/core/logic/logic`,
+`logic-with-props` and `logic-plugin`, and the real event emitter from
+`@app/common/features/core/events/event-emitter`. See
+[Logic and event infrastructure](../agents/code-architecture.md#logic-and-event-infrastructure).
+
+- Construct feature Logics with `deps`, or `(deps, props)` for changing inputs.
+  Changed dependency values mean a new instance with fresh state; call
+  `updateProps` to exercise changing inputs on the same instance.
+- Use public domain methods and observe `state`; `setState` is protected and
+  snapshots must not be mutated. Plugin snapshots are independent of the owner.
+- Await `initialize()` before initialized behavior and `cleanup()` when the
+  owner releases the instance. A rejected initialize permanently closes it;
+  survivable failures must leave initialization fulfilled and the Logic usable.
+  `onPropsChange` may run before initialization.
+- `executeTask` records errors in `<name>Error`, never rejects for the task's
+  failure, and drops a second call of the same running task. `pristine` is not
+  loading. Do not expect a `.catch` to receive a task failure.
+- Cleanup stops reads and state updates, not user writes or their queued
+  follow-ups (Rule W). Newest-wins reads use `LatestRequest`.
+- Await `emit` for listener completion/errors; `emitDetached` intentionally
+  does not expose either. Do not substitute one contract for the other.
+
+## Core testing approach
+
+- Write integration-style tests, using real Storage modules and mocked Service classes.
+    - Real storage modules implies running on a real local backend.
+    - Some service classes, like for auth, may use the real implementation which should also run on the real local backend.
+- General test case structure should be focused on one (or, in special cases, multiple) logic class method calls, asserting UI and DB states both before and after the method calls. The assertions describe the expected mutations that result from the logic class methods.
+- Mock only true external boundaries (which should almost always be abstracted away by Service classes).
+- If you must mock things out other than external boundaries, please always check in with the user and ask for confirmation
+- Do not mock core architecture modules.
+- Use a `setupTest` helper function, which handles instantiating the Logic class and all dependencies, so the test setup stays consistent and readable.
+
+## Assertion structure matters
+
+The most common mistake is mixing partial assertions before an action with full-state assertions after it.
+
+Keep the assertion structure consistent before and after the method call.
+
+### Avoid this
+
+```ts
+const initialState = { ...logic.state }
+
+expect(logic.state.tab).toEqual('notes')
+expect(logic.state.searchQuery).toBeUndefined()
+
+await logic.setSearchMode('test query')
+
+expect(logic.state).toEqual({
+    ...initialState,
+    tab: 'search',
+    searchQuery: 'test query',
+})
+```
+
+**BAD:** Only 2 specific keys are asserted before the call, while the entire state space is covered in the post-call assertion.
+
+### Do this instead
+
+```ts
+const initialState = { ...logic.state }
+
+expect(logic.state).toEqual({
+    ...initialState,
+    tab: 'notes',
+    searchQuery: undefined,
+})
+
+await logic.setSearchMode('test query')
+
+expect(logic.state).toEqual({
+    ...initialState,
+    tab: 'search',
+    searchQuery: 'test query',
+})
+```
+
+**GOOD:** The entire state space is covered in both assertions.
+
+## Database vs UI state
+
+- Keep in mind that many logic class methods don't only mutate UI state, but result in DB operations being performed via storage class method calls, mutating DB state.
+- If DB state is mutated, the test should also assert DB state changes for the effected tables, both before and after the logic class method call. Just like UI state assertions.
+
+## Test setup rules
+
+- Do not mock browser APIs like `window` or `document`. Tests run in happy-dom.
+- Do not `await` methods that are synchronous.
+- Seed DB state where needed in the test set up stage.
+- Configure external API mocks through specific service class implementations, then instantiate them in the test setup context.
+- When introducing a new service boundary, add its test/fake service implementation immediately rather than deferring it.
+- Use the dedicated test service implementation instead of ad hoc method stubbing on the production service class.
+- Do not shell out to `psql` or similar database CLIs from tests. If a test needs direct database interaction, do it through the database clients already used by the harness.
+- If a test must still use the real service implementation, that should be intentional and usually limited to local backend or explicit smoke/integration scenarios.
+- When introducing a new normal callable edge function, prefer testing it through direct invocation of the real backend handler rather than mocking the cloud-function response at the app boundary.
+- The desired shape is: real storage, real backend handler, fake service boundaries, no real external HTTP.
+
+## Service fixtures from real endpoints
+
+- Prefer the service test implementation's method-level response injection API (for example `setMockResponse(...)`) over ad hoc stubs.
+- Default to fixture-first test data for external service responses.
+- When writing or updating tests, always attempt to fetch fixture data from the live/real endpoint first, then store that response as a fixture.
+- Inject those stored fixtures as expected service return values so tests stay 1:1 with real response shapes.
+- Synthetic fixtures for external APIs should never be used.
+- Do not invent hand-crafted external API payloads, simplified response bodies, or placeholder media-analysis outputs when the real upstream response can be fetched and recorded.
+- If a test fails because a fixture is missing, incomplete, too synthetic, or no longer representative, fix the fixture first instead of working around it in the test or production code.
+- When the fixture includes remote media that later flows into enrichment or indexing, record the downstream derived artifacts too when needed for deterministic tests.
+  This includes things like image-analysis descriptions, transcript outputs, summary text, and embedding inputs/vectors derived from the recorded upstream asset.
+- Prefer extending the fixture loader or recorded fixture bundle over adding narrow one-off mocks in an individual test.
+- Do not patch over bad fixtures with generic `openRouter.chat()` responses, broad fetch fallbacks, or synthetic “close enough” asset URLs.
+
+## When fixture quality breaks tests
+
+When a test that touches an external API starts failing because fixture data is missing or unrealistic, the default fix is to improve the fixture bundle.
+
+Use this order:
+
+1. Fetch the real upstream payload again and store it as a fixture.
+2. Store any real referenced assets needed by the test, such as avatars, thumbnails, banners, or post images.
+3. Record any deterministic downstream outputs that the code now depends on, such as image descriptions or embeddings.
+4. Wire the test harness to consume those recorded fixtures through the service test implementation.
+5. Remove temporary or generic mocks that were only compensating for incomplete fixtures.
+
+Do not choose these as the first response to a fixture problem:
+
+- adding synthetic external API fixtures
+- returning generic placeholder image descriptions
+- adding catch-all network mocks for asset URLs that should be fixture-backed
+- weakening assertions so the missing fixture quality no longer matters
+- changing production logic just to tolerate unrealistic test data
+
+Example:
+
+```ts
+it('should embed stuff', async () => {
+    const { deps, logic } = await setupTest()
+
+    const embeddingFixture = [0.1, 0.2, 0.3] // Store this from a live endpoint response.
+    deps.services.openRouter.setMockResponse(
+        'generateEmbedding',
+        embeddingFixture,
+    )
+
+    expect(logic.state).toEqual({ embedding: null })
+
+    await logic.doStuffThatResultsInEmbeddingGen()
+
+    expect(logic.state).toEqual({ embedding: embeddingFixture })
+})
+```
+
+## Expected console output in tests
+
+As a last pass on any new or updated test, make sure passing tests do not leave expected `console.error`, `console.warn`, or `console.log` output interleaved with the test runner output.
+
+If a test intentionally triggers an expected console path, do not use ad hoc `vi.spyOn(console, ...).mockImplementation(() => {})` suppression.
+
+Use the shared helper in `common/src/features/testing/expected-console.ts`:
+
+- `withExpectedConsoleCalls(...)` for scoped assertion + auto-restore
+- `installExpectedConsoleCallTracker(...)` for longer tests that need call count inspection
+
+Rules:
+
+- Treat cleanup of expected console noise as part of test completion, not as optional polish.
+- As a final verification step, confirm any console output expected as part of the scenario is explicitly captured and suppressed.
+- Always match specific expected logs (exact message, prefix, regex, and/or arg predicate).
+- Default to asserting the expected call occurs (`minCalls` defaults to `1`).
+- Use `minCalls: 0` only for known optional noise where the call is genuinely non-deterministic.
+- Never add broad global text blacklists for feature-specific error paths.
+
+Example (`withExpectedConsoleCalls`):
+
+```ts
+await withExpectedConsoleCalls({
+    expectations: [
+        {
+            id: 'save-failure',
+            method: 'error',
+            messageStartsWith: 'Failed to save image to Memex:',
+            argsMatch: (args) =>
+                args[1] instanceof Error && args[1].message === 'upload failed',
+        },
+    ],
+    run: async () => {
+        await logic.saveImage()
+        expect(logic.state.loadState).toBe('error')
+    },
+})
+```
+
+Example (`installExpectedConsoleCallTracker`):
+
+```ts
+const expectedConsoleCalls = installExpectedConsoleCallTracker([
+    {
+        id: 'retry-warning',
+        method: 'warn',
+        messageStartsWith: '[media-transcription] retrying',
+    },
+])
+
+await service.transcribeMediaUrl('https://example.com/video.mp4')
+expectedConsoleCalls.assertExpectedCalls()
+expect(expectedConsoleCalls.getCallCount('retry-warning')).toBe(1)
+```
+
+## Waiting for detached background work
+
+- Some backend flows intentionally trigger follow-up work in a fire-and-forget way so UI-facing calls can finish earlier.
+- The main examples today are `index-content` and `enrich-content`.
+- When a test needs to assert side effects produced by that detached work, prefer the test harness background-function tracker over ad hoc sleeps.
+- Use DB polling only when the test is genuinely waiting on a DB-visible condition and not on completion of the detached invocation itself.
+
+Example:
+
+```ts
+const context = await setupWebExtensionTest({
+    setupTestUser: true,
+    useDirectFunctionInvocation: true,
+})
+
+await logic.saveCurrentPage()
+await context.backgroundTasks.waitForFunction('index-content')
+
+const indexedRows = await storageClient.from('content_entities').select('id')
+expect(indexedRows.data).toHaveLength(1)
+```
+
+Why this exists:
+
+- Production code should stay fire-and-forget for optional indexing/enrichment work.
+- Tests still need a deterministic coordination point before asserting DB or UI state that depends on those background invocations.
+
+## Example: initialization test
+
+```ts
+it('should initialize and set up event listeners', async () => {
+    const { logic } = await setupTest({ skipInitialize: true })
+    const initialState = { ...logic.state }
+
+    expect(logic.state).toEqual(initialState)
+
+    await logic.initialize()
+
+    expect(logic.state).toEqual({
+        ...initialState,
+        loadState: 'success',
+    })
+})
+```
+
+## Example: state transition test
+
+```ts
+it('should search for items', async () => {
+    const { logic } = await setupTest()
+    const initialState = { ...logic.state }
+
+    expect(logic.state).toEqual({
+        ...initialState,
+        searchState: 'pristine',
+        query: '',
+        resultIds: [],
+    })
+
+    await logic.search('test query')
+
+    expect(logic.state).toEqual({
+        ...initialState,
+        searchState: 'success',
+        query: 'test query',
+        resultIds: ['123', '456'],
+    })
+})
+```
+
+## Before you hand off
+
+- Run the relevant tests yourself.
+- If something fails because local services are not running, and you cannot start them yourself, report that.

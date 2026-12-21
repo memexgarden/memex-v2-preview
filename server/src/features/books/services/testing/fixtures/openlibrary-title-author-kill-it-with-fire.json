@@ -1,0 +1,33 @@
+{
+    "numFound": 1,
+    "start": 0,
+    "numFoundExact": true,
+    "num_found": 1,
+    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+    "q": "",
+    "offset": null,
+    "docs": [
+        {
+            "author_name": ["Marianne Bellotti"],
+            "cover_i": 10597716,
+            "edition_key": ["OL59817401M", "OL31915318M"],
+            "first_publish_year": 2021,
+            "isbn": [
+                "9781718501188",
+                "1718501188",
+                "9781718501195",
+                "1718501196"
+            ],
+            "key": "/works/OL24176408W",
+            "number_of_pages_median": 248,
+            "publisher": ["No Starch Press", "Penguin"],
+            "title": "Kill It with Fire",
+            "subject": [
+                "Mathematics",
+                "Management",
+                "Computer science",
+                "Software engineering"
+            ]
+        }
+    ]
+}

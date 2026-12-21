@@ -1,0 +1,33 @@
+{
+    "url": "https://www.youtube.com/watch?v=boCM-3W6-Sk",
+    "videoId": "boCM-3W6-Sk",
+    "videoInfo": {
+        "id": "boCM-3W6-Sk",
+        "title": "Steve Jobs’s Best Interviews",
+        "length_seconds": "36",
+        "channel_title": "On with Kara Swisher",
+        "channel_id": "UCMDxbhGcsE7EnknxPEzC_Iw",
+        "description": "Steve Jobs participated in rare onstage interviews at D: All Things Digital with Kara Swisher and Walt Mossberg.",
+        "thumbnail_url": "https://i.ytimg.com/vi/boCM-3W6-Sk/hqdefault.jpg"
+    },
+    "transcript": [
+        {
+            "text": "Steve Jobs discusses interviews, product vision, and message control with Kara Swisher.",
+            "start": 0,
+            "offset": 0,
+            "duration": 12
+        },
+        {
+            "text": "Steve Jobs participated in rare onstage interviews at D: All Things Digital with Kara Swisher and Walt Mossberg.",
+            "start": 12,
+            "offset": 12,
+            "duration": 12
+        },
+        {
+            "text": "Jobs was selective about public interviews and used them to sharpen message control.",
+            "start": 24,
+            "offset": 24,
+            "duration": 12
+        }
+    ]
+}

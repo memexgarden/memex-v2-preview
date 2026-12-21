@@ -1,0 +1,195 @@
+import type { Services } from './types'
+import { ConsoleLoggerService } from '@app/common/features/core/services/console-logger-service'
+import { NativeWebSocketService } from '~/features/welcome/services/native-websocket-service'
+import { SentryErrorHandler } from '~/features/error-handling/services/sentry'
+import { ErrorHandlingLogic } from '~/features/error-handling/logic'
+import { createLazyRevenueCatService } from '~/features/entitlements/services/lazy'
+import * as ExpoLinking from 'expo-linking'
+import ExpoConstants from 'expo-constants'
+import { getShareExtensionKey } from 'expo-share-intent'
+import * as ExpoUpdates from 'expo-updates'
+import * as SplashScreen from 'expo-splash-screen'
+import * as SystemUI from 'expo-system-ui'
+import {
+    AppState,
+    Appearance,
+    BackHandler,
+    Dimensions,
+    NativeModules,
+    Platform,
+    Share,
+    Vibration,
+} from 'react-native'
+import { MobileContentScriptService } from '~/features/mobile-content-script-cache/services'
+import { NativeAppUpdateService } from '~/features/native-app-update/services'
+import {
+    AppLifecycleService,
+    ExpoUpdatesService,
+    MobileSystemUIService,
+} from '~/features/mobile-app-update/services'
+import {
+    NativeAuthBrowserService,
+    NativeFetchService,
+    NativeHostEnvironmentService,
+    NativeInteractionService,
+    NativeLinkingService,
+    NativeShareService,
+    NativeOAuthService,
+    configureNativeMobileOAuthService,
+    NativeRuntimeService,
+    configureNativeRuntimeService,
+    WelcomeCloudService,
+    NativeSharedFileService,
+} from '~/features/welcome/services'
+import { createRuntimeConfig } from '@app/common/services/runtime-config'
+import type { NativeRuntimeServiceDependencies } from '~/features/welcome/services/native-runtime-service'
+
+const IOS_APP_STORE_URL = 'https://apps.apple.com/us/app/memex-go/id6759632078'
+
+export function createNativeRuntimeService(
+    instance?: NativeRuntimeServiceDependencies['instance'],
+    webRuntimeConfig?: NativeRuntimeServiceDependencies['webRuntimeConfig'],
+): NativeRuntimeService {
+    return new NativeRuntimeService({
+        instance,
+        webRuntimeConfig,
+        localWebPort: process.env.EXPO_PUBLIC_MEMEX_WEB_PORT,
+        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        constants: ExpoConstants,
+        linking: ExpoLinking,
+        getShareExtensionKey,
+        isDevelopment: __DEV__,
+    })
+}
+
+export function setupServices(
+    nativeRuntime = createNativeRuntimeService(),
+): Services {
+    const runtimeConfig = createRuntimeConfig({
+        environment: {
+            mode: __DEV__ ? 'development' : process.env.NODE_ENV,
+            publicOrigin: nativeRuntime.getNativeMobilePublicOrigin(),
+            nodeEnv: process.env.NODE_ENV,
+        },
+    })
+    configureNativeRuntimeService(nativeRuntime)
+    const usesProductionBackend = nativeRuntime.shouldUseProductionBackend()
+    const usesProductionRevenueCat = usesProductionBackend || !__DEV__
+    const mobilePlatform = nativeRuntime.platform
+    const currentAppVersion = nativeRuntime.appVersion
+    const androidPackageName = nativeRuntime.androidPackageName
+    const androidRevenueCatApiKey = usesProductionRevenueCat
+        ? androidPackageName === 'garden.memex.go'
+            ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_NEW_APP_API_KEY
+            : (process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY ??
+              process.env.EXPO_PUBLIC_REVENUECAT_API_KEY)
+        : (process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY ??
+          process.env.EXPO_PUBLIC_REVENUECAT_API_KEY)
+    const nativeApiUrl = nativeRuntime.getNativeMobileApiUrl()
+    const nativePublishableKey = nativeRuntime.getNativeMobilePublishableKey()
+    const nativeOAuth = new NativeOAuthService({
+        platform: mobilePlatform,
+        apiUrl: nativeApiUrl,
+        publishableKey: nativePublishableKey,
+        googleWebClientId: nativeRuntime.getNativeMobileGoogleWebClientId(),
+        googleIosClientId: nativeRuntime.getNativeMobileGoogleIosClientId(),
+        isExpoGo: nativeRuntime.isExpoGoApp(),
+    })
+    configureNativeMobileOAuthService(nativeOAuth)
+    const appLifecycle = new AppLifecycleService({
+        platform: mobilePlatform,
+        appState: AppState,
+        appearance: Appearance,
+        scheduleAfterPaint: (listener) => setImmediate(listener),
+    })
+    const sentry = new SentryErrorHandler({
+        dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+        isProduction: process.env.NODE_ENV === 'production',
+        fetch: globalThis.fetch,
+        logger: new ConsoleLoggerService({ minLevel: 'warn' }),
+    })
+    const services: Services = {
+        appLifecycle,
+        errorHandling: new ErrorHandlingLogic(sentry, (listener) =>
+            appLifecycle.runAfterPaint(listener),
+        ),
+        expoUpdates: new ExpoUpdatesService(ExpoUpdates, __DEV__),
+        mobileContentScript: new MobileContentScriptService({
+            fetch: globalThis.fetch,
+        }),
+        nativeAppUpdate: new NativeAppUpdateService({
+            platform: mobilePlatform,
+            currentVersion: currentAppVersion,
+            fetch: globalThis.fetch,
+            isEnabled: !__DEV__,
+            androidNativeUpdateModule: NativeModules.NativeAppUpdateModule as
+                | {
+                      checkForUpdate: () => Promise<{
+                          isAvailable?: unknown
+                          availableVersionCode?: unknown
+                      }>
+                  }
+                | undefined,
+            iosBundleIdentifier: nativeRuntime.iosBundleIdentifier,
+            iosStoreUrl: IOS_APP_STORE_URL,
+            androidPackageName,
+            androidStoreUrl: androidPackageName
+                ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(androidPackageName)}`
+                : 'https://play.google.com/store/apps/details?id=garden.memex.mobile',
+        }),
+        nativeAuthBrowser: new NativeAuthBrowserService({
+            platform: mobilePlatform,
+            loadWebBrowser: () => import('expo-web-browser'),
+        }),
+        nativeFetch: new NativeFetchService(globalThis.fetch),
+        nativeWebSocket: new NativeWebSocketService(),
+        nativeHostEnvironment: new NativeHostEnvironmentService({
+            platform: mobilePlatform,
+            dimensions: Dimensions,
+            isPad: 'isPad' in Platform && Platform.isPad === true,
+            isMacCatalyst:
+                'isMacCatalyst' in Platform && Platform.isMacCatalyst === true,
+            interfaceIdiom:
+                'interfaceIdiom' in Platform.constants
+                    ? Platform.constants.interfaceIdiom
+                    : undefined,
+            nativeModule: NativeModules.NativeHostEnvironmentModule as
+                | { isIOSAppOnMac?: boolean }
+                | undefined,
+        }),
+        nativeInteraction: new NativeInteractionService({
+            backHandler: BackHandler,
+            vibration: Vibration,
+        }),
+        nativeLinking: new NativeLinkingService(ExpoLinking),
+        nativeOAuth,
+        nativeRuntime,
+        nativeSharedFile: new NativeSharedFileService(
+            () => new XMLHttpRequest(),
+            () => new FileReader(),
+        ),
+        nativeShare: new NativeShareService({
+            platform: mobilePlatform,
+            share: Share,
+        }),
+        revenuecat: createLazyRevenueCatService({
+            deps: {
+                iosApiKey:
+                    (usesProductionRevenueCat
+                        ? process.env
+                              .EXPO_PUBLIC_REVENUECAT_IOS_PRODUCTION_API_KEY
+                        : process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY) ??
+                    process.env.EXPO_PUBLIC_REVENUECAT_API_KEY,
+                androidApiKey: androidRevenueCatApiKey,
+            },
+        }),
+        runtimeConfig,
+        mobileSystemUI: new MobileSystemUIService({
+            splashScreen: SplashScreen,
+            systemUI: SystemUI,
+        }),
+        welcomeCloud: new WelcomeCloudService(globalThis.fetch),
+    }
+
+    return services
+}

@@ -1,0 +1,6 @@
+.claude/
+.agents/
+client/touchpoints/self-hosting/memex-state
+client/touchpoints/self-hosting/release.env
+client/touchpoints/self-hosting/secrets
+common/src/features/testing/instagram-assets/reel-DW4oxjbE7wh-video-1.mp4

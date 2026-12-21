@@ -1,0 +1,51 @@
+{
+    "text": "Dear lifetime supporters and subscribers of Memex, I have a Christmas present for you, and that is that we rebuild Memex from scratch with a single purpose and workflow in mind. Which is to capture and understand everything you come across while reading and researching online, and utilize it in full in other apps when writing and creating content. It turns out all we needed is a bit of a break to get fresh eyes on Memex and understand what it really should be doing, which was way too much before to be honest. So in that spirit, we simplified it down to three core features, which I'm gonna show you now. The first one is to capture everything you find important while reading without having to context switch around. For that, you can save website Highlights, inside websites, YouTube videos, sections of YouTube videos, also tweets or PDFs, images, and so forth. The second one is summarizing and chatting with everything you're seeing, and now also across everything you've saved in the past. And for that, we've built this cursor-like interface that allows you to add-select anything you've saved and then load up the context with it. So for example, this YouTube video. And you see, it even gives you inline references for all of the sections that it found relevant for the summarization, and that even works for websites. And lastly, you can utilize your saved knowledge in other apps like ChatGPT or AI agents with our new MCP servers, and soon also with our REST API. Here, for example, I wanted to draft a tweet about the honey diet and let it search my entire Memex for references, which it then drafted and provided the references for. So, this is what's currently available. We're already working on a mobile app that allows you to save things on the go. Probably in the next one to two weeks, we're gonna release a prototype of that. If you're an existing subscriber, please reach out to me via the help chat, which you find here on the Get Help button, so I can help you migrate your subscription over. And I'm sorry that this is a bit of a manual process right now, we're gonna automate a lot more about that in the next few weeks So now I hope you have a wonderful new year, and also I hope you have some time to try this out. If you have any questions, I'm gonna be available all the time here in the help chat, and I'm looking forward to hear from you.",
+    "segments": [
+        {
+            "start": 0.64,
+            "end": 20.57,
+            "text": "Dear lifetime supporters and subscribers of Memex, I have a Christmas present for you, and that is that we rebuild Memex from scratch with a single purpose and workflow in mind. Which is to capture and understand everything you come across while reading and researching online, and utilize it in full in other apps when writing and creating",
+            "speakerId": "1"
+        },
+        {
+            "start": 20.59,
+            "end": 40.19,
+            "text": "content. It turns out all we needed is a bit of a break to get fresh eyes on Memex and understand what it really should be doing, which was way too much before to be honest. So in that spirit, we simplified it down to three core features, which I'm gonna show you now. The first one is to capture everything you find important while reading without having to context switch around. For that, you can save",
+            "speakerId": "1"
+        },
+        {
+            "start": 40.23,
+            "end": 59.98,
+            "text": "website Highlights, inside websites, YouTube videos, sections of YouTube videos, also tweets or PDFs, images, and so forth. The second one is summarizing and chatting with everything you're seeing, and now also across everything you've saved in the past. And for that, we've built this cursor-like interface that",
+            "speakerId": "1"
+        },
+        {
+            "start": 60.02,
+            "end": 65.6,
+            "text": "allows you to add-select anything you've saved and then load up the context with it. So for example, this YouTube video.",
+            "speakerId": "1"
+        },
+        {
+            "start": 71.28,
+            "end": 91.23,
+            "text": "And you see, it even gives you inline references for all of the sections that it found relevant for the summarization, and that even works for websites. And lastly, you can utilize your saved knowledge in other apps like ChatGPT or AI agents with our new MCP servers, and soon also with our REST API. Here, for example, I wanted to draft a tweet about the honey diet and",
+            "speakerId": "1"
+        },
+        {
+            "start": 91.31,
+            "end": 110.95,
+            "text": "let it search my entire Memex for references, which it then drafted and provided the references for. So, this is what's currently available. We're already working on a mobile app that allows you to save things on the go. Probably in the next one to two weeks, we're gonna release a prototype of that. If you're an existing subscriber, please reach out to me via the help chat, which you find here on the Get Help button,",
+            "speakerId": "1"
+        },
+        {
+            "start": 111.77,
+            "end": 131.29,
+            "text": "so I can help you migrate your subscription over. And I'm sorry that this is a bit of a manual process right now, we're gonna automate a lot more about that in the next few weeks So now I hope you have a wonderful new year, and also I hope you have some time to try this out. If you have any questions, I'm gonna be available all the time here in the help chat, and I'm looking forward to hear from you.",
+            "speakerId": "1"
+        }
+    ],
+    "transcription_info": {
+        "duration": 131.29,
+        "language": "English"
+    }
+}

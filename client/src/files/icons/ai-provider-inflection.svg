@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="inflection logo">
+  <rect width="256" height="256" rx="56" fill="#F4F6F8"/>
+  <rect x="1" y="1" width="254" height="254" rx="55" fill="none" stroke="#D7DEE5" stroke-width="2"/>
+  <image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAALVBMVEX///8jHyA3NDVDQEE1MTLJyMhaV1hbWVnHxcZLSElQTU69vLxRTk8xLS5eW1xT11FhAAAAUklEQVQ4jWNgIAGwMUIBOw4FLDAFLDgUcHBC5LlYcVrCDZLnwOcMoC3MeN3JNKpgVMEgU0Ao0YKTPe5cwcoFyTg8uJTAsx4vDgXwzMuH151oAADgjwFwQPwYFAAAAABJRU5ErkJggg==" x="36" y="36" width="184" height="184" preserveAspectRatio="xMidYMid meet"/>
+</svg>

@@ -1,0 +1,7 @@
+{
+    "extends": "./tsconfig.checker.json",
+    "compilerOptions": {
+        "types": ["vite/client", "node"]
+    },
+    "exclude": ["**/vendored/**"]
+}

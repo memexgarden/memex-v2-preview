@@ -1,0 +1,81 @@
+{
+	admin off
+	# Proxy transport failures use Caddy's runtime logger, outside the
+	# site's access logger. An OAuth callback can fail on either hop.
+	log {
+		format filter {
+			request>uri regexp "[?#].*$" ""
+			request>headers>X-Memex-Key delete
+			request>headers>Apikey delete
+			request>headers>X-Api-Key delete
+			request>headers>X-Memex-Auth-Gateway-Secret delete
+			request>headers>Referer regexp "[?#].*$" ""
+			resp_headers>Location regexp "[?#].*$" ""
+			resp_headers>Set-Auth-Token delete
+			wrap json
+		}
+	}
+}
+
+{$MEMEX_CADDY_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Railway's ingress supplies X-Real-IP. A direct self-hosted installation
+	# always uses the socket peer, ignoring client forwarding headers.
+	map {env.RAILWAY_ENVIRONMENT_ID} {auth_client_ip} {
+		~^[0-9a-fA-F-]{36}$ {http.request.header.X-Real-IP}
+		default {remote_host}
+	}
+	@auth path /api/v1/auth /api/v1/auth/*
+	handle @auth {
+		reverse_proxy {$MEMEX_SERVER_UPSTREAM:memex-server:3210} {
+			header_up X-Memex-Auth-Client-IP {auth_client_ip}
+			header_up X-Memex-Auth-Gateway-Secret {env.MEMEX_AUTH_GATEWAY_SECRET}
+		}
+	}
+	handle {
+		reverse_proxy {$MEMEX_SERVER_UPSTREAM:memex-server:3210} {
+			header_up -X-Memex-Auth-Client-IP
+			header_up -X-Memex-Auth-Gateway-Secret
+		}
+	}
+
+	log {
+		output stdout
+		format filter {
+			request>headers>X-Memex-Key replace REDACTED
+			request>headers>Apikey replace REDACTED
+			request>headers>X-Api-Key replace REDACTED
+			request>headers>X-Agent-Service-Token replace REDACTED
+			request>headers>X-Background-Worker-Token replace REDACTED
+			request>headers>X-Memex-User-Jwt replace REDACTED
+			request>headers>X-Provider-Runtime-Token replace REDACTED
+			request>headers>X-Memex-Auth-Gateway-Secret delete
+			request>headers>Referer regexp "[?#].*$" ""
+			resp_headers>Location regexp "[?#].*$" ""
+			resp_headers>Set-Auth-Token delete
+			request>uri query {
+				delete code
+				delete code_verifier
+				delete state
+				delete token
+				delete token_hash
+				delete id_token
+				delete access_token
+				delete refresh_token
+				delete provider_token
+				delete provider_refresh_token
+				delete client_secret
+				delete secret
+				delete apiKey
+				delete apikey
+				delete api_key
+				delete challenge
+				delete password
+				delete redirect_to
+				delete redirect_uri
+			}
+			wrap json
+		}
+	}
+}

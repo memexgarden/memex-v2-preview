@@ -1,0 +1,162 @@
+# CI
+
+How `.github/workflows/ci.yml` checks a pull request, and why. The workflow
+starts from the one of the template, and its comments say what each step does.
+
+## When it runs
+
+Ready pull requests and pushes to `main` run the jobs in `ci.yml`.
+Memex takes `scripts/pr-ready.ts` from the template, and
+`pnpm run pr:ready mode` selects local mode: `pr:ship` and
+`pr:push` run the local checks and the agent review at the same time.
+`scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
+and `liveStart`, so local shipping does not run `test:app`, `test:browser` or
+`test:live-start`. It reports each as skipped (hosted only), and hosted CI runs
+them on the ready pull request. Their failures therefore show on paid hosted
+CI. The maintainer accepted this change on template pull request #274.
+`pnpm run test:app` and the other commands still run them when a person asks.
+The fast checks include `check:effect`, so `pr:ship` and `pr:push` also
+check Effect usage before the push. Draft pull requests skip `ci.yml`.
+For drafts, `effect-check.yml` runs `check:effect` separately.
+
+On a customized instance the local project check also runs
+`pnpm run memex:sync check-publish` after integration. It verifies that the
+customization log covers the changes and runs the black-box checks of
+affected entries. The [change guide](../../.agents/core/development/memex-change.md)
+uses local checks even on public forks without hosted CI.
+
+## Instruction checks
+
+`pnpm run prepare` installs the shared Git hooks from a primary or linked
+checkout. It preserves custom hooks and custom hook paths. When using your
+own hooks, run `node scripts/dev/memex-instructions.mjs --check-index`
+before committing, including deletion-only changes.
+
+`pnpm run check:instructions` runs in the fast checks. It rejects personal
+files and checks which repository owns project guides. On an initialized
+fork it compares core instructions in the index with the pinned upstream
+commit. Keep that Git object available in the checkout used for checks.
+[Custom instructions](../../EXTENDING.md#custom-instructions) describes the
+extension locations.
+
+## Jobs
+
+- **Checks** always runs `ci:checks:fast`. It checks types across the app and
+  SDK, React Compiler coverage, generated agent plugins, coss CSS, vendor
+  source, template paths, the black box coverage manifest and
+  [file sizes](#file-sizes). It also runs lint and the tests for agent hooks
+  and lint rules. Lint runs the React Compiler rule only for the mobile app
+  and the test files, which `check:react-compiler` does not cover. Lint
+  includes `check:ui`, which blocks new design violations on changed lines. [UI patterns](ui-patterns.md) describes the separate
+  visual review and evidence required in UI pull requests.
+  `ci:checks:fast` runs each root `check:<name>` script, two at a time. It
+  prints the whole output of a script as one block when the script ends. Each
+  check runs even after another one failed, and the command fails when any
+  check failed. `pr:ship` and `pr:push` run the same script. A name with a
+  second `:` part, such as `check:ext:watch`, does not run. The regex in `ci:checks:fast` excludes
+  checks that run separately or are not enabled yet. To add a check to CI,
+  add a `check:<name>` script. To keep a check out
+  of CI, add its name to that exclusion.
+- **Script tests** runs `test:scripts`, the tests of the files in `scripts/`.
+- **Build the test backend** builds the backend and the web app one time, and
+  saves the build under a key of the hashes of both parts. The next two jobs use
+  that build. The job does not run when a build with that key exists. On the
+  first attempt of a run, the job first restores the newest build of the same
+  runtime part, or else of the same platform, and builds only the parts whose
+  hashes differ (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`).
+  With `--no-old-parts`, the build deletes the older folders of each part, so a
+  restored cache does not grow. When the build job failed, its re-run builds from clean. Before the save, the
+  job fails when the hashes in the build are not the ones in the key. The steps
+  are in the local action `.github/actions/test-build`, and a change to it runs
+  the test jobs again.
+- **Tests 1 of 2 and 2 of 2** run `test:app`. The first shard has the tests that
+  need no backend. The second has the backend tests, against an isolated
+  backend that `scripts/ci/stack.mjs` starts and deletes.
+- **Browser tests and live start** opens the built web app in a real browser
+  for a small set of scenarios (`test:browser`), and proves that the built
+  server starts (`test:live-start`). The name of the job has the head commit.
+- **CI passed** fails unless each job passed, or was skipped for files that
+  already passed.
+
+Each job except "Checks" has a hash of the files that it reads. When a job
+passed for the same hash before, it does not run again.
+`scripts/ci-inputs.ts` comes from the template, and
+`scripts/ci-inputs.project.json` adds the files of Memex. To run each job
+without its earlier result, re-run all jobs of the run.
+
+## File sizes
+
+A large file fills the context of an agent and hides how much its parts depend
+on each other. `check:file-size` stops a new file over 20,000 bytes and the
+growth of a larger one. `scripts/baselines/file-size.json` has the accepted
+sizes. Oliver accepted the sizes of 2026-12-13, because a split of each file at
+once is a refactor of the whole application.
+
+So that the files still get smaller, a branch that changes a large source file
+must reduce it, and `check:touched-file-size` fails when it does not. The check
+skips moves with no change, generated files, files of the template, and the few
+settings files that a tool reads whole, which the script lists. When a
+config/manifest file (not source code, such as `template-version.json`) trips
+the limit as entries are added, mark it `linguist-generated` in `.gitattributes`
+with a one-line comment without asking and note it in the handoff.
+
+## Tests that do not run here
+
+A job of `ci.yml` gets no secrets, because it runs the code of the pull
+request. A test that needs a provider key therefore cannot run in it.
+`scripts/ci/left-out-tests.mjs` lists each test that is left out, with its
+reason. Each job prints its part of that list, and fails when an entry names a
+test that does not exist.
+
+The full black box suite is in `black-box-suite.yml`, which the template owns.
+`black-box-schedule.yml` runs it on a schedule and on request, not for each
+pull request.
+
+Three template workflows post to Slack through incoming webhooks. Each one
+logs a line and sends nothing when its secret is not set:
+
+- `main-ci-alert.yml` runs after each CI run, and posts when CI fails on a push
+  to the default branch. Secret: `MAIN_CI_WEBHOOK_URL`.
+- The report job of `black-box-suite.yml` posts a summary of each scheduled
+  full run on `main`. Secret: `BLACK_BOX_WEBHOOK_URL`.
+- `repo-activity.yml` posts repository activity. Secret:
+  `SLACK_REPO_ACTIVITY_WEBHOOK_URL`.
+
+`MAIN_CI_WEBHOOK_URL` and `BLACK_BOX_WEBHOOK_URL` are organization secrets of
+`memexgarden`. `SLACK_REPO_ACTIVITY_WEBHOOK_URL` is a secret of this
+repository, because each repository posts to its own channel.
+
+### Repository activity in Slack
+
+`repo-activity.yml` runs `scripts/repo-activity.ts`, which posts to the Slack
+channel of this repository for these events only:
+
+- A pull request opens, also as a draft, or reopens.
+- A pull request closes. The message tells a merge from a close without a
+  merge.
+- A release is published.
+
+It is separate from `ci.yml` and does not change it. The workflow uses
+`pull_request_target`, so a pull request from a fork also gets a message. That
+event gives the job the secret, so the job checks out only `scripts` and
+`.nvmrc` from the default branch. It never checks out the code of the pull
+request or the release tag.
+
+To set it up, create a Slack app for this repository with the
+`incoming-webhook` bot scope. Enable incoming webhooks and select the activity
+channel of the project. Save the URL in the Actions secret
+`SLACK_REPO_ACTIVITY_WEBHOOK_URL` of this repository.
+
+## Runners
+
+The variable `CI_RUNNER` names the runners of `ci.yml`. Without it, the jobs run
+on GitHub's runners. Jobs on self-hosted runners share a disk, so a job that
+gets a secret or a token that can write stays on GitHub's runners. The agent
+review is such a job, and [its document](agent-review.md) has the details.
+
+## Differences from the template
+
+- The app tests need a running backend, so `ci.yml` has a build job and two
+  shards, and not three shards in one process.
+- The build job restores an older build and builds only the stale parts, and
+  checks the result against the key before the save.

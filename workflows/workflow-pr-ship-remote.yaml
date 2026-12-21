@@ -1,0 +1,15 @@
+id: 7d87abf4-b25f-4f31-a320-eb34d860c494
+name: pr-ship-remote
+description: Run draft CI and local review. Repeat after CI passes to publish.
+version: 1
+jobs:
+  - name: run
+    steps:
+      - name: ship
+        task:
+          type: model_method
+          modelType: command/shell
+          modelName: pr-ship-remote
+          methodName: execute
+          inputs:
+            run: pnpm run pr:ship --remote

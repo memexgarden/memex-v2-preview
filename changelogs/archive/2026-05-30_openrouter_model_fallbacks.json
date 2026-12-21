@@ -1,0 +1,30 @@
+{
+    "date": "2026-05-30",
+    "files": [
+        "backend/scripts/background-workers/runners/pdf-ingestion.mjs",
+        "backend/scripts/background-workers/runners/pdf-ingestion.test.mjs",
+        "backend/src/features/auto-tagging/services/index.ts",
+        "backend/src/features/content-enrichment/logic/speaker-identification.ts",
+        "backend/src/features/images/utils/analyze-image.ts",
+        "backend/src/features/open-router/services/index.ts",
+        "backend/src/features/open-router/services/index.test.ts",
+        "backend/src/features/public-library/services/index.ts",
+        "backend/src/features/search/functions/search-content.ts",
+        "backend/src/features/search/utils/summarize-for-indexing.ts",
+        "backend/src/features/twitter-bot/utils/build-chapter-replies.ts",
+        "backend/src/features/twitter-bot/utils/build-summary-replies.ts",
+        "backend/src/features/twitter-bot/utils/detect-mention-intent.ts",
+        "backend/src/features/twitter-bot/utils/translate-replies.ts",
+        "backend/src/functions/handlers/ai-chat/chat.ts",
+        "backend/src/functions/handlers/ai-chat/chat.test.ts",
+        "backend/src/functions/handlers/ai-chat/stream-chat.ts",
+        "backend/src/functions/handlers/ai-chat/stream-chat.test.ts",
+        "backend/src/functions/test-services.ts",
+        "backend/src/services/test.ts",
+        "backend/src/services/test.test.ts"
+    ],
+    "summary": "OpenRouter chat calls now pass a model config with primary and fallback models, and the OpenRouter service owns the fallback retry. The qwen/qwen3.5-flash-02-23 config falls back to qwen/qwen3.6-35b-a3b, while other model configs retry the same model once for the first implementation.",
+    "breakingChanges": "OpenRouterChatOptions.model changed from a string to an object with primary and fallback fields. Existing backend chat callers should wrap model strings with createOpenRouterChatModelConfig; persisted PDF ingestion job and page model fields remain strings and are converted only at the OpenRouter boundary.",
+    "userFacingImprovements": "PDF OCR, metadata extraction, search planning, AI chat, auto-tagging, public-library classification, and twitter-bot LLM calls are more resilient when OpenRouter reports upstream rate limits or full provider request rejections.",
+    "refactors": "Removed the bespoke PDF OCR rate-limit fallback and centralized fallback behavior inside OpenRouterService for both non-streaming and streaming chat calls."
+}

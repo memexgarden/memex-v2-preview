@@ -1,0 +1,3220 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Memex REST API",
+        "description": "Memex REST API endpoints.",
+        "version": "2026-03-10"
+    },
+    "servers": [
+        {
+            "url": "https://memex.garden/api",
+            "description": "Public edge router"
+        },
+        {
+            "url": "https://memex.garden/api/v1/functions",
+            "description": "Functions API"
+        }
+    ],
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ],
+    "paths": {
+        "/actions/discover": {
+            "post": {
+                "operationId": "discoverActions",
+                "summary": "Discover relevant Memex actions",
+                "description": "Return a compact catalog of API actions relevant to a user request. Each action includes its stable ID, API binding, effect, approval policy, and required scope. This endpoint aids selection only; individual action endpoints remain the authorization authority.",
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "request": {
+                                        "type": "string",
+                                        "description": "The user's intended outcome or request. Omit to receive a compact general catalog."
+                                    },
+                                    "maxActions": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 8,
+                                        "default": 6,
+                                        "description": "Maximum number of action cards to return."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Relevant API action cards",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["actions"],
+                                    "properties": {
+                                        "actions": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "required": [
+                                                    "id",
+                                                    "name",
+                                                    "description",
+                                                    "inputSummary",
+                                                    "effect",
+                                                    "approval",
+                                                    "requiredScopes"
+                                                ],
+                                                "properties": {
+                                                    "id": { "type": "string" },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "description": {
+                                                        "type": "string"
+                                                    },
+                                                    "inputSummary": {
+                                                        "type": "string"
+                                                    },
+                                                    "effect": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "read",
+                                                            "write",
+                                                            "external"
+                                                        ]
+                                                    },
+                                                    "approval": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "none",
+                                                            "required"
+                                                        ]
+                                                    },
+                                                    "requiredScopes": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/execute-action": {
+            "post": {
+                "operationId": "executeAction",
+                "summary": "Execute a canonical Memex action",
+                "description": "The uniform action endpoint. Pass a stable actionId from the action catalogue and its action-specific input object. Legacy endpoints remain compatibility routes.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["actionId", "input"],
+                                "properties": {
+                                    "actionId": { "type": "string" },
+                                    "input": {
+                                        "type": "object",
+                                        "additionalProperties": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Completed action, required user input, or approval request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["status", "actionId"],
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "completed",
+                                                "input_required",
+                                                "approval_required"
+                                            ]
+                                        },
+                                        "actionId": { "type": "string" },
+                                        "output": {},
+                                        "question": { "type": "string" },
+                                        "reason": { "type": "string" },
+                                        "approval": {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/search": {
+            "post": {
+                "operationId": "search",
+                "summary": "Unified search across saved Memex content",
+                "description": "Search saved Memex content. Returns content results, extra entities, resolved references, and optional inline notes. Supports optional reranking.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SearchContentRequest"
+                            },
+                            "examples": {
+                                "basic": {
+                                    "summary": "Search with rerank and content type filters",
+                                    "value": {
+                                        "query": "vector databases",
+                                        "contentTypes": ["web", "pdf"],
+                                        "limit": 20,
+                                        "offset": 0,
+                                        "enableRerank": true,
+                                        "rerankWindow": 100
+                                    }
+                                },
+                                "llmViewSearch": {
+                                    "summary": "LLM-ready search inside a saved view",
+                                    "value": {
+                                        "viewIds": ["view_123"],
+                                        "query": "vector database benchmarks",
+                                        "limit": 10,
+                                        "raw": false
+                                    }
+                                },
+                                "fullViewSearch": {
+                                    "summary": "Full search graph inside a saved view",
+                                    "value": {
+                                        "viewIds": ["view_123"],
+                                        "query": "vector database benchmarks",
+                                        "limit": 10,
+                                        "raw": true,
+                                        "includeNotes": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Search response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SearchContentResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/search-content": {
+            "post": {
+                "operationId": "searchContent",
+                "summary": "Unified search across saved Memex content",
+                "description": "Compatibility alias for `/search`. Returns content results, extra entities, resolved references, and optional inline notes. Supports optional reranking.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SearchContentRequest"
+                            },
+                            "examples": {
+                                "basic": {
+                                    "summary": "Search with rerank and content type filters",
+                                    "value": {
+                                        "query": "vector databases",
+                                        "contentTypes": ["web", "pdf"],
+                                        "limit": 20,
+                                        "offset": 0,
+                                        "enableRerank": true,
+                                        "rerankWindow": 100
+                                    }
+                                },
+                                "llmViewSearch": {
+                                    "summary": "LLM-ready search inside a saved view",
+                                    "value": {
+                                        "viewIds": ["view_123"],
+                                        "query": "vector database benchmarks",
+                                        "limit": 10,
+                                        "raw": false
+                                    }
+                                },
+                                "fullViewSearch": {
+                                    "summary": "Full search graph inside a saved view",
+                                    "value": {
+                                        "viewIds": ["view_123"],
+                                        "query": "vector database benchmarks",
+                                        "limit": 10,
+                                        "raw": true,
+                                        "includeNotes": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Search response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SearchContentResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/save-content-entity": {
+            "post": {
+                "operationId": "saveContentEntity",
+                "summary": "Save content entity",
+                "description": "Save content entities. URL saves can pass data.url with optional metadata and tags.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveContentEntityRequest"
+                            },
+                            "examples": {
+                                "webUrl": {
+                                    "summary": "Save a URL with tags",
+                                    "value": {
+                                        "data": {
+                                            "url": "https://example.com/article"
+                                        },
+                                        "tags": ["reading", "research"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Save response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SaveContentEntityResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/save-content-by-url": {
+            "post": {
+                "operationId": "saveContentByUrl",
+                "summary": "Save content by URL",
+                "description": "Compatibility URL-save endpoint. New integrations should use /save-content-entity with data.url.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveContentByUrlRequest"
+                            },
+                            "examples": {
+                                "web": {
+                                    "summary": "Save a web page with tags",
+                                    "value": {
+                                        "url": "https://example.com/article",
+                                        "tags": ["reading", "research"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Save response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SaveContentByUrlResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/get-available-tag-names": {
+            "post": {
+                "operationId": "getAvailableTagNames",
+                "summary": "Fetch available tag names for the authenticated user",
+                "description": "Returns a deduplicated, alphabetically sorted list of tag names currently available to the authenticated user.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmptyRequest"
+                            },
+                            "examples": {
+                                "default": {
+                                    "summary": "Fetch tag names",
+                                    "value": {}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Available tag names response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetAvailableTagNamesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/list-auto-tagging-rules": {
+            "post": {
+                "operationId": "listAutoTaggingRules",
+                "summary": "List auto-tagging rules for the authenticated user",
+                "description": "Returns the authenticated user's auto-tagging rules.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmptyRequest"
+                            },
+                            "examples": {
+                                "default": {
+                                    "summary": "List auto-tagging rules",
+                                    "value": {}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Auto-tagging rules response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ListAutoTaggingRulesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/create-auto-tagging-rule": {
+            "post": {
+                "operationId": "createAutoTaggingRule",
+                "summary": "Create an auto-tagging rule for the authenticated user",
+                "description": "Creates an auto-tagging rule. Provide `tag_id` or at least one `add_tag_ids` value.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateAutoTaggingRuleRequest"
+                            },
+                            "examples": {
+                                "basic": {
+                                    "summary": "Create a disabled library rule",
+                                    "value": {
+                                        "data": {
+                                            "tag_id": "00000000-0000-0000-0000-000000000000",
+                                            "enabled": false,
+                                            "text_queries": [
+                                                "vector databases"
+                                            ],
+                                            "ai_prompt": "Content about vector databases"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Auto-tagging rule creation response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CreateAutoTaggingRuleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/create-view": {
+            "post": {
+                "operationId": "createView",
+                "summary": "Create a saved view",
+                "description": "Creates a saved view for the authenticated user. A view stores a reusable scope expression that can later be listed or searched.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateViewRequest"
+                            },
+                            "examples": {
+                                "tagScopedView": {
+                                    "summary": "Create a tag-scoped view",
+                                    "value": {
+                                        "title": "AI research",
+                                        "description": "Saved content tagged for AI research",
+                                        "scope": {
+                                            "version": 1,
+                                            "expression": {
+                                                "type": "tag",
+                                                "tagId": "tag_123"
+                                            },
+                                            "defaults": {
+                                                "sortBy": "date-desc",
+                                                "includeNotes": true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Created view response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CreateViewResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/list-views": {
+            "post": {
+                "operationId": "listViews",
+                "summary": "List accessible saved views",
+                "description": "Returns views owned by the authenticated user plus views shared with them. The response also includes tag entities referenced by returned view scopes.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmptyRequest"
+                            },
+                            "examples": {
+                                "default": {
+                                    "summary": "List views",
+                                    "value": {}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "View list response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ListViewsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/execute-view-search": {
+            "post": {
+                "operationId": "executeViewSearch",
+                "summary": "Search inside a saved view",
+                "description": "Runs a full Memex search constrained to the content matched by a saved view. Use `viewId` for an authenticated accessible view, or `token` for a public shared view token. This endpoint returns the full/raw search shape; use `POST /search` with `viewIds` when you need the LLM-ready compact response.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {}
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExecuteViewSearchRequest"
+                            },
+                            "examples": {
+                                "authenticatedView": {
+                                    "summary": "Search an accessible view by ID",
+                                    "value": {
+                                        "viewId": "view_123",
+                                        "query": "vector database benchmarks",
+                                        "limit": 10,
+                                        "enableRerank": true
+                                    }
+                                },
+                                "publicToken": {
+                                    "summary": "Search a public shared view by token",
+                                    "value": {
+                                        "token": "public_view_token",
+                                        "query": "launch notes",
+                                        "limit": 10
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Raw scoped search response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SearchContentFullResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/ensure-shared-library-entry-link": {
+            "post": {
+                "operationId": "ensureSharedLibraryEntryLink",
+                "summary": "Create a public sharing link",
+                "description": "Creates or returns a public share link for a saved content entity owned by the authenticated user. Use `public_link` for view access and `public_link_contribute` for collaborative access.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EnsureSharedLibraryEntryLinkRequest"
+                            },
+                            "examples": {
+                                "viewLink": {
+                                    "summary": "Create a view-only link",
+                                    "value": {
+                                        "contentId": "content_entity_id",
+                                        "accessMode": "public_link"
+                                    }
+                                },
+                                "collaborateLink": {
+                                    "summary": "Create a collaborative link",
+                                    "value": {
+                                        "contentId": "content_entity_id",
+                                        "accessMode": "public_link_contribute"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Public sharing link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SharedLibraryEntryLink"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/list-shared-library-entry-links": {
+            "post": {
+                "operationId": "listSharedLibraryEntryLinks",
+                "summary": "List public sharing links",
+                "description": "Lists public share links for saved content owned by the authenticated user. Optional filters narrow the list by content ID, content type, or public access mode.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ListSharedLibraryEntryLinksRequest"
+                            },
+                            "examples": {
+                                "allLinks": {
+                                    "summary": "List all public sharing links",
+                                    "value": {}
+                                },
+                                "collaborativeLinks": {
+                                    "summary": "List collaborative sharing links",
+                                    "value": {
+                                        "accessMode": "public_link_contribute"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Public sharing links",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ListSharedLibraryEntryLinksResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid bearer token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/agent-create-user": {
+            "post": {
+                "operationId": "agentCreateUser",
+                "summary": "Create an account for a human",
+                "description": "Creates a Memex account for a human during an agent-assisted signup flow. This endpoint requires the `x-agent-service-token` service header.",
+                "security": [
+                    {
+                        "agentServiceToken": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentCreateUserRequest"
+                            },
+                            "examples": {
+                                "default": {
+                                    "summary": "Create a user account",
+                                    "value": {
+                                        "targetUserEmail": "person@example.com",
+                                        "targetUserName": "Person Example"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Created account and API key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentCreateUserResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid agent service token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A user already exists for the requested email address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentCreateUserConflictError"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/get-available-plans": {
+            "post": {
+                "operationId": "getAvailablePlans",
+                "summary": "Fetch current plans",
+                "description": "Returns the live Memex pricing catalog used by usage-balance purchase flows. This endpoint does not require authentication.",
+                "security": [{}],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmptyRequest"
+                            },
+                            "examples": {
+                                "default": {
+                                    "summary": "Fetch available plans",
+                                    "value": {}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Available plans response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AvailablePlansResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/get-content": {
+            "post": {
+                "operationId": "getContent",
+                "summary": "Get the content of a social URL",
+                "description": "Gets a post, profile or video from X, YouTube, TikTok, Instagram, Facebook, LinkedIn, Reddit or Rumble. `save` (default) saves it at its save price; `fetch` stores nothing in the library and costs half the save price. Other URLs fail with `unsupported_content_type`.",
+                "security": [{ "bearerAuth": [] }, { "apiKeyAuth": [] }],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["url"],
+                                "properties": {
+                                    "url": { "type": "string" },
+                                    "mode": {
+                                        "type": "string",
+                                        "enum": ["fetch", "save"],
+                                        "default": "save"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`fetch`: `{ mode, content }` with the item, transcript included, its related items and the raw provider answers. `save`: `{ mode, contentEntityId, sources, annotations }`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "400": { "description": "Invalid or unsupported URL" },
+                    "401": { "description": "Authentication required" },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        },
+        "/checkout": {
+            "post": {
+                "operationId": "checkout",
+                "summary": "Buy a credit pack",
+                "description": "Buys a credit pack. `payment.sharedPaymentToken` charges it right away (send an `Idempotency-Key` header); `useSavedCard` charges the saved card, for signed-in sessions only; with neither the response is a payment link.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CheckoutRequest"
+                            },
+                            "examples": {
+                                "oneTimePlan": {
+                                    "summary": "Buy a credit pack",
+                                    "value": {
+                                        "planId": "credit-pack-1000",
+                                        "payment": {
+                                            "provider": "stripe",
+                                            "sharedPaymentToken": "spt_..."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Checkout response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CheckoutResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required or invalid API key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "useSavedCard without a signed-in session"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "EmptyRequest": {
+                "type": "object",
+                "additionalProperties": false
+            },
+            "ContentEntityType": {
+                "type": "string",
+                "enum": [
+                    "web",
+                    "pdf",
+                    "youtube",
+                    "twitter",
+                    "instagram",
+                    "tiktok",
+                    "facebook",
+                    "linkedin",
+                    "pinterest",
+                    "reddit",
+                    "chatgpt",
+                    "claude",
+                    "annotation",
+                    "image",
+                    "transcribedMedia",
+                    "selector",
+                    "chatThread",
+                    "twitterProfile",
+                    "subreddit",
+                    "youtubeChannel"
+                ],
+                "description": "Exact persisted `content_entity.type` value."
+            },
+            "SearchContentRequest": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Search query text. Supports inline tags like #tag-name."
+                    },
+                    "rewriteQuery": {
+                        "type": "boolean",
+                        "description": "Rewrite query before embedding generation."
+                    },
+                    "tag": {
+                        "type": "string",
+                        "description": "Tag filter string. Multiple values can be comma- or space-separated."
+                    },
+                    "tag_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Explicit tag IDs to filter on."
+                    },
+                    "tagMatchStrategy": {
+                        "type": "string",
+                        "enum": ["AND", "OR"],
+                        "default": "AND"
+                    },
+                    "dateFrom": {
+                        "type": "string",
+                        "description": "Start date filter (free text or date string)."
+                    },
+                    "dateTo": {
+                        "type": "string",
+                        "description": "End date filter (free text or date string)."
+                    },
+                    "timeRange": {
+                        "type": "object",
+                        "properties": {
+                            "start": {
+                                "type": "number",
+                                "description": "Unix timestamp in milliseconds."
+                            },
+                            "end": {
+                                "type": "number",
+                                "description": "Unix timestamp in milliseconds."
+                            }
+                        },
+                        "additionalProperties": false
+                    },
+                    "contentTypes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ContentEntityType"
+                        },
+                        "description": "Restrict search to one or more exact `content_entity.type` values."
+                    },
+                    "sortBy": {
+                        "type": "string",
+                        "enum": ["date-asc", "date-desc"],
+                        "default": "date-desc"
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 0
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 500,
+                        "description": "Maximum number of results returned per call.",
+                        "default": 30
+                    },
+                    "relevanceThreshold": {
+                        "type": "number",
+                        "description": "Semantic relevance threshold for hybrid search."
+                    },
+                    "enableRerank": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "If true and query is non-empty, reranks top candidates with an LLM."
+                    },
+                    "rerankWindow": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "default": 100,
+                        "description": "Maximum candidate window used for reranking."
+                    },
+                    "includeTags": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Includes related tags in the reference payload."
+                    },
+                    "includeNotes": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Includes related notes and each note's own references."
+                    },
+                    "raw": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Response mode switch. Omit or set false for the LLM-ready compact response. Set true for the full machine-readable search graph."
+                    },
+                    "viewIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Restrict search to one or more accessible saved view IDs. Use this when you need LLM-ready or full search responses scoped to views."
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SearchContentResponse": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/SearchContentLlmResponse"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SearchContentFullResponse"
+                    }
+                ],
+                "description": "Search response. Omit `raw` or set `raw: false` for the LLM-ready response; set `raw: true` for the full response."
+            },
+            "SearchMeta": {
+                "type": "object",
+                "required": [
+                    "offset",
+                    "limit",
+                    "returnedCount",
+                    "rerankApplied",
+                    "usageMicrosCharged",
+                    "remainingUsageBalance"
+                ],
+                "properties": {
+                    "offset": {
+                        "type": "integer"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "returnedCount": {
+                        "type": "integer"
+                    },
+                    "rerankApplied": {
+                        "type": "boolean"
+                    },
+                    "usageMicrosCharged": {
+                        "type": "number",
+                        "description": "Dollar-denominated usage micros charged for the search request. 1,000,000 micros equals $1.00."
+                    },
+                    "remainingUsageBalance": {
+                        "type": "object",
+                        "required": [
+                            "usageBalancePaygMicros",
+                            "usageBalanceSubscriptionMicros",
+                            "total"
+                        ],
+                        "properties": {
+                            "usageBalancePaygMicros": {
+                                "type": "number",
+                                "description": "Remaining pay-as-you-go balance in USD micros."
+                            },
+                            "usageBalanceSubscriptionMicros": {
+                                "type": "number",
+                                "description": "Remaining subscription balance in USD micros."
+                            },
+                            "total": {
+                                "type": "number",
+                                "description": "Total remaining usage balance in USD micros."
+                            }
+                        }
+                    }
+                }
+            },
+            "ResultReferences": {
+                "type": "object",
+                "required": ["contentEntityIds", "tagIds"],
+                "properties": {
+                    "contentEntityIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "tagIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SearchResultEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntity"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "annotations": {
+                                "type": "array",
+                                "description": "Present when `includeNotes` is true. Each annotation `text` is compiled with resolved references inline.",
+                                "items": {
+                                    "$ref": "#/components/schemas/SearchResultAnnotation"
+                                }
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "SearchResultAnnotation": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntity"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["resolvedReferences"],
+                        "properties": {
+                            "resolvedReferences": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ContentEntity"
+                                }
+                            },
+                            "text": {
+                                "type": "string",
+                                "description": "Compiled annotation text with resolved references inline."
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "SaveContentEntityRequest": {
+                "type": "object",
+                "required": ["data"],
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "required": ["url"],
+                        "properties": {
+                            "url": {
+                                "type": "string",
+                                "format": "uri"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "description": {
+                                "type": "string"
+                            },
+                            "html": {
+                                "type": "string",
+                                "description": "Optional HTML body for web saves."
+                            }
+                        },
+                        "additionalProperties": true
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Tag names. Missing tags are created and attached."
+                    },
+                    "includeHtml": {
+                        "type": "boolean",
+                        "description": "If true, the response includes HTML on web entities."
+                    },
+                    "responseMode": {
+                        "type": "string",
+                        "enum": ["content", "receipt"],
+                        "description": "Use receipt to return after the processing request is queued instead of waiting for entity data."
+                    }
+                },
+                "additionalProperties": true
+            },
+            "SaveContentEntityResponse": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "required": ["entity", "entities", "isNew"],
+                        "properties": {
+                            "entity": {
+                                "$ref": "#/components/schemas/ContentEntity"
+                            },
+                            "entities": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ContentEntity"
+                                }
+                            },
+                            "tags": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/TagEntity"
+                                }
+                            },
+                            "isNew": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "required": ["ok", "processingRequestId"],
+                        "properties": {
+                            "ok": {
+                                "type": "boolean",
+                                "const": true
+                            },
+                            "processingRequestId": {
+                                "type": "string",
+                                "format": "uuid"
+                            }
+                        }
+                    }
+                ]
+            },
+            "SaveContentByUrlRequest": {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Tag names. Missing tags are created and attached."
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "html": {
+                        "type": "string",
+                        "description": "Optional HTML body for web saves."
+                    },
+                    "full_text": {
+                        "type": "string",
+                        "description": "Optional extracted plain text for web saves."
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SaveContentByUrlResponse": {
+                "type": "object",
+                "required": ["entity", "tags", "isNew"],
+                "properties": {
+                    "entity": {
+                        "$ref": "#/components/schemas/ContentEntity"
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TagEntity"
+                        }
+                    },
+                    "isNew": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "GetAvailableTagNamesResponse": {
+                "type": "object",
+                "required": ["tagNames"],
+                "properties": {
+                    "tagNames": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Distinct tag names available to the authenticated user, sorted alphabetically."
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AutoTaggingRule": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "created_at",
+                    "updated_at",
+                    "tag_id",
+                    "add_tag_ids",
+                    "user_id",
+                    "enabled",
+                    "text_queries",
+                    "ai_prompt",
+                    "content_types",
+                    "condition_expression"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "created_at": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    },
+                    "updated_at": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    },
+                    "tag_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Primary tag applied by this rule."
+                    },
+                    "add_tag_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Tag IDs applied by this rule."
+                    },
+                    "user_id": {
+                        "type": "string"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "text_queries": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "ai_prompt": {
+                        "type": ["string", "null"]
+                    },
+                    "content_types": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ContentEntityType"
+                        }
+                    },
+                    "condition_expression": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AutoTaggingConditionExpression"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AutoTaggingConditionExpression": {
+                "type": "object",
+                "description": "Auto-tagging condition expression tree. Supported node types include contentType, tag, keyword, aiPrompt, group, and not.",
+                "required": ["type"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "contentType",
+                            "tag",
+                            "keyword",
+                            "aiPrompt",
+                            "group",
+                            "not"
+                        ]
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ListAutoTaggingRulesResponse": {
+                "type": "object",
+                "required": ["rules"],
+                "properties": {
+                    "rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AutoTaggingRule"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "CreateAutoTaggingRuleRequest": {
+                "type": "object",
+                "required": ["data"],
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "tag_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Primary tag ID. Required when add_tag_ids is omitted."
+                            },
+                            "add_tag_ids": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "description": "Tag IDs to apply. At least one tag_id or add_tag_ids value is required."
+                            },
+                            "enabled": {
+                                "type": "boolean",
+                                "default": false
+                            },
+                            "text_queries": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "ai_prompt": {
+                                "type": ["string", "null"]
+                            },
+                            "content_types": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ContentEntityType"
+                                }
+                            },
+                            "condition_expression": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/AutoTaggingConditionExpression"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "additionalProperties": false
+                    }
+                },
+                "additionalProperties": false
+            },
+            "CreateAutoTaggingRuleResponse": {
+                "type": "object",
+                "required": ["ruleId"],
+                "properties": {
+                    "ruleId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SharedLibraryEntryAccessMode": {
+                "type": "string",
+                "enum": ["public_link", "public_link_contribute"],
+                "description": "`public_link` grants view access. `public_link_contribute` grants collaborative access."
+            },
+            "EnsureSharedLibraryEntryLinkRequest": {
+                "type": "object",
+                "required": ["contentId", "accessMode"],
+                "properties": {
+                    "contentId": {
+                        "type": "string",
+                        "description": "Saved content entity ID to share."
+                    },
+                    "accessMode": {
+                        "$ref": "#/components/schemas/SharedLibraryEntryAccessMode"
+                    },
+                    "unsavedContent": {
+                        "type": "object",
+                        "description": "Optional unsaved content payload. If the content ID is not already saved, Memex can save this entity before creating the share link.",
+                        "required": ["clientReferenceId", "entity"],
+                        "properties": {
+                            "clientReferenceId": {
+                                "type": "string"
+                            },
+                            "entity": {
+                                "type": "object",
+                                "required": ["type"],
+                                "properties": {
+                                    "type": {
+                                        "$ref": "#/components/schemas/ContentEntityType"
+                                    }
+                                },
+                                "additionalProperties": true
+                            }
+                        },
+                        "additionalProperties": false
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SharedLibraryEntryLink": {
+                "type": "object",
+                "required": [
+                    "sharedResourceId",
+                    "accessMode",
+                    "contentId",
+                    "contentType",
+                    "createdAt",
+                    "publicToken"
+                ],
+                "properties": {
+                    "sharedResourceId": {
+                        "type": "string"
+                    },
+                    "accessMode": {
+                        "$ref": "#/components/schemas/SharedLibraryEntryAccessMode"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "contentId": {
+                        "type": "string"
+                    },
+                    "contentType": {
+                        "$ref": "#/components/schemas/ContentEntityType"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "publicToken": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ListSharedLibraryEntryLinksRequest": {
+                "type": "object",
+                "properties": {
+                    "accessMode": {
+                        "$ref": "#/components/schemas/SharedLibraryEntryAccessMode"
+                    },
+                    "contentId": {
+                        "type": "string",
+                        "description": "Optional saved content entity ID to filter by."
+                    },
+                    "contentType": {
+                        "$ref": "#/components/schemas/ContentEntityType"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ListSharedLibraryEntryLinksResponse": {
+                "type": "object",
+                "required": ["links"],
+                "properties": {
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SharedLibraryEntryLink"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AgentCreateUserRequest": {
+                "type": "object",
+                "required": ["targetUserEmail"],
+                "properties": {
+                    "targetUserEmail": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "targetUserName": {
+                        "type": "string"
+                    },
+                    "targetUserPicture": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AgentCreateUserResponse": {
+                "type": "object",
+                "required": [
+                    "userId",
+                    "userEmail",
+                    "isNewUser",
+                    "apiKey",
+                    "recoveryHint"
+                ],
+                "properties": {
+                    "userId": {
+                        "type": "string"
+                    },
+                    "userEmail": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "isNewUser": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "apiKey": {
+                        "type": "string"
+                    },
+                    "recoveryHint": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AgentCreateUserConflictError": {
+                "type": "object",
+                "required": ["error", "message", "userEmail", "recoveryHint"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "const": "USER_ALREADY_EXISTS"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "userEmail": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "recoveryHint": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AvailablePlan": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "tierId",
+                    "planName",
+                    "pricingMode",
+                    "billingPeriod",
+                    "variantId",
+                    "currency",
+                    "amount",
+                    "usageBalanceMicrosIncluded",
+                    "isSubscription"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "tierId": {
+                        "type": "string",
+                        "enum": [
+                            "starter",
+                            "reader",
+                            "unlimited",
+                            "analyst",
+                            "creator",
+                            "lifetime"
+                        ]
+                    },
+                    "planName": {
+                        "type": "string"
+                    },
+                    "pricingMode": {
+                        "type": "string",
+                        "enum": ["payg", "subscription", "topup"]
+                    },
+                    "billingPeriod": {
+                        "type": "string",
+                        "enum": ["one_time", "monthly", "yearly"]
+                    },
+                    "variantId": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "currency": {
+                        "type": "string",
+                        "const": "USD"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "usageBalanceMicrosIncluded": {
+                        "type": "number",
+                        "description": "Explicit usage-balance allocation in USD micros. This is independent of the amount paid."
+                    },
+                    "isSubscription": {
+                        "type": "boolean"
+                    },
+                    "isPublic": {
+                        "type": "boolean"
+                    },
+                    "setsCurrentPlan": {
+                        "type": "boolean"
+                    },
+                    "topUpForPlanId": {
+                        "type": "string"
+                    },
+                    "productId": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    }
+                },
+                "additionalProperties": false
+            },
+            "AvailablePlansResponse": {
+                "type": "object",
+                "required": [
+                    "environment",
+                    "isProduction",
+                    "plans",
+                    "recoveryHint"
+                ],
+                "properties": {
+                    "environment": {
+                        "type": "string",
+                        "enum": ["production", "development", "unknown"]
+                    },
+                    "isProduction": {
+                        "type": "boolean"
+                    },
+                    "defaultPlanId": {
+                        "type": "string"
+                    },
+                    "plans": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AvailablePlan"
+                        }
+                    },
+                    "recoveryHint": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "CheckoutRequest": {
+                "type": "object",
+                "properties": {
+                    "planId": {
+                        "type": "string",
+                        "description": "Required unless variantId is supplied."
+                    },
+                    "variantId": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ],
+                        "description": "Required unless planId is supplied."
+                    },
+                    "payment": {
+                        "type": "object",
+                        "required": ["provider", "sharedPaymentToken"],
+                        "properties": {
+                            "provider": {
+                                "type": "string",
+                                "const": "stripe"
+                            },
+                            "sharedPaymentToken": {
+                                "type": "string",
+                                "description": "Stripe Shared Payment Token issued to Memex.Garden."
+                            }
+                        },
+                        "additionalProperties": false
+                    },
+                    "useSavedCard": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Signed-in sessions only."
+                    },
+                    "purchaseId": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "CheckoutResponse": {
+                "type": "object",
+                "required": ["status", "planId"],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "succeeded",
+                            "requires_action",
+                            "processing",
+                            "payment_link"
+                        ]
+                    },
+                    "planId": {
+                        "type": "string"
+                    },
+                    "paymentIntentId": {
+                        "type": "string"
+                    },
+                    "checkoutUrl": {
+                        "type": "string",
+                        "description": "Link for the user to pay (payment_link)."
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "entitlement": {
+                        "type": ["object", "null"]
+                    },
+                    "usageBalanceMicrosGranted": {
+                        "type": "number",
+                        "description": "Usage balance granted in USD micros. 1,000,000 micros equals $1.00."
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ContentEntity": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/WebContentEntity"
+                    },
+                    {
+                        "$ref": "#/components/schemas/TweetContentEntity"
+                    },
+                    {
+                        "$ref": "#/components/schemas/YoutubeContentEntity"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ImageContentEntity"
+                    },
+                    {
+                        "$ref": "#/components/schemas/RedditContentEntity"
+                    },
+                    {
+                        "$ref": "#/components/schemas/OtherContentEntity"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                        "web": "#/components/schemas/WebContentEntity",
+                        "twitter": "#/components/schemas/TweetContentEntity",
+                        "youtube": "#/components/schemas/YoutubeContentEntity",
+                        "image": "#/components/schemas/ImageContentEntity",
+                        "reddit": "#/components/schemas/RedditContentEntity"
+                    }
+                },
+                "description": "Union over Memex content entities. API-facing documented variants are web, twitter (tweets), youtube, image, and reddit."
+            },
+            "ContentEntityBase": {
+                "type": "object",
+                "required": ["id", "type", "created_at", "updated_at"],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "$ref": "#/components/schemas/ContentEntityType"
+                    },
+                    "created_at": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    },
+                    "updated_at": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    },
+                    "user_id": {
+                        "type": "string",
+                        "description": "Owner user ID when present."
+                    },
+                    "external_id": {
+                        "type": "string",
+                        "description": "Deterministic/shared external identifier."
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "Resolved source URL when Memex can derive a stable reference link for this entity."
+                    },
+                    "tag_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Tag IDs linked directly to this entity."
+                    },
+                    "reference_content_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Referenced content entity IDs."
+                    }
+                },
+                "additionalProperties": true
+            },
+            "WebContentEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntityBase"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["type", "title", "url", "normalized_url"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "web"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "url": {
+                                "type": "string"
+                            },
+                            "normalized_url": {
+                                "type": "string"
+                            },
+                            "canonical_url": {
+                                "type": "string"
+                            },
+                            "favicon_url": {
+                                "type": "string"
+                            },
+                            "description": {
+                                "type": "string"
+                            },
+                            "keywords": {
+                                "type": "string"
+                            },
+                            "author": {
+                                "type": "string"
+                            },
+                            "date": {
+                                "type": "string"
+                            },
+                            "html": {
+                                "type": "string"
+                            },
+                            "full_text": {
+                                "type": "string"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "TweetContentEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntityBase"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "type",
+                            "author_name",
+                            "author_handle",
+                            "text"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "twitter"
+                            },
+                            "author_name": {
+                                "type": "string"
+                            },
+                            "author_handle": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "text": {
+                                "type": "string"
+                            },
+                            "published_at": {
+                                "type": "number",
+                                "description": "Unix timestamp in milliseconds."
+                            },
+                            "save_type": {
+                                "type": "string",
+                                "enum": ["like", "retweet", "bookmark"]
+                            },
+                            "videos": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/TweetVideo"
+                                }
+                            },
+                            "images": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "image_analysis": {
+                                "$ref": "#/components/schemas/ImageAnalysisMap"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "YoutubeContentEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntityBase"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "type",
+                            "title",
+                            "description",
+                            "thumbnail_url",
+                            "published_at"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "youtube"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "description": {
+                                "type": "string"
+                            },
+                            "thumbnail_url": {
+                                "type": "string"
+                            },
+                            "published_at": {
+                                "type": "number",
+                                "description": "Unix timestamp in milliseconds."
+                            },
+                            "transcript": {
+                                "type": "object",
+                                "description": "Map of language code to transcript segments.",
+                                "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/YoutubeTranscriptSegment"
+                                    }
+                                }
+                            },
+                            "summary": {
+                                "type": "object",
+                                "description": "Map of language code to generated summary text.",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "ImageContentEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntityBase"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["type", "description"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "image"
+                            },
+                            "description": {
+                                "type": "string"
+                            },
+                            "original_url": {
+                                "type": "string"
+                            },
+                            "is_reference": {
+                                "type": "boolean"
+                            },
+                            "source_url": {
+                                "type": "string"
+                            },
+                            "source_title": {
+                                "type": "string"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "RedditContentEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntityBase"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "type",
+                            "text",
+                            "author_name",
+                            "author_handle"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "const": "reddit"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "text": {
+                                "type": "string"
+                            },
+                            "author_name": {
+                                "type": "string"
+                            },
+                            "author_handle": {
+                                "type": "string"
+                            },
+                            "author_favicon_url": {
+                                "type": "string"
+                            },
+                            "subreddit_favicon_url": {
+                                "type": "string"
+                            },
+                            "media_urls": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "videos": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RedditVideo"
+                                }
+                            },
+                            "permalink": {
+                                "type": "string"
+                            },
+                            "subreddit_id": {
+                                "type": "string"
+                            },
+                            "subreddit_name": {
+                                "type": "string"
+                            },
+                            "image_analysis": {
+                                "$ref": "#/components/schemas/ImageAnalysisMap"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "OtherContentEntity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ContentEntityBase"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "pdf",
+                                    "instagram",
+                                    "tiktok",
+                                    "facebook",
+                                    "linkedin",
+                                    "pinterest",
+                                    "chatgpt",
+                                    "claude",
+                                    "annotation",
+                                    "transcribedMedia",
+                                    "selector",
+                                    "chatThread",
+                                    "twitterProfile",
+                                    "subreddit",
+                                    "youtubeChannel"
+                                ]
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "TweetVideo": {
+                "type": "object",
+                "required": ["variants"],
+                "properties": {
+                    "variants": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TweetMediaVariant"
+                        }
+                    },
+                    "duration": {
+                        "type": "number"
+                    },
+                    "preview_url": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "TweetMediaVariant": {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                    "content_type": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "bitrate": {
+                        "type": "number"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "RedditVideo": {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                    "url": {
+                        "type": "string"
+                    },
+                    "preview_url": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ImageAnalysisMap": {
+                "type": "object",
+                "description": "Map of image URL to an analysis object.",
+                "additionalProperties": {
+                    "$ref": "#/components/schemas/ImageAnalysisEntry"
+                }
+            },
+            "ImageAnalysisEntry": {
+                "type": "object",
+                "required": ["description"],
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "YoutubeTranscriptSegment": {
+                "type": "object",
+                "required": ["offset", "text", "duration"],
+                "properties": {
+                    "offset": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "duration": {
+                        "type": "number"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "TagEntity": {
+                "type": "object",
+                "required": ["id", "name"],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    },
+                    "updated_at": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    }
+                },
+                "additionalProperties": true
+            },
+            "UnauthorizedError": {
+                "type": "object",
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "example": "Unauthorized"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "InternalServerError": {
+                "type": "object",
+                "required": ["error", "message"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "example": "Internal server error"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ViewExpressionOperator": {
+                "type": "string",
+                "enum": ["AND", "OR"]
+            },
+            "ViewQueryExpression": {
+                "type": "object",
+                "required": ["type", "text"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "query"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewTagExpression": {
+                "type": "object",
+                "required": ["type", "tagId"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "tag"
+                    },
+                    "tagId": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewContentTypeExpression": {
+                "type": "object",
+                "required": ["type", "contentType"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "contentType"
+                    },
+                    "contentType": {
+                        "$ref": "#/components/schemas/ContentEntityType"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewTimeExpression": {
+                "type": "object",
+                "required": ["type", "field"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "time"
+                    },
+                    "field": {
+                        "type": "string",
+                        "enum": ["contentCreatedAt"]
+                    },
+                    "start": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    },
+                    "end": {
+                        "type": "number",
+                        "description": "Unix timestamp in milliseconds."
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewLibraryExpression": {
+                "type": "object",
+                "required": ["type"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "library"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewGroupExpression": {
+                "type": "object",
+                "required": ["type", "operator", "children"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "group"
+                    },
+                    "operator": {
+                        "$ref": "#/components/schemas/ViewExpressionOperator"
+                    },
+                    "children": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "$ref": "#/components/schemas/ViewExpression"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewNotExpression": {
+                "type": "object",
+                "required": ["type", "child"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "not"
+                    },
+                    "child": {
+                        "$ref": "#/components/schemas/ViewExpression"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewExpression": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/ViewQueryExpression"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ViewTagExpression"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ViewContentTypeExpression"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ViewTimeExpression"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ViewLibraryExpression"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ViewGroupExpression"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ViewNotExpression"
+                    }
+                ]
+            },
+            "ViewScopeV1": {
+                "type": "object",
+                "required": ["version", "expression"],
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "const": 1
+                    },
+                    "expression": {
+                        "$ref": "#/components/schemas/ViewExpression"
+                    },
+                    "defaults": {
+                        "type": "object",
+                        "properties": {
+                            "sortBy": {
+                                "type": "string",
+                                "enum": ["date-desc", "date-asc"]
+                            },
+                            "includeNotes": {
+                                "type": "boolean"
+                            }
+                        },
+                        "additionalProperties": false
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewEntity": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "userId",
+                    "title",
+                    "description",
+                    "scope",
+                    "createdAt",
+                    "updatedAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "favicon": {
+                        "type": "string"
+                    },
+                    "scope": {
+                        "$ref": "#/components/schemas/ViewScopeV1"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewAccessRole": {
+                "type": "string",
+                "enum": ["owner", "viewer", "writer"]
+            },
+            "ViewAccessSummary": {
+                "type": "object",
+                "required": ["ownerUserId", "writeUserIds", "readUserIds"],
+                "properties": {
+                    "ownerUserId": {
+                        "type": "string"
+                    },
+                    "writeUserIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "readUserIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ViewSharingSummary": {
+                "type": "object",
+                "required": ["sharedResourceId", "accessMode", "grants"],
+                "properties": {
+                    "sharedResourceId": {
+                        "type": "string"
+                    },
+                    "accessMode": {
+                        "type": "string",
+                        "enum": [
+                            "public_link",
+                            "public_link_contribute",
+                            "private"
+                        ]
+                    },
+                    "publicToken": {
+                        "type": "string"
+                    },
+                    "grants": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "additionalProperties": true
+            },
+            "PublicUserProfile": {
+                "type": "object",
+                "required": ["userId"],
+                "properties": {
+                    "userId": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": ["string", "null"]
+                    },
+                    "bio": {
+                        "type": ["string", "null"]
+                    },
+                    "picture": {
+                        "type": ["string", "null"]
+                    },
+                    "socials": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ViewListItem": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ViewEntity"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["accessRole"],
+                        "properties": {
+                            "accessRole": {
+                                "$ref": "#/components/schemas/ViewAccessRole"
+                            },
+                            "access": {
+                                "$ref": "#/components/schemas/ViewAccessSummary"
+                            },
+                            "ownerProfile": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/PublicUserProfile"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "sharing": {
+                                "$ref": "#/components/schemas/ViewSharingSummary"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                ]
+            },
+            "CreateViewRequest": {
+                "type": "object",
+                "required": ["title", "scope"],
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "favicon": {
+                        "type": "string"
+                    },
+                    "scope": {
+                        "$ref": "#/components/schemas/ViewScopeV1"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "CreateViewResponse": {
+                "type": "object",
+                "required": ["view"],
+                "properties": {
+                    "view": {
+                        "$ref": "#/components/schemas/ViewEntity"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ListViewsResponse": {
+                "type": "object",
+                "required": ["views", "tagEntities"],
+                "properties": {
+                    "views": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ViewListItem"
+                        }
+                    },
+                    "tagEntities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TagEntity"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ExecuteViewSearchRequest": {
+                "type": "object",
+                "anyOf": [
+                    {
+                        "required": ["viewId"]
+                    },
+                    {
+                        "required": ["token"]
+                    }
+                ],
+                "properties": {
+                    "viewId": {
+                        "type": "string",
+                        "description": "Saved view ID accessible to the authenticated user."
+                    },
+                    "token": {
+                        "type": "string",
+                        "description": "Public token for a shared view. Can be used without bearer auth when the view is public."
+                    },
+                    "query": {
+                        "type": "string"
+                    },
+                    "rewriteQuery": {
+                        "type": "boolean"
+                    },
+                    "forceFullQueryProcessing": {
+                        "type": "boolean"
+                    },
+                    "enableRerank": {
+                        "type": "boolean"
+                    },
+                    "rerankWindow": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                    },
+                    "includeChunkContext": {
+                        "type": "boolean"
+                    },
+                    "tagIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Optional tag IDs to further filter the view. IDs must already belong to the view scope."
+                    },
+                    "contentTypes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ContentEntityType"
+                        }
+                    },
+                    "timeRange": {
+                        "type": "object",
+                        "properties": {
+                            "start": {
+                                "type": "number",
+                                "description": "Unix timestamp in milliseconds."
+                            },
+                            "end": {
+                                "type": "number",
+                                "description": "Unix timestamp in milliseconds."
+                            }
+                        },
+                        "additionalProperties": false
+                    },
+                    "sortBy": {
+                        "type": "string",
+                        "enum": ["date-desc", "date-asc"]
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 0
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 500,
+                        "default": 30
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SearchContentFullResponse": {
+                "type": "object",
+                "required": [
+                    "results",
+                    "extraEntities",
+                    "referencesByResultId",
+                    "referencedEntities",
+                    "referencedTags",
+                    "meta"
+                ],
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "description": "Search results. When `includeNotes` is true, each result includes an `annotations` array.",
+                        "items": {
+                            "$ref": "#/components/schemas/SearchResultEntity"
+                        }
+                    },
+                    "extraEntities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ContentEntity"
+                        }
+                    },
+                    "referencesByResultId": {
+                        "type": "object",
+                        "description": "Map of result content ID to referenced content/tag IDs.",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/ResultReferences"
+                        }
+                    },
+                    "referencedEntities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ContentEntity"
+                        }
+                    },
+                    "referencedTags": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TagEntity"
+                        }
+                    },
+                    "meta": {
+                        "$ref": "#/components/schemas/SearchMeta"
+                    },
+                    "error": {
+                        "type": "string",
+                        "description": "Present when search execution fails."
+                    }
+                },
+                "description": "Full machine-readable search response returned when `raw` is `true`. Includes search graph fields for programmatic processing."
+            },
+            "SearchContentLlmResponse": {
+                "type": "object",
+                "description": "LLM-ready compact search response returned when `raw` is omitted or `false`.",
+                "required": ["results", "meta"],
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SearchContentLlmResult"
+                        }
+                    },
+                    "meta": {
+                        "$ref": "#/components/schemas/SearchMeta"
+                    },
+                    "error": {
+                        "type": "string",
+                        "description": "Present when search execution fails."
+                    },
+                    "errorCode": {
+                        "type": "string",
+                        "enum": ["INSUFFICIENT_CREDITS"]
+                    },
+                    "upgradeOptions": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                },
+                "additionalProperties": true
+            },
+            "SearchContentLlmResult": {
+                "type": "object",
+                "required": ["type", "url", "createdAt", "text"],
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "oneOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "Compiled, LLM-friendly text for the result. Web HTML is normalized and annotations are resolved inline when possible."
+                    },
+                    "media": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SearchContentLlmMedia"
+                        }
+                    },
+                    "references": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/SearchContentLlmReference"
+                        }
+                    },
+                    "user_notes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SearchContentLlmReference"
+                        }
+                    }
+                },
+                "additionalProperties": true
+            },
+            "SearchContentLlmReference": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/SearchContentLlmResult"
+                    }
+                ]
+            },
+            "SearchContentLlmMedia": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "imageDescription": {
+                        "type": "string"
+                    },
+                    "transcriptChunks": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "assetUrls": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "additionalProperties": true
+            }
+        },
+        "responses": {
+            "InternalServerError": {
+                "description": "Unexpected server error",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/InternalServerError"
+                        }
+                    }
+                }
+            }
+        },
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer"
+            },
+            "apiKeyAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-Api-Key"
+            },
+            "agentServiceToken": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "x-agent-service-token"
+            }
+        }
+    }
+}

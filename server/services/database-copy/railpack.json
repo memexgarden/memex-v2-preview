@@ -1,0 +1,11 @@
+{
+    "$schema": "https://schema.railpack.com",
+    "provider": "node",
+    "packages": {
+        "node": "24"
+    },
+    "deploy": {
+        "aptPackages": ["...", "postgresql-client"],
+        "startCommand": "sh /app/run.sh"
+    }
+}

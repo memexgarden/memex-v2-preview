@@ -1,0 +1,12 @@
+{
+    "extends": "./tsconfig.checker.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "../../../build/client/mobile/tsconfig.tests.tsbuildinfo"
+    },
+    "exclude": [
+        "../../../common/**/*.test.ts",
+        "../../../common/**/*.test.tsx",
+        "../../../common/**/*.spec.ts",
+        "../../../common/**/*.spec.tsx"
+    ]
+}

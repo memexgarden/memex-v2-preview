@@ -1,0 +1,21 @@
+{
+    "compilerOptions": {
+        "incremental": true,
+        "tsBuildInfoFile": "build/tsc/default.tsbuildinfo",
+        "target": "es2022",
+        "module": "es2022",
+        "useDefineForClassFields": true,
+        "allowImportingTsExtensions": true,
+        "strict": true,
+        "moduleResolution": "bundler",
+        "esModuleInterop": true,
+        "noImplicitAny": true,
+        "skipLibCheck": true,
+        "isolatedModules": true,
+        "noEmit": true,
+        "resolveJsonModule": true,
+        "forceConsistentCasingInFileNames": false,
+        "allowSyntheticDefaultImports": true
+    },
+    "exclude": ["**/vendored/**"]
+}

@@ -1,0 +1,14 @@
+{
+    "title": "AI Search",
+    "subtitle": "with 15k saved items",
+    "headline": "5×",
+    "start": {
+        "value": 16.3,
+        "label": "16.3 s"
+    },
+    "end": {
+        "value": 3,
+        "label": "3 s"
+    },
+    "seed": 21
+}

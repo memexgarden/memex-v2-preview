@@ -1,0 +1,31 @@
+{
+    "fallbackVideoTranscript": {
+        "text": "Fallback Reddit transcript about recovery habits, sunlight, and sleep consistency.",
+        "segments": [
+            {
+                "text": "Fallback Reddit transcript about recovery habits, sunlight, and sleep consistency.",
+                "start": 0,
+                "end": 4
+            }
+        ],
+        "transcription_info": {
+            "language": "en"
+        }
+    },
+    "inlineImageDescription": "Description: supplement screenshot, reference image, article preview, notes",
+    "videoSummary": "Video about recovery habits, sunlight, and building better daily routines.",
+    "videoThumbnailDescription": "Description: talking head, podcast clip, bold caption, studio frame",
+    "videoTranscript": {
+        "text": "Reddit video transcript about recovery habits, sunlight, and better daily routines.",
+        "segments": [
+            {
+                "text": "Reddit video transcript about recovery habits, sunlight, and better daily routines.",
+                "start": 0,
+                "end": 4
+            }
+        ],
+        "transcription_info": {
+            "language": "en"
+        }
+    }
+}

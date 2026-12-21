@@ -1,0 +1,12 @@
+{
+    "extends": "./tsconfig.checker.json",
+    "exclude": [
+        "src/features/help/featurebase-sdk.js",
+        "src/features/icons/services/generated-icons.ts",
+        "../common/**/vendored/**",
+        "../common/**/*.test.ts",
+        "../common/**/*.test.tsx",
+        "../common/**/*.spec.ts",
+        "../common/**/*.spec.tsx"
+    ]
+}

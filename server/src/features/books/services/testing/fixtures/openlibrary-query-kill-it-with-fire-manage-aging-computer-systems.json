@@ -1,0 +1,115 @@
+{
+    "numFound": 2,
+    "start": 0,
+    "numFoundExact": true,
+    "num_found": 2,
+    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+    "q": "Kill It with Fire Manage Aging Computer Systems",
+    "offset": null,
+    "docs": [
+        {
+            "author_key": ["OL9095873A"],
+            "author_name": ["Marianne Bellotti"],
+            "cover_i": 10597716,
+            "edition_key": ["OL59817401M", "OL31915318M"],
+            "first_publish_year": 2021,
+            "isbn": [
+                "9781718501188",
+                "1718501188",
+                "9781718501195",
+                "1718501196"
+            ],
+            "key": "/works/OL24176408W",
+            "number_of_pages_median": 248,
+            "publisher": ["No Starch Press", "Penguin"],
+            "title": "Kill It with Fire",
+            "subject": [
+                "Mathematics",
+                "Management",
+                "Computer science",
+                "Software engineering"
+            ],
+            "editions": {
+                "numFound": 2,
+                "start": 0,
+                "numFoundExact": true,
+                "docs": [
+                    {
+                        "key": "/books/OL31915318M",
+                        "title": "Kill It with Fire",
+                        "subtitle": "Manage Aging Computer Systems",
+                        "cover_i": 10597716,
+                        "publisher": ["No Starch Press"],
+                        "isbn": ["9781718501188", "1718501188"]
+                    }
+                ]
+            }
+        },
+        {
+            "author_key": ["OL2828233A"],
+            "author_name": ["Matt Fox"],
+            "cover_i": 6647594,
+            "edition_key": ["OL26406507M", "OL7981389M"],
+            "first_publish_year": 2006,
+            "isbn": [
+                "078647257X",
+                "9780752226255",
+                "0752226258",
+                "9780786472574"
+            ],
+            "key": "/works/OL8473174W",
+            "number_of_pages_median": 463,
+            "publisher": [
+                "McFarland & Company Inc., Publishers",
+                "Boxtree Ltd"
+            ],
+            "title": "The Video Games Guide",
+            "subject": [
+                "Video games",
+                "Videogames",
+                "Reviews",
+                "Reference guide",
+                "Atari",
+                "Atari 2600",
+                "Nintendo Entertainment System",
+                "NES",
+                "Super Nintendo Entertainment System",
+                "SNES",
+                "Computer Games",
+                "Arcade",
+                "Console",
+                "Playstation",
+                "Xbox",
+                "Nintendo 64",
+                "N64",
+                "PC",
+                "Personal Computer",
+                "Sinclair ZX Spectrum",
+                "BBC Micro",
+                "Vic-20",
+                "Commodore 64",
+                "Commodore Amiga",
+                "Panasonic 3DO",
+                "Nintendo Wii",
+                "Computer games",
+                "Handbooks, manuals",
+                "History"
+            ],
+            "editions": {
+                "numFound": 2,
+                "start": 0,
+                "numFoundExact": true,
+                "docs": [
+                    {
+                        "key": "/books/OL26406507M",
+                        "title": "The Video Games Guide: Second Edition",
+                        "subtitle": "1,000+ Arcade, Console and Computer Games, 1962–2012",
+                        "cover_i": 8106801,
+                        "publisher": ["McFarland & Company Inc., Publishers"],
+                        "isbn": ["9780786472574", "078647257X"]
+                    }
+                ]
+            }
+        }
+    ]
+}

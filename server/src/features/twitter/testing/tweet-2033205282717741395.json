@@ -1,0 +1,458 @@
+{
+    "result": {
+        "tweetResult": {
+            "result": {
+                "__typename": "Tweet",
+                "core": {
+                    "user_results": {
+                        "result": {
+                            "__typename": "User",
+                            "affiliates_highlighted_label": {
+                                "label": {
+                                    "badge": {
+                                        "url": "https://pbs.twimg.com/profile_images/2031128982469365762/74e1910Z_bigger.jpg"
+                                    },
+                                    "description": "skye",
+                                    "url": {
+                                        "url": "https://twitter.com/Skye",
+                                        "urlType": "DeepLink"
+                                    },
+                                    "userLabelDisplayType": "Badge",
+                                    "userLabelType": "BusinessLabel"
+                                }
+                            },
+                            "avatar": {
+                                "image_url": "https://pbs.twimg.com/profile_images/1717763325692383232/Jk2PKCx6_normal.jpg"
+                            },
+                            "core": {
+                                "created_at": "Thu Oct 26 22:37:44 +0000 2023",
+                                "name": "signüll",
+                                "screen_name": "signulll"
+                            },
+                            "dm_permissions": { "can_dm": true },
+                            "follow_request_sent": false,
+                            "has_graduated_access": true,
+                            "id": "VXNlcjowMDAwMDAwMDAwMDAwMDAwMDAy",
+                            "is_blue_verified": true,
+                            "legacy": {
+                                "default_profile": true,
+                                "default_profile_image": false,
+                                "description": "village regard.",
+                                "entities": {
+                                    "description": { "urls": [] },
+                                    "url": {
+                                        "urls": [
+                                            {
+                                                "display_url": "signull.substack.com",
+                                                "expanded_url": "http://signull.substack.com",
+                                                "indices": [0, 23],
+                                                "url": "https://t.co/D3Hcp2UwOh"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "fast_followers_count": 0,
+                                "favourites_count": 77769,
+                                "follow_request_sent": false,
+                                "followers_count": 173992,
+                                "friends_count": 1509,
+                                "has_custom_timelines": false,
+                                "is_translator": false,
+                                "listed_count": 1308,
+                                "media_count": 620,
+                                "normal_followers_count": 173992,
+                                "notifications": false,
+                                "pinned_tweet_ids_str": ["1855352799241892173"],
+                                "possibly_sensitive": false,
+                                "profile_banner_url": "https://pbs.twimg.com/profile_banners/0000000000000000002/1744196356",
+                                "profile_interstitial_type": "",
+                                "statuses_count": 14145,
+                                "translator_type": "none",
+                                "url": "https://t.co/D3Hcp2UwOh",
+                                "want_retweets": false,
+                                "withheld_in_countries": []
+                            },
+                            "location": { "location": "manhattan" },
+                            "media_permissions": { "can_media_tag": true },
+                            "parody_commentary_fan_label": "None",
+                            "privacy": { "protected": false },
+                            "profile_bio": { "description": "village regard." },
+                            "profile_image_shape": "Circle",
+                            "relationship_perspectives": {
+                                "blocked_by": false,
+                                "blocking": false,
+                                "followed_by": false,
+                                "following": false,
+                                "muting": false
+                            },
+                            "rest_id": "0000000000000000002",
+                            "super_follow_eligible": true,
+                            "super_followed_by": false,
+                            "super_following": false,
+                            "tipjar_settings": {},
+                            "verification": { "verified": false }
+                        }
+                    }
+                },
+                "edit_control": {
+                    "edit_tweet_ids": ["2033205282717741395"],
+                    "editable_until_msecs": "1773592489000",
+                    "edits_remaining": "5",
+                    "is_edit_eligible": true
+                },
+                "grok_analysis_button": true,
+                "has_birdwatch_notes": false,
+                "is_translatable": false,
+                "legacy": {
+                    "bookmark_count": 11791,
+                    "bookmarked": false,
+                    "conversation_id_str": "2033205282717741395",
+                    "created_at": "Sun Mar 15 15:34:49 +0000 2026",
+                    "display_text_range": [0, 132],
+                    "entities": {
+                        "hashtags": [],
+                        "media": [
+                            {
+                                "additional_media_info": {
+                                    "monetizable": false
+                                },
+                                "allow_download_status": {
+                                    "allow_download": true
+                                },
+                                "display_url": "pic.x.com/CLGEfDQKO2",
+                                "expanded_url": "https://x.com/signulll/status/2033205282717741395/video/1",
+                                "ext_media_availability": {
+                                    "status": "Available"
+                                },
+                                "id_str": "2033205206637322240",
+                                "indices": [133, 156],
+                                "media_key": "13_2033205206637322240",
+                                "media_results": {
+                                    "result": {
+                                        "media_key": "13_2033205206637322240"
+                                    }
+                                },
+                                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2033205206637322240/img/QP6iq_d2uOTkAKgk.jpg",
+                                "original_info": {
+                                    "focus_rects": [],
+                                    "height": 1024,
+                                    "width": 576
+                                },
+                                "sizes": {
+                                    "large": {
+                                        "h": 1024,
+                                        "resize": "fit",
+                                        "w": 576
+                                    },
+                                    "medium": {
+                                        "h": 1024,
+                                        "resize": "fit",
+                                        "w": 576
+                                    },
+                                    "small": {
+                                        "h": 680,
+                                        "resize": "fit",
+                                        "w": 383
+                                    },
+                                    "thumb": {
+                                        "h": 150,
+                                        "resize": "crop",
+                                        "w": 150
+                                    }
+                                },
+                                "type": "video",
+                                "url": "https://t.co/CLGEfDQKO2",
+                                "video_info": {
+                                    "aspect_ratio": [9, 16],
+                                    "duration_millis": 395733,
+                                    "variants": [
+                                        {
+                                            "content_type": "application/x-mpegURL",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/pl/hDCbSnwRzCVenx3M.m3u8?v=c32"
+                                        },
+                                        {
+                                            "bitrate": 632000,
+                                            "content_type": "video/mp4",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/vid/avc1/320x568/hxXsoATx_0cUFS0w.mp4"
+                                        },
+                                        {
+                                            "bitrate": 950000,
+                                            "content_type": "video/mp4",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/vid/avc1/480x852/EvFBmOXtuabzQENw.mp4"
+                                        },
+                                        {
+                                            "bitrate": 2176000,
+                                            "content_type": "video/mp4",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/vid/avc1/576x1024/HQMuI8OsUFJx0vL5.mp4"
+                                        }
+                                    ]
+                                }
+                            }
+                        ],
+                        "symbols": [],
+                        "timestamps": [],
+                        "urls": [],
+                        "user_mentions": []
+                    },
+                    "extended_entities": {
+                        "media": [
+                            {
+                                "additional_media_info": {
+                                    "monetizable": false
+                                },
+                                "allow_download_status": {
+                                    "allow_download": true
+                                },
+                                "display_url": "pic.x.com/CLGEfDQKO2",
+                                "expanded_url": "https://x.com/signulll/status/2033205282717741395/video/1",
+                                "ext_media_availability": {
+                                    "status": "Available"
+                                },
+                                "id_str": "2033205206637322240",
+                                "indices": [133, 156],
+                                "media_key": "13_2033205206637322240",
+                                "media_results": {
+                                    "result": {
+                                        "media_key": "13_2033205206637322240"
+                                    }
+                                },
+                                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2033205206637322240/img/QP6iq_d2uOTkAKgk.jpg",
+                                "original_info": {
+                                    "focus_rects": [],
+                                    "height": 1024,
+                                    "width": 576
+                                },
+                                "sizes": {
+                                    "large": {
+                                        "h": 1024,
+                                        "resize": "fit",
+                                        "w": 576
+                                    },
+                                    "medium": {
+                                        "h": 1024,
+                                        "resize": "fit",
+                                        "w": 576
+                                    },
+                                    "small": {
+                                        "h": 680,
+                                        "resize": "fit",
+                                        "w": 383
+                                    },
+                                    "thumb": {
+                                        "h": 150,
+                                        "resize": "crop",
+                                        "w": 150
+                                    }
+                                },
+                                "type": "video",
+                                "url": "https://t.co/CLGEfDQKO2",
+                                "video_info": {
+                                    "aspect_ratio": [9, 16],
+                                    "duration_millis": 395733,
+                                    "variants": [
+                                        {
+                                            "content_type": "application/x-mpegURL",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/pl/hDCbSnwRzCVenx3M.m3u8?v=c32"
+                                        },
+                                        {
+                                            "bitrate": 632000,
+                                            "content_type": "video/mp4",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/vid/avc1/320x568/hxXsoATx_0cUFS0w.mp4"
+                                        },
+                                        {
+                                            "bitrate": 950000,
+                                            "content_type": "video/mp4",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/vid/avc1/480x852/EvFBmOXtuabzQENw.mp4"
+                                        },
+                                        {
+                                            "bitrate": 2176000,
+                                            "content_type": "video/mp4",
+                                            "url": "https://video.twimg.com/amplify_video/2033205206637322240/vid/avc1/576x1024/HQMuI8OsUFJx0vL5.mp4"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    "favorite_count": 20181,
+                    "favorited": false,
+                    "full_text": "&amp; it’s not just llm’s telling you.\n\nyou are in a reinforcement loop when you’re on the internet &amp; you don’t even realize it. https://t.co/CLGEfDQKO2",
+                    "id_str": "2033205282717741395",
+                    "is_quote_status": true,
+                    "lang": "en",
+                    "possibly_sensitive": false,
+                    "possibly_sensitive_editable": true,
+                    "quote_count": 229,
+                    "quoted_status_id_str": "2032927385860059137",
+                    "quoted_status_permalink": {
+                        "display": "x.com/paularambles/s…",
+                        "expanded": "https://twitter.com/paularambles/status/2032927385860059137",
+                        "url": "https://t.co/1dZqqXxEBk"
+                    },
+                    "reply_count": 195,
+                    "retweet_count": 2784,
+                    "retweeted": false,
+                    "user_id_str": "0000000000000000002"
+                },
+                "quoted_status_result": {
+                    "result": {
+                        "__typename": "Tweet",
+                        "core": {
+                            "user_results": {
+                                "result": {
+                                    "__typename": "User",
+                                    "affiliates_highlighted_label": {},
+                                    "avatar": {
+                                        "image_url": "https://pbs.twimg.com/profile_images/1956760523065982976/mc22ov6A_normal.jpg"
+                                    },
+                                    "core": {
+                                        "created_at": "Sun Jun 09 06:06:13 +0000 2019",
+                                        "name": "“paula”",
+                                        "screen_name": "paularambles"
+                                    },
+                                    "dm_permissions": { "can_dm": true },
+                                    "follow_request_sent": false,
+                                    "has_graduated_access": true,
+                                    "id": "VXNlcjoxMTM3NjAxNzc1MjI0MDEyODAx",
+                                    "is_blue_verified": true,
+                                    "legacy": {
+                                        "default_profile": true,
+                                        "default_profile_image": false,
+                                        "description": "playing with words. creating whimsical ai companions @ https://t.co/khnCIsqbhL. built iOS apps @xAI, @Spotify, and co-founded @imagilabs.",
+                                        "entities": {
+                                            "description": {
+                                                "urls": [
+                                                    {
+                                                        "display_url": "tolans.com",
+                                                        "expanded_url": "http://tolans.com",
+                                                        "indices": [55, 78],
+                                                        "url": "https://t.co/khnCIsqbhL"
+                                                    }
+                                                ]
+                                            },
+                                            "url": {
+                                                "urls": [
+                                                    {
+                                                        "display_url": "goodreads.com/paulaslibrary",
+                                                        "expanded_url": "https://www.goodreads.com/paulaslibrary",
+                                                        "indices": [0, 23],
+                                                        "url": "https://t.co/xDxqg1xWFk"
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "fast_followers_count": 0,
+                                        "favourites_count": 128772,
+                                        "follow_request_sent": false,
+                                        "followers_count": 34016,
+                                        "friends_count": 3821,
+                                        "has_custom_timelines": true,
+                                        "is_translator": false,
+                                        "listed_count": 592,
+                                        "media_count": 6054,
+                                        "normal_followers_count": 34016,
+                                        "notifications": false,
+                                        "pinned_tweet_ids_str": [
+                                            "2032124088890900669"
+                                        ],
+                                        "possibly_sensitive": false,
+                                        "profile_banner_url": "https://pbs.twimg.com/profile_banners/1137601775224012801/1768186023",
+                                        "profile_interstitial_type": "",
+                                        "statuses_count": 27103,
+                                        "translator_type": "none",
+                                        "url": "https://t.co/xDxqg1xWFk",
+                                        "want_retweets": false,
+                                        "withheld_in_countries": []
+                                    },
+                                    "location": {
+                                        "location": "San Francisco, CA"
+                                    },
+                                    "media_permissions": {
+                                        "can_media_tag": false
+                                    },
+                                    "parody_commentary_fan_label": "None",
+                                    "privacy": { "protected": false },
+                                    "profile_bio": {
+                                        "description": "playing with words. creating whimsical ai companions @ https://t.co/khnCIsqbhL. built iOS apps @xAI, @Spotify, and co-founded @imagilabs."
+                                    },
+                                    "profile_description_language": "en",
+                                    "profile_image_shape": "Circle",
+                                    "relationship_perspectives": {
+                                        "blocked_by": false,
+                                        "blocking": false,
+                                        "followed_by": false,
+                                        "following": false,
+                                        "muting": false
+                                    },
+                                    "rest_id": "1137601775224012801",
+                                    "super_follow_eligible": false,
+                                    "super_followed_by": false,
+                                    "super_following": false,
+                                    "tipjar_settings": {},
+                                    "verification": { "verified": false }
+                                }
+                            }
+                        },
+                        "edit_control": {
+                            "edit_tweet_ids": ["2032927385860059137"],
+                            "editable_until_msecs": "1773526233000",
+                            "edits_remaining": "5",
+                            "is_edit_eligible": true
+                        },
+                        "grok_analysis_button": true,
+                        "has_birdwatch_notes": false,
+                        "is_translatable": false,
+                        "legacy": {
+                            "bookmark_count": 761,
+                            "bookmarked": false,
+                            "conversation_id_str": "2032927385860059137",
+                            "created_at": "Sat Mar 14 21:10:33 +0000 2026",
+                            "display_text_range": [0, 101],
+                            "entities": {
+                                "hashtags": [],
+                                "symbols": [],
+                                "timestamps": [],
+                                "urls": [],
+                                "user_mentions": []
+                            },
+                            "favorite_count": 13323,
+                            "favorited": false,
+                            "full_text": "LLM that keeps telling people to break up because it’s been trained on relationship advice subreddits",
+                            "id_str": "2032927385860059137",
+                            "is_quote_status": true,
+                            "lang": "en",
+                            "quote_count": 21,
+                            "quoted_status_id_str": "2032916655219863663",
+                            "quoted_status_permalink": {
+                                "display": "x.com/mirandanover/s…",
+                                "expanded": "https://twitter.com/mirandanover/status/2032916655219863663",
+                                "url": "https://t.co/3ospI4HR0p"
+                            },
+                            "reply_count": 48,
+                            "retweet_count": 596,
+                            "retweeted": false,
+                            "user_id_str": "1137601775224012801"
+                        },
+                        "quotedRefResult": {
+                            "result": {
+                                "__typename": "Tweet",
+                                "rest_id": "2032916655219863663"
+                            }
+                        },
+                        "rest_id": "2032927385860059137",
+                        "source": "<a href=\"http://twitter.com/download/iphone\" rel=\"nofollow\">Twitter for iPhone</a>",
+                        "unmention_data": {},
+                        "views": {
+                            "count": "1709623",
+                            "state": "EnabledWithCount"
+                        }
+                    }
+                },
+                "rest_id": "2033205282717741395",
+                "source": "<a href=\"http://twitter.com/download/iphone\" rel=\"nofollow\">Twitter for iPhone</a>",
+                "unmention_data": {},
+                "views": { "count": "1423598", "state": "EnabledWithCount" }
+            }
+        }
+    }
+}

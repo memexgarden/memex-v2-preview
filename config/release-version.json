@@ -1,0 +1,24 @@
+{
+    "version": "2026.12.19.1",
+    "sdk": {
+        "version": "2026.09.050"
+    },
+    "mobileApp": {
+        "android": {
+            "version": "2026.12.011"
+        },
+        "ios": {
+            "version": "2026.12.010"
+        }
+    },
+    "claudePlugin": {
+        "version": "2026.10.24"
+    },
+    "codexPlugin": {
+        "version": "2026.10.22"
+    },
+    "obsidian": {
+        "version": "2026.9.5",
+        "minAppVersion": "1.11.4"
+    }
+}

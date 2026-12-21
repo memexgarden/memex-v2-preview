@@ -1,0 +1,2693 @@
+{
+    "fixtureVersion": 1,
+    "recordedAt": "2026-04-26T11:04:29.352Z",
+    "source": {
+        "fileName": "2406.00693v2.pdf",
+        "byteLength": 690277,
+        "sha256": "6eed8d06fc54691fb33dbf40eb732f190897062bff9c76afcd13f80a1ae912da"
+    },
+    "input": {
+        "externalId": "pdf-fixture-2406.00693v2"
+    },
+    "expected": {
+        "contentEntities": [
+            {
+                "id": "__PDF_CONTENT_ENTITY_ID__",
+                "type": "pdf",
+                "external_id": "pdf-fixture-2406.00693v2",
+                "metadata": {
+                    "url": "file:///fixtures/2406.00693v2.pdf",
+                    "date": "2025-12-24",
+                    "title": "Strangeness Enhancement in Proton-Proton Collisions at the RHIC Energy",
+                    "status": "indexing-started",
+                    "authors": ["Fatma. H. Sawy"],
+                    "abstract": "Strangeness enhancement is considered a potential signature for the Quark-Gluon Plasma (QGP) phase transition. This paper claims the observation of strangeness enhancement in proton-proton (pp) collisions at RHIC energy, suggesting that the de-confinement phase is reached. The study presents a detailed analysis of datasets for strange and multi-strange hadron production ($K_{s}^{\\pm}$, $\\Lambda^{0}$, $\\Xi^{0,-}$, $\\Omega^{-}$) at a center-of-mass energy of $\\sqrt{s} = 200$ GeV, utilizing PYTHIA 8 event generator simulations. The research investigates transverse momentum distributions for strange and multi-strange hadrons in both high and low multiplicity events. Results indicate that at RHIC energy for pp collisions, the strangeness content yield increases with event multiplicity. The paper further explores the production mechanisms of strange particles, examining the ratio of particle production between low and high multiplicity events and the relationship between strange content yield and event multiplicity. By treating high multiplicity pp events as heavy ion events within the PYTHIA 8 simulation framework, the authors aim to provide a complete study on QGP formation signatures and the dynamics of strangeness creation in a simpler system than nucleus-nucleus collisions.",
+                    "source_urls": ["file:///fixtures/2406.00693v2.pdf"],
+                    "published_at": 1766534400000,
+                    "abstract_source": "generated",
+                    "ingestion_error": null,
+                    "last_ingested_at": "2026-04-26T11:04:28.979Z",
+                    "pdf_llm_metadata": {
+                        "date": "2025-12-24",
+                        "title": "Strangeness Enhancement in Proton-Proton Collisions at the RHIC Energy",
+                        "authors": ["Fatma. H. Sawy"],
+                        "abstract": "Strangeness enhancement is considered a potential signature for the Quark-Gluon Plasma (QGP) phase transition. This paper claims the observation of strangeness enhancement in proton-proton (pp) collisions at RHIC energy, suggesting that the de-confinement phase is reached. The study presents a detailed analysis of datasets for strange and multi-strange hadron production ($K_{s}^{\\pm}$, $\\Lambda^{0}$, $\\Xi^{0,-}$, $\\Omega^{-}$) at a center-of-mass energy of $\\sqrt{s} = 200$ GeV, utilizing PYTHIA 8 event generator simulations. The research investigates transverse momentum distributions for strange and multi-strange hadrons in both high and low multiplicity events. Results indicate that at RHIC energy for pp collisions, the strangeness content yield increases with event multiplicity. The paper further explores the production mechanisms of strange particles, examining the ratio of particle production between low and high multiplicity events and the relationship between strange content yield and event multiplicity. By treating high multiplicity pp events as heavy ion events within the PYTHIA 8 simulation framework, the authors aim to provide a complete study on QGP formation signatures and the dynamics of strangeness creation in a simpler system than nucleus-nucleus collisions.",
+                        "confidence": {
+                            "date": "high",
+                            "title": "high",
+                            "authors": "medium",
+                            "abstract": "high"
+                        },
+                        "extracted_at": "2026-04-26T11:03:08.426Z",
+                        "abstract_source": "generated",
+                        "extracted_from_pages": [1, 2]
+                    },
+                    "pdf_title_candidates": {
+                        "chosen": "Strangeness Enhancement in Proton-Proton Collisions at the RHIC Energy",
+                        "llm_title": "Strangeness Enhancement in Proton-Proton Collisions at the RHIC Energy",
+                        "chosen_source": "llm_first_pages",
+                        "file_metadata_title": "2406.00693v2"
+                    },
+                    "canonical_fingerprint": "pdf-fixture-2406.00693v2",
+                    "pdf_metadata_extraction_error": null
+                }
+            },
+            {
+                "id": "1a32de87-548c-5e60-a716-20cb42489d4f",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:10:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 798,
+                    "height": 473,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 798,
+                            "height": 473
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 22730,
+                    "description": "Text: Strangeness Enhancement k+(us) k-(su) Λ°(uds) Ξ°(uss) Ξ-(dss) Ω-(sss) Ratios STRANGE CONTENT 1.12 1.1 1.08 1.06 1.04 1.02 1 0.98 0.96\nDescription: scatter plot, strangeness enhancement, ratios, strange content, data points, blue squares, grid lines, scientific graph, physics chart, particle physics, particle naming, k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss), y-axis values, x-axis labels",
+                    "image_index": 1,
+                    "page_number": 10,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p9_1"
+                }
+            },
+            {
+                "id": "c4f62f01-db00-5909-8c0d-941c377c14ad",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:10:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 832,
+                    "height": 530,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 832,
+                            "height": 530
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 28607,
+                    "description": "Text: The relation between event multiplicity and strangeness content\nEvent multiplicity\nStrangeness content: 0, 50, 100, 150, 200, 250\nx-axis labels: k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss)\nDescription: line chart, event multiplicity, strangeness content, particle physics data, k+(us) to Ω-(sss), blue line graph, Y-axis 0-250, white background grid",
+                    "image_index": 2,
+                    "page_number": 10,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p9_2"
+                }
+            },
+            {
+                "id": "6c269513-c156-5a6a-97bb-6ae4f6b11b4c",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:2:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 1133,
+                    "height": 156,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 1133,
+                            "height": 156
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 29898,
+                    "description": "Text: q, s, g, q-bar, s-bar, g-s diagrams\nDescription: particle physics Feynman diagrams, quark antiquark pair, gluon, scattering processes, quantum field theory, black lines and coils, labeled interaction vertices, theoretical physics diagrams, particle interactions, s-process, quantum cross-sections",
+                    "image_index": 1,
+                    "page_number": 2,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p1_1"
+                }
+            },
+            {
+                "id": "2eed992b-41aa-58e4-a3a8-84c9279c16dc",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:4:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 14555,
+                    "description": "Text: Transverse Momentum distribution for low multiplicity events, dN/dP_T, 25, 20, 15, 10, 5, 0, 10.2, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2, P_T (GeV/c), (top right box) Entries 2.213884e+07, Mean 0.355 ± 0.01589, Std Dev 0.3372 ± 0.01124\nDescription: bar chart, scientific plot, transverse momentum, distribution, low multiplicity events, blue bars, error bars, white background, axis labels, statistical summary box",
+                    "image_index": 1,
+                    "page_number": 4,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p3_1"
+                }
+            },
+            {
+                "id": "07d59ba4-ea32-55e5-bdc4-a496c2b863bb",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:4:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 15462,
+                    "description": "Text: Transverse Momentum distribution for normalized low multiplicity events\n1/events*dN/dpt\npT (GeV/c)\nEntries 2.213884e+07\nMean 0.3394 ± 0.01549\nStd Dev 0.3376 ± 0.01095\n×10^-3\nDescription: transverse momentum distribution, low multiplicity events, scientific plot, blue data points with error bars, statistical histogram, particle physics graph, white background, numerical labels, decay curve",
+                    "image_index": 2,
+                    "page_number": 4,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p3_2"
+                }
+            },
+            {
+                "id": "8b92af6b-1009-5d47-8734-103d8e54f959",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:4:3",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 14500,
+                    "description": "Text: Transverse Momentum distribution for low multiplicity events\ndN/dpt\npT (GeV/c)\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\nEntries 2.311778e+07\nMean 0.3169 ± 0.004369\nStd Dev 0.2831 ± 0.003089\nDescription: scatter plot, blue data points, vertical error bars, exponential decay, white background, scientific graph, axis labels, header, statistics box, high multiplicity, transverse momentum",
+                    "image_index": 3,
+                    "page_number": 4,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p3_3"
+                }
+            },
+            {
+                "id": "51d02bc2-eba1-5f92-aa24-87aee4e491f0",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:5:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13851,
+                    "description": "Text: Transverse Momentum distribution for low multiplicity events\nEntries 2.273992e+07\nMean 0.2747 ± 0.001025\nStd Dev 0.2591 ± 0.0007248\ndN/dP_T\nP_T (GeV/c)\n0 0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\n0 500 1000 1500 2000 2500 3000\n\nDescription: scientific graph, transverse momentum distribution, low multiplicity events, blue cross data points, decaying curve, statistical fit, mean and standard deviation box, axes labeled in GeV/c, white background, black grid lines",
+                    "image_index": 1,
+                    "page_number": 5,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p4_1"
+                }
+            },
+            {
+                "id": "918c9649-a4b5-5a1a-bac3-25941876d6f6",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:5:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 14415,
+                    "description": "Text: Transverse Momentum distribution for normalized low multiplicity events\nEntries 2.273992e+07\nMean 0.2639 ± 0.001006\nStd Dev 0.2595 ± 0.0007113\n1/events d/dPT\nPT (GeV/c)\n0\n0.005\n0.01\n0.015\n0.02\n0.025\n0.03\n0.035\n0.04\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\n2\nDescription: scientific plot, transverse momentum distribution, low multiplicity events, data points, fitted curve, entries mean std dev, axis labels",
+                    "image_index": 2,
+                    "page_number": 5,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p4_2"
+                }
+            },
+            {
+                "id": "f4e35fa7-05c2-5a1b-9d53-9041cc14b39e",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:6:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13960,
+                    "description": "Text: Transverse Momentum distribution for low multiplicity events\ndN/dpt\npT (GeV/c)\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\nEntries 2.301962e+07\nMean 0.2765 ± 0.00226\nStd Dev 0.2593 ± 0.001598\nDescription: Transverse Momentum distribution plot, pT vs dN/dpT, low multiplicity events, blue data points, error bars, white background, scientific graph, particle physics, decay distribution, statistical histogram, mean and standard deviation values, 2D plot with axes labels and tick marks",
+                    "image_index": 1,
+                    "page_number": 6,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p5_1"
+                }
+            },
+            {
+                "id": "7fbbfe60-c4ff-5494-8ec5-ade54c891b7c",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:6:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13653,
+                    "description": "Text: Transverse Momentum distribution for normalized low multiplicity events\nEntries 2.301962e+07\nMean 0.263 ± 0.002209\nStd Dev 0.2598 ± 0.001562\np_T (GeV/c)\n1/events dp_T/dT\nDescription: scatter plot, transverse momentum distribution, blue data points, exponential decay curve, physics graph, pT GeV/c, mean, standard deviation, Entries, statistical analysis, scientific visualization, vector indexing",
+                    "image_index": 2,
+                    "page_number": 6,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p5_2"
+                }
+            },
+            {
+                "id": "39b8f8d8-f434-5d3a-bbad-06bd49e4b982",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:6:3",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 14288,
+                    "description": "Text: Transverse Momentum distribution for low multiplicity events\nEntries 2.30439e+07\nMean 0.2685 ± 0.002007\nStd Dev 0.2512 ± 0.001419\ndN/dP_T\nP_T (GeV/c)\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\n200 300 400 500 600 700 800\nDescription: scatter plot, blue data points, error bars, scientific graph, statistical distribution, decay curve, axis labels, particle physics",
+                    "image_index": 3,
+                    "page_number": 6,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p5_3"
+                }
+            },
+            {
+                "id": "4bc1c081-9f18-59e4-a56e-6251f957d9c8",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:7:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13159,
+                    "description": "Text: Transverse Momentum distribution for high multiplicity events\nx10³\ndN/dpt\n300\n250\n200\n150\n100\n50\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\npT(GeV/c)\nEntries\nMean\nStd Dev\n2.213884e+07\n0.308 ± 0.000112\n0.2966 ± 7.917e-05\nDescription: scientific plot, transverse momentum distribution, high multiplicity events, blue histogram, falling curve, particle physics graph, white background, statistical data table, dN/dpt axis, pT GeV/c axis",
+                    "image_index": 1,
+                    "page_number": 7,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p6_1"
+                }
+            },
+            {
+                "id": "fc98906a-334a-5285-8b7d-6568148214ec",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:7:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13062,
+                    "description": "Text: Transverse Momentum distribution for normalized high multiplicity events\nEntries 2.213884e+07\nMean 0.2981 ± 0.0001102\nStd Dev 0.2968 ± 7.79e-05\n1/events*dN/dP_T\nP_T (GeV/c)\nDescription: scientific plot, decay curve, transverse momentum, high multiplicity events, normalized distribution, blue data points, axes labels, statistics box, mean, standard deviation",
+                    "image_index": 2,
+                    "page_number": 7,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p6_2"
+                }
+            },
+            {
+                "id": "2b317322-954c-5f69-bf25-9cad3a0f3b64",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:7:3",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13168,
+                    "description": "Text: Transverse Momentum distribution for high multiplicity events\ndN/dP_T\nentries 2.311778e+07\nMean 0.2997 ± 0.0001072\nStd Dev 0.2889 ± 7.578e-05\nP_T(GeV/c)\nDescription: scientific plot, histogram, transverse momentum, distribution graph, high multiplicity events, blue bars, white background",
+                    "image_index": 3,
+                    "page_number": 7,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p6_3"
+                }
+            },
+            {
+                "id": "53bdcc7a-3a34-5250-93a5-8614a45dfc75",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:8:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13391,
+                    "description": "Text: Transverse Momentum distribution for high multiplicity events\nx10³\ndN/dpt\n160\n140\n120\n100\n80\n60\n40\n20\n0\nEntries 2.273992e+07\nMean 0.2698 ± 0.0001602\nStd Dev 0.2679 ± 0.0001133\nPT (GeV/c)\n20\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\nDescription: scientific plot, transverse momentum distribution, high multiplicity events, exponential decay curve, data points, blue lines, mean and standard deviation box, black and white graph, physics data visualization",
+                    "image_index": 1,
+                    "page_number": 8,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p7_1"
+                }
+            },
+            {
+                "id": "c801020c-ef21-5a24-8dc2-03f7c819c81a",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:8:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13403,
+                    "description": "Text: Transverse Momentum distribution for normalized high multiplicity events\n1/events*dN/dpt\npT (GeV/c)\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\n2\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\nEntries 2.273992e+07\nMean 0.2615 ± 0.0001576\nStd Dev 0.2678 ± 0.0001115\nDescription: Transverse momentum distribution plot, high multiplicity events, normalized data, blue histogram bars, decay curve, mean and standard deviation statistics, scientific graph",
+                    "image_index": 2,
+                    "page_number": 8,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p7_2"
+                }
+            },
+            {
+                "id": "6a8c849f-a257-5403-a324-9df0556230c1",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:8:3",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13006,
+                    "description": "Text: Transverse Momentum distribution for high multiplicity events\nEntries 2.301962e+07\nMean 0.2858 ± 0.0006517\nStd Dev 0.283 ± 0.0004608\ndN/dpT\n0 2000 4000 6000 8000 10000\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\npT(GeV/c)\n\nDescription: scientific plot, transverse momentum distribution, high multiplicity events, exponential decay curve, data points, blue crosses, white background, statistical box, mean, standard deviation, entries, particle physics, vector plot, axis labels, GeV/c units",
+                    "image_index": 3,
+                    "page_number": 8,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p7_3"
+                }
+            },
+            {
+                "id": "2b39840d-3675-536b-9889-6f71c7bb13be",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:9:1",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13264,
+                    "description": "Text: Transverse Momentum distribution for high multiplicity events\ndN/dP_T\n2000\n10000\n8000\n6000\n4000\n2000\n0\nP_T (GeV/c)\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\n2\nEntries 2.30439e+07\nMean 0.2897 ± 0.0006524\nStd Dev 0.2859 ± 0.0004613\nDescription: transverse momentum distribution scatter plot, high multiplicity events, GeV/c axis, statistical fit box, blue crosses, exponential decay curve, white background, scientific data visualization, particle physics chart",
+                    "image_index": 1,
+                    "page_number": 9,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p8_1"
+                }
+            },
+            {
+                "id": "0735b926-82d7-50ca-bf54-e9c248365a5b",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:9:2",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 13631,
+                    "description": "Text: Transverse Momentum distribution for normalized high multiplicity events\nEntries 2.30439e+07\nMean 0.2801 ± 0.0006418\nStd Dev 0.2858 ± 0.0004538\nDescription: data plot, transverse momentum distribution, normalized high multiplicity events, exponential decay curve, blue data points, scientific graph, white background, black grid lines, P_T axis, y-axis scale 1/events*dN/dP_T, inset statistics box, 2000s era scientific visualization style",
+                    "image_index": 2,
+                    "page_number": 9,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p8_2"
+                }
+            },
+            {
+                "id": "73c67429-36c0-565a-a0d3-e7357ca860b1",
+                "type": "selector",
+                "external_id": "__PDF_CONTENT_ENTITY_ID__:9:3",
+                "metadata": {
+                    "color": 1,
+                    "width": 796,
+                    "height": 572,
+                    "status": "indexing-done",
+                    "position": {
+                        "source": "unmatched",
+                        "page_bounds": [0, 0, 612, 792],
+                        "match_strategy": "none",
+                        "image_dimensions": {
+                            "width": 796,
+                            "height": 572
+                        },
+                        "match_confidence": "none"
+                    },
+                    "mime_type": "image/png",
+                    "asset_type": "extracted_raster",
+                    "byte_length": 14408,
+                    "description": "Text: Transverse Momentum distribution for high multiplicity events, dN/dP_T, P_T(GeV/c), Entries 2.31276e+07, Mean 0.3005 ± 0.003648, Std Dev 0.2977 ± 0.002579\nDescription: scientific plot, transverse momentum, high multiplicity, data points with error bars, statistical distribution, white background, black axes, blue markers",
+                    "image_index": 3,
+                    "page_number": 9,
+                    "selector_type": "image",
+                    "unpdf_image_key": "img_p8_3"
+                }
+            }
+        ],
+        "libraryRows": [
+            {
+                "user_id": "e6594361-304d-4a90-b0d1-683173059ce4",
+                "content_id": "__PDF_CONTENT_ENTITY_ID__"
+            }
+        ],
+        "relationshipRows": [
+            {
+                "source_id": "0735b926-82d7-50ca-bf54-e9c248365a5b",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "07d59ba4-ea32-55e5-bdc4-a496c2b863bb",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "1a32de87-548c-5e60-a716-20cb42489d4f",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "2b317322-954c-5f69-bf25-9cad3a0f3b64",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "2b39840d-3675-536b-9889-6f71c7bb13be",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "2eed992b-41aa-58e4-a3a8-84c9279c16dc",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "39b8f8d8-f434-5d3a-bbad-06bd49e4b982",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "4bc1c081-9f18-59e4-a56e-6251f957d9c8",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "51d02bc2-eba1-5f92-aa24-87aee4e491f0",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "53bdcc7a-3a34-5250-93a5-8614a45dfc75",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "6a8c849f-a257-5403-a324-9df0556230c1",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "6c269513-c156-5a6a-97bb-6ae4f6b11b4c",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "73c67429-36c0-565a-a0d3-e7357ca860b1",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "7fbbfe60-c4ff-5494-8ec5-ade54c891b7c",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "8b92af6b-1009-5d47-8734-103d8e54f959",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "918c9649-a4b5-5a1a-bac3-25941876d6f6",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "c4f62f01-db00-5909-8c0d-941c377c14ad",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "c801020c-ef21-5a24-8dc2-03f7c819c81a",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "f4e35fa7-05c2-5a1b-9d53-9041cc14b39e",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            },
+            {
+                "source_id": "fc98906a-334a-5285-8b7d-6568148214ec",
+                "target_id": "__PDF_CONTENT_ENTITY_ID__"
+            }
+        ],
+        "ingestionJobs": [
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "status": "completed",
+                "total_pages": 12,
+                "processed_pages": 12,
+                "error_message": null,
+                "source_storage_path": "__PDF_CONTENT_ENTITY_ID__/2406.00693v2.pdf",
+                "include_extracted_images": true,
+                "usage": {
+                    "total_tokens": 57515,
+                    "prompt_tokens": 43769,
+                    "completion_tokens": 13746
+                }
+            }
+        ],
+        "pageJobs": [
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 1,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 2,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 3,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 4,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 5,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 6,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 7,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 8,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 9,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 10,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 11,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 12,
+                "status": "completed",
+                "attempts": 0,
+                "last_error": null
+            }
+        ],
+        "documentPages": [
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 1,
+                "text_sha256": "fb1e816595db66f1db875cf83f24221c0df4755b30f1d27b73ac690fb8d70fc5",
+                "text_preview": "Strangeness Enhancement in Proton-Proton Collisions at the  \nRHIC Energy  \n\nFatma. H. Sawy  \nAmerican University in Cairo, Cairo, Egypt  \n\nDecember 24, 2025  \n\nAbstract  \n\nStrangeness enhancement is considered as a potential signature for QGP phase transition. Here we claim the observation of strangeness enhancement in proton-proton (pp) collisions at RHIC energy saying the de-confinement phase is reached. The deep study of matter phase transitions and dynamics of strangeness creation has been p",
+                "image_marker_count": 0
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 2,
+                "text_sha256": "962896157c4d3d8b03f37fdcc0479a5b91ee6fad7a0cb5cf53395061ce535dee",
+                "text_preview": "QGP. Details of the STAR experiment are in [9] [10]. Since PYTHIA 8 event generator simulations cannot be performed for nucleus-nucleus collisions, we consider the high multiplicity events in pp collisions as heavy ion events. The PYTHIA 8 generator is an ideal system where the final state interactions are not included i.e the hadrons stream freely and do not talk to each other. PYTHIA 8 is Monte Carlo event generator used in high-energy pp simulated collisions, you might be interested in settin",
+                "image_marker_count": 1
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 3,
+                "text_sha256": "1d2ab1013d551c8003b76cf24bab1e21cd6be785200ed1e5b0bd2edc413c8bab",
+                "text_preview": "to the little energy consumption of the system, i.e., slow cooling of the medium [18].\n\nThe increase of the quark phase lifetime with increasing initial quark chemical potential obviously increases strangeness production ¹ [18].\n\nThe relative chemical equilibrium happens when the strangeness is originated from the quarks and gluons exchanging where the dominant mechanism of strangeness production involves gluons only present at pure QGP phase.\n\nThe absolute chemical equilibrium happens when the ",
+                "image_marker_count": 0
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 4,
+                "text_sha256": "5b21b68b6e1f77fc45f5a16a538f49e7016e394607f25da75a6bf68c82bb3206",
+                "text_preview": "data sets at RHIC energy for pp collisions. The measurements of transverse momentum distributions of $K_s^+(u\\bar{s})$, $K_s^-(s\\bar{u})$, $\\Lambda^0(uds)$, $\\Xi^0(uss)$, $\\Xi^-(dss)$ and $\\Omega^-(sss)$ are an important corner-stones of the confirm that the de-confined phase may be formed in pp collisions at $\\sqrt{s} = 200$ GeV. The evidence that strangeness enhancement is obtained is coming from the study of the ratio between the strangeness production at high multiplicity events to its produ",
+                "image_marker_count": 3
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 5,
+                "text_sha256": "5b8c323fda31665b1e1a2942b39cffd7ca6e907d99f7af0a968c818a5bf2e74a",
+                "text_preview": "as shown in Figure 1. From intermediate to high $p_T$, the produced hadrons are suppressed and this effect is attributed to the energy loss of partons as they move through the hot and dense medium produced [9]. The details of the energy loss mechanism guide us to understand thermodynamics of strangeness creation. At critical sharp temperature, the de-confined phase of the interacting protons is reached producing medium of interacting partons. The fireball formed from the colliding constituents o",
+                "image_marker_count": 2
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 6,
+                "text_sha256": "8683dc317fdfe8d9f4fab00c2aaf10dd11669775952c59680760da7a4a7c5f0d",
+                "text_preview": "Transverse Momentum distribution for low multiplicity events\n\n| Entries | $2.301962\\text{e+07}$ |\n| Mean | $0.2765 \\pm 0.00226$ |\n| Std Dev | $0.2593 \\pm 0.001598$ |\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:6:1]\">\nTransverse Momentum distribution for low multiplicity events. The plot shows dN/dP_T on the y-axis versus P_T(GeV/c) on the x-axis. The data is represented by blue error bars and a solid line, showing a sharp peak at low P_T an",
+                "image_marker_count": 3
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 7,
+                "text_sha256": "2d05af9beb1f42a8033e18596d8746a22e5a0a1b50f58404bc965d5a62d25271",
+                "text_preview": "of high energy collision experiments with high statistic accumulated the measured momentum spectra are found to deviate from the exponential form. Namely, at high values of particle’s transverse momentum ($p_{T}$) the spectrum shows a power-law behavior. This observation is interpreted as a proof of the underlying QCD dynamics of hadronizing partonic system produced in the particle collisions. The suppression of high $p_{T}$ particles identified the collective medium as a thermal medium of QGP [",
+                "image_marker_count": 3
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 8,
+                "text_sha256": "df24c688d14b8fd144072a7ce48d30f20b12d2b6944467593c9443a634089134",
+                "text_preview": "Transverse Momentum distribution for high multiplicity events\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:8:1]\">\nChart showing 'Transverse Momentum distribution for high multiplicity events'.\nY-axis: dN/dPᵀ, range 0 to 160 (×10³).\nX-axis: Pᵀ (GeV/c), range 0 to 2.\nPlot: Blue dots showing a decaying exponential-like distribution.\nInset Table:\nEntries: 2.273992e+07\nMean: 0.2698 ± 0.0001602\nStd Dev: 0.2679 ± 0.0001133\n</memex_pdf_image>\n\n<meme",
+                "image_marker_count": 3
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 9,
+                "text_sha256": "c874400cf154ef1ac1258b35163b3bd5807176fd033b93320e3ae769e4df13ef",
+                "text_preview": "Transverse Momentum distribution for high multiplicity events\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:9:1]\">\nTitle: Transverse Momentum distribution for high multiplicity events\nY-axis: dN/dP_T, range 0 to 2000 in increments of 2000.\nX-axis: P_T (GeV/c), range 0 to 2 in increments of 0.2.\nDescription: A scatter plot with blue '+' markers forming a steep exponential decay curve. The values start high near 2000 at P_T=0 and decrease rapid",
+                "image_marker_count": 3
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 10,
+                "text_sha256": "90764e25de5c5b98a246cf7220c5ddf1495559a6be6c90119993044e167bf8e2",
+                "text_preview": "Page number: 10.\n\n---\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:10:1]\">\nChart titled \"Strangeness Enhancement\". Y-axis: \"Ratios\" ranging from 0.96 to 1.12. X-axis: \"Strange Content\" with particle labels: k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss). Plot shows single series of six blue square markers at approximate Y-values:  \n- k+(us): ~1.10  \n- k-(su): ~1.115  \n- Λ°(uds): ~1.06  \n- Ξ°(uss): ~1.095  \n- Ξ-(dss): ~1.07  \n- Ω-(sss): ~",
+                "image_marker_count": 2
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 11,
+                "text_sha256": "437c48948a2ff276d8f49f4656d32388693af01cb84b0825c487ab87979160a7",
+                "text_preview": "5 Conclusion\n\nWe observe the strangeness enhancement in pp collision at RHIC energy proving the claim of existence of QGP through giving a complete study about the strange and multi-strange production mechanism in $k^{-}$($s\\bar{u}$), $k^{+}$($u\\bar{s}$), $\\Lambda^{0}$($uds$), $\\Xi^{-}$($dss$), $\\Xi^{0}$($uss$) and $\\Omega^{-}$($sss$) particles. We conclude that production of the de-confined phase is obtained in high multiplicity events, higher than 200. In high multiplicity events in pp collisi",
+                "image_marker_count": 0
+            },
+            {
+                "content_entity_id": "__PDF_CONTENT_ENTITY_ID__",
+                "page_number": 12,
+                "text_sha256": "5b0e1c5ed133dc718f69c230c1b2c564cd06937297d99ee9bb7c6e3dec8177ba",
+                "text_preview": "[16] Johann Rafelski. Strangeness in quark gluon plasma. Tech. rep. 1982.\n\n[17] Pasi Huovinen. “Chemical freeze-out temperature in the hydrodynamical description of Au+ Au collisions at $\\sqrt{s_{NN}}=200$ GeV”. In: The European Physical Journal A 37.1 (2008), pp. 121–128.\n\n[18] ZJ He et al. “Strangeness in a chemically equilibrating quark gluon plasma”. In: Physical Review C 69.3 (2004), p. 034906.\n\n[19] Dott Francesco Noferini and Francesca Ercolessi. “Strangeness enhancement with multiplicity",
+                "image_marker_count": 0
+            }
+        ],
+        "storageObjects": [
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/2406.00693v2.pdf",
+                "byteLength": 690277,
+                "sha256": "6eed8d06fc54691fb33dbf40eb732f190897062bff9c76afcd13f80a1ae912da"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/03f68e48-5f70-585d-9f4b-a00cc7f6e856",
+                "byteLength": 15036,
+                "sha256": "fd973edad7ff5cf8d6f6f6843163d77068741e6f66f574866f2e386c0344eccf"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/12a8f8fe-e301-5c60-981e-01a1d792d621",
+                "byteLength": 28524,
+                "sha256": "f7b77e517d94fe6ae0be2c95a1e92ad73724c014a4911c053c35cd09c3ba25f3"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/277546d5-239f-5474-8dcc-4535b643bd1b",
+                "byteLength": 13431,
+                "sha256": "d1a581499c2f3835a66af946317313550ae9b768600244f2023db1c1dfcd684a"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/382250a9-a1e5-55dc-8b0a-97de8c342861",
+                "byteLength": 12952,
+                "sha256": "b13435407cbe1857e819e50eabd5eb8c0112d3fd5675b8a2dcd007c838337cb3"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/410a8aef-71b7-55a0-826b-fc2669647f1f",
+                "byteLength": 13629,
+                "sha256": "5a51833bc512e7b65e918ca1d6a0eecdf8da2717d07d0eb7fa8a808c632419ba"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/4eeefeb2-6e19-55e0-85d4-7d0650d93cbb",
+                "byteLength": 12825,
+                "sha256": "31608f9d55f16c469661c17fe64a2424c9dfb70848c2c48bfe385fdaaa2db612"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/55d4a06d-262d-579d-9834-4ce8fc33bd09",
+                "byteLength": 13664,
+                "sha256": "e85be07864c9baa05cc9c1997aabd0477db5d3b957240aed0a9530eaf6538f68"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/6a64c84f-05d5-54f7-aac1-c00d84f12eb7",
+                "byteLength": 12763,
+                "sha256": "c1a3314f183bd80dea673596cc1d2498117b956850af973deea6b67da443bc27"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/6b8ae2eb-0ead-5734-a0bf-5dcf1fdede3b",
+                "byteLength": 13054,
+                "sha256": "aab64582894e669deae82ad23f70bd8118e5b9cec515c91b11de3ee03df893a4"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/73cf8d4e-3212-5f9b-afba-123e3c883901",
+                "byteLength": 14174,
+                "sha256": "1a75f009b786295289c0f34dbc07173726e710e243ac410862c1987ac61ce424"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/8492de19-d924-5144-8a7e-7ab479eace02",
+                "byteLength": 14138,
+                "sha256": "9f3320d098a135c7ffe1cc96b377b84e2d06e850905446430ac74704278619a0"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/89299303-91e8-55b0-92b6-8a3d1b79038a",
+                "byteLength": 22644,
+                "sha256": "31ff51c39f5b93c3e828b487176e9fa941eef74c1a416c56b4c24e1b487ab506"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/99ac90be-974f-5fd3-a257-eb0b20260a19",
+                "byteLength": 14139,
+                "sha256": "2fce7b971e93f63ce1fc9b361195f0bce08cc756880a6a16c82cf6cd7f818aa8"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/ab5a3447-2768-5d99-ba65-6170d63940e1",
+                "byteLength": 12925,
+                "sha256": "3b9e7a7352fa660af297a39f277e107b658b4d7e8c3d9de30104aa22ec2e161a"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/c2c27c74-d14d-56ec-b556-85c82dad24f1",
+                "byteLength": 13203,
+                "sha256": "7792da700362b155ce7d9cdbd327dfb3543997c89522176980607d7f29bf2956"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/c317ec36-8a2f-5d35-8155-ace758aed4e3",
+                "byteLength": 14186,
+                "sha256": "451b59f7a26c6ef4938b2a2d8ffce409b10ad83c8a3c1b5d57c66190bb284082"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/d7ff1347-0856-525e-88cf-08b819e54a94",
+                "byteLength": 13153,
+                "sha256": "e260094fc8d865800fbc0ea5cc4bb140e4e1e2870e9f006c6913e3790b716316"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/efc976cf-8768-5a6e-816d-c84e97388daa",
+                "byteLength": 29871,
+                "sha256": "dd0441a295d9e52930b70b2551a5769f3cffe9b7a7a9dfee3020c58af27553de"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/f0dc09a8-9700-57ea-b4e2-a0e378b6a168",
+                "byteLength": 13360,
+                "sha256": "e4eee9e82b1059a63cec4108990b760f727bea1f4637a112aeafdc922bec1e37"
+            },
+            {
+                "bucket": "pdf-assets",
+                "name": "__PDF_CONTENT_ENTITY_ID__/images/fd4b8ce9-4ab8-5f66-89c0-cc788a7ef8fe",
+                "byteLength": 13979,
+                "sha256": "760a3ed80c8284948dab2b7d47b0fecaf26516d9a20707a0a865f14c5c55d445"
+            }
+        ]
+    },
+    "openRouterRecordings": [
+        {
+            "kind": "page",
+            "pageNumber": 1,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201370-CIm3R5GOKuaI6p9bHWes",
+                "object": "chat.completion",
+                "created": 1777201370,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Strangeness Enhancement in Proton-Proton Collisions at the  \nRHIC Energy  \n\nFatma. H. Sawy  \nAmerican University in Cairo, Cairo, Egypt  \n\nDecember 24, 2025  \n\nAbstract  \n\nStrangeness enhancement is considered as a potential signature for QGP phase transition. Here we claim the observation of strangeness enhancement in proton-proton (pp) collisions at RHIC energy saying the de-confinement phase is reached. The deep study of matter phase transitions and dynamics of strangeness creation has been preformed for $K_{s}^{+}(u\\bar{s})$ and $K_{s}^{-}(s\\bar{u})$ mesons, $\\Lambda^{0}(uds)$ baryon and for multi-strange baryons $\\Xi^{0}(uss)$, $\\Xi^{-}(dss)$ and $\\Omega^{-}(sss)$ production. The analysis of datasets for the strange and multi-strange hadrons production is presented at $\\sqrt{s} = 200$ GeV as reported by the PYTHIA 8 event generator simulations. We preform the transverse momentum distributions of the strange and multi-strange hadrons for high and low multiplicity events. At the RHIC energy and for pp collisions, the strangeness content yield increases with the event multiplicity.  \n\n1 Introduction  \n\nThe strangeness enhancement as a signature of Quark Gluon Plasma (QGP) has been discussed for nearly 40 years ago[1] [2]. In 1982, Rafelski and Müller proposed that QGP formation should lead to a higher abundance of strangeness per participating nucleon than what is seen in pp interactions [3] [4]. In 1995, the series of International Conference on Strangeness in Quark Matter first organized in Tucson, Arizona [5]. Strangeness enhancement was indeed observed for the first time by comparing central nucleus-nucleus collisions with proton-ion and pp reactions at the SPS [3]. In 2005, the Brookhaven National Laboratory (BNL) announced that forming the perfect liquid phase in nucleus-nucleus collisions [6]. The researchers discovered spatial correlations reminiscent of the high multiplicity events attributed to QGP formation in nucleus-nucleus collisions [6] [7]. In 2010, the CMS collaboration spotted something unexpected in pp collisions, the experiment reported flow-like features of particle production in high multiplicity events in pp collisions [8]. In 2017, the ALICE collaboration reports the first observation of strangeness enhancement in pp collisions, a signature of QGP [1]. At the LHC energies, the high multiplicity events in pp collisions show features which were considered as signatures of QGP formation [3]. Since the QGP is formed in pp collisions, physicists could probe the properties of QGP in a far simpler system than the one produced in nucleus-nucleus collisions and that what we do in this paper.  \n\nHere we present the transverse momentum distributions for strange hadrons, $K_{s}^{+}(u\\bar{s})$, $K_{s}^{-}(s\\bar{u})$, $\\Lambda^{0}(uds)$, and $\\Xi^{0}(uss)$, $\\Xi^{-}(dss)$, $\\Omega^{-}(sss)$, for PYTHIA 8 simulated pp collisions at the center of mass energy $\\sqrt{s} = 200$ GeV. The normalized transverse momentum distributions to total number of events are provided for all of the six considered particles. The simulated data are preformed for low and high multiplicity events, from event multiplicity less than 70 to higher than 200, to compare between them. The ratio between the particle production in low and high multiplicity events for $K_{s}^{+}(u\\bar{s})$, $K_{s}^{-}(s\\bar{u})$, $\\Lambda^{0}(uds)$, $\\Xi^{0}(uss)$, $\\Xi^{-}(dss)$, $\\Omega^{-}(sss)$ are examined in detail. In addition, we study the relation between the strange content yield and the event multiplicity. The interest in these studies lies in deep understanding of matter phase transitions and dynamics of strangeness creation. We show the production mechanism/s of strange and multi-strange particles. Our main objectives are introducing full complete study about QGP formation signature, the strangeness enhancement. The primary physics task of STAR experiment is to study the formation and characteristics of the",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2404,
+                    "completion_tokens": 941,
+                    "total_tokens": 3345,
+                    "cost": 0.00040092,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00040092,
+                        "upstream_inference_prompt_cost": 0.00015626,
+                        "upstream_inference_completions_cost": 0.00024466
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201376-O7ZapfO5q1vtL8gonjIb",
+                "object": "chat.completion",
+                "created": 1777201376,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: q, s, g, q-bar, s-bar, g-s diagrams\nDescription: particle physics Feynman diagrams, quark antiquark pair, gluon, scattering processes, quantum field theory, black lines and coils, labeled interaction vertices, theoretical physics diagrams, particle interactions, s-process, quantum cross-sections",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 391,
+                    "completion_tokens": 67,
+                    "total_tokens": 458,
+                    "cost": 0.000042835,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000042835,
+                        "upstream_inference_prompt_cost": 0.000025415,
+                        "upstream_inference_completions_cost": 0.00001742
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 2,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201376-qLR4rMT28HWd3leLwlG5",
+                "object": "chat.completion",
+                "created": 1777201376,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "QGP. Details of the STAR experiment are in [9] [10]. Since PYTHIA 8 event generator simulations cannot be performed for nucleus-nucleus collisions, we consider the high multiplicity events in pp collisions as heavy ion events. The PYTHIA 8 generator is an ideal system where the final state interactions are not included i.e the hadrons stream freely and do not talk to each other. PYTHIA 8 is Monte Carlo event generator used in high-energy pp simulated collisions, you might be interested in setting up its parameters to study strangeness enhancement (particularly in $K_{s}^{+}(u\\bar{s})$, $K_{s}^{-}(s\\bar{u})$, $\\Lambda^{0}(uds)$, $\\Xi^{0}(uss)$, $\\Xi^{-}(dss)$, $\\Omega^{-}(sss)$). These settings allow you to fine-tune strangeness production in your Pythia simulations and measure the enhancement in $K_{s}^{+}(u\\bar{s})$, $K_{s}^{-}(s\\bar{u})$, $\\Lambda^{0}(uds)$, $\\Xi^{0}(uss)$, $\\Xi^{-}(dss)$, $\\Omega^{-}(sss)$ production. The PYTHIA 8 (version 8.309) simulation measurements are performed for $10^{5}$ pp generated events collected at $\\sqrt{s} = 200$ GeV. The particle decay channels in PYTHIA 8 was set to \"on\" and the particle of interest was set to \"off\". The events that have total charges equal to zero are removed from the datasets.\n\n## 2 The Plasma and Strangeness Enhancement\n\nAs the lifetime of QGP is ultra short, an order of $10^{-23}$ of a second, the signatures of its creation are indirect in nature. The quark flavor composition of the plasma varies during its ultra short lifetime as new flavors of quarks such as strangeness are cooked up inside. Since the initial colliding protons have no strangeness content, all new fresh strange quarks must be formed from the new plasma medium produced. The plasma evolves in time to form a liquid-like medium of quarks and gluons. The new strange quarks are created from the medium provided that there is enough time and that the temperature is high enough. T. Biro and J. Zimanyi demonstrated that strange quarks could not be produced fast enough alone by quark anti-quark pair production. A new mechanism get alone in QGP was proposed. Rafelski and Müller showed that the equilibrium of the strangeness yield in QGP is only possible due to gluon fusion. The gluon fusion process occurs almost ten times faster than quark - antiquark pair production. The strangeness enhancement is combined with gluon existence in QGP, in which the gluon dissolves to a pair of strange quarks rapidly as shown in Figure 1.\n\n<memex_pdf_image index=\"1\" type=\"figure\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:2:1]\">\nFeynman diagrams for the production of strange quarks in the Quark-Gluon Plasma (QGP). The figure displays four distinct process diagrams illustrating how a strange quark ($s$) and an anti-strange quark ($\\bar{s}$) are produced:\n1. **Leftmost panel:** Quark-antiquark annihilation into a gluon pair, which then splits into an $s\\bar{s}$ pair. Labels: $q$, $\\bar{q}$, $s$, $\\bar{s}$.\n2. **Second panel:** Gluon-gluon fusion. Two gluons ($g$) collide and produce an $s\\bar{s}$ pair.\n3. **Third panel:** Gluon splitting. A single gluon ($g$) splits into a virtual gluon which produces an $s\\bar{s}$ pair; depicted as a gluon interacting with the vacuum/medium.\n4. **Rightmost panel:** Gluon fusion into strange quarks via a virtual gluon loop.\nCaption: Figure 1: Feynman diagrams for production of strange quarks in the QGP. </memex_pdf_image>\n\nSince $s\\bar{s}$ pairs are generated together from the same medium by the same way, the both strange matter and antimatter must be originated from a common source by the same creation mechanism [11]. Since the production of strangeness occurs predominantly in thermal gluon fusion, as discussed before, the overabundant presence of strangeness is theoretical linked to presence of thermal gluons, and thus to QGP [12]. The initial hot and dense partonic matter can be described in terms of hydrodynamic and statistical models [13]. From thermodynamics point of view, the ordinary nuclear phase goes to plasma phase [1] at sufficient high temperature and energy density. After an initial pre-equilibrium stage, the colored strongly interacting medium produced in the collisions of the two interacting protons quickly achieves local thermodynamic equilibrium and, hence, reaches a plasma state [14]. The de-confined interacting QGP phase is the equilibrium state of matter at high temperature ($T$) and/or particle density ($\\epsilon$) [11]. An early study explored the phase transition from hadronic matter to QGP and postulated the idea of chemical and thermal equilibrium [15]. The gluons and light quarks reach chemical equilibrium during the beginning stage of the plasma state. The heavier quark flavors such as strange typically approach chemical equilibrium in a thermodynamic evolution process. To obtain the measurable abundance of strange quarks, the lifetime of the plasma should reach after $2 \\times 10^{-23}$s. At $T = T_{ch} = 160 - 170$ MeV, the chemical freeze-out (chemical equilibrium) is assumed to take place immediately after hadronization of the QGP, the strangeness enhancement chemically equilibrated in plasma and the strange abundance saturation is clearly visible as well [16] [17]. The chemical freeze-out temperature $T_{ch}$ and the baryon chemical potential $\\mu_{B}$, describes the net baryon content of the system, mainly govern the statistical models. As the initial quark chemical potential increases, the production rate of gluons increases and the gluon equilibration rate necessarily decreases, thus leading\n\n2",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2812,
+                    "completion_tokens": 1372,
+                    "total_tokens": 4184,
+                    "cost": 0.0005395,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.0005395,
+                        "upstream_inference_prompt_cost": 0.00018278,
+                        "upstream_inference_completions_cost": 0.00035672
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "metadata",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201385-4Eo9aVDW4YGK15wON3KX",
+                "object": "chat.completion",
+                "created": 1777201385,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "{\n  \"title\": \"Strangeness Enhancement in Proton-Proton Collisions at the RHIC Energy\",\n  \"authors\": [\"Fatma. H. Sawy\"],\n  \"date\": \"2025-12-24\",\n  \"abstract\": \"Strangeness enhancement is considered a potential signature for the Quark-Gluon Plasma (QGP) phase transition. This paper claims the observation of strangeness enhancement in proton-proton (pp) collisions at RHIC energy, suggesting that the de-confinement phase is reached. The study presents a detailed analysis of datasets for strange and multi-strange hadron production ($K_{s}^{\\pm}$, $\\Lambda^{0}$, $\\Xi^{0,-}$, $\\Omega^{-}$) at a center-of-mass energy of $\\sqrt{s} = 200$ GeV, utilizing PYTHIA 8 event generator simulations. The research investigates transverse momentum distributions for strange and multi-strange hadrons in both high and low multiplicity events. Results indicate that at RHIC energy for pp collisions, the strangeness content yield increases with event multiplicity. The paper further explores the production mechanisms of strange particles, examining the ratio of particle production between low and high multiplicity events and the relationship between strange content yield and event multiplicity. By treating high multiplicity pp events as heavy ion events within the PYTHIA 8 simulation framework, the authors aim to provide a complete study on QGP formation signatures and the dynamics of strangeness creation in a simpler system than nucleus-nucleus collisions.\",\n  \"abstract_source\": \"generated\",\n  \"confidence\": {\n    \"title\": \"high\",\n    \"authors\": \"medium\",\n    \"date\": \"high\",\n    \"abstract\": \"high\"\n  }\n}",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2641,
+                    "completion_tokens": 380,
+                    "total_tokens": 3021,
+                    "cost": 0.000270465,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000270465,
+                        "upstream_inference_prompt_cost": 0.000171665,
+                        "upstream_inference_completions_cost": 0.0000988
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 3,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201388-IIKVJ8be5HrS2u5EakMX",
+                "object": "chat.completion",
+                "created": 1777201388,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "to the little energy consumption of the system, i.e., slow cooling of the medium [18].\n\nThe increase of the quark phase lifetime with increasing initial quark chemical potential obviously increases strangeness production ¹ [18].\n\nThe relative chemical equilibrium happens when the strangeness is originated from the quarks and gluons exchanging where the dominant mechanism of strangeness production involves gluons only present at pure QGP phase.\n\nThe absolute chemical equilibrium happens when the strangeness is originated from pair production between constituents of the plasma.\n\nAt T ≈ 120 – 160 MeV, the strangeness abundance shows a pronounced threshold behavior.\n\nWith decreasing the temperature of the medium, the phase transition between plasma phase to hadronic phase occurs at a certain critical temperature(Tc).\n\nAs time evolves and the plasma medium rapidly expands and cools, remaining close to local equilibrium, the hadron gas phase is produced where the degrees of freedom are the hadronic ones, as quarks and gluons are confined [13] [14].\n\nDuring the expansion phase of the hadron gas, collective hydrodynamic flow develops from the initially generated pressure gradients in the strongly interacting system.\n\nThis results in a characteristic dependence of the shape of the transverse momentum (pT) distribution on the particle mass, which can be described with a common kinetic freeze out temperature parameter Tkin and a collective average expansion velocity [13].\n\nAfter a short kinetic stage of interacting hadron gas, the strongly stable particles stop colliding (kinetic freeze-out) and freely travel toward the detectors.\n\nThe hadron gas is born into equilibrium and the hadrons escape from the reaction medium immediately after kinetic freeze-out [14].\n\nFinally, an increase of the strange quark density demonstrate that formation of QGP in the medium and this increase results in an increase of the strange hadron production.\n\nFrom hydrodynamics point of view, the QGP is formed where the degrees of freedom are at partonic level (free quarks and gluons).\n\nThe signature of the formation of QGP lies exactly on the overabundance of strangeness production in the medium.\n\nShortly, the strange (anti)baryon and (anti)meson production processes in the two successive steps.\n\nThe strange quarks are produced inside the fireball and later on, in an independent process, they hadronized from several (anti)strange quarks to (anti)baryons and (anti)meson.\n\nThe energy needed to produce strange hadrons in a thermally equilibrated hadron gas is significantly higher than in the case of a QGP therefore the production of strange hadrons in hadron gas would be much more difficult [19].\n\nThe strangeness in the plasma phase is more abundant than in the hadronic gas phase, even if the gas is saturated.\n\nOriginally, this enhancement is due to the high production rate of gg → ss in a QGP, a process absent in the hadronic state as Figure 1 explained.\n\nThe subsequent hadronization of these (anti)strange quarks results in a significant increase in strange hadron production, thus signaling a QGP was formed [9].\n\nAt certain lower temperature, the fast expansion of the fireball will lead to super cooling which may help to understand the sudden nature of the fireball breakup that effectively described by relativistic hydrodynamic equations [14].\n\nFeatures of strange baryon and (anti)baryon spectra demonstrate sudden breakup of the fireball into hadrons, absence of re-equilibration.\n\nThe gluons attract each other which gives rise to the confinement of quarks inside hadrons.\n\nWhen QGP hadronized, the high availability of strange quarks and anti-quarks helps to produce matter and antimatter containing multiple strange quarks, which is otherwise rarely made.\n\nThe hadronization of the QGP phase is direct, fast and sudden [11].\n\nMany strange hadrons decay within several centimeters from the point of production [12].\n\nStrange hadrons are naturally radioactive and decay by weak interactions into lighter hadrons on a time scale that is extremely long compared with the nuclear collision times.\n\nThis makes it relatively easy to detect strange particles through the tracks left by their decay products ².\n\nIn order to be more specific about the nature of mechanism/s of strangeness creation, we study the transverse momentum spectra at low multiplicity and high multiplicity events for strange mesons Ks+(uś) and Ks− (sū) and for strange baryons Λ0(uds), Ξ0(uss), Ξ−(dss)and Ω−(sss) in the next section.\n\n### 3 The Transverse Momentum and Strangeness Enhancement\n\nThe strangeness enhancement in high energy nuclear interactions provides one of the tools to investigate properties of QGP [2].\n\nWe work to study strangeness enhancement form PYTHIA 8 event generator\n\n---\n\n¹ From RHIC to LHC energies, the abundances of strange particles relative to pions in nucleus-nucleus collisions do not show a significant dependence on either the initial volume (collision centrality) or the initial energy density (collision energy) [1].\n\n² Strangeness enhancement has been experimentally observed for CERN SPS, RHIC and LHC energies in nucleus-nucleus collisions [20]\n\n3",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2404,
+                    "completion_tokens": 1115,
+                    "total_tokens": 3519,
+                    "cost": 0.00044616,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00044616,
+                        "upstream_inference_prompt_cost": 0.00015626,
+                        "upstream_inference_completions_cost": 0.0002899
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201396-1qZEJUtDpZZMQd5xdtSe",
+                "object": "chat.completion",
+                "created": 1777201396,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for low multiplicity events, dN/dP_T, 25, 20, 15, 10, 5, 0, 10.2, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2, P_T (GeV/c), (top right box) Entries 2.213884e+07, Mean 0.355 ± 0.01589, Std Dev 0.3372 ± 0.01124\nDescription: bar chart, scientific plot, transverse momentum, distribution, low multiplicity events, blue bars, error bars, white background, axis labels, statistical summary box",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 189,
+                    "total_tokens": 855,
+                    "cost": 0.00009243,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009243,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00004914
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201397-TXFuzqlU9BE5M26v57BD",
+                "object": "chat.completion",
+                "created": 1777201397,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for normalized low multiplicity events\n1/events*dN/dpt\npT (GeV/c)\nEntries 2.213884e+07\nMean 0.3394 ± 0.01549\nStd Dev 0.3376 ± 0.01095\n×10^-3\nDescription: transverse momentum distribution, low multiplicity events, scientific plot, blue data points with error bars, statistical histogram, particle physics graph, white background, numerical labels, decay curve",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 123,
+                    "total_tokens": 789,
+                    "cost": 0.00007527,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007527,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00003198
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201397-GwikEMSKHjkDutgMx0Jo",
+                "object": "chat.completion",
+                "created": 1777201397,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for low multiplicity events\ndN/dpt\npT (GeV/c)\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\nEntries 2.311778e+07\nMean 0.3169 ± 0.004369\nStd Dev 0.2831 ± 0.003089\nDescription: scatter plot, blue data points, vertical error bars, exponential decay, white background, scientific graph, axis labels, header, statistics box, high multiplicity, transverse momentum",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 152,
+                    "total_tokens": 818,
+                    "cost": 0.00008281,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00008281,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00003952
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 4,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201397-UvpgKmr3ZqoMQsph7v3w",
+                "object": "chat.completion",
+                "created": 1777201397,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "data sets at RHIC energy for pp collisions. The measurements of transverse momentum distributions of $K_s^+(u\\bar{s})$, $K_s^-(s\\bar{u})$, $\\Lambda^0(uds)$, $\\Xi^0(uss)$, $\\Xi^-(dss)$ and $\\Omega^-(sss)$ are an important corner-stones of the confirm that the de-confined phase may be formed in pp collisions at $\\sqrt{s} = 200$ GeV. The evidence that strangeness enhancement is obtained is coming from the study of the ratio between the strangeness production at high multiplicity events to its production at low multiplicity events for the six considered strange hadrons. The Figure 2 and Figure 3 prove that $K_s^+(u\\bar{s})$ and $K_s^-(s\\bar{u})$ can be produced in events have multiplicity less than 70 pronouncing that the strangeness is originated.\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:4:1]\">\nChart showing \"Transverse Momentum distribution for low multiplicity events\".\n- Y-axis: dN/dP_T, range from 0 to 25.\n- X-axis: P_T (GeV/c), range from 0 to 2.\n- The chart plots blue data points with vertical error bars, showing a distribution that decreases as P_T increases.\n- A statistical box indicates: Entries: 2.213884e+07, Mean: 0.355 ± 0.01589, Std Dev: 0.3372 ± 0.01124.\n</memex_pdf_image>\n\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:4:2]\">\nChart showing \"Transverse Momentum distribution for normalized low multiplicity events\".\n- Y-axis: 1/events*dN/dP_T x 10^(-3), range from 0 to 0.35.\n- X-axis: P_T (GeV/c), range from 0 to 2.\n- The chart plots blue data points with vertical error bars, showing a distribution that decreases as P_T increases.\n- A statistical box indicates: Entries: 2.213884e+07, Mean: 0.3394 ± 0.01549, Std Dev: 0.3376 ± 0.01095.\n</memex_pdf_image>\n\n**Figure 2:** The *transverse momentum distribution* of PYTHIA 8 simulations for $k^+(u\\bar{s})$ *particles at* $\\sqrt{s}=200$ *GeV for low multiplicity events, less than 70, in the left pannal and for low multiplicity events normalized to total number of simulated events in the right pannal.*\n\n<memex_pdf_image index=\"3\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:4:3]\">\nChart showing \"Transverse Momentum distribution for low multiplicity events\".\n- Y-axis: dN/dP_T, range from 0 to 160.\n- X-axis: P_T (GeV/c), range from 0 to 2.\n- The chart plots blue data points with vertical error bars, showing a distribution that decreases as P_T increases.\n- A statistical box indicates: Entries: 2.311778e+07, Mean: 0.3169 ± 0.004369, Std Dev: 0.2831 ± 0.003089.\n</memex_pdf_image>\n\n**Figure 3:** The *transverse momentum distribution of PYTHIA8 simulations for* $k^-(s\\bar{u})$ *particles at* $\\sqrt{s}=200$ *GeV for low multiplicity events, less than 70, in the left pannal and for low multiplicity events normalized to total number of simulated events in the right pannal.*\n\nThe strangeness enhancement is observed in events having multiplicity less than emphasized through the $\\Lambda^0(uds)$ transverse momentum distribution, Figure 4. This observation is supported when the distributions Figure 5 and Figure 6 are originated proving the enhancement in $\\Xi^0(uss)$ and $\\Xi^-(dss)$ production for events having multiplicity less than 150. The Figure 7 establishes the overabundant of strangeness through the higher production of $\\Omega^-(sss)$ for events having multiplicity less than 200. Since an observation of enhanced strange and multi-strange particles is called strangeness enhancement, we confirm that for events, have multiplicity less than 200, the strangeness is produced as it is proved in Figure 2, Figure 3, Figure 4, Figure 5, Figure 6 and Figure 7. As the event multiplicity increases, the production of strange and multi-strange particle increases for these events. Additionally, we find out that for these events, as the strangeness content increases, the $dn/dp_T$ is suppressed at hight $p_T$. As already known, at high $p_T$, the strangeness is produced in perturbative processes by flavor creation ($q\\bar{q} \\to s\\bar{s}$) or ($g g \\to s\\bar{s}$), flavor excitation³ ($qs \\to qs$) and gluon splittings($g \\to s\\bar{s}$)\n\n³In the flavor excitation process, a heavy sea quark belonging to an incoming hadron scatters off a quark or a gluon",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 4280,
+                    "completion_tokens": 1328,
+                    "total_tokens": 5608,
+                    "cost": 0.00062348,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00062348,
+                        "upstream_inference_prompt_cost": 0.0002782,
+                        "upstream_inference_completions_cost": 0.00034528
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201406-IoRmPpLqSoDBV3tz9ip5",
+                "object": "chat.completion",
+                "created": 1777201406,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for normalized low multiplicity events\nEntries 2.273992e+07\nMean 0.2639 ± 0.001006\nStd Dev 0.2595 ± 0.0007113\n1/events d/dPT\nPT (GeV/c)\n0\n0.005\n0.01\n0.015\n0.02\n0.025\n0.03\n0.035\n0.04\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\n2\nDescription: scientific plot, transverse momentum distribution, low multiplicity events, data points, fitted curve, entries mean std dev, axis labels",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 193,
+                    "total_tokens": 859,
+                    "cost": 0.00009347,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009347,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00005018
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201406-4UsEVYtINTc7P8UNLcV2",
+                "object": "chat.completion",
+                "created": 1777201406,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for low multiplicity events\nEntries 2.273992e+07\nMean 0.2747 ± 0.001025\nStd Dev 0.2591 ± 0.0007248\ndN/dP_T\nP_T (GeV/c)\n0 0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\n0 500 1000 1500 2000 2500 3000\n\nDescription: scientific graph, transverse momentum distribution, low multiplicity events, blue cross data points, decaying curve, statistical fit, mean and standard deviation box, axes labeled in GeV/c, white background, black grid lines",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 196,
+                    "total_tokens": 862,
+                    "cost": 0.00009425,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009425,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00005096
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 5,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201407-Yg66XUk2leWYQzRITmvq",
+                "object": "chat.completion",
+                "created": 1777201407,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "as shown in Figure 1. From intermediate to high $p_T$, the produced hadrons are suppressed and this effect is attributed to the energy loss of partons as they move through the hot and dense medium produced [9]. The details of the energy loss mechanism guide us to understand thermodynamics of strangeness creation. At critical sharp temperature, the de-confined phase of the interacting protons is reached producing medium of interacting partons. The fireball formed from the colliding constituents originates the new quarks heavier than interacting partons through soft and hard collisions. Since $s$ quark is heavier than the lightest quarks, $u$ and $d$, the fireball starts to produce it. The up and down quarks are easily produced as quark - antiquark pairs in the hot fireball because they have small masses. The mass of strange quark, 95 $MeV/c^2$, is equivalent to the temperature or energy at which hadrons dissolve into quarks. This means that the abundance of strange quarks is sensitive to the conditions of the deconfined matter phase. If the strange quark production is large, it can be assumed that deconfinement conditions were reached. As the temperature of the system is higher than the mass of a strange quark, the strange quarks and anti-quarks can be abundantly produced through several processes leading to strangeness enhancement manifesting equilibrated QGP formation. So that we had to study the low multiplicity events for strange $K^+_s(u\\bar{s})$, $K^-_s(s\\bar{u})$, $\\Lambda^0(uds)$ and multi-strange $\\Xi^0(uss)$, $\\Xi^-(dss)$, $\\Omega^-(sss)$ and they are reported in Figure 2, Figure 3, Figure 4, Figure 5, Figure 6 and Figure 7. From this deep study, equilibrated QGP formation could be occurred in low multiplicity events, less than 200, in pp collisions. At low $p_T$, non-perturbative processes dominate the production of strange hadrons through soft creation mechanism/s that is explained only by phenomenology models [22]. As it notices from the $K^+_s(u\\bar{s})$, $K^-_s(s\\bar{u})$, $\\Lambda^0(uds)$, $\\Xi^0(uss)$, $\\Xi^-(dss)$ and $\\Omega^-(sss)$ distributions, Figure 3, Figure 2 Figure 4, Figure 5, Figure 6 and Figure 7, that a high strange particle production is presented at low momentum. This observation is consist with the PYTHIA 8 event generator nature i.e the generator produces non interacting final state particles by soft creation mechanism [22].\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:5:1]\">\nChart showing the transverse momentum distribution for low multiplicity events (left panel).\n*   **Title:** Transverse Momentum distribution for low multiplicity events\n*   **Y-axis Label:** $dN/dP_T$\n*   **Y-axis Range:** 0 to 3000\n*   **X-axis Label:** $P_T$(GeV/c)\n*   **X-axis Range:** 0 to 2\n*   **Data Series:** A plot with blue '+' markers showing a sharp decrease followed by a longer tail.\n*   **Statistics Box:**\n    *   Entries: 2.273992e+07\n    *   Mean: 0.2747 ± 0.001025\n    *   Std Dev: 0.2591 ± 0.0007248\n</memex_pdf_image>\n\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:5:2]\">\nChart showing the transverse momentum distribution for normalized low multiplicity events (right panel).\n*   **Title:** Transverse Momentum distribution for normalized low multiplicity events\n*   **Y-axis Label:** number of events $dN/dP_T$\n*   **Y-axis Range:** 0 to 0.04\n*   **X-axis Label:** $P_T$(GeV/c)\n*   **X-axis Range:** 0 to 2\n*   **Data Series:** A plot with blue '+' markers showing a sharp decrease followed by a longer tail.\n*   **Statistics Box:**\n    *   Entries: 2.273993e+07\n    *   Mean: 0.2639 ± 0.001006\n    *   Std Dev: 0.2595 ± 0.0007113\n</memex_pdf_image>\n\nFigure 4: The transverse momentum distribution of PYTHIA8 simulations for $\\Lambda^0(uds)$ particles at $\\sqrt{s} = 200$ GeV for low multiplicity events, less than , in left pannal and or low multiplicity events normalized to total number of simulated events in the right pannal.\n\nfrom the other hadron[21].",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 3683,
+                    "completion_tokens": 1172,
+                    "total_tokens": 4855,
+                    "cost": 0.000544115,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000544115,
+                        "upstream_inference_prompt_cost": 0.000239395,
+                        "upstream_inference_completions_cost": 0.00030472
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201415-dTvP13jukq22cr0HO7SM",
+                "object": "chat.completion",
+                "created": 1777201415,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for normalized low multiplicity events\nEntries 2.301962e+07\nMean 0.263 ± 0.002209\nStd Dev 0.2598 ± 0.001562\np_T (GeV/c)\n1/events dp_T/dT\nDescription: scatter plot, transverse momentum distribution, blue data points, exponential decay curve, physics graph, pT GeV/c, mean, standard deviation, Entries, statistical analysis, scientific visualization, vector indexing",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 123,
+                    "total_tokens": 789,
+                    "cost": 0.00007527,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007527,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00003198
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201415-7Coz7bGT5KwNLQxD0yww",
+                "object": "chat.completion",
+                "created": 1777201415,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for low multiplicity events\nEntries 2.30439e+07\nMean 0.2685 ± 0.002007\nStd Dev 0.2512 ± 0.001419\ndN/dP_T\nP_T (GeV/c)\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\n200 300 400 500 600 700 800\nDescription: scatter plot, blue data points, error bars, scientific graph, statistical distribution, decay curve, axis labels, particle physics",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 169,
+                    "total_tokens": 835,
+                    "cost": 0.00008723,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00008723,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00004394
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201415-OatZCipMz1sA7fwKSbli",
+                "object": "chat.completion",
+                "created": 1777201415,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for low multiplicity events\ndN/dpt\npT (GeV/c)\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\nEntries 2.301962e+07\nMean 0.2765 ± 0.00226\nStd Dev 0.2593 ± 0.001598\nDescription: Transverse Momentum distribution plot, pT vs dN/dpT, low multiplicity events, blue data points, error bars, white background, scientific graph, particle physics, decay distribution, statistical histogram, mean and standard deviation values, 2D plot with axes labels and tick marks",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 174,
+                    "total_tokens": 840,
+                    "cost": 0.00008853,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00008853,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00004524
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 6,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201416-on9s6REX04rH4DOhFiqG",
+                "object": "chat.completion",
+                "created": 1777201416,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Transverse Momentum distribution for low multiplicity events\n\n| Entries | $2.301962\\text{e+07}$ |\n| Mean | $0.2765 \\pm 0.00226$ |\n| Std Dev | $0.2593 \\pm 0.001598$ |\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:6:1]\">\nTransverse Momentum distribution for low multiplicity events. The plot shows dN/dP_T on the y-axis versus P_T(GeV/c) on the x-axis. The data is represented by blue error bars and a solid line, showing a sharp peak at low P_T and decaying towards zero. A statistics box in the top-right corner lists: Entries = 2.301962e+07, Mean = 0.2765 ± 0.00226, Std Dev = 0.2593 ± 0.001598.\n</memex_pdf_image>\n\n\nTransverse Momentum distribution for normalized low multiplicity events\n\n| Entries | $2.301962\\text{e+07}$ |\n| Mean | $0.263 \\pm 0.002209$ |\n| Std Dev | $0.2598 \\pm 0.001562$ |\n\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:6:2]\">\nTransverse Momentum distribution for normalized low multiplicity events. The plot shows 1/events x dN/dP_T on the y-axis versus P_T(GeV/c) on the x-axis. The data is represented by blue error bars and a solid line, showing a normalized decaying distribution. A statistics box in the top-right corner lists: Entries = 2.301962e+07, Mean = 0.263 ± 0.002209, Std Dev = 0.2598 ± 0.001562.\n</memex_pdf_image>\n\n\n**Figure 5:** The *transverse momentum* distribution of PYTHIA8 simulations for $\\Xi^-(dss)$ particles at $\\sqrt{s} = 200 \\text{ GeV}$ for low multiplicity events, less than 150, in the left pannal and for low multiplicity events normalized to total number of simulated events in the right pannal.\n\nTransverse Momentum distribution for low multiplicity events\n\n| Entries | $2.30439\\text{e+07}$ |\n| Mean | $0.2685 \\pm 0.002007$ |\n| Std Dev | $0.2512 \\pm 0.001419$ |\n\n<memex_pdf_image index=\"3\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:6:3]\">\nTransverse Momentum distribution for low multiplicity events. The plot shows dN/dP_T on the y-axis versus P_T(GeV/c) on the x-axis. The data is represented by blue error bars and a solid line, showing a decaying distribution with a sharp peak at low P_T. A statistics box in the top-right corner lists: Entries = 2.30439e+07, Mean = 0.2685 ± 0.002007, Std Dev = 0.2512 ± 0.001419.\n</memex_pdf_image>\n\n\nTransverse Momentum distribution for normalized low multiplicity events\n\n| Entries | $2.30439\\text{e+07}$ |\n| Mean | $0.2571 \\pm 0.001907$ |\n| Std Dev | $0.2516 \\pm 0.001391$ |\n\n\n**Figure 6:** The *transverse momentum* distribution of PYTHIA8 simulations for $\\Xi^0(uss)$ particles at $\\sqrt{s} = 200 \\text{ GeV}$ for low multiplicity events, less than 150, in the left pannal and for low multiplicity events normalized to total number of simulated events in the right pannal.\n\nTransverse Momentum distribution for low multiplicity events\n\n| Entries | $2.31276\\text{e+07}$ |\n| Mean | $0.3051 \\pm 0.00988$ |\n| Std Dev | $0.263 \\pm 0.006081$ |\n\n\\begin{center}\n$\\times 10^{-3}$\n\\end{center}\n\n\nTransverse Momentum distribution for normalized low multiplicity events\n\n| Entries | $2.31276\\text{e+07}$ |\n| Mean | $0.2884 \\pm 0.008404$ |\n| Std Dev | $0.2637 \\pm 0.005943$ |\n\n\n**Figure 7:** The *transverse momentum* distribution of PYTHIA8 simulations for $\\Omega^-(sss)$ particles at $\\sqrt{s} = 200 \\text{ GeV}$ for low multiplicity events, less than 200, in the left pannal and for low multiplicity events normalized to total number of simulated events in the right pannal.\n\nThe model of statistical and thermodynamical approximates the experimentally measured exponential momentum spectra of hadrons with a Boltzmann-like statistical distribution. With an advance\n\n6",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 4277,
+                    "completion_tokens": 1353,
+                    "total_tokens": 5630,
+                    "cost": 0.000629785,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000629785,
+                        "upstream_inference_prompt_cost": 0.000278005,
+                        "upstream_inference_completions_cost": 0.00035178
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201425-D78xDSdIczzzlaOvBDYJ",
+                "object": "chat.completion",
+                "created": 1777201425,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for high multiplicity events\ndN/dP_T\nentries 2.311778e+07\nMean 0.2997 ± 0.0001072\nStd Dev 0.2889 ± 7.578e-05\nP_T(GeV/c)\nDescription: scientific plot, histogram, transverse momentum, distribution graph, high multiplicity events, blue bars, white background",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 107,
+                    "total_tokens": 773,
+                    "cost": 0.00007111,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007111,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00002782
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201425-HJwfzzODPpxWVSlKnKex",
+                "object": "chat.completion",
+                "created": 1777201425,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for normalized high multiplicity events\nEntries 2.213884e+07\nMean 0.2981 ± 0.0001102\nStd Dev 0.2968 ± 7.79e-05\n1/events*dN/dP_T\nP_T (GeV/c)\nDescription: scientific plot, decay curve, transverse momentum, high multiplicity events, normalized distribution, blue data points, axes labels, statistics box, mean, standard deviation",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 118,
+                    "total_tokens": 784,
+                    "cost": 0.00007397,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007397,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00003068
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201426-tGQJfj7gWroKxfNJADA0",
+                "object": "chat.completion",
+                "created": 1777201426,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for high multiplicity events\nx10³\ndN/dpt\n300\n250\n200\n150\n100\n50\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\npT(GeV/c)\nEntries\nMean\nStd Dev\n2.213884e+07\n0.308 ± 0.000112\n0.2966 ± 7.917e-05\nDescription: scientific plot, transverse momentum distribution, high multiplicity events, blue histogram, falling curve, particle physics graph, white background, statistical data table, dN/dpt axis, pT GeV/c axis",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 188,
+                    "total_tokens": 854,
+                    "cost": 0.00009217,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009217,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00004888
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 7,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201425-yNSRBkfh8dYMdLDJ3LNn",
+                "object": "chat.completion",
+                "created": 1777201425,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "of high energy collision experiments with high statistic accumulated the measured momentum spectra are found to deviate from the exponential form. Namely, at high values of particle’s transverse momentum ($p_{T}$) the spectrum shows a power-law behavior. This observation is interpreted as a proof of the underlying QCD dynamics of hadronizing partonic system produced in the particle collisions. The suppression of high $p_{T}$ particles identified the collective medium as a thermal medium of QGP [8].\nTo understand this behavior, we studied PYTHIA 8 simulations for high multiplicity events in pp collisions at STAR energy and draw the results for $k^{+}(s\\bar{u})$ in Figure 8, $k^{-}(s\\bar{u})$ in Figure 9, for $\\Lambda^{0}(uds)$ in Figure 10, for $\\Xi^{-}(dss)$ in Figure 11, for $\\Xi^{0}(uss)$ in Figure 12 and $\\Omega^{-}(sss)$ in Figure 13. All these distributions confirm the suppression behavior for the $K_{s}^{+}(u\\bar{s})$, $K_{s}^{-}(s\\bar{u})$, $\\Lambda^{0}(uds)$, $\\Xi^{0}(uss)$, $\\Xi^{-}(dss)$, $\\Omega^{-}(sss)$ particles which manifests itself as QGP phase formation. Where the plasma present steals the high transverse momentum from the interacting fireball. The azimuthal correlations between produced particles through hard collisions are typically attributed to the formation of a strongly interacting quark gluon medium [1] [23]. For mesons $K_{s}^{+}(u\\bar{s})$ and $K_{s}^{-}(s\\bar{u})$, Figure 8 and Figure 9 introduce high multiplicity events, higher than 70, normalized to total number of simulated events distributions.\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:7:1]\">\nChart title: \"Transverse Momentum distribution for high multiplicity events\".\nV-axis label: \"dN/dP_T\", axis scale ranges from 0 to 300 with multiplier x10^3.\nH-axis label: \"P_T(GeV/c)\", axis scale ranges from 0 to 2.\nPlot data: A blue dotted histogram showing a steep decay curve.\nInset Box: Contains statistics table.\nValues:\n- Entries: 2.213884e+07\n- Mean: 0.308 ± 0.000112\n- Std Dev: 0.2966 ± 7.917e-05\n</memex_pdf_image>\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:7:2]\">\nChart title: \"Transverse Momentum distribution for normalized high multiplicity events\".\nV-axis label: \"1/events*dN/dP_T\", axis scale ranges from 0 to 3.5.\nH-axis label: \"P_T(GeV/c)\", axis scale ranges from 0 to 2.\nPlot data: A blue dotted histogram showing a steep decay curve.\nInset Box: Contains statistics table.\nValues:\n- Entries: 2.213884e+07\n- Mean: 0.2981 ± 0.0001102\n- Std Dev: 0.2968 ± 7.79e-05\n</memex_pdf_image>\n\nFigure 8: The transverse momentum distribution of PYTHIA8 simulations for $k^{+}(u\\bar{s})$ particles at $\\sqrt{s} = 200\\ GeV$ for high multiplicity events, higher than 50, in the left pannal and for high multiplicity events normalized to total number of simulated events in the right pannal.\n\n<memex_pdf_image index=\"3\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:7:3]\">\nChart title: \"Transverse Momentum distribution for high multiplicity events\".\nV-axis label: \"dN/dP_T\", axis scale ranges from 0 to 300 with multiplier x10^3.\nH-axis label: \"P_T(GeV/c)\", axis scale ranges from 0 to 2.\nPlot data: A blue dotted histogram showing a steep decay curve.\nInset Box: Contains statistics table.\nValues:\n- Entries: 2.311778e+07\n- Mean: 0.2997 ± 0.0001072\n- Std Dev: 0.2889 ± 7.578e-05\n</memex_pdf_image>\n\nFigure 9: The transverse momentum distribution of PYTHIA8 simulations for $k^{-}(s\\bar{u})$ particles at $\\sqrt{s} = 200\\ GeV$ for high multiplicity events, higher than 50, in the left pannal and for high multiplicity events normalized to total number of simulated events in the right pannal.\n\nFor strange $\\Lambda^{0}(uds)$, we study the high multiplicity events, higher than , normalized to total number of simulated events transverse momentum distributions and draw them in Figure 10.\n\n7",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 4285,
+                    "completion_tokens": 1254,
+                    "total_tokens": 5539,
+                    "cost": 0.000604565,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000604565,
+                        "upstream_inference_prompt_cost": 0.000278525,
+                        "upstream_inference_completions_cost": 0.00032604
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201433-h2yi8ge7dvW7kZbopX2Z",
+                "object": "chat.completion",
+                "created": 1777201433,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for normalized high multiplicity events\n1/events*dN/dpt\npT (GeV/c)\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\n2\n0\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\nEntries 2.273992e+07\nMean 0.2615 ± 0.0001576\nStd Dev 0.2678 ± 0.0001115\nDescription: Transverse momentum distribution plot, high multiplicity events, normalized data, blue histogram bars, decay curve, mean and standard deviation statistics, scientific graph",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 189,
+                    "total_tokens": 855,
+                    "cost": 0.00009243,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009243,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00004914
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201433-aMAR075cBdWJXubMjfOz",
+                "object": "chat.completion",
+                "created": 1777201433,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for high multiplicity events\nx10³\ndN/dpt\n160\n140\n120\n100\n80\n60\n40\n20\n0\nEntries 2.273992e+07\nMean 0.2698 ± 0.0001602\nStd Dev 0.2679 ± 0.0001133\nPT (GeV/c)\n20\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\nDescription: scientific plot, transverse momentum distribution, high multiplicity events, exponential decay curve, data points, blue lines, mean and standard deviation box, black and white graph, physics data visualization",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 191,
+                    "total_tokens": 857,
+                    "cost": 0.00009295,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009295,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00004966
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201433-eoDE5WV5curSn8tSfAvQ",
+                "object": "chat.completion",
+                "created": 1777201433,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for high multiplicity events\nEntries 2.301962e+07\nMean 0.2858 ± 0.0006517\nStd Dev 0.283 ± 0.0004608\ndN/dpT\n0 2000 4000 6000 8000 10000\n0.2 0.4 0.6 0.8 1 1.2 1.4 1.6 1.8 2\npT(GeV/c)\n\nDescription: scientific plot, transverse momentum distribution, high multiplicity events, exponential decay curve, data points, blue crosses, white background, statistical box, mean, standard deviation, entries, particle physics, vector plot, axis labels, GeV/c units",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 197,
+                    "total_tokens": 863,
+                    "cost": 0.00009451,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009451,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00005122
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 8,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201433-ml9WOlltygYQxlPXINxj",
+                "object": "chat.completion",
+                "created": 1777201433,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Transverse Momentum distribution for high multiplicity events\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:8:1]\">\nChart showing 'Transverse Momentum distribution for high multiplicity events'.\nY-axis: dN/dPᵀ, range 0 to 160 (×10³).\nX-axis: Pᵀ (GeV/c), range 0 to 2.\nPlot: Blue dots showing a decaying exponential-like distribution.\nInset Table:\nEntries: 2.273992e+07\nMean: 0.2698 ± 0.0001602\nStd Dev: 0.2679 ± 0.0001133\n</memex_pdf_image>\n\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:8:2]\">\nChart showing 'Transverse Momentum distribution for normalized high multiplicity events'.\nY-axis: 1/events*δN/δPᵀ, range 0 to 1.8.\nX-axis: Pᵀ (GeV/c), range 0 to 2.\nPlot: Blue dots showing a decaying exponential-like distribution.\nInset Table:\nEntries: 2.273992e+07\nMean: 0.2615 ± 0.0001576\nStd Dev: 0.2678 ± 0.0001115\n</memex_pdf_image>\n\nFigure 10: The transverse transverse momentum distribution of *PYTHIA8* simulations for $\\Lambda^{0}$(*uds*) particles at $\\sqrt{s} = 200\\text{ GeV}$ for high multiplicity *events,higher than*, in left pannal and or high multiplicity events normalized to total number of simulated events in right pannal.\n\nFor events having multiplicity higher than 150 normalized to total number of simulated events, we introduce transverse momentum distributions of $\\Xi^{-}$(*dss*) and $\\Xi^{0}$(*uss*) confirming overabundant of strangeness. Our results are consistent with the enhanced production of multi-strange hadrons in high-multiplicity events in pp collisions that is confirmed in [1].\n\nTransverse Momentum distribution for high multiplicity events\n\n<memex_pdf_image index=\"3\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:8:3]\">\nChart showing 'Transverse Momentum distribution for high multiplicity events'.\nY-axis: dN/dPᵀ, range 0 to 10000.\nX-axis: Pᵀ (GeV/c), range 0 to 2.\nPlot: Blue dots showing a decaying exponential-like distribution.\nInset Table:\nEntries: 2.301962e+07\nMean: 0.2858 ± 0.0006517\nStd Dev: 0.283 ± 0.0004608\n</memex_pdf_image>\n\nFigure 11: The transverse momentum distribution of *PYTHIA8* simulations for $\\Xi^{-}$(*dss*) particles at $\\sqrt{s}$ = 200 GeV for high multiplicity events,higher than 150, in the left pannal and for high multiplicity events normalized to total number of simulated events in the right pannal.\n\n8",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 4283,
+                    "completion_tokens": 853,
+                    "total_tokens": 5136,
+                    "cost": 0.000500175,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000500175,
+                        "upstream_inference_prompt_cost": 0.000278395,
+                        "upstream_inference_completions_cost": 0.00022178
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201440-I5Zigc2WuGVaejMSlCcr",
+                "object": "chat.completion",
+                "created": 1777201440,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for high multiplicity events, dN/dP_T, P_T(GeV/c), Entries 2.31276e+07, Mean 0.3005 ± 0.003648, Std Dev 0.2977 ± 0.002579\nDescription: scientific plot, transverse momentum, high multiplicity, data points with error bars, statistical distribution, white background, black axes, blue markers",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 109,
+                    "total_tokens": 775,
+                    "cost": 0.00007163,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007163,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00002834
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201440-FsgXe8GzU2gU3iexaI8a",
+                "object": "chat.completion",
+                "created": 1777201440,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for normalized high multiplicity events\nEntries 2.30439e+07\nMean 0.2801 ± 0.0006418\nStd Dev 0.2858 ± 0.0004538\nDescription: data plot, transverse momentum distribution, normalized high multiplicity events, exponential decay curve, blue data points, scientific graph, white background, black grid lines, P_T axis, y-axis scale 1/events*dN/dP_T, inset statistics box, 2000s era scientific visualization style",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 133,
+                    "total_tokens": 799,
+                    "cost": 0.00007787,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007787,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.00003458
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201440-hG6uaNHMiQgeqXYIVFni",
+                "object": "chat.completion",
+                "created": 1777201440,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Transverse Momentum distribution for high multiplicity events\ndN/dP_T\n2000\n10000\n8000\n6000\n4000\n2000\n0\nP_T (GeV/c)\n0.2\n0.4\n0.6\n0.8\n1\n1.2\n1.4\n1.6\n1.8\n2\nEntries 2.30439e+07\nMean 0.2897 ± 0.0006524\nStd Dev 0.2859 ± 0.0004613\nDescription: transverse momentum distribution scatter plot, high multiplicity events, GeV/c axis, statistical fit box, blue crosses, exponential decay curve, white background, scientific data visualization, particle physics chart",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 666,
+                    "completion_tokens": 190,
+                    "total_tokens": 856,
+                    "cost": 0.00009269,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00009269,
+                        "upstream_inference_prompt_cost": 0.00004329,
+                        "upstream_inference_completions_cost": 0.0000494
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 9,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201440-o5EYZFHs2YQovBm4bN1c",
+                "object": "chat.completion",
+                "created": 1777201440,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Transverse Momentum distribution for high multiplicity events\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:9:1]\">\nTitle: Transverse Momentum distribution for high multiplicity events\nY-axis: dN/dP_T, range 0 to 2000 in increments of 2000.\nX-axis: P_T (GeV/c), range 0 to 2 in increments of 0.2.\nDescription: A scatter plot with blue '+' markers forming a steep exponential decay curve. The values start high near 2000 at P_T=0 and decrease rapidly towards 0.\nStatistics Box:\n- Entries: 2.30439e+07\n- Mean: 0.2897 ± 0.0006524\n- Std Dev: 0.2859 ± 0.0004613\n</memex_pdf_image>\n\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:9:2]\">\nTitle: Transverse Momentum distribution for normalized high multiplicity events\nY-axis: 1/events*dN/dP_T, range 0 to 0.14 in increments of 0.02.\nX-axis: P_T (GeV/c), range 0 to 2 in increments of 0.2.\nDescription: A scatter plot with blue '+' markers forming a steep exponential decay curve. The values start high near 0.13 at P_T=0 and decrease rapidly towards 0.\nStatistics Box:\n- Entries: 2.30439e+07\n- Mean: 0.2801 ± 0.0006418\n- Std Dev: 0.2858 ± 0.0004538\n</memex_pdf_image>\n\nFigure 12: The transverse momentum distribution of PYTHIA8 simulations for Ξ⁰(uss) particles at √s = 200 GeV for high multiplicity events, higher than 150, in the left pannal and for high multiplicity events normalized to total number of simulated events in the right pannal.\n\nAn even stronger signature of strangeness enhancement is the highly enhanced production of multistrange baryons. The production of triple strange Ω⁻(sss) is the strongest signature to pronounce QGP formation. For high multiplicity events, higher than 200, normalized to total number of simulated events distribution of Ω⁻(sss), we draw Figure 13.\n\n<memex_pdf_image index=\"3\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:9:3]\">\nTitle: Transverse Momentum distribution for high multiplicity events\nY-axis: dN/dP_T, range 0 to 400 in increments of 50.\nX-axis: P_T (GeV/c), range 0 to 2 in increments of 0.2.\nDescription: A scatter plot with blue '+' markers, each having a vertical error bar, forming a steep exponential decay curve. The values start high near 400 at P_T=0 and decrease rapidly towards 0.\nStatistics Box:\n- Entries: 2.31276e+07\n- Mean: 0.3005 ± 0.003648\n- Std Dev: 0.2977 ± 0.002579\n</memex_pdf_image>\n\nFigure 13: The transverse momentum distribution of PYTHIA8 simulations for Ω⁻(sss) particles at √s = 200 GeV for high multiplicity events, higher than 200, in left pannal and for high multiplicity events, higher than 200, normalized to total number of simulated events in right pannal.\n\n# 4 Analysis and Results\n\nThe results presented here are for the considered particles at events having low multiplicity less than 200 and events having high multiplicity higher than 200. For meson k⁺(sū) and k⁻(sū), the events at low multiplicity, show lower production than the events at high multiplicity. The figure Figure 14 finds out the ratio between the k⁻(sū) and k⁺(sū) production of events having multiplicity lower than 200 to their production at events having multiplicity higher than 200 is around 1.0. According to [22], the threshold energy creation of kaons is 13.5 GeV and the nature of the strangeness production comes from the color field nature which loses its energy bit by bit as excitations (kinks) of soft gluons rather than by hard single gluon radiation. This means that the soft gluons massively created hadronizing k⁻(sū) and k⁺(sū) in low and high multiplicity events; this behavior explains the higher production of k⁻(sū) and k⁺(sū) even the pion satain dominates. Experimentally, the average multiplicity of keon production is 1.47 and pion production is 17.9 for full phase space at √s = 200GeV [22]. The Wroblewski ratio between keons to pions is about 12.17.",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 4284,
+                    "completion_tokens": 1270,
+                    "total_tokens": 5554,
+                    "cost": 0.00060866,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00060866,
+                        "upstream_inference_prompt_cost": 0.00027846,
+                        "upstream_inference_completions_cost": 0.0003302
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201451-d32xP6eG6o6mIp9rvA0w",
+                "object": "chat.completion",
+                "created": 1777201451,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: The relation between event multiplicity and strangeness content\nEvent multiplicity\nStrangeness content: 0, 50, 100, 150, 200, 250\nx-axis labels: k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss)\nDescription: line chart, event multiplicity, strangeness content, particle physics data, k+(us) to Ω-(sss), blue line graph, Y-axis 0-250, white background grid",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 658,
+                    "completion_tokens": 126,
+                    "total_tokens": 784,
+                    "cost": 0.00007553,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00007553,
+                        "upstream_inference_prompt_cost": 0.00004277,
+                        "upstream_inference_completions_cost": 0.00003276
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "unknown",
+            "pageNumber": null,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201451-AN5JaoCH1GTZDXlrjCgL",
+                "object": "chat.completion",
+                "created": 1777201451,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Text: Strangeness Enhancement k+(us) k-(su) Λ°(uds) Ξ°(uss) Ξ-(dss) Ω-(sss) Ratios STRANGE CONTENT 1.12 1.1 1.08 1.06 1.04 1.02 1 0.98 0.96\nDescription: scatter plot, strangeness enhancement, ratios, strange content, data points, blue squares, grid lines, scientific graph, physics chart, particle physics, particle naming, k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss), y-axis values, x-axis labels",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 591,
+                    "completion_tokens": 154,
+                    "total_tokens": 745,
+                    "cost": 0.000078455,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000078455,
+                        "upstream_inference_prompt_cost": 0.000038415,
+                        "upstream_inference_completions_cost": 0.00004004
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 10,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201451-JknELulnsCbnjx7oves4",
+                "object": "chat.completion",
+                "created": 1777201451,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Page number: 10.\n\n---\n\n<memex_pdf_image index=\"1\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:10:1]\">\nChart titled \"Strangeness Enhancement\". Y-axis: \"Ratios\" ranging from 0.96 to 1.12. X-axis: \"Strange Content\" with particle labels: k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss). Plot shows single series of six blue square markers at approximate Y-values:  \n- k+(us): ~1.10  \n- k-(su): ~1.115  \n- Λ°(uds): ~1.06  \n- Ξ°(uss): ~1.095  \n- Ξ-(dss): ~1.07  \n- Ω-(sss): ~1.02  \nCaption below chart: “Figure 14: The production ratio for k⁻(sū), k⁺(s̄u), Λ⁰(uds), Ξ⁻(dss), Ξ⁰(uss) and Ω⁻(sss).”\n</memex_pdf_image>\n\nFor Λ⁰(uds) particle, the production from high multiplicity events is higher than the production from low multiplicity events where the ratio around 1.062. This ratio presents that the strange production mechanism of Λ⁰(uds) is the same as k⁻(sū). Experimentally, the average multiplicity of lambda is 0.23 for full phase space at RHIC energy [22]. The ratio between high multiplicity events to low multiplicity events is higher than 1, for Ξ(dss) is 1.072 and for Ξ⁰(uss) is 1.097. The Figure 14 confirms that the high production in strangeness for Ξ⁻(dss) and Ξ(uss) for high multiplicity events is more than low multiplicity events. The multi-strange Ω⁻(sss) shows enhancement of strange quark that is approved in Figure 14. For Ω⁻(sss), The high multiplicity events to low multiplicity events ratio is 1.02 which strengthening the result.\n\n---\n\n<memex_pdf_image index=\"2\" type=\"chart\" source_ref=\"[ImageRef:575dda63-3fb7-4e46-a041-e365165c81df:10:2]\">\nLine chart titled \"The relation between event multiplicity and strangeness content\". Y-axis: \"Event multiplicity\" ranging from 0 to 250. X-axis: \"Strangeness content\" with particle labels: k+(us), k-(su), Λ°(uds), Ξ°(uss), Ξ-(dss), Ω-(sss). Single dark blue line connecting six square markers showing increasing trend:  \n- k+(us): ~70  \n- k-(su): ~90  \n- Λ°(uds): ~120  \n- Ξ°(uss): ~150  \n- Ξ-(dss): ~150  \n- Ω-(sss): ~200  \nCaption below chart: “Figure 15: The relation between the event multiplicity and the strangeness content.”\n</memex_pdf_image>\n\nWe find out that in pp collisions, the strange and multi-strange particle yield increases with the event multiplicity as proved in Figure 15. The observations we confirmed agreed with The ALICE researchers found that in proton–lead ion collisions, the relative yield of particles that contain strange quarks increases with event multiplicity [7].\n\n---\n\nPage number: 10.",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 3606,
+                    "completion_tokens": 850,
+                    "total_tokens": 4456,
+                    "cost": 0.00045539,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.00045539,
+                        "upstream_inference_prompt_cost": 0.00023439,
+                        "upstream_inference_completions_cost": 0.000221
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 11,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201457-4V4gJoLgh9NDDfoqqHzo",
+                "object": "chat.completion",
+                "created": 1777201457,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "5 Conclusion\n\nWe observe the strangeness enhancement in pp collision at RHIC energy proving the claim of existence of QGP through giving a complete study about the strange and multi-strange production mechanism in $k^{-}$($s\\bar{u}$), $k^{+}$($u\\bar{s}$), $\\Lambda^{0}$($uds$), $\\Xi^{-}$($dss$), $\\Xi^{0}$($uss$) and $\\Omega^{-}$($sss$) particles. We conclude that production of the de-confined phase is obtained in high multiplicity events, higher than 200. In high multiplicity events in pp collisions, the strangeness production reaches values similar to those observed in nucleus-nucleus collisions, where a QGP is formed [1].\n\nThe suppression of the $p_{T}$ spectrum at high $p_{T}$ is observed for $k^{-}$($s\\bar{u}$), $k^{+}$($u\\bar{s}$), $\\Lambda^{0}$($uds$), $\\Xi^{-}$($dss$), $\\Xi^{0}$($uss$) and $\\Omega^{-}$($sss$) for high and low multiplicity events. For $k^{-}$($s\\bar{u}$) and $k^{+}$($u\\bar{s}$) meson, the low multiplicity ,less than 70, events give less strange production than the high multiplicity events, higher than 70. For $\\Lambda^{0}$($uds$), the low multiplicity events, less than 120, give less strange production than the high multiplicity events, higher than 120. For $\\Xi^{-}$($dss$) and $\\Xi^{0}$($uss$) baryons, the high multiplicity events, higher then 150, create multi-strangeness higher than low multiplicity events, less than 150. Similarly for $\\Omega^{-}$($sss$) baryons, the high multiplicity events, higher than 200 enhance the production of multi-strange quarks than the low multiplicity events, less than 200. There is a linear relation between the event multiplicity and the strangeness content of the produced particles as Figure 15 demonstrated.\n\nReferences\n\n[1] “Enhanced production of multi-strange hadrons in high-multiplicity proton-proton collisions”. In: Nature Physics 13.6 (2017), pp. 535–539.\n\n[2] Sarita Sahoo et al. “Enhanced Production of Multi-strange Hadrons in Proton-Proton Collisions”. In: Springer Proc. Phys. 261 (2021). Ed. by Prafulla Kumar Behera et al., pp. 1043–1046. DOI: 10.1007/978-981-33-4408-2_152.\n\n[3] Livio Bianchi, ALICE collaboration, et al. “Strangeness production as a function of charged particle multiplicity in proton–proton collisions”. In: Nuclear Physics A 956 (2016), pp. 777–780.\n\n[4] Johann Rafelski and Berndt Müller. “Strangeness production in the quark gluon plasma”. In: Physical Review Letters 48.16 (1982), p. 1066.\n\n[5] Johann Rafelski. “Strangeness in Hadronic Matter”. In: (1995).\n\n[6] Barbara Jacak and Peter Steinberg. “Creating the perfect liquid in heavy-ion collisions”. In: Physics today 63.BNL-93753-2010-JA (2010).\n\n[7] Sung Chang. “When proton–proton collisions turn strange”. In: (2017).\n\n[8] Samrangy Sadhu and Premomoy Ghosh. “Anomalous features of particle production in high-multiplicity events of p p collisions at the LHC energies”. In: Physical Review D 99.3 (2019), p. 034020.\n\n[9] BI Abelev et al. “Enhanced strange baryon production in Au-Au collisions compared to p-p at $\\sqrt{s_{NN}}= 200$ GeV”. In: Physical Review C 77.4 (2008), p. 044908.\n\n[10] KH Ackermann et al. “The STAR time projection chamber”. In: Nuclear Physics A 661.1-4 (1999), pp. 681–685.\n\n[11] Johann Rafelski and Jean Letessier. “Strangeness and the discovery of quark gluon plasma”. In: Journal of Physics: Conference Series. Vol. 50. 1. IOP Publishing. 2006, p. 176.\n\n[12] Johann Rafelski and Jean Letessier. “Strangeness and quark gluon plasma”. In: Journal of Physics G: Nuclear and Particle Physics 30.1 (2003), S1.\n\n[13] Betty Bezverkhny Abelev et al. “Multiplicity Dependence of Pion, Kaon, Proton and Lambda Production in p-Pb Collisions at $\\sqrt{s_{NN}} = 5.02$ TeV”. In: Phys. Lett. B 728.arXiv: 1307.6796 (2014), pp. 25–38.\n\n[14] Francesco Becattini and Michael A Lisa. “Polarization and vorticity in the quark gluon plasma”. In: Annual Review of Nuclear and Particle Science 70 (2020), pp. 395–423.\n\n[15] Mahmoud Hanafy, Omnia SA Qandil, and Asmaa G Shalaby. “Strangeness Enhancement at LHC Energies Using the Thermal Model and EPOS LHC Event Generator”. In: Advances in High Energy Physics 2021 (2021), pp. 1–13.\n\n11",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2405,
+                    "completion_tokens": 1380,
+                    "total_tokens": 3785,
+                    "cost": 0.000515125,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000515125,
+                        "upstream_inference_prompt_cost": 0.000156325,
+                        "upstream_inference_completions_cost": 0.0003588
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        },
+        {
+            "kind": "page",
+            "pageNumber": 12,
+            "model": "qwen/qwen3.5-flash-02-23",
+            "response": {
+                "id": "gen-1777201465-LTZLUCPTmdnC5aorZyz8",
+                "object": "chat.completion",
+                "created": 1777201465,
+                "model": "qwen/qwen3.5-flash-20260224",
+                "provider": "Alibaba",
+                "system_fingerprint": null,
+                "choices": [
+                    {
+                        "index": 0,
+                        "logprobs": null,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "[16] Johann Rafelski. Strangeness in quark gluon plasma. Tech. rep. 1982.\n\n[17] Pasi Huovinen. “Chemical freeze-out temperature in the hydrodynamical description of Au+ Au collisions at $\\sqrt{s_{NN}}=200$ GeV”. In: The European Physical Journal A 37.1 (2008), pp. 121–128.\n\n[18] ZJ He et al. “Strangeness in a chemically equilibrating quark gluon plasma”. In: Physical Review C 69.3 (2004), p. 034906.\n\n[19] Dott Francesco Noferini and Francesca Ercolessi. “Strangeness enhancement with multiplicity and effective energy in pp collisions at $\\sqrt{s}=13$ TeV with the ALICE detector at the LHC”. In: Universit‘a di Bologna, Dipartimento di Fisica e Astronomia (2018/2019).\n\n[20] Raghunath Sahoo. “Possible formation of QGP-droplets in proton-proton collisions at the CERN Large Hadron Collider”. In: arXiv preprint arXiv:1908.10566 (2019).\n\n[21] Marius Ole Johansen. “Heavy flavor azimuthal correlations in PYTHIA generated proton-proton collisions at LHC energies”. MA thesis. The University of Bergen, 2014.\n\n[22] M. T. Ghoneim, F. H. Sawy, and H. T. Hussein. “Particle production in proton-proton collisions”. In: International Journal of Physical Sciences (2015).\n\n[23] Krzysztof W Wozniak, ATLAS Collaboration, et al. “Study of the long-range azimuthal correlations in pp and p Pb collisions with the ATLAS detector at the LHC”. In: Journal of Physics: Conference Series. Vol. 779. 1. IOP Publishing. 2017, p. 012057.\n\n12",
+                            "refusal": null,
+                            "reasoning": null
+                        }
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2405,
+                    "completion_tokens": 478,
+                    "total_tokens": 2883,
+                    "cost": 0.000280605,
+                    "is_byok": false,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "audio_tokens": 0,
+                        "video_tokens": 0
+                    },
+                    "cost_details": {
+                        "upstream_inference_cost": 0.000280605,
+                        "upstream_inference_prompt_cost": 0.000156325,
+                        "upstream_inference_completions_cost": 0.00012428
+                    },
+                    "completion_tokens_details": {
+                        "reasoning_tokens": 0,
+                        "image_tokens": 0,
+                        "audio_tokens": 0
+                    }
+                }
+            }
+        }
+    ]
+}

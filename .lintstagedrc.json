@@ -1,0 +1,8 @@
+{
+    "**/*": [
+        "node scripts/dev/memex-change.mjs require",
+        "node scripts/check-staged-file-size.ts"
+    ],
+    "*.{js,jsx,ts,tsx,json,css,scss,md,mdx,html,yml,yaml}": "prettier --write",
+    "*.{ts,tsx}": "node scripts/checks/check-react-compiler-coverage.mjs"
+}

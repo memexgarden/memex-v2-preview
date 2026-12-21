@@ -1,0 +1,29 @@
+{
+    "provenance": {
+        "source": "Stripe test-mode event made by a real test-mode payment in server/src/features/entitlements/stripe-billing.test.ts, read from Stripe GET /v1/events (account API version), delivered to the local namespace stripe-webhook function; outcome is that function's real answer",
+        "provider": "stripe",
+        "capturedAt": "2026-12-08T02:02:40.263Z",
+        "redactions": [
+            "request.headers.stripe-signature",
+            "request.body.data.object.customer_details.email",
+            "request.body.data.object.customer_email"
+        ]
+    },
+    "request": {
+        "method": "POST",
+        "url": "http://localhost/api/v1/functions/stripe-webhook",
+        "headers": {
+            "content-type": "application/json",
+            "stripe-signature": "[REDACTED]"
+        },
+        "body": "{\"id\":\"evt_1UkDjmFbLFjCGD4YzZl6Loyk\",\"object\":\"event\",\"api_version\":\"2020-08-27\",\"created\":1796695358,\"data\":{\"object\":{\"id\":\"cs_test_a0AGwgY1ooPa5h0YxWMO1Zs5VlQAGjaXJhLQ9bBzOAm2kQSpxcbaDgwfft\",\"object\":\"checkout.session\",\"adaptive_pricing\":{\"enabled\":false},\"after_expiration\":null,\"allow_promotion_codes\":false,\"allowed_payment_method_types\":null,\"amount_subtotal\":1000,\"amount_total\":1000,\"automatic_tax\":{\"address_collection_precision\":null,\"enabled\":true,\"liability\":{\"type\":\"self\"},\"provider\":\"stripe\",\"status\":\"complete\"},\"billing_address_collection\":null,\"branding_settings\":{\"background_color\":\"#12131b\",\"border_style\":\"rounded\",\"button_color\":\"#0074d4\",\"display_name\":\"Literary Machines, Inc.\",\"font_family\":\"inter\",\"icon\":null,\"logo\":null},\"cancel_url\":\"http://localhost:4510/dashboard?pricing=1\",\"client_reference_id\":\"2ac7744f-056f-4bc2-870d-0c8145c79e1f\",\"client_secret\":null,\"collected_information\":{\"business_name\":null,\"individual_name\":null,\"shipping_details\":null},\"consent\":null,\"consent_collection\":null,\"created\":1796695355,\"currency\":\"usd\",\"currency_conversion\":null,\"custom_fields\":[],\"custom_text\":{\"after_submit\":null,\"shipping_address\":null,\"submit\":null,\"terms_of_service_acceptance\":null},\"customer\":null,\"customer_account\":null,\"customer_creation\":\"if_required\",\"customer_details\":{\"address\":{\"city\":\"South San Francisco\",\"country\":\"US\",\"line1\":\"354 Oyster Point Blvd\",\"line2\":null,\"postal_code\":\"94080\",\"state\":\"CA\"},\"business_name\":null,\"email\":\"[REDACTED]\",\"individual_name\":null,\"name\":\"Jenny Rosen\",\"phone\":null,\"tax_exempt\":\"none\",\"tax_ids\":[]},\"customer_email\":\"[REDACTED]\",\"discounts\":[],\"expires_at\":1796781755,\"integration_identifier\":null,\"invoice\":null,\"invoice_creation\":{\"enabled\":false,\"invoice_data\":{\"account_tax_ids\":null,\"custom_fields\":null,\"description\":null,\"footer\":null,\"issuer\":null,\"metadata\":{},\"rendering_options\":null}},\"livemode\":false,\"locale\":null,\"managed_payments\":{\"enabled\":false},\"marketing_attributions\":null,\"metadata\":{\"billing_kind\":\"model_credit_topup\",\"model_credit_amount_micros\":\"10000000\",\"purchase_id\":\"test-2a9e5f25-483b-49fa-a3f8-ee9160eb124b\",\"user_id\":\"2ac7744f-056f-4bc2-870d-0c8145c79e1f\"},\"mode\":\"payment\",\"origin_context\":null,\"payment_intent\":\"pi_3UkDjkFbLFjCGD4Y0GoulVIN\",\"payment_link\":null,\"payment_method_collection\":\"if_required\",\"payment_method_configuration_details\":{\"id\":\"pmc_1LOIwQFbLFjCGD4YtKhJ2vA2\",\"parent\":null},\"payment_method_options\":{\"card\":{\"request_three_d_secure\":\"automatic\"},\"wechat_pay\":{\"app_id\":null,\"client\":\"web\"}},\"payment_method_types\":[\"card\",\"afterpay_clearpay\",\"alipay\",\"klarna\",\"wechat_pay\",\"cashapp\"],\"payment_status\":\"paid\",\"permissions\":null,\"phone_number_collection\":{\"enabled\":false},\"recovered_from\":null,\"saved_payment_method_options\":null,\"setup_intent\":null,\"shipping\":null,\"shipping_address_collection\":null,\"shipping_options\":[],\"shipping_rate\":null,\"status\":\"complete\",\"submit_type\":null,\"subscription\":null,\"success_url\":\"http://localhost:4510/upgradeSuccessful\",\"total_details\":{\"amount_discount\":0,\"amount_shipping\":0,\"amount_tax\":0},\"ui_mode\":\"hosted\",\"url\":null,\"wallet_options\":null}},\"livemode\":false,\"pending_webhooks\":3,\"request\":{\"id\":null,\"idempotency_key\":null},\"type\":\"checkout.session.completed\"}"
+    },
+    "outcome": {
+        "type": "response",
+        "status": 200,
+        "headers": {
+            "content-type": "text/plain;charset=UTF-8"
+        },
+        "body": "OK"
+    }
+}

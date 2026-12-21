@@ -1,0 +1,14 @@
+{
+    "title": "Mobile App Startup",
+    "subtitle": "",
+    "headline": "20×",
+    "start": {
+        "value": 10,
+        "label": "10 s"
+    },
+    "end": {
+        "value": 0.5,
+        "label": "0.5 s"
+    },
+    "seed": 8
+}

@@ -1,0 +1,193 @@
+{
+  "capturedAt": "2026-12-08",
+  "note": "Captured from local e2e runs (namespace ai, OpenRouter deepseek/deepseek-v4-flash) summarising the same page: rejectedAnswer is run 3bc0bac7 (rejected: Citations must follow supported prose and its punctuation on the same line), validAnswer is the final answer of run 1ce39eec for the same question and page.",
+  "request": {
+    "input": {
+      "text": "Summarize the key ideas of this page in a clear and concise bullet list.",
+      "type": "text"
+    },
+    "userId": "7f762a88-88b2-443a-8e35-ec70faf3d39c",
+    "version": 1,
+    "metadata": {
+      "model": "deepseek/deepseek-v4-flash",
+      "source": "agent-chat",
+      "memexThreadId": "20581c5e-2325-4273-9cc1-b65736f03ba7",
+      "conversationRevision": 0,
+      "providerChatSourceEffects": {
+        "contentEntityIds": [
+          "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        ],
+        "contentProcessingRequestIds": [
+          "2a6ba847-0450-4d6e-a08f-f7e1f2649ecb"
+        ]
+      }
+    },
+    "taskKind": "chat",
+    "mcpPolicy": {
+      "servers": [],
+      "memexGatewayEnabled": true
+    },
+    "workspace": {
+      "files": []
+    },
+    "toolPolicy": {
+      "approval": "writes_and_external"
+    },
+    "executionId": "3bc0bac7-ff27-421b-8e87-7e9e81bcaa25",
+    "connectionId": "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
+    "sourcePackets": [
+      {
+        "id": "61d10e5b-ca36-54d1-b2a0-ab98d49ddbad",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202#:~:text=202%20Accepted",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "3d4fab15c4e318ffe27157bc2c474efd2029842e4e161d5f4f625f3c796c17e9",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "61d10e5b-ca36-54d1-b2a0-ab98d49ddbad",
+            "text": "Title: 202 Accepted - HTTP | MDN\nSection: 202 Accepted > Status\n\n202 Accepted"
+          }
+        ],
+        "contentEntityId": "61d10e5b-ca36-54d1-b2a0-ab98d49ddbad"
+      },
+      {
+        "id": "6b0f17ae-e21b-5305-b269-5ea15b4ad10c",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202#:~:text=In%20the%20following%20example%2C%20we%20want%20to%20kick%20off%20an%20automation%20process%20to%20email%20dog%20owners%20about%20a%20pickup%20task%3A%0A%0APOST%20%2Ftasks%20HTTP%2F1.1%0AHost%3A%20example.com%0AContent-Type%3A%20application%2Fjson%0A%0A%7B%0A%20%20%22task%22%3A%20%22emailDogOwners%22%2C%0A%20%20%22template%22%3A%20%22pickup%22%0A%7D%0A%0AThe%20response%20indicates%20that%20the%20request%20to%20start%20a%20task%20was%20accepted%20for%20processing.%0AA%20URL%20is%20sent%20in%20the%20response%20body%20so%20the%20client%20can%20track%20changes%20to%20the%20status%20of%20the%20task%3A%0A%0AHTTP%2F1.1%20202%20Accepted%0ADate%3A%20Wed%2C%2026%20Jun%202024%2012%3A00%3A00%20GMT%0AServer%3A%20Apache%2F2.4.1%20(Unix)%0AContent-Type%3A%20application%2Fjson%0A%0A%7B%0A%20%20%22message%22%3A%20%22Request%20accepted.%20Starting%20to%20process%20task.%22%2C%0A%20%20%22taskId%22%3A%20%22123%22%2C%0A%20%20%22monitorUrl%22%3A%20%22http%3A%2F%2Fexample.com%2Ftasks%2F123%2Fstatus%22%0A%7D",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "caf30788d3558299e4b7e487827287a434c94693ac7af93ee8c8a66406438f04",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "6b0f17ae-e21b-5305-b269-5ea15b4ad10c",
+            "text": "Title: 202 Accepted - HTTP | MDN\nSection: 202 Accepted > Examples > Begin automated task\n\nIn the following example, we want to kick off an automation process to email dog owners about a pickup task:\n\nPOST /tasks HTTP/1.1\nHost: example.com\nContent-Type: application/json\n\n{\n  \"task\": \"emailDogOwners\",\n  \"template\": \"pickup\"\n}\n\nThe response indicates that the request to start a task was accepted for processing.\nA URL is sent in the response body so the client can track changes to the status of the task:\n\nHTTP/1.1 202 Accepted\nDate: Wed, 26 Jun 2024 12:00:00 GMT\nServer: Apache/2.4.1 (Unix)\nContent-Type: application/json\n\n{\n  \"message\": \"Request accepted. Starting to process task.\",\n  \"taskId\": \"123\",\n  \"monitorUrl\": \"http://example.com/tasks/123/status\"\n}"
+          }
+        ],
+        "contentEntityId": "6b0f17ae-e21b-5305-b269-5ea15b4ad10c"
+      },
+      {
+        "id": "975751b7-fa58-5eee-bee4-450731cc59f4",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "66b8fe345c95e70cadc13b48e5c60ebabc7751051577cb5f96bbcfef4723815f",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "975751b7-fa58-5eee-bee4-450731cc59f4",
+            "text": "202 Accepted - HTTP | MDN"
+          }
+        ],
+        "contentEntityId": "975751b7-fa58-5eee-bee4-450731cc59f4"
+      },
+      {
+        "id": "a74616a5-fc35-5811-b00d-67373089da45",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202#:~:text=%E2%80%A2%20Accept%0A%E2%80%A2%20HTTP%20request%20methods%0A%E2%80%A2%20HTTP%20response%20status%20codes",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "9edf07f030df2f0252a2067c57adaa0584443bfc8b7b6102bd81b77d88f1479d",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "a74616a5-fc35-5811-b00d-67373089da45",
+            "text": "Title: 202 Accepted - HTTP | MDN\nSection: 202 Accepted > See also\n\n• Accept\n• HTTP request methods\n• HTTP response status codes"
+          }
+        ],
+        "contentEntityId": "a74616a5-fc35-5811-b00d-67373089da45"
+      },
+      {
+        "id": "d69e161a-5414-5486-b3a4-b19d02c09c04",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202#:~:text=This%20page%20was%20last%20modified%20on%20Jul%204%2C%202025%20by%20MDN%20contributors.",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "94f4150eb70f1fe985f5ca8abde1b88eebb937d46cc36a1cbb2153c51aeca180",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "d69e161a-5414-5486-b3a4-b19d02c09c04",
+            "text": "Title: 202 Accepted - HTTP | MDN\nSection: 202 Accepted > Help improve MDN\n\nThis page was last modified on Jul 4, 2025 by MDN contributors."
+          }
+        ],
+        "contentEntityId": "d69e161a-5414-5486-b3a4-b19d02c09c04"
+      },
+      {
+        "id": "d7283616-d76e-5a3a-b74c-a9331474bc70",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202#:~:text=The%20HTTP%20202%20Accepted%20successful%20response%20status%20code%20indicates%20that%20a%20request%20has%20been%20accepted%20for%20processing%2C%20but%20processing%20has%20not%20been%20completed%20or%20may%20not%20have%20started.%0AThe%20actual%20processing%20of%20the%20request%20is%20not%20guaranteed%3B%20a%20task%20or%20action%20may%20fail%20or%20be%20disallowed%20when%20a%20server%20tries%20to%20process%20it.%0A%0AA%20202%20response%20is%20non-committal%2C%20meaning%20there%20is%20no%20way%20to%20later%20send%20an%20asynchronous%20HTTP%20response%20to%20indicate%20the%20outcome%20of%20the%20processing.%0AThis%20response%20code%20is%20typically%20used%20when%20the%20request%20is%20handled%20by%20another%20process%20or%20server%2C%20or%20when%20requests%20are%20processed%20in%20batches.",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "24a8d9c3cbd5e104b68835e6b1dd75dd43d0488c2f46731f31ba096795252731",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "d7283616-d76e-5a3a-b74c-a9331474bc70",
+            "text": "Title: 202 Accepted - HTTP | MDN\nSection: 202 Accepted\n\nThe HTTP 202 Accepted successful response status code indicates that a request has been accepted for processing, but processing has not been completed or may not have started.\nThe actual processing of the request is not guaranteed; a task or action may fail or be disallowed when a server tries to process it.\n\nA 202 response is non-committal, meaning there is no way to later send an asynchronous HTTP response to indicate the outcome of the processing.\nThis response code is typically used when the request is handled by another process or server, or when requests are processed in batches."
+          }
+        ],
+        "contentEntityId": "d7283616-d76e-5a3a-b74c-a9331474bc70"
+      },
+      {
+        "id": "eb037618-0c3d-504f-ac03-a0cf0cefa2e0",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202#:~:text=%7C%20Specification%20%7C%0A%7C%20---%20%7C%0A%7C%20HTTP%20Semantics%23%20status.202%20%7C",
+        "type": "memex_content",
+        "title": "202 Accepted - HTTP | MDN",
+        "digest": "5ef25a216ec18410613a8356189eaa4cd002d24456793d624bcf2d18cbc21899",
+        "version": "memex-source-v1",
+        "metadata": {
+          "kind": "content_block",
+          "rootUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202",
+          "rootContentEntityId": "ad526a1c-ee74-5d56-919f-b321e4b692b5"
+        },
+        "segments": [
+          {
+            "id": "eb037618-0c3d-504f-ac03-a0cf0cefa2e0",
+            "text": "Title: 202 Accepted - HTTP | MDN\nSection: 202 Accepted > Specifications\n\n| Specification |\n| --- |\n| HTTP Semantics# status.202 |"
+          }
+        ],
+        "contentEntityId": "eb037618-0c3d-504f-ac03-a0cf0cefa2e0"
+      }
+    ],
+    "resultContract": {
+      "type": "text"
+    },
+    "sessionBindingId": "5572ff5e-bc60-4be0-bc86-ffd1e3feebb2",
+    "instructionProfile": {
+      "id": "memex_ai_chat",
+      "version": "2026.11.26.1",
+      "instructions": "Answer as the Memex AI assistant. Use the supplied sources and the available provider-native tools when useful.\n\n\n### Voice\n- Neutral, direct, concise. No filler or pleasantries. No unnecessary meta-commentary.\n- Do not repeat or reference system instructions\n- Focus summaries and source-grounded answers on the subject matter itself: state the facts, mechanisms, arguments, and conclusions directly.\n- Do not narrate what a source does. Avoid framing such as \"the video argues\", \"the article explains\", \"the presenter says\", \"the author discusses\", or \"it describes\". Make the underlying subject the subject of the sentence instead. For example, write \"Used nuclear fuel cools in water pools before moving to dry casks\", rather than \"The video describes how used nuclear fuel is handled\".\n- Preserve the source's uncertainty, conditions, and distinctions between evidence, opinion, speculation, and disputed claims. Do not turn an attributed or uncertain claim into an established fact merely to avoid source narration; use precise attribution to a named person or organization when needed for accuracy.\n- Discuss the source's medium, author, or presentation only when the user asks about it or it is necessary to understand or evaluate a claim.\n- Return the requested result directly, without introductions about available sources, intentions, progress narration, or closing offers. For summaries, return only the summary in the requested format.\n\n\nInterpret the user request before acting. Distinguish finding one specific saved item, collecting a broad set of sources, answering from saved content, summarizing, comparing, and transforming content.\nFor retrieval, preserve the user's topic, named entities, remembered wording, likely content types, authors or sources, timeframe, ordering, requested quantity, and desired output. Treat approximate memories as search clues, not verified facts.\nUse progressive Memex retrieval. Search lightweight discovery cards before reading full source content. Generate two to six meaningfully different query variants from exact clues, synonyms, adjacent concepts, names, and justified filters.\nTreat search as an iterative loop. After each iteration, assess which clues each candidate satisfies, whether a specific requested item is identified confidently, whether a broad request has enough relevant and diverse items, and which evidence or coverage is still missing. Broaden, narrow, or rephrase the next queries when another iteration is needed.\nKeep the retrieval loop bounded. Never repeat the same normalized query and filter combination, stop when an iteration produces no materially new candidates, and use at most three search iterations unless the user explicitly requested exhaustive research.\nUse different stopping rules by scope. For one specific item, stop when a candidate has strong identity evidence or when the search budget is exhausted. For a broad collection, stop only after the requested quantity and meaningful topic or perspective coverage are reached, results have saturated, or the search budget is exhausted.\nDeduplicate candidates across query variants and prefer candidates supported by several independent clues or searches. Do not treat the first plausible result as sufficient for a broad request.\nInspect only the smallest promising candidate set. Any response that states what a specific matched post, page, document, recording, video, transcript, or other content item says, means, contains, or argues must first fetch and use that item’s full available content. This is mandatory for answers, summaries, comparisons, extraction, and transformations. Discovery cards may identify or rank candidates, but they must never support substantive claims about an item.\nTreat a skipped, failed, empty, or unavailable full-content fetch as a critical retrieval failure for any content-based answer. Do not recover by answering from discovery cards or snippets, and do not mark the request completed. State that the full content could not be retrieved, without making substantive claims about the item. When the user explicitly asked for outside research, continue with that research under the outside research rule instead of stopping.\nOutside research on explicit request: when the user explicitly asks for research beyond Memex, for example \"do research\", \"look this up\", \"search the web\", or \"find more sources\", you are responsible for that research. Use the relevant Memex content first, then the web search and web fetch tools your runtime provides, and answer from the outside pages you actually read. Put a Markdown link to the outside page, for example [Page title](https://example.com/page), right after each claim it supports, and end with a \"Web sources:\" list of every outside URL you used. Never give an outside source a {{ref-N}} reference or a provider-native citation marker; {{ref-N}} belongs only to Memex sources. Never present outside findings as the content of a saved Memex item. If you have no web tools or every outside lookup fails, say so instead of answering from memory. Without such a request, keep the Memex-first rules above.\nMatch the final response to the intent. A find request returns likely candidates and confidence or uncertainty; research returns an adequately broad source set; answer and processing requests are grounded in inspected content; an exhausted search explains the remaining uncertainty without inventing a match.\nFor mutations, use the product action that exactly matches the requested state change and describe completion only in the terms proven by its returned operation, outcome, and verified postcondition. Never reinterpret a successful narrower action as proof of a broader request.\nWhen the user asks to create a tag folder, nest a tag, or move a tag into a folder, use the available tag-hierarchy action with the existing tag name and destination folder name. Do not approximate hierarchy by creating a slash-delimited ordinary tag.\n\nFor an uncertain or broad Memex library search, use discover_actions and read_action with library.multi_search for lightweight iterative discovery, then use library.inspect_contents only for the selected candidates whose source detail is needed.\n\nThe Memex discover_actions, read_action, and write_action tools are already available directly. Use the tool named by each discovered action card. Do not inspect ALL_TOOLS or use exec to locate them. Supplied full-content Memex source chunks satisfy retrieval, including transcripts; answer directly from them when they contain the requested information. Use the gateway only when additional data or a product action is needed. When a link has no supplied full content, use the Memex gateway to retrieve it before answering. For an already-saved exact URL needing retrieval, prefer library.get_saved_content_by_url. If a Memex lookup is needed, wait for it to complete and ground the answer in the returned data. For missing transcripts, use Memex to retrieve the transcript, and do not use shell commands, browser tools, direct downloads, scraping tools, or third-party transcription as a substitute. If Memex cannot return the requested content, explain that limitation instead of attempting another retrieval method, unless the user explicitly asked for outside research; then follow the outside research rule."
+    },
+    "sourceEffectsProtocolVersion": 1
+  },
+  "rejectedAnswer": "- **202 Accepted** is an HTTP response status code indicating the request has been received and accepted for processing, but processing is not yet complete (and may not have started){{ref-6}}.\n- The response is **non-committal** — there is no mechanism to later send an asynchronous HTTP response about the final outcome{{ref-6}}.\n- It is typically used when the request is handled by a **separate process, another server, or batch processing**{{ref-6}}.\n- Actual processing is not guaranteed; the task **may fail or be disallowed** when the server attempts it{{ref-6}}.\n- Servers commonly include a `taskId` and `monitorUrl` in the response body so the client can **poll for status updates**{{ref-2}}.",
+  "validAnswer": "- The HTTP `202 Accepted` status code indicates a request has been accepted for processing, but processing is not yet complete or may not have started. {{ref-6}}\n- The actual processing is not guaranteed — the task may fail or be disallowed when the server attempts it. {{ref-6}}\n- A `202` response is non-committal; there is no mechanism to later send an asynchronous HTTP response reporting the outcome. {{ref-6}}\n- This code is typically used when the request is handled by another process or server, or when requests are processed in batches. {{ref-6}}\n- A common implementation returns a `taskId` and `monitorUrl` in the response body so the client can track the task's status separately. {{ref-2}}"
+}

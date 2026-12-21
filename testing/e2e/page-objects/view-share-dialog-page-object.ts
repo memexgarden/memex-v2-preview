@@ -1,0 +1,176 @@
+import type { WebApp } from '@e2e-dev/web'
+import type { Locator, Screen } from 'e2e'
+
+/**
+ * The views list of the dashboard sidebar and the "Share "<view>"" dialog
+ * that a view's row menu opens.
+ */
+export class ViewShareDialogPageObject {
+    readonly #app: WebApp
+    readonly #screen: Screen
+
+    constructor(app: WebApp, screen: Screen) {
+        this.#app = app
+        this.#screen = screen
+    }
+
+    /** Opens a view by its address, as a shared link does. */
+    async openView(viewId: string, query = ''): Promise<void> {
+        await this.#app.open(`/views/${encodeURIComponent(viewId)}${query}`)
+    }
+
+    /** A message the opened view shows in place of its items. */
+    viewMessage(text: RegExp): Locator {
+        return this.#screen.getByText(text)
+    }
+
+    get viewsTreeItem(): Locator {
+        return this.#screen.getByRole('treeitem', {
+            name: 'Views',
+            exact: true,
+        })
+    }
+
+    viewRow(title: string): Locator {
+        return this.#screen.getByRole('treeitem', {
+            name: new RegExp(`^${escapeRegExp(title)}\\b`),
+        })
+    }
+
+    viewActionsButton(title: string): Locator {
+        return this.#screen.getByRole('button', {
+            name: `View actions for ${title}`,
+            exact: true,
+        })
+    }
+
+    /** Expands the sidebar views list unless it already shows its rows. */
+    async showViews(): Promise<void> {
+        await this.viewsTreeItem.waitFor({ state: 'visible' })
+        const expanded = await this.viewsTreeItem.getAttribute('aria-expanded')
+        if (expanded !== 'true') await this.viewsTreeItem.click()
+    }
+
+    /** Opens the share dialog of a view from the sidebar views list. */
+    async openShareDialog(title: string): Promise<void> {
+        await this.viewsTreeItem.waitFor({ state: 'visible' })
+        // The list remembers whether it was expanded and renders its rows
+        // shortly after the header; a click on an expanded list closes it.
+        const shown = await this.viewRow(title)
+            .waitFor({ state: 'visible', timeout: 8_000 })
+            .then(
+                () => true,
+                () => false,
+            )
+        if (!shown) await this.viewsTreeItem.click()
+        await this.viewRow(title).waitFor({ state: 'visible' })
+        // The row shows its actions button on hover; the list can re-render
+        // right after it expands and hide it again, so hover and click again.
+        for (let attempt = 1; ; attempt += 1) {
+            await this.viewRow(title).hover()
+            const opened = await this.viewActionsButton(title)
+                .click({ timeout: 5_000 })
+                .then(
+                    () => true,
+                    () => false,
+                )
+            if (opened) break
+            if (attempt === 3) {
+                await this.viewRow(title).hover()
+                await this.viewActionsButton(title).click()
+                break
+            }
+        }
+        await this.#screen
+            .getByRole('menuitem', { name: 'Share', exact: true })
+            .click()
+    }
+
+    dialogHeading(title: string): Locator {
+        return this.#screen.getByRole('heading', {
+            name: `Share "${title}"`,
+            exact: true,
+        })
+    }
+
+    get permissionSelect(): Locator {
+        return this.#screen.getByRole('combobox', {
+            name: 'Sharing permission',
+            exact: true,
+        })
+    }
+
+    async choosePermission(
+        label: 'Read Access' | 'Collaboration Access',
+    ): Promise<void> {
+        await this.permissionSelect.click()
+        await this.#screen
+            .getByRole('option', { name: label, exact: true })
+            .click()
+    }
+
+    get createLinkButton(): Locator {
+        return this.#screen.getByRole('button', {
+            name: /^(Create Link|Copied Link)$/,
+        })
+    }
+
+    get keylessSwitch(): Locator {
+        return this.#screen.getByRole('switch', {
+            name: 'Open without a key',
+            exact: true,
+        })
+    }
+
+    get noLinksMessage(): Locator {
+        return this.#screen.getByText(
+            'No active sharing links for this view.',
+            {
+                exact: true,
+            },
+        )
+    }
+
+    /** The address of each active sharing link, as the dialog lists it. */
+    get linkAddresses(): Locator {
+        return this.#screen.getByText(/\/views\/[^?\s]+\?invite=/)
+    }
+
+    get removeLinkButtons(): Locator {
+        return this.#screen.getByRole('button', {
+            name: 'Remove link',
+            exact: true,
+        })
+    }
+
+    /** The "Confirm action" question that removing a link asks. */
+    get removeConfirmation(): Locator {
+        return this.#screen.getByRole('alertdialog', {
+            name: 'Confirm action',
+            exact: true,
+        })
+    }
+
+    async confirmRemoveLink(): Promise<void> {
+        await this.removeConfirmation
+            .getByRole('button', { name: 'Confirm', exact: true })
+            .click()
+    }
+
+    async cancelRemoveLink(): Promise<void> {
+        await this.removeConfirmation
+            .getByRole('button', { name: 'Cancel', exact: true })
+            .click()
+    }
+
+    get closeButton(): Locator {
+        return this.#screen.getByRole('button', {
+            name: 'Close sharing modal',
+            exact: true,
+        })
+    }
+}
+
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}

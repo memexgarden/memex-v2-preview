@@ -1,0 +1,4 @@
+interface:
+    display_name: 'Run Android Dev Device'
+    short_description: 'Run Memex locally on an Android device'
+    default_prompt: 'Use $run-android-dev-device to set up, launch, diagnose, or recover the Memex V2 Android development device.'

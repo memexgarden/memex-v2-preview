@@ -1,0 +1,27 @@
+{
+    "date": "2026-05-30",
+    "files": [
+        "app/src/features/dashboard/state-cache.ts",
+        "app/src/features/search/ui/search-container/index.tsx",
+        "app/src/features/search/ui/search-container/index.render.test.ts",
+        "app/src/features/search/ui/search-container/logic.ts",
+        "app/src/features/search/ui/search-container/logic.test.ts",
+        "app/src/features/search/ui/search-filter-sidebar/index.tsx",
+        "app/src/features/search/ui/search-filter-sidebar/index.test.ts",
+        "backend/src/features/search/functions/search-content.db.test.ts",
+        "backend/src/features/search/logic/index.ts",
+        "backend/src/features/search/logic/index.test.ts",
+        "common/features/cloud-functions/services/types.ts",
+        "common/features/feeds/types.ts",
+        "common/features/page-interactions/storage/index.ts",
+        "common/features/page-interactions/types.ts",
+        "common/features/search/logic/stream-search.ts",
+        "common/features/search/types.ts",
+        "common/storage/supabase-database.types.ts",
+        "supabase/migrations/20260530160000_feed_read_state_search_filters.sql"
+    ],
+    "summary": "Dashboard feed read-state rows are now real search filters. Unread, Read, and Archived selections live in dashboard search state, trigger search reloads, persist with the other dashboard filters, and are applied inside hybrid_search_v2 and lexical_search_v2 before candidate matching and ranking.",
+    "breakingChanges": "Search filter contracts now include feedReadStates?: ('unread' | 'read' | 'archived')[], and RPC payloads may send p_feed_read_states to hybrid_search_v2 and lexical_search_v2. The new RPC argument defaults to an empty array for backwards-compatible named callers, but tests and any direct RPC fixtures should include or explicitly ignore p_feed_read_states when asserting request payloads. Feed read-state filters only apply when the Feeds source is active; toggling a feed read-state from a non-feed source switches the dashboard to All Feeds. Empty feedReadStates preserves the default feed behavior of excluding archived entries. Multiple selected states use OR semantics: Unread means no read or archived receipt, Read means read receipt and no archived receipt, Archived means archived receipt, Unread plus Read means all non-archived feed entries, and Read plus Archived means read or archived feed entries. The filter is applied to feed-derived candidates by user_id, feed_id, and entry_content_id in feed_read_receipts before filtered_library, search_units, lexical/vector matching, pagination, or reranking. Saved-library candidates remain unaffected when Library and Feeds are selected together. Feed search result payloads can now expose feedReadStatus as read or archived where applicable.",
+    "userFacingImprovements": "Users can filter All Feeds search results by Unread, Read, and Archived without client-side result pruning. Selecting one of these rows when no feed source is active now moves the search to All Feeds automatically, and multi-select combinations produce the expected feed read-state unions.",
+    "refactors": "Moved the sidebar read-state toggles from local UI state into the shared dashboard search state and cache. Added a shared FeedReadStateFilter type and threaded it through search request construction, stream search, direct backend RPC calls, common page-interactions storage calls, generated Supabase types, and targeted tests. Search tests now cover controlled sidebar read-state toggles, search-container parameter forwarding, feed-source auto-selection, RPC payload propagation, and SQL-level read-state semantics; local DB test execution may still be blocked by unrelated dirty Supabase fixture data such as user_profiles_id_fkey setup failures."
+}

@@ -1,0 +1,49 @@
+{
+    "id": "ai-chat-send-message-indexing",
+    "embeddings": [],
+    "deterministicEmbeddingInputs": [
+        "Summarize",
+        "Intro",
+        "Body copy",
+        "Accessibility",
+        "Accessibility is the design of products, devices, services, vehicles, or environments so as to be usable by people with disabilities.",
+        "Accessible design and assistive technology can improve quality of life.",
+        "The concept focuses on direct access and support for people with diverse abilities.",
+        "Pathological Transcript Integration",
+        "A",
+        "Video Without Transcript",
+        "Video Without Transcript\nTest transcript for missing-transcript-video (en)",
+        "Test YouTube video 3hfhPrRANak",
+        "Test description for 3hfhPrRANak",
+        "Test YouTube video 3hfhPrRANak\nTest description for 3hfhPrRANak",
+        "Test YouTube video 3hfhPrRANak\nTest description for 3hfhPrRANak\nTest transcript for 3hfhPrRANak (en)",
+        "Pathological Transcript Integration\nTest transcript for pathological-transcript-integration-001 (en)",
+        "Test transcript for missing-transcript-video (en)",
+        "Test transcript for pathological-transcript-integration-001 (en)",
+        "Test transcript for 3hfhPrRANak (en)",
+        "Honey Diet",
+        "Honey Diet Real Transcript Flow",
+        "I can almost hear the gears turning in",
+        "Accessibility Summary Thread",
+        "Accessibility is the practice of designing products, services, and environments so they are usable by people with disabilities.",
+        "Accessibility Summary Thread\n\nSummarize\n\nAccessibility is the practice of designing products, services, and environments so they are usable by people with disabilities.",
+        "Assistant integration response",
+        "AI Chat Test Thread"
+    ],
+    "queryRewrites": [],
+    "rerank": {
+        "originalQuery": "__unused__",
+        "rankedMatchOrder": []
+    },
+    "threadTitles": [
+        {
+            "promptPrefix": "Based on the following first message of a chat, generate a quick 5-7 word title for the thread. Return ONLY the title, no quotes or other text: Summarize",
+            "output": "Accessibility Summary Thread"
+        }
+    ],
+    "assistant": {
+        "baseResponse": "Accessibility is the practice of designing products, services, and environments so they are usable by people with disabilities.",
+        "iranKeywords": ["Accessibility"],
+        "biotechKeywords": []
+    }
+}

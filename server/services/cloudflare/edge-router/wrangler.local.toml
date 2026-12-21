@@ -1,0 +1,22 @@
+name = "memex-edge-router-local"
+main = "src/index.ts"
+compatibility_date = "2026-02-25"
+workers_dev = false
+
+[vars]
+AUTH_ORIGIN = "http://127.0.0.1:9999"
+REST_ORIGIN = "http://127.0.0.1:54321"
+STORAGE_ORIGIN = "http://127.0.0.1:8083"
+REALTIME_ORIGIN = "http://127.0.0.1:54321"
+ALWAYS_ON_FUNCTIONS_ORIGIN = "http://127.0.0.1:18081"
+SERVERLESS_FUNCTIONS_ORIGIN = "http://127.0.0.1:8085"
+PROVIDER_RUNTIME_ORIGIN = "http://127.0.0.1:18084"
+TRANSCRIPTION_ORIGIN = "http://127.0.0.1:8082"
+HUGGING_FACE_ORIGIN = "https://huggingface.co"
+PUBLIC_HOST = "*"
+MEMEX_PUBLIC_ORIGIN = "http://localhost:8787"
+MEMEX_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+MEMEX_EXTENSION_IDS = "jafcdndekgfbdajgmkiogbjackacckdp"
+APP_ORIGIN = "http://localhost:3002"
+ALLOWED_PARENT_ORIGINS = "http://localhost:3002,http://127.0.0.1:3002"
+IMAGE_BUCKET = "images"

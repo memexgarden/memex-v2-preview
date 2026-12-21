@@ -1,0 +1,137 @@
+node_modules
+dist
+build
+*.log
+.DS_Store
+.env
+.dev.vars
+.wrangler
+.claude/worktrees/
+.claude/settings.local.json
+.worktrees/
+
+# Vite
+.vite
+
+# Extension
+
+# Backend
+
+*.tsbuildinfo
+
+server/lib
+*.local
+server/.env.memex-v2
+web-extension/extension.zip
+website/dist-help
+website/public/bookmarklet
+web-extension/.env.production
+web-extension/dist-web-app
+client/src/features/icons/services/generated-icons.ts
+public
+!client/public/
+client/public/*
+!client/public/runtime-config.js
+!client/public/.well-known/
+client/public/.well-known/*
+!client/public/.well-known/mcp.json
+!client/public/.well-known/mcp/
+client/public/.well-known/mcp/*
+!client/public/.well-known/mcp/server-card.json
+
+# Vendored folders (auto-generated)
+**/vendored/**
+server/functions/_shared/compiled/
+# Copied by prepare:functions (do not commit)
+server/functions/_shared/common
+server/functions/_shared/server-src
+# Deno lockfiles from a local Deno do not match the functions runtime.
+server/functions/**/deno.lock
+client/.env.example
+client/service-account.json
+server/services/local/.env.example
+server/services/local/.env.example
+server/services/local/.env.example
+service_account.json
+service-account.json
+client/touchpoints/mobile/.env.production
+client/touchpoints/extension/generated-static-sync-token.ts
+server/functions/_shared/.vendored-staging-*
+server/logs
+server/.local-db-snapshots
+testing/search-evals/reports/
+testing/search-evals/fixtures/.fixture-user.json
+testing/search-evals/fixtures/.embedding-cache/
+obsidian-memex/
+tmp
+testing/search-evals/corpora
+.tmp
+.cache
+.cache
+.cache
+reports
+.ui-e2e-artifacts/
+.ui-e2e-worktrees/
+.ui-e2e-inputs/
+.ui-e2e-runtime/
+testing/e2e/artifacts/
+testing/e2e/.artifacts/
+/workspace/conversations/
+/workspace/bash_events/
+/workspace/.openhands/
+outputs/
+
+# Personal coding preferences in the primary checkout
+/.agents/personal
+
+# Local agent and tool runtime scratch
+.agent-review/
+/.codex-tmp/
+/.codex/logs/
+/.codex-test-logs/
+/.expo/
+/src/
+
+# Local build and source-catalog import scratch artifacts
+/app/
+/*.bun-build
+/server/scripts/source-catalog/.tmp-import/
+server/.env.production
+*.production
+
+# Hosted deployment settings (docs/for-agents-internal/deployments/AGENTS.md)
+scripts/deploy/hosted.env
+server/services/cloudflare/edge-router/wrangler.production.toml
+
+# Security review working files. Finding details must never be tracked.
+.security/
+
+# Local links to a built self-hosting bundle
+/client/touchpoints/self-hosting/memex-state
+/client/touchpoints/self-hosting/release.env
+/client/touchpoints/self-hosting/secrets
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# One-off operator scripts and private ops helpers live in memex-ops (symlinked locally).
+# No trailing slash so Git ignores both directories and directory symlinks.
+server/scripts/one-off
+scripts/one-off
+scripts/deploy/railway-ops
+
+# Internal planning, audits and reviews live in memex-ops (symlinked locally).
+/.planning
+/audit-handoff
+docs/plans
+docs/in-progress
+docs/backburner
+docs/security-review-*.md
+/memex-*-findings.html
+
+/server/logs/
+/.claude/settings.local.json

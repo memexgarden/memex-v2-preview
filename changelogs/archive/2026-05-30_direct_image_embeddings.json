@@ -1,0 +1,22 @@
+{
+    "date": "2026-05-30",
+    "files": [
+        "backend/src/features/open-router/services/index.ts",
+        "backend/src/features/open-router/services/index.test.ts",
+        "backend/src/features/search/constants.ts",
+        "backend/src/features/search/functions/process-content-embeddings.ts",
+        "backend/src/features/search/functions/process-content-embeddings.test.ts",
+        "backend/src/features/search/functions/process-pdf-embeddings.ts",
+        "backend/src/features/search/functions/process-pdf-embeddings.test.ts",
+        "backend/src/features/search/indexing/shared/canonical-chunks.ts",
+        "backend/src/features/search/indexing/shared/canonical-chunks.test.ts",
+        "backend/src/functions/test-services.ts",
+        "backend/src/services/index.ts",
+        "backend/src/services/test.ts",
+        "backend/src/services/test.test.ts"
+    ],
+    "summary": "Image-description selectors still keep their generated text for full-text search, but embedding jobs now resolve the referenced asset_id at processing time and embed the fetched image with OpenRouter Gemini Embedding 2. OpenRouter embedding requests share one model, dimension, and float encoding configuration across text and image calls.",
+    "breakingChanges": "The image_description embedding path now requires a valid asset_id and fetchable stored image asset. Missing asset_id or failed image fetches retry or fail the embedding job instead of falling back to text-derived vectors.",
+    "userFacingImprovements": "Semantic search can retrieve image-description results from vectors generated from the actual image while preserving the existing text description surface for full-text search.",
+    "refactors": "Added a reusable OpenRouter image embedding method and test-service support, and centralized embedding request configuration to prevent text and image embedding model or dimension drift."
+}

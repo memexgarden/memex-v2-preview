@@ -1,0 +1,40 @@
+{
+    "hostedOnly": ["appTests", "browser", "liveStart"],
+    "include": {
+        "appTests": [
+            ".github/actions/",
+            "client/src/",
+            "scripts/build-tools/",
+            "scripts/checks/react-compiler-config.mjs",
+            "scripts/checks/run-shared-check.mjs",
+            "scripts/ci/",
+            "scripts/deploy/",
+            "scripts/dev/local-web-origin.mjs",
+            "scripts/edge-functions/",
+            "testing/e2e/scripts/"
+        ],
+        "browser": [
+            ".github/actions/",
+            "config/",
+            "patches/",
+            "scripts/build-tools/",
+            "scripts/checks/run-shared-check.mjs",
+            "scripts/ci/",
+            "scripts/deploy/",
+            "scripts/edge-functions/",
+            "testing/e2e/"
+        ],
+        "liveStart": [
+            ".github/actions/",
+            "client/",
+            "config/",
+            "patches/",
+            "scripts/build-tools/",
+            "scripts/checks/run-shared-check.mjs",
+            "scripts/ci/",
+            "scripts/deploy/",
+            "scripts/edge-functions/",
+            "testing/e2e/scripts/"
+        ]
+    }
+}

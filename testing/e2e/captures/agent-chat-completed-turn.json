@@ -1,0 +1,15 @@
+{
+    "source": {
+        "namespace": "chatfix",
+        "provider": "openrouter",
+        "modelId": "deepseek/deepseek-v4.1-flash-1017",
+        "modelLabel": "DeepSeek: DeepSeek V4.1 Flash 1017",
+        "runtimeVersion": "0.159.0",
+        "adapterVersion": "0.0.1",
+        "capturedAt": "2026-12-08T10:18:15.812Z",
+        "question": "Name one animal that can survive in outer space. One sentence."
+    },
+    "title": "Name one animal that can survive in outer space. One sentence.",
+    "question": "Name one animal that can survive in outer space. One sentence.",
+    "answer": "Tardigrades, or water bears, can survive the vacuum and radiation of outer space."
+}

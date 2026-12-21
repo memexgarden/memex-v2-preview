@@ -1,0 +1,37 @@
+{
+    "numFound": 1,
+    "start": 0,
+    "numFoundExact": true,
+    "num_found": 1,
+    "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+    "q": "",
+    "offset": null,
+    "docs": [
+        {
+            "author_key": ["OL23919A"],
+            "author_name": ["J. K. Rowling"],
+            "cover_i": 11138764,
+            "edition_key": ["OL32483634M"],
+            "first_publish_year": 2017,
+            "isbn": ["6041160008", "9786041160002"],
+            "key": "/works/OL24512310W",
+            "number_of_pages_median": 366,
+            "publisher": ["NHA XUAT BAN HO"],
+            "title": "Harry Potter T.1  Harry Potter Và Hòn Ðá Phù Thuy",
+            "editions": {
+                "numFound": 1,
+                "start": 0,
+                "numFoundExact": true,
+                "docs": [
+                    {
+                        "key": "/books/OL32483634M",
+                        "title": "Harry Potter T.1  Harry Potter Và Hòn Ðá Phù Thuy",
+                        "cover_i": 11138764,
+                        "publisher": ["NHA XUAT BAN HO"],
+                        "isbn": ["9786041160002", "6041160008"]
+                    }
+                ]
+            }
+        }
+    ]
+}

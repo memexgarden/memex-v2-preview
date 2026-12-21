@@ -1,0 +1,1052 @@
+{
+    "result": {
+        "tweetResult": {
+            "result": {
+                "__typename": "Tweet",
+                "core": {
+                    "user_results": {
+                        "result": {
+                            "__typename": "User",
+                            "affiliates_highlighted_label": {},
+                            "avatar": {
+                                "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
+                            },
+                            "core": {
+                                "created_at": "Mon Jan 22 16:56:03 +0000 2018",
+                                "name": "Oliver Sauter",
+                                "screen_name": "oli_tools"
+                            },
+                            "dm_permissions": {
+                                "can_dm": true
+                            },
+                            "follow_request_sent": false,
+                            "has_graduated_access": true,
+                            "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
+                            "is_blue_verified": true,
+                            "legacy": {
+                                "default_profile": true,
+                                "default_profile_image": false,
+                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
+                                "entities": {
+                                    "description": {
+                                        "urls": [
+                                            {
+                                                "display_url": "Taxing.app",
+                                                "expanded_url": "http://Taxing.app",
+                                                "indices": [84, 107],
+                                                "url": "https://t.co/899VjOPpeV"
+                                            },
+                                            {
+                                                "display_url": "Becomingsound.app",
+                                                "expanded_url": "http://Becomingsound.app",
+                                                "indices": [115, 138],
+                                                "url": "https://t.co/7bLoZqww13"
+                                            }
+                                        ]
+                                    },
+                                    "url": {
+                                        "urls": [
+                                            {
+                                                "display_url": "oli.tools",
+                                                "expanded_url": "https://oli.tools",
+                                                "indices": [0, 23],
+                                                "url": "https://t.co/i2uVjhEpd2"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "fast_followers_count": 0,
+                                "favourites_count": 9418,
+                                "follow_request_sent": false,
+                                "followers_count": 2096,
+                                "friends_count": 1842,
+                                "has_custom_timelines": true,
+                                "is_translator": false,
+                                "listed_count": 77,
+                                "media_count": 584,
+                                "normal_followers_count": 2096,
+                                "notifications": false,
+                                "pinned_tweet_ids_str": ["2003467669782032737"],
+                                "possibly_sensitive": false,
+                                "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
+                                "profile_interstitial_type": "",
+                                "statuses_count": 5076,
+                                "translator_type": "none",
+                                "url": "https://t.co/i2uVjhEpd2",
+                                "want_retweets": false,
+                                "withheld_in_countries": []
+                            },
+                            "location": {
+                                "location": "Berlin"
+                            },
+                            "media_permissions": {
+                                "can_media_tag": true
+                            },
+                            "parody_commentary_fan_label": "None",
+                            "privacy": {
+                                "protected": false
+                            },
+                            "profile_bio": {
+                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13"
+                            },
+                            "profile_description_language": "en",
+                            "profile_image_shape": "Circle",
+                            "relationship_perspectives": {
+                                "blocked_by": false,
+                                "blocking": false,
+                                "followed_by": false,
+                                "following": false,
+                                "muting": false
+                            },
+                            "rest_id": "955484212932562944",
+                            "super_follow_eligible": false,
+                            "super_followed_by": false,
+                            "super_following": false,
+                            "tipjar_settings": {},
+                            "verification": {
+                                "verified": false
+                            }
+                        }
+                    }
+                },
+                "edit_control": {
+                    "edit_tweet_ids": ["2031752742776222167"],
+                    "editable_until_msecs": "1773246176000",
+                    "edits_remaining": "5",
+                    "is_edit_eligible": true
+                },
+                "grok_analysis_button": true,
+                "has_birdwatch_notes": false,
+                "is_translatable": false,
+                "legacy": {
+                    "bookmark_count": 0,
+                    "bookmarked": false,
+                    "conversation_id_str": "2031752742776222167",
+                    "created_at": "Wed Mar 11 15:22:56 +0000 2026",
+                    "display_text_range": [0, 251],
+                    "entities": {
+                        "hashtags": [],
+                        "symbols": [],
+                        "timestamps": [],
+                        "urls": [],
+                        "user_mentions": [
+                            {
+                                "id_str": "1087790713834737664",
+                                "indices": [108, 123],
+                                "name": "Vik",
+                                "screen_name": "onlinedopamine"
+                            }
+                        ]
+                    },
+                    "favorite_count": 7,
+                    "favorited": false,
+                    "full_text": "This is soooo dope! Great to see the hard work and focused pivot turning out well. \n\nAlso very grateful for @onlinedopamine for bringing us all together. Thanks to his initiative for the hacker house I already made so many good new friends on the way.",
+                    "id_str": "2031752742776222167",
+                    "is_quote_status": true,
+                    "lang": "en",
+                    "quote_count": 0,
+                    "quoted_status_id_str": "2031708449206419925",
+                    "quoted_status_permalink": {
+                        "display": "x.com/stevie_builds/…",
+                        "expanded": "https://twitter.com/stevie_builds/status/2031708449206419925",
+                        "url": "https://t.co/oCL0tGsVh9"
+                    },
+                    "reply_count": 3,
+                    "retweet_count": 0,
+                    "retweeted": false,
+                    "user_id_str": "955484212932562944"
+                },
+                "quoted_status_result": {
+                    "result": {
+                        "__typename": "Tweet",
+                        "core": {
+                            "user_results": {
+                                "result": {
+                                    "__typename": "User",
+                                    "affiliates_highlighted_label": {},
+                                    "avatar": {
+                                        "image_url": "https://pbs.twimg.com/profile_images/1997146971069624320/lSFZ50Tt_normal.jpg"
+                                    },
+                                    "core": {
+                                        "created_at": "Mon Sep 15 05:34:05 +0000 2025",
+                                        "name": "stevie",
+                                        "screen_name": "stevie_builds"
+                                    },
+                                    "dm_permissions": {
+                                        "can_dm": false
+                                    },
+                                    "follow_request_sent": false,
+                                    "has_graduated_access": true,
+                                    "id": "VXNlcjoxOTY3NDYxODU1OTEzNDg4Mzg0",
+                                    "is_blue_verified": true,
+                                    "legacy": {
+                                        "default_profile": true,
+                                        "default_profile_image": false,
+                                        "description": "💼 Quit $155k job. 🛠️ https://t.co/MhwWnPKzFw | https://t.co/4LbHJ5lw14 (156k raised) \n🏝️ Startup exile in SEA \n📈 $125 → $3k MRR 🟨⬜️⬜️⬜️⬜️⬜️⬜️⬜️⬜️⬜️",
+                                        "entities": {
+                                            "description": {
+                                                "urls": [
+                                                    {
+                                                        "display_url": "wahlu.com",
+                                                        "expanded_url": "http://wahlu.com",
+                                                        "indices": [21, 44],
+                                                        "url": "https://t.co/MhwWnPKzFw"
+                                                    },
+                                                    {
+                                                        "display_url": "grolia.com.au",
+                                                        "expanded_url": "http://grolia.com.au",
+                                                        "indices": [47, 70],
+                                                        "url": "https://t.co/4LbHJ5lw14"
+                                                    }
+                                                ]
+                                            },
+                                            "url": {
+                                                "urls": [
+                                                    {
+                                                        "display_url": "wahlu.com",
+                                                        "expanded_url": "https://wahlu.com",
+                                                        "indices": [0, 23],
+                                                        "url": "https://t.co/g0T4wjzXIS"
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "fast_followers_count": 0,
+                                        "favourites_count": 2636,
+                                        "follow_request_sent": false,
+                                        "followers_count": 359,
+                                        "friends_count": 85,
+                                        "has_custom_timelines": false,
+                                        "is_translator": false,
+                                        "listed_count": 3,
+                                        "media_count": 400,
+                                        "normal_followers_count": 359,
+                                        "notifications": false,
+                                        "pinned_tweet_ids_str": [
+                                            "2031708449206419925"
+                                        ],
+                                        "possibly_sensitive": false,
+                                        "profile_banner_url": "https://pbs.twimg.com/profile_banners/1967461855913488384/1773328843",
+                                        "profile_interstitial_type": "",
+                                        "statuses_count": 1774,
+                                        "translator_type": "none",
+                                        "url": "https://t.co/g0T4wjzXIS",
+                                        "want_retweets": false,
+                                        "withheld_in_countries": []
+                                    },
+                                    "location": {
+                                        "location": "🇻🇳 Vietnam"
+                                    },
+                                    "media_permissions": {
+                                        "can_media_tag": true
+                                    },
+                                    "parody_commentary_fan_label": "None",
+                                    "privacy": {
+                                        "protected": false
+                                    },
+                                    "profile_bio": {
+                                        "description": "💼 Quit $155k job. 🛠️ https://t.co/MhwWnPKzFw | https://t.co/4LbHJ5lw14 (156k raised) \n🏝️ Startup exile in SEA \n📈 $125 → $3k MRR 🟨⬜️⬜️⬜️⬜️⬜️⬜️⬜️⬜️⬜️"
+                                    },
+                                    "profile_image_shape": "Circle",
+                                    "relationship_perspectives": {
+                                        "blocked_by": false,
+                                        "blocking": false,
+                                        "followed_by": false,
+                                        "following": false,
+                                        "muting": false
+                                    },
+                                    "rest_id": "1967461855913488384",
+                                    "super_follow_eligible": false,
+                                    "super_followed_by": false,
+                                    "super_following": false,
+                                    "tipjar_settings": {},
+                                    "verification": {
+                                        "verified": false
+                                    }
+                                }
+                            }
+                        },
+                        "edit_control": {
+                            "edit_control_initial": {
+                                "edit_tweet_ids": [
+                                    "2031707127975469531",
+                                    "2031708203163988114",
+                                    "2031708449206419925"
+                                ],
+                                "editable_until_msecs": "1773235301000",
+                                "edits_remaining": "3",
+                                "is_edit_eligible": true
+                            },
+                            "initial_tweet_id": "2031707127975469531"
+                        },
+                        "grok_analysis_button": true,
+                        "has_birdwatch_notes": false,
+                        "is_translatable": false,
+                        "legacy": {
+                            "bookmark_count": 3,
+                            "bookmarked": false,
+                            "conversation_id_str": "2031708449206419925",
+                            "created_at": "Wed Mar 11 12:26:56 +0000 2026",
+                            "display_text_range": [0, 274],
+                            "entities": {
+                                "hashtags": [],
+                                "media": [
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/RrnbuQaOX6",
+                                        "expanded_url": "https://x.com/stevie_builds/status/2031708449206419925/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": []
+                                            },
+                                            "medium": {
+                                                "faces": []
+                                            },
+                                            "orig": {
+                                                "faces": []
+                                            },
+                                            "small": {
+                                                "faces": []
+                                            }
+                                        },
+                                        "id_str": "2031707118894800896",
+                                        "indices": [275, 298],
+                                        "media_key": "3_2031707118894800896",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2031707118894800896"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDIS3DVbYAAxPwQ.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 505,
+                                                    "w": 902,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 505,
+                                                    "x": 131,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 443,
+                                                    "x": 162,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 253,
+                                                    "x": 257,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 1179,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 505,
+                                            "width": 1179
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 505,
+                                                "resize": "fit",
+                                                "w": 1179
+                                            },
+                                            "medium": {
+                                                "h": 505,
+                                                "resize": "fit",
+                                                "w": 1179
+                                            },
+                                            "small": {
+                                                "h": 291,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/RrnbuQaOX6"
+                                    },
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/RrnbuQaOX6",
+                                        "expanded_url": "https://x.com/stevie_builds/status/2031708449206419925/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": [
+                                                    {
+                                                        "h": 784,
+                                                        "w": 784,
+                                                        "x": 648,
+                                                        "y": 736
+                                                    }
+                                                ]
+                                            },
+                                            "medium": {
+                                                "faces": [
+                                                    {
+                                                        "h": 459,
+                                                        "w": 459,
+                                                        "x": 379,
+                                                        "y": 431
+                                                    }
+                                                ]
+                                            },
+                                            "orig": {
+                                                "faces": [
+                                                    {
+                                                        "h": 784,
+                                                        "w": 784,
+                                                        "x": 648,
+                                                        "y": 736
+                                                    }
+                                                ]
+                                            },
+                                            "small": {
+                                                "faces": [
+                                                    {
+                                                        "h": 260,
+                                                        "w": 260,
+                                                        "x": 215,
+                                                        "y": 244
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "id_str": "2031707118882131968",
+                                        "indices": [275, 298],
+                                        "media_key": "3_2031707118882131968",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2031707118882131968"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDIS3DSaEAAAWYY.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 1147,
+                                                    "w": 2048,
+                                                    "x": 0,
+                                                    "y": 604
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 2048,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 1796,
+                                                    "x": 177,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 1024,
+                                                    "x": 563,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 2048,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 2048,
+                                            "width": 2048
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 2048,
+                                                "resize": "fit",
+                                                "w": 2048
+                                            },
+                                            "medium": {
+                                                "h": 1200,
+                                                "resize": "fit",
+                                                "w": 1200
+                                            },
+                                            "small": {
+                                                "h": 680,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/RrnbuQaOX6"
+                                    },
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/RrnbuQaOX6",
+                                        "expanded_url": "https://x.com/stevie_builds/status/2031708449206419925/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": []
+                                            },
+                                            "medium": {
+                                                "faces": []
+                                            },
+                                            "orig": {
+                                                "faces": []
+                                            },
+                                            "small": {
+                                                "faces": []
+                                            }
+                                        },
+                                        "id_str": "2031707118911537152",
+                                        "indices": [275, 298],
+                                        "media_key": "3_2031707118911537152",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2031707118911537152"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDIS3DZawAAcr-i.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 552,
+                                                    "w": 986,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 838,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 735,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 419,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 986,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 838,
+                                            "width": 986
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 838,
+                                                "resize": "fit",
+                                                "w": 986
+                                            },
+                                            "medium": {
+                                                "h": 838,
+                                                "resize": "fit",
+                                                "w": 986
+                                            },
+                                            "small": {
+                                                "h": 578,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/RrnbuQaOX6"
+                                    }
+                                ],
+                                "symbols": [],
+                                "timestamps": [],
+                                "urls": [],
+                                "user_mentions": []
+                            },
+                            "extended_entities": {
+                                "media": [
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/RrnbuQaOX6",
+                                        "expanded_url": "https://x.com/stevie_builds/status/2031708449206419925/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": []
+                                            },
+                                            "medium": {
+                                                "faces": []
+                                            },
+                                            "orig": {
+                                                "faces": []
+                                            },
+                                            "small": {
+                                                "faces": []
+                                            }
+                                        },
+                                        "id_str": "2031707118894800896",
+                                        "indices": [275, 298],
+                                        "media_key": "3_2031707118894800896",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2031707118894800896"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDIS3DVbYAAxPwQ.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 505,
+                                                    "w": 902,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 505,
+                                                    "x": 131,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 443,
+                                                    "x": 162,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 253,
+                                                    "x": 257,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 505,
+                                                    "w": 1179,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 505,
+                                            "width": 1179
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 505,
+                                                "resize": "fit",
+                                                "w": 1179
+                                            },
+                                            "medium": {
+                                                "h": 505,
+                                                "resize": "fit",
+                                                "w": 1179
+                                            },
+                                            "small": {
+                                                "h": 291,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/RrnbuQaOX6"
+                                    },
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/RrnbuQaOX6",
+                                        "expanded_url": "https://x.com/stevie_builds/status/2031708449206419925/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": [
+                                                    {
+                                                        "h": 784,
+                                                        "w": 784,
+                                                        "x": 648,
+                                                        "y": 736
+                                                    }
+                                                ]
+                                            },
+                                            "medium": {
+                                                "faces": [
+                                                    {
+                                                        "h": 459,
+                                                        "w": 459,
+                                                        "x": 379,
+                                                        "y": 431
+                                                    }
+                                                ]
+                                            },
+                                            "orig": {
+                                                "faces": [
+                                                    {
+                                                        "h": 784,
+                                                        "w": 784,
+                                                        "x": 648,
+                                                        "y": 736
+                                                    }
+                                                ]
+                                            },
+                                            "small": {
+                                                "faces": [
+                                                    {
+                                                        "h": 260,
+                                                        "w": 260,
+                                                        "x": 215,
+                                                        "y": 244
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "id_str": "2031707118882131968",
+                                        "indices": [275, 298],
+                                        "media_key": "3_2031707118882131968",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2031707118882131968"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDIS3DSaEAAAWYY.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 1147,
+                                                    "w": 2048,
+                                                    "x": 0,
+                                                    "y": 604
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 2048,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 1796,
+                                                    "x": 177,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 1024,
+                                                    "x": 563,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 2048,
+                                                    "w": 2048,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 2048,
+                                            "width": 2048
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 2048,
+                                                "resize": "fit",
+                                                "w": 2048
+                                            },
+                                            "medium": {
+                                                "h": 1200,
+                                                "resize": "fit",
+                                                "w": 1200
+                                            },
+                                            "small": {
+                                                "h": 680,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/RrnbuQaOX6"
+                                    },
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/RrnbuQaOX6",
+                                        "expanded_url": "https://x.com/stevie_builds/status/2031708449206419925/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": []
+                                            },
+                                            "medium": {
+                                                "faces": []
+                                            },
+                                            "orig": {
+                                                "faces": []
+                                            },
+                                            "small": {
+                                                "faces": []
+                                            }
+                                        },
+                                        "id_str": "2031707118911537152",
+                                        "indices": [275, 298],
+                                        "media_key": "3_2031707118911537152",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2031707118911537152"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDIS3DZawAAcr-i.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 552,
+                                                    "w": 986,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 838,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 735,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 419,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 838,
+                                                    "w": 986,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 838,
+                                            "width": 986
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 838,
+                                                "resize": "fit",
+                                                "w": 986
+                                            },
+                                            "medium": {
+                                                "h": 838,
+                                                "resize": "fit",
+                                                "w": 986
+                                            },
+                                            "small": {
+                                                "h": 578,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/RrnbuQaOX6"
+                                    }
+                                ]
+                            },
+                            "favorite_count": 51,
+                            "favorited": false,
+                            "full_text": "I MADE MY FIRST SALE! 😭\n\nThe SEA effect.\n\nI’m sitting in the Bangkok airport, I check my notifications and see this!\n\nI started building wahlu just over a year ago, I had two paying customers.\n\nI left everything behind in Australia and came to SEA, because that’s what indie https://t.co/RrnbuQaOX6",
+                            "id_str": "2031708449206419925",
+                            "is_quote_status": true,
+                            "lang": "en",
+                            "possibly_sensitive": false,
+                            "possibly_sensitive_editable": true,
+                            "quote_count": 3,
+                            "quoted_status_id_str": "2029168027653292140",
+                            "quoted_status_permalink": {
+                                "display": "x.com/stevie_builds/…",
+                                "expanded": "https://twitter.com/stevie_builds/status/2029168027653292140",
+                                "url": "https://t.co/u0PU2jLcvW"
+                            },
+                            "reply_count": 27,
+                            "retweet_count": 3,
+                            "retweeted": false,
+                            "user_id_str": "1967461855913488384"
+                        },
+                        "note_tweet": {
+                            "is_expandable": true,
+                            "note_tweet_results": {
+                                "result": {
+                                    "entity_set": {
+                                        "hashtags": [],
+                                        "symbols": [],
+                                        "urls": [],
+                                        "user_mentions": [
+                                            {
+                                                "id_str": "1087790713834737664",
+                                                "indices": [537, 552],
+                                                "name": "Vik",
+                                                "screen_name": "onlinedopamine"
+                                            },
+                                            {
+                                                "id_str": "3183099291",
+                                                "indices": [553, 560],
+                                                "name": "Nigel Yong",
+                                                "screen_name": "niyonx"
+                                            },
+                                            {
+                                                "id_str": "955484212932562944",
+                                                "indices": [561, 571],
+                                                "name": "Oliver Sauter",
+                                                "screen_name": "oli_tools"
+                                            },
+                                            {
+                                                "id_str": "1604027405848702977",
+                                                "indices": [665, 675],
+                                                "name": "Jake North",
+                                                "screen_name": "andmyjake"
+                                            },
+                                            {
+                                                "id_str": "1643894826",
+                                                "indices": [676, 691],
+                                                "name": "Pascal Lindenau",
+                                                "screen_name": "PascalLindenau"
+                                            },
+                                            {
+                                                "id_str": "1732740370453143553",
+                                                "indices": [692, 704],
+                                                "name": "Andi",
+                                                "screen_name": "andi_losing"
+                                            },
+                                            {
+                                                "id_str": "1940197563522564098",
+                                                "indices": [705, 714],
+                                                "name": "Dara",
+                                                "screen_name": "offpaths"
+                                            },
+                                            {
+                                                "id_str": "18017938",
+                                                "indices": [715, 725],
+                                                "name": "Martin",
+                                                "screen_name": "martinrue"
+                                            },
+                                            {
+                                                "id_str": "1769136004793761793",
+                                                "indices": [726, 738],
+                                                "name": "Brice",
+                                                "screen_name": "CodingBrice"
+                                            },
+                                            {
+                                                "id_str": "1249536725904429056",
+                                                "indices": [739, 752],
+                                                "name": "Anthony Riera",
+                                                "screen_name": "anthonyriera"
+                                            },
+                                            {
+                                                "id_str": "327034465",
+                                                "indices": [753, 767],
+                                                "name": "Travis Fischer",
+                                                "screen_name": "transitive_bs"
+                                            }
+                                        ]
+                                    },
+                                    "id": "Tm90ZVR3ZWV0OjIwMzE3MDg0NDkwMzQzNTA1OTI=",
+                                    "text": "I MADE MY FIRST SALE! 😭\n\nThe SEA effect.\n\nI’m sitting in the Bangkok airport, I check my notifications and see this!\n\nI started building wahlu just over a year ago, I had two paying customers.\n\nI left everything behind in Australia and came to SEA, because that’s what indie hackers do it seemed.\n\nI knew a social media scheduler was going to be a hard sell and had ideas to transform the product into something greater.\n\nI was paralysed for months and just ended up backpacking around while it marinated in the back of my head.\n\nJoined @onlinedopamine @niyonx @oli_tools in the hacker house and just spent February executing.\n\nMet a ton of legends along the way,  @andmyjake @PascalLindenau @andi_losing @offpaths @martinrue @CodingBrice @anthonyriera @transitive_bs and many more. \n\nIt’s made a world of difference to have new mates that have the same ambition.\n\nStarted marketing toward the end of the month. But funnily enough this customer came to me asking if I could build social media automations for his business… serendipitous, I know.\n\nNow I have my first customer on the new offering!\n\nHe’s also gave me a warm intro to Samsung to do some work for them… wtf right?\n\nBring on Vietnam and more MRR! 🚀"
+                                }
+                            }
+                        },
+                        "previous_counts": {
+                            "bookmark_count": 0,
+                            "favorite_count": 1,
+                            "quote_count": 0,
+                            "reply_count": 0,
+                            "retweet_count": 0
+                        },
+                        "quotedRefResult": {
+                            "result": {
+                                "__typename": "Tweet",
+                                "rest_id": "2029168027653292140"
+                            }
+                        },
+                        "rest_id": "2031708449206419925",
+                        "source": "<a href=\"http://twitter.com/download/iphone\" rel=\"nofollow\">Twitter for iPhone</a>",
+                        "unmention_data": {},
+                        "views": {
+                            "count": "4717",
+                            "state": "EnabledWithCount"
+                        }
+                    }
+                },
+                "rest_id": "2031752742776222167",
+                "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+                "unmention_data": {},
+                "views": {
+                    "count": "242",
+                    "state": "EnabledWithCount"
+                }
+            }
+        }
+    }
+}

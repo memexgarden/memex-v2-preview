@@ -1,0 +1,14 @@
+{
+    "$schema": "https://schema.railpack.com",
+    "provider": "node",
+    "packages": {
+        "node": "24"
+    },
+    "deploy": {
+        "variables": {
+            "MEMEX_LAUNCHER_MODE": "railway",
+            "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs"
+        },
+        "startCommand": "/bin/sh server/launcher/exec.sh object-storage --mode railway --cache-dir /app/.memex-programs"
+    }
+}

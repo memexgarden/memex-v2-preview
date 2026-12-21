@@ -1,0 +1,75 @@
+{
+    "username": "oli_tools",
+    "twitterUserId": "955484212932562944",
+    "fetchedAt": "2026-03-23T04:33:33.062Z",
+    "tweetIds": [
+        "2003467669782032737",
+        "2035654211657240706",
+        "2032333039456670202",
+        "2031752742776222167",
+        "2031064028278304778"
+    ],
+    "assets": [
+        {
+            "kind": "profile-avatar",
+            "sourceUrl": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg",
+            "relativePath": "assets/660ad5cb-83d2-5cf7-9648-f0a8c255cc1b.jpg",
+            "assetId": "660ad5cb-83d2-5cf7-9648-f0a8c255cc1b"
+        },
+        {
+            "kind": "profile-banner",
+            "sourceUrl": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
+            "relativePath": "assets/790d35be-bc8d-56e5-b2ad-e823aa07bec0.jpg",
+            "assetId": "790d35be-bc8d-56e5-b2ad-e823aa07bec0"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2003467669782032737",
+            "sourceUrl": "https://pbs.twimg.com/amplify_video_thumb/2003396771217547264/img/fGd0eySXB4me_qQM.jpg",
+            "relativePath": "assets/eca1c4e3-4427-57f3-996a-af44695a77a8.jpg",
+            "assetId": "eca1c4e3-4427-57f3-996a-af44695a77a8"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2035654211657240706",
+            "sourceUrl": "https://pbs.twimg.com/media/HEAYqzub0AE99Lf.jpg",
+            "relativePath": "assets/9d333c05-4a03-56ae-aed2-a1fceac8a892.jpg",
+            "assetId": "9d333c05-4a03-56ae-aed2-a1fceac8a892"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2032333039456670202",
+            "sourceUrl": "https://pbs.twimg.com/media/HDQSml_WwAA_LJj.jpg",
+            "relativePath": "assets/c0c29a9a-0c58-57cc-aa2c-31b1326343f0.jpg",
+            "assetId": "c0c29a9a-0c58-57cc-aa2c-31b1326343f0"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2031752742776222167",
+            "sourceUrl": "https://pbs.twimg.com/media/HDIS3DVbYAAxPwQ.jpg",
+            "relativePath": "assets/313743b6-9145-577b-b286-9245c5246ebd.jpg",
+            "assetId": "313743b6-9145-577b-b286-9245c5246ebd"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2031752742776222167",
+            "sourceUrl": "https://pbs.twimg.com/media/HDIS3DSaEAAAWYY.jpg",
+            "relativePath": "assets/a1afbce4-e96f-54aa-a568-a495447a9d7e.jpg",
+            "assetId": "a1afbce4-e96f-54aa-a568-a495447a9d7e"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2031752742776222167",
+            "sourceUrl": "https://pbs.twimg.com/media/HDIS3DZawAAcr-i.jpg",
+            "relativePath": "assets/8c7ea14b-a7a0-52a3-a863-1de039e38bb0.jpg",
+            "assetId": "8c7ea14b-a7a0-52a3-a863-1de039e38bb0"
+        },
+        {
+            "kind": "tweet-media",
+            "tweetId": "2031064028278304778",
+            "sourceUrl": "https://pbs.twimg.com/media/HC_IxnaaAAAyco4.png",
+            "relativePath": "assets/47130917-055d-5474-b8b1-a0e277f0e821.png",
+            "assetId": "47130917-055d-5474-b8b1-a0e277f0e821"
+        }
+    ]
+}

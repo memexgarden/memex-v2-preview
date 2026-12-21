@@ -1,0 +1,11 @@
+minimumReleaseAge: 4320
+# The launcher installs this package with --ignore-workspace, so the root
+# allowBuilds list does not apply; these are the same packages it allows.
+allowBuilds:
+    '@anthropic-ai/claude-code': true
+    '@moonshot-ai/kimi-code': true
+    '@qwen-code/audio-capture': true
+    '@xai-official/grok': true
+    node-pty: true
+    sharp: true
+    tldjs: true

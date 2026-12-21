@@ -1,0 +1,16 @@
+import type { BackgroundModuleRemoteInterface } from '@/background-worker/common'
+import type { DashboardStateCachePatch } from '../state-cache'
+import type { SearchBackgroundContentInput } from '@/features/search/logic/types'
+
+export type DashboardBackgroundEvent = { type: 'nothing' }
+
+export interface DashboardBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<DashboardBackgroundEvent> {
+    persistStateCachePatch(patch: DashboardStateCachePatch): Promise<void>
+    /** Saves the search request the boot script sends again; null clears it. */
+    persistBootSearchParams(
+        params: SearchBackgroundContentInput | null,
+    ): Promise<void>
+    getPersistedValue(key: string): Promise<unknown>
+    setPersistedValue(key: string, value: unknown): Promise<void>
+    removePersistedValue(key: string): Promise<void>
+}

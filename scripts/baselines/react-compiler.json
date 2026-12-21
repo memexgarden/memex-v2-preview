@@ -1,0 +1,8 @@
+[
+  "client/src/features/core/ui/coss/chat/chat-conversation.tsx › ChatConversation — Cannot access refs during render",
+  "client/src/features/core/ui/coss/chat/chat-message-actions.tsx › ChatMessageActionToolbar — Cannot access refs during render",
+  "client/src/features/core/ui/coss/chat/chat-reply-preview.tsx › ChatReplyPreview — Cannot access refs during render",
+  "client/src/features/core/ui/coss/lib/composer-editor.ts › ComposerEditorProvider — Cannot access refs during render",
+  "client/src/features/core/ui/coss/lib/composer-editor.ts › useComposerInputLayout — This value cannot be modified",
+  "client/src/features/core/ui/coss/use-composer-editor.ts › useComposerEditor — Cannot access refs during render"
+]

@@ -1,0 +1,224 @@
+name: Black box suite
+
+# The full E2E black box suite, as a workflow that another workflow calls. The
+# template owns this file. The project owns `black-box-schedule.yml`, which
+# calls it and sets when it runs.
+# The test job uses the Railway runner (BLACK_BOX_RUNNER, or CI_RUNNER by
+# default) with read-only permissions and no secret tokens. The notify and
+# report jobs get write or read tokens and the webhook secret, so they stay on
+# GitHub's hosted runner.
+on:
+  workflow_call:
+    inputs:
+      scenario:
+        description: Optional single scenario file under testing/e2e/scenarios/
+        required: false
+        default: ""
+        type: string
+    secrets:
+      BLACK_BOX_WEBHOOK_URL:
+        description: Optional Slack incoming webhook for scheduled full runs
+        required: false
+
+concurrency:
+  group: black-box-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  black-box:
+    name: Black box suite (${{ github.sha }})
+    runs-on: ${{ vars.BLACK_BOX_RUNNER || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      E2E_SOURCE_SHA: ${{ github.sha }}
+      E2E_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      E2E_WORKERS: "1"
+      BLACK_BOX_SCENARIO: ${{ inputs.scenario }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Record the source and built revisions
+        run: |
+          E2E_TMPDIR="$RUNNER_TEMP/e2e-$E2E_RUN_ID"
+          printf 'E2E_TMPDIR=%s\n' "$E2E_TMPDIR" >> "$GITHUB_ENV"
+          mkdir -p "$E2E_TMPDIR" testing/e2e/.artifacts
+          built_sha=$(git rev-parse HEAD)
+          printf '{"sourceHead":"%s","builtSha":"%s","runId":"%s"}\n' \
+            "$E2E_SOURCE_SHA" "$built_sha" "$E2E_RUN_ID" \
+            > testing/e2e/.artifacts/ci-revision.json
+          test "$built_sha" = "$E2E_SOURCE_SHA"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned browsers
+        run: pnpm run test:e2e:install
+
+      - name: Run the black box suite with cancellation cleanup
+        run: |
+          export TMPDIR="$E2E_TMPDIR"
+          if [ -n "$BLACK_BOX_SCENARIO" ]; then
+            setsid pnpm run test:e2e -- "$BLACK_BOX_SCENARIO" &
+          else
+            setsid pnpm run test:e2e &
+          fi
+          runner_pid=$!
+          trap 'kill -TERM -- "-$runner_pid" 2>/dev/null || true' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          wait "$runner_pid"
+
+      - name: Keep the exact-revision evidence, including failures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: black-box-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: testing/e2e/.artifacts/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove run-specific resources
+        if: ${{ always() }}
+        run: rm -rf -- "$E2E_TMPDIR" testing/e2e/.artifacts
+
+  notify:
+    # Runs on GitHub's runner because it gets `issues: write`. Keeps one open
+    # tracking issue when full runs on `main` fail, and closes it when they pass.
+    name: Update black box failure issue
+    needs: [black-box]
+    if: ${{ always() && github.ref == 'refs/heads/main' && (inputs.scenario || '') == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the notification script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download the run report
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: black-box-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: testing/e2e/.artifacts
+
+      - name: Sync the failure tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BLACK_BOX_OUTCOME: ${{ needs.black-box.result }}
+          BLACK_BOX_SHA: ${{ github.sha }}
+          BLACK_BOX_RUN_ID: ${{ github.run_id }}
+          BLACK_BOX_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLACK_BOX_REPORT_PATH: testing/e2e/.artifacts/web/summary.md
+        run: node scripts/black-box-failure-issue.ts
+
+  report:
+    # A job of its own, so that a report failure never stops the failure issue
+    # update. `actions: read` finds the report of the previous full run.
+    name: Report black box results
+    needs: [black-box]
+    if: ${{ always() && github.ref == 'refs/heads/main' && (inputs.scenario || '') == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # A full checkout, because the report also reads the coverage manifest
+      # and the feature folders of this revision.
+      - name: Check out the tested revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download the run report
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: black-box-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: testing/e2e/.artifacts
+
+      # History is optional. Without it the summary says that it has no
+      # previous report, and this step shows as failed in the run. Run IDs
+      # increase, so a rerun of an old run compares only with older runs.
+      - name: Find the report of the previous full run on main
+        id: previous
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=black-box-report&per_page=100" \
+            --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"main\") | select(.workflow_run.id < $RUN_ID)] | sort_by(.workflow_run.id) | last | .workflow_run.id // empty")
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download the previous report
+        if: ${{ steps.previous.outputs.run-id != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: black-box-report
+          path: .black-box-report-previous
+          run-id: ${{ steps.previous.outputs.run-id }}
+          github-token: ${{ github.token }}
+
+      - name: Write the summary and send the scheduled notification
+        env:
+          BLACK_BOX_OUTCOME: ${{ needs.black-box.result }}
+          BLACK_BOX_SHA: ${{ github.sha }}
+          BLACK_BOX_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLACK_BOX_REPORT_PATH: testing/e2e/.artifacts/web/summary.md
+          # Only scheduled runs notify. Manual full runs still write the summary
+          # and the history.
+          BLACK_BOX_WEBHOOK_URL: ${{ github.event_name == 'schedule' && secrets.BLACK_BOX_WEBHOOK_URL || '' }}
+        run: |
+          mkdir -p .black-box-report
+          if [ -f .black-box-report-previous/current.json ]; then
+            mv .black-box-report-previous/current.json .black-box-report/previous.json
+          fi
+          node scripts/black-box-report.ts
+
+      # Also after a failed Slack message, because the script writes the
+      # report before it sends.
+      - name: Keep this report for the next full run
+        if: ${{ !cancelled() && hashFiles('.black-box-report/current.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: black-box-report
+          path: .black-box-report/current.json
+          include-hidden-files: true
+          overwrite: true
+          # Longer than the evidence, so that a weekly schedule still finds
+          # the previous report.
+          retention-days: 30

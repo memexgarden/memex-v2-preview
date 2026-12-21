@@ -1,0 +1,59 @@
+name: Build and save the test build
+description: Builds the test backend and the web app, and saves them under the key of the plan job.
+inputs:
+    key:
+        description: Cache key of the build (the build-key output of the plan job).
+        required: true
+runs:
+    using: composite
+    steps:
+        - name: Make the prefixes of the older builds
+          id: prefixes
+          shell: bash
+          env:
+              KEY: ${{ inputs.key }}
+          run: |
+              # The key is e2e-build-<OS>-<ARCH>-<runtime hash>-<web hash>.
+              echo "runtime=${KEY%-*}-" >> "$GITHUB_OUTPUT"
+              echo "platform=${KEY%-*-*}-" >> "$GITHUB_OUTPUT"
+
+        # An older build of the same runtime (only the web app is stale), or of
+        # any inputs, lets the build below make only the stale parts. A re-run
+        # builds from clean: the build that failed may have come from such a
+        # cache, and a re-run must not take it again.
+        - name: Restore an older test build
+          if: ${{ github.run_attempt == 1 }}
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: .cache/e2e/_build
+              key: ${{ inputs.key }}
+              restore-keys: |
+                  ${{ steps.prefixes.outputs.runtime }}
+                  ${{ steps.prefixes.outputs.platform }}
+
+        # --no-old-parts keeps the folders of the older parts out of the saved
+        # cache, so a build restored from an older one does not grow.
+        - name: Build the backend and the web app
+          shell: bash
+          run: pnpm run e2e:ns build --no-old-parts
+
+        # A cache under the key must never hold another build. The hashes that
+        # the build was made from must be the ones in the key. The hashes hold
+        # the Node version, so this runs on the Node of the build.
+        - name: Check that the build matches the key
+          shell: bash
+          env:
+              KEY: ${{ inputs.key }}
+          run: |
+              expected="${KEY#e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-}"
+              built=$(pnpm run e2e:ns build-key --built | tail -n 1)
+              if [ "$built" != "$expected" ]; then
+                  echo "::error::The build has the hashes $built, but the key has $expected."
+                  exit 1
+              fi
+
+        - name: Save the test build
+          uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: .cache/e2e/_build
+              key: ${{ inputs.key }}

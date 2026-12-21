@@ -1,0 +1,68 @@
+---
+title: 'GenSpark MCP'
+description: 'Connect GenSpark to the hosted Memex MCP server'
+icon: 'plug'
+---
+
+Use GenSpark's MCP connector to search and save content with Memex inside GenSpark chats.
+
+## Set up the connector
+
+1. In the GenSpark iChat workspace, click the **+** icon in the chat composer.
+2. Select **Connectors**.
+3. Click **Add**.
+4. Select **Add new MCP server**.
+5. Enter `Memex` as the **Server Name**.
+6. Select **SSE** as the **Server Type**.
+7. In Memex, open **Settings**.
+8. Go to **MCP server**.
+9. Click **Generate Key** if you do not already have an API key.
+10. Copy your **Full Connection URL**.
+11. Paste the full connection URL into GenSpark's **Server URL** field.
+12. Leave **Description** empty or enter `Search and save Memex sources`.
+13. Enter this in **Request Header**:
+
+```json
+{
+    "Content-Type": "application/json"
+}
+```
+
+14. Click **Add Server**.
+
+## Use Memex in chats
+
+1. Open a GenSpark chat.
+2. Click the **+** icon in the chat composer.
+3. Select **Connectors**.
+4. Choose the Memex connector.
+5. Ask GenSpark to search or save content with Memex.
+
+Example:
+
+```text
+Search my Memex library for saved sources about MCP setup in GenSpark.
+```
+
+## Connection values
+
+Use the **Full Connection URL** from Memex settings when GenSpark asks for the server URL:
+
+```text
+https://memex.garden/api/mcp?userId=YOUR_USER_ID&apiKey=YOUR_MEMEX_API_KEY
+```
+
+If you need to enter the fields separately, use:
+
+```text
+Server URL: https://memex.garden/api/mcp
+User ID: YOUR_USER_ID
+API Key: YOUR_MEMEX_API_KEY
+```
+
+Available Memex MCP tools:
+
+- `search_content`
+- `save_content_by_url`
+- `create_sharing_link`
+- `list_sharing_links`

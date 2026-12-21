@@ -1,0 +1,227 @@
+---
+title: 'Writing presentational UI'
+description: 'Where UI code lives, how to wire UI Logic, and where to find shared component examples'
+icon: 'palette'
+---
+
+Detail for UI work. Obey the gate in [Developing UI](./ui-components/AGENTS.md#gate)
+first; find the part for your need in its table. The
+[component matrix](../../client/src/features/core/ui/components/AGENTS.md)
+lists the kept Memex composites.
+
+## Visual direction
+
+Memex uses the stock template look: coss parts on Base UI, styled with
+Tailwind and the coss tokens. Follow [the template's UI rules](../agents/ui-components.md)
+and [style guide](../agents/ui-style-guide.md). Add no colours, type scale,
+shadows, radii, fonts or animations of Memex's own. `client/src/features/core/ui/project.css`
+holds only structural rules, such as the shadow-root host reset.
+
+Look for a part in the order of [Developing UI](./ui-components/AGENTS.md#find-the-part).
+
+## Shared versus local
+
+Import `@/features/core/ui/coss/<part>` and template-owned
+`@/features/core/ui/registry/*` directly. Use stock props, variants and sizes.
+No wrappers that only wrap or re-skin coss, except for the approved
+`project-registry/` parts recorded in
+[Decisions](../agents/decisions.md#engineering). Keep any other Memex component
+in `components/` or `project-registry/` only when coss has no equivalent and it
+adds real composite behaviour built from coss parts without visual overrides.
+The component matrix lists the kept composites and direct replacements.
+Keep feature-specific composition local. Update the matrix and `/components` for
+public API changes. Preserve accessible names, keyboard behaviour, focus rings,
+testids, link behaviour and action semantics; never nest buttons.
+
+## Default structure
+
+- Create a `ui/` folder inside the feature directory with `index.tsx` and a Logic file named after its class (`FooLogic` in `foo-logic.ts`).
+- Keep presentational components in `index.tsx`, styled with static Tailwind
+  classes in `className`. Use `cn()` from `@/features/core/ui/coss/lib/utils` to
+  merge layout classes. No `styles.ts(x)` modules, styled-components or CSS-in-JS.
+- A computed value goes in `style` only as a CSS variable that a Tailwind class
+  reads. Own markup has no bracket values, as
+  [the template's page rules](../agents/ui-components.md#pages-and-checks) say.
+- Never use `useState` in `index.tsx` or presentational components. State and logic always belong in the Logic file.
+- Use this example as the default reference for the render and UI Logic split:
+  [template-component-logic.ts](../../client/src/features/in-page-ui/ui/template-component/template-component-logic.ts)
+  [index.tsx](../../client/src/features/in-page-ui/ui/template-component/index.tsx)
+- For broader dependency rules, also check [Architecture](../agents/code-architecture.md).
+
+## Logic ownership
+
+The [frontend logic gate and UI Logic rules](./frontend-logic/AGENTS.md) apply
+to every component.
+
+## Theme usage
+
+- Use the coss tokens as Tailwind classes: `bg-background`, `bg-card`,
+  `bg-popover`, `bg-muted`, `bg-accent`, `text-foreground`,
+  `text-muted-foreground`, `border-border`, `border-input`, `ring-ring`,
+  `bg-primary`/`text-primary-foreground`, and `destructive`, `info`, `success`
+  and `warning` with their `-foreground` pairs. The template's
+  [style guide](../agents/ui-style-guide.md) lists them with the stock radius,
+  shadow, spacing and type classes.
+- No custom palettes, surface presets, brand colours or decorative components.
+  No hex/rgb/hsl/oklch literals or bracket values outside `core/ui/coss/` and
+  template-owned CSS. Stock layout classes are fine.
+- No JS palette reads for styling; read a CSS variable at runtime only when JS
+  truly needs a colour. User-chosen highlight/tag colours remain data-driven.
+  Add custom styling only on request.
+- Do not hardcode colours or use `--memex-theme-*` variables in UI. Dark mode
+  comes from the `dark` class that the ThemeProvider sets.
+- Inside a card, use space, a heading or a separator, not another card.
+
+## Shadow roots and iframes
+
+Injected UI renders in a shadow root. Mount it through the shared shadow-DOM
+mount, which calls `attachUiStylesToShadowRoot` from
+`client/src/features/ui-theme/shadow-root-styles.ts`; content-viewer iframes use
+`attachUiStylesToDocument`. Do not add a separate stylesheet to a shadow root.
+That call applies the foundation sheet and every chunk utility sheet that has
+registered, including sheets of lazy chunks that load later.
+
+## How utility classes ship
+
+Utilities are not one shared stylesheet. Two parts compose:
+
+- **Foundation sheet** (`core/ui/theme.css`, loaded through `app.css`): theme
+  tokens, reset, fonts, `@property` and the `@source inline` safelist, about
+  21 KB. `project.css` sets `@source not` for all of `client/`, so it
+  contains no scanned utilities.
+- **Chunk utility sheets** (`client/build-config/plugins/chunk-utilities.ts`):
+  for each output chunk, a fresh Tailwind compile over exactly the source files
+  bundled into that chunk, split into the responsive cascade layers that
+  `theme.css` declares. A screen or lazy chunk brings the utilities it can
+  render and nothing else.
+
+How a chunk's sheet is delivered depends on the `BUILD_TARGET`, mapped in
+`CHUNK_UTILITIES_MODES` in `client/build-config/preset.ts`:
+
+- `document`: a `<chunk>.utilities.css` asset that the page links; dynamic
+  imports preload it and the Vite manifest lists it under `css`. Page outputs
+  built as `iife` inline it as a `<style>`.
+- `shadow-root`: content scripts, in-page runtimes and Obsidian render in
+  shadow roots on a host page, where no link reaches them. The sheet goes
+  through the shadow-root transform and is appended to the chunk's code as a
+  registration (`Symbol.for('memex.uiChunkSheets')`).
+  `ui-theme/shadow-root-styles.ts` applies every registered sheet to every
+  styled shadow root and document, including roots created before a lazy chunk
+  loaded. The build must contain `shadow-root-styles.ts` for the sheets to be
+  embedded.
+- `none`: no Tailwind UI (`background`, `twitter-main-world`, `auth-bridge`,
+  `bridge`).
+
+`vite serve` has no chunks. The dev server appends one full-scan utility sheet
+to every compiled foundation sheet, including the `?inline&memex-shadow-root`
+form, and hot-reloads it on source changes. A class can therefore work in dev
+and be missing in a build; check a built target when a class matters.
+
+Rules for class names:
+
+- A class gets a rule only when its complete literal is in a source file
+  bundled with the code that renders it. Never build a class from fragments
+  (`` `bg-${tone}` ``, `'col-span-' + n`); write each full class, or pick from
+  a map of complete literals.
+- A class that must exist without any literal in a bundled source file goes in
+  the `@source inline` list in `app.css` (template-owned; ask first).
+- A per-feature `@tailwind utilities source(none)` stylesheet and the
+  `@source not` lists in `app.css` are gone or inert. Do not add either.
+
+A new `BUILD_TARGET` needs an entry in `CHUNK_UTILITIES_MODES`
+(`build-config/preset.ts`); a build for an unlisted target throws, as does an
+extension build without `BUILD_TARGET`.
+
+## Owned and injected surfaces
+
+Render coss Popover/Menu/Select/Combobox/Tooltip/Dialog/Sheet/Drawer/Toast
+parts directly. Feature code never imports Base UI or Floating UI directly.
+Import `useOverlay`, `Placement` and `VirtualAnchor` from
+`@/features/core/ui/components/overlay`. This is a behaviour binding, not a
+visual wrapper.
+
+- The root provides the overlay environment; overlays need no wrapper. Where
+  Memex code creates a React root, it renders `OverlayEnvironmentProvider`
+  with the element the root renders into. A portal into another document or
+  shadow root uses `createOverlayEnvironmentPortal(children, target)`, so
+  overlays inside it resolve from the target. The provider also turns off
+  Base UI style elements, which host-page CSP can block. `useOverlay` throws
+  in a DOM without a provider. When a hook runs outside the portal that
+  renders its trigger, pass that portal's shadow root as `shadowRoot`.
+  `OverlayEnvironment` is a compatibility wrapper that renders its children at
+  once; do not add new uses.
+- Call `useOverlay` unconditionally. Keep controlled open state in owner Logic;
+  `onClose` must update it.
+- Apply `rootProps` for controlled open and registry-aware close requests,
+  `positionProps` for placement/offset, `portalProps` for the resolved container
+  and stack, and `popupProps` for refs, containment and hover boundaries.
+  `menuPopupProps` adds Menu Tab-close behaviour. Preserve owner action ordering
+  and close policy.
+- Apply `focusProps` only to parts supporting `finalFocus`; OverlayLogic restores
+  focus across shadow roots without stealing newer focus. Tooltip and PreviewCard
+  do not take these props. Keep selection positioning in `overlay/selection-position.ts`.
+- Set `documentSurface` to `owned` or `injected` when ambiguous. Use `modalProps`
+  for owned Dialog/Sheet/Drawer/Select. Do not spread them on AlertDialog,
+  PreviewCard, Tooltip or Combobox. Injected surfaces use `modal={false}`;
+  never use forced-modal AlertDialog there. Never change host `aria-hidden`,
+  native `inert`, overflow or scroll locking; only `data-base-ui-inert` is accepted.
+- Resolve portals into the styled shadow root/iframe, not the host document.
+  The binding owns registry/stack, dismissal and focus restore, not palette
+  injection. Explicit cross-root containers need the stylesheet and theme class.
+  Inline mode waits for a local display-contents portal; do not use it to work
+  around anchored popup stacking.
+- Tooltip/Toast disable registration; pass `closeOnClickOutside: false`.
+  An uncontrolled tooltip is a `LazyTooltip`, which keeps coss hover state and
+  binds its own tooltip overlay once armed; a controlled Tooltip uses coss parts.
+  Preserve Toast owner lifetime and local viewport semantics; use Alert for a
+  persistent inline notice instead of moving it to a global toast.
+
+The non-visual FullScreenOverlay registry lives in
+`client/src/features/global-ui-state/ui/full-screen-overlay/`. Keep registry
+close dispatch in the owner when rendering Dialog/Sheet/Drawer directly.
+
+Each UI Logic creates a fresh `ConfirmationDialogLogic` through its plugins
+factory; subscribe with `useLogicState`, mount exactly one `ConfirmationDialog`
+and await `request(message): Promise<boolean>` instead of `window.confirm` or
+`window.alert`. Replacement, cancellation, dismissal, unmount and cleanup resolve
+false. Owned confirmations use AlertDialog; injected confirmations use
+nonmodal Dialog with `role="alertdialog"` and an accessible name.
+
+## Mobile native UI
+
+Use NativeWind with the same coss tokens imported from
+`client/src/features/core/ui/coss.css`. Keep minimal native primitives in
+`client/touchpoints/mobile/src/features/core/ui/` only for patterns that really repeat.
+
+## Image rendering
+
+- Treat every non-embedded UI image URL as a resolver candidate, not as a
+  browser-loadable URL. Do not pass remote URLs, Memex public-image URLs,
+  storage object URLs, extension asset URLs, same-origin asset URLs, favicons,
+  avatars, thumbnails, covers, social images, or HTML/markdown image sources
+  directly to `img src`, `srcSet`, `<source>` or CSS `background-image`.
+- UI code may render `data:` and `blob:` image URLs directly. Everything else
+  must go through the app image-support background logic first so it checks the
+  IndexedDB image cache, fetches from the cloud or original source only on a
+  cache miss/stale entry, writes the cache, and returns a render-safe `data:`
+  URL.
+- In client/extension UI, use [ResolvedImage](../../client/src/features/image-support/ui/resolved-image.tsx)
+  for rendered images and [use-resolved-image-candidate.ts](../../client/src/features/image-support/ui/use-resolved-image-candidate.ts)
+  only when a component needs the resolved `data:` URL before rendering. Pass
+  `bgModules` explicitly when the component already receives extension
+  dependencies; otherwise the resolver reads them from `ExtUIContext`.
+- Shared components in `common/` must not synthesize default remote image URLs
+  or fallback to Memex public-image URLs internally. Accept a resolved
+  `avatarSrc`/`imageSrc` prop from the app layer, render a text/icon fallback
+  while it is missing, and keep background/image fetching out of shared
+  presentational components.
+- When rendering user-provided markdown or HTML, rewrite image nodes through the
+  same resolver path before they reach the DOM. Do not preserve raw `srcSet` or
+  `<source>` values unless they have been resolved through image-support.
+
+## Shared UI components
+
+Search stock coss and template registry parts before the kept composites in the
+component matrix. Do not recreate deleted wrappers or introduce a shared button
+adapter. Keep domain-specific behaviour and layout in its feature unless it
+meets the shared-composite rule above.

@@ -1,0 +1,33 @@
+{
+    "date": "2026-05-30",
+    "files": [
+        "app/src/features/content-viewer/backends/pdf/import.ts",
+        "app/src/features/content-viewer/backends/pdf/import.test.ts",
+        "app/src/features/content-viewer/backends/pdf/unsaved-reference.ts",
+        "app/src/features/content-viewer/backends/pdf/unsaved-reference.test.ts",
+        "app/src/features/page-interactions/background/index.ts",
+        "app/src/features/page-interactions/background/index.test.ts",
+        "app/src/features/page-interactions/background/types.ts",
+        "backend/scripts/background-workers/runners/pdf-ingestion.mjs",
+        "backend/scripts/background-workers/runners/pdf-ingestion.test.mjs",
+        "backend/src/features/page-interactions/functions/prepare-pdf-source-upload.ts",
+        "backend/src/features/page-interactions/functions/prepare-pdf-source-upload.test.ts",
+        "backend/src/features/page-interactions/functions/save-content-entity.ts",
+        "backend/src/features/page-interactions/functions/save-content-entity.test.ts",
+        "backend/src/features/page-interactions/functions/save-pdf-content.ts",
+        "backend/src/features/page-interactions/functions/save-pdf-content.test.ts",
+        "backend/src/functions/direct-invoke.ts",
+        "backend/src/functions/registry.ts",
+        "common/features/cloud-functions/services/types.ts",
+        "common/features/page-interactions/cloud-functions/types.ts",
+        "common/features/page-interactions/storage/index.ts",
+        "supabase/config.toml",
+        "supabase/functions/prepare-pdf-source-upload/index.ts",
+        "supabase/functions/save-pdf-content/index.ts",
+        "supabase/migrations/20260529183000_claim_pdf_page_jobs_use_parent_content_id.sql"
+    ],
+    "summary": "PDF file uploads now use a provisional signed-upload path and let the Railway PDF ingestion worker become the final arbiter of fingerprint-derived content identity. The worker rekeys provisional entities to the canonical PDF id, canonicalizes the stored source file path, extracts metadata, captures the first-page cover image against the final id, and supersedes duplicate provisional jobs when the same PDF already exists.",
+    "breakingChanges": "The deprecated save-pdf-content function and its callable type entries were removed. Local dropped-PDF saves now return after the source upload is complete and the parent ingestion job is queued unless waitForFetch is explicitly requested; final content ids are resolved asynchronously by Railway. The claim_pdf_ingestion_page_jobs RPC now returns the parent ingestion job content_entity_id so page processing and cover capture use the current canonical PDF id rather than stale page-job ids.",
+    "userFacingImprovements": "Dropping a PDF on localhost no longer tries to upload to the Docker-only kong host, and saving PDFs no longer blocks on Railway identity resolution by default. Duplicate PDFs converge on the same fingerprint-derived library item, and first-page cover images are stored under the final PDF content id.",
+    "refactors": "Removed MuPDF/PDF metadata work from the Supabase save path, replaced save-pdf-content with prepare-pdf-source-upload, moved PDF identity and metadata ownership into the Railway runner, and made the worker compute deterministic PDF and user-library ids without importing the shared TypeScript id-policy module at runtime."
+}

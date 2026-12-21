@@ -1,0 +1,14 @@
+{
+    "name": "memex-grok",
+    "version": "2026.10.22",
+    "description": "Connect Grok Build to the hosted Memex MCP with native OAuth for saved-knowledge search, URL indexing and retrieval.",
+    "author": {
+        "name": "Memex",
+        "email": "info@memex.garden",
+        "url": "https://memex.garden"
+    },
+    "homepage": "https://memex.garden",
+    "repository": "https://github.com/memexgarden/memex-grok",
+    "license": "MIT",
+    "keywords": ["memex", "grok", "mcp", "search", "knowledge-management"]
+}

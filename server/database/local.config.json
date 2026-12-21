@@ -1,0 +1,26 @@
+{
+    "api": {
+        "port": 54321,
+        "schemas": ["public"],
+        "extra_search_path": ["public", "extensions"],
+        "max_rows": 1000
+    },
+    "db": {
+        "port": 54322,
+        "seed": {
+            "sql_paths": [
+                "./seed/seed.sql",
+                "./seed/landing-demo-youtube-summary.sql",
+                "./seed/landing-demo-youtube-notes.sql",
+                "./seed/landing-demo-pdf-summary.sql",
+                "./seed/landing-demo-web-summary.sql",
+                "./seed/landing-demo-web-highlights.sql",
+                "./seed/landing-demo-diverse-library.sql",
+                "./seed/landing-demo-diverse-pdfs.sql",
+                "./seed/landing-demo-library-structure.sql",
+                "./seed/lifecycle-status.sql",
+                "./seed/restore-landing-demo-read-only.sql"
+            ]
+        }
+    }
+}

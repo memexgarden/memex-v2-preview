@@ -1,0 +1,62 @@
+name: Agent Plugin Artifacts
+
+on:
+    push:
+        branches:
+            - main
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: agent-plugin-artifacts-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    package:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout monorepo
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+              with:
+                  version: 12.26.0
+
+            - name: Setup Node
+              uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+              with:
+                  node-version: 24
+                  package-manager-cache: false
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Build every agent plugin artifact
+              run: pnpm run package:agent-plugins
+
+            - name: Validate packaged artifacts
+              run: |
+                  test -f dist/release/agent-plugins/memex-agent-plugin.zip
+                  test -f dist/release/agent-plugins/memex-claude.zip
+                  test -f dist/release/agent-plugins/memex-codex.zip
+                  test -f dist/release/agent-plugins/memex-grok.zip
+                  test -f dist/release/agent-plugins/memex-grok-bot-marketplace-source.zip
+
+            - name: Upload production plugin artifacts
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: memex-agent-plugins
+                  if-no-files-found: error
+                  retention-days: 30
+                  path: |
+                      dist/release/agent-plugins/memex-agent-plugin.zip
+                      dist/release/agent-plugins/memex-claude.zip
+                      dist/release/agent-plugins/memex-codex.zip
+                      dist/release/agent-plugins/memex-grok.zip
+                      dist/release/agent-plugins/memex-grok-bot-marketplace-source.zip

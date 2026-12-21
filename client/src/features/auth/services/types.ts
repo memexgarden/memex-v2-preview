@@ -1,0 +1,131 @@
+import type {
+    AuthSecondFactorChallenge,
+    AuthSecondFactorVerification,
+    AuthServiceInterface,
+    AuthSessionPayload,
+    AuthTwoFactorEnrollment,
+    AuthTwoFactorStatus,
+    AuthUser,
+    CompletedOAuthSessionPayload,
+    OAuthProviderId,
+} from '@app/common/features/auth/services/types'
+
+export interface AuthenticatedInstanceSession {
+    user: AuthUser & { accessToken: string }
+    session: CompletedOAuthSessionPayload
+}
+
+export interface AppAuthServiceInterface extends AuthServiceInterface {
+    signInWithPasswordOrChallenge(
+        email: string,
+        password: string,
+    ): Promise<
+        | { user: AuthUser & { accessToken?: string } }
+        | AuthSecondFactorChallenge
+    >
+    signInWithSecondFactor(
+        verification: AuthSecondFactorVerification,
+    ): Promise<AuthenticatedInstanceSession>
+    getTwoFactorStatus(): Promise<AuthTwoFactorStatus>
+    enableTwoFactor(password?: string): Promise<AuthTwoFactorEnrollment>
+    verifyTwoFactorEnrollment(code: string): Promise<void>
+    disableTwoFactor(password?: string): Promise<void>
+    resetPasswordWithToken(token: string, password: string): Promise<void>
+    getCurrentSession(params?: {
+        userId: string
+    }): Promise<AuthSessionPayload | null>
+    getCurrentUserWithAccessToken(): Promise<
+        (AuthUser & { accessToken: string }) | null
+    >
+    exchangeOAuthCodeForSession(code: string): Promise<AuthSessionPayload>
+    restoreSession(session: AuthSessionPayload): Promise<AuthSessionPayload>
+    refreshAccessToken(): Promise<string>
+    /** The Memex Auth session of the stored sign-in, or null when signed out. */
+    getCurrentSessionId(): Promise<string | null>
+    /** Records the current session as this browser's sign-in link. */
+    linkExtensionSession(): Promise<void>
+    /** Signs in with a new session from this browser's sign-in link; null without a valid link. */
+    restoreLinkedExtensionSession(): Promise<AuthenticatedInstanceSession | null>
+    /** Removes this browser's sign-in link. */
+    unlinkExtensionSession(): Promise<void>
+}
+
+export type { McpAppConnection } from '../types'
+
+export interface McpAppSessionServiceInterface {
+    confirmAccount(currentUserId: string | null): Promise<void>
+    notify(
+        type: 'MEMEX_MCP_APP_AUTHENTICATED' | 'MEMEX_MCP_APP_AUTH_ERROR',
+    ): void
+}
+
+interface AuthBrowserTab {
+    id?: number
+    url?: string
+    pendingUrl?: string
+    windowId: number
+}
+
+export interface AuthBrowserWindow {
+    id?: number
+    type?: string
+}
+
+export type AuthBrowserTabMethod =
+    | 'create'
+    | 'query'
+    | 'get'
+    | 'update'
+    | 'remove'
+
+export interface AuthExtensionBrowserServiceInterface {
+    hasTabs(): boolean
+    hasTabMethod(method: AuthBrowserTabMethod): boolean
+    createTab(params: {
+        url: string
+        active?: boolean
+    }): Promise<AuthBrowserTab>
+    queryTabs(): Promise<AuthBrowserTab[]>
+    getTab(tabId: number): Promise<AuthBrowserTab>
+    updateTab(
+        tabId: number,
+        params: { url?: string; active?: boolean },
+    ): Promise<unknown>
+    removeTab(tabId: number): Promise<void>
+    hasWindowUpdate(): boolean
+    updateWindow(
+        windowId: number,
+        params: { focused: boolean; drawAttention?: boolean },
+    ): Promise<unknown>
+    hasWindowOpenedEvent(): boolean
+    addWindowOpenedListener(listener: (window: AuthBrowserWindow) => void): void
+    removeWindowOpenedListener(
+        listener: (window: AuthBrowserWindow) => void,
+    ): void
+    hasCompletedNavigationEvent(): boolean
+    ensureOffscreenRuntime(): Promise<void>
+}
+
+export interface ExtensionSessionLinkNavigationServiceInterface {
+    register(
+        listener: (details: {
+            frameId: number
+            tabId: number
+            url: string
+        }) => void,
+    ): boolean
+}
+
+export type SubscriptionOAuthProvider = Extract<
+    OAuthProviderId,
+    'chatgpt' | 'claude' | 'grok'
+>
+
+export interface AuthPageBuildConfig {
+    readonly isWebApp: boolean
+    readonly subscriptionOAuthProviders: readonly SubscriptionOAuthProvider[]
+}
+
+export interface NativeAuthBridgeServiceInterface {
+    postMessage(message: string): Promise<void>
+}

@@ -1,0 +1,42 @@
+name: Repository activity
+
+# Posts to the Slack channel of this repository when a pull request opens
+# (drafts too), reopens or closes, and when a release is published. The script
+# tells a merged pull request from one closed without a merge.
+# `pull_request_target` runs this file from the base branch, also for a pull
+# request from a fork, so the job can read the secret. For that reason the job
+# checks out only the default branch: never the code of the pull request, and
+# never the release tag, which `release` events check out by default.
+on:
+  pull_request_target:
+    types: [opened, reopened, closed]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Post repository activity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the notify script
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Send the Slack message
+        env:
+          SLACK_REPO_ACTIVITY_WEBHOOK_URL: ${{ secrets.SLACK_REPO_ACTIVITY_WEBHOOK_URL }}
+        run: node scripts/repo-activity.ts

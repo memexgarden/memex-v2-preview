@@ -1,0 +1,74 @@
+packages:
+    - server/services/railway/provider-runtime
+    - client
+    - common
+    - server
+    - client/touchpoints/mobile
+    - client/touchpoints/sdk
+
+engineStrict: true
+
+# A flat node_modules, as npm made. Expo and Metro, the Docker images and the
+# scripts that call node_modules/.bin rely on it.
+nodeLinker: hoisted
+
+# 3 days, in minutes, as in the template. An install fails when a version in
+# the lockfile is less than 3 days old.
+minimumReleaseAge: 4320
+
+overrides:
+    entities: 6.0.1
+    path-to-regexp: 8.4.2
+    vite: 8.3.8
+    xcode>uuid: 11.1.1
+    expo: 58.1.0
+    expo-constants: 58.0.16
+    expo-file-system: 58.0.15
+    expo-font: 58.0.12
+    expo-linking: 58.0.17
+    expo-share-intent>expo-constants: 58.0.16
+    expo-share-intent>expo-linking: 58.0.17
+    esbuild: 0.28.1
+    joi: 17.13.4
+    # One KaTeX for the workspace: @tiptap/extension-mathematics would otherwise
+    # auto-install its 0.16 peer next to the 0.19 that client uses.
+    katex: 0.19.1
+    # react-native-css compiles with the lightningcss of @expo/metro-config. It
+    # refuses 1.30.2, and 1.31 to 1.33 fail on custom properties of class
+    # selectors, so Expo gets 1.30.1 as react-native-css asks. Tailwind keeps
+    # its pinned 1.33.0.
+    '@expo/metro-config>lightningcss': 1.30.1
+
+# The plugin runs in oxlint, through `jsPlugins` in .oxlintrc.json, and oxlint
+# does not need the eslint package.
+packageExtensions:
+    eslint-plugin-react-compiler:
+        peerDependenciesMeta:
+            eslint:
+                optional: true
+
+patchedDependencies:
+    '@base-ui/react@1.9.0': patches/@base-ui__react@1.9.0.patch
+    '@sofie-automation/sorensen@1.5.11': patches/@sofie-automation__sorensen@1.5.11.patch
+    react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
+
+# These ran their install scripts under npm too.
+allowBuilds:
+    # Its install script downloads the bd binary of the pinned version from the
+    # GitHub release of beads. Without it, `pnpm exec bd` has no binary to run.
+    '@beads/bd': true
+    '@anthropic-ai/claude-code': true
+    '@firebase/util': true
+    '@moonshot-ai/kimi-code': true
+    '@qwen-code/audio-capture': true
+    '@sentry/cli': true
+    '@xai-official/grok': true
+    esbuild: true
+    ffmpeg-static: true
+    node-pty: true
+    protobufjs: true
+    sharp: true
+    simple-git-hooks: true
+    tldjs: true
+    unrs-resolver: true
+    workerd: true

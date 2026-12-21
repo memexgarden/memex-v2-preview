@@ -1,0 +1,4 @@
+interface:
+    display_name: 'Sync Template'
+    short_description: 'Take later changes from the template repository'
+    default_prompt: 'Use $sync-template to pin the approved template main SHA, finalize the sync locally, and verify final-head remote evidence after authorized pull request publication.'

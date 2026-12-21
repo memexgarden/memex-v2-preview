@@ -1,0 +1,59 @@
+import type { UploadImageInput } from '@app/common/features/images/functions/types'
+import type { SaveContentFunctionInput } from '@app/common/features/page-interactions/cloud-functions/types'
+
+type SaveOutboxOperation =
+    | {
+          functionName: 'save-content-entity'
+          payload: SaveContentFunctionInput
+          // Older saves predate origin scoping.
+          publicOrigin?: string
+      }
+    | {
+          functionName: 'upload-image'
+          payload: UploadImageInput & { skipContentEntitySave: true }
+          publicOrigin: string
+      }
+
+export type SaveOutboxFunctionName = SaveOutboxOperation['functionName']
+
+export type SaveOutboxSource = 'direct-save' | 'batch-save' | 'replay'
+
+export type QueuedSaveRequest = SaveOutboxOperation & {
+    id: string
+    userId: string
+    createdAt: number
+    updatedAt: number
+    attemptCount: number
+    nextRetryAt: number
+    lastErrorMessage?: string
+    source?: SaveOutboxSource
+}
+
+export type EnqueueSaveRequestParams = SaveOutboxOperation & {
+    userId: string
+    source?: SaveOutboxSource
+    now: number
+    attemptCount: number
+    nextRetryAt: number
+}
+
+export interface SaveOutboxStorageInterface {
+    enqueueSaveRequest(
+        params: EnqueueSaveRequestParams,
+    ): Promise<QueuedSaveRequest>
+    listDueSaveRequests(params: {
+        userId: string
+        publicOrigin: string
+        leaseUntil: number
+        now: number
+        limit?: number
+    }): Promise<QueuedSaveRequest[]>
+    markSaveRequestFailed(params: {
+        id: string
+        errorMessage: string
+        now: number
+        nextRetryAt: number
+        payload?: SaveContentFunctionInput
+    }): Promise<void>
+    deleteSaveRequest(id: string): Promise<void>
+}

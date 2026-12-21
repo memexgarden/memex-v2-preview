@@ -1,0 +1,16 @@
+{
+    "$schema": "https://schema.railpack.com",
+    "provider": "node",
+    "packages": {
+        "node": "24",
+        "pnpm": "12.26.0"
+    },
+    "deploy": {
+        "aptPackages": ["...", "git", "openssh-client"],
+        "variables": {
+            "MEMEX_LAUNCHER_MODE": "railway",
+            "MEMEX_LAUNCHER_CACHE_DIR": "/app/.memex-programs"
+        },
+        "startCommand": "/bin/sh server/launcher/exec.sh provider-runtime --mode railway --service-env-only --cache-dir /app/.memex-programs"
+    }
+}

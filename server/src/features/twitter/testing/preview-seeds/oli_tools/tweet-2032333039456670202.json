@@ -1,0 +1,597 @@
+{
+    "result": {
+        "tweetResult": {
+            "result": {
+                "__typename": "Tweet",
+                "core": {
+                    "user_results": {
+                        "result": {
+                            "__typename": "User",
+                            "affiliates_highlighted_label": {},
+                            "avatar": {
+                                "image_url": "https://pbs.twimg.com/profile_images/2028323856424079360/xHS0rpJF_normal.jpg"
+                            },
+                            "core": {
+                                "created_at": "Mon Jan 22 16:56:03 +0000 2018",
+                                "name": "Oliver Sauter",
+                                "screen_name": "oli_tools"
+                            },
+                            "dm_permissions": {
+                                "can_dm": true
+                            },
+                            "follow_request_sent": false,
+                            "has_graduated_access": true,
+                            "id": "VXNlcjo5NTU0ODQyMTI5MzI1NjI5NDQ=",
+                            "is_blue_verified": true,
+                            "legacy": {
+                                "default_profile": true,
+                                "default_profile_image": false,
+                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13",
+                                "entities": {
+                                    "description": {
+                                        "urls": [
+                                            {
+                                                "display_url": "Taxing.app",
+                                                "expanded_url": "http://Taxing.app",
+                                                "indices": [84, 107],
+                                                "url": "https://t.co/899VjOPpeV"
+                                            },
+                                            {
+                                                "display_url": "Becomingsound.app",
+                                                "expanded_url": "http://Becomingsound.app",
+                                                "indices": [115, 138],
+                                                "url": "https://t.co/7bLoZqww13"
+                                            }
+                                        ]
+                                    },
+                                    "url": {
+                                        "urls": [
+                                            {
+                                                "display_url": "oli.tools",
+                                                "expanded_url": "https://oli.tools",
+                                                "indices": [0, 23],
+                                                "url": "https://t.co/i2uVjhEpd2"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "fast_followers_count": 0,
+                                "favourites_count": 9418,
+                                "follow_request_sent": false,
+                                "followers_count": 2096,
+                                "friends_count": 1842,
+                                "has_custom_timelines": true,
+                                "is_translator": false,
+                                "listed_count": 77,
+                                "media_count": 584,
+                                "normal_followers_count": 2096,
+                                "notifications": false,
+                                "pinned_tweet_ids_str": ["2003467669782032737"],
+                                "possibly_sensitive": false,
+                                "profile_banner_url": "https://pbs.twimg.com/profile_banners/955484212932562944/1560154996",
+                                "profile_interstitial_type": "",
+                                "statuses_count": 5076,
+                                "translator_type": "none",
+                                "url": "https://t.co/i2uVjhEpd2",
+                                "want_retweets": false,
+                                "withheld_in_countries": []
+                            },
+                            "location": {
+                                "location": "Berlin"
+                            },
+                            "media_permissions": {
+                                "can_media_tag": true
+                            },
+                            "parody_commentary_fan_label": "None",
+                            "privacy": {
+                                "protected": false
+                            },
+                            "profile_bio": {
+                                "description": "Build mode engaged\nBookmarking for AI agents & humans: @memexgarden\nAutomate Taxes: https://t.co/899VjOPpeV\nRelax: https://t.co/7bLoZqww13"
+                            },
+                            "profile_description_language": "en",
+                            "profile_image_shape": "Circle",
+                            "relationship_perspectives": {
+                                "blocked_by": false,
+                                "blocking": false,
+                                "followed_by": false,
+                                "following": false,
+                                "muting": false
+                            },
+                            "rest_id": "955484212932562944",
+                            "super_follow_eligible": false,
+                            "super_followed_by": false,
+                            "super_following": false,
+                            "tipjar_settings": {},
+                            "verification": {
+                                "verified": false
+                            }
+                        }
+                    }
+                },
+                "edit_control": {
+                    "edit_tweet_ids": ["2032333039456670202"],
+                    "editable_until_msecs": "1773384530000",
+                    "edits_remaining": "5",
+                    "is_edit_eligible": true
+                },
+                "grok_analysis_button": true,
+                "has_birdwatch_notes": false,
+                "is_translatable": false,
+                "legacy": {
+                    "bookmark_count": 0,
+                    "bookmarked": false,
+                    "conversation_id_str": "2032333039456670202",
+                    "created_at": "Fri Mar 13 05:48:50 +0000 2026",
+                    "display_text_range": [0, 125],
+                    "entities": {
+                        "hashtags": [],
+                        "symbols": [],
+                        "timestamps": [],
+                        "urls": [],
+                        "user_mentions": []
+                    },
+                    "favorite_count": 3,
+                    "favorited": false,
+                    "full_text": "And the whole thing was covered with less than $50 of token costs. \n\nSo why again do we spend millions on consulting firms? 😜",
+                    "id_str": "2032333039456670202",
+                    "is_quote_status": true,
+                    "lang": "en",
+                    "quote_count": 0,
+                    "quoted_status_id_str": "2032270217028538616",
+                    "quoted_status_permalink": {
+                        "display": "x.com/christiandean_…",
+                        "expanded": "https://twitter.com/christiandean_/status/2032270217028538616",
+                        "url": "https://t.co/2abp68iS7B"
+                    },
+                    "reply_count": 1,
+                    "retweet_count": 0,
+                    "retweeted": false,
+                    "user_id_str": "955484212932562944"
+                },
+                "quoted_status_result": {
+                    "result": {
+                        "__typename": "Tweet",
+                        "core": {
+                            "user_results": {
+                                "result": {
+                                    "__typename": "User",
+                                    "affiliates_highlighted_label": {},
+                                    "avatar": {
+                                        "image_url": "https://pbs.twimg.com/profile_images/1753517086972825602/x4-LsEz-_normal.jpg"
+                                    },
+                                    "core": {
+                                        "created_at": "Thu Apr 22 12:22:43 +0000 2021",
+                                        "name": "Christian Dean",
+                                        "screen_name": "christiandean_"
+                                    },
+                                    "dm_permissions": {
+                                        "can_dm": true
+                                    },
+                                    "follow_request_sent": false,
+                                    "has_graduated_access": true,
+                                    "id": "VXNlcjoxMzg1MjA3MzkwODUzODY1NDcy",
+                                    "is_blue_verified": true,
+                                    "legacy": {
+                                        "default_profile": true,
+                                        "default_profile_image": false,
+                                        "description": "Building a language app on top of the most effective language acquisition theory.",
+                                        "entities": {
+                                            "description": {
+                                                "urls": []
+                                            }
+                                        },
+                                        "fast_followers_count": 0,
+                                        "favourites_count": 17843,
+                                        "follow_request_sent": false,
+                                        "followers_count": 3781,
+                                        "friends_count": 457,
+                                        "has_custom_timelines": true,
+                                        "is_translator": false,
+                                        "listed_count": 48,
+                                        "media_count": 438,
+                                        "normal_followers_count": 3781,
+                                        "notifications": false,
+                                        "pinned_tweet_ids_str": [
+                                            "2032270217028538616"
+                                        ],
+                                        "possibly_sensitive": false,
+                                        "profile_banner_url": "https://pbs.twimg.com/profile_banners/1385207390853865472/1658700362",
+                                        "profile_interstitial_type": "",
+                                        "statuses_count": 3327,
+                                        "translator_type": "none",
+                                        "want_retweets": false,
+                                        "withheld_in_countries": []
+                                    },
+                                    "location": {
+                                        "location": "London, UK"
+                                    },
+                                    "media_permissions": {
+                                        "can_media_tag": true
+                                    },
+                                    "parody_commentary_fan_label": "None",
+                                    "privacy": {
+                                        "protected": false
+                                    },
+                                    "profile_bio": {
+                                        "description": "Building a language app on top of the most effective language acquisition theory."
+                                    },
+                                    "profile_description_language": "en",
+                                    "profile_image_shape": "Circle",
+                                    "relationship_perspectives": {
+                                        "blocked_by": false,
+                                        "blocking": false,
+                                        "followed_by": false,
+                                        "following": false,
+                                        "muting": false
+                                    },
+                                    "rest_id": "1385207390853865472",
+                                    "super_follow_eligible": false,
+                                    "super_followed_by": false,
+                                    "super_following": false,
+                                    "tipjar_settings": {},
+                                    "verification": {
+                                        "verified": false
+                                    }
+                                }
+                            }
+                        },
+                        "edit_control": {
+                            "edit_tweet_ids": ["2032270217028538616"],
+                            "editable_until_msecs": "1773369552000",
+                            "edits_remaining": "5",
+                            "is_edit_eligible": false
+                        },
+                        "grok_analysis_button": true,
+                        "has_birdwatch_notes": false,
+                        "is_translatable": false,
+                        "legacy": {
+                            "bookmark_count": 1512,
+                            "bookmarked": false,
+                            "conversation_id_str": "2032270217028538616",
+                            "created_at": "Fri Mar 13 01:39:12 +0000 2026",
+                            "display_text_range": [0, 117],
+                            "entities": {
+                                "hashtags": [],
+                                "media": [
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/Ew2SmonNlu",
+                                        "expanded_url": "https://x.com/christiandean_/status/2032270217028538616/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": [
+                                                    {
+                                                        "h": 83,
+                                                        "w": 83,
+                                                        "x": 363,
+                                                        "y": 413
+                                                    },
+                                                    {
+                                                        "h": 163,
+                                                        "w": 163,
+                                                        "x": 1664,
+                                                        "y": 443
+                                                    }
+                                                ]
+                                            },
+                                            "medium": {
+                                                "faces": [
+                                                    {
+                                                        "h": 49,
+                                                        "w": 49,
+                                                        "x": 212,
+                                                        "y": 242
+                                                    },
+                                                    {
+                                                        "h": 95,
+                                                        "w": 95,
+                                                        "x": 975,
+                                                        "y": 260
+                                                    }
+                                                ]
+                                            },
+                                            "orig": {
+                                                "faces": [
+                                                    {
+                                                        "h": 118,
+                                                        "w": 118,
+                                                        "x": 511,
+                                                        "y": 582
+                                                    },
+                                                    {
+                                                        "h": 230,
+                                                        "w": 230,
+                                                        "x": 2340,
+                                                        "y": 624
+                                                    }
+                                                ]
+                                            },
+                                            "small": {
+                                                "faces": [
+                                                    {
+                                                        "h": 27,
+                                                        "w": 27,
+                                                        "x": 120,
+                                                        "y": 137
+                                                    },
+                                                    {
+                                                        "h": 54,
+                                                        "w": 54,
+                                                        "x": 552,
+                                                        "y": 147
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "id_str": "2032269786093109248",
+                                        "indices": [118, 141],
+                                        "media_key": "3_2032269786093109248",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2032269786093109248"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDQSml_WwAA_LJj.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 1606,
+                                                    "w": 2868,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 1606,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 1409,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 803,
+                                                    "x": 103,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 2880,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 1606,
+                                            "width": 2880
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 1142,
+                                                "resize": "fit",
+                                                "w": 2048
+                                            },
+                                            "medium": {
+                                                "h": 669,
+                                                "resize": "fit",
+                                                "w": 1200
+                                            },
+                                            "small": {
+                                                "h": 379,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/Ew2SmonNlu"
+                                    }
+                                ],
+                                "symbols": [],
+                                "timestamps": [],
+                                "urls": [],
+                                "user_mentions": [
+                                    {
+                                        "id_str": "1059395748289232896",
+                                        "indices": [102, 117],
+                                        "name": "Friedrich Merz",
+                                        "screen_name": "_FriedrichMerz"
+                                    }
+                                ]
+                            },
+                            "extended_entities": {
+                                "media": [
+                                    {
+                                        "allow_download_status": {
+                                            "allow_download": true
+                                        },
+                                        "display_url": "pic.x.com/Ew2SmonNlu",
+                                        "expanded_url": "https://x.com/christiandean_/status/2032270217028538616/photo/1",
+                                        "ext_media_availability": {
+                                            "status": "Available"
+                                        },
+                                        "features": {
+                                            "large": {
+                                                "faces": [
+                                                    {
+                                                        "h": 83,
+                                                        "w": 83,
+                                                        "x": 363,
+                                                        "y": 413
+                                                    },
+                                                    {
+                                                        "h": 163,
+                                                        "w": 163,
+                                                        "x": 1664,
+                                                        "y": 443
+                                                    }
+                                                ]
+                                            },
+                                            "medium": {
+                                                "faces": [
+                                                    {
+                                                        "h": 49,
+                                                        "w": 49,
+                                                        "x": 212,
+                                                        "y": 242
+                                                    },
+                                                    {
+                                                        "h": 95,
+                                                        "w": 95,
+                                                        "x": 975,
+                                                        "y": 260
+                                                    }
+                                                ]
+                                            },
+                                            "orig": {
+                                                "faces": [
+                                                    {
+                                                        "h": 118,
+                                                        "w": 118,
+                                                        "x": 511,
+                                                        "y": 582
+                                                    },
+                                                    {
+                                                        "h": 230,
+                                                        "w": 230,
+                                                        "x": 2340,
+                                                        "y": 624
+                                                    }
+                                                ]
+                                            },
+                                            "small": {
+                                                "faces": [
+                                                    {
+                                                        "h": 27,
+                                                        "w": 27,
+                                                        "x": 120,
+                                                        "y": 137
+                                                    },
+                                                    {
+                                                        "h": 54,
+                                                        "w": 54,
+                                                        "x": 552,
+                                                        "y": 147
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "id_str": "2032269786093109248",
+                                        "indices": [118, 141],
+                                        "media_key": "3_2032269786093109248",
+                                        "media_results": {
+                                            "result": {
+                                                "media_key": "3_2032269786093109248"
+                                            }
+                                        },
+                                        "media_url_https": "https://pbs.twimg.com/media/HDQSml_WwAA_LJj.jpg",
+                                        "original_info": {
+                                            "focus_rects": [
+                                                {
+                                                    "h": 1606,
+                                                    "w": 2868,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 1606,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 1409,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 803,
+                                                    "x": 103,
+                                                    "y": 0
+                                                },
+                                                {
+                                                    "h": 1606,
+                                                    "w": 2880,
+                                                    "x": 0,
+                                                    "y": 0
+                                                }
+                                            ],
+                                            "height": 1606,
+                                            "width": 2880
+                                        },
+                                        "sizes": {
+                                            "large": {
+                                                "h": 1142,
+                                                "resize": "fit",
+                                                "w": 2048
+                                            },
+                                            "medium": {
+                                                "h": 669,
+                                                "resize": "fit",
+                                                "w": 1200
+                                            },
+                                            "small": {
+                                                "h": 379,
+                                                "resize": "fit",
+                                                "w": 680
+                                            },
+                                            "thumb": {
+                                                "h": 150,
+                                                "resize": "crop",
+                                                "w": 150
+                                            }
+                                        },
+                                        "type": "photo",
+                                        "url": "https://t.co/Ew2SmonNlu"
+                                    }
+                                ]
+                            },
+                            "favorite_count": 11390,
+                            "favorited": false,
+                            "full_text": "Grok has finished reviewing the entire corpus of active EU legislation.\n\nIt recommends deleting 89%.\n\n@_FriedrichMerz https://t.co/Ew2SmonNlu",
+                            "id_str": "2032270217028538616",
+                            "is_quote_status": false,
+                            "lang": "en",
+                            "possibly_sensitive": false,
+                            "possibly_sensitive_editable": true,
+                            "quote_count": 376,
+                            "reply_count": 459,
+                            "retweet_count": 2353,
+                            "retweeted": false,
+                            "user_id_str": "1385207390853865472"
+                        },
+                        "rest_id": "2032270217028538616",
+                        "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+                        "unmention_data": {},
+                        "views": {
+                            "count": "504702",
+                            "state": "EnabledWithCount"
+                        }
+                    }
+                },
+                "rest_id": "2032333039456670202",
+                "source": "<a href=\"https://mobile.twitter.com\" rel=\"nofollow\">Twitter Web App</a>",
+                "unmention_data": {},
+                "views": {
+                    "count": "186",
+                    "state": "EnabledWithCount"
+                }
+            }
+        }
+    }
+}
