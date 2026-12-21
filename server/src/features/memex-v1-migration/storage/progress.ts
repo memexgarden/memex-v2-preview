@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   CommonDatabase,
   CommonJson,
@@ -30,7 +31,7 @@ export type MigrationProcessingRequestSeed = Pick<
 >;
 
 const PROGRESS_COLUMNS =
-  "id,parent_request_id,source,migration_run_id,migration_item_id,migration_item_kind,migration_completed_at,migration_error,content_entity_id,content_type,original_payload,result_payload,current_stage,overall_status,fetch_status,enrichment_status,indexing_status,auto_tagging_status,last_error_message,created_at" as const;
+  "id,parent_request_id,source,migration_run_id,migration_item_id,migration_item_kind,migration_completed_at,migration_error,content_entity_id,content_type,result_payload,current_stage,overall_status,fetch_status,enrichment_status,indexing_status,auto_tagging_status,last_error_message,created_at" as const;
 
 export type MigrationProcessingRequestProgress = Pick<
   RequestTable["Row"],
@@ -44,7 +45,6 @@ export type MigrationProcessingRequestProgress = Pick<
   | "migration_error"
   | "content_entity_id"
   | "content_type"
-  | "original_payload"
   | "result_payload"
   | "current_stage"
   | "overall_status"
@@ -119,25 +119,33 @@ export class MemexV1MigrationProgressStorage {
     }
   }
 
-  async listRequests(
+  listRequests(
     runId: string,
-  ): Promise<MigrationProcessingRequestProgress[]> {
-    const rows: MigrationProcessingRequestProgress[] = [];
-    let afterId: string | undefined;
-    for (;;) {
-      let query = this.db
-        .from("content_processing_requests")
-        .select(PROGRESS_COLUMNS)
-        .eq("migration_run_id", runId)
-        .order("id")
-        .limit(500);
-      if (afterId) query = query.gt("id", afterId);
-      const { data, error } = await query;
-      if (error) throw error;
-      rows.push(...data);
-      if (data.length < 500) return rows;
-      afterId = data[data.length - 1].id;
-    }
+  ): Effect.Effect<MigrationProcessingRequestProgress[]> {
+    return Effect.gen({ self: this }, function* () {
+      const rows: MigrationProcessingRequestProgress[] = [];
+      let afterId: string | undefined;
+      for (;;) {
+        let query = this.db
+          .from("content_processing_requests")
+          .select(PROGRESS_COLUMNS)
+          .eq("migration_run_id", runId)
+          .order("id")
+          .limit(500);
+        if (afterId) query = query.gt("id", afterId);
+        const { data, error } = yield* Effect.promise(() => query);
+        if (error) throw error;
+        rows.push(...data);
+        // The worker keeps the newest request of an item, by creation order.
+        if (data.length < 500)
+          return rows.sort(
+            (a, b) =>
+              a.created_at.localeCompare(b.created_at) ||
+              a.id.localeCompare(b.id),
+          );
+        afterId = data[data.length - 1].id;
+      }
+    });
   }
 
   async listAttemptedItemIds(params: {

@@ -1,8 +1,11 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { saveWithProgress } from "./save-progress";
+import { isRetryableSaveDatabaseError, saveWithLockRetry } from "./save-retry";
+import { Effect, Result } from "effect";
+import { runBoundaryEffect } from "../core/handlers/handler-effect";
+import { createHash, randomUUID } from "node:crypto";
 
 import type {
   ContentEntity,
-  PdfContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 
@@ -32,7 +35,6 @@ import {
   waitForContentProcessingStage,
 } from "../content-processing/logic/processing-requests";
 import { withForcedRetryProcessing } from "../page-interactions/utils/with-forced-retry-processing";
-import { assertQueuedSaveContentPayload } from "../page-interactions/utils/assert-queued-save-content-payload";
 import { resumeContentIndexing } from "../search/logic/index-content";
 import { toCommonJson } from "../core/utils/to-common-json";
 import { getLinkedInPostSaveData } from "../linkedIn/functions/get-linkedin-post-data";
@@ -40,11 +42,8 @@ import { getReturnedContentEntityId } from "../page-interactions/utils/get-retur
 import { fetchPublicWebPageContent } from "../page-interactions/utils/fetch-public-url-content";
 import { mapWithConcurrency } from "../core/utils/map-with-concurrency";
 import {
-  MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
   SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
-  type SaveContentInput,
   type SaveContentItemInput,
-  type SaveContentUrlInput,
 } from "../page-interactions/utils/save-content-entity-shared";
 import type {
   MemexV1AnnotationImage,
@@ -52,7 +51,13 @@ import type {
   MemexV1ProjectedAnnotation,
   MemexV1Projection,
 } from "./contracts";
-import { normalizeMemexV1ContentUrlForSave } from "./normalize-content-url-for-save";
+import {
+  contentPayloadForItem,
+  stageRequestSeed,
+  isWebSnapshot,
+  stagingBatches,
+  prepareContentPayloadForItem,
+} from "./content-payload";
 import { projectMemexV1Snapshot } from "./projection";
 import {
   annotationTextBeforeRelationships,
@@ -71,7 +76,6 @@ import {
   MemexV1MigrationProgressStorage,
   type MigrationProcessingCheckpoint,
   type MigrationProcessingRequestProgress,
-  type MigrationProcessingRequestSeed,
 } from "./storage/progress";
 
 type MigrationRun = {
@@ -296,15 +300,6 @@ function earliestContentItems(
   );
 }
 
-function orderedMigrationRequestId(timestamp: number): string {
-  const bytes = randomBytes(16);
-  bytes.writeUIntBE(timestamp, 0, 6);
-  bytes[6] = (bytes[6] & 0x0f) | 0x70;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 function retryDelayMilliseconds(failureCount: number): number {
   return Math.min(15 * 60_000, 30_000 * 2 ** Math.max(0, failureCount - 1));
 }
@@ -363,62 +358,6 @@ async function convertSvgAnnotationImageToWebp(asset: {
     bytes: new Uint8Array(await response.arrayBuffer()),
     contentType: "image/webp",
   };
-}
-
-function isRetryableSaveDatabaseError(error: unknown): boolean {
-  let current: unknown = error;
-  const seen = new Set<unknown>();
-
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    if (typeof current === "string") {
-      const message = current.toLowerCase();
-      return (
-        message.includes("lock timeout") ||
-        message.includes("could not obtain lock") ||
-        message.includes("canceling statement due to statement timeout") ||
-        message.includes("could not query the database for the schema cache")
-      );
-    }
-    if (typeof current !== "object") return false;
-    const candidate = current as {
-      code?: unknown;
-      message?: unknown;
-      details?: unknown;
-      hint?: unknown;
-      cause?: unknown;
-    };
-    const message = [candidate.message, candidate.details, candidate.hint]
-      .filter((value): value is string => typeof value === "string")
-      .join(" ")
-      .toLowerCase();
-    if (
-      candidate.code === "55P03" ||
-      (candidate.code === "57014" && message.includes("statement timeout"))
-    ) {
-      return true;
-    }
-    if (
-      message.includes("lock timeout") ||
-      message.includes("could not obtain lock") ||
-      message.includes("canceling statement due to statement timeout") ||
-      message.includes("could not query the database for the schema cache")
-    ) {
-      return true;
-    }
-    current = candidate.cause;
-  }
-
-  return false;
-}
-
-function saveLockRetryDelayMilliseconds(attempt: number): number {
-  const baseDelayMs = Math.min(4_000, 250 * 2 ** Math.max(0, attempt - 1));
-  return baseDelayMs + Math.floor(Math.random() * baseDelayMs);
-}
-
-async function wait(delayMs: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 function containsNodeType(value: unknown, type: string): boolean {
@@ -498,7 +437,7 @@ export class MemexV1MigrationWorkerService {
     this.completedAnnotations = new Set();
     this.itemFailures = new Map();
     this.pendingCheckpoints.clear();
-    await this.loadRequests(runId);
+    await runBoundaryEffect(this.loadRequests(runId));
     for (const [itemId, request] of this.requests) {
       const result = request.result_payload;
       const resolvedId =
@@ -537,15 +476,13 @@ export class MemexV1MigrationWorkerService {
     }
   }
 
-  private async loadRequests(runId: string): Promise<void> {
-    this.requests.clear();
-    const rows = await this.progressStorage.listRequests(runId);
-    for (const row of rows.sort(
-      (a, b) =>
-        a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
-    )) {
-      if (row.migration_item_id) this.requests.set(row.migration_item_id, row);
-    }
+  private loadRequests(runId: string) {
+    return Effect.gen({ self: this }, function* () {
+      this.requests.clear();
+      for (const row of yield* this.progressStorage.listRequests(runId))
+        if (row.migration_item_id)
+          this.requests.set(row.migration_item_id, row);
+    });
   }
 
   private async saveMigrationItem(params: {
@@ -833,190 +770,61 @@ export class MemexV1MigrationWorkerService {
     }
   }
 
-  private contentPayloadForItem(
-    item: MemexV1ProjectedContent,
-  ): SaveContentItemInput {
-    const migrationSource = {
-      project_id: MEMEX_V1_FIREBASE_PROJECT_ID,
-      collection: "personalContentMetadata",
-      source_id: item.sourceId,
-      source_created_at: item.sourceCreatedAt,
-      source_updated_at: item.sourceUpdatedAt,
-      source_content_type: item.sourceContentType,
-      content_type: item.contentType,
-      external_id: item.externalId,
-      content_id: item.contentId,
-      library_id: item.libraryId,
-    };
-    if (item.pdfSourceUploadId) {
-      const data: Partial<PdfContentEntity> & {
-        migration_source: typeof migrationSource;
-      } = {
-        id: item.contentId,
-        type: "pdf",
-        external_id: item.externalId,
-        canonical_fingerprint: item.externalId,
-        url: item.url,
-        title: item.title ?? "Untitled PDF",
-        abstract: item.description ?? undefined,
-        image_url: item.imageUrl ?? undefined,
-        source_urls: [item.url],
-        created_at: Date.parse(item.sourceCreatedAt),
-        updated_at: Date.parse(item.sourceUpdatedAt),
-        migration_source: migrationSource,
-      };
-      return {
-        data,
-        skipBilling: true,
-        waitForFetch: true,
-        waitForEnrichment: false,
-        waitForIndexing: false,
-      } satisfies SaveContentInput;
-    }
-    return {
-      data: {
-        url: normalizeMemexV1ContentUrlForSave(item.url),
-        title: item.title ?? undefined,
-        description: item.description ?? undefined,
-        image_url: item.imageUrl ?? undefined,
-        created_at: Date.parse(item.sourceCreatedAt),
-        updated_at: Date.parse(item.sourceUpdatedAt),
-        migration_source: migrationSource,
-      },
-      provider: item.contentType === "twitter" ? "rapidapi" : undefined,
-      skipBilling: true,
-      waitForFetch: true,
-      waitForEnrichment: false,
-      waitForIndexing: false,
-    } satisfies SaveContentUrlInput;
-  }
-
-  private async prepareContentPayloadForItem(params: {
-    run: MigrationRun;
-    item: MemexV1ProjectedContent;
-    deps: FunctionHandlerDeps;
-  }): Promise<SaveContentItemInput> {
-    const payload = this.contentPayloadForItem(params.item);
-    if (!params.item.pdfSourceUploadId) return payload;
-
-    const bytes = await this.source.readStoredPdf(
-      params.run.legacy_firebase_uid,
-      params.item.pdfSourceUploadId,
-    );
-    const pdfSourceStorage =
-      await params.deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
-        {
-          userId: params.run.destination_user_id,
-          pdfSource: {
-            pdfBase64: Buffer.from(bytes).toString("base64"),
-            sourceFileName: `${params.item.contentId}.pdf`,
-          },
-        },
-      );
-    return { ...payload, pdfSourceStorage };
-  }
-
-  private contentRequestSeed(params: {
-    run: MigrationRun;
-    item: MemexV1ProjectedContent;
-    payload: SaveContentItemInput;
-    queueOrderTimestamp?: number;
-  }): MigrationProcessingRequestSeed {
-    return {
-      id:
-        params.queueOrderTimestamp == null
-          ? randomUUID()
-          : orderedMigrationRequestId(params.queueOrderTimestamp),
-      user_id: params.run.destination_user_id,
-      source: MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
-      migration_run_id: params.run.id,
-      migration_item_id: params.item.contentId,
-      migration_item_kind: "content",
-      migration_completed_at: null,
-      migration_error: null,
-      content_entity_id: null,
-      content_type: params.item.contentType,
-      original_payload: toCommonJson(params.payload),
-      result_payload: toCommonJson({
-        sourceSnapshot: params.item,
-      }),
-      current_stage: "fetch",
-      overall_status: "queued",
-      fetch_status: "pending",
-      fetch_attempts: 0,
-      enrichment_status: "pending",
-      indexing_status: "pending",
-      auto_tagging_status: "pending",
-    };
-  }
-
-  private reusableStagedPdfPayload(
-    item: MemexV1ProjectedContent,
-  ): SaveContentItemInput | null {
-    const request = this.requests.get(item.contentId);
-    if (!request) return null;
-    const payload = request.original_payload;
-    try {
-      assertQueuedSaveContentPayload(payload);
-    } catch {
-      return null;
-    }
-    const queuedPayload: SaveContentItemInput = payload;
-    if (
-      !("pdfSourceStorage" in queuedPayload) ||
-      !queuedPayload.pdfSourceStorage?.storagePath
-    ) {
-      return null;
-    }
-    return { ...queuedPayload, skipBilling: true };
-  }
-
-  private async stageContentRequests(
+  private stageContentRequests(
     run: MigrationRun,
-    projection: MemexV1Projection,
-    workerId: string,
-  ): Promise<void> {
-    const items = earliestContentItems(projection.content);
-    const deps = this.createFunctionDeps(run.destination_user_id);
-    const queueBaseTimestamp = Date.now();
-    for (let offset = 0; offset < items.length;) {
-      const hasPdfSource = Boolean(items[offset].pdfSourceUploadId);
-      const batchLimit = hasPdfSource ? 20 : 250;
-      const batch: MemexV1ProjectedContent[] = [];
-      while (
-        offset + batch.length < items.length &&
-        batch.length < batchLimit &&
-        Boolean(items[offset + batch.length].pdfSourceUploadId) === hasPdfSource
-      ) {
-        batch.push(items[offset + batch.length]);
-      }
-      const seeds = await mapWithConcurrency({
-        items: batch,
-        concurrency: 8,
-        mapper: async (item, index) => {
-          const payload = !item.pdfSourceUploadId
-            ? this.contentPayloadForItem(item)
-            : (this.reusableStagedPdfPayload(item) ??
-              (this.completedContent.has(item.contentId)
-                ? this.contentPayloadForItem(item)
-                : await this.prepareContentPayloadForItem({
+    items: MemexV1ProjectedContent[],
+    workerId: string | null,
+    queued: boolean,
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const deps = this.createFunctionDeps(run.destination_user_id);
+      const queueBaseTimestamp = Date.now();
+      for (const { batch, offset } of stagingBatches(items)) {
+        const seeds = yield* Effect.forEach(
+          batch,
+          (item, index) => {
+            const queueOrderTimestamp = queued
+              ? queueBaseTimestamp + offset + index
+              : undefined;
+            const prepare =
+              this.completedContent.has(item.contentId) ||
+              (!queued && !isWebSnapshot(item))
+                ? Effect.succeed(contentPayloadForItem(item))
+                : prepareContentPayloadForItem({
+                    source: this.source,
+                    requestId: this.requests.get(item.contentId)?.id,
                     run,
                     item,
                     deps,
-                  })));
-          return this.contentRequestSeed({
-            run,
-            item,
-            payload,
-            queueOrderTimestamp: queueBaseTimestamp + offset + index,
-          });
-        },
-      });
-      await this.progressStorage.seedRequests(seeds, workerId);
-      await this.loadRequests(run.id);
-      await this.renewLease(run.id, workerId);
-      offset += batch.length;
-    }
+                  });
+            return stageRequestSeed(
+              {
+                run,
+                item,
+                queueOrderTimestamp,
+                previousStatus: this.requests.get(item.contentId)
+                  ?.overall_status,
+              },
+              prepare,
+              (error) => {
+                this.recordItemFailure(run, item.contentId, error);
+                return getMigrationErrorMessage(error).slice(0, 500);
+              },
+            );
+          },
+          { concurrency: 8 },
+        );
+        yield* Effect.promise(() =>
+          this.progressStorage.seedRequests(
+            seeds.flat(),
+            workerId ?? undefined,
+          ),
+        );
+        if (workerId)
+          yield* Effect.promise(() => this.renewLease(run.id, workerId));
+      }
+      yield* this.loadRequests(run.id);
+    });
   }
 
   private contentManifestProgress(): {
@@ -1048,7 +856,7 @@ export class MemexV1MigrationWorkerService {
     });
   }
 
-  private async persistContent(
+  private persistContent(
     run: MigrationRun,
     projection: MemexV1Projection,
     workerId: string | null,
@@ -1058,95 +866,59 @@ export class MemexV1MigrationWorkerService {
       persistProgress?: boolean;
       forceItemIds?: ReadonlySet<string>;
     } = {},
-  ): Promise<Map<string, string>> {
-    const contentItems = earliestContentItems(projection.content);
-    const concurrency = options.concurrency ?? MEMEX_V1_CONTENT_CONCURRENCY;
-    const resolvedContentIds = this.completedContent;
-    const deps = this.createFunctionDeps(run.destination_user_id);
-    const shouldPersistProgress = Boolean(workerId || options.persistProgress);
-    if (shouldPersistProgress) {
-      await this.progressStorage.seedRequests(
-        contentItems.map((item) => ({
-          id: randomUUID(),
-          user_id: run.destination_user_id,
-          source: "memex-v1-migration",
-          migration_run_id: run.id,
-          migration_item_id: item.contentId,
-          migration_item_kind: "content",
-          original_payload: toCommonJson(this.contentPayloadForItem(item)),
-          result_payload: toCommonJson({ sourceSnapshot: item }),
-          overall_status: "queued",
-          current_stage: "fetch",
-          fetch_status: "pending",
-          fetch_attempts: 0,
-        })),
-        workerId ?? undefined,
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const contentItems = earliestContentItems(projection.content);
+      const concurrency = options.concurrency ?? MEMEX_V1_CONTENT_CONCURRENCY;
+      const resolvedContentIds = this.completedContent;
+      const deps = this.createFunctionDeps(run.destination_user_id);
+      const shouldPersistProgress = Boolean(
+        workerId || options.persistProgress,
       );
-      await this.loadRequests(run.id);
-      for (const itemId of options.forceItemIds ?? []) {
-        this.itemFailures.delete(itemId);
-      }
-    }
-    let finishedSinceCheckpoint = 0;
-    let checkpointQueue = Promise.resolve();
-    let checkpointError: unknown = null;
-    let pendingError: ContentProcessingPendingError | null = null;
-    let deferredItems = 0;
-    const enqueueCheckpoint = () => {
-      if (!shouldPersistProgress) return;
-      finishedSinceCheckpoint += 1;
-      if (finishedSinceCheckpoint % 25 !== 0) return;
-      checkpointQueue = checkpointQueue
-        .then(() => this.persistProgress(run.id))
-        .catch((error: unknown) => {
-          checkpointError = error;
-        });
-    };
-    const saveItem = async (
-      item: (typeof contentItems)[number],
-    ): Promise<string> => {
-      const savePayload = await this.prepareContentPayloadForItem({
-        run,
-        item,
-        deps,
-      });
-
-      for (let attempt = 1; ; attempt += 1) {
-        try {
-          return await this.saveMigrationItem({
-            run,
-            itemId: item.contentId,
-            kind: "content",
-            payload: savePayload,
-            deps,
-            durable: shouldPersistProgress,
-            reprocess: options.forceItemIds?.has(item.contentId),
-            waitForExistingProcessing: options.forceItemIds?.has(item.contentId)
-              ? false
-              : undefined,
-          });
-        } catch (error) {
-          if (attempt >= 5 || !isRetryableSaveDatabaseError(error)) {
-            throw error;
-          }
-          const delayMs = saveLockRetryDelayMilliseconds(attempt);
-          this.backendContext.services.logger.warn(
-            "[user-data-migration-worker] retrying save after transient database timeout",
-            {
-              runId: run.id,
-              itemId: item.contentId,
-              url: savePayload.data.url,
-              attempt,
-              delayMs,
-            },
-          );
-          await wait(delayMs);
+      if (shouldPersistProgress) {
+        yield* this.stageContentRequests(run, contentItems, workerId, false);
+        for (const itemId of options.forceItemIds ?? []) {
+          this.itemFailures.delete(itemId);
         }
       }
-    };
-
-    await mapWithConcurrency({
-      items: contentItems.filter(
+      let pendingError: ContentProcessingPendingError | null = null;
+      let deferredItems = 0;
+      const saveItem = (item: MemexV1ProjectedContent) =>
+        Effect.gen({ self: this }, function* () {
+          const savePayload = yield* prepareContentPayloadForItem({
+            source: this.source,
+            requestId: this.requests.get(item.contentId)?.id,
+            run,
+            item,
+            deps,
+          });
+          const forced = options.forceItemIds?.has(item.contentId);
+          return yield* saveWithLockRetry(
+            () =>
+              this.saveMigrationItem({
+                run,
+                itemId: item.contentId,
+                kind: "content",
+                payload: savePayload,
+                deps,
+                durable: shouldPersistProgress,
+                reprocess: forced,
+                waitForExistingProcessing: forced ? false : undefined,
+              }),
+            (attempt, delayMs) =>
+              this.backendContext.services.logger.warn(
+                "[user-data-migration-worker] retrying save after transient database timeout",
+                {
+                  runId: run.id,
+                  itemId: item.contentId,
+                  url: savePayload.data.url,
+                  attempt,
+                  delayMs,
+                },
+              ),
+          );
+        });
+      const pending = contentItems.filter(
         (item) =>
           (!resolvedContentIds.has(item.contentId) ||
             options.forceItemIds?.has(item.contentId)) &&
@@ -1155,49 +927,57 @@ export class MemexV1MigrationWorkerService {
             isRetryableSaveDatabaseError(
               this.itemFailures.get(item.contentId),
             )),
-      ),
-      concurrency,
-      mapper: async (item) => {
-        if (this.leaseError || checkpointError) return;
-        try {
-          const contentEntityId = await saveItem(item);
-          resolvedContentIds.set(item.contentId, contentEntityId);
-          this.itemFailures.delete(item.contentId);
-          this.checkpointItem(item.contentId, null, contentEntityId);
-        } catch (error) {
-          if (error instanceof MigrationLeaseLostError) {
-            this.leaseError = error;
-            return;
-          }
-          if (error instanceof ContentProcessingPendingError) {
-            pendingError = error;
-            deferredItems += 1;
-            return;
-          }
-          if (!workerId && !options.continueOnError) throw error;
-          this.recordItemFailure(run, item.contentId, error);
-        } finally {
-          enqueueCheckpoint();
-        }
-      },
-    });
-    await checkpointQueue;
-    if (this.leaseError) throw this.leaseError;
-    if (checkpointError) throw checkpointError;
-    if (shouldPersistProgress) await this.persistProgress(run.id);
-    await this.renewLease(run.id, workerId);
-    if (pendingError) {
-      this.backendContext.services.logger.warn(
-        "[user-data-migration-worker] deferred pending content",
-        {
-          runId: run.id,
-          deferredItems,
-          resolvedItems: resolvedContentIds.size,
-        },
       );
-      throw pendingError;
-    }
-    return resolvedContentIds;
+      yield* saveWithProgress({
+        items: pending,
+        concurrency,
+        checkpoint: shouldPersistProgress
+          ? Effect.suspend(() =>
+              this.leaseError
+                ? Effect.fail(this.leaseError)
+                : Effect.promise(() => this.persistProgress(run.id)),
+            )
+          : undefined,
+        save: (item) =>
+          Effect.gen({ self: this }, function* () {
+            if (this.leaseError) return;
+            const result = yield* Effect.result(saveItem(item));
+            if (Result.isSuccess(result)) {
+              resolvedContentIds.set(item.contentId, result.success);
+              this.itemFailures.delete(item.contentId);
+              this.checkpointItem(item.contentId, null, result.success);
+              return;
+            }
+            const error = result.failure;
+            if (error instanceof MigrationLeaseLostError) {
+              this.leaseError = error;
+              return;
+            }
+            if (error instanceof ContentProcessingPendingError) {
+              pendingError = error;
+              deferredItems += 1;
+              return;
+            }
+            if (!workerId && !options.continueOnError)
+              return yield* Effect.fail(error);
+            this.recordItemFailure(run, item.contentId, error);
+          }),
+      });
+      if (this.leaseError) return yield* Effect.fail(this.leaseError);
+      yield* Effect.promise(() => this.renewLease(run.id, workerId));
+      if (pendingError) {
+        this.backendContext.services.logger.warn(
+          "[user-data-migration-worker] deferred pending content",
+          {
+            runId: run.id,
+            deferredItems,
+            resolvedItems: resolvedContentIds.size,
+          },
+        );
+        return yield* Effect.fail(pendingError);
+      }
+      return resolvedContentIds;
+    });
   }
 
   private async persistContentTagRelationships(
@@ -1335,23 +1115,25 @@ export class MemexV1MigrationWorkerService {
       };
     }
 
-    await this.persistContent(
-      run,
-      {
-        ...projection,
-        content: retryContent,
-        contentTagRelationships: projection.contentTagRelationships.filter(
-          (relationship) => retryContentIds.has(relationship.contentId),
-        ),
-        annotations: [],
-        annotationTagRelationships: [],
-      },
-      null,
-      {
-        continueOnError: true,
-        concurrency: 2,
-        persistProgress: true,
-      },
+    await runBoundaryEffect(
+      this.persistContent(
+        run,
+        {
+          ...projection,
+          content: retryContent,
+          contentTagRelationships: projection.contentTagRelationships.filter(
+            (relationship) => retryContentIds.has(relationship.contentId),
+          ),
+          annotations: [],
+          annotationTagRelationships: [],
+        },
+        null,
+        {
+          continueOnError: true,
+          concurrency: 2,
+          persistProgress: true,
+        },
+      ),
     );
     const resolvedTagIds = await this.persistTags(run, projection, null);
     await this.persistContentTagRelationships(
@@ -1450,21 +1232,23 @@ export class MemexV1MigrationWorkerService {
     }
 
     const selectedIds = new Set(selected.map((item) => item.contentId));
-    await this.persistContent(
-      run,
-      {
-        ...projection,
-        content: selected,
-        contentTagRelationships: [],
-        annotations: [],
-        annotationTagRelationships: [],
-      },
-      null,
-      {
-        continueOnError: true,
-        concurrency: 2,
-        persistProgress: true,
-      },
+    await runBoundaryEffect(
+      this.persistContent(
+        run,
+        {
+          ...projection,
+          content: selected,
+          contentTagRelationships: [],
+          annotations: [],
+          annotationTagRelationships: [],
+        },
+        null,
+        {
+          continueOnError: true,
+          concurrency: 2,
+          persistProgress: true,
+        },
+      ),
     );
     const resolvedTagIds = await this.persistTags(run, projection, null);
     await this.persistContentTagRelationships(
@@ -1585,21 +1369,23 @@ export class MemexV1MigrationWorkerService {
     const startedAt = Date.now();
 
     try {
-      await this.persistContent(
-        run,
-        {
-          ...projection,
-          content: selectedContent,
-          contentTagRelationships: [],
-          annotations: [],
-          annotationTagRelationships: [],
-        },
-        null,
-        {
-          continueOnError: true,
-          concurrency: SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
-          persistProgress: true,
-        },
+      await runBoundaryEffect(
+        this.persistContent(
+          run,
+          {
+            ...projection,
+            content: selectedContent,
+            contentTagRelationships: [],
+            annotations: [],
+            annotationTagRelationships: [],
+          },
+          null,
+          {
+            continueOnError: true,
+            concurrency: SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
+            persistProgress: true,
+          },
+        ),
       );
     } catch (error) {
       if (!(error instanceof ContentProcessingPendingError)) {
@@ -1863,18 +1649,20 @@ export class MemexV1MigrationWorkerService {
     const resolvedContentIds = this.completedContent;
     for (const item of selectedContent) {
       try {
-        await this.persistContent(
-          run,
-          {
-            ...sampleProjection,
-            content: [item],
-            contentTagRelationships: contentTagRelationships.filter(
-              (relationship) => relationship.contentId === item.contentId,
-            ),
-            annotations: [],
-            annotationTagRelationships: [],
-          },
-          null,
+        await runBoundaryEffect(
+          this.persistContent(
+            run,
+            {
+              ...sampleProjection,
+              content: [item],
+              contentTagRelationships: contentTagRelationships.filter(
+                (relationship) => relationship.contentId === item.contentId,
+              ),
+              annotations: [],
+              annotationTagRelationships: [],
+            },
+            null,
+          ),
         );
       } catch (error) {
         failedContent.push({
@@ -2162,7 +1950,7 @@ export class MemexV1MigrationWorkerService {
         })),
         workerId ?? undefined,
       );
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(this.loadRequests(run.id));
       for (const itemId of options.retryItemIds ?? []) {
         this.itemFailures.delete(itemId);
       }
@@ -2243,7 +2031,7 @@ export class MemexV1MigrationWorkerService {
         })),
         workerId ?? undefined,
       );
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(this.loadRequests(run.id));
     }
     const imageFailures = new Map<string, string>();
     await mapWithConcurrency({
@@ -2717,16 +2505,18 @@ export class MemexV1MigrationWorkerService {
         annotationTagRelationships: [],
       };
       try {
-        await this.persistContent(run, parentProjection, null, {
-          continueOnError: true,
-          concurrency: SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
-          persistProgress: true,
-          forceItemIds: parentContentIdsToImport,
-        });
+        await runBoundaryEffect(
+          this.persistContent(run, parentProjection, null, {
+            continueOnError: true,
+            concurrency: SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
+            persistProgress: true,
+            forceItemIds: parentContentIdsToImport,
+          }),
+        );
       } catch (error) {
         if (!(error instanceof ContentProcessingPendingError)) throw error;
       }
-      await this.loadRequests(run.id);
+      await runBoundaryEffect(this.loadRequests(run.id));
       const createdParentIds = parentItemsToImport.flatMap((item) => {
         const request = this.requests.get(item.contentId);
         const id =
@@ -3086,7 +2876,14 @@ export class MemexV1MigrationWorkerService {
         throw new Error("V1 source contains no resolvable saved content");
       }
       await this.updateRun(run.id, { stage: "v1_content_staging" });
-      await this.stageContentRequests(run, projection, workerId);
+      await runBoundaryEffect(
+        this.stageContentRequests(
+          run,
+          earliestContentItems(projection.content),
+          workerId,
+          true,
+        ),
+      );
       await this.deferForContentProcessing(run.id);
       return;
     }
