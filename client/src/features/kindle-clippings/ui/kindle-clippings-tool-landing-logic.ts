@@ -43,7 +43,7 @@ import {
   getDefaultKindleClippingsLandingInputs,
   getInitialKindleClippingsToolLandingState,
   getRestoredKindleClippingsToolLandingState,
-  type KindleClippingsLandingOperationDeps,
+  type KindleClippingsLandingOperationContext,
   type StoreLastImportStateOverrides,
 } from "../utils/kindle-clippings-landing-state";
 import { processKindleClippingsText } from "../utils/kindle-clippings-process-text";
@@ -279,13 +279,15 @@ export class KindleClippingsToolLandingLogic extends Logic<
     return { ...getDefaultKindleClippingsLandingInputs(), ...this.inputs };
   }
 
-  private getOperationDeps(): KindleClippingsLandingOperationDeps {
+  private getOperationContext(): KindleClippingsLandingOperationContext {
     return {
       getState: () => this.state,
       setState: (update) => this.setState(update),
       inputs: this.getInputsWithDefaults(),
-      logger: this.deps.services.logger,
-      storeLastImportState: this.storeLastImportState,
+      deps: {
+        logger: this.deps.services.logger,
+        storeLastImportState: this.storeLastImportState,
+      },
     };
   }
 
@@ -453,21 +455,25 @@ export class KindleClippingsToolLandingLogic extends Logic<
 
   processText = async (text: string) => {
     const inputs = this.getInputsWithDefaults();
+    const context = this.getOperationContext();
     await processKindleClippingsText(
       {
-        ...this.getOperationDeps(),
+        ...context,
         now: () => inputs.now(),
-        saveParseTime: (successfulParseAt) =>
-          this.executeTask("saveTimestamp", async () => {
-            try {
-              await this.inputs.persistence?.storeLastSuccessfulParseTime(
-                successfulParseAt,
-              );
-            } catch (error) {
-              this.captureError(error, "kindle-clippings:save-timestamp");
-              throw error;
-            }
-          }),
+        deps: {
+          ...context.deps,
+          saveParseTime: (successfulParseAt) =>
+            this.executeTask("saveTimestamp", async () => {
+              try {
+                await this.inputs.persistence?.storeLastSuccessfulParseTime(
+                  successfulParseAt,
+                );
+              } catch (error) {
+                this.captureError(error, "kindle-clippings:save-timestamp");
+                throw error;
+              }
+            }),
+        },
       },
       text,
     );
@@ -531,7 +537,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   onEnrichChange = (nextValue: boolean) => {
-    changeKindleClippingsEnrichment(this.getOperationDeps(), nextValue);
+    changeKindleClippingsEnrichment(this.getOperationContext(), nextValue);
   };
 
   onDownloadFormatClick = (nextFormat: KindleClippingsOutputFormat) => {

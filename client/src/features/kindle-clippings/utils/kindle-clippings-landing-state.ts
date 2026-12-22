@@ -26,7 +26,7 @@ export type StoreLastImportStateOverrides =
   };
 
 /** What the operations of the tool landing Logic get from it. */
-export type KindleClippingsLandingOperationDeps = {
+export type KindleClippingsLandingOperationContext = {
   getState: () => KindleClippingsToolLandingLogicState;
   setState: (update: Partial<KindleClippingsToolLandingLogicState>) => void;
   inputs: Pick<
@@ -34,10 +34,12 @@ export type KindleClippingsLandingOperationDeps = {
     "uiCapabilities" | "imageSupport"
   > &
     Required<Pick<KindleClippingsToolLandingLogicDependencies, "enrichBooks">>;
-  logger: Pick<LoggerServiceInterface, "warn">;
-  storeLastImportState: (
-    overrides: StoreLastImportStateOverrides,
-  ) => Promise<void>;
+  deps: {
+    logger: Pick<LoggerServiceInterface, "warn">;
+    storeLastImportState: (
+      overrides: StoreLastImportStateOverrides,
+    ) => Promise<void>;
+  };
 };
 
 /** The inputs that the tool landing Logic uses when its owner gives none. */

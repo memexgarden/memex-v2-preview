@@ -2,7 +2,7 @@ import {
   buildCompiledResultState,
   getPlainBookMetadata,
 } from "./kindle-clippings-book-view";
-import type { KindleClippingsLandingOperationDeps } from "./kindle-clippings-landing-state";
+import type { KindleClippingsLandingOperationContext } from "./kindle-clippings-landing-state";
 
 const ENRICHMENT_UNAVAILABLE_NOTICE =
   "Parsed locally. Google Books enrichment is unavailable right now.";
@@ -12,22 +12,22 @@ const ENRICHMENT_UNAVAILABLE_NOTICE =
  * import with the new book metadata.
  */
 export function changeKindleClippingsEnrichment(
-  deps: KindleClippingsLandingOperationDeps,
+  ctx: KindleClippingsLandingOperationContext,
   nextValue: boolean,
 ): void {
-  const { inputs } = deps;
-  deps.setState({
+  const { inputs } = ctx;
+  ctx.setState({
     shouldEnrich: nextValue,
-    enrichState: nextValue && deps.getState().parsed ? "running" : "pristine",
+    enrichState: nextValue && ctx.getState().parsed ? "running" : "pristine",
     enrichError: null,
   });
-  const parsed = deps.getState().parsed;
+  const parsed = ctx.getState().parsed;
   if (parsed && nextValue) {
-    deps.setState({ status: "enriching" });
+    ctx.setState({ status: "enriching" });
     void inputs
       .enrichBooks(parsed)
       .then((nextBooks) => {
-        const state = deps.getState();
+        const state = ctx.getState();
         if (!state.parsed) {
           return;
         }
@@ -39,13 +39,14 @@ export function changeKindleClippingsEnrichment(
           imageSupport: inputs.imageSupport ?? null,
           uiCapabilities: inputs.uiCapabilities,
         });
-        deps.setState({
+        ctx.setState({
           ...compiledState,
           bookMetadataEnrichmentStatus: "complete",
           enrichState: "success",
           status: "success",
         });
-        void deps.storeLastImportState({
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the first save of the enrichment choice of the user, so it runs after the page closes.
+        void ctx.deps.storeLastImportState({
           ...compiledState,
           bookMetadataEnrichmentStatus: "complete",
           status: "success",
@@ -53,10 +54,10 @@ export function changeKindleClippingsEnrichment(
       })
       .catch((enrichmentError) => {
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save below is the first save of the enrichment choice of the user (shouldEnrich is not saved before it), so a signal check would lose the choice
-        deps.logger.warn("Failed to enrich Kindle clipping books", {
+        ctx.deps.logger.warn("Failed to enrich Kindle clipping books", {
           error: enrichmentError,
         });
-        deps.setState({
+        ctx.setState({
           enrichState: "error",
           enrichError:
             enrichmentError instanceof Error
@@ -65,15 +66,16 @@ export function changeKindleClippingsEnrichment(
           notice: ENRICHMENT_UNAVAILABLE_NOTICE,
           status: "success",
         });
-        void deps.storeLastImportState({
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the first save of the enrichment choice of the user, so it runs after the page closes.
+        void ctx.deps.storeLastImportState({
           notice: ENRICHMENT_UNAVAILABLE_NOTICE,
           status: "success",
         });
       });
   }
-  const currentParsed = deps.getState().parsed;
+  const currentParsed = ctx.getState().parsed;
   if (currentParsed && !nextValue) {
-    const state = deps.getState();
+    const state = ctx.getState();
     const compiledState = buildCompiledResultState({
       parsed: currentParsed,
       books: getPlainBookMetadata(currentParsed),
@@ -82,11 +84,11 @@ export function changeKindleClippingsEnrichment(
       imageSupport: inputs.imageSupport ?? null,
       uiCapabilities: inputs.uiCapabilities,
     });
-    deps.setState({
+    ctx.setState({
       ...compiledState,
       bookMetadataEnrichmentStatus: "not-requested",
     });
-    void deps.storeLastImportState({
+    void ctx.deps.storeLastImportState({
       ...compiledState,
       bookMetadataEnrichmentStatus: "not-requested",
     });

@@ -9,7 +9,7 @@ import {
   filterKindleClippingsByDateRange,
   getDateFilterFromPresetOptions,
 } from "./kindle-clippings-date-filter";
-import type { KindleClippingsLandingOperationDeps } from "./kindle-clippings-landing-state";
+import type { KindleClippingsLandingOperationContext } from "./kindle-clippings-landing-state";
 
 const ENRICHMENT_UNAVAILABLE_NOTICE =
   "Parsed locally. Google Books enrichment is unavailable right now.";
@@ -19,17 +19,17 @@ const ENRICHMENT_UNAVAILABLE_NOTICE =
  * saves the parse time and the import.
  */
 export async function processKindleClippingsText(
-  deps: KindleClippingsLandingOperationDeps & {
+  ctx: KindleClippingsLandingOperationContext & {
     now: () => Date;
-    saveParseTime: (successfulParseAt: number) => Promise<void>;
+    deps: { saveParseTime: (successfulParseAt: number) => Promise<void> };
   },
   text: string,
 ): Promise<void> {
-  const { inputs } = deps;
-  deps.setState({ parseState: "running", parseError: null });
+  const { inputs } = ctx;
+  ctx.setState({ parseState: "running", parseError: null });
   const trimmedText = text.trim();
   if (!trimmedText) {
-    deps.setState({
+    ctx.setState({
       parseState: "error",
       parseError: "Paste or upload a My Clippings.txt file first.",
       error: "Paste or upload a My Clippings.txt file first.",
@@ -38,7 +38,7 @@ export async function processKindleClippingsText(
     return;
   }
 
-  deps.setState({
+  ctx.setState({
     sourceText: text,
     status: "parsing",
     error: null,
@@ -49,12 +49,12 @@ export async function processKindleClippingsText(
     const nextParsed = parseKindleClippingsText(trimmedText);
     const filteredParsed = filterKindleClippingsByDateRange({
       parsed: nextParsed,
-      fromTimestamp: deps.getState().dateFilterFromTimestamp,
-      toTimestamp: deps.getState().dateFilterToTimestamp,
+      fromTimestamp: ctx.getState().dateFilterFromTimestamp,
+      toTimestamp: ctx.getState().dateFilterToTimestamp,
     });
 
     if (filteredParsed.highlights.length === 0) {
-      deps.setState({
+      ctx.setState({
         parsed: null,
         ...getEmptyCompiledResultState(inputs.uiCapabilities),
         parseState: "error",
@@ -70,12 +70,12 @@ export async function processKindleClippingsText(
       parsed: filteredParsed,
       books: plainBooks,
       selectedBookKey: filteredParsed.books[0]?.clientBookKey ?? null,
-      query: deps.getState().query,
+      query: ctx.getState().query,
       imageSupport: inputs.imageSupport ?? null,
       uiCapabilities: inputs.uiCapabilities,
     });
 
-    deps.setState({
+    ctx.setState({
       parsed: filteredParsed,
       ...plainCompiledState,
       bookMetadataEnrichmentStatus: "not-requested",
@@ -86,30 +86,30 @@ export async function processKindleClippingsText(
       "not-requested";
     let noticeForStorage: string | null = null;
 
-    if (deps.getState().shouldEnrich) {
-      deps.setState({ status: "enriching" });
+    if (ctx.getState().shouldEnrich) {
+      ctx.setState({ status: "enriching" });
       try {
         const enrichedBooks = await inputs.enrichBooks(filteredParsed);
         compiledStateForStorage = buildCompiledResultState({
           parsed: filteredParsed,
           books: enrichedBooks,
           selectedBookKey:
-            deps.getState().selectedBookKey ??
+            ctx.getState().selectedBookKey ??
             filteredParsed.books[0]?.clientBookKey ??
             null,
-          query: deps.getState().query,
+          query: ctx.getState().query,
           imageSupport: inputs.imageSupport ?? null,
           uiCapabilities: inputs.uiCapabilities,
         });
-        deps.setState(compiledStateForStorage);
+        ctx.setState(compiledStateForStorage);
         bookMetadataEnrichmentStatus = "complete";
       } catch (enrichmentError) {
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes after the page closes, so its enrichment failure is logged
-        deps.logger.warn("Failed to enrich Kindle clipping books", {
+        ctx.deps.logger.warn("Failed to enrich Kindle clipping books", {
           error: enrichmentError,
         });
         noticeForStorage = ENRICHMENT_UNAVAILABLE_NOTICE;
-        deps.setState({
+        ctx.setState({
           notice: noticeForStorage,
           ...plainCompiledState,
         });
@@ -117,8 +117,8 @@ export async function processKindleClippingsText(
       }
     }
 
-    const successfulParseAt = deps.now().getTime();
-    deps.setState({
+    const successfulParseAt = ctx.now().getTime();
+    ctx.setState({
       lastSuccessfulParseAt: successfulParseAt,
       dateFilterFromPresetOptions:
         getDateFilterFromPresetOptions(successfulParseAt),
@@ -126,8 +126,10 @@ export async function processKindleClippingsText(
       bookMetadataEnrichmentStatus,
     });
     await Promise.allSettled([
-      deps.saveParseTime(successfulParseAt),
-      deps.storeLastImportState({
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so its parse time is saved after the page closes.
+      ctx.deps.saveParseTime(successfulParseAt),
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so it is saved after the page closes.
+      ctx.deps.storeLastImportState({
         sourceText: text,
         parsed: filteredParsed,
         ...compiledStateForStorage,
@@ -139,13 +141,13 @@ export async function processKindleClippingsText(
         notice: noticeForStorage,
       }),
     ]);
-    deps.setState({ parseState: "success" });
+    ctx.setState({ parseState: "success" });
   } catch (parseError) {
     const message =
       parseError instanceof Error
         ? parseError.message
         : "Failed to parse this clipping file.";
-    deps.setState({
+    ctx.setState({
       parseState: "error",
       parseError: message,
       parsed: null,
