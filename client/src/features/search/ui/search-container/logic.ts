@@ -97,7 +97,6 @@ import type {
   KeyboardEventLike,
   SearchLogicEvents,
   SearchLogicState,
-  SearchResultGridNavigationItem,
   SearchFilterCommitStateUpdates,
   SearchFilterSearchMode,
   DashboardFilterSidebarMode,
@@ -164,6 +163,7 @@ import { createSearchResultSelection } from "./search-result-selection";
 import { createSearchResultClipboard } from "./search-result-clipboard";
 import { createSearchResultMutations } from "./search-result-mutations";
 import { createSearchResultList } from "./search-result-list";
+import { createSearchResultNavigation } from "./search-result-navigation";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -287,7 +287,7 @@ export class SearchLogic extends Logic<
   private readonly selection = createSearchResultSelection({
     ...this.core,
     runtime: this.runtime,
-    getNavigableResults: (...args) => this.getNavigableResults(...args),
+    getNavigableResults: (...args) => this.nav.getNavigableResults(...args),
     removeEntitiesFromLocalCache: (...args) =>
       this.mutations.removeEntitiesFromLocalCache(...args),
     deleteEntity: (...args) => this.deleteEntity(...args),
@@ -316,6 +316,12 @@ export class SearchLogic extends Logic<
     ...this.core,
     runtime: this.runtime,
     selection: () => this.selection,
+  });
+  private readonly nav = createSearchResultNavigation({
+    ...this.core,
+    resultList: () => this.resultList,
+    selection: () => this.selection,
+    loadMore: (...args) => this.loadMore(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -3426,7 +3432,7 @@ export class SearchLogic extends Logic<
       this.hasPendingDraftQuerySubmit = false;
     });
 
-    const selectedEntity = this.getSelectedNavigableResult();
+    const selectedEntity = this.nav.getSelectedNavigableResult();
     if (selectedEntity) {
       this.handleSelect(selectedEntity);
       return;
@@ -3439,7 +3445,7 @@ export class SearchLogic extends Logic<
     this.setQuery(nextQuery);
 
     if (nextQuery.trim().length === 0) {
-      const selectedEntity = this.getSelectedNavigableResult();
+      const selectedEntity = this.nav.getSelectedNavigableResult();
       if (selectedEntity) {
         this.handleSelect(selectedEntity);
         return;
@@ -4359,239 +4365,13 @@ export class SearchLogic extends Logic<
   reportCommittedSearchResults = this.resultList.reportCommittedSearchResults;
   setVisibleResultIds = this.resultList.setVisibleResultIds;
   setGridNavigationItems = this.resultList.setGridNavigationItems;
-
-  private getNavigableResults(): SearchResultEntity[] {
-    if (this.state.visibleResultIds.length === 0) {
-      return this.getAllResults();
-    }
-
-    const resultsById = new Map(
-      this.getAllResults().map((result) => [result.id, result]),
-    );
-
-    return this.state.visibleResultIds.flatMap((id) => {
-      const result = resultsById.get(id);
-      return result ? [result] : [];
-    });
-  }
-
-  focusResultIndex = (index: number) => {
-    const navigableResults = this.getNavigableResults();
-    if (index < 0 || index >= navigableResults.length) {
-      return;
-    }
-
-    if (this.state.selectedIndex === index) {
-      return;
-    }
-
-    this.setState({ selectedIndex: index });
-  };
-
-  clearFocusedResultSelection = () => {
-    if (this.state.selectedIndex == null) {
-      return;
-    }
-
-    this.setState({ selectedIndex: undefined });
-  };
-
-  private getSelectedNavigableResult(): SearchResultEntity | undefined {
-    return this.state.selectedIndex == null
-      ? undefined
-      : this.getNavigableResults()[this.state.selectedIndex];
-  }
-
-  getSelectedNavigableResultId = (): string | undefined =>
-    this.getSelectedNavigableResult()?.id;
-
-  private navigateResultsByDelta(
-    delta: number,
-    options?: { select?: boolean },
-  ) {
-    const navigableResults = this.getNavigableResults();
-    if (navigableResults.length === 0) {
-      return;
-    }
-
-    const previousIndex = this.state.selectedIndex ?? -1;
-    const nextIndex =
-      (previousIndex + delta + navigableResults.length) %
-      navigableResults.length;
-
-    this.setState({ selectedIndex: nextIndex });
-
-    if (options?.select !== true) {
-      return;
-    }
-
-    const anchorIndex = previousIndex === -1 ? nextIndex : previousIndex;
-    this.selection.selectRangeBetween(anchorIndex, nextIndex);
-  }
-
-  private navigateGridByDirection(
-    direction: "up" | "down" | "left" | "right",
-    options?: { select?: boolean },
-  ) {
-    const navigableResults = this.getNavigableResults();
-    if (navigableResults.length === 0) {
-      return;
-    }
-
-    const previousIndex = this.state.selectedIndex;
-    if (previousIndex == null) {
-      if (direction === "down" || direction === "right") {
-        this.setState({ selectedIndex: 0 });
-        const firstItem = this.state.gridNavigationItems.find(
-          (item) => item.navigationIndex === 0,
-        );
-        if (firstItem != null) {
-          this.maybeTriggerGridNavigationLoadMore(firstItem);
-        }
-      }
-      return;
-    }
-
-    const currentItem = this.state.gridNavigationItems.find(
-      (item) => item.navigationIndex === previousIndex,
-    );
-    if (currentItem == null) {
-      return;
-    }
-
-    const nextItem =
-      direction === "up" || direction === "down"
-        ? this.getSameLaneGridNavigationItem(currentItem, direction)
-        : this.getAdjacentLaneGridNavigationItem(currentItem, direction);
-    if (nextItem == null || nextItem.navigationIndex === previousIndex) {
-      return;
-    }
-
-    this.setState({ selectedIndex: nextItem.navigationIndex });
-    this.maybeTriggerGridNavigationLoadMore(nextItem);
-
-    if (options?.select === true) {
-      this.selection.selectRangeBetween(
-        previousIndex,
-        nextItem.navigationIndex,
-      );
-    }
-  }
-
-  private maybeTriggerGridNavigationLoadMore(
-    item: SearchResultGridNavigationItem,
-  ) {
-    if (
-      !this.state.canLoadMore ||
-      this.state.loadMoreState === "running" ||
-      !this.isSecondLastGridNavigationItemInLane(item)
-    ) {
-      return;
-    }
-
-    void this.loadMore().catch((error) => {
-      this.deps.services.logger.error(
-        "Failed to load more search results from grid navigation",
-        { error },
-      );
-    });
-  }
-
-  private isSecondLastGridNavigationItemInLane(
-    item: SearchResultGridNavigationItem,
-  ): boolean {
-    const laneItems = this.state.gridNavigationItems
-      .filter((laneItem) => laneItem.lane === item.lane)
-      .sort((a, b) => a.start - b.start || a.virtualIndex - b.virtualIndex);
-    const itemIndex = laneItems.findIndex(
-      (laneItem) => laneItem.navigationIndex === item.navigationIndex,
-    );
-
-    return itemIndex === laneItems.length - 2;
-  }
-
-  private getSameLaneGridNavigationItem(
-    currentItem: SearchResultGridNavigationItem,
-    direction: "up" | "down",
-  ): SearchResultGridNavigationItem | undefined {
-    const sameLaneItems = this.state.gridNavigationItems.filter(
-      (item) =>
-        item.lane === currentItem.lane &&
-        item.navigationIndex !== currentItem.navigationIndex,
-    );
-
-    if (direction === "up") {
-      return sameLaneItems
-        .filter((item) => item.start < currentItem.start)
-        .sort(
-          (a, b) => b.start - a.start || b.virtualIndex - a.virtualIndex,
-        )[0];
-    }
-
-    return sameLaneItems
-      .filter((item) => item.start > currentItem.start)
-      .sort((a, b) => a.start - b.start || a.virtualIndex - b.virtualIndex)[0];
-  }
-
-  private getAdjacentLaneGridNavigationItem(
-    currentItem: SearchResultGridNavigationItem,
-    direction: "left" | "right",
-  ): SearchResultGridNavigationItem | undefined {
-    const targetLane =
-      direction === "left" ? currentItem.lane - 1 : currentItem.lane + 1;
-
-    return this.state.gridNavigationItems
-      .filter((item) => item.lane === targetLane)
-      .map((item) => ({
-        item,
-        overlap:
-          Math.min(currentItem.end, item.end) -
-          Math.max(currentItem.start, item.start),
-        centerDistance: Math.abs(currentItem.center - item.center),
-      }))
-      .filter(({ overlap }) => overlap > 0)
-      .sort(
-        (a, b) =>
-          b.overlap - a.overlap ||
-          a.centerDistance - b.centerDistance ||
-          a.item.start - b.item.start ||
-          a.item.virtualIndex - b.item.virtualIndex,
-      )[0]?.item;
-  }
-
-  navigateDown = (options?: { select?: boolean }) => {
-    if (this.state.viewMode === "grid") {
-      this.navigateGridByDirection("down", options);
-      return;
-    }
-
-    this.navigateResultsByDelta(1, options);
-  };
-
-  navigateUp = (options?: { select?: boolean }) => {
-    if (this.state.viewMode === "grid") {
-      this.navigateGridByDirection("up", options);
-      return;
-    }
-
-    this.navigateResultsByDelta(-1, options);
-  };
-
-  navigateLeft = (options?: { select?: boolean }) => {
-    if (this.state.viewMode !== "grid") {
-      return;
-    }
-
-    this.navigateGridByDirection("left", options);
-  };
-
-  navigateRight = (options?: { select?: boolean }) => {
-    if (this.state.viewMode !== "grid") {
-      return;
-    }
-
-    this.navigateGridByDirection("right", options);
-  };
+  focusResultIndex = this.nav.focusResultIndex;
+  clearFocusedResultSelection = this.nav.clearFocusedResultSelection;
+  getSelectedNavigableResultId = this.nav.getSelectedNavigableResultId;
+  navigateDown = this.nav.navigateDown;
+  navigateUp = this.nav.navigateUp;
+  navigateLeft = this.nav.navigateLeft;
+  navigateRight = this.nav.navigateRight;
 
   private getOpenSearchResultContext(): OpenSearchResultContext {
     return {
@@ -4743,7 +4523,7 @@ export class SearchLogic extends Logic<
     }
 
     if (key === "Enter") {
-      const selectedEntity = this.getSelectedNavigableResult();
+      const selectedEntity = this.nav.getSelectedNavigableResult();
       if (selectedEntity) {
         this.handleSelect(selectedEntity);
         return true;
