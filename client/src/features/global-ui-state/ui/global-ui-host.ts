@@ -28,6 +28,7 @@ import type { GlobalUINoteSaveRequestController } from "./global-ui-note-save-re
 import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
 import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import type { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
+import type { GlobalUIPreferencesController } from "./global-ui-preferences-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -64,7 +65,6 @@ export type GlobalUIHost = {
   refreshGlobalState: HostLogic["refreshGlobalState"];
   setUserState: HostLogic["setUserState"];
   getInputs: () => ExtUIProps;
-  isAskAiDebugEnabled: HostLogic["isAskAiDebugEnabled"];
   getPageNoteLoad: HostLogic["getPageNoteLoad"];
   buildSourceContentUnsavedReferenceForNoteSave: HostLogic["buildSourceContentUnsavedReferenceForNoteSave"];
   clearSourceContentUnsavedReferenceForNoteSave: HostLogic["clearSourceContentUnsavedReferenceForNoteSave"];
@@ -73,6 +73,7 @@ export type GlobalUIHost = {
   beginTabBlocking: HostLogic["beginTabBlocking"];
   endTabBlocking: HostLogic["endTabBlocking"];
   checkExtensionValidity: HostLogic["checkExtensionValidity"];
+  getThemeApplicationTarget: HostLogic["getThemeApplicationTarget"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -106,6 +107,7 @@ export type GlobalUILinks = {
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
   hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
+  isAskAiDebugEnabled: GlobalUIPreferencesController["isAskAiDebugEnabled"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
   loadNotesForContentId: GlobalUINotesLoadController["loadNotesForContentId"];

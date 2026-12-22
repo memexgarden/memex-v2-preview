@@ -21,6 +21,7 @@ import { GlobalUINoteActionsController } from "./global-ui-note-actions-controll
 import { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 import { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
+import { GlobalUIPreferencesController } from "./global-ui-preferences-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -46,6 +47,7 @@ export type GlobalUIParts = {
   backgroundListeners: GlobalUIBackgroundListenersController;
   urlImports: GlobalUIUrlImportsController;
   contentRefresh: GlobalUIContentRefreshController;
+  preferences: GlobalUIPreferencesController;
 };
 
 /**
@@ -112,6 +114,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.saveNotification.hideSaveNotification(...args),
     incrementInFlightSourceContentSave: (...args) =>
       parts.noteReferences.incrementInFlightSourceContentSave(...args),
+    isAskAiDebugEnabled: (...args) =>
+      parts.preferences.isAskAiDebugEnabled(...args),
     loadCurrentUserState: (...args) =>
       parts.currentUserLoad.loadCurrentUserState(...args),
     loadCurrentUserStateFromBootBundle: (...args) =>
@@ -201,6 +205,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     backgroundListeners: new GlobalUIBackgroundListenersController(deps),
     urlImports: new GlobalUIUrlImportsController(deps),
     contentRefresh: new GlobalUIContentRefreshController(deps),
+    preferences: new GlobalUIPreferencesController(deps),
   };
   return parts;
 }

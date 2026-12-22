@@ -64,19 +64,14 @@ import {
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import {
-  applyUIThemeToDocument,
   DEFAULT_UI_THEME_PREFERENCE,
-  getSystemUITheme,
   resolveUIThemePreference,
-  subscribeToSystemUIThemeChange,
-  type UITheme,
   type UIThemePreference,
   type UIThemeTarget,
 } from "@/utils/ui-theme-bootstrap";
 import {
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-  subscribeToBrowserDeviceInfo,
 } from "@/features/ui-environment/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import {
@@ -94,11 +89,6 @@ import {
   createGlobalUIPluginFactories,
   type GlobalUIPluginHost,
 } from "./global-ui-plugin-factories";
-import {
-  MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
-  createMobileShellColorThemeChangedMessage,
-  isMobileShellColorThemeSyncMessage,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
 import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
@@ -297,9 +287,6 @@ export abstract class BaseGlobalUILogic<
   Plugins
 > {
   private cleanupRpcServer?: () => void;
-  protected unsubscribeResizeListener: (() => void) | null = null;
-  protected unsubscribeSystemThemeListener: (() => void) | null = null;
-  protected unsubscribeMobileShellThemeListener: (() => void) | null = null;
   readonly bulkImportProgress = this.select(
     (state) => state.saveContentBulkImportProgress,
     (progress) => (progress?.jobs.length ? progress : null),
@@ -333,7 +320,6 @@ export abstract class BaseGlobalUILogic<
     refreshGlobalState: (...args) => this.refreshGlobalState(...args),
     setUserState: (...args) => this.setUserState(...args),
     getInputs: () => this.currentInputs,
-    isAskAiDebugEnabled: (...args) => this.isAskAiDebugEnabled(...args),
     getPageNoteLoad: (...args) => this.getPageNoteLoad(...args),
     buildSourceContentUnsavedReferenceForNoteSave: (...args) =>
       this.buildSourceContentUnsavedReferenceForNoteSave(...args),
@@ -344,6 +330,8 @@ export abstract class BaseGlobalUILogic<
     beginTabBlocking: (...args) => this.beginTabBlocking(...args),
     endTabBlocking: (...args) => this.endTabBlocking(...args),
     checkExtensionValidity: (...args) => this.checkExtensionValidity(...args),
+    getThemeApplicationTarget: (...args) =>
+      this.getThemeApplicationTarget(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -399,6 +387,10 @@ export abstract class BaseGlobalUILogic<
   readonly removePendingSearchEntry =
     this.parts.urlImports.removePendingSearchEntry;
   readonly importDashboardUrls = this.parts.urlImports.importDashboardUrls;
+  readonly loadPersistedUIState = this.parts.preferences.loadPersistedUIState;
+  readonly toggleColorTheme = this.parts.preferences.toggleColorTheme;
+  readonly setColorThemePreference =
+    this.parts.preferences.setColorThemePreference;
   readonly refreshContentEntities =
     this.parts.contentRefresh.refreshContentEntities;
   readonly removePendingUrlImportByFailedInboxId =
@@ -481,20 +473,6 @@ export abstract class BaseGlobalUILogic<
   > = {};
   private activeBlockingProcesses = 0;
   protected transientState: Record<string, unknown> = {};
-  private askAiDebugPreference = false;
-
-  private normalizeThemePreference(
-    themePreference: UIThemePreference,
-  ): UIThemePreference {
-    if (
-      !this.currentInputs.disableSystemThemeDetection ||
-      themePreference !== "system"
-    ) {
-      return themePreference;
-    }
-
-    return this.currentInputs.initialTheme ?? "dark";
-  }
 
   protected applyTrackedOnboardingPath(
     onboardingPath: OnboardingPathDoc | null,
@@ -575,34 +553,6 @@ export abstract class BaseGlobalUILogic<
     this.events.emitDetached(event as EventType);
   }
 
-  private syncMobileThemeToNative(
-    colorTheme: UITheme,
-    colorThemePreference: UIThemePreference = colorTheme,
-  ): void {
-    if (!this.deps.services.globalUIBrowser.hasWindow()) {
-      return;
-    }
-
-    const sendMessage =
-      this.deps.services.globalUIBrowser.getNativeMessageSender();
-    if (!sendMessage) {
-      return;
-    }
-
-    try {
-      sendMessage(
-        JSON.stringify(
-          createMobileShellColorThemeChangedMessage(
-            colorTheme,
-            colorThemePreference,
-          ),
-        ),
-      );
-    } catch {
-      return;
-    }
-  }
-
   saveCurrentPage = async (): Promise<void> => {};
 
   protected runContentEntitySaveProcess =
@@ -619,22 +569,6 @@ export abstract class BaseGlobalUILogic<
 
   protected getThemeApplicationTarget(): UIThemeTarget {
     return document;
-  }
-
-  protected applyTheme(theme: UITheme): void {
-    applyUIThemeToDocument(theme, {
-      target: this.getThemeApplicationTarget(),
-    });
-  }
-
-  protected resolveThemePreference(
-    themePreference: UIThemePreference,
-  ): UITheme {
-    return resolveUIThemePreference(themePreference, {
-      disableSystemThemeDetection:
-        this.currentInputs.disableSystemThemeDetection,
-      fallbackTheme: this.currentInputs.initialTheme ?? "dark",
-    });
   }
 
   private globalUIReady = false;
@@ -675,8 +609,8 @@ export abstract class BaseGlobalUILogic<
         // they start once it is read.
         const persistedUIStateLoad = this.loadPersistedUIState().then(() => {
           if (this.signal.aborted) return;
-          this.setupSystemThemeListener();
-          this.setupMobileShellThemeListener();
+          this.parts.preferences.setupSystemThemeListener();
+          this.parts.preferences.setupMobileShellThemeListener();
         });
 
         if (this.cleanupRpcServer) {
@@ -687,7 +621,7 @@ export abstract class BaseGlobalUILogic<
         // Escape and resize are handled from the start.
         this.parts.backgroundListeners.setupBackgroundListeners();
         this.parts.overlays.setupEscapeListener();
-        this.setupResizeListener();
+        this.parts.preferences.setupResizeListener();
         this.parts.backgroundListeners.setupVisibilityListener();
         this.parts.overlays.setupMobileDashboardBackListener();
 
@@ -740,7 +674,7 @@ export abstract class BaseGlobalUILogic<
         await settingsInitialization;
         if (this.signal.aborted) return;
 
-        this.syncMobileThemeToNative(
+        this.parts.preferences.syncMobileThemeToNative(
           this.state.colorTheme,
           this.state.colorThemePreference,
         );
@@ -795,9 +729,9 @@ export abstract class BaseGlobalUILogic<
     this.parts.backgroundListeners.unsubscribeBgListeners?.();
     this.parts.backgroundListeners.unsubscribeVisibilityListener?.();
     this.parts.overlays.cleanUpEscapeListeners?.();
-    this.unsubscribeResizeListener?.();
-    this.unsubscribeSystemThemeListener?.();
-    this.unsubscribeMobileShellThemeListener?.();
+    this.parts.preferences.unsubscribeResizeListener?.();
+    this.parts.preferences.unsubscribeSystemThemeListener?.();
+    this.parts.preferences.unsubscribeMobileShellThemeListener?.();
     this.parts.overlays.unsubscribeMobileDashboardBackListener?.();
     this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
       this.handleBeforeUnload,
@@ -807,60 +741,10 @@ export abstract class BaseGlobalUILogic<
     this.parts.backgroundListeners.unsubscribeBgListeners = null;
     this.parts.backgroundListeners.unsubscribeVisibilityListener = null;
     this.parts.overlays.cleanUpEscapeListeners = null;
-    this.unsubscribeResizeListener = null;
-    this.unsubscribeSystemThemeListener = null;
-    this.unsubscribeMobileShellThemeListener = null;
+    this.parts.preferences.unsubscribeResizeListener = null;
+    this.parts.preferences.unsubscribeSystemThemeListener = null;
+    this.parts.preferences.unsubscribeMobileShellThemeListener = null;
     this.parts.overlays.unsubscribeMobileDashboardBackListener = null;
-  }
-
-  async loadPersistedUIState() {
-    try {
-      const askAiDebugPreference =
-        await this.deps.bgModules.globalUI.getAskAiDebugPreference();
-      if (this.signal.aborted) return;
-      this.askAiDebugPreference = askAiDebugPreference;
-    } catch (error) {
-      this.reportContentProcessingError(error, "load-ask-ai-debug-preference");
-      if (this.signal.aborted) return;
-      this.emitSharedEvent({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load the Ask AI debug preference.",
-      });
-    }
-
-    if (this.currentInputs.skipStoredThemePreferenceRead) {
-      return;
-    }
-
-    try {
-      const storedThemePreference =
-        await this.deps.bgModules.settings.getLocalSetting("ui-theme");
-      if (this.signal.aborted) return;
-      if (
-        storedThemePreference === "light" ||
-        storedThemePreference === "dark" ||
-        storedThemePreference === "system"
-      ) {
-        const themePreference = this.normalizeThemePreference(
-          storedThemePreference,
-        );
-        const resolvedTheme = this.resolveThemePreference(themePreference);
-        this.applyTheme(resolvedTheme);
-        this.setSharedState({
-          colorTheme: resolvedTheme,
-          colorThemePreference: themePreference,
-        });
-      }
-    } catch (error) {
-      this.reportContentProcessingError(error, "load-theme-preference");
-      if (this.signal.aborted) return;
-      this.emitSharedEvent({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load the saved theme preference.",
-      });
-    }
   }
 
   async getCurrentUser(openIfNotLoggedIn = false) {
@@ -1293,141 +1177,10 @@ export abstract class BaseGlobalUILogic<
     return PlusIcon;
   };
 
-  private setupResizeListener() {
-    this.unsubscribeResizeListener?.();
-    const handleDeviceInfoChange = () => {
-      const nextDeviceInfo = getBrowserDeviceInfoSnapshot();
-      // Keep the current object when the values are the same, so the
-      // readers of deviceInfo do not re-render.
-      const deviceInfo = areCacheValuesEqual(
-        this.state.deviceInfo,
-        nextDeviceInfo,
-      )
-        ? this.state.deviceInfo
-        : nextDeviceInfo;
-      const isMobile =
-        deviceInfo.isMobileAppWebView === true
-          ? deviceInfo.presentation === "touch"
-          : deviceInfo.viewportWidth <= 600;
-      if (
-        deviceInfo === this.state.deviceInfo &&
-        isMobile === this.state.isMobile
-      ) {
-        return;
-      }
-
-      this.setSharedState({ deviceInfo, isMobile });
-    };
-
-    handleDeviceInfoChange();
-    this.unsubscribeResizeListener = subscribeToBrowserDeviceInfo(
-      handleDeviceInfoChange,
-    );
-  }
-
-  private setupSystemThemeListener() {
-    this.unsubscribeSystemThemeListener?.();
-    if (this.currentInputs.disableSystemThemeDetection) {
-      return;
-    }
-    const syncSystemTheme = () => {
-      if (this.state.colorThemePreference !== "system") {
-        return;
-      }
-
-      const nextTheme = getSystemUITheme();
-      if (nextTheme === this.state.colorTheme) return;
-      this.applyTheme(nextTheme);
-      this.setSharedState({ colorTheme: nextTheme });
-      this.syncMobileThemeToNative(nextTheme, "system");
-    };
-    this.unsubscribeSystemThemeListener =
-      subscribeToSystemUIThemeChange(syncSystemTheme);
-    syncSystemTheme();
-  }
-
-  private applyMobileSystemThemeFromNative(colorTheme: UITheme): void {
-    if (this.state.colorThemePreference !== "system") {
-      return;
-    }
-
-    this.applyTheme(colorTheme);
-    this.setSharedState({
-      colorTheme,
-    });
-  }
-
-  private setupMobileShellThemeListener() {
-    this.unsubscribeMobileShellThemeListener?.();
-    if (!this.deps.services.globalUIBrowser.hasWindow()) {
-      return;
-    }
-
-    const handleMobileShellThemeSync = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      if (!isMobileShellColorThemeSyncMessage(detail)) {
-        return;
-      }
-
-      this.applyMobileSystemThemeFromNative(detail.colorTheme);
-    };
-
-    this.unsubscribeMobileShellThemeListener =
-      this.deps.services.globalUIBrowser.listenToWindowEvent(
-        MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
-        handleMobileShellThemeSync,
-      );
-  }
-
-  toggleColorTheme = async () => {
-    const nextTheme = this.state.colorTheme === "light" ? "dark" : "light";
-
-    if (this.state.colorThemePreference === "system") {
-      this.applyTheme(nextTheme);
-      this.setSharedState({
-        colorTheme: nextTheme,
-      });
-      this.syncMobileThemeToNative(nextTheme, this.state.colorThemePreference);
-      return;
-    }
-
-    await this.setColorThemePreference(nextTheme);
-  };
-
   readonly themePreferenceReader: ThemePreferenceReader = createReader(this, {
     setPreference: (preference: UIThemePreference) =>
       this.setColorThemePreference(preference),
   });
-
-  setColorThemePreference = async (themePreference: UIThemePreference) => {
-    const normalizedThemePreference =
-      this.normalizeThemePreference(themePreference);
-    const resolvedTheme = this.resolveThemePreference(
-      normalizedThemePreference,
-    );
-
-    this.applyTheme(resolvedTheme);
-    this.setSharedState({
-      colorTheme: resolvedTheme,
-      colorThemePreference: normalizedThemePreference,
-    });
-    this.syncMobileThemeToNative(resolvedTheme, normalizedThemePreference);
-    await this.deps.bgModules.settings.setLocalSetting(
-      "ui-theme",
-      normalizedThemePreference,
-    );
-  };
-
-  private isAskAiDebugEnabled(): boolean {
-    return (
-      this.askAiDebugPreference ||
-      (
-        globalThis as typeof globalThis & {
-          __MEMEX_DEBUG_ASK_AI?: boolean;
-        }
-      ).__MEMEX_DEBUG_ASK_AI === true
-    );
-  }
 
   handleBeforeUnload = (e: BeforeUnloadEvent) => {
     if (this.activeBlockingProcesses > 0) {
