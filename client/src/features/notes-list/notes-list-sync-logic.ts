@@ -1,8 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { NotesListLogic } from "./notes-list-logic";
 import type { NotesListSourceContext } from "./types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
-import type { NotesListViewLogic } from "./notes-list-view-logic";
+import type {
+  NotesRenderModelKeys,
+  NotesRenderModelRevealParams,
+} from "./ui/notes-list-render-model-reveal";
 
 type NotesListSyncInputs = {
   isAnnotationRepliesMode: boolean;
@@ -16,33 +18,39 @@ type NotesListSyncInputs = {
   selectedNotesSourceLoadIntentKey: string;
   notes: AnnotationEntity[];
   noteAuthorHydrationKey: string;
+  /** The view of the notes list. */
+  view: {
+    shouldNotifySourceContext: (sourceContextKey: string) => boolean;
+    /** Returns the cancel of a reveal that waits for the next frame. */
+    syncNotesRenderModel: (params: NotesRenderModelKeys) => () => void;
+    markNotesRenderModelRevealed: (
+      params: NotesRenderModelRevealParams,
+    ) => void;
+  };
+  getSharedNoteSourceContext: (
+    sharedResourceId: string,
+  ) => NotesListSourceContext;
+  loadCollaborativeAuthorProfiles: (notes: AnnotationEntity[]) => Promise<void>;
 };
+
+interface NotesListSyncDeps {
+  initialInputs: NotesListSyncInputs;
+  /** Recreate the sync when the view or the notes are replaced. */
+  viewOwner: object;
+  notesOwner: object;
+}
 
 /**
  * Follows the notes the list renders: tells the parent about the selected
  * source, reveals the notes once they rendered, and loads note author profiles.
  */
 export class NotesListSyncLogic extends Logic<
-  {
-    viewLogic: NotesListViewLogic;
-    notesLogic: Pick<
-      NotesListLogic,
-      "getSharedNoteSourceContext" | "loadCollaborativeAuthorProfiles"
-    >;
-    initialInputs: NotesListSyncInputs;
-  },
+  NotesListSyncDeps,
   Record<never, never>
 > {
   private cancelNotesRenderModelSync: () => void = () => undefined;
 
-  constructor(deps: {
-    viewLogic: NotesListViewLogic;
-    notesLogic: Pick<
-      NotesListLogic,
-      "getSharedNoteSourceContext" | "loadCollaborativeAuthorProfiles"
-    >;
-    initialInputs: NotesListSyncInputs;
-  }) {
+  constructor(deps: NotesListSyncDeps) {
     super({ deps, initialState: {} });
   }
 
@@ -50,7 +58,7 @@ export class NotesListSyncLogic extends Logic<
     this.notifySourceContext();
     this.syncNotesRenderModel();
     this.markNotesRenderModelRevealed();
-    void this.deps.notesLogic.loadCollaborativeAuthorProfiles(
+    void this.currentInputs.loadCollaborativeAuthorProfiles(
       this.currentInputs.notes,
     );
   }
@@ -78,7 +86,7 @@ export class NotesListSyncLogic extends Logic<
       this.markNotesRenderModelRevealed();
     }
     if (previous.noteAuthorHydrationKey !== inputs.noteAuthorHydrationKey) {
-      void this.deps.notesLogic.loadCollaborativeAuthorProfiles(inputs.notes);
+      void this.currentInputs.loadCollaborativeAuthorProfiles(inputs.notes);
     }
   }
 
@@ -97,7 +105,7 @@ export class NotesListSyncLogic extends Logic<
     }
     const sourceContext =
       selectedSharedResourceId != null
-        ? this.deps.notesLogic.getSharedNoteSourceContext(
+        ? this.currentInputs.getSharedNoteSourceContext(
             selectedSharedResourceId,
           )
         : undefined;
@@ -107,7 +115,9 @@ export class NotesListSyncLogic extends Logic<
         : `shared:${sourceContext.sharedResourceId}:${(
             sourceContext.authorUserIds ?? []
           ).join(":")}`;
-    if (!this.deps.viewLogic.shouldNotifySourceContext(nextSourceContextKey)) {
+    if (
+      !this.currentInputs.view.shouldNotifySourceContext(nextSourceContextKey)
+    ) {
       return;
     }
     onSourceContextChange(sourceContext);
@@ -115,10 +125,11 @@ export class NotesListSyncLogic extends Logic<
 
   private syncNotesRenderModel(): void {
     this.cancelNotesRenderModelSync();
-    this.cancelNotesRenderModelSync = this.deps.viewLogic.syncNotesRenderModel({
-      notesRenderModelKey: this.currentInputs.notesRenderModelKey,
-      notesRenderKey: this.currentInputs.notesRenderKey,
-    });
+    this.cancelNotesRenderModelSync =
+      this.currentInputs.view.syncNotesRenderModel({
+        notesRenderModelKey: this.currentInputs.notesRenderModelKey,
+        notesRenderKey: this.currentInputs.notesRenderKey,
+      });
   }
 
   private markNotesRenderModelRevealed(): void {
@@ -134,7 +145,7 @@ export class NotesListSyncLogic extends Logic<
     ) {
       return;
     }
-    this.deps.viewLogic.markNotesRenderModelRevealed({
+    this.currentInputs.view.markNotesRenderModelRevealed({
       isNotesRenderModelReady,
       notesRenderModelKey,
       notesLoadState,

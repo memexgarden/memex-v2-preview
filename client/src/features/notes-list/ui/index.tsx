@@ -197,7 +197,7 @@ export const NotesList = (props: Props) => {
   });
   useLogic({
     LogicClass: NotesListSyncLogic,
-    deps: { viewLogic, notesLogic: logic },
+    deps: { viewOwner: viewLogic.events, notesOwner: logic.events },
     inputs: {
       isAnnotationRepliesMode,
       onSourceContextChange: props.onSourceContextChange,
@@ -210,6 +210,13 @@ export const NotesList = (props: Props) => {
       selectedNotesSourceLoadIntentKey,
       notes,
       noteAuthorHydrationKey,
+      view: {
+        shouldNotifySourceContext: viewLogic.shouldNotifySourceContext,
+        syncNotesRenderModel: viewLogic.syncNotesRenderModel,
+        markNotesRenderModelRevealed: viewLogic.markNotesRenderModelRevealed,
+      },
+      getSharedNoteSourceContext: logic.getSharedNoteSourceContext,
+      loadCollaborativeAuthorProfiles: logic.loadCollaborativeAuthorProfiles,
     },
   });
   const {

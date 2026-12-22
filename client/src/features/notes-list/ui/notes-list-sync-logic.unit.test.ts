@@ -32,14 +32,14 @@ async function setupNotesListSyncTest(options?: {
     selectedNotesSourceLoadIntentKey: "content-1:my:default",
     notes: [],
     noteAuthorHydrationKey: "",
+    view,
+    getSharedNoteSourceContext: (sharedResourceId) => ({ sharedResourceId }),
+    loadCollaborativeAuthorProfiles,
     ...options?.inputs,
   };
   const sync = new NotesListSyncLogic({
-    viewLogic: view,
-    notesLogic: {
-      getSharedNoteSourceContext: (sharedResourceId) => ({ sharedResourceId }),
-      loadCollaborativeAuthorProfiles,
-    },
+    viewOwner: view,
+    notesOwner: {},
     initialInputs: inputs,
   });
   onTestFinished(() => sync.cleanup());
@@ -111,5 +111,34 @@ describe("NotesListSyncLogic", () => {
     sync.receiveInputs({ ...inputs, notes, noteAuthorHydrationKey: "note-1:" });
 
     expect(loadCollaborativeAuthorProfiles.mock.calls).toEqual([[[]], [notes]]);
+  });
+});
+
+describe("The notes that the list reveals", () => {
+  const shown = { notesRenderModelReadyKey: "content-1:my:success" };
+
+  it("marks the notes only after an update that shows them", async () => {
+    const { view, sync, inputs } = await setupNotesListSyncTest();
+    await expect.poll(() => view.state).toMatchObject(shown);
+    expect(view.state.lastRevealedNotesSourceLoadIntentKey).toBeNull();
+
+    sync.receiveInputs({ ...inputs, isNotesRenderModelReady: true });
+
+    expect(view.state.lastRevealedNotesSourceLoadIntentKey).toBe(
+      "content-1:my:default",
+    );
+  });
+
+  it("shows no notes of a list that closes before the next frame", async () => {
+    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame");
+    onTestFinished(() => cancelFrame.mockRestore());
+    const { view, sync } = await setupNotesListSyncTest();
+    const frameCount = cancelFrame.mock.calls.length;
+
+    await sync.cleanup();
+
+    expect(cancelFrame.mock.calls.length).toBe(frameCount + 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.state.notesRenderModelReadyKey).toBeNull();
   });
 });
