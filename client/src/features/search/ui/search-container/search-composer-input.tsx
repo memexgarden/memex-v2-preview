@@ -9,7 +9,7 @@ import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { MemexEditor } from "@/ui-scripts/ui-capabilities";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type { JSONContent } from "@tiptap/react";
 import {
   forwardRef,
