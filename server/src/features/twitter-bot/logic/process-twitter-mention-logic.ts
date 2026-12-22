@@ -46,7 +46,7 @@ import { getMissingTranscriptFailureReason } from "../utils/twitter-mention-medi
 import { buildDashboardFooter } from "../utils/twitter-mention-reply-text";
 
 async function ensureMentionAuthorTwitterProfileEntity(params: {
-  deps: ProcessTwitterMentionDeps;
+  deps: Pick<ProcessTwitterMentionDeps, "contentWorkflows">;
   userId: string;
   twitterHandle: string;
 }): Promise<void> {
