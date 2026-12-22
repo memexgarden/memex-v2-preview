@@ -27,7 +27,7 @@ const AMBIGUOUS_REWRITE_CONTENT_TYPES: ContentType[] = [
   "image",
 ];
 
-export const isAnnotationMemoryStyleSearchQuery = (query?: string): boolean => {
+const isAnnotationMemoryStyleSearchQuery = (query?: string): boolean => {
   const trimmedQuery = query?.trim();
   return trimmedQuery
     ? ANNOTATION_MEMORY_QUERY_PATTERNS.some((pattern) =>

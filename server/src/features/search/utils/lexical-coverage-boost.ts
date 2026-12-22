@@ -267,15 +267,6 @@ export async function applyLexicalTermCoverageBoostWithDiagnostic(params: {
   };
 }
 
-export async function applyLexicalTermCoverageBoost(params: {
-  query: string | undefined;
-  results: ContentEntity[];
-  coverageEvidenceByResultId?: Record<string, string[]>;
-  resultScores?: SearchRetrievalDebugResultScore[];
-}): Promise<ContentEntity[]> {
-  return (await applyLexicalTermCoverageBoostWithDiagnostic(params)).results;
-}
-
 export function shouldApplyLexicalTermCoverageBoost(params: {
   matchMode: SearchQueryTextMatchMode;
   sortBy: string | undefined;

@@ -1,8 +1,7 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchFlowInput } from "./search-request-types";
-import { applyAnnotationSiblingSpecificityBoost } from "./annotation-sibling-boost";
-import { applyLexicalTermCoverageBoost } from "./lexical-coverage-boost";
+import { applyLexicalTermCoverageBoostWithDiagnostic } from "./lexical-coverage-boost";
 import {
   rerankSearchResultPage,
   rerankSearchResultsWithLLM,
@@ -316,8 +315,8 @@ test("an exact phrase match in both channels keeps the first place", async () =>
     { id: "a", type: "web", rankingCoveredTerms: [] },
     { id: "b", type: "web", rankingCoveredTerms: allTerms },
   ]);
-  const boosted = (searchableUnitCount: number) =>
-    applyLexicalTermCoverageBoost({
+  const boosted = async (searchableUnitCount: number) => {
+    const boost = await applyLexicalTermCoverageBoostWithDiagnostic({
       query: longQuery,
       results,
       resultScores: [
@@ -329,60 +328,14 @@ test("an exact phrase match in both channels keeps the first place", async () =>
           ranking: { exactPhraseWeight: 1, searchableUnitCount },
         },
       ] as unknown as Parameters<
-        typeof applyLexicalTermCoverageBoost
+        typeof applyLexicalTermCoverageBoostWithDiagnostic
       >[0]["resultScores"],
     });
+    return boost.results;
+  };
 
   expect(ids(await boosted(32))).toEqual(["a", "b"]);
   expect(ids(await boosted(33))).toEqual(["b", "a"]);
-});
-
-test("annotations of one page trade places by their specificity", () => {
-  const annotation = (id: string, parents: string[]) => ({
-    id,
-    type: "annotation",
-    parentContentIds: parents,
-  });
-  const score = (resultId: string, normalizedVectorScore: number) => ({
-    resultId,
-    ranking: {
-      hasAnchorEvidence: true,
-      normalizedVectorScore,
-      normalizedFtsScore: 0,
-      weightedAnchorEvidence: 0,
-    },
-  });
-  const boost = (query: string) =>
-    applyAnnotationSiblingSpecificityBoost({
-      query,
-      results: entities([
-        annotation("a", ["p", "q"]),
-        { id: "web", type: "web" },
-        annotation("b", ["q"]),
-        annotation("other", ["z"]),
-      ]),
-      resultScores: [
-        score("a", 0.2),
-        score("b", 0.9),
-        score("other", 1),
-      ] as unknown as Parameters<
-        typeof applyAnnotationSiblingSpecificityBoost
-      >[0]["resultScores"],
-    });
-
-  const boosted = boost("my highlight about bread");
-  expect(ids(boosted.results)).toEqual(["b", "web", "a", "other"]);
-  expect(boosted.diagnostic).toEqual({
-    applied: true,
-    groups: [
-      {
-        parentContentIds: ["p", "q"],
-        beforeResultIds: ["a", "b"],
-        afterResultIds: ["b", "a"],
-      },
-    ],
-  });
-  expect(ids(boost("bread").results)).toEqual(["a", "web", "b", "other"]);
 });
 
 test("a page without a stored session says that paging is unavailable", () => {

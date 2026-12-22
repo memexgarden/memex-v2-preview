@@ -91,10 +91,7 @@ import {
 import { isSearchRewriteResult } from "./search-rewrite-normalization";
 import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-resolution-logic";
 import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchRewriteResult } from "../../open-router/types";
 import type { BackendDatabase } from "../../core/database/database";
 import { getEnv } from "../../core/utils/env";
@@ -207,18 +204,6 @@ import {
 } from "./rerank-search-page";
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
 
-export {
-  resolveSemanticAnchorEligibility,
-  resolveSemanticAnchorRetrievalConfidence,
-  SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
-  SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
-  SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-};
-
-export {
-  MAX_RERANK_WINDOW,
-  type SearchRerankProfile,
-} from "../logic/search-rerank-logic";
 const SEARCH_SESSION_PAYLOAD_V2 = "search-session-payload-v2";
 const SEARCH_SESSION_REQUEST_VERSION = "search-session-request-v6";
 // The most chunks per retrieval channel the list is ranked from, and with
@@ -1892,14 +1877,7 @@ const getRequestScopedPageInteractionsStorage = (
   );
 };
 
-export type HybridSearchInput = SearchContentInput;
-export type HybridSearchResult = SearchContentResult;
-
-export type { IndexContentResult } from "../handlers/index-content";
-export { indexContent, indexContentOptions } from "../handlers/index-content";
-
-export type { PreparedSearchRequest, SearchResultProjection };
-export { buildSearchMeta, normalizeSearchError };
+export { normalizeSearchError };
 
 async function resolveNamedEntitySearchAccess(
   input: SearchContentInput,
@@ -6241,10 +6219,6 @@ async function executeFreshSearch(
     },
   };
 }
-
-export const searchContentOptions: FunctionHandlerOptions = {
-  requiresAuth: true,
-};
 
 /**
  * Unified search that combines shared parsing + relevance prep.
