@@ -1,4 +1,3 @@
-import { DomHost } from "@/features/core/logic/dom-host";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { SearchFilterFoldingLogic } from "./filter-folding-logic";
 import { Effect } from "effect";
@@ -10,42 +9,21 @@ import {
 } from "./navigation-equality";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { getAnnotationTitle } from "../utils/safe-content";
-import {
-  dispatchMobileSharedImports,
-  getMobileSharedItemsFromPayload,
-  isHttpUrl,
-  MOBILE_SHARE_EVENT_NAME,
-  MOBILE_SHARE_WINDOW_KEY,
-  normalizeMobileSharedItem,
-  parsePersistedMobileSharePayload,
-  type MobileSharedPayloadItem,
-} from "./mobile-share";
+import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { createEmptySearchResultsRelatedContent } from "../../utils/enrich-search-results-related-content";
 import {
   ContentEntity,
-  TranscribedMediaContentEntity,
   ContentType,
-  TagEntity,
   FailedUrlInboxEntry,
-  getContentEntityReferenceIds,
-  toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
 import { isMemexDashboardPage } from "@/utils/memex-url-utils";
-import {
-  getContentEntityIdentityIds,
-  resolveCurrentContentEntity,
-} from "@/ui-scripts/content-entity-cache";
+import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 import {
   DEFAULT_SEARCH_LIMIT,
   DEEP_SEARCH_RERANK_WINDOW,
 } from "@app/common/features/search/logic/constants";
-import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
-import {
-  listenForDashboardSearchWarmUp,
-  recordDashboardSearchActivity,
-} from "@/features/search/utils/dashboard-search-warm-up";
+import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
 import type {
   NamedEntityFeedbackType,
@@ -57,35 +35,20 @@ import {
   getSearchResultPageSize,
   shouldEnableSearchRerank,
 } from "@app/common/features/search/utils";
-import { isFetchTransportError } from "@/utils/is-fetch-transport-error";
-import type { ExtUIContextType } from "@/ui-scripts/types";
 import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { observeContainerWidth } from "./mount-layout";
 import {
   applyDashboardUrlImportEvent,
   buildPendingSearchResultsFromEntries,
-  removePendingSearchEntryResults,
 } from "./pending-search-entry-results";
 import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
 // web.tsx and grid-card-height-model.ts are over the size limit and keep this import path.
 export type { SearchSnippet } from "./search-logic-types";
-import type {
-  SearchChunkMatchContextsByResultId,
-  SearchChunkContextsByResultId,
-  SearchStreamEvent,
-  ReferencesByResultId,
-} from "@app/common/features/cloud-functions/services/types";
-import type {
-  SharedSearchScopeDefinition,
-  SharedSearchLinkListItem,
-  VisitedSharedLinkListItem,
-} from "@app/common/features/sharing/types";
+import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
@@ -96,11 +59,7 @@ import {
   getResultTemplateSetting,
   isResultTemplateContentType,
 } from "@app/common/features/result-templates";
-import {
-  calculateSearchResultsGridLayout,
-  clampSearchResultsGridColumnCount,
-  parsePersistedGridColumnCount,
-} from "./grid-layout";
+import { parsePersistedGridColumnCount } from "./grid-layout";
 export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
   SEARCH_RESULTS_GRID_GAP_PX,
@@ -123,12 +82,6 @@ import {
   shouldOpenResultInMobileBrowser,
   type OpenSearchResultContext,
 } from "./open-search-result";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { buildInvitePath } from "@/features/sharing/utils/invite-url";
-import { buildSharedSearchPath } from "@app/common/features/sharing/shared-link-url";
-import { SIDEBAR_TRANSITION_MS } from "@/features/context-sidebar/ui/transition";
-import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
-import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type {
   ViewExpression,
   ViewEntity,
@@ -137,18 +90,6 @@ import type {
 import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { getCurrentLocationSearch } from "@/features/search/ui/result-cards/utils/mobile-open";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
-import {
-  buildExternalAgentLaunchUrl,
-  buildMemexAskHandoffPrompt,
-  buildMemexContentHandoffPrompt,
-  type ExternalAgentLaunchTarget,
-} from "@/features/external-agent-handoff/logic";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/providers";
-import type {
-  AgentPluginId,
-  AgentPluginLaunchContext,
-} from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
-import { buildDirectReplyNotesStack } from "./annotation-result-logic";
 import { getImportableWebUrls } from "./web-url-import";
 import {
   SearchPerformanceTracker,
@@ -161,12 +102,10 @@ import {
   getNextTagFilterMatchMode,
 } from "./tag-filter-match-mode";
 import {
-  getEffectiveContentTypes,
   areAllFilterableContentTypesExcluded,
   buildPostViewFilterScopeExpression,
 } from "./filter-scope-expression";
 import {
-  getDashboardContentScopeSources,
   isPersistedDashboardContentScope,
   DEFAULT_COLLAPSED_FILTER_SECTIONS,
   DEFAULT_COLLAPSED_FILTER_GROUPS,
@@ -183,7 +122,6 @@ import type {
 } from "./filter-sidebar-model";
 import type {
   KeyboardEventLike,
-  SearchSnippet,
   SearchLogicEvents,
   SearchLogicState,
   SearchResultGridNavigationItem,
@@ -193,7 +131,6 @@ import type {
   SearchNotesViewState,
   SearchLogicDependencies,
   SearchQuerySubmissionResult,
-  SearchLogicIdentityDependencies,
   SearchResultsGlobalState,
   SearchLogicProps,
 } from "./search-logic-types";
@@ -203,14 +140,12 @@ import {
   DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX,
   NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS,
   NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH,
-  CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS,
 } from "./search-logic-constants";
 import {
   SHOULD_LOG_SEARCH_DEBUG,
   logSearchDebug,
 } from "../../utils/search-debug-log";
 import {
-  isRenderableSearchResultEntity,
   isPersistedContentEntity,
   getSearchResultContentEntityId,
   getSearchEntityTitle,
@@ -234,14 +169,8 @@ import {
   getInitialDashboardSearchState,
   getInitialSelectedDashboardViewId,
 } from "../../utils/search-initial-state";
-import { buildFallbackSearchMeta } from "../../utils/search-fallback-meta";
 import { collectNestedTargetEntities } from "../../utils/nested-target-entities";
-import {
-  getScopedContentEntitySetCacheSnapshot,
-  getScopedContentEntityReferencesFromCache,
-  getInitialScopedContentEntitySetState,
-} from "../../utils/scoped-content-entity-set-cache";
-import { computeSearchResultSnippets } from "../../utils/search-result-snippets";
+import { getInitialScopedContentEntitySetState } from "../../utils/scoped-content-entity-set-cache";
 import type {
   SearchLogicCore,
   SearchLogicDeps,
@@ -260,6 +189,7 @@ import { createSearchResultProcessing } from "./search-result-processing";
 import { createSearchScopedContentSet } from "./search-scoped-content-set";
 import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
 import { createSearchMobileShare } from "./search-mobile-share";
+import { createSearchExternalAgent } from "./search-external-agent";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -374,6 +304,12 @@ export class SearchLogic extends Logic<
     ...this.core,
     inbox: () => this.inbox,
   });
+  private readonly agent = createSearchExternalAgent({
+    ...this.core,
+    runtime: this.runtime,
+    source: () => this.source,
+    getSelectionState: (...args) => this.getSelectionState(...args),
+  });
   private inputsReady = false;
   private pendingScopeRefresh = false;
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
@@ -416,12 +352,6 @@ export class SearchLogic extends Logic<
 
   private lastNonPageContentScope: PersistedDashboardContentScope = "library";
   private hasUserChangedContentScope = false;
-  private pendingExternalAgentRequest: {
-    prompt: string;
-    actionLabel: string;
-    userId: string | undefined;
-    window: Window | null;
-  } | null = null;
   removePendingMobileSharePayload =
     this.mobileShare.removePendingMobileSharePayload;
 
@@ -2517,368 +2447,16 @@ export class SearchLogic extends Logic<
       await this.addTag(id, tagId, tagName);
     }
   }
-
-  private async openConfiguredExternalAgent(params: {
-    prompt: string;
-    actionLabel: string;
-    target?: ExternalAgentLaunchTarget;
-  }): Promise<boolean> {
-    if (this.signal.aborted || this.pendingExternalAgentRequest) return false;
-
-    const target: ExternalAgentLaunchTarget | null | undefined =
-      params.target ??
-      this.deps.globalLogic.plugins.settings.state.settings?.aiChat.config
-        .externalAgentLaunchPreference;
-    const request = {
-      prompt: params.prompt,
-      actionLabel: params.actionLabel,
-      userId: this.deps.globalLogic.state.user?.id,
-      window: null as Window | null,
-    };
-    this.pendingExternalAgentRequest = request;
-    if (!target) {
-      this.setState({
-        isExternalAgentConnectionGateOpen: true,
-        externalAgentConnectionGateProvider: null,
-      });
-      return false;
-    }
-
-    const mcpConnected =
-      this.deps.globalLogic.plugins.settings.state.settings?.mcpConnected;
-    if (!mcpConnected?.[target.provider]) {
-      const connections =
-        this.deps.globalLogic.plugins.settings.state.settings?.aiChat.config
-          .aiProviderConnections ?? [];
-      this.setState({
-        isExternalAgentConnectionGateOpen: true,
-        externalAgentConnectionGateProvider:
-          target.provider === "codex" ? "chatgpt" : target.provider,
-        isExternalAgentConnectionGateSubscriptionConnected: connections.some(
-          (connection) =>
-            connection.provider === target.provider &&
-            connection.authMode === "subscription" &&
-            connection.status === "connected",
-        ),
-      });
-      return false;
-    }
-
-    if (target.destination === "web") {
-      request.window = window.open("about:blank", "_blank");
-      if (!request.window) {
-        this.pendingExternalAgentRequest = null;
-        this.showExternalAgentPopupError(params.actionLabel);
-        return false;
-      }
-      request.window.opener = null;
-    }
-
-    const launched = this.launchExternalAgentRequest({
-      ...request,
-      target,
-    });
-    this.pendingExternalAgentRequest = null;
-    return launched;
+  shouldAskInCurrentChat = this.agent.shouldAskInCurrentChat;
+  openConfiguredExternalAgentChat = this.agent.openConfiguredExternalAgentChat;
+  selectComposerAskMode = this.agent.selectComposerAskMode;
+  closeExternalAgentConnectionGate =
+    this.agent.closeExternalAgentConnectionGate;
+  resumeExternalAgentRequest = this.agent.resumeExternalAgentRequest;
+  addSelectedToAi() {
+    return this.agent.addSelectedToAi();
   }
-
-  private launchExternalAgentRequest(params: {
-    prompt: string;
-    actionLabel: string;
-    target: ExternalAgentLaunchTarget;
-    window: Window | null;
-  }): boolean {
-    const { target } = params;
-    const launchUrl = buildExternalAgentLaunchUrl({
-      target,
-      prompt: params.prompt,
-    });
-    if (target.destination === "desktop") {
-      window.location.assign(launchUrl);
-      return true;
-    }
-
-    const agentWindow = params.window;
-    if (agentWindow && !agentWindow.closed) {
-      agentWindow.location.replace(launchUrl);
-      return true;
-    }
-
-    this.showExternalAgentPopupError(params.actionLabel);
-    return false;
-  }
-
-  private showExternalAgentPopupError(actionLabel: string): void {
-    this.currentInputs.events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: `Allow pop-ups for Memex, then try ${actionLabel} again.`,
-    });
-  }
-
-  private async addContentIdsToAi(contentIds: string[]) {
-    const { displayContext, dashboardViewType } = this.currentInputs;
-    if (displayContext === "dashboard" && dashboardViewType === "mobilePhone") {
-      await this.addContentIdsToAgentChat(contentIds);
-      return;
-    }
-    const prompt = buildMemexContentHandoffPrompt(contentIds);
-    if (!prompt) {
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Select at least one item to add to AI.",
-      });
-      return;
-    }
-
-    await this.openConfiguredExternalAgent({
-      prompt,
-      actionLabel: "Add to AI",
-    });
-  }
-
-  /**
-   * The phone dashboard adds the items to its own AI chat, at the cursor of
-   * the chat editor that was active last, one after the other.
-   */
-  private async addContentIdsToAgentChat(contentIds: string[]) {
-    for (const contentId of contentIds) {
-      const contentEntity = this.state.filteredResults.find(
-        (result) => result.id === contentId,
-      );
-      try {
-        await this.currentInputs.events.emit({
-          type: "dashboardMentionRequested",
-          target: "agent-chat",
-          contentEntityId: contentId,
-          contentEntity,
-          routing: "last-active-editor",
-        });
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-add-to-agent-chat-failed",
-            errorClass: "yellow",
-          },
-        });
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not add the item to the AI chat.",
-        });
-        return;
-      }
-    }
-  }
-
-  private getMemexAskSearchScope(): Readonly<Record<string, unknown>> {
-    const query = this.state.draftQuery.trim();
-    const scopeExpression = buildPostViewFilterScopeExpression({
-      selectedViewScope: this.state.selectedViewScope,
-      selectedTagIds: this.state.selectedTagIds,
-      tagFilterMode: this.state.tagFilterMode,
-      contentTypes: this.state.contentTypes,
-      excludedContentTypes: this.state.excludedContentTypes,
-      startDate: this.state.startDate,
-      endDate: this.state.endDate,
-    });
-    const scopedContentEntityIds = this.currentInputs.contentEntitySet?.ids;
-    const sourceParams = this.source.getAllContentSearchSourceParams();
-    const searchMode = this.state.searchMode;
-
-    return {
-      query,
-      siteDomains: this.state.selectedDomains,
-      searchMode,
-      timeRange: this.getPostViewSearchTimeRange(),
-      ...(this.state.selectedNamedEntityIds.length > 0
-        ? { namedEntityIds: this.state.selectedNamedEntityIds }
-        : {}),
-      ...(scopeExpression ? { scopeExpression } : {}),
-      ...(scopedContentEntityIds
-        ? { contentEntityIds: scopedContentEntityIds }
-        : {}),
-      ...sourceParams,
-      ...(this.state.selectedViewId
-        ? { viewIds: [this.state.selectedViewId] }
-        : {}),
-      ...(this.state.sortBy ? { sortBy: this.state.sortBy } : {}),
-      relevanceThreshold: this.state.relevanceThreshold / 10,
-    };
-  }
-
-  private getPostViewSearchTimeRange():
-    { start?: number; end?: number } | undefined {
-    const { selectedViewScope, startDate, endDate } = this.state;
-    if (
-      selectedViewScope &&
-      startDate === selectedViewScope.timeRange.start &&
-      endDate === selectedViewScope.timeRange.end
-    )
-      return undefined;
-    return { start: startDate, end: endDate };
-  }
-
-  shouldAskInCurrentChat = (
-    hasComposerHostConnection = this.state.hasComposerHostConnection,
-    provider = this.deps.globalLogic.plugins.settings.state.settings?.aiChat
-      .config.externalAgentLaunchPreference?.provider,
-  ): boolean => {
-    return (
-      hasComposerHostConnection && (provider == null || provider === "codex")
-    );
-  };
-
-  openConfiguredExternalAgentChat = async (): Promise<boolean> => {
-    const aiChatConfig =
-      this.deps.globalLogic.plugins.settings.state.settings?.aiChat.config;
-    const configuredTarget = aiChatConfig?.externalAgentLaunchPreference;
-    if (configuredTarget == null || configuredTarget.provider === "codex") {
-      const searchScope = this.getMemexAskSearchScope();
-      const query = this.state.draftQuery.trim();
-      const contentIds = [
-        ...new Set(
-          this.state.filteredResults
-            .filter((result) => !result.isFake && !result.fakeType)
-            .map((result) => result.id),
-        ),
-      ];
-      try {
-        // Host detection must not depend on a temporarily unavailable composer.
-        if (await this.deps.bgModules.chatgptComposer.hasHostConnection()) {
-          await this.deps.bgModules.chatgptComposer.addReference({
-            kind: "search",
-            id: `search:${JSON.stringify(searchScope)}`,
-            title: query ? `Memex search: ${query}` : "Memex search results",
-            sourceUrl: getMemexUrl("/dashboard"),
-            text: [
-              "Content IDs of the currently loaded search results:",
-              JSON.stringify({ contentIds }, null, 2),
-              buildMemexAskHandoffPrompt(searchScope),
-            ].join("\n\n"),
-          });
-          return true;
-        }
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-ask-composer-update-failed",
-            errorClass: "yellow",
-          },
-        });
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not add the search results to the current chat.",
-        });
-        return false;
-      }
-    }
-    const connections: AiProviderConnectionSummary[] =
-      aiChatConfig?.aiProviderConnections ?? [];
-    const connectedProviders = new Set(
-      connections
-        .filter((connection) => connection.status === "connected")
-        .map((connection) => connection.provider),
-    );
-    const connectedExternalProviders = [...connectedProviders].filter(
-      (provider): provider is "codex" | "claude" =>
-        provider === "codex" || provider === "claude",
-    );
-    const target =
-      configuredTarget ??
-      (connectedExternalProviders.length === 1
-        ? {
-            provider: connectedExternalProviders[0],
-            destination: "web" as const,
-          }
-        : null);
-
-    if (target) {
-      return this.openConfiguredExternalAgent({
-        prompt: buildMemexAskHandoffPrompt(this.getMemexAskSearchScope()),
-        actionLabel: "Ask",
-        target,
-      });
-    }
-
-    if (
-      connectedProviders.has("grok") &&
-      this.currentInputs.onRequestModeChange
-    ) {
-      this.currentInputs.onRequestModeChange({
-        nextMode: "ask",
-        query: this.state.draftQuery,
-      });
-      return false;
-    }
-
-    return this.openConfiguredExternalAgent({
-      prompt: buildMemexAskHandoffPrompt(this.getMemexAskSearchScope()),
-      actionLabel: "Ask",
-    });
-  };
-
-  selectComposerAskMode = (nextMode: string): void => {
-    if (nextMode !== "ask") {
-      return;
-    }
-    const { displayContext, onRequestModeChange } = this.currentInputs;
-    if (displayContext === "dashboard" || displayContext === "sidebar") {
-      void this.openConfiguredExternalAgentChat();
-      return;
-    }
-    onRequestModeChange?.({
-      nextMode: "ask",
-      query: this.state.draftQuery,
-    });
-  };
-
-  closeExternalAgentConnectionGate = () => {
-    this.pendingExternalAgentRequest?.window?.close();
-    this.pendingExternalAgentRequest = null;
-    this.setState({
-      isExternalAgentConnectionGateOpen: false,
-      externalAgentConnectionGateProvider: null,
-      isExternalAgentConnectionGateSubscriptionConnected: false,
-    });
-  };
-
-  resumeExternalAgentRequest = (
-    _agentPlugin: AgentPluginId,
-    launchContext?: AgentPluginLaunchContext,
-  ): void => {
-    const request = this.pendingExternalAgentRequest;
-    if (!request || !launchContext) return;
-    if (request.userId !== this.deps.globalLogic.state.user?.id) {
-      this.closeExternalAgentConnectionGate();
-      return;
-    }
-    this.launchExternalAgentRequest({
-      ...request,
-      target: launchContext.target,
-      window: launchContext.window,
-    });
-    this.closeExternalAgentConnectionGate();
-  };
-
-  async addSelectedToAi() {
-    await this.addContentIdsToAi([
-      ...this.getSelectionState().selectedContentIds,
-    ]);
-  }
-
-  addSearchResultToAi = async (contentId: string) => {
-    await this.addContentIdsToAi([contentId]);
-  };
+  addSearchResultToAi = this.agent.addSearchResultToAi;
 
   setDragSelection(selection?: {
     start: { x: number; y: number };
@@ -3107,8 +2685,8 @@ export class SearchLogic extends Logic<
   protected async onCleanup(): Promise<void> {
     this.inputsReady = false;
     this.deps.globalLogic.releaseDeferredBootBundle?.();
-    this.pendingExternalAgentRequest?.window?.close();
-    this.pendingExternalAgentRequest = null;
+    this.runtime.pendingExternalAgentRequest?.window?.close();
+    this.runtime.pendingExternalAgentRequest = null;
     // Invalidate callbacks that are waiting for a paint or a background
     // response before disposing this logic instance.
     this.latestFilterSidebarSearchRequestId += 1;
@@ -3318,7 +2896,7 @@ export class SearchLogic extends Logic<
       ...this.searchPerformance.getRequestParams(options.performanceRequestId),
       // Request time bounds honor the saved/published date basis. View
       // expressions retain their separate content-created semantics.
-      timeRange: params.timeRange ?? this.getPostViewSearchTimeRange(),
+      timeRange: params.timeRange ?? this.agent.getPostViewSearchTimeRange(),
       debugSearchRetrieval:
         params.debugSearchRetrieval === true || SHOULD_LOG_SEARCH_DEBUG,
     };

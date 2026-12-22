@@ -3,6 +3,12 @@ import type { SearchStreamEvent } from "@app/common/features/cloud-functions/ser
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  pendingExternalAgentRequest: {
+    prompt: string;
+    actionLabel: string;
+    userId: string | undefined;
+    window: Window | null;
+  } | null;
   /** The run signal that `summaryRequest` belongs to. */
   summaryRequestOwner: AbortSignal;
   summaryRequest: LatestRequest;
@@ -23,6 +29,7 @@ export function createSearchLogicRuntime(
   signal: AbortSignal,
 ): SearchLogicRuntime {
   return {
+    pendingExternalAgentRequest: null,
     summaryRequestOwner: signal,
     summaryRequest: new LatestRequest(signal),
     containerElementBinding: null,
