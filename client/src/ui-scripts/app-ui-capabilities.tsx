@@ -45,6 +45,7 @@ import {
   parseRgb,
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
+import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
 import {
@@ -75,6 +76,16 @@ const SaveNotification = lazySurface(
   async () =>
     (await import("@/features/in-page-ui/ui/save-notification"))
       .SaveNotification,
+);
+
+const SearchShareModal = lazySurface(
+  async () =>
+    (await import("@/features/sharing/ui/search-share-modal")).SearchShareModal,
+);
+const ChatThreadShareDropdownContent = lazySurface(
+  async () =>
+    (await import("@/features/sharing/ui/chat-thread-share-modal"))
+      .ChatThreadShareDropdownContent,
 );
 
 const ViewsRoute = lazy(() =>
@@ -210,6 +221,11 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultCardFrame,
   },
   icons: { SourceIcon },
+  sharing: {
+    SearchShareModal,
+    ChatThreadShareDropdownContent,
+    dispatchOptimisticNavigation: dispatchOptimisticSharedNavigation,
+  },
   onboarding: { ResumeOverlay: OnboardingResumeOverlay },
   autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,

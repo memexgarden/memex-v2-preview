@@ -42,6 +42,11 @@ import type {
 import type { DashboardServices } from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type {
+  ChatThreadShareDropdownContentProps,
+  SearchShareModalProps,
+} from "@/features/sharing/types";
+import type { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
 import type { SaveNotificationProps } from "@/features/in-page-ui/types";
 import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
@@ -146,6 +151,11 @@ export type ExtUICapabilities = {
       getServerSnapshot(): BrowserDeviceInfo;
     };
     resolveSelectorHighlightColorValue: typeof resolveSelectorHighlightColorValue;
+  };
+  sharing: {
+    SearchShareModal: ComponentType<SearchShareModalProps>;
+    ChatThreadShareDropdownContent: ComponentType<ChatThreadShareDropdownContentProps>;
+    dispatchOptimisticNavigation: typeof dispatchOptimisticSharedNavigation;
   };
   onboarding: { ResumeOverlay: ComponentType<OnboardingResumeOverlayProps> };
   autoTagging: {

@@ -7,23 +7,13 @@ import {
 } from "@/features/core/ui/coss/segmented-control";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { FC } from "react";
-import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
+import type { ChatThreadShareDropdownContentProps } from "../types";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CheckIcon, LinkIcon } from "@/features/icons";
 
-export type ChatThreadShareCreationState =
-  "idle" | "running" | "success" | "error";
-export const ChatThreadShareDropdownContent: FC<{
-  canCreateLink: boolean;
-  shareUrl?: string;
-  creationState: ChatThreadShareCreationState;
-  errorMessage?: string | null;
-  existingLink?: SharedLibraryEntryLinkListItem | null;
-  existingLinksLoadState: "running" | "success" | "error";
-  existingLinksError?: string | null;
-  buildExistingLinkUrl: (link: SharedLibraryEntryLinkListItem) => string;
-  onCopyLink: () => void;
-}> = ({
+export const ChatThreadShareDropdownContent: FC<
+  ChatThreadShareDropdownContentProps
+> = ({
   canCreateLink,
   shareUrl,
   creationState,

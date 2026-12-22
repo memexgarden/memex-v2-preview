@@ -55,10 +55,6 @@ import { useEffect, type ReactNode } from "react";
 
 export { buildSharedSearchDefinitionFromState } from "../../utils/search-shared-definition";
 export { type SearchNotesViewState } from "./search-logic-types";
-const SearchShareModal = lazySurface(
-  async () =>
-    (await import("@/features/sharing/ui/search-share-modal")).SearchShareModal,
-);
 const AiSearchSetupDialog = lazySurface(
   async () =>
     (await import("@/features/self-hosting/ui/ai-search-setup/dialog"))
@@ -351,6 +347,7 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
   const { isOverlaySelect, isMobilePhoneDashboard } = layout;
   const { isUnifiedComposerActive } = surfaceFlags;
   const { state, aiSearchSetupState, aiSearchSetup } = core;
+  const { sharing } = props.uiCapabilities;
   const {
     currentSharedDefinition,
     canShareCurrentSearch,
@@ -444,7 +441,7 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
         />
       ) : null}
       {state.isShareModalOpen && (
-        <SearchShareModal
+        <sharing.SearchShareModal
           isOpen={state.isShareModalOpen}
           onClose={logic.closeShareModal}
           onCreateLink={logic.createSharedSearchLink}
