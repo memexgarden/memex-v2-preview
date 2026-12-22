@@ -8,7 +8,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { isVideoTranscriptSelectorEntity } from "@app/common/features/page-interactions/types";
 import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
-import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/utils";
+import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { MemexContentEntityResolver } from "../content-entity-resolver";
 import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";

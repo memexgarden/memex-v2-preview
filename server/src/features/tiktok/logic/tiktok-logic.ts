@@ -9,7 +9,7 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/tiktok/utils/media";
-import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/utils";
+import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
 import {
   getTiktokAvatarAssetPath,
   getTiktokMediaAssetPath,

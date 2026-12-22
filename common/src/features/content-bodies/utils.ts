@@ -1,10 +1,4 @@
-import { isTranscriptBodyRef, type ContentBodyKind } from "./types";
-
-export {
-  isContentBodyRef,
-  isTranscriptBodyRef,
-  transcriptRefHasSegments,
-} from "./types";
+import type { ContentBodyKind } from "./types";
 
 const CONTENT_BODY_EXTENSIONS: Record<ContentBodyKind, string> = {
   html: "html",
@@ -18,45 +12,10 @@ export const CONTENT_BODY_CONTENT_TYPES: Record<ContentBodyKind, string> = {
   transcript: "application/json",
 };
 
-// Top-level metadata keys whose values move to object storage.
-const INLINE_CONTENT_BODY_KEYS = ["html", "full_text"] as const;
-
-// Legacy metadata keys removed on every write: `full_html` duplicated `html`,
-// and `entities` held nested copies of other entities.
-export const DROPPED_LEGACY_METADATA_KEYS = ["full_html", "entities"] as const;
-
 export function buildContentBodyObjectPath(
   contentEntityId: string,
   kind: ContentBodyKind,
   sha256: string,
 ): string {
   return `${contentEntityId}/${kind}/${sha256}.${CONTENT_BODY_EXTENSIONS[kind]}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// True when a media entry has a transcript, inline (loaded) or stored.
-export function mediaEntryHasTranscript(entry: unknown): boolean {
-  return (
-    isRecord(entry) &&
-    (isRecord(entry.transcript) || isTranscriptBodyRef(entry.transcript_ref))
-  );
-}
-
-export function hasInlineContentBodies(metadata: unknown): boolean {
-  if (!isRecord(metadata)) return false;
-  if (
-    [...INLINE_CONTENT_BODY_KEYS, ...DROPPED_LEGACY_METADATA_KEYS].some(
-      (key) => key in metadata,
-    ) ||
-    "transcript" in metadata
-  ) {
-    return true;
-  }
-  return (
-    Array.isArray(metadata.media) &&
-    metadata.media.some((entry) => isRecord(entry) && "transcript" in entry)
-  );
 }

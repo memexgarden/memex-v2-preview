@@ -10,7 +10,7 @@ import {
 import { getContentEntityUrl } from "@/utils/page-interactions";
 import { getPublicImageUrl } from "@/utils/image-url";
 import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
-import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/utils";
+import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
 import type { SearchResultEntity } from "@/features/search/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { ClipboardServiceInterface } from "@/services/clipboard";

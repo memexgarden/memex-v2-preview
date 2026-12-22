@@ -1,5 +1,7 @@
 import {
   CONTENT_BODIES_STORAGE_BUCKET,
+  DROPPED_LEGACY_METADATA_KEYS,
+  isContentBodyRef,
   type ContentBodyHydrationOptions,
   type ContentBodyKind,
   type ContentBodyRef,
@@ -8,8 +10,6 @@ import {
 import {
   buildContentBodyObjectPath,
   CONTENT_BODY_CONTENT_TYPES,
-  DROPPED_LEGACY_METADATA_KEYS,
-  isContentBodyRef,
 } from "@app/common/features/content-bodies/utils";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { chunkArray } from "@app/common/utils/chunk-array";

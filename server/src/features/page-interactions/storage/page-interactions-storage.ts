@@ -10,7 +10,7 @@ import type {
 import { toMetadataObject } from "../utils/to-metadata-object";
 import type { CommonStorageModuleDeps } from "@app/common/storage/types";
 import type { Database, Json } from "@app/common/storage/database.types";
-import { hasInlineContentBodies } from "@app/common/features/content-bodies/utils";
+import { hasInlineContentBodies } from "@app/common/features/content-bodies/types";
 import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ContentBodyStorageInterface } from "../../content-bodies/types";

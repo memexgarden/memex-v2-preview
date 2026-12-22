@@ -1,7 +1,7 @@
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
 import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
-import { transcriptRefHasSegments } from "@app/common/features/content-bodies/utils";
+import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 import type {

@@ -4,7 +4,7 @@ import type {
   SocialPostMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 
 type LegacyInstagramMediaShape = {
   media?: unknown;
