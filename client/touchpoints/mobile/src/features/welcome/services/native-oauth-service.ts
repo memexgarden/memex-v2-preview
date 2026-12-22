@@ -275,24 +275,3 @@ export class NativeOAuthService implements NativeOAuthServiceInterface {
     this.googleConfigKey = configKey;
   }
 }
-
-let configuredNativeOAuthService: NativeOAuthService | null = null;
-
-export function configureNativeMobileOAuthService(
-  service: NativeOAuthService,
-): void {
-  configuredNativeOAuthService = service;
-}
-
-export function getNativeMobileOAuthService(
-  _deps: NativeOAuthServiceDependencies,
-): NativeOAuthService {
-  if (!configuredNativeOAuthService) {
-    throw new Error("NativeOAuthService has not been configured.");
-  }
-  return configuredNativeOAuthService;
-}
-
-export function resetNativeMobileOAuthServicesForTests(): void {
-  configuredNativeOAuthService = null;
-}

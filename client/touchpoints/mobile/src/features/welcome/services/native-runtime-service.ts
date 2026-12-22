@@ -251,18 +251,3 @@ export class NativeRuntimeService implements NativeRuntimeServiceInterface {
       .find((candidate) => Boolean(candidate));
   }
 }
-
-let configuredRuntimeService: NativeRuntimeServiceInterface | null = null;
-
-export function configureNativeRuntimeService(
-  service: NativeRuntimeServiceInterface,
-): void {
-  configuredRuntimeService = service;
-}
-
-export function getNativeRuntimeService(): NativeRuntimeServiceInterface {
-  if (!configuredRuntimeService) {
-    throw new Error("NativeRuntimeService has not been configured.");
-  }
-  return configuredRuntimeService;
-}

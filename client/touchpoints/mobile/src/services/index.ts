@@ -33,13 +33,9 @@ import { NativeHostEnvironmentService } from "~/features/welcome/services/native
 import { NativeInteractionService } from "~/features/welcome/services/native-interaction-service";
 import { NativeLinkingService } from "~/features/welcome/services/native-linking-service";
 import { NativeShareService } from "~/features/welcome/services/native-share-service";
-import {
-  NativeOAuthService,
-  configureNativeMobileOAuthService,
-} from "~/features/welcome/services/native-oauth-service";
+import { NativeOAuthService } from "~/features/welcome/services/native-oauth-service";
 import {
   NativeRuntimeService,
-  configureNativeRuntimeService,
   type NativeRuntimeServiceDependencies,
 } from "~/features/welcome/services/native-runtime-service";
 import { WelcomeCloudService } from "~/features/welcome/services/welcome-cloud-service";
@@ -75,7 +71,6 @@ export function setupServices(
       nodeEnv: process.env.NODE_ENV,
     },
   });
-  configureNativeRuntimeService(nativeRuntime);
   const usesProductionBackend = nativeRuntime.shouldUseProductionBackend();
   const usesProductionRevenueCat = usesProductionBackend || !__DEV__;
   const mobilePlatform = nativeRuntime.platform;
@@ -98,7 +93,6 @@ export function setupServices(
     googleIosClientId: nativeRuntime.getNativeMobileGoogleIosClientId(),
     isExpoGo: nativeRuntime.isExpoGoApp(),
   });
-  configureNativeMobileOAuthService(nativeOAuth);
   const appLifecycle = new AppLifecycleService({
     platform: mobilePlatform,
     appState: AppState,
