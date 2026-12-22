@@ -49,6 +49,8 @@ export function SidebarTrigger({
       <div
         className={cn(
           "relative flex rounded-full border bg-popover text-popover-foreground shadow-sm motion-safe:transition-transform motion-safe:duration-200",
+          // White alone disappears on white pages, and the tint alone is see-through.
+          "not-dark:before:absolute not-dark:before:inset-0 not-dark:before:rounded-full not-dark:before:bg-input",
           state.visible
             ? "motion-safe:delay-75 motion-safe:ease-in-out motion-safe:starting:-translate-x-1"
             : "motion-safe:-translate-x-1 motion-safe:ease-out motion-safe:focus-within:translate-x-0",
