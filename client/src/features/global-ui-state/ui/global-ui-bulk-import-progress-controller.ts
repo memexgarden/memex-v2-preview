@@ -1,8 +1,3 @@
-import type {
-  SaveContentBulkImportProgressJob,
-  SaveContentBulkImportProgressListItem,
-  SaveContentBulkImportProgressTrigger,
-} from "./global-ui-logic-types";
 import { Effect } from "effect";
 import {
   isSaveContentBulkImportItemCloudBacked,
@@ -12,7 +7,12 @@ import {
 } from "./bulk-import-progress-cache";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtGlobalUIState } from "../types";
+import type {
+  ExtGlobalUIState,
+  SaveContentBulkImportProgressJob,
+  SaveContentBulkImportProgressListItem,
+  SaveContentBulkImportProgressTrigger,
+} from "../types";
 import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";

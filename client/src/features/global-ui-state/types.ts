@@ -1,4 +1,5 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
 import type {
   ContentEntity,
   ContentEntityReference,
@@ -15,10 +16,7 @@ import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/util
 import type { BrowserDeviceInfo } from "@/features/core/ui/device-info";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import type {
-  PendingSearchEntry,
-  SaveContentBulkImportProgressState,
-} from "./ui/global-ui-logic-types";
+import type { PendingSearchEntry } from "./ui/global-ui-logic-types";
 
 export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
@@ -169,3 +167,29 @@ export type { FullScreenOverlayGlobalLogic } from "./ui/full-screen-overlay/logi
 
 export type GlobalUIReader =
   import("@/ui-scripts/types").BaseGlobalUILogicType["reader"];
+
+export type SaveContentBulkImportProgressListItem = {
+  processingRequestId: string;
+  url: string;
+  status: SaveContentBulkImportProgressItem["status"];
+  contentEntityId?: string;
+  error?: string;
+  entityFetched?: boolean;
+};
+
+export type SaveContentBulkImportProgressTrigger = "add-content" | "search-bar";
+
+export type SaveContentBulkImportProgressJob = {
+  id: string;
+  trigger: SaveContentBulkImportProgressTrigger;
+  items: SaveContentBulkImportProgressListItem[];
+  tagIds: string[];
+  isExpanded: boolean;
+  pollState: TaskState;
+  errorMessage?: string;
+  createdAt: number;
+};
+
+export type SaveContentBulkImportProgressState = {
+  jobs: SaveContentBulkImportProgressJob[];
+};

@@ -28,32 +28,6 @@ export interface PendingSearchEntry {
   failedUrlInboxEntryId?: string;
 }
 
-export type SaveContentBulkImportProgressListItem = {
-  processingRequestId: string;
-  url: string;
-  status: SaveContentBulkImportProgressItem["status"];
-  contentEntityId?: string;
-  error?: string;
-  entityFetched?: boolean;
-};
-
-export type SaveContentBulkImportProgressTrigger = "add-content" | "search-bar";
-
-export type SaveContentBulkImportProgressJob = {
-  id: string;
-  trigger: SaveContentBulkImportProgressTrigger;
-  items: SaveContentBulkImportProgressListItem[];
-  tagIds: string[];
-  isExpanded: boolean;
-  pollState: TaskState;
-  errorMessage?: string;
-  createdAt: number;
-};
-
-export type SaveContentBulkImportProgressState = {
-  jobs: SaveContentBulkImportProgressJob[];
-};
-
 export interface ExtUIDependencies extends ExtDependencies {
   rpcTransport: RpcTransport;
 }

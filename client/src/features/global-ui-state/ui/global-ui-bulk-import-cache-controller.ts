@@ -9,9 +9,11 @@ import {
   SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
 } from "./bulk-import-progress-cache";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import type { ExtGlobalUIState } from "../types";
+import type {
+  ExtGlobalUIState,
+  SaveContentBulkImportProgressJob,
+} from "../types";
 import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { SaveContentBulkImportProgressJob } from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIBulkImportCacheControllerDeps = Pick<

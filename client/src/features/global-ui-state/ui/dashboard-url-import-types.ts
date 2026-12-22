@@ -7,9 +7,11 @@ import type { ExtUIEvent } from "@/ui-scripts/types";
 import type {
   EnsureCreditsResult,
   PendingSearchEntry,
+} from "./global-ui-logic-types";
+import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
-} from "./global-ui-logic-types";
+} from "../types";
 
 export interface DashboardUrlImportHost {
   readonly bgModules: ExtDependencies["bgModules"];

@@ -3,7 +3,7 @@ import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressState,
   SaveContentBulkImportProgressTrigger,
-} from "./global-ui-logic-types";
+} from "../types";
 
 export const SAVE_CONTENT_BULK_IMPORT_OPTIMISTIC_REQUEST_ID_PREFIX =
   "optimistic-save-content-import:";

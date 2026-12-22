@@ -1,11 +1,9 @@
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import { detectContentType } from "@app/common/features/page-interactions/utils";
-import type {
-  PendingSearchEntry,
-  SaveContentBulkImportProgressTrigger,
-} from "./global-ui-logic-types";
+import type { PendingSearchEntry } from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
+import type { SaveContentBulkImportProgressTrigger } from "../types";
 
 type GlobalUIUrlImportsControllerDeps = Pick<
   GlobalUIPartDeps,

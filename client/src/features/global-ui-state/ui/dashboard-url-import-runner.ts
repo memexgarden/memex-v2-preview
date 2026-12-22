@@ -10,7 +10,7 @@ import { isAccountChangedError } from "@/features/auth/utils/require-current-acc
 import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
-} from "./global-ui-logic-types";
+} from "../types";
 import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
 import { getImportableWebUrl } from "./importable-web-url";
 import {
