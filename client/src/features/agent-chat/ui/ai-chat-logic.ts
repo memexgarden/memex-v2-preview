@@ -28,6 +28,7 @@ import type {
   OpenRouterModelSummary,
 } from "@app/common/features/ai-chat/types";
 import { MarkdownStreamBuffer } from "../utils/markdown-stream-buffer";
+import { applyStreamFailureReply } from "../utils/ai-chat-stream-failure";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type {
   ChatThreadEntity,
@@ -166,7 +167,6 @@ import {
   rewriteStoredReferenceIdsInOpenRouterContent,
 } from "./chat-content-helpers";
 import {
-  INSUFFICIENT_CREDITS_ERROR_CODE,
   convertPromptTextToHtml,
   deriveReferenceMap,
   editorNodeHasStructuredReferences,
@@ -6473,74 +6473,23 @@ export class AIChatLogic extends Logic<
       const errorText = isMemexCreditError
         ? this.insufficientCreditsDisplayMessage
         : rawErrorText;
-      const trailingDraftMessageIndex = currentMessages.length - 1;
-      const streamDraft = currentMessages[trailingDraftMessageIndex];
-      const liveDraft = this.state.messages.at(-1);
-      const trailingDraftMessage =
-        liveDraft &&
-        liveDraft.id === streamDraft?.id &&
-        liveDraft.llmMessage == null
-          ? liveDraft
-          : streamDraft;
-
-      const rawAssistantContent = streamBuffer.getFullContent();
-      const assistantContent = replacePromptReferencesWithStoredTokens(
-        rawAssistantContent,
-        {
-          getContentIdForRefNumber: (refNumber) =>
-            promptReferenceIdsByNumber.get(refNumber),
-        },
-      );
-      const partialAssistantContent =
-        rawAssistantContent.trim().length > 0
-          ? this.buildAssistantContentFromMarkdown(
-              rawAssistantContent,
-              promptReferenceIdsByNumber,
-            )
-          : undefined;
-
-      const errorMessage: ChatMessageEntity = {
-        ...(partialAssistantContent && trailingDraftMessage
-          ? trailingDraftMessage
-          : streamingMessage),
-        content: EMPTY_DOC,
-        llmMessage: {
-          role: "assistant",
-          content: "",
-        },
-        error: errorText,
-      };
-
-      if (typeof errorCode === "string") {
-        errorMessage.errorCode = errorCode;
-      } else if (isMemexCreditError) {
-        errorMessage.errorCode = INSUFFICIENT_CREDITS_ERROR_CODE;
-      }
-
-      if (partialAssistantContent && trailingDraftMessage) {
-        currentMessages[streamingMessageIndex] = {
-          ...streamingMessage,
-          content: partialAssistantContent,
-          llmMessage: {
-            role: "assistant",
-            content: assistantContent,
-          },
-        };
-        currentMessages[trailingDraftMessageIndex] = errorMessage;
-        currentMessages.push({
-          id:
-            currentMessages.reduce(
-              (maxId, message) => Math.max(maxId, Number(message.id)),
-              0,
-            ) + 1,
-          content: trailingDraftMessage.content,
+      const { partialAssistantContent, trailingDraftMessage } =
+        applyStreamFailureReply({
+          currentMessages,
+          streamingMessageIndex,
+          streamingMessage,
+          liveDraft: this.state.messages.at(-1),
+          rawAssistantContent: streamBuffer.getFullContent(),
+          promptReferenceIdsByNumber,
+          buildAssistantContent: (markdown, promptReferenceIds) =>
+            this.buildAssistantContentFromMarkdown(
+              markdown,
+              promptReferenceIds,
+            ),
+          errorText,
+          errorCode,
+          isMemexCreditError,
         });
-      } else {
-        currentMessages[streamingMessageIndex] = errorMessage;
-        if (trailingDraftMessage) {
-          currentMessages[trailingDraftMessageIndex] = trailingDraftMessage;
-        }
-      }
 
       if (
         (!isCurrentRequest() && !canFinalizeStoppedView) ||
