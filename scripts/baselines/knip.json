@@ -180,11 +180,6 @@
         "AI_CHAT_THREAD_SKELETON_BLOCK_PATTERNS": {}
       }
     },
-    "client/src/features/agent-chat/ui/model-controls.tsx": {
-      "types": {
-        "AIChatModelPickerOpenRouterKey": {}
-      }
-    },
     "client/src/features/agent-chat/ui/provider-connection-gate/provider-connection-gate-logic.ts": {
       "types": {
         "ProviderConnectionGateLogicDependencies": {}
@@ -200,11 +195,6 @@
       "exports": {
         "steveJobsDConferenceLocalhostAssistantMessage": {},
         "steveJobsDConferenceLocalhostPromptReferences": {}
-      }
-    },
-    "client/src/features/agent-chat/ui/timeline/thread-timeline.tsx": {
-      "types": {
-        "ThreadTimelineParts": {}
       }
     },
     "client/src/features/agent-chat/ui/types.ts": {
@@ -1426,19 +1416,9 @@
     },
     "client/src/features/editor/ui/nodes.tsx": {
       "exports": {
-        "ImagePill": {},
         "TextSelectorMarkdownQuote": {},
-        "TextSelectorPill": {},
-        "YoutubePill": {},
         "getAnnotationScrollTargetId": {},
-        "getYoutubeSegmentReferenceLabel": {},
-        "seekTranscriptReferenceOnCurrentPage": {},
-        "shouldHideCurrentContentReferenceBlock": {},
-        "shouldShowTextSelectorReferenceTitle": {},
-        "stripTrailingEmptyParagraphsFromSelectorContent": {}
-      },
-      "types": {
-        "PdfTextMarkupType": {}
+        "seekTranscriptReferenceOnCurrentPage": {}
       }
     },
     "client/src/features/entitlements/logic/onboarding-offer-background-logic.ts": {
@@ -2232,7 +2212,6 @@
     },
     "client/src/features/search/ui/content-types/linkedin.tsx": {
       "exports": {
-        "LinkedInContent": {},
         "LinkedInProfileContent": {}
       }
     },
@@ -2398,32 +2377,13 @@
         "STABLE_NOOP": {},
         "YOUTUBE_VIDEO_ID_PATTERN": {},
         "buildContentEntityCacheMap": {},
-        "buildImageCandidate": {},
-        "getAnnotationJsonChildren": {},
         "getCanonicalImageId": {},
         "getDisplayHost": {},
-        "getFacebookAvatarUrl": {},
-        "getImageCandidateKey": {},
-        "getImageCandidateSource": {},
         "getMatchedSearchChunks": {},
         "getMissingTwitterQuoteTweetContentId": {},
-        "getSubredditAvatarUrl": {},
-        "getSubredditBannerUrl": {},
-        "getTrimmedTextValue": {},
-        "getTwitterAvatarUrl": {},
-        "getTwitterBannerUrl": {},
         "getUserAvatarFallbackColor": {},
-        "isAnnotationJsonNode": {},
-        "isAnnotationReferenceNode": {},
         "isCollectionReferenceId": {},
-        "isLikelyPlaceholderYoutubePublishedAt": {},
-        "isMeaningfulAnnotationJsonNode": {},
-        "isTextSelectorReference": {},
-        "trimMeaningfulAnnotationBlocks": {},
-        "trimNonEmptyString": {}
-      },
-      "types": {
-        "ImageCandidate": {}
+        "isLikelyPlaceholderYoutubePublishedAt": {}
       }
     },
     "client/src/features/search/ui/result-cards/utils/view-logic.ts": {
@@ -3523,20 +3483,13 @@
     },
     "client/touchpoints/web/app-routes.tsx": {
       "duplicates": {
-        "AppRoutes|WebsiteRouteTree": {},
-        "WebAppWrapper|WebPlatformBootBoundary": {}
+        "AppRoutes|WebsiteRouteTree": {}
       },
       "exports": {
         "AppRoutes": {},
         "AuthPageWrapper": {},
-        "LoadingFallback": {},
-        "WebAppInner": {},
-        "WebPlatformBootBoundary": {},
         "WebsiteProviders": {},
         "WebsiteRouteTree": {}
-      },
-      "types": {
-        "WebAppRouteOutletContext": {}
       }
     },
     "client/touchpoints/web/app/index.tsx": {
@@ -4063,7 +4016,6 @@
       },
       "devDependencies": {
         "@types/lodash.throttle": {},
-        "@types/react": {},
         "@types/tinycolor2": {}
       }
     },
@@ -5144,11 +5096,6 @@
       "exports": {
         "oxlint": {},
         "repoRoot": {}
-      }
-    },
-    "lint/lint-test-helpers.ts": {
-      "files": {
-        "lint/lint-test-helpers.ts": {}
       }
     },
     "package.json": {
