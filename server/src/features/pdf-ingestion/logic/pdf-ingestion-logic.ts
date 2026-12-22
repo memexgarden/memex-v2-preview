@@ -1,6 +1,4 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
-import type { OpenRouterMessage } from "~/features/open-router/types";
 import type {
   PdfMetadata,
   PdfLlmUsage,
@@ -23,10 +21,7 @@ import {
   PDF_PAGE_LANE_ACTIVE_LIMIT,
   DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
   PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-  PDF_METADATA_EXTRACTION_MAX_CHARS,
-  PDF_GENERATED_ABSTRACT_TARGET_WORDS,
   emptyPdfLlmUsage,
-  createPdfOpenRouterChatModelConfig,
   mapPdfContentIdDeterministicForWorker,
   mapUserLibraryIdDeterministicForWorker,
   getErrorMessage,
@@ -34,19 +29,12 @@ import {
   normalizeError,
   throwIfDatabaseError,
   extractPageMarkdown,
-  normalizeOpenRouterMessageContent,
-  normalizeMetadataString,
-  normalizeAuthors,
-  normalizePublicationDate,
   getPdfIngestionJobOptions,
   getCanonicalPdfSourceStoragePath,
   isUniqueConstraintError,
   mergeSourceUrls,
   contentEntityRowToPdfEntity,
   parsePdfMetadataExtractionResponse,
-  chooseBestPdfTitle,
-  getPdfMetadataRequiredPageCount,
-  hasCompletedPdfMetadataExtraction,
   calculatePageRetryDelayMs,
   buildPdfPageProcessingPlan,
   addPdfUsage,
@@ -93,6 +81,11 @@ import type {
   PdfIngestionOperationContext,
 } from "../utils/pdf-ingestion-logic-types";
 import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
+import {
+  enrichPdfMetadataFromFirstPages,
+  enrichPdfMetadataFromFirstPagesBestEffort,
+} from "../utils/pdf-metadata-enrichment";
+import { openRouterChat } from "../utils/pdf-open-router-chat";
 import { PDF_RENDER_DPI, toBase64 } from "../utils/pdf-raster-images";
 import {
   uploadPdfSourceBytes,
@@ -188,41 +181,8 @@ export class PdfIngestionLogic extends Logic<
     return saveExtractedPdfImageSelector(this.operationContext, input);
   }
 
-  async openRouterChat({
-    model,
-    messages,
-    processingJobId,
-    reasoning = false,
-  }: {
-    model: string;
-    messages: OpenRouterMessage[];
-    processingJobId: string;
-    reasoning?: boolean;
-  }) {
-    const normalizedProcessingJobId = String(processingJobId ?? "").trim();
-    if (!normalizedProcessingJobId) {
-      throw new Error("PDF OpenRouter calls require a processing job ID");
-    }
-
-    const response = await this.deps.services.openRouter.chat({
-      model: createPdfOpenRouterChatModelConfig(model),
-      messages,
-      reasoning,
-      billingContext: {
-        billingScope: "content_entity_processing",
-        processingJobId: normalizedProcessingJobId,
-      },
-      headers: this.deps.openRouterHeaders,
-    });
-
-    return {
-      content: normalizeOpenRouterMessageContent(response.content),
-      usage: {
-        prompt_tokens: response.usage?.prompt_tokens ?? 0,
-        completion_tokens: response.usage?.completion_tokens ?? 0,
-        total_tokens: response.usage?.total_tokens ?? 0,
-      },
-    };
+  openRouterChat(input: InputOf<typeof openRouterChat>) {
+    return openRouterChat(this.operationContext, input);
   }
 
   loadContentEntityMetadata(input: InputOf<typeof loadContentEntityMetadata>) {
@@ -723,232 +683,19 @@ export class PdfIngestionLogic extends Logic<
     };
   }
 
-  async enrichPdfMetadataFromFirstPages({
-    contentEntityId,
-    model,
-    totalPages = PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-  }: {
-    contentEntityId: string;
-    model: string;
-    totalPages?: number;
-  }) {
-    const existingMetadata = await this.loadContentEntityMetadata({
-      contentEntityId,
-    });
-    if (hasCompletedPdfMetadataExtraction(existingMetadata)) {
-      return {
-        usage: emptyPdfLlmUsage(),
-        extracted: false,
-        skippedReason: "already-extracted",
-      };
-    }
-
-    const requiredPageCount = getPdfMetadataRequiredPageCount(totalPages);
-    if (requiredPageCount === 0) {
-      return {
-        usage: emptyPdfLlmUsage(),
-        extracted: false,
-        skippedReason: "no-pages",
-      };
-    }
-
-    const pageRows =
-      await this.deps.storage.pdfIngestion.listDocumentPagesForMetadata(
-        contentEntityId,
-        requiredPageCount,
-      );
-
-    const pageTexts = (pageRows ?? [])
-      .map((page) => ({
-        pageNumber: page.page_number,
-        text:
-          normalizeMetadataString(
-            page.text,
-            PDF_METADATA_EXTRACTION_MAX_CHARS,
-          ) ?? "",
-      }))
-      .filter((page) => page.text.length > 0);
-
-    const pageTextByNumber = new Map(
-      pageTexts.map((page) => [page.pageNumber, page.text]),
-    );
-    const hasRequiredFirstPageText = Array.from(
-      { length: requiredPageCount },
-      (_unused, index) => index + 1,
-    ).every((pageNumber) => pageTextByNumber.has(pageNumber));
-
-    if (!hasRequiredFirstPageText) {
-      return {
-        usage: emptyPdfLlmUsage(),
-        extracted: false,
-        skippedReason: "first-pages-not-ready",
-      };
-    }
-
-    const fileMetadata = pdfMetadataObject(existingMetadata.pdf_file_metadata);
-    const fileTitle = normalizeMetadataString(
-      fileMetadata.Title ?? fileMetadata.title ?? existingMetadata.title,
-      500,
-    );
-    const existingAuthors = Array.isArray(existingMetadata.authors)
-      ? existingMetadata.authors.join(", ")
-      : null;
-    const fileAuthor = normalizeMetadataString(
-      fileMetadata.Author ?? fileMetadata.author ?? existingAuthors,
-      500,
-    );
-    const fileKeywords = normalizeMetadataString(
-      fileMetadata.Keywords ??
-        fileMetadata.keywords ??
-        existingMetadata.keywords,
-      1000,
-    );
-    const fileDate = normalizePublicationDate(
-      fileMetadata.Date ??
-        fileMetadata["dc:date"] ??
-        fileMetadata.CreationDate ??
-        fileMetadata.ModDate ??
-        (typeof existingMetadata.published_at === "number"
-          ? new Date(existingMetadata.published_at).toISOString()
-          : undefined),
-    );
-    const prompt = [
-      "You are extracting bibliographic metadata from the first pages of a PDF.",
-      "Return only valid JSON with this exact shape:",
-      '{"title": string | null, "authors": string[], "date": string | null, "abstract": string | null, "abstract_source": "explicit" | "generated" | null, "confidence": {"title": "low" | "medium" | "high", "authors": "low" | "medium" | "high", "date": "low" | "medium" | "high", "abstract": "low" | "medium" | "high"}}',
-      "Rules:",
-      "- Prefer a title visibly presented as the document/article/paper title.",
-      "- Do not use running headers, journal names, DOI lines, URLs, file names, or section headings as title.",
-      "- Authors should be personal or organizational authors listed near the title.",
-      "- Date should be the publication date, issue date, or article date shown in the document. Do not use download, access, print, copyright-only, or PDF creation dates unless no better document date exists.",
-      `- If an explicit abstract is present, copy or lightly clean it and set abstract_source to "explicit".`,
-      `- If no explicit abstract is present, create a concise ~${PDF_GENERATED_ABSTRACT_TARGET_WORDS}-word abstract from the provided first pages and set abstract_source to "generated".`,
-      '- For abstract text, never use framing language such as "This document", "This article", "This paper", or "The document"; talk factually about the content itself.',
-      "- Do not repeat the title or author names in the abstract.",
-      "- Do not repeat ads, discounts, promotional offers, sponsorships, coupon codes, or similar promotional material in the abstract.",
-      "- The abstract should give an overview of the content itself.",
-      "- If uncertain, use null or empty arrays and low confidence.",
-      "",
-      "PDF file metadata:",
-      `Title: ${fileTitle ?? ""}`,
-      `Author: ${fileAuthor ?? ""}`,
-      `Keywords: ${fileKeywords ?? ""}`,
-      `Date: ${fileDate ?? ""}`,
-      "",
-      ...pageTexts.map((page) => `Page ${page.pageNumber}:\n${page.text}`),
-    ].join("\n");
-
-    const response = await this.openRouterChat({
-      model,
-      processingJobId: `pdf-metadata:${contentEntityId}`,
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-    });
-    const extraction = parsePdfMetadataExtractionResponse(response.content);
-    if (!extraction) {
-      throw new Error("PDF metadata extraction returned invalid JSON");
-    }
-
-    const chosenTitle = chooseBestPdfTitle({
-      fileTitle,
-      llmTitle: extraction.title,
-      llmConfidence: extraction.confidence.title,
-    });
-    const authors =
-      extraction.authors.length > 0
-        ? extraction.authors
-        : normalizeAuthors([fileAuthor]);
-    const date = extraction.date ?? fileDate;
-    const publishedAt = normalizePdfPublishedAt(date);
-    const extractedAt = new Date().toISOString();
-    const { date: _dateConfidence, ...pdfLlmConfidence } =
-      extraction.confidence;
-    const metadataPatch = {
-      title: chosenTitle.title,
-      authors,
-      ...(publishedAt ? { published_at: publishedAt } : {}),
-      abstract: extraction.abstract ?? null,
-      abstract_source: extraction.abstract_source,
-      pdf_llm_metadata: {
-        title: extraction.title,
-        authors: extraction.authors,
-        abstract: extraction.abstract,
-        abstract_source: extraction.abstract_source,
-        confidence: pdfLlmConfidence,
-        extracted_from_pages: pageTexts.map((page) => page.pageNumber),
-        extracted_at: extractedAt,
-      },
-      pdf_title_candidates: {
-        chosen: chosenTitle.title,
-        chosen_source: chosenTitle.source,
-        file_metadata_title: fileTitle,
-        llm_title: extraction.title,
-      },
-      pdf_metadata_extraction_error: null,
-    };
-
-    await this.patchContentEntityMetadata({
-      contentEntityId,
-      metadataPatch,
-    });
-
-    return {
-      usage: {
-        prompt_tokens: response.usage?.prompt_tokens ?? 0,
-        completion_tokens: response.usage?.completion_tokens ?? 0,
-        total_tokens: response.usage?.total_tokens ?? 0,
-      },
-      extracted: true,
-    };
+  enrichPdfMetadataFromFirstPages(
+    input: InputOf<typeof enrichPdfMetadataFromFirstPages>,
+  ) {
+    return enrichPdfMetadataFromFirstPages(this.operationContext, input);
   }
 
-  async enrichPdfMetadataFromFirstPagesBestEffort({
-    contentEntityId,
-    model,
-    totalPages,
-    jobId,
-  }: {
-    contentEntityId: string;
-    model: string;
-    totalPages: number;
-    jobId?: string;
-  }) {
-    try {
-      return await this.enrichPdfMetadataFromFirstPages({
-        contentEntityId,
-        model,
-        totalPages,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.deps.services.logger.error(
-        "[pdf-ingestion-runner] Metadata extraction failed",
-        { jobId, contentEntityId, error },
-      );
-      try {
-        await this.patchContentEntityMetadata({
-          contentEntityId,
-          metadataPatch: {
-            pdf_metadata_extraction_error: message,
-          },
-        });
-      } catch (patchError) {
-        this.deps.services.logger.error(
-          "[pdf-ingestion-runner] Metadata extraction error patch failed",
-          { jobId, contentEntityId, error: patchError },
-        );
-      }
-
-      return {
-        usage: emptyPdfLlmUsage(),
-        extracted: false,
-        error: message,
-      };
-    }
+  enrichPdfMetadataFromFirstPagesBestEffort(
+    input: InputOf<typeof enrichPdfMetadataFromFirstPagesBestEffort>,
+  ) {
+    return enrichPdfMetadataFromFirstPagesBestEffort(
+      this.operationContext,
+      input,
+    );
   }
 
   createPageFailureOutcome({
