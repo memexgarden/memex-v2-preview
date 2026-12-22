@@ -1,6 +1,7 @@
 // Architecture rules about imports, feature boundaries, and what each role may use.
 import path from "node:path";
-import { importVisitors, isListed } from "./paths.ts";
+import { declaresAbstractClass } from "./logic-classes.ts";
+import { importVisitors, isListed, resolveImport } from "./paths.ts";
 import type { FileDescription } from "./paths.ts";
 import type {
   ArchitectureOptions,
@@ -190,7 +191,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
         DOC +
         " (Dependency flow).",
       logic:
-        "A Logic class must not import another Logic class. Use an event or a LogicPlugin. " +
+        "A Logic class must not import another Logic class, except the abstract base class that it extends. Use an event or a LogicPlugin. " +
         DOC +
         " (Dependency flow).",
     },
@@ -210,6 +211,12 @@ export const layerImports: Rule<ArchitectureOptions> = {
     const allowedCore = allCore.includes(file.feature) ? templateCore : allCore;
     const ownFeatureServices: { node: Node; name: string }[] = [];
     const implemented = new Set<string | undefined>();
+    const logicImports: {
+      node: Node;
+      source: string;
+      names: (string | undefined)[] | null;
+    }[] = [];
+    const extended = new Set<string | undefined>();
     const imports = importVisitors((node, source, names) => {
       const target = importedFile(context, source);
       if (!target?.feature) {
@@ -268,7 +275,7 @@ export const layerImports: Rule<ArchitectureOptions> = {
         return;
       }
       if (file.base.endsWith("-logic") && target.base.endsWith("-logic")) {
-        context.report({ node, messageId: "logic" });
+        logicImports.push({ node, source, names });
       }
     });
 
@@ -277,6 +284,9 @@ export const layerImports: Rule<ArchitectureOptions> = {
       ClassDeclaration(node: ClassDeclaration) {
         for (const item of node.implements ?? []) {
           implemented.add(item.expression?.name);
+        }
+        if (node.superClass?.type === "Identifier") {
+          extended.add(node.superClass.name);
         }
       },
       // A Service file imports the interface that its class implements from
@@ -290,6 +300,26 @@ export const layerImports: Rule<ArchitectureOptions> = {
               messageId: "ownService",
               data: { from: file.role, name },
             });
+          }
+        }
+        // A concrete Logic class may extend an abstract one. An import that
+        // also takes anything else from that file is a dependency on it.
+        for (const { node, source, names } of logicImports) {
+          const target = resolveImport(
+            context.filename ?? context.getFilename(),
+            source,
+          );
+          const isBase =
+            target !== null &&
+            names?.length &&
+            names.every(
+              (name) =>
+                name !== undefined &&
+                extended.has(name) &&
+                declaresAbstractClass(target, name),
+            );
+          if (!isBase) {
+            context.report({ node, messageId: "logic" });
           }
         }
       },
