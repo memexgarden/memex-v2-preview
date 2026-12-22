@@ -57,13 +57,6 @@ export type {
   MemexWebRuntimeConfig,
 } from "./runtime-config";
 
-export interface NativeHostInstance {
-  /** The deployment the shell ships with; `origin: null` in a select request returns here. */
-  defaultOrigin: string;
-  /** The self-hosted origin the person chose, or null while on the default deployment. */
-  selectedOrigin: string | null;
-}
-
 /** The web page asks the mobile shell to switch instance; `origin: null` returns to the shell's default deployment. */
 export const MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE =
   "MEMEX_MOBILE_SELECT_INSTANCE_REQUEST";

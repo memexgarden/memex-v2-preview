@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
+import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
 import type {
   MobileInstanceBackgroundDependencies,
   MobileInstanceBackgroundRemoteInterface,

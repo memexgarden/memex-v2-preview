@@ -28,6 +28,7 @@
         "./features/self-hosting/api-client-fetch": "./src/features/self-hosting/api-client-fetch.ts",
         "./features/self-hosting/mobile-instance-bridge": "./src/features/self-hosting/mobile-instance-bridge.ts",
         "./features/ui-environment/host-environment": "./src/features/ui-environment/host-environment.ts",
+        "./features/ui-environment/types": "./src/features/ui-environment/types.ts",
         "./features/ui-environment/viewport-size": "./src/features/ui-environment/viewport-size.ts",
         "./features/users/inpage-ui-settings": "./src/features/users/inpage-ui-settings.ts",
         "./features/ai-chat/utils/chat-thread-messages": "./src/features/ai-chat/utils/chat-thread-messages.ts",

@@ -9,10 +9,8 @@ import {
   setupStorage,
 } from "~/storage";
 import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  type NativeHostInstance,
-} from "@app/common/features/self-hosting/types";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
+import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
 import {
   readMobileInstance,
   rememberMobileInstance,

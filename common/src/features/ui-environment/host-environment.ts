@@ -1,4 +1,4 @@
-import type { NativeHostInstance } from "../self-hosting/types";
+import type { NativeHostInstance } from "./types";
 
 export type HostPresentation = "web" | "touch";
 export type HostDeviceType = "desktop" | "tablet" | "phone";
@@ -15,8 +15,6 @@ export interface NativeHostCapabilities {
   /** Native shell can switch to another Memex instance (MEMEX_MOBILE_SELECT_INSTANCE_REQUEST). */
   nativeInstanceSelection?: boolean;
 }
-
-export type { NativeHostInstance } from "../self-hosting/types";
 
 export interface HostEnvironment {
   presentation: HostPresentation;

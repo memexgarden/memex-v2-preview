@@ -23,7 +23,7 @@ import type {
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
 import type { StoredShellTheme } from "~/features/global-ui-state/storage/types";
 import type { Background } from "~/background/types";
-import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
+import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
 import type { MobileInstanceBackgroundRemoteInterface } from "~/features/welcome/logic/types";
 
 export interface Services {

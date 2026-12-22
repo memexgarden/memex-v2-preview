@@ -3,7 +3,7 @@ import type {
   AnnotationEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
+import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
 import type { QueuedLinkSave } from "../storage/types";
 
 export interface WelcomeBackgroundRemoteInterface {
