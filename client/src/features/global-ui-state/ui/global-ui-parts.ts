@@ -6,6 +6,7 @@ import { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-pr
 import { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
 import { GlobalUIContentChangesController } from "./global-ui-content-changes-controller";
 import { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
+import { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -16,6 +17,7 @@ export type GlobalUIParts = {
   bulkImportCache: GlobalUIBulkImportCacheController;
   contentChanges: GlobalUIContentChangesController;
   contentProcessing: GlobalUIContentProcessingController;
+  publicProfiles: GlobalUIPublicProfilesController;
 };
 
 /**
@@ -29,6 +31,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentCache.addContentEntitiesToCache(...args),
     applySaveContentBulkImportProgressItems: (...args) =>
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
+    cachePublicUserProfiles: (...args) =>
+      parts.publicProfiles.cachePublicUserProfiles(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
@@ -51,6 +55,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     bulkImportCache: new GlobalUIBulkImportCacheController(deps),
     contentChanges: new GlobalUIContentChangesController(deps),
     contentProcessing: new GlobalUIContentProcessingController(deps),
+    publicProfiles: new GlobalUIPublicProfilesController(deps),
   };
   return parts;
 }

@@ -13,6 +13,7 @@ import type { GlobalUIContentCacheController } from "./global-ui-content-cache-c
 import type { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
 import type { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
 import type { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
+import type { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -39,7 +40,6 @@ export type GlobalUIHost = {
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
   requestUpgradeFlow: HostLogic["requestUpgradeFlow"];
   annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
-  cachePublicUserProfiles: HostLogic["cachePublicUserProfiles"];
   ensureValidContext: HostLogic["ensureValidContext"];
   getRootReferencesFromContentReferences: HostLogic["getRootReferencesFromContentReferences"];
   executeTask: (
@@ -54,6 +54,7 @@ export type GlobalUIHost = {
 export type GlobalUILinks = {
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
+  cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
