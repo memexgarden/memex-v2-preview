@@ -3,11 +3,6 @@ export type {
   RecoverableEnrichContentOutput,
 } from "../core/utils/deferred-enrichment";
 
-export type {
-  TranscriptionCandidateEmpty,
-  TranscriptionCandidateSuccess,
-} from "./utils/transcribe-media-url-candidates-with-billing";
-
 export type TranscribeMediaUrlCandidatesWithBilling =
   typeof import("./utils/transcribe-media-url-candidates-with-billing").transcribeMediaUrlCandidatesWithBilling;
 

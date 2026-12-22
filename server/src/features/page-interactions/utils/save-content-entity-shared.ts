@@ -32,11 +32,6 @@ export type {
   SaveContentUrlInput,
   SaveContentUrlOutput,
 };
-import type {
-  EnrichContentInput,
-  EnrichContentOutput,
-} from "@app/common/features/cloud-functions/services/types";
-export type { EnrichContentInput, EnrichContentOutput };
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 export type { JSONContent };
 import type {
@@ -87,9 +82,7 @@ export type {
   SubredditContentEntity,
   SelectorEntity,
   TagEntity,
-  TextChunkSelectorEntity,
   TweetContentEntity,
-  TranscriptSegmentSelectorEntity,
   TwitterProfileContentEntity,
   TiktokContentEntity,
   RumbleChannelContentEntity,
@@ -114,27 +107,23 @@ import {
   isDeterministicUserOwnedContentType,
   isSharedContentType,
   isUuidString,
-  mapPdfContentIdDeterministic,
   mapPublicWebContentIdDeterministic,
   mapSharedContentIdDeterministic,
   mapUserLibraryIdDeterministic,
   mapUserOwnedContentIdDeterministic,
   mapSelectorLibraryIdDeterministic,
   mapSharedSegmentContentIdDeterministic,
-  normalizePdfFingerprint,
 } from "@app/common/features/page-interactions/id-policy";
 export {
   isDeterministicUserOwnedContentType,
   isSharedContentType,
   isUuidString,
-  mapPdfContentIdDeterministic,
   mapPublicWebContentIdDeterministic,
   mapSharedContentIdDeterministic,
   mapUserLibraryIdDeterministic,
   mapUserOwnedContentIdDeterministic,
   mapSelectorLibraryIdDeterministic,
   mapSharedSegmentContentIdDeterministic,
-  normalizePdfFingerprint,
 };
 import type { DeterministicSelectorIdentityInput } from "@app/common/features/page-interactions/id-policy";
 export type { DeterministicSelectorIdentityInput };
@@ -170,16 +159,8 @@ import { parseSubredditUrl } from "@app/common/features/reddit/utils/reddit-extr
 export { parseSubredditUrl };
 import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
 export { extractMemexReferenceIdsFromJSONContent };
-import type {
-  CommonDatabase,
-  CommonJson,
-} from "@app/common/storage/database-client-types";
-export type { CommonDatabase, CommonJson };
-import {
-  extractPublishDateFromDocument,
-  isWikipediaArticleUrl,
-} from "@app/common/features/page-interactions/utils/extract-publish-date-from-document";
-export { extractPublishDateFromDocument, isWikipediaArticleUrl };
+import { extractPublishDateFromDocument } from "@app/common/features/page-interactions/utils/extract-publish-date-from-document";
+export { extractPublishDateFromDocument };
 import { normalizePublishedAt } from "@app/common/features/page-interactions/utils/normalize-published-at";
 export { normalizePublishedAt };
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
@@ -199,20 +180,10 @@ import {
 export { getTikTokProfileHandleFromUrl, getTikTokVideoIdFromUrl };
 import { generateUUID } from "@app/common/utils/generate-uuid";
 export { generateUUID };
-import { isDemoUserId } from "@app/common/features/demo-mode/types";
-export { isDemoUserId };
-import { getEnv } from "../../core/utils/env";
-export { getEnv };
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
-export type { FunctionHandlerDeps, FunctionHandlerOptions };
-import {
-  invokeEnrichContentAndEnsureSuccess,
-  triggerAutoTagContentBestEffort,
-} from "../../cloud-functions/utils/internal-invoke";
-export { invokeEnrichContentAndEnsureSuccess, triggerAutoTagContentBestEffort };
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+export type { FunctionHandlerDeps };
+import { triggerAutoTagContentBestEffort } from "../../cloud-functions/utils/internal-invoke";
+export { triggerAutoTagContentBestEffort };
 import {
   extractTwitterVideoMediaEntries,
   normalizeTwitterMediaEntries,
@@ -233,19 +204,10 @@ export {
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
 };
-import { resolveMediaRangeTextFromYoutubeEntity } from "./media-range-selector-text";
-export { resolveMediaRangeTextFromYoutubeEntity };
-import { getErrorMessage } from "../../core/utils/error-message";
-export { getErrorMessage };
 import { normalizeWebContentEntityForResponse } from "./normalize-web-content-entity";
 export { normalizeWebContentEntityForResponse };
 import type { ContentProcessingRequestRow } from "~/features/content-processing/types";
-export type {
-  ContentProcessingRequestRow,
-  ContentProcessingRetryPayload,
-} from "~/features/content-processing/types";
-import { normalizeTwitterProfileEntityForSave } from "../handlers/normalize-twitter-profile-entity-for-save";
-export { normalizeTwitterProfileEntityForSave };
+export type { ContentProcessingRetryPayload } from "~/features/content-processing/types";
 
 export type SavedContentEntity = ContentEntity & {
   contentEntityId: string;
@@ -262,12 +224,6 @@ export type SaveContentInputInternal = SaveContentInput & {
   linkedInQuoteAncestorUrls?: string[];
 };
 
-export type UserSaveContentFunctionInput = Exclude<
-  SaveContentFunctionInput,
-  | ProcessQueuedSaveContentBulkImportItemInput
-  | RetryFailedSaveContentProcessingRequestInput
->;
-
 export type CoreSaveContentOutput = SaveContentOutput & {
   tags?: TagEntity[];
 };
@@ -277,10 +233,6 @@ export const ENRICHMENT_DONE_STATUS = "enrichment-done";
 export const PDF_INDEXING_STARTED_STATUS = "indexing-started";
 
 export const INDEXING_DONE_STATUS = "indexing-done";
-
-export const PDF_IDENTITY_WAIT_TIMEOUT_MS = 60_000;
-
-export const PDF_IDENTITY_WAIT_POLL_INTERVAL_MS = 500;
 
 export const SAVE_CONTENT_BULK_IMPORT_THRESHOLD = 5;
 
@@ -307,32 +259,11 @@ export const SAVE_CONTENT_BULK_IMPORT_REFILL_QUEUE_SIZE = 100;
 
 export const SAVE_CONTENT_BULK_IMPORT_STALE_AFTER_MS = 10 * 60 * 1000;
 
-export const DEFAULT_PDF_VISION_MODEL = "qwen/qwen3.5-flash-02-23";
-
-export const DEFAULT_PDF_VISION_PROMPT = [
-  "Transcribe this PDF page verbatim in markdown. Preserve equations, tables, and structure.",
-  "For each non-text visual element such as a figure, diagram, chart, photo, or extracted raster image, insert a standalone image marker block exactly where the visual appears in reading order.",
-  "Treat clearly separated panels, subfigures, side-by-side plots, or multiple charts inside one figure as separate visual elements with separate marker blocks, even when they share one caption. Do not merge distinct graphs into one marker just because they appear next to each other.",
-  "For chart and graph markers, include the visible title, axis labels, units, legend entries, plotted series or distribution shape, and important numeric annotations when readable.",
-  "Use this exact marker format, with the index starting at 1 for this page and increasing by 1 for each visual element:",
-  '<memex_pdf_image index="1" type="figure|diagram|chart|photo|table|other" source_ref="none">',
-  "Concise textual representation of the visual, including any visible labels, legends, axes, and important text.",
-  "</memex_pdf_image>",
-  'Replace the sample index and type with the correct values. If an extracted image reference ID is provided for the visual, replace source_ref with that exact [ImageRef:<id>] including the square brackets and prefix; otherwise keep source_ref="none". Do not use markdown image syntax. If a page has no visual elements, do not include any image marker blocks.',
-].join("\n");
-
 export const REDDIT_ORIGIN = "https://www.reddit.com";
 
 export const SAVE_CONTENT_BATCH_CONCURRENCY = 2;
 
 export const WEB_FETCH_TIMEOUT_MS = 15000;
-
-export const pdfIdentityWaitConfigForTestsState: {
-  current?: {
-    timeoutMs?: number;
-    pollIntervalMs?: number;
-  };
-} = {};
 
 export const WEB_FETCH_HEADERS = {
   accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -390,12 +321,6 @@ export type SaveContentBulkImportDrainInput = {
   refillBatchSize?: number;
   concurrency?: number;
   staleAfterMinutes?: number;
-};
-
-export type SaveContentBulkImportDrainOutput = {
-  claimed: number;
-  completed: number;
-  failed: number;
 };
 
 export type SaveContentBulkImportDrainConfig = {

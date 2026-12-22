@@ -149,7 +149,7 @@ async function getStoredSourceChunks(params: {
   });
 }
 
-export async function getAgentReferenceContext(
+async function getAgentReferenceContext(
   input: GetAgentReferenceContextInput,
   deps: FunctionHandlerDeps,
 ): Promise<GetAgentReferenceContextOutput> {

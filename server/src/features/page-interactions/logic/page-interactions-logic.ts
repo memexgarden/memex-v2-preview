@@ -672,10 +672,3 @@ export class PageInteractionsLogic {
     };
   }
 }
-
-export async function addNoteToContent(
-  input: AddNoteToContentInput,
-  deps: FunctionHandlerDeps,
-): Promise<AddNoteToContentOutput> {
-  return new PageInteractionsLogic(deps).addNoteToContent(input);
-}

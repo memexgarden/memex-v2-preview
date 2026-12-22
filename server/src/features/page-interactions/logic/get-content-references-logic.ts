@@ -879,7 +879,7 @@ function filterPrivateSharedNotes(
   };
 }
 
-export async function getReferencesForContentId(
+async function getReferencesForContentId(
   input: GetContentReferencesInput,
   deps: GetContentReferencesContext,
 ): Promise<GetContentReferencesOutput> {
@@ -954,7 +954,7 @@ export async function getReferencesForContentId(
     : referencesWithSharedSource;
 }
 
-export async function getReferencedContentForContentId(
+async function getReferencedContentForContentId(
   input: GetContentReferencesInput,
   deps: GetContentReferencesContext,
 ): Promise<GetContentReferencesOutput> {

@@ -11,7 +11,7 @@ export interface ListQueuedSaveContentItemsInput {
   staleAfterMinutes: number;
 }
 
-export interface SaveContentBulkImportStorageInterface {
+interface SaveContentBulkImportStorageInterface {
   listQueuedItems(
     input: ListQueuedSaveContentItemsInput,
   ): Promise<QueuedSaveContentItem[]>;

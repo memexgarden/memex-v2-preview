@@ -8,7 +8,6 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
-export { SaveUserLibraryEntryLogic } from "../logic/save-user-library-entry-logic";
 
 export async function saveUserLibraryEntry(
   input: SaveUserLibraryEntryInput,

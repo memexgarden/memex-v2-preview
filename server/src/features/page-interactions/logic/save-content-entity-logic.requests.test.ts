@@ -3,8 +3,6 @@ import { mapSharedContentIdDeterministic } from "@app/common/features/page-inter
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import {
-  replaySaveContentProcessingRequest,
-  runQueuedSaveContentBulkImport,
   saveContentEntity,
   saveContentEntityFunction,
 } from "./save-content-entity-logic";
@@ -28,9 +26,6 @@ const RESTART =
 const RESOLVE = "workflow.resolveUnsavedReferencesForSave";
 const RECORD = "workflow.failureInbox.recordAsyncIngestionFailure";
 const CLEAR = "workflow.failureInbox.clearAsyncIngestionFailure";
-const CLAIM = "storage.pageInteractions.listClaimableBulkImportItems";
-const PROCESS = "workflow.processQueuedSaveContentBulkImportItem";
-const REFRESH = "workflow.refreshSaveContentBulkImportParent";
 const request = (
   backend: ReturnType<typeof createTestSaveContentBackend>,
   payload: object,
@@ -196,97 +191,5 @@ describe("a repeated save request", () => {
       "Failed save request is no longer retryable",
     );
     expect(backend.namesOf(/^storage/)).toEqual([]);
-  });
-
-  test("replays a migration request as its child", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [LOAD]: async () => ({
-          ...stored,
-          migration_run_id: "run-1",
-          migration_item_id: "item-1",
-          migration_item_kind: "page",
-        }),
-      },
-    });
-
-    await replaySaveContentProcessingRequest("request-1", backend.deps);
-
-    expect(backend.inputsOf(CREATE)).toEqual([
-      {
-        payload: { data: page, forceProcessing: true },
-        parentRequestId: "request-1",
-        source: "save-content-entity-replay",
-        migration: { runId: "run-1", itemId: "item-1", itemKind: "page" },
-        userId: TEST_USER_ID,
-      },
-    ]);
-  });
-});
-
-describe("the queued bulk import", () => {
-  const items = ["item-1", "item-2", "item-3"].map((id) => ({ id }));
-
-  test("processes each item within the concurrency and refreshes each parent once", async () => {
-    const pages = [items, []];
-    let active = 0;
-    let mostActive = 0;
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [CLAIM]: async () => pages.shift(),
-        [PROCESS]: async (input) => {
-          const itemRequestId = String(input.itemRequestId);
-          active += 1;
-          mostActive = Math.max(mostActive, active);
-          await new Promise((resolve) => setImmediate(resolve));
-          active -= 1;
-          return {
-            claimed: itemRequestId !== "item-3",
-            failed: itemRequestId === "item-2",
-            parentRequestId: "parent-1",
-          };
-        },
-        [REFRESH]: async () => undefined,
-      },
-    });
-
-    const result = await runQueuedSaveContentBulkImport(
-      { concurrency: 2 },
-      backend.deps,
-    );
-
-    expect(result).toEqual({ claimed: 2, completed: 2, failed: 1 });
-    expect(mostActive).toBe(2);
-    expect(
-      backend.inputsOf(PROCESS).map(({ itemRequestId }) => itemRequestId),
-    ).toEqual(["item-1", "item-2", "item-3"]);
-    expect(backend.inputsOf(REFRESH)).toEqual([
-      { parentRequestId: "parent-1" },
-    ]);
-  });
-
-  test("loads the next items with the refill size", async () => {
-    const pages = [[items[0]], [items[1]], []];
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [CLAIM]: async () => pages.shift(),
-        [PROCESS]: async () => ({ claimed: true, failed: false }),
-      },
-    });
-
-    await runQueuedSaveContentBulkImport(
-      { claimBatchSize: 7, refillBatchSize: 3, parentRequestId: "parent-1" },
-      backend.deps,
-    );
-
-    expect(
-      backend
-        .inputsOf(CLAIM)
-        .map(({ limit, parentRequestId }) => [limit, parentRequestId]),
-    ).toEqual([
-      [7, "parent-1"],
-      [3, "parent-1"],
-      [3, "parent-1"],
-    ]);
   });
 });

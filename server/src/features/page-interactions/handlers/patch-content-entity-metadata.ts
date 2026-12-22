@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-export { PatchContentEntityMetadataLogic } from "../logic/patch-content-entity-metadata-logic";
 
 export async function patchContentEntityMetadata(
   input: PatchContentEntityMetadataInput,

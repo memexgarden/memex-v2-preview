@@ -10,27 +10,15 @@ import { ContentProcessingPendingError } from "../types";
 import type { StageColumns } from "./processing-requests-helpers";
 
 export { ContentProcessingPendingError } from "../types";
-export type {
-  ContentProcessingRequestRow,
-  ContentProcessingRetryPayload,
-} from "../types";
+export type { ContentProcessingRequestRow } from "../types";
 
 export type ContentProcessingStage =
   "fetch" | "enrichment" | "indexing" | "auto_tagging";
-export type ContentProcessingStageStatus =
+type ContentProcessingStageStatus =
   "pending" | "running" | "completed" | "failed" | "skipped";
 
 export type ContentProcessingOverallStatus =
   "queued" | "running" | "completed" | "failed";
-
-export type ContentProcessingProgressSummary = {
-  total: number;
-  queued: number;
-  running: number;
-  completed: number;
-  failed: number;
-  percent: number;
-};
 
 const STAGE_COLUMNS: Record<ContentProcessingStage, StageColumns> = {
   fetch: {
@@ -461,43 +449,6 @@ export async function loadContentProcessingRequest(params: {
   return params.deps.storage.contentProcessing.loadRequest(params.requestId);
 }
 
-export async function findActiveContentProcessingRequest(params: {
-  deps: FunctionHandlerDeps;
-  source: string;
-  contentEntityId?: string | null;
-  userId?: string | null;
-  parentRequestId?: string | null;
-}): Promise<ContentProcessingRequestRow | null> {
-  return params.deps.storage.contentProcessing.findActiveRequest({
-    source: params.source,
-    contentEntityId: params.contentEntityId,
-    userId: params.userId,
-    parentRequestId: params.parentRequestId,
-  });
-}
-
-export async function listContentProcessingChildren(params: {
-  deps: FunctionHandlerDeps;
-  parentRequestId: string;
-  source?: string;
-}): Promise<ContentProcessingRequestRow[]> {
-  return params.deps.storage.contentProcessing.listChildren({
-    parentRequestId: params.parentRequestId,
-    source: params.source,
-  });
-}
-
-export async function patchContentProcessingRequest(params: {
-  deps: ContentProcessingStorageDeps;
-  requestId: string;
-  patch: ContentProcessingRequestUpdate;
-}): Promise<ContentProcessingRequestRow> {
-  return params.deps.storage.contentProcessing.updateRequestAndReturn(
-    params.requestId,
-    params.patch,
-  );
-}
-
 export async function patchContentProcessingResult(params: {
   deps: ContentProcessingStorageDeps;
   requestId: string;
@@ -509,30 +460,6 @@ export async function patchContentProcessingResult(params: {
       resultPatch: toCommonJson(params.resultPatch),
     });
   if (!updated) throw new Error("Content processing request no longer exists");
-}
-
-export function summarizeContentProcessingRows(
-  rows: Pick<ContentProcessingRequestRow, "overall_status">[],
-): ContentProcessingProgressSummary {
-  const summary = rows.reduce(
-    (acc, row) => {
-      if (row.overall_status === "queued") acc.queued += 1;
-      else if (row.overall_status === "completed") acc.completed += 1;
-      else if (row.overall_status === "failed") acc.failed += 1;
-      else acc.running += 1;
-      return acc;
-    },
-    { total: rows.length, queued: 0, running: 0, completed: 0, failed: 0 },
-  );
-  return {
-    ...summary,
-    percent:
-      summary.total === 0
-        ? 0
-        : Math.round(
-            ((summary.completed + summary.failed) / summary.total) * 100,
-          ),
-  };
 }
 
 export async function findActiveContentProcessingRequestForContentEntity(params: {
@@ -711,7 +638,7 @@ function withFailureErrorCode(
 
 export type AiConnectionUnavailableStage = "auto_tagging" | "summary";
 
-export type AiConnectionUnavailableDetails = {
+type AiConnectionUnavailableDetails = {
   provider: string;
   connectionId: string | null;
 };
@@ -720,7 +647,7 @@ export type AiConnectionUnavailableDetails = {
  * Provider-runtime's `connection_unavailable` failure: the AI connection a
  * task needs cannot be used and no other connected provider can take it.
  */
-export function getAiConnectionUnavailableDetails(
+function getAiConnectionUnavailableDetails(
   error: unknown,
 ): AiConnectionUnavailableDetails | null {
   if (error == null || typeof error !== "object") {

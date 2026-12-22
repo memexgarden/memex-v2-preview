@@ -6,7 +6,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-export { SetAnnotationPrivateLogic } from "../logic/set-annotation-private-logic";
 
 export async function setAnnotationPrivate(
   input: SetAnnotationPrivateInput,

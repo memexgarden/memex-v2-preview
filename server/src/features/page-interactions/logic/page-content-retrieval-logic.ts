@@ -75,7 +75,7 @@ type PageContentDecision = keyof typeof PAGE_CONTENT_QUESTIONS.content.criteria;
 type PageCopyComparisonDecision =
   keyof typeof PAGE_COPY_COMPARISON_QUESTIONS.comparison.criteria;
 
-export type WebRetrievalWinner =
+type WebRetrievalWinner =
   | "origin"
   | "provider"
   | "browser_personal"

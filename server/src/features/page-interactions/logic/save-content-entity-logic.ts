@@ -16,7 +16,6 @@ import {
   mapUserOwnedContentIdDeterministic,
   normalizeTwitterMediaEntries,
   normalizeUrl,
-  pdfIdentityWaitConfigForTestsState,
   type BookContentEntity,
   type ChatGPTContentEntity,
   type ContentEntity,
@@ -34,12 +33,9 @@ import {
   type ProcessQueuedSaveContentBulkImportItemInput,
   type ProcessQueuedSaveContentBulkImportItemOutput,
   type RetryFailedSaveContentProcessingRequestInput,
-  type QueuedSaveContentBulkImportItemRow,
   type RedditContentEntity,
   type SaveContentBatchInput,
   type SaveContentBatchOutput,
-  type SaveContentBulkImportDrainInput,
-  type SaveContentBulkImportDrainOutput,
   type SaveContentFunctionInput,
   type SaveContentFunctionOutput,
   type SaveContentInput,
@@ -67,7 +63,6 @@ import {
 import { getErrorMessage } from "../../core/utils/error-message";
 import { normalizeTwitterProfileEntityForSave } from "../handlers/normalize-twitter-profile-entity-for-save";
 import { stripNullBytes } from "../utils/strip-null-bytes";
-import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import { assertAuthenticatedSaveContentRequest } from "../utils/assert-authenticated-save-content-request";
 import { assertNoNestedUnsavedReferences } from "../utils/assert-no-nested-unsaved-references";
@@ -89,7 +84,6 @@ import { getPdfMetadataPublishedAt } from "../utils/get-pdf-metadata-published-a
 import { getPreferredString } from "../utils/get-preferred-string";
 import { getReturnedContentEntityId } from "../utils/get-returned-content-entity-id";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
-import { getSaveContentBulkImportDrainConfig } from "../utils/get-save-content-bulk-import-drain-config";
 import { getUserLibraryEntryIdForContentId } from "../utils/get-user-library-entry-id-for-content-id";
 import { hasHydratedRedditMetadata } from "../utils/has-hydrated-reddit-metadata";
 import { hasPlayableYoutubeMedia } from "../utils/has-playable-youtube-media";
@@ -110,7 +104,6 @@ import { isProcessQueuedSaveContentBulkImportItemInput } from "../utils/is-proce
 import { isSaveContentBatchInput } from "../utils/is-save-content-batch-input";
 import { isSaveContentUrlInput } from "../utils/is-save-content-url-input";
 import { isStoredContentEntityIndexingDone } from "../utils/is-stored-content-entity-indexing-done";
-import { listQueuedSaveContentBulkImportItems } from "../utils/list-queued-save-content-bulk-import-items";
 import { mergeTagEntitiesById } from "../utils/merge-tag-entities-by-id";
 import { mergeTwitterMedia } from "../utils/merge-twitter-media";
 import { needsYoutubeAsyncEnrichment } from "../utils/needs-youtube-async-enrichment";
@@ -152,25 +145,6 @@ import {
 } from "../utils/fetch-public-url-content";
 import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/types";
 import type { SaveContentWorkflowPorts } from "../utils/save-content-workflow-ports";
-export { WebFetchFailedError } from "../utils/save-content-entity-shared";
-export type { FetchedPublicUrlContent } from "../utils/save-content-entity-shared";
-
-export function setEnrichmentWaitConfigForTests(_params?: {
-  timeoutMs?: number;
-  pollIntervalMs?: number;
-}): void {
-  // Keep the old test hook as a no-op. The enrichment wait polls stored
-  // processing status with its own settings.
-}
-
-export function setPdfIdentityWaitConfigForTests(params?: {
-  timeoutMs?: number;
-  pollIntervalMs?: number;
-}): void {
-  pdfIdentityWaitConfigForTestsState.current = params;
-}
-
-export { fetchPublicUrlContent, fetchPublicWebPageContent };
 
 function shouldPreserveVerifiedWebPayload(
   entity: Partial<PageEntity | SubstackPostEntity>,
@@ -193,107 +167,6 @@ function shouldPreserveVerifiedWebPayload(
     ) ?? false
   );
 }
-
-export async function runQueuedSaveContentBulkImport(
-  input: SaveContentBulkImportDrainInput,
-  deps: FunctionHandlerDeps,
-): Promise<SaveContentBulkImportDrainOutput> {
-  const config = getSaveContentBulkImportDrainConfig(input);
-  const pendingItems: QueuedSaveContentBulkImportItemRow[] = [];
-  const activeItems = new Map<string, Promise<void>>();
-  const touchedParentRequestIds = new Set<string>();
-  let hasLoadedInitialQueue = false;
-  let exhaustedQueue = false;
-  let claimed = 0;
-  let completed = 0;
-  let failed = 0;
-
-  const loadMoreItems = async (): Promise<void> => {
-    const limit = hasLoadedInitialQueue
-      ? config.refillBatchSize
-      : config.initialClaimBatchSize;
-    hasLoadedInitialQueue = true;
-    const items = await listQueuedSaveContentBulkImportItems({
-      deps,
-      limit,
-      parentRequestId: input.parentRequestId,
-      staleAfterMs: config.staleAfterMs,
-    });
-    if (items.length === 0) {
-      exhaustedQueue = true;
-      return;
-    }
-    pendingItems.push(...items);
-  };
-
-  const startNextItems = (): void => {
-    while (activeItems.size < config.concurrency && pendingItems.length > 0) {
-      const item = pendingItems.shift();
-      if (!item || activeItems.has(item.id)) {
-        continue;
-      }
-
-      const promise = deps.pageInteractionsRuntimeWorkflow
-        .processQueuedSaveContentBulkImportItem({
-          deps,
-          itemRequestId: item.id,
-          staleAfterMs: config.staleAfterMs,
-          saveContentEntityWithProcessingRequest:
-            createSaveContentWorkflowPorts()
-              .saveContentEntityWithProcessingRequest,
-        })
-        .then((result) => {
-          if (!result.claimed) {
-            return;
-          }
-          claimed += 1;
-          completed += 1;
-          if (result.failed) {
-            failed += 1;
-          }
-          if (result.parentRequestId) {
-            touchedParentRequestIds.add(result.parentRequestId);
-          }
-        })
-        .finally(() => {
-          activeItems.delete(item.id);
-        });
-
-      activeItems.set(item.id, promise);
-    }
-  };
-
-  while (true) {
-    if (pendingItems.length === 0 && !exhaustedQueue) {
-      await loadMoreItems();
-    }
-
-    startNextItems();
-
-    if (activeItems.size === 0) {
-      if (exhaustedQueue) {
-        break;
-      }
-      continue;
-    }
-
-    await Promise.race(activeItems.values());
-  }
-
-  for (const parentRequestId of touchedParentRequestIds) {
-    await deps.pageInteractionsRuntimeWorkflow.refreshSaveContentBulkImportParent(
-      {
-        deps,
-        parentRequestId,
-      },
-    );
-  }
-
-  return { claimed, completed, failed };
-}
-
-export { ensureContentEntityRequiredEnrichment };
-export { getContentEntityById };
 
 type SaveContentEntityOptions = {
   source?: string;
@@ -491,48 +364,6 @@ function createSaveContentWorkflowPorts(): SaveContentWorkflowPorts {
     fetchPublicUrlContent,
     fetchPublicWebPageContent,
   };
-}
-
-export async function replaySaveContentProcessingRequest(
-  requestId: string,
-  deps: FunctionHandlerDeps,
-): Promise<SaveContentOutput | SaveContentUrlOutput> {
-  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
-  const request = await contentProcessing.loadContentProcessingRequest({
-    deps,
-    requestId,
-  });
-  if (!request) {
-    throw new Error(`Content processing request ${requestId} not found`);
-  }
-
-  const originalPayload = request.original_payload;
-  assertSaveContentItemReplayPayload(originalPayload);
-  const replayPayload = withForcedRetryProcessing(originalPayload);
-  const replayRequest = await contentProcessing.createContentProcessingRequest({
-    deps,
-    payload: replayPayload,
-    parentRequestId: requestId,
-    source: "save-content-entity-replay",
-    ...(request.migration_run_id &&
-    request.migration_item_id &&
-    request.migration_item_kind
-      ? {
-          migration: {
-            runId: request.migration_run_id,
-            itemId: request.migration_item_id,
-            itemKind: request.migration_item_kind,
-          },
-        }
-      : {}),
-    userId: request.user_id ?? deps.userId ?? null,
-  });
-
-  return saveContentEntityWithProcessingRequest({
-    payload: replayPayload,
-    deps,
-    processingRequestId: replayRequest.id,
-  });
 }
 
 async function retryFailedSaveContentProcessingRequest(

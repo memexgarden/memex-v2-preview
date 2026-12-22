@@ -83,7 +83,7 @@ function resolvePreviewImageUrl(
   }
 }
 
-export function extractSocialPreviewImageUrl(params: {
+function extractSocialPreviewImageUrl(params: {
   html?: string;
   pageUrl?: string;
   fallbackImageUrl?: string;

@@ -10,8 +10,6 @@ import type {
 import { saveContentEntityFunction } from "../logic/save-content-entity-logic";
 import { withMemexGardenContent } from "../../content-api/handlers/with-memex-garden-content";
 
-export { SaveContentByUrlLogic } from "../logic/save-content-by-url-logic";
-
 export async function saveContentByUrl(
   input: SaveContentByUrlInput,
   deps: FunctionHandlerDeps,

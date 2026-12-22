@@ -9,8 +9,6 @@ import type {
 import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
 import { ContentEnrichmentLogic } from "../logic/content-enrichment-logic";
 
-export { ContentEnrichmentLogic } from "../logic/content-enrichment-logic";
-
 export async function enrichContent(
   payload: EnrichContentInput,
   deps: FunctionHandlerDeps,

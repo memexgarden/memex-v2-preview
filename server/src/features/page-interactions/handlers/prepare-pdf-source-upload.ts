@@ -7,8 +7,6 @@ import type {
   PreparePdfSourceUploadOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 
-export { PreparePdfSourceUploadLogic } from "../logic/prepare-pdf-source-upload-logic";
-
 export async function preparePdfSourceUpload(
   input: PreparePdfSourceUploadInput,
   deps: FunctionHandlerDeps,

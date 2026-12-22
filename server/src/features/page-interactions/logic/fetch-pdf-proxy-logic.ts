@@ -109,9 +109,7 @@ function isPdfLikeContentType(contentType: string | null): boolean {
   );
 }
 
-export function shouldInspectPdfMagicBytes(
-  rangeHeader: string | null,
-): boolean {
+function shouldInspectPdfMagicBytes(rangeHeader: string | null): boolean {
   if (!rangeHeader) {
     return true;
   }

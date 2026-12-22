@@ -7,9 +7,6 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
-import { DeleteContentEntityLogic } from "../logic/delete-content-entity-logic";
-
-export { DeleteContentEntityLogic };
 
 export async function deleteContentEntity(
   input: DeleteContentEntityInput,

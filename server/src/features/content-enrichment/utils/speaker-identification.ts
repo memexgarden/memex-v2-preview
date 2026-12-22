@@ -404,7 +404,7 @@ async function callSpeakerJson(params: {
   return null;
 }
 
-export async function extractSpeakerCandidatesFromContext(params: {
+async function extractSpeakerCandidatesFromContext(params: {
   deps: SpeakerIdentificationDeps;
   context: SpeakerContextInput;
 }): Promise<SpeakerIdentityCandidate[]> {
