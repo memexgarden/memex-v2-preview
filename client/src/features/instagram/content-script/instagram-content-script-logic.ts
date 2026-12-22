@@ -3,7 +3,7 @@ import {
   parseInstagramContentUrl,
   type ParsedInstagramUrl,
 } from "@app/common/utils/url-utils/instagram-url";
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
 
 export interface InstagramContentScriptInteractionEvent {
@@ -50,14 +50,16 @@ function getPostUrlFromUrl(url: string): string | null {
   return buildCanonicalInstagramPostUrl(parsed);
 }
 
-export class InstagramContentScriptLogic {
-  readonly events = new EventEmitter<InstagramContentScriptInteractionEvent>();
-
-  constructor(public deps: ContentScriptServicesDeps) {
-    this.setup();
+export class InstagramContentScriptLogic extends Logic<
+  ContentScriptServicesDeps,
+  Record<string, never>,
+  InstagramContentScriptInteractionEvent
+> {
+  constructor(deps: ContentScriptServicesDeps) {
+    super({ deps, initialState: {} });
   }
 
-  private setup(): void {
+  protected override async onInitialize(): Promise<void> {
     if (!isInstagramHost(window.location?.hostname)) {
       return;
     }
@@ -65,7 +67,7 @@ export class InstagramContentScriptLogic {
     this.deps.document.addEventListener(
       "click",
       (event) => this.handleClick(event),
-      true,
+      { capture: true, signal: this.signal },
     );
   }
 

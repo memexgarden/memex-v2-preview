@@ -32,6 +32,7 @@ export function getSiteLogics(
 ): LogicPluginLifecycle[] {
   return [
     services.reddit,
+    services.instagram,
     {
       initialize: async () => {},
       cleanup: async () => {
