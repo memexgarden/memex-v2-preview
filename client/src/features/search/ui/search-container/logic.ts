@@ -259,6 +259,7 @@ import { createSearchRelatedContent } from "./search-related-content";
 import { createSearchResultProcessing } from "./search-result-processing";
 import { createSearchScopedContentSet } from "./search-scoped-content-set";
 import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
+import { createSearchMobileShare } from "./search-mobile-share";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -369,6 +370,10 @@ export class SearchLogic extends Logic<
     recordUrlIngestionSuccess: (...args) =>
       this.recordUrlIngestionSuccess(...args),
   });
+  private readonly mobileShare = createSearchMobileShare({
+    ...this.core,
+    inbox: () => this.inbox,
+  });
   private inputsReady = false;
   private pendingScopeRefresh = false;
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
@@ -417,63 +422,8 @@ export class SearchLogic extends Logic<
     userId: string | undefined;
     window: Window | null;
   } | null = null;
-
-  private getPendingMobileSharePayload = async (): Promise<
-    string | null | undefined
-  > => {
-    const signal = this.signal;
-    let payload: string | null | undefined;
-    const readPromise = this.pendingMobileShareRead.then(async () => {
-      if (signal.aborted) return;
-      await this.executeTask("readMobileShare", async () => {
-        try {
-          payload =
-            await this.deps.bgModules.searchPersistence.getPendingMobileSharePayload();
-        } catch (error) {
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search:read-mobile-share",
-              errorClass: "yellow",
-            },
-          });
-          if (!signal.aborted) {
-            this.currentInputs.events.emitDetached({
-              type: "showError",
-              errorCategory: "yellow",
-              message: "Could not read the pending share.",
-            });
-          }
-          throw error;
-        }
-      });
-    });
-    this.pendingMobileShareRead = readPromise;
-    await readPromise;
-    return signal.aborted ? undefined : payload;
-  };
-
-  removePendingMobileSharePayload = async (): Promise<void> => {
-    let failure: { error: unknown } | undefined;
-    const removePromise = this.pendingMobileShareRemoval.then(async () => {
-      const removal =
-        this.deps.bgModules.searchPersistence.removePendingMobileSharePayload();
-      await this.executeTask("removeMobileShare", async () => {
-        await removal;
-      });
-      try {
-        await removal;
-      } catch (error) {
-        failure = { error };
-      }
-    });
-    this.pendingMobileShareRemoval = removePromise;
-    await removePromise;
-    if (failure != null) {
-      throw failure.error;
-    }
-  };
+  removePendingMobileSharePayload =
+    this.mobileShare.removePendingMobileSharePayload;
 
   private getSelectionState(state = this.state, props = this.currentInputs) {
     if (props.selectionController != null) {
@@ -542,7 +492,6 @@ export class SearchLogic extends Logic<
     callback: SearchLogicProps["onNotesViewStateChange"];
     key: string;
   } | null = null;
-  private lastProcessedSharedImportKey: string | null = null;
   private lastNotesViewContentEntity: unknown = undefined;
   private hasPendingLoadMoreRequest = false;
   private isPullRefreshLoadPending = false;
@@ -928,176 +877,7 @@ export class SearchLogic extends Logic<
       }
     }
   }
-
-  /** Imports what the mobile share sheet left in the URL, window or storage. */
-  consumeMobileSharedUrls = async (): Promise<void> => {
-    const query = new URLSearchParams(window.location.search);
-    const shareNonce = query.get("mobile_share_nonce")?.trim() ?? "";
-    const sharedItems = query
-      .getAll("dataUrl")
-      .map((value) => normalizeMobileSharedItem(value))
-      .filter((item): item is MobileSharedPayloadItem => item != null);
-    let persistedShareUrl: string | undefined;
-    let persistedShareNonce: string | undefined;
-    const pushSharedItem = (item: MobileSharedPayloadItem) => {
-      if (
-        !sharedItems.some(
-          (existingItem) =>
-            existingItem.kind === item.kind &&
-            ("id" in item
-              ? "id" in existingItem && existingItem.id === item.id
-              : "value" in existingItem &&
-                existingItem.placeholderId === item.placeholderId &&
-                existingItem.recipientUserId === item.recipientUserId &&
-                existingItem.value === item.value),
-        )
-      ) {
-        sharedItems.push(item);
-      }
-    };
-    const globalPayload = (window as unknown as Record<string, unknown>)[
-      MOBILE_SHARE_WINDOW_KEY
-    ];
-    getMobileSharedItemsFromPayload(globalPayload).forEach(pushSharedItem);
-    const rawPayload = await this.getPendingMobileSharePayload();
-    if (this.signal.aborted) return;
-    if (rawPayload) {
-      const parsed = parsePersistedMobileSharePayload(rawPayload);
-      if (typeof parsed === "string") {
-        persistedShareUrl = parsed.trim();
-      } else if (parsed != null && typeof parsed === "object") {
-        const parsedPayload = parsed as {
-          items?: unknown;
-          url?: unknown;
-          nonce?: unknown;
-        };
-        persistedShareUrl =
-          typeof parsedPayload.url === "string"
-            ? parsedPayload.url.trim()
-            : undefined;
-        persistedShareNonce =
-          typeof parsedPayload.nonce === "string"
-            ? parsedPayload.nonce.trim()
-            : undefined;
-      }
-      getMobileSharedItemsFromPayload(parsed).forEach(pushSharedItem);
-      if (persistedShareUrl && isHttpUrl(persistedShareUrl)) {
-        pushSharedItem({
-          kind: "url",
-          value: persistedShareUrl,
-        });
-      }
-    }
-    if (sharedItems.length === 0) {
-      return;
-    }
-    const importKey = `${shareNonce || persistedShareNonce || ""}::${sharedItems
-      .map((item) =>
-        "id" in item
-          ? `${item.kind}:${item.id}`
-          : [
-              item.kind,
-              item.placeholderId ?? "",
-              item.recipientUserId ?? "",
-              "fileName" in item ? (item.fileName ?? "") : "",
-              item.value.slice(0, 64),
-              item.value.length,
-            ].join(":"),
-      )
-      .join("|")}`;
-    if (this.lastProcessedSharedImportKey === importKey) {
-      return;
-    }
-    this.lastProcessedSharedImportKey = importKey;
-    let recipientBeforeProfileLoad: string | undefined;
-    const { user, hasAuthSession } = this.deps.globalLogic.state;
-    if (
-      user == null &&
-      hasAuthSession !== false &&
-      sharedItems.some(
-        (item) => "recipientUserId" in item && item.recipientUserId,
-      )
-    ) {
-      try {
-        recipientBeforeProfileLoad = (
-          await this.deps.bgModules.auth.getCurrentAuthUser()
-        )?.uid;
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search:check-mobile-share-recipient",
-            errorClass: "yellow",
-          },
-        });
-      }
-      if (this.signal.aborted) return;
-    }
-    const inputs = this.currentInputs;
-    void dispatchMobileSharedImports({
-      items: sharedItems,
-      importSharedUrl: (url, expectedUserId) =>
-        this.importSharedUrl(url, [], expectedUserId),
-      importSharedImages: inputs.onImportSharedImages,
-      importSharedImagePlaceholder: (item) => {
-        inputs.events.emitDetached({
-          type: "dashboardMobileImageFetchStarted",
-          tempId: item.id,
-          fileName: item.fileName,
-          createdAt: Date.now(),
-        });
-      },
-      finishSharedImagePlaceholder: (id) => {
-        inputs.events.emitDetached({
-          type: "dashboardMobileImageFetchFinished",
-          tempId: id,
-        });
-      },
-      getCurrentUserId: () => {
-        const { user, hasAuthSession } = this.deps.globalLogic.state;
-        if (this.signal.aborted || hasAuthSession === false) {
-          return undefined;
-        }
-        return user?.id ?? recipientBeforeProfileLoad;
-      },
-      onSharedImageCancelled: () => {
-        if (this.signal.aborted) return;
-        inputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Your account or server changed. Share the image again.",
-        });
-      },
-    }).catch((error) => {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search:import-mobile-share",
-          errorClass: "yellow",
-        },
-      });
-      if (this.signal.aborted) return;
-      inputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: normalizeErrorMessage(error, "Could not import the share."),
-      });
-    });
-    query.delete("dataUrl");
-    query.delete("mobile_share_nonce");
-    Reflect.deleteProperty(
-      window as unknown as Record<string, unknown>,
-      MOBILE_SHARE_WINDOW_KEY,
-    );
-    if (rawPayload !== undefined) {
-      await this.removePendingMobileSharePayload();
-    }
-    const nextSearch = query.toString();
-    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
-    window.history.replaceState(window.history.state, "", nextUrl);
-  };
+  consumeMobileSharedUrls = this.mobileShare.consumeMobileSharedUrls;
 
   /**
    * Loads the next page when the load-more sentinel is near the visible area
@@ -3109,8 +2889,6 @@ export class SearchLogic extends Logic<
     this.setState({ dragSelection: selection });
   }
   private libraryBrowseCursor?: string;
-  private pendingMobileShareRead: Promise<void> = Promise.resolve();
-  private pendingMobileShareRemoval: Promise<void> = Promise.resolve();
   private pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
   private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
     null;
@@ -3999,8 +3777,7 @@ export class SearchLogic extends Logic<
 
     return initialResultsPromise;
   }
-
-  async recordUrlIngestionFailure(params: {
+  recordUrlIngestionFailure(params: {
     url: string;
     normalized_url?: string;
     content_type: FailedUrlInboxEntry["content_type"];
@@ -4008,49 +3785,24 @@ export class SearchLogic extends Logic<
     failure_code?: string;
     failure_message: string;
   }) {
-    void params;
-    await this.inbox.loadFailedUrlInboxEntries();
+    return this.mobileShare.recordUrlIngestionFailure(params);
   }
-
-  async recordUrlIngestionSuccess(params: {
-    normalizedUrl: string;
-  }): Promise<void> {
-    await this.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntryByNormalizedUrl(
-      {
-        normalizedUrl: params.normalizedUrl,
-      },
-    );
-    this.setState({
-      failedUrlInboxEntries: this.state.failedUrlInboxEntries.filter(
-        (entry) => entry.normalized_url !== params.normalizedUrl,
-      ),
-    });
+  recordUrlIngestionSuccess(params: { normalizedUrl: string }): Promise<void> {
+    return this.mobileShare.recordUrlIngestionSuccess(params);
   }
-
-  async importSharedUrls(urls: string[], tagIds: string[] = []): Promise<void> {
-    await this.deps.globalLogic.importDashboardUrls({
-      urls,
-      tagIds,
-      source: "dashboard-manual",
-      trigger: "search-bar",
-    });
+  importSharedUrls(urls: string[], tagIds?: string[]): Promise<void> {
+    return this.mobileShare.importSharedUrls(urls, tagIds);
   }
   retryFailedUrlInboxEntry = this.inbox.retryFailedUrlInboxEntry;
   readonly failedUrlInboxAnchor = this.inbox.failedUrlInboxAnchor;
   setIsFailedUrlInboxPopoverOpen = this.inbox.setIsFailedUrlInboxPopoverOpen;
   removeFailedUrlInboxEntry = this.inbox.removeFailedUrlInboxEntry;
-
-  async importSharedUrl(
+  importSharedUrl(
     url: string,
-    tagIds: string[] = [],
+    tagIds?: string[],
     expectedUserId?: string,
   ): Promise<void> {
-    await this.deps.globalLogic.importDashboardUrls({
-      urls: [url],
-      tagIds,
-      source: "mobile-share",
-      expectedUserId,
-    });
+    return this.mobileShare.importSharedUrl(url, tagIds, expectedUserId);
   }
 
   updateDragSelection(
