@@ -1,9 +1,6 @@
 import {
-  DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
   mapPdfContentIdDeterministicForWorker,
-  getCanonicalPdfSourceStoragePath,
   contentEntityRowToPdfEntity,
-  isUniqueConstraintError,
 } from ".";
 import {
   triggerIndexContentBestEffort,
@@ -15,6 +12,7 @@ import {
   insertCanonicalPdfContentEntity,
 } from "./pdf-content-entity-operations";
 import { savePdfCoverImageBestEffort } from "./pdf-cover-saving";
+import { isUniqueConstraintError } from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeSourceOptions,
@@ -25,6 +23,7 @@ import {
   createPdfIngestionJobForInitialize,
   initializePdfIngestionJob,
 } from "./pdf-job-initialization";
+import { DEFAULT_PAGE_JOB_MAX_ATTEMPTS } from "./pdf-page-scheduling";
 import {
   canonicalizePdfSourceObjectBestEffort,
   uploadPdfSourceBytes,
@@ -34,6 +33,7 @@ import {
   loadInitializePdfSourceBytes,
   openPdfSourceDocumentBytes,
 } from "./pdf-source-opening";
+import { getCanonicalPdfSourceStoragePath } from "./pdf-storage-locations";
 
 type PdfSourceInitializationDeps = Pick<
   PdfIngestionOperationContext,

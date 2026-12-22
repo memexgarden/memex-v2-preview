@@ -7,12 +7,12 @@ import {
   getGlobalImageAssetPath,
 } from "@app/common/utils/image-url";
 import type { PdfRasterImage, PdfMetadata } from "../types";
+import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { toBase64 } from "./pdf-raster-images";
 import {
   DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET,
   DEFAULT_PDF_COVER_STORAGE_BUCKET,
-} from ".";
-import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
-import { toBase64 } from "./pdf-raster-images";
+} from "./pdf-storage-locations";
 
 function buildPdfImageSelectorContentId({
   pdfContentEntityId,

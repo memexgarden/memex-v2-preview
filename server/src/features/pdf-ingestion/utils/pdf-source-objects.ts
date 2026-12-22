@@ -1,4 +1,5 @@
-import { throwIfDatabaseError, hasPdfMagicBytes } from ".";
+import { hasPdfMagicBytes } from ".";
+import { throwIfDatabaseError } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 
 type PdfSourceObjectsDeps = Pick<

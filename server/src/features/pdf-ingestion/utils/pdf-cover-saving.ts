@@ -1,5 +1,4 @@
 import { getGlobalImageAssetPath } from "@app/common/utils/image-url";
-import { DEFAULT_PDF_COVER_STORAGE_BUCKET } from ".";
 import { patchContentEntityMetadata } from "./pdf-content-entity-operations";
 import type { PdfSavedCover } from "./pdf-ingestion-helpers";
 import type {
@@ -8,6 +7,7 @@ import type {
   PdfSaveCoverOptions,
   PdfSaveRenderedCoverOptions,
 } from "./pdf-ingestion-logic-types";
+import { DEFAULT_PDF_COVER_STORAGE_BUCKET } from "./pdf-storage-locations";
 
 type PdfCoverSavingDeps = Pick<
   PdfIngestionOperationContext,

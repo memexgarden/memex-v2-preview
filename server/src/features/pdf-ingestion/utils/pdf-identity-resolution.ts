@@ -2,9 +2,7 @@ import type { PdfIngestionJobRow, PdfMetadata } from "../types";
 import {
   mapUserLibraryIdDeterministicForWorker,
   mapPdfContentIdDeterministicForWorker,
-  getCanonicalPdfSourceStoragePath,
   getPdfIngestionJobOptions,
-  throwIfDatabaseError,
   mergeSourceUrls,
 } from ".";
 import {
@@ -12,9 +10,11 @@ import {
   loadContentEntityMetadata,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
+import { throwIfDatabaseError } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
 import { canonicalizePdfSourceObjectBestEffort } from "./pdf-source-objects";
+import { getCanonicalPdfSourceStoragePath } from "./pdf-storage-locations";
 
 type PdfIdentityResolutionDeps = Pick<
   PdfIngestionOperationContext,

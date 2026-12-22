@@ -1,6 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { PdfIngestionRunnerConfig, PdfIngestionRunner } from "../types";
-import { DEFAULT_PDF_SOURCE_STORAGE_BUCKET } from "../utils";
 import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
@@ -78,12 +77,7 @@ import {
   openPdfSourceDocumentBytes,
   openPdfIngestionJobDocument,
 } from "../utils/pdf-source-opening";
-
-export {
-  splitEvenly,
-  buildPdfPageProcessingPlan,
-  getCanonicalPdfContentEntityIdFromSourcePath,
-} from "../utils";
+import { DEFAULT_PDF_SOURCE_STORAGE_BUCKET } from "../utils/pdf-storage-locations";
 
 type InputOf<Operation extends (...args: never[]) => unknown> =
   Parameters<Operation>[1];

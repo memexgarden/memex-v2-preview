@@ -4,12 +4,12 @@ import type {
   PdfLlmUsage,
   PdfPageOutcomes,
 } from "../types";
+import { getPageJobErrorMessage } from "./pdf-ingestion-errors";
+import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import {
-  getPageJobErrorMessage,
   calculatePageRetryDelayMs,
   buildPdfPageProcessingPlan,
-} from ".";
-import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+} from "./pdf-page-scheduling";
 
 export type PdfLaneOptions = {
   lane: PdfPageLane;

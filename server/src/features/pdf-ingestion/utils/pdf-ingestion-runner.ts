@@ -4,11 +4,11 @@ import type {
   PdfIngestionRunResult,
   PdfIngestionRunner,
 } from "../types";
-import { normalizeError } from ".";
 import {
   triggerAutoTagContentBestEffort,
   triggerIndexContentBestEffort,
 } from "./pdf-content-dispatch";
+import { normalizeError } from "./pdf-ingestion-errors";
 import type {
   PdfAutoTagContentDispatch,
   PdfIndexContentDispatch,

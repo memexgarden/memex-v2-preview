@@ -2,7 +2,6 @@ import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/
 import {
   PDF_METADATA_EXTRACTION_PAGE_LIMIT,
   hasCompletedPdfMetadataExtraction,
-  emptyPdfLlmUsage,
   getPdfMetadataRequiredPageCount,
   PDF_METADATA_EXTRACTION_MAX_CHARS,
   PDF_GENERATED_ABSTRACT_TARGET_WORDS,
@@ -12,6 +11,7 @@ import {
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { emptyPdfLlmUsage } from "./pdf-llm-usage";
 import { parsePdfMetadataExtractionResponse } from "./pdf-metadata-extraction-response";
 import {
   normalizeMetadataString,

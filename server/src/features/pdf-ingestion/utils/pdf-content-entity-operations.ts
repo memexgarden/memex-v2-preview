@@ -1,12 +1,14 @@
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
 import type { PdfMetadata } from "../types";
 import {
-  isUniqueConstraintError,
-  throwIfDatabaseError,
   contentEntityRowToPdfEntity,
   stripContentEntityColumns,
   getSourceUrlsForInitialize,
 } from ".";
+import {
+  isUniqueConstraintError,
+  throwIfDatabaseError,
+} from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeSourceOptions,

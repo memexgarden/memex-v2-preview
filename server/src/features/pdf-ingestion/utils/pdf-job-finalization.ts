@@ -1,9 +1,5 @@
 import type { PdfIngestionStageResult } from "../types";
-import {
-  emptyPdfLlmUsage,
-  addPdfUsage,
-  PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-} from ".";
+import { PDF_METADATA_EXTRACTION_PAGE_LIMIT } from ".";
 import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
@@ -13,6 +9,7 @@ import type {
   PdfIngestionOperationContext,
   PdfFinalizeJobOptions,
 } from "./pdf-ingestion-logic-types";
+import { emptyPdfLlmUsage, addPdfUsage } from "./pdf-llm-usage";
 import { enrichPdfMetadataFromFirstPagesBestEffort } from "./pdf-metadata-enrichment";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
 import { DEFAULT_PDF_VISION_MODEL } from "./pdf-vision-model";

@@ -6,12 +6,6 @@ import type {
   PdfPageJobRow,
 } from "../types";
 import {
-  normalizeClaimedPageRow,
-  addUsageToMap,
-  PDF_PAGE_LANE_ACTIVE_LIMIT,
-  emptyPdfLlmUsage,
-} from ".";
-import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
 } from "./pdf-content-dispatch";
@@ -20,7 +14,12 @@ import type {
   PdfPageBatchOptions,
 } from "./pdf-ingestion-logic-types";
 import { finalizePdfIngestionJob } from "./pdf-job-finalization";
+import { addUsageToMap, emptyPdfLlmUsage } from "./pdf-llm-usage";
 import { createPageFailureOutcome } from "./pdf-page-lanes";
+import {
+  normalizeClaimedPageRow,
+  PDF_PAGE_LANE_ACTIVE_LIMIT,
+} from "./pdf-page-scheduling";
 import { processSinglePdfPage } from "./pdf-page-transcription";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
 import {

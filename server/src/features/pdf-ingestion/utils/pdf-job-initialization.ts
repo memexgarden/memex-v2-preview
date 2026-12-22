@@ -1,9 +1,5 @@
 import type { PdfIngestionJobRow, PdfIngestionStageResult } from "../types";
-import {
-  getPdfIngestionJobOptions,
-  emptyPdfLlmUsage,
-  getErrorMessage,
-} from ".";
+import { getPdfIngestionJobOptions } from ".";
 import {
   triggerIndexContentBestEffort,
   triggerAutoTagContentBestEffort,
@@ -14,6 +10,7 @@ import {
   patchPdfSourceFingerprintBestEffort,
 } from "./pdf-content-entity-operations";
 import { resolvePdfContentIdentity } from "./pdf-identity-resolution";
+import { getErrorMessage } from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeJobOptions,
@@ -24,6 +21,7 @@ import {
   finalizePdfIngestionJob,
   fetchPdfIngestionJob,
 } from "./pdf-job-finalization";
+import { emptyPdfLlmUsage } from "./pdf-llm-usage";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
 import {
   DEFAULT_PDF_VISION_MODEL,

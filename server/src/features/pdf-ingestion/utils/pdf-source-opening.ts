@@ -3,10 +3,9 @@ import {
   hasPdfMagicBytes,
   resolveInitializeSourceUrl,
   hashPdfBytes,
-  LEGACY_PDF_SOURCE_STORAGE_BUCKET,
   getPdfIngestionJobSourceUrl,
-  normalizeError,
 } from ".";
+import { normalizeError } from "./pdf-ingestion-errors";
 import type { PdfLoadedSource } from "./pdf-ingestion-helpers";
 import type {
   PdfIngestionOperationContext,
@@ -18,6 +17,7 @@ import {
   downloadPdfSourceStorageBytes,
   uploadPdfSourceBytes,
 } from "./pdf-source-objects";
+import { LEGACY_PDF_SOURCE_STORAGE_BUCKET } from "./pdf-storage-locations";
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 const PDF_SOURCE_MAX_BYTES = 150 * 1024 * 1024;
