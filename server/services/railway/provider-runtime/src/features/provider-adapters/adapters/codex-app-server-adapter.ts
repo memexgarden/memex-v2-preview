@@ -17,13 +17,17 @@ import type {
   AiExecutionApprovalDecision,
   AiExecution,
 } from "../../core/types";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
 import { buildCurrentTurn } from "./prompt";
-import { toHttpMcpServers } from "./mcp";
 import type { ProcessLaunchSpec } from "../../provider-execution/utils/process-executor";
 import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 import { codexCapabilities } from "./codex-capabilities";
 import { getMcpToolFailureMessage } from "./codex-app-server-adapter-helpers";
+import {
+  codexInterruptMessage,
+  codexLaunchArgs,
+  codexThreadMessage,
+  codexTurnMessage,
+} from "../utils/codex-messages";
 
 const STEERING_RESPONSE_TIMEOUT_MS = 10_000;
 
@@ -63,40 +67,7 @@ export class CodexProtocolSession implements ProviderProtocolSession {
     this.turnInput = buildCurrentTurn(context.execution.request);
     this.launchSpec = {
       command: "codex",
-      // Memex injects MCP servers explicitly, so Codex does not need to
-      // clone its plugin catalog into every disposable runtime home.
-      args: [
-        "app-server",
-        // Provider runs must use the MCP servers injected for this
-        // execution. Account-level ChatGPT apps are outside Memex's
-        // source, auth, and citation lifecycle and can otherwise win
-        // tool selection over the injected Memex gateway.
-        "--disable",
-        "apps",
-        "--disable",
-        "remote_plugin",
-        "--disable",
-        "plugins",
-        // Codex runs as this server's own user, so every tool that
-        // runs commands or reads files here stays off. Hosted web
-        // search runs on OpenAI's side; Memex tools come over MCP.
-        "--disable",
-        "shell_tool",
-        "--disable",
-        "view_image",
-        "--disable",
-        "image_generation",
-        "--disable",
-        "multi_agent",
-        "--disable",
-        "hooks",
-        "-c",
-        "agents.enabled=false",
-        "-c",
-        isProviderWebSearchEnabled(context)
-          ? 'web_search="live"'
-          : 'web_search="disabled"',
-      ],
+      args: codexLaunchArgs({ webSearch: isProviderWebSearchEnabled(context) }),
       cwd: context.workspace,
       env: this.authEnv(context),
       initialMessages: [
@@ -157,7 +128,10 @@ export class CodexProtocolSession implements ProviderProtocolSession {
       );
     }
     if (record.id === "initialize") {
-      return { events: [], outboundMessages: [this.startThreadMessage()] };
+      return {
+        events: [],
+        outboundMessages: [codexThreadMessage(this.context)],
+      };
     }
     if (record.id === "thread") {
       const thread = getRecord(result.thread);
@@ -169,7 +143,9 @@ export class CodexProtocolSession implements ProviderProtocolSession {
       return {
         events: [],
         nativeSessionId: this.threadId,
-        outboundMessages: [this.startTurnMessage(this.threadId)],
+        outboundMessages: [
+          this.startTurnMessage(this.threadId, this.turnInput),
+        ],
       };
     }
     if (record.id === "turn") {
@@ -183,7 +159,7 @@ export class CodexProtocolSession implements ProviderProtocolSession {
         events: [],
         nativeExecutionId: this.turnId,
         outboundMessages: this.cancelRequested
-          ? [this.interruptMessage(this.threadId!, this.turnId)]
+          ? [codexInterruptMessage(this.threadId!, this.turnId)]
           : undefined,
       };
     }
@@ -471,79 +447,7 @@ export class CodexProtocolSession implements ProviderProtocolSession {
       this.cancelRequested = true;
       return undefined;
     }
-    return this.interruptMessage(this.threadId, this.turnId);
-  }
-
-  private interruptMessage(threadId: string, turnId: string): unknown {
-    return {
-      jsonrpc: "2.0",
-      id: `cancel:${turnId}`,
-      method: "turn/interrupt",
-      params: { threadId, turnId },
-    };
-  }
-
-  private startThreadMessage(): unknown {
-    const config = {
-      // Model tool mode can override feature flags. Force the Memex
-      // namespace to remain direct on starts and resumes. A dotted key,
-      // because a `features` table would replace the --disable flags.
-      "features.code_mode.direct_only_tool_namespaces": ["mcp__memex__"],
-      mcp_servers: Object.fromEntries(
-        toHttpMcpServers(this.context.execution.request.mcpPolicy.servers).map(
-          (server) => [
-            server.id,
-            {
-              url: server.url,
-              http_headers: server.headers,
-              required: true,
-              ...(server.id === "memex"
-                ? {
-                    enabled_tools: [
-                      "discover_actions",
-                      "read_action",
-                      "write_action",
-                    ],
-                  }
-                : {}),
-              // The Memex gateway applies the action catalogue's
-              // authorization and approval policy for each resolved
-              // action, including the split read and write tools.
-              default_tools_approval_mode: "approve",
-            },
-          ],
-        ),
-      ),
-    };
-    if (this.context.session.nativeSessionId) {
-      return {
-        jsonrpc: "2.0",
-        id: "thread",
-        method: "thread/resume",
-        params: {
-          threadId: this.context.session.nativeSessionId,
-          cwd: this.context.workspace,
-          sandbox: "read-only",
-          config,
-        },
-      };
-    }
-    return {
-      jsonrpc: "2.0",
-      id: "thread",
-      method: "thread/start",
-      params: {
-        cwd: this.context.workspace,
-        model:
-          this.getMetadataString("model") ===
-          AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID
-            ? undefined
-            : this.getMetadataString("model"),
-        approvalPolicy: "on-request",
-        sandbox: "read-only",
-        config,
-      },
-    };
+    return codexInterruptMessage(this.threadId, this.turnId);
   }
 
   prepareFollowUpTurn(text: string): unknown | undefined {
@@ -553,38 +457,12 @@ export class CodexProtocolSession implements ProviderProtocolSession {
     return this.startTurnMessage(this.threadId, text);
   }
 
-  private startTurnMessage(threadId: string, text = this.turnInput): unknown {
-    const thinkingLevel = this.getMetadataString("thinkingLevel");
-    const fastServiceTier =
-      this.getMetadataString("speed") === "fast"
-        ? this.getMetadataString("fastServiceTier")
-        : undefined;
-    return {
-      jsonrpc: "2.0",
-      id: "turn",
-      method: "turn/start",
-      params: {
-        threadId,
-        input: [{ type: "text", text }],
-        effort:
-          thinkingLevel === "none" ||
-          thinkingLevel === "minimal" ||
-          thinkingLevel === "low" ||
-          thinkingLevel === "medium" ||
-          thinkingLevel === "high" ||
-          thinkingLevel === "xhigh" ||
-          thinkingLevel === "max"
-            ? thinkingLevel
-            : undefined,
-        // The tier applies to later turns of the thread too, so a
-        // standard turn clears the fast tier of a resumed thread.
-        serviceTier: fastServiceTier ?? null,
-        outputSchema:
-          this.context.execution.request.resultContract.type === "json"
-            ? this.context.execution.request.resultContract.schema
-            : undefined,
-      },
-    };
+  private startTurnMessage(threadId: string, text: string): unknown {
+    return codexTurnMessage({
+      request: this.context.execution.request,
+      threadId,
+      text,
+    });
   }
 
   private event(
@@ -610,11 +488,6 @@ export class CodexProtocolSession implements ProviderProtocolSession {
       ],
       terminalStatus: "failed",
     };
-  }
-
-  private getMetadataString(key: string): string | undefined {
-    const value = this.context.execution.request.metadata?.[key];
-    return typeof value === "string" ? value : undefined;
   }
 }
 
