@@ -149,7 +149,7 @@ export function createBackendStorage(
     ),
     contentProcessing: new ContentProcessingStorage(deps.db),
     mcpServer: new McpServerStorage(deps.db),
-    memexServices: new MemexServicesStorage(deps.db),
+    memexServices: new MemexServicesStorage({ db: deps.db }),
     settings: new SettingsStorage(deps.db),
     namedEntities: new NamedEntitiesStorage(deps.db),
     namedEntitiesIndexing: new NamedEntityIndexingStorage(deps.db),

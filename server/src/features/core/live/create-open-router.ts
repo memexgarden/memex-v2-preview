@@ -172,7 +172,7 @@ export function createOpenRouter(params: {
   const { db } = params;
   const openRouterKeyEncryptionKey = getEnv("OPENROUTER_KEY_ENCRYPTION_KEY");
   const memexServicesStorage =
-    params.memexServices ?? new MemexServicesStorage(db);
+    params.memexServices ?? new MemexServicesStorage({ db });
   const memexServicesCrypto = new ProviderCredentialCryptoService({
     encryptionKey: openRouterKeyEncryptionKey,
     encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",

@@ -31,7 +31,7 @@ export function createAdminRuntime(params: {
 }) {
   const { assertOrigin, authenticate } = createAdminRequestGuard(params.config);
   const memexServicesCredentials = new MemexServicesCredentialLogic({
-    storage: new MemexServicesStorage(createRoutedDatabaseClient()),
+    storage: new MemexServicesStorage({ db: createRoutedDatabaseClient() }),
     services: {
       crypto: new ProviderCredentialCryptoService({
         encryptionKey: params.config.openRouterKeyEncryptionKey,

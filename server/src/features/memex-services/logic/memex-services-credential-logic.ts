@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   MemexServicesCredential,
   MemexServicesCredentialKind,
@@ -19,8 +20,13 @@ type Dependencies = {
   };
 };
 
-export class MemexServicesCredentialLogic {
-  constructor(private readonly deps: Dependencies) {}
+export class MemexServicesCredentialLogic extends Logic<
+  Dependencies,
+  Record<string, never>
+> {
+  constructor(deps: Dependencies) {
+    super({ deps, initialState: {} });
+  }
 
   readCredentialKind(): Effect.Effect<
     MemexServicesCredentialKind | null,

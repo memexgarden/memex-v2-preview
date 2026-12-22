@@ -174,7 +174,7 @@ export function createContentApiWorkflow(
     memexGardenContent,
     prices: new MemexPricesLogic({
       memexGarden: selfHosted
-        ? new MemexPricesService(memexServicesOrigin)
+        ? new MemexPricesService({ hostedOrigin: memexServicesOrigin })
         : null,
       now: Date.now,
     }),

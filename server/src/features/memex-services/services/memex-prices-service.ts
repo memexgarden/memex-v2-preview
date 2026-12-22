@@ -6,20 +6,20 @@ import {
   type MemexPrices,
 } from "@app/common/features/memex-services/prices";
 import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import type { MemexPricesServiceInterface } from "../types";
 
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
-interface MemexPricesServiceInterface {
-  fetchPrices(): Effect.Effect<MemexPrices, Error>;
-}
-
 /** The prices that memex.garden publishes; they need no account. */
 export class MemexPricesService implements MemexPricesServiceInterface {
-  constructor(private readonly hostedOrigin: string) {}
+  constructor(private readonly deps: { hostedOrigin: string }) {}
 
   fetchPrices(): Effect.Effect<MemexPrices, Error> {
-    const url = resolveMemexApiUrl(this.hostedOrigin, MEMEX_PRICES_FUNCTION);
+    const url = resolveMemexApiUrl(
+      this.deps.hostedOrigin,
+      MEMEX_PRICES_FUNCTION,
+    );
     return Effect.acquireUseRelease(
       Effect.sync(() => new AbortController()),
       (controller) =>

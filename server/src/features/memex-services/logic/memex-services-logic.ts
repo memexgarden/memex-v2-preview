@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isConnectInstanceRequest,
   MEMEX_SERVICES_MARKUP,
@@ -116,8 +117,13 @@ function sha256Hex(value: string): Effect.Effect<string, unknown> {
 }
 
 /** The memex.garden side of Memex services. */
-export class MemexServicesLogic {
-  constructor(private readonly deps: Dependencies) {}
+export class MemexServicesLogic extends Logic<
+  Dependencies,
+  Record<string, never>
+> {
+  constructor(deps: Dependencies) {
+    super({ deps, initialState: {} });
+  }
 
   private assertHosted(): Effect.Effect<void, Error> {
     if (this.deps.selfHosted) {
