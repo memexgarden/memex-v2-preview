@@ -16,11 +16,11 @@ import {
   createRecordingThreadPersistence,
   makeExecutionEvent,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
+import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
 import {
-  setupChatStreamLifecycleTest,
   type ControlledExecutionStream,
   type StreamResponseShape,
-} from "./test-fixtures/ai-chat-stream-lifecycle-harness";
+} from "./test-fixtures/ai-chat-execution-stream";
 
 async function setupChatTest(
   options?: Parameters<typeof setupChatStreamLifecycleTest>[0],
