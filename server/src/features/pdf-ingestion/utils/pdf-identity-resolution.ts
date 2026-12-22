@@ -5,7 +5,6 @@ import {
   getCanonicalPdfSourceStoragePath,
   getPdfIngestionJobOptions,
   throwIfDatabaseError,
-  pdfMetadataObject,
   mergeSourceUrls,
 } from ".";
 import {
@@ -14,6 +13,7 @@ import {
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { pdfMetadataObject } from "./pdf-metadata-normalization";
 import { canonicalizePdfSourceObjectBestEffort } from "./pdf-source-objects";
 
 type PdfIdentityResolutionDeps = Pick<

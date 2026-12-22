@@ -7,8 +7,6 @@ import type {
 } from "../types";
 import {
   normalizeClaimedPageRow,
-  DEFAULT_PDF_VISION_MODEL,
-  DEFAULT_PDF_VISION_PROMPT,
   addUsageToMap,
   PDF_PAGE_LANE_ACTIVE_LIMIT,
   emptyPdfLlmUsage,
@@ -25,6 +23,10 @@ import { finalizePdfIngestionJob } from "./pdf-job-finalization";
 import { createPageFailureOutcome } from "./pdf-page-lanes";
 import { processSinglePdfPage } from "./pdf-page-transcription";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
+import {
+  DEFAULT_PDF_VISION_MODEL,
+  DEFAULT_PDF_VISION_PROMPT,
+} from "./pdf-vision-model";
 
 type PdfPageBatchDeps = Pick<
   PdfIngestionOperationContext,

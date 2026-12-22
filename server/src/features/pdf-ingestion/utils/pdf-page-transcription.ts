@@ -1,5 +1,4 @@
 import type { PdfLlmUsage } from "../types";
-import { extractPageMarkdown } from ".";
 import { saveRenderedPdfCoverImageBestEffort } from "./pdf-cover-saving";
 import { buildPdfImagePositionMetadata } from "./pdf-image-position";
 import { saveExtractedPdfImageSelector } from "./pdf-image-selector";
@@ -9,6 +8,7 @@ import type {
 } from "./pdf-ingestion-logic-types";
 import { openRouterChat } from "./pdf-open-router-chat";
 import { toBase64, PDF_RENDER_DPI } from "./pdf-raster-images";
+import { extractPageMarkdown } from "./pdf-vision-model";
 
 type PdfPageTranscriptionDeps = Pick<
   PdfIngestionOperationContext,

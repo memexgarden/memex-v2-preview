@@ -3,8 +3,6 @@ import {
   getPdfIngestionJobOptions,
   emptyPdfLlmUsage,
   getErrorMessage,
-  DEFAULT_PDF_VISION_MODEL,
-  DEFAULT_PDF_VISION_PROMPT,
 } from ".";
 import {
   triggerIndexContentBestEffort,
@@ -27,6 +25,10 @@ import {
   fetchPdfIngestionJob,
 } from "./pdf-job-finalization";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
+import {
+  DEFAULT_PDF_VISION_MODEL,
+  DEFAULT_PDF_VISION_PROMPT,
+} from "./pdf-vision-model";
 
 type PdfJobInitializationDeps = Pick<
   PdfIngestionOperationContext,

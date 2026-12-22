@@ -1,9 +1,9 @@
 import type { OpenRouterMessage } from "~/features/open-router/types";
+import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import {
   createPdfOpenRouterChatModelConfig,
   normalizeOpenRouterMessageContent,
-} from ".";
-import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+} from "./pdf-vision-model";
 
 type PdfOpenRouterChatDeps = Pick<
   PdfIngestionOperationContext,

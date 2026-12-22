@@ -3,7 +3,6 @@ import {
   hasPdfMagicBytes,
   resolveInitializeSourceUrl,
   hashPdfBytes,
-  extractPdfFileMetadataPatch,
   LEGACY_PDF_SOURCE_STORAGE_BUCKET,
   getPdfIngestionJobSourceUrl,
   normalizeError,
@@ -14,6 +13,7 @@ import type {
   PdfInitializeSourceOptions,
   PdfOpenJobOptions,
 } from "./pdf-ingestion-logic-types";
+import { extractPdfFileMetadataPatch } from "./pdf-metadata-normalization";
 import {
   downloadPdfSourceStorageBytes,
   uploadPdfSourceBytes,

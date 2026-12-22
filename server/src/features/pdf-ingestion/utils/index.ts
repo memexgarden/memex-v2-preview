@@ -1,39 +1,22 @@
-import { createHash } from "node:crypto";
-import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
 import {
   mapPdfContentIdDeterministicSync,
   mapUserLibraryIdDeterministicSync,
 } from "@app/common/features/page-interactions/id-policy";
-import type { Json } from "@app/common/storage/database.types";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import { mapTimestamps } from "@app/common/storage/database-helpers";
+import type { Json } from "@app/common/storage/database.types";
+import { createHash } from "node:crypto";
 import type {
   PdfIngestionInitializeInput,
   PdfInitializedContentEntity,
 } from "../services/pdf-ingestion-runner-service";
 import type {
   PdfLlmUsage,
-  PdfFileMetadata,
   PdfMetadata,
   PdfStoredContentEntity,
   PdfClaimedPageRow,
 } from "../types";
-
-export const DEFAULT_PDF_VISION_MODEL = "qwen/qwen3.5-flash-02-23";
-
-export const DEFAULT_PDF_VISION_MODEL_FALLBACK = "qwen/qwen3.6-35b-a3b";
-
-export const DEFAULT_PDF_VISION_PROMPT = [
-  "Transcribe this PDF page verbatim in markdown. Preserve equations, tables, and structure.",
-  "For each non-text visual element such as a figure, diagram, chart, photo, or extracted raster image, insert a standalone image marker block exactly where the visual appears in reading order.",
-  "Treat clearly separated panels, subfigures, side-by-side plots, or multiple charts inside one figure as separate visual elements with separate marker blocks, even when they share one caption. Do not merge distinct graphs into one marker just because they appear next to each other.",
-  "For chart and graph markers, include the visible title, axis labels, units, legend entries, plotted series or distribution shape, and important numeric annotations when readable.",
-  "Use this exact marker format, with the index starting at 1 for this page and increasing by 1 for each visual element:",
-  '<memex_pdf_image index="1" type="figure|diagram|chart|photo|table|other" source_ref="none">',
-  "Concise textual representation of the visual, including any visible labels, legends, axes, and important text.",
-  "</memex_pdf_image>",
-  'Replace the sample index and type with the correct values. If an extracted image reference ID is provided for the visual, replace source_ref with that exact [ImageRef:<id>] including the square brackets and prefix; otherwise keep source_ref="none". Do not use markdown image syntax. If a page has no visual elements, do not include any image marker blocks.',
-].join("\n");
+import { pdfMetadataObject } from "./pdf-metadata-normalization";
 
 export const DEFAULT_PDF_SOURCE_STORAGE_BUCKET = "pdf-assets";
 
@@ -69,17 +52,6 @@ export function emptyPdfLlmUsage() {
     prompt_tokens: 0,
     completion_tokens: 0,
     total_tokens: 0,
-  };
-}
-
-export function createPdfOpenRouterChatModelConfig(model: string) {
-  const primary = String(model ?? "").trim();
-  return {
-    primary,
-    fallback:
-      primary === DEFAULT_PDF_VISION_MODEL
-        ? DEFAULT_PDF_VISION_MODEL_FALLBACK
-        : primary,
   };
 }
 
@@ -219,145 +191,6 @@ export function normalizeError(error: unknown, context: string = "") {
 export function throwIfDatabaseError(error: unknown, context: string) {
   if (error) {
     throw normalizeError(error, context);
-  }
-}
-
-export function extractPageMarkdown(content: string) {
-  const trimmed = (content ?? "").trim();
-  return trimmed.length > 0 ? trimmed : "_Empty model response._";
-}
-
-export function normalizeOpenRouterMessageContent(content: unknown) {
-  if (typeof content === "string") {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  return content
-    .map((entry) => {
-      if (!entry || typeof entry !== "object") {
-        return "";
-      }
-      if (
-        "type" in entry &&
-        entry.type === "text" &&
-        "text" in entry &&
-        typeof entry.text === "string"
-      ) {
-        return entry.text;
-      }
-      return "";
-    })
-    .join("\n")
-    .trim();
-}
-
-export function normalizeMetadataString(
-  value: unknown,
-  maxLength: number = 4000,
-) {
-  if (typeof value !== "string") {
-    return null;
-  }
-
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (!normalized) {
-    return null;
-  }
-
-  return normalized.slice(0, maxLength);
-}
-
-export function normalizeConfidence(value: unknown) {
-  return value === "high" || value === "medium" || value === "low"
-    ? value
-    : "low";
-}
-
-export function normalizeAbstractSource(value: unknown) {
-  return value === "explicit" || value === "generated" ? value : null;
-}
-
-export function normalizeAuthors(value: unknown) {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return [
-    ...new Set(
-      value
-        .map((author) => normalizeMetadataString(author, 200))
-        .filter((author) => author && author.length > 0),
-    ),
-  ].slice(0, 30);
-}
-
-export function normalizePublicationDate(value: unknown) {
-  const normalized = normalizeMetadataString(value, 200);
-  if (!normalized) {
-    return null;
-  }
-
-  return normalizePdfPublishedAt(normalized) ? normalized : null;
-}
-
-export function splitPdfAuthorMetadata(author: unknown) {
-  const normalizedAuthor = normalizeMetadataString(author, 1000);
-  if (!normalizedAuthor) {
-    return [];
-  }
-
-  return normalizeAuthors(
-    normalizedAuthor.split(/\s*(?:,|;|\band\b)\s*/i).map((item) => item.trim()),
-  );
-}
-
-export function extractPdfFileMetadataPatch({
-  fileMetadata,
-  totalPages,
-}: {
-  fileMetadata: PdfFileMetadata;
-  totalPages: number;
-}) {
-  try {
-    const getMetadataString = (key: string) => {
-      const value = fileMetadata[key as keyof PdfFileMetadata];
-      return normalizeMetadataString(value);
-    };
-    const pdfFileMetadata = Object.fromEntries(
-      Object.entries({
-        Title: getMetadataString("Title"),
-        Author: getMetadataString("Author"),
-        Subject: getMetadataString("Subject"),
-        Keywords: getMetadataString("Keywords"),
-        Creator: getMetadataString("Creator"),
-        Producer: getMetadataString("Producer"),
-        CreationDate: getMetadataString("CreationDate"),
-        ModDate: getMetadataString("ModDate"),
-      }).filter(([, value]) => value != null),
-    );
-    const title = normalizeMetadataString(pdfFileMetadata.Title, 500);
-    const authors = splitPdfAuthorMetadata(pdfFileMetadata.Author);
-    const keywords = normalizeMetadataString(pdfFileMetadata.Keywords, 1000);
-    const date = normalizeMetadataString(
-      pdfFileMetadata.CreationDate ?? pdfFileMetadata.ModDate,
-      200,
-    );
-
-    return {
-      page_count: totalPages,
-      pdf_file_metadata: pdfFileMetadata,
-      ...(title && !looksLikeGenericPdfTitle(title) ? { title } : {}),
-      ...(authors.length > 0 ? { authors } : {}),
-      ...(keywords ? { keywords } : {}),
-      ...(date ? { published_at: normalizePdfPublishedAt(date) } : {}),
-    };
-  } catch {
-    return {
-      page_count: totalPages,
-      pdf_file_metadata: {},
-    };
   }
 }
 
@@ -545,214 +378,6 @@ export function getSourceUrlsForInitialize({
   ];
 }
 
-export function escapeLooseBackslashesInJsonStrings(jsonText: string) {
-  let result = "";
-  let inString = false;
-
-  for (let index = 0; index < jsonText.length; index += 1) {
-    const char = jsonText[index];
-
-    if (!inString) {
-      result += char;
-      if (char === '"') {
-        inString = true;
-      }
-      continue;
-    }
-
-    if (char === '"') {
-      result += char;
-      inString = false;
-      continue;
-    }
-
-    if (char !== "\\") {
-      result += char;
-      continue;
-    }
-
-    const next = jsonText[index + 1];
-    if (
-      next === '"' ||
-      next === "\\" ||
-      next === "/" ||
-      next === "f" ||
-      next === "n" ||
-      next === "r" ||
-      next === "t"
-    ) {
-      result += `${char}${next}`;
-      index += 1;
-      continue;
-    }
-
-    if (
-      next === "u" &&
-      /^[0-9a-fA-F]{4}$/.test(jsonText.slice(index + 2, index + 6))
-    ) {
-      result += jsonText.slice(index, index + 6);
-      index += 5;
-      continue;
-    }
-
-    result += "\\\\";
-  }
-
-  return result;
-}
-
-export function parseJsonObjectCandidate(
-  candidate: string,
-): PdfMetadata | null {
-  try {
-    const parsed: unknown = JSON.parse(candidate);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as PdfMetadata)
-      : null;
-  } catch {
-    // Retry with loose backslashes escaped, such as the one in \sqrt.
-    // This repair runs only if the first JSON parse fails.
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(
-      escapeLooseBackslashesInJsonStrings(candidate),
-    );
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as PdfMetadata)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-export function extractJsonObject(text: string): PdfMetadata | null {
-  const trimmed = (text ?? "").trim();
-  if (!trimmed) {
-    return null;
-  }
-
-  const parsed = parseJsonObjectCandidate(trimmed);
-  if (parsed) {
-    return parsed;
-  }
-
-  const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fencedMatch?.[1]) {
-    const parsedFence = parseJsonObjectCandidate(fencedMatch[1].trim());
-    if (parsedFence) {
-      return parsedFence;
-    }
-  }
-
-  const firstBrace = trimmed.indexOf("{");
-  const lastBrace = trimmed.lastIndexOf("}");
-  if (firstBrace < 0 || lastBrace <= firstBrace) {
-    return null;
-  }
-
-  return parseJsonObjectCandidate(trimmed.slice(firstBrace, lastBrace + 1));
-}
-
-export function parsePdfMetadataExtractionResponse(text: string) {
-  const parsed = extractJsonObject(text);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-
-  const confidence = pdfMetadataObject(parsed.confidence);
-  const title = normalizeMetadataString(parsed.title, 500);
-  const authors = normalizeAuthors(parsed.authors);
-  const abstract = normalizeMetadataString(parsed.abstract, 3000);
-  const abstractSource = normalizeAbstractSource(parsed.abstract_source);
-  const date = normalizePublicationDate(parsed.date);
-
-  return {
-    title,
-    authors,
-    date,
-    abstract,
-    abstract_source: abstract ? (abstractSource ?? "generated") : null,
-    confidence: {
-      title: normalizeConfidence(confidence.title),
-      authors: normalizeConfidence(confidence.authors),
-      date: normalizeConfidence(confidence.date),
-      abstract: normalizeConfidence(confidence.abstract),
-    },
-  };
-}
-
-export function looksLikeGenericPdfTitle(title: unknown) {
-  const normalized = normalizeMetadataString(title, 500);
-  if (!normalized) {
-    return true;
-  }
-
-  const lower = normalized.toLowerCase();
-  if (
-    lower === "untitled pdf" ||
-    lower === "untitled" ||
-    lower === "source.pdf" ||
-    lower === "full text" ||
-    lower === "research article" ||
-    lower === "microsoft word"
-  ) {
-    return true;
-  }
-
-  if (/^https?:\/\//i.test(normalized) || /^doi[:\s]/i.test(normalized)) {
-    return true;
-  }
-
-  if (/^[^\s]+\.pdf$/i.test(normalized)) {
-    return true;
-  }
-
-  return normalized.length < 4 || normalized.length > 240;
-}
-
-export function chooseBestPdfTitle({
-  fileTitle,
-  llmTitle,
-  llmConfidence,
-}: {
-  fileTitle: string | null;
-  llmTitle: string | null;
-  llmConfidence: string;
-}) {
-  const normalizedFileTitle = normalizeMetadataString(fileTitle, 500);
-  const normalizedLlmTitle = normalizeMetadataString(llmTitle, 500);
-  const llmTitleUsable =
-    normalizedLlmTitle &&
-    !looksLikeGenericPdfTitle(normalizedLlmTitle) &&
-    (llmConfidence === "high" || llmConfidence === "medium");
-  const fileTitleUsable =
-    normalizedFileTitle && !looksLikeGenericPdfTitle(normalizedFileTitle);
-
-  if (llmTitleUsable) {
-    return {
-      title: normalizedLlmTitle,
-      source: "llm_first_pages",
-    };
-  }
-
-  if (fileTitleUsable) {
-    return {
-      title: normalizedFileTitle,
-      source: "pdf_file_metadata",
-    };
-  }
-
-  return {
-    title: normalizedLlmTitle || normalizedFileTitle || "Untitled PDF",
-    source: normalizedLlmTitle
-      ? "llm_first_pages"
-      : normalizedFileTitle
-        ? "pdf_file_metadata"
-        : "fallback",
-  };
-}
-
 export function getPdfMetadataRequiredPageCount(totalPages: number) {
   const parsedTotalPages = Number(totalPages);
   if (!Number.isFinite(parsedTotalPages)) {
@@ -914,10 +539,4 @@ export function getCanonicalPdfContentEntityIdFromSourcePath(
   }
 
   return UUID_PATTERN.test(firstSegment) ? firstSegment : null;
-}
-
-export function pdfMetadataObject(value: unknown): PdfMetadata {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as PdfMetadata)
-    : {};
 }

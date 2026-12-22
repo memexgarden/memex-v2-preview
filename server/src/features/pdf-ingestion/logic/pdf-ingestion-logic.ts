@@ -80,7 +80,6 @@ import {
 } from "../utils/pdf-source-opening";
 
 export {
-  parsePdfMetadataExtractionResponse,
   splitEvenly,
   buildPdfPageProcessingPlan,
   getCanonicalPdfContentEntityIdFromSourcePath,

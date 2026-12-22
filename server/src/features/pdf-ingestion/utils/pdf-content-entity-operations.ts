@@ -1,7 +1,6 @@
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
 import type { PdfMetadata } from "../types";
 import {
-  pdfMetadataObject,
   isUniqueConstraintError,
   throwIfDatabaseError,
   contentEntityRowToPdfEntity,
@@ -12,6 +11,7 @@ import type {
   PdfIngestionOperationContext,
   PdfInitializeSourceOptions,
 } from "./pdf-ingestion-logic-types";
+import { pdfMetadataObject } from "./pdf-metadata-normalization";
 
 type PdfContentEntityDeps = Pick<
   PdfIngestionOperationContext,

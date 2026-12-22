@@ -4,20 +4,22 @@ import {
   hasCompletedPdfMetadataExtraction,
   emptyPdfLlmUsage,
   getPdfMetadataRequiredPageCount,
-  normalizeMetadataString,
   PDF_METADATA_EXTRACTION_MAX_CHARS,
-  pdfMetadataObject,
-  normalizePublicationDate,
   PDF_GENERATED_ABSTRACT_TARGET_WORDS,
-  parsePdfMetadataExtractionResponse,
-  chooseBestPdfTitle,
-  normalizeAuthors,
 } from ".";
 import {
   loadContentEntityMetadata,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { parsePdfMetadataExtractionResponse } from "./pdf-metadata-extraction-response";
+import {
+  normalizeMetadataString,
+  pdfMetadataObject,
+  normalizePublicationDate,
+  chooseBestPdfTitle,
+  normalizeAuthors,
+} from "./pdf-metadata-normalization";
 import { openRouterChat } from "./pdf-open-router-chat";
 
 type PdfMetadataEnrichmentDeps = Pick<
