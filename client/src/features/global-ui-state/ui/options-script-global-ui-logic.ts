@@ -9,11 +9,8 @@ import type {
   ContentEntity,
   PdfContentEntity,
 } from "@app/common/features/page-interactions/types";
-import {
-  BaseGlobalUILogic,
-  type CachedContentEntity,
-  type ExtGlobalUIState,
-} from "./base-logic";
+import type { CachedContentEntity, ExtGlobalUIState } from "../types";
+import { BaseGlobalUILogic } from "./base-logic";
 import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
 import type {

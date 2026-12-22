@@ -274,9 +274,9 @@ Two exceptions apply:
   feature's classes.
 
 Logic classes should not call or depend on other Logic classes directly. The
-exceptions are Logic dependencies on LogicPlugins, dependencies on typed
-remote or event interfaces, and the reader of a global plugin. A local UI Logic gets the
-reader in `deps` and imports only its type, from the feature's `types.ts`.
+exceptions are LogicPlugins, typed remote or event interfaces, the reader of a
+global plugin, and an abstract base Logic of the same feature. A local UI Logic
+gets the reader in `deps` and imports only its type, from `types.ts`.
 
 Use events when one Logic class must react to state or behavior owned by another
 part of the application. Events may be notifications or request/response. A Logic

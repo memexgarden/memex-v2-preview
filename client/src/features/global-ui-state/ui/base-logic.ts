@@ -9,7 +9,7 @@ import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { ExtGlobalUIState } from "../types";
-export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
+export type { ExtGlobalUIState } from "../types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
 import type {
   ContentEntity,
