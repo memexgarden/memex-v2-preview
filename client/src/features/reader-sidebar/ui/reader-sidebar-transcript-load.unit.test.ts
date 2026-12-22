@@ -125,6 +125,7 @@ describe("ReaderSidebarLogic reader content changes", () => {
     );
     await sidebar.logic.initialize();
     expect(sidebar.logic.state.showTranscript).toBe("success");
+    sidebar.logic.setSearchTerm("grocery");
 
     await sidebar.events.emit({
       type: "updateReaderSidebarContent",
@@ -139,8 +140,31 @@ describe("ReaderSidebarLogic reader content changes", () => {
       type: "youtube-transcript",
       videoId: otherVideoId,
     });
+    expect(sidebar.logic.state.searchTerm).toBe("");
     expect(sidebar.logic.state.transcript).toBeNull();
     expect(sidebar.logic.state.showTranscript).toBe("error");
+  });
+
+  it("shows the new text when text content with the same title changes", async () => {
+    const title = "Mixing onion and garlic will…";
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "text", title, text: REEL_TRANSCRIPT[0].text },
+    });
+    await sidebar.logic.initialize();
+    sidebar.logic.setSearchTerm("onion");
+
+    await sidebar.events.emit({
+      type: "updateReaderSidebarContent",
+      readerContent: { type: "text", title, text: YOUTUBE_TRANSCRIPT[0].text },
+    });
+
+    expect(sidebar.logic.state.content).toEqual({
+      type: "text",
+      title,
+      text: YOUTUBE_TRANSCRIPT[0].text,
+    });
+    expect(sidebar.logic.state.searchTerm).toBe("");
+    expect(sidebar.youtubeTranscripts.fetchTranscript).not.toHaveBeenCalled();
   });
 
   it("keeps the loaded transcript when the same video is announced again", async () => {
