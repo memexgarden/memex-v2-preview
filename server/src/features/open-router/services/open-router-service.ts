@@ -72,21 +72,21 @@ const CHAT_SEARCH_PLANNER_MODEL = QWEN_37_FLASH_MODEL;
 const SEARCH_REWRITE_TIMEOUT_MS = 2_500;
 const SEARCH_REWRITE_FALLBACK_TIMEOUT_MS = 1_500;
 
+interface OpenRouterServiceDeps {
+  apiKey: string;
+  chatCompletionsUrl?: string;
+  decisionsUrl?: string;
+  requestTimeoutMs?: number;
+  queryRewriteModel?: string;
+  /** Calls paid with Memex credits, for an instance without its own key. */
+  memexServices?: MemexServicesOpenRouter;
+}
+
 export class OpenRouterService implements OpenRouterChatServiceInterface {
-  constructor(
-    private config: {
-      apiKey: string;
-      chatCompletionsUrl?: string;
-      decisionsUrl?: string;
-      requestTimeoutMs?: number;
-      queryRewriteModel?: string;
-      /** Calls paid with Memex credits, for an instance without its own key. */
-      memexServices?: MemexServicesOpenRouter;
-    },
-  ) {}
+  constructor(private readonly deps: OpenRouterServiceDeps) {}
 
   hasApiKey(): boolean {
-    return Boolean(this.config.apiKey);
+    return Boolean(this.deps.apiKey);
   }
 
   supportsChat(): Effect.Effect<boolean, never> {
@@ -96,8 +96,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
   evaluateDecisions<const Q extends TypeSafeQuestions>(
     options: OpenRouterDecisionOptions<Q>,
   ): Effect.Effect<OpenRouterDecisionResult<Q>, unknown> {
-    const { apiKey, memexServices, decisionsUrl, requestTimeoutMs } =
-      this.config;
+    const { apiKey, memexServices, decisionsUrl, requestTimeoutMs } = this.deps;
     return requestOpenRouterDecisions({
       options,
       apiKey: options.apiKey || apiKey,
@@ -109,7 +108,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
 
   private getChatCompletionsUrl(): string {
     return (
-      this.config.chatCompletionsUrl ||
+      this.deps.chatCompletionsUrl ||
       "https://openrouter.ai/api/v1/chat/completions"
     );
   }
@@ -117,7 +116,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
   async proxyChatCompletions(
     options: OpenRouterProxyChatOptions,
   ): Promise<Response> {
-    const apiKey = options.apiKey || this.config.apiKey;
+    const apiKey = options.apiKey || this.deps.apiKey;
     if (!apiKey) {
       throw new Error("OpenRouter API key is required");
     }
@@ -152,7 +151,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
     memexServicesCredential?: MemexServicesCredential | null;
   }): Effect.Effect<Response, unknown> {
     return postOpenRouter({
-      memexServices: this.config.memexServices,
+      memexServices: this.deps.memexServices,
       memexServicesCredential: options.memexServicesCredential,
       url: this.getChatCompletionsUrl(),
       path: "v1/chat/completions",
@@ -173,11 +172,11 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
     },
     unknown
   > {
-    const apiKey = options.apiKey || this.config.apiKey;
+    const apiKey = options.apiKey || this.deps.apiKey;
     const { messages, headers = {}, provider, signal, timeoutMs } = options;
     const effectiveTimeoutMs =
       timeoutMs ??
-      this.config.requestTimeoutMs ??
+      this.deps.requestTimeoutMs ??
       DEFAULT_OPEN_ROUTER_REQUEST_TIMEOUT_MS;
     const fetchChatCompletion = this.fetchChatCompletion.bind(this);
 
@@ -239,7 +238,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
   ): Promise<
     AsyncGenerator<string, OpenRouterUsageMetadata | undefined, unknown>
   > {
-    const apiKey = options.apiKey || this.config.apiKey;
+    const apiKey = options.apiKey || this.deps.apiKey;
     return this.openChatStreamWithFallback(options, apiKey);
   }
 
@@ -373,7 +372,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
     signal?: AbortSignal;
     sort?: "most-popular" | "top-weekly";
   }): Promise<OpenRouterModelCatalogEntry[]> {
-    const apiKey = options?.apiKey || this.config.apiKey;
+    const apiKey = options?.apiKey || this.deps.apiKey;
     if (!apiKey) {
       throw new Error("OpenRouter API key is required");
     }
@@ -412,9 +411,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
     billingContext: OpenRouterBillingContext,
     memexServicesCredential?: MemexServicesCredential | null,
   ): Effect.Effect<SearchRewriteResult, unknown> {
-    const primaryModel = resolveQueryRewriteModel(
-      this.config.queryRewriteModel,
-    );
+    const primaryModel = resolveQueryRewriteModel(this.deps.queryRewriteModel);
     const messages: OpenRouterMessage[] = [
       {
         role: "system",
@@ -533,7 +530,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
   ): Effect.Effect<string, unknown> {
     return this.chat({
       model: createOpenRouterChatModelConfig(
-        resolveQueryRewriteModel(this.config.queryRewriteModel),
+        resolveQueryRewriteModel(this.deps.queryRewriteModel),
       ),
       messages: [
         {

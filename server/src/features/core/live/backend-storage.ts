@@ -148,7 +148,7 @@ export function createBackendStorage(
       openRouterKeyEncryptionKey,
     ),
     contentProcessing: new ContentProcessingStorage(deps.db),
-    mcpServer: new McpServerStorage(deps.db),
+    mcpServer: new McpServerStorage({ db: deps.db }),
     memexServices: new MemexServicesStorage({ db: deps.db }),
     settings: new SettingsStorage(deps.db),
     namedEntities: new NamedEntitiesStorage(deps.db),
@@ -157,7 +157,7 @@ export function createBackendStorage(
     twitterBot: new TwitterBotStorage(deps.db),
     autoTagging: new AutoTaggingStorage(deps.db),
     aiBilling: entitlements,
-    aiModelCatalog: new AIModelCatalogStorage(deps.db),
+    aiModelCatalog: new AIModelCatalogStorage({ db: deps.db }),
     openRouterCredentials: new OpenRouterCredentialStore({
       db: deps.db,
       encryptionKey: openRouterKeyEncryptionKey,

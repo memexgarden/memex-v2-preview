@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -470,8 +471,13 @@ async function executeMcpServer(
 }
 
 /** Keeps HTTP handler composition thin while owning the MCP request workflow. */
-export class McpServerLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class McpServerLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute = (payload: unknown): Promise<Response> =>
     executeMcpServer(payload, this.deps);

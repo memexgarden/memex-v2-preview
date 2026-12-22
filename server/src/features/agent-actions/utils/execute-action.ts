@@ -4,7 +4,6 @@ import type {
   MemexActionId,
 } from "@app/common/features/agent-actions";
 import { getMemexAction } from "@app/common/features/agent-actions";
-import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getSavedContentByUrl } from "./get-saved-content-by-url";
 import { ActionInputError } from "./action-input-error";

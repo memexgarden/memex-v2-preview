@@ -1,16 +1,22 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendServicesModules } from "../../core/services/types";
 import type { BackendStorageModules } from "../../core/storage/types";
 import type { AiIqServiceInterface } from "../types";
 
-export class AIModelCatalogLogic {
-  constructor(
-    private readonly deps: {
-      services: Pick<BackendServicesModules, "openRouter"> & {
-        aiIq: AiIqServiceInterface;
-      };
-      storage: Pick<BackendStorageModules, "aiModelCatalog">;
-    },
-  ) {}
+interface AIModelCatalogLogicDeps {
+  services: Pick<BackendServicesModules, "openRouter"> & {
+    aiIq: AiIqServiceInterface;
+  };
+  storage: Pick<BackendStorageModules, "aiModelCatalog">;
+}
+
+export class AIModelCatalogLogic extends Logic<
+  AIModelCatalogLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AIModelCatalogLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   /** Refreshes the OpenRouter and AI IQ model catalogs. */
   async refreshOpenRouterModelCatalog(params: {

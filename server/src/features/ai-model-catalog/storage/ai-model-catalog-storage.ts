@@ -3,18 +3,22 @@ import type { CommonJson } from "@app/common/storage/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { AiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
 
+interface AIModelCatalogStorageDeps {
+  db: BackendDatabaseClient;
+}
+
 export class AIModelCatalogStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: AIModelCatalogStorageDeps) {}
 
   async hasModelCatalogs(): Promise<boolean> {
-    const { count, error } = await this.db
+    const { count, error } = await this.deps.db
       .from("ai_model_capability_catalogs")
       .select("source", { count: "exact", head: true })
       .eq("source", "ai_iq");
     if (error) throw error;
     if (!count) return false;
 
-    const { data: openRouterModel, error: openRouterError } = await this.db
+    const { data: openRouterModel, error: openRouterError } = await this.deps.db
       .from("openrouter_models")
       .select("id")
       .eq("is_available", true)
@@ -28,14 +32,16 @@ export class AIModelCatalogStorage {
     catalog: AiIqCatalog;
     refreshedAt: string;
   }): Promise<void> {
-    const { error } = await this.db.from("ai_model_capability_catalogs").upsert(
-      {
-        source: "ai_iq",
-        catalog: { ...params.catalog },
-        refreshed_at: params.refreshedAt,
-      },
-      { onConflict: "source" },
-    );
+    const { error } = await this.deps.db
+      .from("ai_model_capability_catalogs")
+      .upsert(
+        {
+          source: "ai_iq",
+          catalog: { ...params.catalog },
+          refreshed_at: params.refreshedAt,
+        },
+        { onConflict: "source" },
+      );
     if (error) throw error;
   }
 
@@ -67,7 +73,7 @@ export class AIModelCatalogStorage {
       updated_at: params.refreshedAt,
     }));
 
-    const { error: upsertError } = await this.db
+    const { error: upsertError } = await this.deps.db
       .from("openrouter_models")
       .upsert(rows, { onConflict: "id" });
 
@@ -75,7 +81,7 @@ export class AIModelCatalogStorage {
       throw upsertError;
     }
 
-    const { error: staleError } = await this.db
+    const { error: staleError } = await this.deps.db
       .from("openrouter_models")
       .update({
         is_available: false,

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import type {
   ExecuteMemexActionInput,
@@ -11,8 +12,13 @@ import {
 } from "../utils/execute-account-actions";
 import { executeActionWorkflow } from "../utils/execute-action";
 
-export class AgentActionsLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class AgentActionsLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(
     request: ExecuteMemexActionInput,

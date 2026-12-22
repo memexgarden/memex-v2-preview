@@ -26,7 +26,7 @@ export function createMcpRuntimeWorkflow({
     storage: { mcpServer: storage.mcpServer },
     services: {},
   });
-  const agentActionDiscoveryLogic = new AgentActionDiscoveryLogic();
+  const agentActionDiscoveryLogic = new AgentActionDiscoveryLogic({});
 
   return {
     touchXSyncActivity: (userId) =>

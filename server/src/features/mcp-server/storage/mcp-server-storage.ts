@@ -108,10 +108,14 @@ export interface McpServerStorageInterface {
   > | null>;
 }
 
+interface McpServerStorageDeps {
+  db: SupabaseClient<Database>;
+}
+
 export class McpServerStorage
   implements McpServerStorageInterface, McpActiveClientStorage
 {
-  constructor(private readonly db: SupabaseClient<Database>) {}
+  constructor(private readonly deps: McpServerStorageDeps) {}
 
   async createClient(
     client: Pick<
@@ -126,7 +130,7 @@ export class McpServerStorage
       | "metadata"
     >,
   ): Promise<OAuthClientRow> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_clients")
       .insert({
         ...client,
@@ -143,7 +147,7 @@ export class McpServerStorage
   }
 
   async getClientByClientId(clientId: string): Promise<OAuthClientRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_clients")
       .select("*")
       .eq("client_id", clientId)
@@ -162,7 +166,7 @@ export class McpServerStorage
       "client_id" | "user_id" | "resource" | "scope"
     >,
   ): Promise<void> {
-    const { error } = await this.db.from("mcp_oauth_consents").upsert({
+    const { error } = await this.deps.db.from("mcp_oauth_consents").upsert({
       ...consent,
       granted_at: new Date().toISOString(),
     });
@@ -175,7 +179,7 @@ export class McpServerStorage
   async getConsent(
     params: Pick<OAuthConsentRow, "client_id" | "user_id" | "resource">,
   ): Promise<OAuthConsentRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_consents")
       .select("*")
       .eq("client_id", params.client_id)
@@ -204,7 +208,7 @@ export class McpServerStorage
       | "expires_at"
     >,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("mcp_oauth_authorization_codes")
       .insert(code);
 
@@ -216,7 +220,7 @@ export class McpServerStorage
   async getUnusedAuthorizationCode(
     codeHash: string,
   ): Promise<OAuthAuthorizationCodeRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_authorization_codes")
       .select("*")
       .eq("code_hash", codeHash)
@@ -233,7 +237,7 @@ export class McpServerStorage
     codeHash: string,
   ): Promise<OAuthAuthorizationCodeRow | null> {
     const consumedAt = new Date().toISOString();
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_authorization_codes")
       .update({ consumed_at: consumedAt })
       .eq("code_hash", codeHash)
@@ -265,7 +269,7 @@ export class McpServerStorage
       | "expires_at"
     >,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("mcp_oauth_access_tokens")
       .insert(token);
 
@@ -277,7 +281,7 @@ export class McpServerStorage
   async getAccessTokenByHash(
     tokenHash: string,
   ): Promise<OAuthAccessTokenRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_access_tokens")
       .select("*")
       .eq("token_hash", tokenHash)
@@ -302,7 +306,7 @@ export class McpServerStorage
       | "expires_at"
     >,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("mcp_oauth_refresh_tokens")
       .insert(token);
 
@@ -314,7 +318,7 @@ export class McpServerStorage
   async getRefreshTokenByHash(
     tokenHash: string,
   ): Promise<OAuthRefreshTokenRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("mcp_oauth_refresh_tokens")
       .select("*")
       .eq("token_hash", tokenHash)
@@ -330,7 +334,7 @@ export class McpServerStorage
   async rotateRefreshToken(
     params: RefreshTokenRotation,
   ): Promise<string | null> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "rotate_mcp_oauth_refresh_token",
       {
         p_current_token_hash: params.currentTokenHash,
@@ -349,7 +353,7 @@ export class McpServerStorage
   }
 
   async revokeAccessToken(tokenHash: string): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("mcp_oauth_access_tokens")
       .update({ revoked_at: new Date().toISOString() })
       .eq("token_hash", tokenHash)
@@ -361,7 +365,7 @@ export class McpServerStorage
   }
 
   async revokeRefreshToken(tokenHash: string): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("mcp_oauth_refresh_tokens")
       .update({ revoked_at: new Date().toISOString() })
       .eq("token_hash", tokenHash)
@@ -373,7 +377,7 @@ export class McpServerStorage
   }
 
   async updateClientMetadata(clientId: string, metadata: Json): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("mcp_oauth_clients")
       .update({
         metadata,
@@ -387,7 +391,7 @@ export class McpServerStorage
   }
 
   async listActiveClientsForUser(userId: string): Promise<McpActiveClient[]> {
-    const { data: tokens, error: tokensError } = await this.db
+    const { data: tokens, error: tokensError } = await this.deps.db
       .from("mcp_oauth_refresh_tokens")
       .select("client_id")
       .eq("user_id", userId)
@@ -404,7 +408,7 @@ export class McpServerStorage
       return [];
     }
 
-    const { data: clients, error: clientsError } = await this.db
+    const { data: clients, error: clientsError } = await this.deps.db
       .from("mcp_oauth_clients")
       .select("client_name, redirect_uris, metadata")
       .in("client_id", clientIds);
@@ -422,7 +426,7 @@ export class McpServerStorage
     RuntimeMcpTokenRow,
     "execution_id" | "user_id" | "scopes" | "expires_at" | "revoked_at"
   > | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .rpc("get_active_runtime_mcp_token", { p_token_hash: tokenHash })
       .maybeSingle();
 

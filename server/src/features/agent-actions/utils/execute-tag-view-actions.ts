@@ -1,5 +1,4 @@
 import type { MemexActionId } from "@app/common/features/agent-actions";
-import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { ActionInputError } from "./action-input-error";
 import {
@@ -91,15 +90,15 @@ export async function executeTagAndViewAction({
         )?.id;
         if (!tagId) throw new ActionInputError(`Tag not found: ${tagName}`);
       }
-      const storage = new PageInteractionsStorage({
-        storage: deps.db,
-        getServerTimestamp: deps.getServerTimestamp,
-      });
       const contents = await Promise.all(
         contentIds.map((contentId) =>
-          storage.removeTagFromContentEntity(contentId, tagId, {
-            user_id: requireUserId(deps),
-          }),
+          deps.storage.pageInteractions.removeTagFromContentEntity(
+            contentId,
+            tagId,
+            {
+              user_id: requireUserId(deps),
+            },
+          ),
         ),
       );
       return { tagId, contentIds, contents };

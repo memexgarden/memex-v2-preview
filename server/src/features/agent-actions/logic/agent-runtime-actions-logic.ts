@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { AIChatStorage } from "@app/common/features/ai-chat/storage";
 import type {
   ChatThreadEntity,
@@ -14,10 +15,14 @@ export interface AgentThreadListOptions {
   offset?: number;
 }
 
-export class AgentRuntimeActionsLogic {
+export class AgentRuntimeActionsLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
   private readonly aiChatStorage: AIChatStorage;
 
-  constructor(private readonly deps: FunctionHandlerDeps) {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
     this.aiChatStorage = new AIChatStorage({ storage: deps.db });
   }
 

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime";
 import { AIProviderConnectionRequiredError } from "@app/common/features/ai-runtime";
 import {
@@ -14,12 +15,17 @@ import type {
   ProviderRuntimeTaskWorkflow,
 } from "../types";
 
-export class ProviderRuntimeTaskLogic implements ProviderRuntimeTaskWorkflow {
-  constructor(
-    private readonly deps: {
-      services: Pick<BackendServicesModules, "providerRuntime">;
-    },
-  ) {}
+interface ProviderRuntimeTaskLogicDeps {
+  services: Pick<BackendServicesModules, "providerRuntime">;
+}
+
+export class ProviderRuntimeTaskLogic
+  extends Logic<ProviderRuntimeTaskLogicDeps, Record<string, never>>
+  implements ProviderRuntimeTaskWorkflow
+{
+  constructor(deps: ProviderRuntimeTaskLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   /**
    * Executes an AI feature through the user's connected provider. Connection
