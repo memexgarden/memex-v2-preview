@@ -7,6 +7,7 @@ import {
   getResultTemplateSetting,
 } from "@app/common/features/result-templates";
 import { copyTextToClipboard } from "@/utils/clipboard";
+import { lazyResultCardTransfer } from "@/ui-scripts/lazy-ui-modules";
 
 /** What the result copy reads from the SearchLogic. */
 export interface SearchResultClipboardContext extends Pick<
@@ -92,7 +93,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
     const {
       hydrateResultCardEntitiesForCopy,
       buildObsidianResultCardTransferData,
-    } = await import("@/features/obsidian/result-card-format");
+    } = await lazyResultCardTransfer.load();
     let copyEntities = selectedEntities;
     try {
       const hydratedEntities = await hydrateResultCardEntitiesForCopy({
