@@ -5,6 +5,8 @@ import type {
   AIChatState,
   AIChatViewSourceSnapshot,
 } from "./ai-chat-logic-types";
+import { getSendModelErrorFor } from "../utils/ai-chat-model-source";
+import { isChatModelLoadingFor } from "../utils/ai-chat-model-picker";
 
 /**
  * The values that the chat view derives from its state and props. It calls no
@@ -104,8 +106,8 @@ export const useAgentChatViewModel = ({
   // A model the client knows is unusable gets its error instead of a run.
   const instantExecuteShowsWorking =
     instantExecuteDraft != null &&
-    (logic.isChatModelLoadingFor(viewSource) ||
-      logic.getSendModelErrorFor(viewSource) == null);
+    (isChatModelLoadingFor(viewSource) ||
+      getSendModelErrorFor(viewSource) == null);
   const instantExecuteDraftContent =
     instantExecuteDraft != null && activeDraftEditorId != null
       ? logic.getInstantExecuteDraftContent(

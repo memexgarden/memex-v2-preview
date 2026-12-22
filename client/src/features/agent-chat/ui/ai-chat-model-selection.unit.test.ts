@@ -8,6 +8,32 @@ import {
   PROVIDER_MODEL_ID,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
+import {
+  getSendModelErrorFor,
+  getSelectedModelIdFor,
+  getSelectedChatModelIdFor,
+} from "../utils/ai-chat-model-source";
+import {
+  getSelectedThinkingLevelFor,
+  isChatModelLoadingFor,
+  getSelectedModelPickerValueFor,
+  getSelectedModelSectionsFor,
+  getSelectedModelsFor,
+  getFilteredAvailableModelsFor,
+  getFavoriteModelIdsFor,
+  getSelectedSpeedFor,
+  getIncludeWebResultsFor,
+  getModelPickerProvidersFor,
+  getModelPickerModelsFor,
+} from "../utils/ai-chat-model-picker";
+import {
+  getOpenRouterApiKeyStatusFor,
+  getHasValidOpenRouterApiKeyFor,
+  getInsufficientCreditsDisplayMessageFor,
+  getShouldDisplayInsufficientCreditsMessageFor,
+  getShouldOfferUpgradeForInsufficientCreditsFor,
+  getSelectedModelSelectionFor,
+} from "../utils/ai-chat-model-access";
 
 const OPENROUTER_MODELS: OpenRouterModelSummary[] = [
   {
@@ -54,24 +80,22 @@ describe("AIChatLogic model selection", () => {
     const { logic, viewSource } = await setup();
     const src = viewSource();
 
-    expect(logic.getSelectedModelIdFor(src)).toBe(PROVIDER_MODEL_ID);
-    expect(logic.getSelectedChatModelIdFor(src)).toBe(PROVIDER_MODEL_ID);
-    expect(logic.getSendModelErrorFor(src)).toBeNull();
-    expect(logic.isChatModelLoadingFor(src)).toBe(false);
-    expect(logic.getSelectedModelPickerValueFor(src)).toMatchInlineSnapshot(
+    expect(getSelectedModelIdFor(src)).toBe(PROVIDER_MODEL_ID);
+    expect(getSelectedChatModelIdFor(src)).toBe(PROVIDER_MODEL_ID);
+    expect(getSendModelErrorFor(src)).toBeNull();
+    expect(isChatModelLoadingFor(src)).toBe(false);
+    expect(getSelectedModelPickerValueFor(src)).toMatchInlineSnapshot(
       `"provider-runtime:codex:gpt-6.1-terra"`,
     );
-    expect(logic.getSelectedModelSelectionFor(src)).toMatchInlineSnapshot(`
+    expect(getSelectedModelSelectionFor(src)).toMatchInlineSnapshot(`
       {
         "fundingSource": "byok",
         "kind": "custom",
         "modelId": "gpt-6.1-terra",
       }
     `);
-    expect(logic.getSelectedThinkingLevelFor(src)).toMatchInlineSnapshot(
-      `"auto"`,
-    );
-    expect(logic.getSelectedModelsFor(src)).toMatchInlineSnapshot(`
+    expect(getSelectedThinkingLevelFor(src)).toMatchInlineSnapshot(`"auto"`);
+    expect(getSelectedModelsFor(src)).toMatchInlineSnapshot(`
       [
         {
           "contextWindowTokens": undefined,
@@ -84,7 +108,7 @@ describe("AIChatLogic model selection", () => {
         },
       ]
     `);
-    expect(logic.getSelectedModelSectionsFor(src)).toMatchInlineSnapshot(`
+    expect(getSelectedModelSectionsFor(src)).toMatchInlineSnapshot(`
       [
         {
           "connectionProvider": "openai",
@@ -106,7 +130,7 @@ describe("AIChatLogic model selection", () => {
         },
       ]
     `);
-    expect(logic.getModelPickerProvidersFor(src)).toMatchInlineSnapshot(`
+    expect(getModelPickerProvidersFor(src)).toMatchInlineSnapshot(`
       [
         {
           "id": "codex",
@@ -122,7 +146,7 @@ describe("AIChatLogic model selection", () => {
         },
       ]
     `);
-    expect(logic.getModelPickerModelsFor(src)).toMatchInlineSnapshot(`
+    expect(getModelPickerModelsFor(src)).toMatchInlineSnapshot(`
       {
         "codex": [
           {
@@ -138,9 +162,9 @@ describe("AIChatLogic model selection", () => {
         "openrouter": [],
       }
     `);
-    expect(logic.getHasValidOpenRouterApiKeyFor(src)).toBe(false);
+    expect(getHasValidOpenRouterApiKeyFor(src)).toBe(false);
     expect(
-      logic.getShouldDisplayInsufficientCreditsMessageFor(src),
+      getShouldDisplayInsufficientCreditsMessageFor(src),
     ).toMatchInlineSnapshot(`false`);
   });
 
@@ -152,9 +176,9 @@ describe("AIChatLogic model selection", () => {
       providerRuntimeModelId: "gpt-6.1-terra-mini",
     });
 
-    expect(logic.getSelectedModelIdFor(src)).toBe("gpt-6.1-terra-mini");
-    expect(logic.getSelectedChatModelIdFor(src)).toBe("gpt-6.1-terra-mini");
-    expect(logic.getSelectedModelPickerValueFor(src)).toMatchInlineSnapshot(
+    expect(getSelectedModelIdFor(src)).toBe("gpt-6.1-terra-mini");
+    expect(getSelectedChatModelIdFor(src)).toBe("gpt-6.1-terra-mini");
+    expect(getSelectedModelPickerValueFor(src)).toMatchInlineSnapshot(
       `"provider-runtime:codex:gpt-6.1-terra-mini"`,
     );
   });
@@ -163,27 +187,23 @@ describe("AIChatLogic model selection", () => {
     const { logic, viewSource } = await setup();
     const src = viewSource({}, SETTINGS_CONFIG.aiChat);
 
-    expect(logic.getSelectedModelIdFor(src)).toMatchInlineSnapshot(`null`);
-    expect(logic.getSendModelErrorFor(src)?.message).toMatchInlineSnapshot(
+    expect(getSelectedModelIdFor(src)).toMatchInlineSnapshot(`null`);
+    expect(getSendModelErrorFor(src)?.message).toMatchInlineSnapshot(
       `"Connect an AI provider or OpenRouter before sending a message."`,
     );
-    expect(logic.isChatModelLoadingFor(src)).toMatchInlineSnapshot(`true`);
-    expect(logic.getOpenRouterApiKeyStatusFor(src)).toMatchInlineSnapshot(
-      `null`,
-    );
-    expect(logic.getHasValidOpenRouterApiKeyFor(src)).toBe(false);
+    expect(isChatModelLoadingFor(src)).toMatchInlineSnapshot(`true`);
+    expect(getOpenRouterApiKeyStatusFor(src)).toMatchInlineSnapshot(`null`);
+    expect(getHasValidOpenRouterApiKeyFor(src)).toBe(false);
     expect(
-      logic.getShouldDisplayInsufficientCreditsMessageFor(src),
+      getShouldDisplayInsufficientCreditsMessageFor(src),
     ).toMatchInlineSnapshot(`false`);
     expect(
-      logic.getShouldOfferUpgradeForInsufficientCreditsFor(src),
+      getShouldOfferUpgradeForInsufficientCreditsFor(src),
     ).toMatchInlineSnapshot(`true`);
-    expect(
-      logic.getInsufficientCreditsDisplayMessageFor(src),
-    ).toMatchInlineSnapshot(
+    expect(getInsufficientCreditsDisplayMessageFor(src)).toMatchInlineSnapshot(
       `"Connect your own AI provider or start a Memex subscription to use AI chat."`,
     );
-    expect(logic.getModelPickerProvidersFor(src)).toMatchInlineSnapshot(`
+    expect(getModelPickerProvidersFor(src)).toMatchInlineSnapshot(`
       [
         {
           "id": "codex",
@@ -210,26 +230,20 @@ describe("AIChatLogic model selection", () => {
       includeWebResultsOverride: false,
     });
 
-    expect(logic.getFavoriteModelIdsFor(stored)).toMatchInlineSnapshot(`[]`);
-    expect(logic.getSelectedSpeedFor(stored)).toMatchInlineSnapshot(
-      `"standard"`,
-    );
-    expect(logic.getIncludeWebResultsFor(stored)).toMatchInlineSnapshot(`true`);
-    expect(logic.getFavoriteModelIdsFor(pending)).toEqual([
-      "codex:gpt-6.1-terra",
-    ]);
-    expect(logic.getSelectedSpeedFor(pending)).toBe("fast");
-    expect(logic.getIncludeWebResultsFor(pending)).toBe(false);
+    expect(getFavoriteModelIdsFor(stored)).toMatchInlineSnapshot(`[]`);
+    expect(getSelectedSpeedFor(stored)).toMatchInlineSnapshot(`"standard"`);
+    expect(getIncludeWebResultsFor(stored)).toMatchInlineSnapshot(`true`);
+    expect(getFavoriteModelIdsFor(pending)).toEqual(["codex:gpt-6.1-terra"]);
+    expect(getSelectedSpeedFor(pending)).toBe("fast");
+    expect(getIncludeWebResultsFor(pending)).toBe(false);
   });
 
   it("filters the OpenRouter catalog by the search query", async () => {
     const { logic, viewSource } = await setup();
     const ids = (overrides: Partial<AIChatState>) =>
-      logic
-        .getFilteredAvailableModelsFor(
-          viewSource({ availableModels: OPENROUTER_MODELS, ...overrides }),
-        )
-        .map((model) => model.id);
+      getFilteredAvailableModelsFor(
+        viewSource({ availableModels: OPENROUTER_MODELS, ...overrides }),
+      ).map((model) => model.id);
 
     expect(ids({ modelSearchQuery: "" })).toEqual(
       OPENROUTER_MODELS.map((model) => model.id),
@@ -246,7 +260,7 @@ describe("AIChatLogic model selection", () => {
     const { logic, viewSource } = await setup();
     const src = viewSource({ availableModels: OPENROUTER_MODELS });
 
-    expect(logic.getModelPickerModelsFor(src)).toMatchInlineSnapshot(`
+    expect(getModelPickerModelsFor(src)).toMatchInlineSnapshot(`
       {
         "codex": [
           {

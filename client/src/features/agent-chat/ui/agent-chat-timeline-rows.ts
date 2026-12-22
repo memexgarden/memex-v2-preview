@@ -7,6 +7,7 @@ import type {
 import { shouldSuppressErrorBodyMarkdown } from "./message-display";
 import { getMessageMarkdown } from "./timeline/message-text";
 import type { TimelineRow } from "./timeline/timeline-logic";
+import { getInsufficientCreditsDisplayMessageFor } from "../utils/ai-chat-model-access";
 
 /**
  * The rows of the thread timeline: the sent messages and, for an instant
@@ -68,7 +69,7 @@ export const buildAgentChatTimelineRows = ({
       : getMessageMarkdown(message);
     const displayedError =
       message.error && message.errorCode === "INSUFFICIENT_CREDITS"
-        ? logic.getInsufficientCreditsDisplayMessageFor(viewSource)
+        ? getInsufficientCreditsDisplayMessageFor(viewSource)
         : message.error;
     return [
       {

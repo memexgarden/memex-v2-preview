@@ -28,6 +28,7 @@ import {
 } from "./timeline/message-row";
 import type { ThreadTimelineParts } from "./timeline/thread-timeline";
 import type { TimelineRow } from "./timeline/timeline-logic";
+import { getInsufficientCreditsDisplayMessageFor } from "../utils/ai-chat-model-access";
 
 /** One row of the thread timeline: a sent message with its run activity. */
 export const AgentChatTimelineRow = ({
@@ -98,7 +99,7 @@ export const AgentChatTimelineRow = ({
     (!isStreamingMessage && msg.id === latestCompletedAssistantMessageId);
   const displayedError =
     msg.error && msg.errorCode === "INSUFFICIENT_CREDITS"
-      ? logic.getInsufficientCreditsDisplayMessageFor(viewSource)
+      ? getInsufficientCreditsDisplayMessageFor(viewSource)
       : msg.error;
   const hideAssistantBody =
     !isUser &&

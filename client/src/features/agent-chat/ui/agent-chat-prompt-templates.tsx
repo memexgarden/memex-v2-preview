@@ -6,6 +6,11 @@ import type {
   AIChatViewSourceSnapshot,
 } from "./ai-chat-logic-types";
 import { preloadThreadTimeline } from "./timeline/thread-timeline-loader";
+import {
+  getFavoriteModelIdsFor,
+  getModelPickerProvidersFor,
+  getModelPickerModelsFor,
+} from "../utils/ai-chat-model-picker";
 
 export const AgentChatPromptTemplates = ({
   logic,
@@ -24,9 +29,9 @@ export const AgentChatPromptTemplates = ({
         void logic.applyPromptTemplate(template);
       }}
       modelPicker={{
-        providers: logic.getModelPickerProvidersFor(viewSource),
-        modelsByProvider: logic.getModelPickerModelsFor(viewSource),
-        favoriteModelIds: logic.getFavoriteModelIdsFor(viewSource),
+        providers: getModelPickerProvidersFor(viewSource),
+        modelsByProvider: getModelPickerModelsFor(viewSource),
+        favoriteModelIds: getFavoriteModelIdsFor(viewSource),
         onToggleFavoriteModel: (value) => void logic.toggleFavoriteModel(value),
         onOpen: () => void logic.loadSelectedModelMetadata(),
         onRefreshModels: logic.refreshSelectedModelMetadata,

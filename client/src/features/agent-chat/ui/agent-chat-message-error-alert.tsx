@@ -8,6 +8,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { CircleAlertIcon } from "@/features/icons";
 import type { AIChatLogic } from "./ai-chat-logic";
 import type { AIChatViewSourceSnapshot } from "./ai-chat-logic-types";
+import { getShouldOfferUpgradeForInsufficientCreditsFor } from "../utils/ai-chat-model-access";
 
 /** The warning under a response that ended with an error. */
 export const AgentChatMessageErrorAlert = ({
@@ -36,7 +37,7 @@ export const AgentChatMessageErrorAlert = ({
         >
           Add provider
         </Button>
-        {logic.getShouldOfferUpgradeForInsufficientCreditsFor(viewSource) ? (
+        {getShouldOfferUpgradeForInsufficientCreditsFor(viewSource) ? (
           <Button
             variant="outline"
             size="sm"

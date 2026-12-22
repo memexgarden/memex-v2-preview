@@ -228,7 +228,6 @@ import {
   getDefaultChatModelFor,
   getSelectedChatModelIdFor,
   getSelectedModelIdFor,
-  getSendModelErrorFor,
 } from "../utils/ai-chat-model-source";
 import {
   getHasActiveAiChatSubscriptionFor,
@@ -241,18 +240,12 @@ import {
 } from "../utils/ai-chat-model-access";
 import {
   getDefaultChatThinkingLevelFor,
-  getFavoriteModelIdsFor,
   getFilteredAvailableModelsFor,
-  getIncludeWebResultsFor,
-  getModelPickerModelsFor,
-  getModelPickerProvidersFor,
   getOpenRouterSelectedModelIdsFor,
   getSelectedModelPickerValueFor,
   getSelectedModelSectionsFor,
   getSelectedModelsFor,
-  getSelectedSpeedFor,
   getSelectedThinkingLevelFor,
-  isChatModelLoadingFor,
 } from "../utils/ai-chat-model-picker";
 
 export class AIChatLogic extends Logic<
@@ -594,8 +587,6 @@ export class AIChatLogic extends Logic<
     isSelected: boolean;
   }): void => toggleAgentApprovalAction(this.ctx, params);
 
-  readonly getSendModelErrorFor = getSendModelErrorFor;
-
   refreshProviderRuntimeConnection = (
     openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
   ): Promise<void> =>
@@ -773,25 +764,17 @@ export class AIChatLogic extends Logic<
     return getSelectedModelIdFor(liveViewSource(this.ctx));
   }
 
-  readonly getSelectedModelIdFor = getSelectedModelIdFor;
-
   get defaultChatModel(): PromptTemplateModel | null {
     return getDefaultChatModelFor(liveViewSource(this.ctx));
   }
-
-  readonly getDefaultChatModelFor = getDefaultChatModelFor;
 
   get defaultChatThinkingLevel(): AIThinkingLevel {
     return getDefaultChatThinkingLevelFor(liveViewSource(this.ctx));
   }
 
-  readonly getDefaultChatThinkingLevelFor = getDefaultChatThinkingLevelFor;
-
   get selectedThinkingLevel(): AIThinkingLevel {
     return getSelectedThinkingLevelFor(liveViewSource(this.ctx));
   }
-
-  readonly getSelectedThinkingLevelFor = getSelectedThinkingLevelFor;
 
   readonly canUseCustomAiModels: boolean = AI_CHAT_CAN_USE_CUSTOM_AI_MODELS;
 
@@ -799,21 +782,13 @@ export class AIChatLogic extends Logic<
     return getSelectedChatModelIdFor(liveViewSource(this.ctx));
   }
 
-  readonly getSelectedChatModelIdFor = getSelectedChatModelIdFor;
-
-  readonly isChatModelLoadingFor = isChatModelLoadingFor;
-
   get selectedModelPickerValue(): string {
     return getSelectedModelPickerValueFor(liveViewSource(this.ctx));
   }
 
-  readonly getSelectedModelPickerValueFor = getSelectedModelPickerValueFor;
-
   get openRouterSelectedModelIds(): string[] {
     return getOpenRouterSelectedModelIdsFor(liveViewSource(this.ctx));
   }
-
-  readonly getOpenRouterSelectedModelIdsFor = getOpenRouterSelectedModelIdsFor;
 
   get selectedModelSections():
     | Array<{
@@ -825,13 +800,9 @@ export class AIChatLogic extends Logic<
     return getSelectedModelSectionsFor(liveViewSource(this.ctx));
   }
 
-  readonly getSelectedModelSectionsFor = getSelectedModelSectionsFor;
-
   get selectedModels(): AIChatSelectedModel[] {
     return getSelectedModelsFor(liveViewSource(this.ctx));
   }
-
-  readonly getSelectedModelsFor = getSelectedModelsFor;
 
   get openRouterApiKey(): string {
     return this.aiChatSettings.config.openRouterApiKey;
@@ -841,27 +812,17 @@ export class AIChatLogic extends Logic<
     return getOpenRouterApiKeyStatusFor(liveViewSource(this.ctx));
   }
 
-  readonly getOpenRouterApiKeyStatusFor = getOpenRouterApiKeyStatusFor;
-
   get hasValidOpenRouterApiKey(): boolean {
     return getHasValidOpenRouterApiKeyFor(liveViewSource(this.ctx));
   }
-
-  readonly getHasValidOpenRouterApiKeyFor = getHasValidOpenRouterApiKeyFor;
 
   get hasActiveAiChatSubscription(): boolean {
     return getHasActiveAiChatSubscriptionFor(liveViewSource(this.ctx));
   }
 
-  readonly getHasActiveAiChatSubscriptionFor =
-    getHasActiveAiChatSubscriptionFor;
-
   get insufficientCreditsDisplayMessage(): string {
     return getInsufficientCreditsDisplayMessageFor(liveViewSource(this.ctx));
   }
-
-  readonly getInsufficientCreditsDisplayMessageFor =
-    getInsufficientCreditsDisplayMessageFor;
 
   get shouldDisplayInsufficientCreditsMessage(): boolean {
     return getShouldDisplayInsufficientCreditsMessageFor(
@@ -869,17 +830,11 @@ export class AIChatLogic extends Logic<
     );
   }
 
-  readonly getShouldDisplayInsufficientCreditsMessageFor =
-    getShouldDisplayInsufficientCreditsMessageFor;
-
   get shouldOfferUpgradeForInsufficientCredits(): boolean {
     return getShouldOfferUpgradeForInsufficientCreditsFor(
       liveViewSource(this.ctx),
     );
   }
-
-  readonly getShouldOfferUpgradeForInsufficientCreditsFor =
-    getShouldOfferUpgradeForInsufficientCreditsFor;
 
   get maskedOpenRouterApiKey(): string | null {
     return this.openRouterApiKeyStatus?.maskedKey ?? null;
@@ -889,13 +844,9 @@ export class AIChatLogic extends Logic<
     return getSelectedModelSelectionFor(liveViewSource(this.ctx));
   }
 
-  readonly getSelectedModelSelectionFor = getSelectedModelSelectionFor;
-
   get filteredAvailableModels(): OpenRouterModelSummary[] {
     return getFilteredAvailableModelsFor(liveViewSource(this.ctx));
   }
-
-  readonly getFilteredAvailableModelsFor = getFilteredAvailableModelsFor;
 
   requestUpgradeForInsufficientCredits = (): Promise<void> =>
     requestUpgradeForInsufficientCredits(this.ctx);
@@ -949,15 +900,9 @@ export class AIChatLogic extends Logic<
     railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
   ): Promise<void> => refreshSelectedModelMetadata(this.ctx, railId);
 
-  readonly getFavoriteModelIdsFor = getFavoriteModelIdsFor;
-
-  readonly getSelectedSpeedFor = getSelectedSpeedFor;
-
   /** Optimistic: shows the speed at once and restores it on failure. */
   setSelectedSpeed = (selectedSpeed: AIChatModelSpeed) =>
     setSelectedSpeed(this.ctx, selectedSpeed);
-
-  readonly getIncludeWebResultsFor = getIncludeWebResultsFor;
 
   /** Optimistic: flips the web results choice and restores it on failure. */
   toggleIncludeWebResults = () => toggleIncludeWebResults(this.ctx);
@@ -973,10 +918,6 @@ export class AIChatLogic extends Logic<
   /** The picker's and the hotkeys' model choice; a failure shows there. */
   selectModel = (modelValue: string): Promise<void> =>
     selectModel(this.ctx, modelValue);
-
-  readonly getModelPickerProvidersFor = getModelPickerProvidersFor;
-
-  readonly getModelPickerModelsFor = getModelPickerModelsFor;
 
   /** Opens the reconnect flow for a provider the picker warned about. */
   requestProviderReconnectFor = (providerId: string): void =>

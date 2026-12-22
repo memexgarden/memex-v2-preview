@@ -4,6 +4,22 @@ import type { AgentChatViewProps } from "./agent-chat-view-props";
 import type { AIChatLogic } from "./ai-chat-logic";
 import type { AIChatState } from "./ai-chat-logic-types";
 import { AIChatInput } from "./ai-chat-input";
+import {
+  getSelectedThinkingLevelFor,
+  isChatModelLoadingFor,
+  getSelectedModelPickerValueFor,
+  getOpenRouterSelectedModelIdsFor,
+  getSelectedModelsFor,
+  getFavoriteModelIdsFor,
+  getSelectedSpeedFor,
+  getIncludeWebResultsFor,
+  getModelPickerProvidersFor,
+  getModelPickerModelsFor,
+} from "../utils/ai-chat-model-picker";
+import {
+  getOpenRouterApiKeyStatusFor,
+  getHasValidOpenRouterApiKeyFor,
+} from "../utils/ai-chat-model-access";
 
 const EMPTY_MOBILE_DASHBOARD_COMPOSER_MIN_HEIGHT = "160px";
 
@@ -147,29 +163,29 @@ const AIChatMessageComposerInput = ({
         })
       }
       onCancel={() => logic.cancelMessageEdit(msg.id.toString())}
-      selectedModelValue={logic.getSelectedModelPickerValueFor(viewSource)}
+      selectedModelValue={getSelectedModelPickerValueFor(viewSource)}
       onSelectedModelChange={(value) => void logic.selectModel(value)}
-      selectedThinkingLevel={logic.getSelectedThinkingLevelFor(viewSource)}
+      selectedThinkingLevel={getSelectedThinkingLevelFor(viewSource)}
       onSelectedThinkingLevelChange={(value) =>
         void logic.setSelectedThinkingLevel(value)
       }
-      selectedModels={logic.getSelectedModelsFor(viewSource)}
-      modelPickerProviders={logic.getModelPickerProvidersFor(viewSource)}
-      modelPickerModels={logic.getModelPickerModelsFor(viewSource)}
-      favoriteModelIds={logic.getFavoriteModelIdsFor(viewSource)}
+      selectedModels={getSelectedModelsFor(viewSource)}
+      modelPickerProviders={getModelPickerProvidersFor(viewSource)}
+      modelPickerModels={getModelPickerModelsFor(viewSource)}
+      favoriteModelIds={getFavoriteModelIdsFor(viewSource)}
       onToggleFavoriteModel={(value) => void logic.toggleFavoriteModel(value)}
       onSelectFavoriteModel={logic.selectFavoriteModel}
-      selectedSpeed={logic.getSelectedSpeedFor(viewSource)}
+      selectedSpeed={getSelectedSpeedFor(viewSource)}
       onSelectedSpeedChange={(value) => void logic.setSelectedSpeed(value)}
-      includeWebResults={logic.getIncludeWebResultsFor(viewSource)}
+      includeWebResults={getIncludeWebResultsFor(viewSource)}
       onIncludeWebResultsToggle={() => void logic.toggleIncludeWebResults()}
       onReconnectProvider={logic.requestProviderReconnectFor}
       modelPreferenceError={state.modelPreferenceError}
-      selectedModelIds={logic.getOpenRouterSelectedModelIdsFor(viewSource)}
+      selectedModelIds={getOpenRouterSelectedModelIdsFor(viewSource)}
       hasOpenRouterKey={
-        canUseCustomModels && logic.getHasValidOpenRouterApiKeyFor(viewSource)
+        canUseCustomModels && getHasValidOpenRouterApiKeyFor(viewSource)
       }
-      openRouterKeyStatus={logic.getOpenRouterApiKeyStatusFor(viewSource)}
+      openRouterKeyStatus={getOpenRouterApiKeyStatusFor(viewSource)}
       isSavingOpenRouterKey={state.openRouterKeySaveState === "running"}
       openRouterKeySaveError={state.openRouterKeySaveError}
       openRouterKeyMutationResult={state.openRouterKeyMutationResult}
@@ -177,7 +193,7 @@ const AIChatMessageComposerInput = ({
       canUseCustomModels={canUseCustomModels}
       providerNativeModelSelector={usesProviderNativeModelSelector}
       modelSelectionEnabled={canChangeSelectedModel}
-      isModelLoading={logic.isChatModelLoadingFor(viewSource)}
+      isModelLoading={isChatModelLoadingFor(viewSource)}
       onRequestModelSelectionUpgrade={() =>
         void logic.requestUpgradeForModelSelection()
       }
@@ -201,13 +217,13 @@ const AIChatMessageComposerInput = ({
       onRemoveOpenRouterKey={() => void logic.removeOpenRouterKey()}
       availableModelsLoadState={
         usesProviderNativeModelSelector &&
-        !logic.getHasValidOpenRouterApiKeyFor(viewSource)
+        !getHasValidOpenRouterApiKeyFor(viewSource)
           ? state.providerRuntimeModelsLoadState
           : state.availableModelsLoadState
       }
       availableModelsError={
         usesProviderNativeModelSelector &&
-        !logic.getHasValidOpenRouterApiKeyFor(viewSource)
+        !getHasValidOpenRouterApiKeyFor(viewSource)
           ? state.providerRuntimeModelsLoadError
           : state.availableModelsLoadError
       }
