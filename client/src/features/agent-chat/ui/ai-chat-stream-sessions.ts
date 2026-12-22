@@ -158,6 +158,7 @@ async function cancelExecutionDirect(
   try {
     await ctx.deps.bgModules.aiExecutions.cancelExecution(executionId);
   } catch (error) {
+    // Rule W: the failed cancellation is reported also when the page has closed.
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,
