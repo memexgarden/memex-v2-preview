@@ -1,24 +1,27 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import {
-  REEL_TRANSCRIPT,
   REEL_URL,
   TWEET_ENTITY_ID,
   TWEET_ID,
   TWEET_URL,
   YOUTUBE_ENTITY,
-  YOUTUBE_TRANSCRIPT,
   YOUTUBE_URL,
   YOUTUBE_VIDEO_ID,
   reelWithVideoTranscript,
   tweetWithVideoTranscript,
   youtubeResult,
 } from "./test-reader-sidebar-fixtures";
+import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
+import youtubeTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/05748175-a66b-5466-953d-69a9803c324f/transcript/da9f6b5454a8c616a34752d7f60090f3579dd0ca92005b72b469d41385ca2ddf.json";
 import {
   createReaderSidebar,
   jobStatus,
   waitUntil,
 } from "./test-reader-sidebar";
+
+const YOUTUBE_TRANSCRIPT = youtubeTranscriptJson.en;
+const REEL_TRANSCRIPT = instagramTranscriptJson.en;
 
 describe("ReaderSidebarLogic YouTube transcript", () => {
   it("loads, clusters and shows the YouTube transcript and caches its entity", async () => {
@@ -30,7 +33,7 @@ describe("ReaderSidebarLogic YouTube transcript", () => {
       },
     });
     sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue(
-      youtubeResult(),
+      youtubeResult(YOUTUBE_TRANSCRIPT),
     );
 
     await sidebar.logic.initialize();
@@ -61,7 +64,7 @@ describe("ReaderSidebarLogic YouTube transcript", () => {
       readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
     });
     sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue({
-      ...youtubeResult(),
+      ...youtubeResult(YOUTUBE_TRANSCRIPT),
       transcript: [],
       transcriptStatus: "unavailable",
     });
@@ -89,12 +92,12 @@ describe("ReaderSidebarLogic YouTube transcript", () => {
       readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
     });
     sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue({
-      ...youtubeResult(),
+      ...youtubeResult(YOUTUBE_TRANSCRIPT),
       transcript: [],
       transcriptStatus: "unavailable",
     });
     sidebar.youtubeTranscripts.generateTranscriptFromAudio.mockResolvedValue(
-      youtubeResult(),
+      youtubeResult(YOUTUBE_TRANSCRIPT),
     );
     await sidebar.logic.initialize();
 
@@ -135,7 +138,7 @@ describe("ReaderSidebarLogic post video transcript", () => {
         },
       ],
     };
-    sidebar.job.entities = [tweetWithVideoTranscript()];
+    sidebar.job.entities = [tweetWithVideoTranscript(REEL_TRANSCRIPT)];
 
     const initialized = sidebar.logic.initialize();
     await waitUntil(() => sidebar.logic.state.transcript != null);
@@ -196,7 +199,7 @@ describe("ReaderSidebarLogic post video transcript", () => {
       sidebar.logic.state.transcript?.map((segment) => segment.text),
     ).toEqual(REEL_TRANSCRIPT.map((segment) => segment.text));
     expect(sidebar.globalState.contentEntities[TWEET_ENTITY_ID]).toEqual(
-      tweetWithVideoTranscript(),
+      tweetWithVideoTranscript(REEL_TRANSCRIPT),
     );
     expect(
       sidebar
@@ -283,7 +286,7 @@ describe("ReaderSidebarLogic post video transcript", () => {
     const sidebar = createReaderSidebar({
       readerContent: { type: "social-video-transcript", sourceUrl: REEL_URL },
     });
-    sidebar.save.resolve(reelWithVideoTranscript());
+    sidebar.save.resolve(reelWithVideoTranscript(REEL_TRANSCRIPT));
 
     await sidebar.logic.initialize();
 
@@ -304,10 +307,10 @@ describe("ReaderSidebarLogic post video transcript", () => {
     const sidebar = createReaderSidebar({
       readerContent: { type: "social-video-transcript", sourceUrl: REEL_URL },
     });
-    const reel = reelWithVideoTranscript("job-2");
+    const reel = reelWithVideoTranscript(REEL_TRANSCRIPT, "job-2");
     sidebar.save.resolve(reel);
     sidebar.job.status = jobStatus("job-2", { enrichmentStatus: "completed" });
-    sidebar.job.entities = [reelWithVideoTranscript()];
+    sidebar.job.entities = [reelWithVideoTranscript(REEL_TRANSCRIPT)];
 
     await sidebar.logic.initialize();
 

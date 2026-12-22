@@ -4,12 +4,19 @@ import type {
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
-import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
-import youtubeTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/05748175-a66b-5466-953d-69a9803c324f/transcript/da9f6b5454a8c616a34752d7f60090f3579dd0ca92005b72b469d41385ca2ddf.json";
 
 // Seeded fixtures: the YouTube video row in
-// server/database/seed/landing-demo-diverse-library.sql with its transcript
-// body, and the transcript body of the seeded Instagram reel.
+// server/database/seed/landing-demo-diverse-library.sql. The tests import the
+// seeded transcript bodies, because only test files may import the server
+// workspace.
+
+/** A seeded transcript body: server/database/seed/object-storage/content-bodies. */
+export type SeededTranscript = {
+  offset: number;
+  duration: number;
+  text: string;
+}[];
+
 export const YOUTUBE_VIDEO_ID = "m_Pj7-q_P_Y";
 export const YOUTUBE_URL = `https://www.youtube.com/watch?v=${YOUTUBE_VIDEO_ID}`;
 export const YOUTUBE_ENTITY: YoutubeContentEntity = {
@@ -23,8 +30,6 @@ export const YOUTUBE_ENTITY: YoutubeContentEntity = {
   created_at: 0,
   updated_at: 0,
 };
-export const YOUTUBE_TRANSCRIPT = youtubeTranscriptJson.en;
-export const REEL_TRANSCRIPT = instagramTranscriptJson.en;
 export const REEL_URL =
   "https://www.instagram.com/reel/C_3cMISKU_Q/?utm_source=ig_web_button_share_sheet";
 // The seeded post that links this tweet: landing-demo-diverse-library.sql.
@@ -35,7 +40,9 @@ export const TWEET_ENTITY_ID = mapSharedContentIdDeterministicSync({
   externalId: TWEET_ID,
 });
 
-export function tweetWithVideoTranscript(): TweetContentEntity {
+export function tweetWithVideoTranscript(
+  transcript: SeededTranscript,
+): TweetContentEntity {
   return {
     id: TWEET_ENTITY_ID,
     type: "twitter",
@@ -48,7 +55,7 @@ export function tweetWithVideoTranscript(): TweetContentEntity {
       {
         type: "video",
         original_url: TWEET_URL,
-        transcript: { en: REEL_TRANSCRIPT },
+        transcript: { en: transcript },
       },
     ],
     created_at: 0,
@@ -56,7 +63,10 @@ export function tweetWithVideoTranscript(): TweetContentEntity {
   };
 }
 
-export function reelWithVideoTranscript(jobId?: string): ContentEntity {
+export function reelWithVideoTranscript(
+  transcript: SeededTranscript,
+  jobId?: string,
+): ContentEntity {
   return {
     id: "f7b5c5e9-9a24-576b-93b2-644bfb92af65",
     type: "instagram",
@@ -66,7 +76,7 @@ export function reelWithVideoTranscript(jobId?: string): ContentEntity {
         ? {
             type: "video",
             original_url: REEL_URL,
-            transcript: { en: REEL_TRANSCRIPT },
+            transcript: { en: transcript },
           }
         : { type: "video", original_url: REEL_URL },
     ],
@@ -76,15 +86,15 @@ export function reelWithVideoTranscript(jobId?: string): ContentEntity {
   } as ContentEntity;
 }
 
-export function youtubeResult() {
+export function youtubeResult(transcript: SeededTranscript) {
   return {
     entityId: YOUTUBE_ENTITY.id,
     entity: YOUTUBE_ENTITY,
-    transcript: YOUTUBE_TRANSCRIPT.map((segment) => ({
+    transcript: transcript.map((segment) => ({
       ...segment,
       start: segment.offset,
     })),
     transcriptStatus: "available" as const,
-    transcriptText: YOUTUBE_TRANSCRIPT.map((segment) => segment.text).join(" "),
+    transcriptText: transcript.map((segment) => segment.text).join(" "),
   };
 }

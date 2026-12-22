@@ -4,13 +4,17 @@ import { parseTimestamp } from "@app/common/utils/format-time";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { getTranscriptionProgressView } from "./reader-sidebar-logic";
 import {
-  REEL_TRANSCRIPT,
   YOUTUBE_ENTITY,
   YOUTUBE_URL,
   YOUTUBE_VIDEO_ID,
   youtubeResult,
 } from "./test-reader-sidebar-fixtures";
+import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
+import youtubeTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/05748175-a66b-5466-953d-69a9803c324f/transcript/da9f6b5454a8c616a34752d7f60090f3579dd0ca92005b72b469d41385ca2ddf.json";
 import { createReaderSidebar } from "./test-reader-sidebar";
+
+const YOUTUBE_TRANSCRIPT = youtubeTranscriptJson.en;
+const REEL_TRANSCRIPT = instagramTranscriptJson.en;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,7 +29,7 @@ describe("ReaderSidebarLogic copy", () => {
       },
     });
     sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue(
-      youtubeResult(),
+      youtubeResult(YOUTUBE_TRANSCRIPT),
     );
     await sidebar.logic.initialize();
     return sidebar;
@@ -125,7 +129,7 @@ describe("ReaderSidebarLogic transcript references", () => {
       },
     });
     sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue(
-      youtubeResult(),
+      youtubeResult(YOUTUBE_TRANSCRIPT),
     );
     await sidebar.logic.initialize();
     const transcript = sidebar.logic.state.transcript ?? [];
@@ -172,7 +176,7 @@ describe("ReaderSidebarLogic transcript references", () => {
       readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
     });
     sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue(
-      youtubeResult(),
+      youtubeResult(YOUTUBE_TRANSCRIPT),
     );
     await sidebar.logic.initialize();
 
