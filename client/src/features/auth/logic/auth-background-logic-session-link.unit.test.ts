@@ -248,6 +248,22 @@ describe("AuthBackgroundLogic onboarding tabs after an extension sign-in", () =>
     ]);
   });
 
+  it("moves the onboarding tab again after the next sign-in", async () => {
+    const t = await start({
+      signedInAs: authUser("a"),
+      users: [userDoc("a")],
+      tabs: [tabs[0]],
+    });
+    t.takeTrace();
+    t.server.sessionId = "session-2";
+    t.authListeners.send(t.server.authUser);
+    await vi.dynamicImportSettled();
+    await settle();
+    expect(t.trace).toContain(
+      `tabs.update 1 {"url":"${entry("/get-started")}"}`,
+    );
+  });
+
   it("reports a failed handoff and keeps the link", async () => {
     const t = createAuthBackground({
       sessionLink: true,
