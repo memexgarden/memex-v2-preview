@@ -9,8 +9,8 @@ import {
   BaseGlobalUILogic,
   getBaseGlobalUIInitialState,
   type CachedContentEntity,
-  getUnsavedContentEntitySaveData,
 } from "./base-logic";
+import { getUnsavedContentEntitySaveData } from "../utils/content-entity-save";
 import type {
   ContentScriptGlobalUIState,
   ContentScriptPlugins,
@@ -69,11 +69,9 @@ import {
   resolveViewerRouteTargetEntity,
   SAVE_ENTITLEMENTS_REFRESH_DELAY_MS,
   resolveCurrentPageUrl,
+  tryAsync,
 } from "./content-script-save-helpers";
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/page-helper/types";
-
-const tryAsync = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
   Dependencies,

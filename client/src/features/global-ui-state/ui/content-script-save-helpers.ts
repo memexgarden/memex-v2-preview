@@ -12,6 +12,9 @@ export const SAVE_ENTITLEMENTS_REFRESH_DELAY_MS = 20_000;
 export const SAVE_CURRENT_PAGE_TIMEOUT_ERROR_PREFIX =
   "RPC call timeout: pageInteractions.saveCurrentPage";
 
+export const tryAsync = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 /** The file name for an image saved from the page, from its URL or its data URL type. */
 export function getImageFileName(params: {
   imageUrl: string;

@@ -7,6 +7,7 @@ import { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache
 import { GlobalUIContentChangesController } from "./global-ui-content-changes-controller";
 import { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 import { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
+import { GlobalUIPageSaveController } from "./global-ui-page-save-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -18,6 +19,7 @@ export type GlobalUIParts = {
   contentChanges: GlobalUIContentChangesController;
   contentProcessing: GlobalUIContentProcessingController;
   publicProfiles: GlobalUIPublicProfilesController;
+  pageSave: GlobalUIPageSaveController;
 };
 
 /**
@@ -45,6 +47,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.stopSaveContentBulkImportPolling(...args),
     trackContentProcessing: (...args) =>
       parts.contentProcessing.trackContentProcessing(...args),
+    trackSavedContentProcessing: (...args) =>
+      parts.contentProcessing.trackSavedContentProcessing(...args),
   };
   const deps = { ...host, ...links };
   const parts: GlobalUIParts = {
@@ -56,6 +60,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     contentChanges: new GlobalUIContentChangesController(deps),
     contentProcessing: new GlobalUIContentProcessingController(deps),
     publicProfiles: new GlobalUIPublicProfilesController(deps),
+    pageSave: new GlobalUIPageSaveController(deps),
   };
   return parts;
 }

@@ -1,0 +1,397 @@
+import {
+  getCanonicalSaveContentEntityId,
+  getUnsavedContentEntitySaveData,
+  isSavedCurrentContentEntity,
+  type ContentEntitySaveProcessParams,
+  type RuntimeSaveContentEntity,
+} from "../utils/content-entity-save";
+import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
+import type { ExtGlobalUIState } from "../types";
+import { isSaveCreditsErrorCode } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import {
+  filterContentEntityReferences,
+  getContentEntityReferenceIds,
+} from "@app/common/features/page-interactions/types";
+import { resolveCurrentContentEntity } from "./content-entity-cache";
+import type { GlobalUIPartDeps } from "./global-ui-host";
+
+type GlobalUIPageSaveControllerDeps = Pick<
+  GlobalUIPartDeps,
+  | "addContentEntitiesToCache"
+  | "bgModules"
+  | "emitSharedEvent"
+  | "getErrorCode"
+  | "getExternalCurrentPage"
+  | "getSignal"
+  | "getState"
+  | "saveCurrentPage"
+  | "setSharedState"
+  | "showOutOfCreditsOverlay"
+  | "trackSavedContentProcessing"
+>;
+
+/**
+ * Saves and deletes content entities with an optimistic cache update, and
+ * rolls the cache back when the request fails.
+ */
+export class GlobalUIPageSaveController {
+  constructor(private readonly deps: GlobalUIPageSaveControllerDeps) {}
+
+  private get state() {
+    return this.deps.getState();
+  }
+
+  private get signal() {
+    return this.deps.getSignal();
+  }
+
+  setEntitySaving(entityId: string, saving: boolean): void {
+    const current = this.state.savingContentEntityIds;
+    if (saving) {
+      if (current[entityId] === true) return;
+      this.deps.setSharedState({
+        savingContentEntityIds: {
+          ...current,
+          [entityId]: true,
+        },
+      });
+      return;
+    }
+    if (!(entityId in current)) return;
+    const next = { ...current };
+    delete next[entityId];
+    this.deps.setSharedState({ savingContentEntityIds: next });
+  }
+
+  runContentEntitySaveProcess = async (
+    params: ContentEntitySaveProcessParams,
+  ): Promise<ContentEntity> => {
+    const optimisticEntity = params.optimisticEntity ?? {
+      ...params.sourceEntity,
+      unsaved: false,
+    };
+
+    this.deps.addContentEntitiesToCache([optimisticEntity]);
+    this.deps.emitSharedEvent({
+      type: "entityUpdated",
+      entity: optimisticEntity,
+    });
+
+    const completeSave = async (
+      entity: ContentEntity,
+    ): Promise<ContentEntity> => {
+      const savedEntity = {
+        ...entity,
+        unsaved: false,
+      } as ContentEntity;
+      const relatedEntities =
+        (
+          savedEntity as ContentEntity & {
+            entities?: ContentEntity[];
+          }
+        ).entities?.filter((entity) => entity.id !== savedEntity.id) ?? [];
+
+      this.deps.addContentEntitiesToCache([savedEntity]);
+      if (relatedEntities.length > 0) {
+        this.deps.addContentEntitiesToCache(relatedEntities);
+      }
+      this.deps.emitSharedEvent({
+        type: "entityUpdated",
+        entity: savedEntity,
+      });
+
+      await params.onSuccess?.({
+        sourceEntity: params.sourceEntity,
+        savedEntity,
+        relatedEntities,
+      });
+      return savedEntity;
+    };
+
+    const failSave = async (error: unknown): Promise<void> => {
+      const optimisticSavedContentEntityIds = new Set(
+        this.state.optimisticSavedContentEntityIds,
+      );
+      optimisticSavedContentEntityIds.delete(params.sourceEntity.id);
+      optimisticSavedContentEntityIds.delete(optimisticEntity.id);
+      this.deps.setSharedState({ optimisticSavedContentEntityIds });
+      if (params.rollbackEntity) {
+        this.deps.addContentEntitiesToCache([params.rollbackEntity]);
+        this.deps.emitSharedEvent({
+          type: "entityUpdated",
+          entity: params.rollbackEntity,
+        });
+      }
+
+      await params.onFailure?.({
+        sourceEntity: params.sourceEntity,
+        error,
+        rollbackEntity: params.rollbackEntity,
+      });
+      if (isSaveCreditsErrorCode(this.deps.getErrorCode(error))) {
+        this.deps.showOutOfCreditsOverlay();
+      }
+    };
+
+    try {
+      const result = await params.saveOperation();
+      if ("processingRequestId" in result) {
+        const acceptedEntity: SavedContentEntityWithJob = {
+          ...optimisticEntity,
+          jobId: result.processingRequestId,
+        };
+        this.deps.addContentEntitiesToCache([acceptedEntity]);
+        this.deps.emitSharedEvent({
+          type: "entityUpdated",
+          entity: acceptedEntity,
+        });
+        this.deps.trackSavedContentProcessing(acceptedEntity, {
+          onSaved: completeSave,
+          onFailed: failSave,
+          settled: false,
+        });
+        return acceptedEntity;
+      }
+
+      return await completeSave(result);
+    } catch (error) {
+      await failSave(error);
+      throw error;
+    }
+  };
+
+  saveUnsavedContentEntity = async (
+    entity: ContentEntity,
+    options: { waitForFetch?: boolean } = {},
+  ): Promise<ContentEntity | undefined> => {
+    if ((entity as RuntimeSaveContentEntity).unsaved !== true) {
+      return undefined;
+    }
+
+    const saveData = getUnsavedContentEntitySaveData(entity);
+    const optimisticEntity = {
+      ...saveData,
+      id: saveData.id ?? getCanonicalSaveContentEntityId(entity),
+      unsaved: false,
+    } as ContentEntity;
+
+    return this.runContentEntitySaveProcess({
+      sourceEntity: entity,
+      optimisticEntity,
+      rollbackEntity: entity,
+      saveOperation: () =>
+        this.deps.bgModules.pageInteractions.saveContentEntity({
+          data: saveData,
+          ...(options.waitForFetch ? { waitForFetch: true } : {}),
+        }),
+    });
+  };
+
+  savePage = async (): Promise<boolean> => {
+    if (this.state.pageReadyForStorageOps !== true) {
+      return false;
+    }
+
+    if (isSavedCurrentContentEntity(this.state)) {
+      return false;
+    }
+
+    const currentContentEntity = resolveCurrentContentEntity(this.state);
+    const currentContentEntityId = currentContentEntity?.id;
+
+    if (currentContentEntityId) {
+      this.deps.setSharedState({
+        optimisticSavedContentEntityIds: new Set([
+          ...this.state.optimisticSavedContentEntityIds,
+          currentContentEntityId,
+        ]),
+      });
+    }
+
+    try {
+      const externalCurrentPage = this.deps.getExternalCurrentPage();
+      if (externalCurrentPage) {
+        await externalCurrentPage.saveCurrentPage();
+      } else {
+        await this.deps.saveCurrentPage();
+      }
+    } catch (error) {
+      if (currentContentEntityId) {
+        const optimisticSavedContentEntityIds = new Set(
+          this.state.optimisticSavedContentEntityIds,
+        );
+        optimisticSavedContentEntityIds.delete(currentContentEntityId);
+        this.deps.setSharedState({ optimisticSavedContentEntityIds });
+      }
+      throw error;
+    }
+    return isSavedCurrentContentEntity(this.state);
+  };
+
+  clearOptimisticSavedContentEntityIds = (ids: Iterable<string>): void => {
+    const optimisticSavedContentEntityIds = new Set(
+      this.state.optimisticSavedContentEntityIds,
+    );
+
+    for (const id of ids) {
+      optimisticSavedContentEntityIds.delete(id);
+    }
+
+    this.deps.setSharedState({ optimisticSavedContentEntityIds });
+  };
+
+  stageCurrentPageDelete = (): boolean => {
+    if (this.state.pageReadyForStorageOps !== true) {
+      return false;
+    }
+
+    const currentContentEntity = resolveCurrentContentEntity(this.state);
+    const currentContentEntityId =
+      currentContentEntity?.id ?? this.state.currentContentEntity;
+
+    if (!currentContentEntityId) {
+      return false;
+    }
+
+    this.deps.setSharedState({
+      pendingDeleteContentEntityId: currentContentEntityId,
+      showDeletePageConfirmation: false,
+      deletePageState: "pristine",
+    });
+    return true;
+  };
+
+  showDeletePageConfirmation = (): boolean => {
+    if (!this.state.pendingDeleteContentEntityId) {
+      return this.stageCurrentPageDelete();
+    }
+
+    this.deps.setSharedState({
+      showDeletePageConfirmation: true,
+      deletePageState: "pristine",
+    });
+    return true;
+  };
+
+  cancelPageDelete = (): void => {
+    if (this.state.deletePageState === "running") {
+      return;
+    }
+
+    this.deps.setSharedState({
+      pendingDeleteContentEntityId: undefined,
+      showDeletePageConfirmation: false,
+      deletePageState: "pristine",
+    });
+  };
+
+  confirmPageDelete = async (): Promise<boolean> => {
+    const pageId = this.state.pendingDeleteContentEntityId;
+    if (!pageId || this.state.deletePageState === "running") {
+      return false;
+    }
+
+    this.deps.setSharedState({ deletePageState: "running" });
+    const pageIds = new Set([pageId]);
+    for (const [key, entity] of Object.entries(this.state.contentEntities)) {
+      if (entity.id === pageId) {
+        pageIds.add(key);
+      }
+    }
+
+    try {
+      await this.deps.bgModules.pageInteractions.deletePage({ pageId });
+      if (this.signal.aborted) return true;
+      this.removeDeletedPageFromCache(pageIds);
+      this.deps.setSharedState({
+        pendingDeleteContentEntityId: undefined,
+        showDeletePageConfirmation: false,
+        deletePageState: "pristine",
+      });
+      return true;
+    } catch (error) {
+      if (this.signal.aborted) return false;
+      this.deps.setSharedState({ deletePageState: "error" });
+      this.deps.emitSharedEvent({
+        type: "showError",
+        errorCategory: "red",
+        message:
+          "Error deleting page: " +
+          (error instanceof Error ? error.message : String(error)),
+      });
+      return false;
+    }
+  };
+
+  private removeDeletedPageFromCache(pageIds: ReadonlySet<string>): void {
+    const contentEntities = { ...this.state.contentEntities };
+    const referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
+      {
+        ...this.state.referencesByContentEntityId,
+      };
+
+    const noteIds = new Set<string>();
+    for (const candidatePageId of pageIds) {
+      const refs = referencesByContentEntityId[candidatePageId];
+      for (const referencedId of getContentEntityReferenceIds(
+        refs?.contentEntityIds,
+      )) {
+        if (contentEntities[referencedId]?.type === "annotation") {
+          noteIds.add(referencedId);
+        }
+      }
+    }
+
+    const selectorIds = new Set<string>();
+    for (const noteId of noteIds) {
+      const refs = referencesByContentEntityId[noteId];
+      for (const referencedId of getContentEntityReferenceIds(
+        refs?.contentEntityIds,
+      )) {
+        if (contentEntities[referencedId]?.type === "selector") {
+          selectorIds.add(referencedId);
+        }
+      }
+    }
+
+    const deletedIds = new Set<string>([
+      ...pageIds,
+      ...noteIds,
+      ...selectorIds,
+    ]);
+
+    for (const deletedId of deletedIds) {
+      delete contentEntities[deletedId];
+      delete referencesByContentEntityId[deletedId];
+    }
+
+    for (const [contentId, refs] of Object.entries(
+      referencesByContentEntityId,
+    )) {
+      referencesByContentEntityId[contentId] = {
+        contentEntityIds: filterContentEntityReferences(
+          refs.contentEntityIds,
+          (reference) => !deletedIds.has(reference.id),
+        ),
+        tagIds: refs.tagIds,
+      };
+    }
+
+    const optimisticSavedContentEntityIds = new Set(
+      this.state.optimisticSavedContentEntityIds,
+    );
+    for (const deletedId of deletedIds) {
+      optimisticSavedContentEntityIds.delete(deletedId);
+    }
+
+    this.deps.setSharedState({
+      contentEntities,
+      referencesByContentEntityId,
+      optimisticSavedContentEntityIds,
+      ...(pageIds.has(this.state.currentContentEntity ?? "")
+        ? { currentContentEntity: undefined }
+        : {}),
+    });
+  }
+}

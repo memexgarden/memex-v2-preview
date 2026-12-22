@@ -6,10 +6,6 @@ import {
 import { areNormalizedContentReferencesEqual } from "./reference-equality";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
-import {
-  isSavedCurrentContentEntity,
-  type ContentEntitySaveProcessParams,
-} from "../utils/content-entity-save";
 import type {
   OptimisticAnnotationEntity,
   QueuedAnnotationSave,
@@ -50,14 +46,12 @@ import type { ImageSupportEvent } from "@/features/image-support/logic/types";
 import type {
   ContentEntityTags,
   PageInteractionsEvent,
-  SavedContentEntityWithJob,
 } from "@/features/page-interactions/logic/types";
 import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import { isSaveCreditsErrorCode } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import type {
   SaveContentOutput,
   SaveContentReceiptOutput,
@@ -73,7 +67,6 @@ import type {
   AnnotationEntity,
   ContentEntity,
   ContentReferences,
-  PageEntity,
   SelectorEntity,
   TagEntity,
   ContentType,
@@ -111,7 +104,6 @@ import {
   detectContentType,
   getContentIdForUrl,
 } from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
 import type { JSONContent } from "@tiptap/core";
 import type { IconKeys, IconSource } from "@/features/icons/types";
@@ -215,97 +207,6 @@ import {
   PlayIcon,
   PlusIcon,
 } from "@/features/icons";
-
-type RuntimeSaveContentEntity = ContentEntity & {
-  unsaved?: boolean;
-  jobId?: string;
-  content_id?: string;
-  contentEntityId?: string;
-  userLibraryId?: string;
-  selectedResultContentId?: string;
-  renderKey?: string;
-  searchChunkContext?: unknown;
-  searchChunkMatches?: unknown;
-  isFake?: boolean;
-  fakeType?: string;
-  pendingSearchEntryLoadState?: unknown;
-  pendingSearchEntryErrorMessage?: unknown;
-  pendingSearchEntryDisplay?: unknown;
-  pendingSearchEntryShowAuthorImageLoading?: unknown;
-  pendingSearchEntryFailedUrlInboxEntryId?: unknown;
-  pendingImageUpload?: unknown;
-  pendingPdfImport?: unknown;
-  kindleImportSaveState?: unknown;
-  kindleImportSaveError?: unknown;
-};
-
-const getCanonicalSaveContentEntityId = (entity: ContentEntity): string => {
-  const runtimeEntity = entity as RuntimeSaveContentEntity;
-  if (typeof runtimeEntity.content_id === "string") {
-    throw new Error(
-      `Cannot save client content entity "${entity.id}" with deprecated content_id`,
-    );
-  }
-  if (typeof runtimeEntity.userLibraryId === "string") {
-    throw new Error(
-      `Cannot save client content entity "${entity.id}" with deprecated userLibraryId`,
-    );
-  }
-  return entity.id;
-};
-
-export const getUnsavedContentEntitySaveData = (
-  entity: ContentEntity,
-): Partial<ContentEntity> & Pick<ContentEntity, "type"> => {
-  const {
-    unsaved: _unsaved,
-    jobId: _jobId,
-    renderKey: _renderKey,
-    searchChunkContext: _searchChunkContext,
-    searchChunkMatches: _searchChunkMatches,
-    isFake: _isFake,
-    fakeType: _fakeType,
-    pendingSearchEntryLoadState: _pendingSearchEntryLoadState,
-    pendingSearchEntryErrorMessage: _pendingSearchEntryErrorMessage,
-    pendingSearchEntryDisplay: _pendingSearchEntryDisplay,
-    pendingSearchEntryShowAuthorImageLoading:
-      _pendingSearchEntryShowAuthorImageLoading,
-    pendingSearchEntryFailedUrlInboxEntryId:
-      _pendingSearchEntryFailedUrlInboxEntryId,
-    pendingImageUpload: _pendingImageUpload,
-    pendingPdfImport: _pendingPdfImport,
-    kindleImportSaveState: _kindleImportSaveState,
-    kindleImportSaveError: _kindleImportSaveError,
-    content_id: _contentId,
-    contentEntityId: _contentEntityId,
-    userLibraryId: _userLibraryId,
-    selectedResultContentId: _selectedResultContentId,
-    ...data
-  } = entity as RuntimeSaveContentEntity;
-  const now = Date.now();
-  const saveData = {
-    ...data,
-    id: getCanonicalSaveContentEntityId(entity),
-    created_at: data.created_at ?? now,
-    updated_at: now,
-  } as Partial<ContentEntity> & Pick<ContentEntity, "type">;
-
-  if (
-    (saveData.type === "web" || saveData.type === "substack") &&
-    typeof saveData.url === "string" &&
-    saveData.url.trim().length > 0
-  ) {
-    return {
-      ...saveData,
-      external_id: saveData.external_id ?? getContentIdForUrl(saveData.url),
-      normalized_url:
-        (saveData as Partial<PageEntity>).normalized_url ??
-        normalizeUrl(saveData.url),
-    } as Partial<ContentEntity> & Pick<ContentEntity, "type">;
-  }
-
-  return saveData;
-};
 
 export {
   resolveContentEntityByAnyId,
@@ -520,6 +421,10 @@ export abstract class BaseGlobalUILogic<
       this.getDashboardUrlImportController(...args),
     shouldSubscribeToContentChanges: (...args) =>
       this.shouldSubscribeToContentChanges(...args),
+    getErrorCode: (...args) => this.getErrorCode(...args),
+    saveCurrentPage: (...args) => this.saveCurrentPage(...args),
+    showOutOfCreditsOverlay: (...args) => this.showOutOfCreditsOverlay(...args),
+    getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -532,6 +437,16 @@ export abstract class BaseGlobalUILogic<
   readonly unregisterOverlay = this.parts.overlays.unregisterOverlay;
   readonly getOverlayZIndex = this.parts.overlays.getOverlayZIndex;
   readonly shouldHandleEscape = this.parts.overlays.shouldHandleEscape;
+  readonly saveUnsavedContentEntity =
+    this.parts.pageSave.saveUnsavedContentEntity;
+  readonly savePage = this.parts.pageSave.savePage;
+  readonly clearOptimisticSavedContentEntityIds =
+    this.parts.pageSave.clearOptimisticSavedContentEntityIds;
+  readonly stageCurrentPageDelete = this.parts.pageSave.stageCurrentPageDelete;
+  readonly showDeletePageConfirmation =
+    this.parts.pageSave.showDeletePageConfirmation;
+  readonly cancelPageDelete = this.parts.pageSave.cancelPageDelete;
+  readonly confirmPageDelete = this.parts.pageSave.confirmPageDelete;
   readonly hydrateCurrentUserPublicProfile =
     this.parts.publicProfiles.hydrateCurrentUserPublicProfile;
   readonly cachePublicUserProfiles =
@@ -645,7 +560,7 @@ export abstract class BaseGlobalUILogic<
             this.setPendingSearchEntry(id, entry),
           removePendingSearchEntry: (id) => this.removePendingSearchEntry(id),
           setEntitySaving: (entityId, saving) =>
-            this.setEntitySaving(entityId, saving),
+            this.parts.pageSave.setEntitySaving(entityId, saving),
           loadAutoTaggingRules: () =>
             this.plugins.autoTagging.loadRulesIntoCache(),
           ensureTagEntitiesLoaded: (tagIds) =>
@@ -678,24 +593,6 @@ export abstract class BaseGlobalUILogic<
         });
     }
     return this.dashboardUrlImportControllerInstance;
-  }
-
-  private setEntitySaving(entityId: string, saving: boolean): void {
-    const current = this.state.savingContentEntityIds;
-    if (saving) {
-      if (current[entityId] === true) return;
-      this.setSharedState({
-        savingContentEntityIds: {
-          ...current,
-          [entityId]: true,
-        },
-      });
-      return;
-    }
-    if (!(entityId in current)) return;
-    const next = { ...current };
-    delete next[entityId];
-    this.setSharedState({ savingContentEntityIds: next });
   }
   private askAiDebugPreference = false;
 
@@ -821,338 +718,8 @@ export abstract class BaseGlobalUILogic<
 
   saveCurrentPage = async (): Promise<void> => {};
 
-  protected runContentEntitySaveProcess = async (
-    params: ContentEntitySaveProcessParams,
-  ): Promise<ContentEntity> => {
-    const optimisticEntity = params.optimisticEntity ?? {
-      ...params.sourceEntity,
-      unsaved: false,
-    };
-
-    this.addContentEntitiesToCache([optimisticEntity]);
-    this.emitSharedEvent({
-      type: "entityUpdated",
-      entity: optimisticEntity,
-    });
-
-    const completeSave = async (
-      entity: ContentEntity,
-    ): Promise<ContentEntity> => {
-      const savedEntity = {
-        ...entity,
-        unsaved: false,
-      } as ContentEntity;
-      const relatedEntities =
-        (
-          savedEntity as ContentEntity & {
-            entities?: ContentEntity[];
-          }
-        ).entities?.filter((entity) => entity.id !== savedEntity.id) ?? [];
-
-      this.addContentEntitiesToCache([savedEntity]);
-      if (relatedEntities.length > 0) {
-        this.addContentEntitiesToCache(relatedEntities);
-      }
-      this.emitSharedEvent({
-        type: "entityUpdated",
-        entity: savedEntity,
-      });
-
-      await params.onSuccess?.({
-        sourceEntity: params.sourceEntity,
-        savedEntity,
-        relatedEntities,
-      });
-      return savedEntity;
-    };
-
-    const failSave = async (error: unknown): Promise<void> => {
-      const optimisticSavedContentEntityIds = new Set(
-        this.state.optimisticSavedContentEntityIds,
-      );
-      optimisticSavedContentEntityIds.delete(params.sourceEntity.id);
-      optimisticSavedContentEntityIds.delete(optimisticEntity.id);
-      this.setSharedState({ optimisticSavedContentEntityIds });
-      if (params.rollbackEntity) {
-        this.addContentEntitiesToCache([params.rollbackEntity]);
-        this.emitSharedEvent({
-          type: "entityUpdated",
-          entity: params.rollbackEntity,
-        });
-      }
-
-      await params.onFailure?.({
-        sourceEntity: params.sourceEntity,
-        error,
-        rollbackEntity: params.rollbackEntity,
-      });
-      if (isSaveCreditsErrorCode(this.getErrorCode(error))) {
-        this.showOutOfCreditsOverlay();
-      }
-    };
-
-    try {
-      const result = await params.saveOperation();
-      if ("processingRequestId" in result) {
-        const acceptedEntity: SavedContentEntityWithJob = {
-          ...optimisticEntity,
-          jobId: result.processingRequestId,
-        };
-        this.addContentEntitiesToCache([acceptedEntity]);
-        this.emitSharedEvent({
-          type: "entityUpdated",
-          entity: acceptedEntity,
-        });
-        this.parts.contentProcessing.trackSavedContentProcessing(
-          acceptedEntity,
-          {
-            onSaved: completeSave,
-            onFailed: failSave,
-            settled: false,
-          },
-        );
-        return acceptedEntity;
-      }
-
-      return await completeSave(result);
-    } catch (error) {
-      await failSave(error);
-      throw error;
-    }
-  };
-
-  saveUnsavedContentEntity = async (
-    entity: ContentEntity,
-    options: { waitForFetch?: boolean } = {},
-  ): Promise<ContentEntity | undefined> => {
-    if ((entity as RuntimeSaveContentEntity).unsaved !== true) {
-      return undefined;
-    }
-
-    const saveData = getUnsavedContentEntitySaveData(entity);
-    const optimisticEntity = {
-      ...saveData,
-      id: saveData.id ?? getCanonicalSaveContentEntityId(entity),
-      unsaved: false,
-    } as ContentEntity;
-
-    return this.runContentEntitySaveProcess({
-      sourceEntity: entity,
-      optimisticEntity,
-      rollbackEntity: entity,
-      saveOperation: () =>
-        this.deps.bgModules.pageInteractions.saveContentEntity({
-          data: saveData,
-          ...(options.waitForFetch ? { waitForFetch: true } : {}),
-        }),
-    });
-  };
-
-  savePage = async (): Promise<boolean> => {
-    if (this.state.pageReadyForStorageOps !== true) {
-      return false;
-    }
-
-    if (isSavedCurrentContentEntity(this.state)) {
-      return false;
-    }
-
-    const currentContentEntity = resolveCurrentContentEntity(this.state);
-    const currentContentEntityId = currentContentEntity?.id;
-
-    if (currentContentEntityId) {
-      this.setSharedState({
-        optimisticSavedContentEntityIds: new Set([
-          ...this.state.optimisticSavedContentEntityIds,
-          currentContentEntityId,
-        ]),
-      });
-    }
-
-    try {
-      if (this.externalCurrentPage) {
-        await this.externalCurrentPage.saveCurrentPage();
-      } else {
-        await this.saveCurrentPage();
-      }
-    } catch (error) {
-      if (currentContentEntityId) {
-        const optimisticSavedContentEntityIds = new Set(
-          this.state.optimisticSavedContentEntityIds,
-        );
-        optimisticSavedContentEntityIds.delete(currentContentEntityId);
-        this.setSharedState({ optimisticSavedContentEntityIds });
-      }
-      throw error;
-    }
-    return isSavedCurrentContentEntity(this.state);
-  };
-
-  clearOptimisticSavedContentEntityIds(ids: Iterable<string>): void {
-    const optimisticSavedContentEntityIds = new Set(
-      this.state.optimisticSavedContentEntityIds,
-    );
-
-    for (const id of ids) {
-      optimisticSavedContentEntityIds.delete(id);
-    }
-
-    this.setSharedState({ optimisticSavedContentEntityIds });
-  }
-
-  stageCurrentPageDelete = (): boolean => {
-    if (this.state.pageReadyForStorageOps !== true) {
-      return false;
-    }
-
-    const currentContentEntity = resolveCurrentContentEntity(this.state);
-    const currentContentEntityId =
-      currentContentEntity?.id ?? this.state.currentContentEntity;
-
-    if (!currentContentEntityId) {
-      return false;
-    }
-
-    this.setSharedState({
-      pendingDeleteContentEntityId: currentContentEntityId,
-      showDeletePageConfirmation: false,
-      deletePageState: "pristine",
-    });
-    return true;
-  };
-
-  showDeletePageConfirmation = (): boolean => {
-    if (!this.state.pendingDeleteContentEntityId) {
-      return this.stageCurrentPageDelete();
-    }
-
-    this.setSharedState({
-      showDeletePageConfirmation: true,
-      deletePageState: "pristine",
-    });
-    return true;
-  };
-
-  cancelPageDelete = (): void => {
-    if (this.state.deletePageState === "running") {
-      return;
-    }
-
-    this.setSharedState({
-      pendingDeleteContentEntityId: undefined,
-      showDeletePageConfirmation: false,
-      deletePageState: "pristine",
-    });
-  };
-
-  confirmPageDelete = async (): Promise<boolean> => {
-    const pageId = this.state.pendingDeleteContentEntityId;
-    if (!pageId || this.state.deletePageState === "running") {
-      return false;
-    }
-
-    this.setSharedState({ deletePageState: "running" });
-    const pageIds = new Set([pageId]);
-    for (const [key, entity] of Object.entries(this.state.contentEntities)) {
-      if (entity.id === pageId) {
-        pageIds.add(key);
-      }
-    }
-
-    try {
-      await this.deps.bgModules.pageInteractions.deletePage({ pageId });
-      if (this.signal.aborted) return true;
-      this.removeDeletedPageFromCache(pageIds);
-      this.setSharedState({
-        pendingDeleteContentEntityId: undefined,
-        showDeletePageConfirmation: false,
-        deletePageState: "pristine",
-      });
-      return true;
-    } catch (error) {
-      if (this.signal.aborted) return false;
-      this.setSharedState({ deletePageState: "error" });
-      this.emitSharedEvent({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          "Error deleting page: " +
-          (error instanceof Error ? error.message : String(error)),
-      });
-      return false;
-    }
-  };
-
-  private removeDeletedPageFromCache(pageIds: ReadonlySet<string>): void {
-    const contentEntities = { ...this.state.contentEntities };
-    const referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
-      {
-        ...this.state.referencesByContentEntityId,
-      };
-
-    const noteIds = new Set<string>();
-    for (const candidatePageId of pageIds) {
-      const refs = referencesByContentEntityId[candidatePageId];
-      for (const referencedId of getContentEntityReferenceIds(
-        refs?.contentEntityIds,
-      )) {
-        if (contentEntities[referencedId]?.type === "annotation") {
-          noteIds.add(referencedId);
-        }
-      }
-    }
-
-    const selectorIds = new Set<string>();
-    for (const noteId of noteIds) {
-      const refs = referencesByContentEntityId[noteId];
-      for (const referencedId of getContentEntityReferenceIds(
-        refs?.contentEntityIds,
-      )) {
-        if (contentEntities[referencedId]?.type === "selector") {
-          selectorIds.add(referencedId);
-        }
-      }
-    }
-
-    const deletedIds = new Set<string>([
-      ...pageIds,
-      ...noteIds,
-      ...selectorIds,
-    ]);
-
-    for (const deletedId of deletedIds) {
-      delete contentEntities[deletedId];
-      delete referencesByContentEntityId[deletedId];
-    }
-
-    for (const [contentId, refs] of Object.entries(
-      referencesByContentEntityId,
-    )) {
-      referencesByContentEntityId[contentId] = {
-        contentEntityIds: filterContentEntityReferences(
-          refs.contentEntityIds,
-          (reference) => !deletedIds.has(reference.id),
-        ),
-        tagIds: refs.tagIds,
-      };
-    }
-
-    const optimisticSavedContentEntityIds = new Set(
-      this.state.optimisticSavedContentEntityIds,
-    );
-    for (const deletedId of deletedIds) {
-      optimisticSavedContentEntityIds.delete(deletedId);
-    }
-
-    this.setSharedState({
-      contentEntities,
-      referencesByContentEntityId,
-      optimisticSavedContentEntityIds,
-      ...(pageIds.has(this.state.currentContentEntity ?? "")
-        ? { currentContentEntity: undefined }
-        : {}),
-    });
-  }
+  protected runContentEntitySaveProcess =
+    this.parts.pageSave.runContentEntitySaveProcess;
 
   private shouldDeferInitialBootBundle(): boolean {
     return (

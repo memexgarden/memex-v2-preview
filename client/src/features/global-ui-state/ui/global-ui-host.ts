@@ -48,6 +48,10 @@ export type GlobalUIHost = {
   ) => Promise<void>;
   getDashboardUrlImportController: HostLogic["getDashboardUrlImportController"];
   shouldSubscribeToContentChanges: HostLogic["shouldSubscribeToContentChanges"];
+  getErrorCode: HostLogic["getErrorCode"];
+  saveCurrentPage: HostLogic["saveCurrentPage"];
+  showOutOfCreditsOverlay: HostLogic["showOutOfCreditsOverlay"];
+  getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -61,6 +65,7 @@ export type GlobalUILinks = {
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
   stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
+  trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */
