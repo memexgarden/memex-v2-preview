@@ -3,9 +3,11 @@ import {
   type MemexInstanceDiscovery,
 } from "@app/common/features/self-hosting/contracts";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/discovery";
-import { resolveMemexServicesOrigin } from "../../memex-services/utils/create-memex-services-client";
 import { memexVersionSchema } from "@app/common/features/self-hosting/version";
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
+import {
+  MEMEX_PUBLIC_ENDPOINT_PATHS,
+  resolveMemexServicesOrigin,
+} from "@app/common/features/self-hosting/endpoints";
 import { z } from "zod";
 import { getSocialContentProviderCapabilities } from "../../social-content/types";
 import { resolveApiRouting } from "./api-routing";

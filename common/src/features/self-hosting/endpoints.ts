@@ -3,6 +3,9 @@ import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "./types";
 export { MEMEX_PUBLIC_ENDPOINT_PATHS } from "./types";
 
 export const HOSTED_MEMEX_PUBLIC_ORIGIN = "https://memex.garden";
+// Only a local test points an instance at another memex.garden.
+export const resolveMemexServicesOrigin = (configured: string): string =>
+  configured.trim() || HOSTED_MEMEX_PUBLIC_ORIGIN;
 export const MEMEX_ADMIN_SETTINGS_PATH = "/dashboard?settings=admin";
 export const DEFAULT_LOCAL_MEMEX_GATEWAY_ORIGIN = "http://localhost:8787";
 export const DEFAULT_LOCAL_MEMEX_WEB_APP_PORT = "3002";

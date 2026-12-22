@@ -4,14 +4,9 @@ import type {
   MemexServicesOpenRouterPath,
   MemexServicesOpenRouterResponse,
 } from "@app/common/features/memex-services/contracts";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
 import { MemexServicesError } from "./errors";
 import { MemexServicesClient } from "./memex-services-client";
 import type { EmbeddingResponse } from "../../open-router/types";
-
-// Only a local test points an instance at another memex.garden.
-export const resolveMemexServicesOrigin = (configured: string): string =>
-  configured.trim() || HOSTED_MEMEX_PUBLIC_ORIGIN;
 
 export const createMemexServicesClient = (
   credential: MemexServicesCredential,
