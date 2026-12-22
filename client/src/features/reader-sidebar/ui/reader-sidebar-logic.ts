@@ -2,14 +2,7 @@ import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import {
-  formatSecondsToHHMMSS,
-  parseTimestamp,
-} from "@app/common/utils/format-time";
-import {
-  clusterTranscript,
-  getTranscriptClusterDurationBounds,
-} from "@app/common/features/youtube/utils/cluster-transcript";
+import { parseTimestamp } from "@app/common/utils/format-time";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
@@ -21,8 +14,12 @@ import {
 import type { ReaderSidebarContent } from "../types";
 import { resolveReaderContent } from "./reader-content";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
-import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
 import { getReaderContentKey } from "../utils/reader-content-key";
+import {
+  createReaderSidebarInitialState,
+  getReaderContentResetState,
+  shouldResetReaderContent,
+} from "../utils/reader-content-state";
 import { formatTranscriptForCopy } from "../utils/transcript-copy-format";
 import { buildTranscriptSegmentSelectors } from "../utils/transcript-segment-selectors";
 import {
@@ -34,7 +31,7 @@ import {
   showPostVideoTranscript,
   type PostVideoContentTranscriptDeps,
 } from "./post-video-transcript";
-import { getAudioTranscriptionCostLabel } from "../utils/transcription-labels";
+import { getYoutubeTranscriptState } from "../utils/youtube-transcript-state";
 import type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 export type { ReaderSidebarLogicState } from "./reader-sidebar-types";
 
@@ -83,31 +80,13 @@ export class ReaderSidebarLogic extends Logic<
   ) {
     super({
       deps,
-      initialState: ((): ReaderSidebarLogicState => {
-        const content = resolveReaderContent({
+      initialState: createReaderSidebarInitialState(
+        resolveReaderContent({
           ...deps,
           ...deps.initialInputs,
           globalState: deps.globalLogic.state,
-        });
-
-        return {
-          content,
-          contentKey: getReaderContentKey(content),
-          transcript: null,
-          showTranscript: "pristine",
-          searchTerm: "",
-          videoTime: 0,
-          copyState: "pristine",
-          copyError: null,
-          addReferencesState: "pristine",
-          addReferencesError: null,
-          error: null,
-          noCaptions: null,
-          generateTranscriptState: "pristine",
-          generateTranscriptError: null,
-          transcription: null,
-        };
-      })(),
+        }),
+      ),
     });
   }
 
@@ -177,32 +156,17 @@ export class ReaderSidebarLogic extends Logic<
   private async applyReaderContent(content: ReaderSidebarContent | null) {
     const { content: previous, contentKey: previousKey } = this.state;
     const contentKey = getReaderContentKey(content);
-    const shouldReset =
-      contentKey !== previousKey ||
-      (content?.type === "text" &&
-        previous?.type === "text" &&
-        (content.text !== previous.text ||
-          content.title !== previous.title ||
-          content.sourceUrl !== previous.sourceUrl));
+    const shouldReset = shouldResetReaderContent({
+      content,
+      contentKey,
+      previous,
+      previousKey,
+    });
 
     if (shouldReset) {
       this.contentRequest.cancel();
       stopTranscriptionWatch(this.transcriptionWatch);
-      this.setState({
-        content,
-        contentKey,
-        transcript: null,
-        showTranscript: "pristine",
-        searchTerm: "",
-        videoTime: 0,
-        copyState: "pristine",
-        copyError: null,
-        error: null,
-        noCaptions: null,
-        generateTranscriptState: "pristine",
-        generateTranscriptError: null,
-        transcription: null,
-      });
+      this.setState(getReaderContentResetState(content, contentKey));
     }
 
     const shouldLoad =
@@ -330,33 +294,7 @@ export class ReaderSidebarLogic extends Logic<
       entity: result.entity,
     });
 
-    if (result.transcriptStatus === "unavailable") {
-      this.setState({
-        transcript: [],
-        showTranscript: "success",
-        noCaptions: {
-          costLabel: getAudioTranscriptionCostLabel(
-            extractPrimaryYoutubeVideoEntry(result.entity)?.duration,
-          ),
-        },
-      });
-      return;
-    }
-
-    const clustered = clusterTranscript({
-      transcript: result.transcript,
-      ...getTranscriptClusterDurationBounds(result.transcript),
-    });
-
-    this.setState({
-      transcript: clustered.map((segment) => ({
-        offset: formatSecondsToHHMMSS(segment.offset),
-        duration: segment.duration,
-        text: segment.text,
-      })),
-      showTranscript: "success",
-      noCaptions: null,
-    });
+    this.setState(getYoutubeTranscriptState(result));
   }
 
   /** Transcribes the audio of a YouTube video without captions; the user pays. */
