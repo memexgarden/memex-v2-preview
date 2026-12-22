@@ -1,0 +1,76 @@
+name: Start the iOS test backend
+description: Installs the tools and starts the isolated E2E namespace on a macOS runner.
+inputs:
+  namespace:
+    description: Name of the E2E namespace.
+    required: true
+  port-offset:
+    description: Port offset of the namespace.
+    required: true
+  openrouter-api-key:
+    description: OpenRouter key of the test backend.
+    required: true
+  stripe-secret-key:
+    description: Stripe test key of the test backend.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Set up pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+    - name: Set up pinned Node
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version-file: .nvmrc
+
+    - name: Install dependencies
+      shell: bash
+      run: |
+        pnpm install --frozen-lockfile
+        for svc in auth storage-gateway; do
+          pnpm --pm-on-fail=ignore --dir "server/services/railway/$svc" install --frozen-lockfile --prod --ignore-workspace
+        done
+
+    - name: Cache backend launcher programs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/native-backend/programs
+        key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+
+    - name: Compute E2E backend build key
+      id: e2e_build_key
+      shell: bash
+      run: echo "key=e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-$(node testing/e2e/scripts/backend-namespace.mjs build-key)" >> "$GITHUB_OUTPUT"
+
+    - name: Build and cache E2E backend and web app
+      uses: ./.github/actions/test-build
+      with:
+        key: ${{ steps.e2e_build_key.outputs.key }}
+
+    # The model catalog seed of the test backend calls psql, which the Linux
+    # runner has and the macOS runner does not.
+    - name: Install the Postgres client
+      shell: bash
+      run: |
+        brew install libpq
+        echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
+
+    # The app is built on one machine and tested on another. Its publishable
+    # key is baked in, so both machines derive the same throwaway key.
+    - name: Start isolated E2E namespace
+      shell: bash
+      env:
+        E2E_NS: ${{ inputs.namespace }}
+        E2E_PORT_OFFSET: ${{ inputs.port-offset }}
+        E2E_OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
+        E2E_STRIPE_SECRET_KEY: ${{ inputs.stripe-secret-key }}
+      run: |
+        mkdir -p .cache/native-backend/programs ".cache/e2e/${E2E_NS}"
+        chmod 700 ".cache/e2e/${E2E_NS}"
+        keys=".cache/e2e/${E2E_NS}/provider-keys.env"
+        : > "$keys" && chmod 600 "$keys"
+        printf 'OPENROUTER_API_KEY=%s\n' "$E2E_OPENROUTER_API_KEY" >> "$keys"
+        printf 'MEMEX_PUBLISHABLE_KEY=mx_publishable_%030d\n' "$GITHUB_RUN_ID" >> "$keys"
+        [ -z "$E2E_STRIPE_SECRET_KEY" ] || printf 'STRIPE_SECRET_KEY=%s\n' "$E2E_STRIPE_SECRET_KEY" >> "$keys"
+        pnpm run e2e:ns up "$E2E_NS" --port-offset "$E2E_PORT_OFFSET" --no-seed --no-optional

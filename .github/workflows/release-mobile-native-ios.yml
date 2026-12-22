@@ -16,28 +16,25 @@ on:
         type: boolean
         default: false
 
+env:
+  E2E_NS: mobile-ci
+  E2E_PORT_OFFSET: "7000"
+
 permissions:
   contents: read
   deployments: write
 
+# Only the simulator tests need the larger runner, which is billed per minute.
+# Both apps are built on the free one, and the paid job starts only after the
+# test app was built.
 jobs:
-  ios:
-    name: Release iOS (App Store)
+  test-app:
+    name: Build iOS test app
     if: ${{ fromJSON(inputs.targets)['mobile-native-ios'] != null }}
-    # The free macos-26 runner (3 cores) is too slow for the simulator tests.
-    # This one is billed per minute, also for a public repository.
-    runs-on: macos-26-xlarge
-    environment: production
-    timeout-minutes: 90
+    runs-on: macos-26
+    timeout-minutes: 60
     permissions:
       contents: read
-      deployments: write
-    env:
-      TARGET_ID: mobile-native-ios
-      TARGET_HASH: ${{ fromJSON(inputs.targets)['mobile-native-ios'] }}
-      TARGET_SHA: ${{ inputs.sha }}
-      E2E_NS: mobile-ci
-      E2E_PORT_OFFSET: "7000"
     steps:
       - name: Validate required secrets
         env:
@@ -67,77 +64,71 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Inspect Xcode and simulator runtimes
-        run: xcodebuild -version && xcrun simctl list runtimes
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Set up pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Start the test backend
+        uses: ./.github/actions/ios-e2e-stack
         with:
-          node-version-file: .nvmrc
+          namespace: ${{ env.E2E_NS }}
+          port-offset: ${{ env.E2E_PORT_OFFSET }}
+          openrouter-api-key: ${{ secrets.E2E_OPENROUTER_API_KEY }}
+          stripe-secret-key: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
 
-      - name: Install dependencies
-        run: |
-          pnpm install --frozen-lockfile
-          for svc in auth storage-gateway; do
-            pnpm --pm-on-fail=ignore --dir "server/services/railway/$svc" install --frozen-lockfile --prod --ignore-workspace
-          done
+      - name: Validate release notes
+        run: node scripts/deploy/release/check-release-notes.mjs --validate
 
-      - name: Validate release notes and set iOS version
-        run: |
-          node scripts/deploy/release/check-release-notes.mjs --validate
-          node scripts/deploy/release/set-release-versions.mjs --targets mobile-native-ios
-          pnpm run sync:release-version
-          bn=$(node -e 'const fs=require("node:fs"),c=JSON.parse(fs.readFileSync("config/release-version.json","utf8")),v=String(c.mobileApp?.ios?.buildNumber??process.env.GITHUB_RUN_NUMBER??"");if(!/^\d+$/.test(v))throw new Error("Invalid iOS build number: "+v);process.stdout.write(v);')
-          echo "IOS_BUILD_NUMBER=$bn" >> "$GITHUB_ENV"
-
-      - name: Cache backend launcher programs
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/native-backend/programs
-          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
-
-      - name: Compute E2E backend build key
-        id: e2e_build_key
-        run: echo "key=e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-$(node testing/e2e/scripts/backend-namespace.mjs build-key)" >> "$GITHUB_OUTPUT"
-
-      - name: Build and cache E2E backend and web app
-        uses: ./.github/actions/test-build
-        with:
-          key: ${{ steps.e2e_build_key.outputs.key }}
-
-      # The model catalog seed of the test backend calls psql, which the Linux
-      # runner has and the macOS runner does not.
-      - name: Install the Postgres client
-        run: |
-          brew install libpq
-          echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
-
-      - name: Start isolated E2E namespace
-        env:
-          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
-          E2E_STRIPE_SECRET_KEY: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
-        run: |
-          mkdir -p .cache/native-backend/programs ".cache/e2e/${E2E_NS}"
-          chmod 700 ".cache/e2e/${E2E_NS}"
-          keys=".cache/e2e/${E2E_NS}/provider-keys.env"
-          : > "$keys" && chmod 600 "$keys"
-          printf 'OPENROUTER_API_KEY=%s\n' "$E2E_OPENROUTER_API_KEY" >> "$keys"
-          [ -z "$E2E_STRIPE_SECRET_KEY" ] || printf 'STRIPE_SECRET_KEY=%s\n' "$E2E_STRIPE_SECRET_KEY" >> "$keys"
-          pnpm run e2e:ns up "$E2E_NS" --port-offset "$E2E_PORT_OFFSET" --no-seed --no-optional
-
-      - name: Build and verify iOS Release simulator app
+      - name: Build iOS Release simulator app
         run: |
           node testing/e2e/mobile/scripts/build-app.mjs "$E2E_NS" ios
-          app_path="$PWD/.cache/e2e/${E2E_NS}-app/ios/Memex.app"
-          test -d "$app_path"
+          tar -czf memex-test-app.tgz -C ".cache/e2e/${E2E_NS}-app/ios" Memex.app
+
+      - name: Hand the test app to the test job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-app-${{ inputs.sha }}
+          path: memex-test-app.tgz
+          overwrite: true
+          retention-days: 3
+
+      - name: Tear down E2E namespace
+        if: ${{ always() }}
+        run: '[ ! -d ".cache/e2e/${E2E_NS}" ] || pnpm run e2e:ns destroy "$E2E_NS"'
+
+  test:
+    name: Test iOS app
+    needs: test-app
+    # The free macos-26 runner (3 cores) is too slow for the simulator tests.
+    runs-on: macos-26-xlarge
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Start the test backend
+        uses: ./.github/actions/ios-e2e-stack
+        with:
+          namespace: ${{ env.E2E_NS }}
+          port-offset: ${{ env.E2E_PORT_OFFSET }}
+          openrouter-api-key: ${{ secrets.E2E_OPENROUTER_API_KEY }}
+          stripe-secret-key: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
+
+      - name: Get the test app
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ios-test-app-${{ inputs.sha }}
+
+      - name: Verify iOS Release simulator app
+        run: |
+          mkdir -p ".cache/e2e/${E2E_NS}-app/ios"
+          tar -xzf memex-test-app.tgz -C ".cache/e2e/${E2E_NS}-app/ios"
           E2E_NAMESPACE="$E2E_NS" \
           E2E_MOBILE_PLATFORM=ios \
           E2E_MOBILE_PROVIDER=testing/e2e/mobile/ci-device-provider.ts \
           E2E_MOBILE_APP_ID=garden.memex.go.main \
-          E2E_MOBILE_APP_PATH="$app_path" \
+          E2E_MOBILE_APP_PATH="$PWD/.cache/e2e/${E2E_NS}-app/ios/Memex.app" \
           pnpm run test:e2e:mobile
 
       - name: Upload iOS E2E artifacts on failure
@@ -152,9 +143,49 @@ jobs:
 
       - name: Tear down E2E namespace
         if: ${{ always() }}
+        run: '[ ! -d ".cache/e2e/${E2E_NS}" ] || pnpm run e2e:ns destroy "$E2E_NS"'
+
+  ios:
+    name: Release iOS (App Store)
+    needs: test
+    runs-on: macos-26
+    environment: production
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      TARGET_ID: mobile-native-ios
+      TARGET_HASH: ${{ fromJSON(inputs.targets)['mobile-native-ios'] }}
+      TARGET_SHA: ${{ inputs.sha }}
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Inspect Xcode and simulator runtimes
+        run: xcodebuild -version && xcrun simctl list runtimes
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release notes and set iOS version
         run: |
-          [ ! -d ".cache/e2e/${E2E_NS}" ] || pnpm run e2e:ns destroy "$E2E_NS"
-          rm -rf ".cache/e2e/${E2E_NS}-app"
+          node scripts/deploy/release/check-release-notes.mjs --validate
+          node scripts/deploy/release/set-release-versions.mjs --targets mobile-native-ios
+          pnpm run sync:release-version
+          bn=$(node -e 'const fs=require("node:fs"),c=JSON.parse(fs.readFileSync("config/release-version.json","utf8")),v=String(c.mobileApp?.ios?.buildNumber??process.env.GITHUB_RUN_NUMBER??"");if(!/^\d+$/.test(v))throw new Error("Invalid iOS build number: "+v);process.stdout.write(v);')
+          echo "IOS_BUILD_NUMBER=$bn" >> "$GITHUB_ENV"
 
       - name: Build production iOS IPA on runner
         env:
