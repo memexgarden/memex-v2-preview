@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_DASHBOARD_EXCLUDED_CONTENT_TYPES } from "./filter-scope-expression";
-import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
+import type {
+  SearchContentMeta,
+  SearchStreamEvent,
+} from "@app/common/features/cloud-functions/services/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
@@ -69,7 +72,7 @@ type BackgroundCall = {
 
 /** Answers of the fake background modules that the tests read. */
 const DEFAULT_ANSWERS: Record<string, unknown> = {
-  "search.listSharedSearchLinks": [],
+  "search.listSharedSearchLinks": { links: [] },
   "search.listVisitedSharedSearchLinks": [],
   "search.loadSearchResultNotePresence": {},
   "searchPersistence.getGridMaxColumnCount": null,
@@ -136,6 +139,8 @@ type SearchPage = {
   results: SearchResultEntity[];
   hasMore?: boolean;
   nextOffset?: number;
+  /** The meta of a `complete` event after the results, when given. */
+  complete?: Partial<SearchContentMeta>;
 };
 
 /**
@@ -203,6 +208,19 @@ async function createSearchLogicHarness(options?: {
           nextOffset: page.nextOffset,
         },
       };
+      if (page.complete) {
+        yield {
+          type: "complete",
+          meta: {
+            offset,
+            limit: 20,
+            returnedCount: page.results.length,
+            rerankApplied: false,
+            usageMicrosCharged: 0,
+            ...page.complete,
+          },
+        };
+      }
     })();
   };
   const search = new Proxy(rpcBgModules.search, {
@@ -400,10 +418,25 @@ describe("SearchLogic surface state", () => {
     expect(callsTo("search", "listSharedSearchLinks")).toHaveLength(1);
     expect(logic.state.sharedLinksLoadState).toBe("success");
 
+    expect(logic.state.sharedLinks).toEqual([]);
     logic.setShareTitle(query);
     expect(logic.state.shareTitle).toBe(query);
     logic.closeShareModal();
     expect(logic.state.isShareModalOpen).toBe(false);
+  });
+
+  it("puts the loaded shared links into the state", async () => {
+    const links = [{ id: "link-1", title: query }];
+    const harness = await createSearchLogicHarness({
+      answers: { "search.listSharedSearchLinks": { links } },
+    });
+    onTestFinished(harness.dispose);
+    await harness.logic.initialize();
+
+    harness.logic.openShareModal();
+    await harness.settle();
+
+    expect(harness.logic.state.sharedLinks).toEqual(links);
   });
 
   it("switches the result view and stores the grid column limit", async () => {

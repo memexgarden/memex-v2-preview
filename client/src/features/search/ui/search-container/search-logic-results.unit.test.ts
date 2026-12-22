@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished } from "vitest";
-import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
+import type {
+  SearchContentMeta,
+  SearchStreamEvent,
+} from "@app/common/features/cloud-functions/services/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
@@ -68,7 +71,7 @@ type BackgroundCall = {
 
 /** Answers of the fake background modules that the tests read. */
 const DEFAULT_ANSWERS: Record<string, unknown> = {
-  "search.listSharedSearchLinks": [],
+  "search.listSharedSearchLinks": { links: [] },
   "search.listVisitedSharedSearchLinks": [],
   "search.loadSearchResultNotePresence": {},
   "searchPersistence.getGridMaxColumnCount": null,
@@ -135,6 +138,8 @@ type SearchPage = {
   results: SearchResultEntity[];
   hasMore?: boolean;
   nextOffset?: number;
+  /** The meta of a `complete` event after the results, when given. */
+  complete?: Partial<SearchContentMeta>;
 };
 
 /**
@@ -202,6 +207,19 @@ async function createSearchLogicHarness(options?: {
           nextOffset: page.nextOffset,
         },
       };
+      if (page.complete) {
+        yield {
+          type: "complete",
+          meta: {
+            offset,
+            limit: 20,
+            returnedCount: page.results.length,
+            rerankApplied: false,
+            usageMicrosCharged: 0,
+            ...page.complete,
+          },
+        };
+      }
     })();
   };
   const search = new Proxy(rpcBgModules.search, {
@@ -322,6 +340,35 @@ describe("SearchLogic results", () => {
     expect(logic.state.loadMoreState).toBe("success");
     expect(logic.state.canLoadMore).toBe(false);
     expect(errors).toEqual([]);
+  });
+
+  it("leaves out a result of the next page that the list already shows", async () => {
+    const extra = { ...fixtureResults[2], id: "extra-result" };
+    const { logic } = await startDashboard([
+      { results: fixtureResults.slice(0, 2), hasMore: true, nextOffset: 2 },
+      { results: [fixtureResults[1], extra] },
+    ]);
+
+    await logic.loadMore();
+
+    expect(logic.state.filteredResults.map((result) => result.id)).toEqual([
+      ids[0],
+      ids[1],
+      extra.id,
+    ]);
+  });
+
+  it("takes the load-more flag from the complete event", async () => {
+    const noMore = await startDashboard([
+      { results: fixtureResults, hasMore: true, complete: { hasMore: false } },
+    ]);
+    expect(noMore.logic.state.canLoadMore).toBe(false);
+
+    const more = await startDashboard([
+      { results: fixtureResults, complete: { hasMore: true, nextOffset: 3 } },
+    ]);
+    expect(more.logic.state.canLoadMore).toBe(true);
+    expect(more.logic.state.activeSearchNextOffset).toBe(3);
   });
 
   it("runs a new search for a submitted query and replaces the results", async () => {
