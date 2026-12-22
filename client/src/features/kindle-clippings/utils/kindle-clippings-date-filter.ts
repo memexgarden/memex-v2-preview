@@ -3,7 +3,14 @@ import type {
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
 import { normalizeDateFromFreeText } from "@app/common/utils/normalize-date-from-free-text";
-import type { KindleClippingsDatePresetOption } from "../ui/kindle-clippings-tool-landing-types";
+import type {
+  KindleClippingsDateFilterFromPreset,
+  KindleClippingsDateFilterToPreset,
+} from "../storage/import-state";
+import type {
+  KindleClippingsDatePresetOption,
+  KindleClippingsToolLandingLogicState,
+} from "../ui/kindle-clippings-tool-landing-types";
 
 export function getEndOfTodayTimestamp(now: Date): number {
   return new Date(
@@ -82,4 +89,43 @@ export function getDateFilterToPresetOptions(): KindleClippingsDatePresetOption[
     { id: "today", label: "Today" },
     { id: "custom", label: "Custom" },
   ];
+}
+
+/** The state change when the user picks a "from" preset of the date filter. */
+export function getDateFilterFromPresetUpdate(input: {
+  value: string;
+  lastSuccessfulParseAt: number | null;
+}): Partial<KindleClippingsToolLandingLogicState> {
+  const preset: KindleClippingsDateFilterFromPreset =
+    input.value === "last-success"
+      ? "last-success"
+      : input.value === "custom"
+        ? "custom"
+        : "beginning";
+
+  return {
+    dateFilterFromPreset: preset,
+    isDateFilterFromPresetOpen: false,
+    ...(preset === "beginning" ? { dateFilterFromTimestamp: undefined } : {}),
+    ...(preset === "last-success"
+      ? { dateFilterFromTimestamp: input.lastSuccessfulParseAt ?? undefined }
+      : {}),
+  };
+}
+
+/** The state change when the user picks a "to" preset of the date filter. */
+export function getDateFilterToPresetUpdate(input: {
+  value: string;
+  now: Date;
+}): Partial<KindleClippingsToolLandingLogicState> {
+  const preset: KindleClippingsDateFilterToPreset =
+    input.value === "custom" ? "custom" : "today";
+
+  return {
+    dateFilterToPreset: preset,
+    isDateFilterToPresetOpen: false,
+    ...(preset === "today"
+      ? { dateFilterToTimestamp: getEndOfTodayTimestamp(input.now) }
+      : {}),
+  };
 }

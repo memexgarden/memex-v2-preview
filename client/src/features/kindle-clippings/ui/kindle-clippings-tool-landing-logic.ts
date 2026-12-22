@@ -7,7 +7,6 @@ import type {
   KindleClippingsToolLandingLogicDependencies,
   KindleClippingsToolLandingLogicState,
 } from "./kindle-clippings-tool-landing-types";
-import { parseKindleClippingsText } from "@/features/kindle-clippings";
 import type {
   KindleClippingBookCandidate,
   KindleClippingBookMetadata,
@@ -20,17 +19,12 @@ import {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
   KINDLE_IMPORT_AUTH_QUERY_VALUE,
 } from "@/features/kindle-import/types";
-import {
-  type KindleClippingsDateFilterFromPreset,
-  type KindleClippingsDateFilterToPreset,
-  type StoredKindleClippingsImportState,
-} from "@/features/kindle-clippings/storage/import-state";
+import type { StoredKindleClippingsImportState } from "@/features/kindle-clippings/storage/import-state";
 import {
   buildCompiledResultState,
   getEmptyCompiledResultState,
   getKindleClippingsExportContentType,
   getKindleClippingsOutput,
-  getPlainBookMetadata,
   getSelectedBookView,
 } from "../utils/kindle-clippings-book-view";
 import {
@@ -39,11 +33,19 @@ import {
   toCandidateMetadata,
 } from "../utils/kindle-clippings-book-lookup";
 import {
-  filterKindleClippingsByDateRange,
   getDateFilterFromPresetOptions,
-  getDateFilterToPresetOptions,
-  getEndOfTodayTimestamp,
+  getDateFilterFromPresetUpdate,
+  getDateFilterToPresetUpdate,
 } from "../utils/kindle-clippings-date-filter";
+import { changeKindleClippingsEnrichment } from "../utils/kindle-clippings-enrichment-toggle";
+import {
+  buildStoredKindleClippingsImportState,
+  getInitialKindleClippingsToolLandingState,
+  getRestoredKindleClippingsToolLandingState,
+  type KindleClippingsLandingOperationDeps,
+  type StoreLastImportStateOverrides,
+} from "../utils/kindle-clippings-landing-state";
+import { processKindleClippingsText } from "../utils/kindle-clippings-process-text";
 import {
   canRestoreImportState,
   shouldRefreshRestoredImportState,
@@ -61,12 +63,6 @@ export type {
   KindleClippingsToolLandingLogicState,
   KindleResultEntities,
 } from "./kindle-clippings-tool-landing-types";
-
-type StoreLastImportStateOverrides =
-  Partial<KindleClippingsToolLandingLogicState> & {
-    manualImportStartedAt?: number;
-    previousManualImportStartedAt?: number | null;
-  };
 
 export type KindleClippingBookMetadataBatchFetcher = (
   books: KindleClippingBookCandidate[],
@@ -159,50 +155,11 @@ export class KindleClippingsToolLandingLogic extends Logic<
     super({
       deps,
 
-      initialState: {
-        loadTimestampState: "pristine",
-        loadTimestampError: null,
-        restoreState: "pristine",
-        restoreError: null,
-        enrichRestoredState: "pristine",
-        enrichRestoredError: null,
-        saveAndSearchState: "pristine",
-        saveAndSearchError: null,
-        persistImportState: "pristine",
-        persistImportError: null,
-        parseState: "pristine",
-        parseError: null,
-        enrichState: "pristine",
-        enrichError: null,
-        readFileState: "pristine",
-        readFileError: null,
-        saveTimestampState: "pristine",
-        saveTimestampError: null,
-        sourceText: "",
-        filename: null,
-        format: "json",
-        shouldEnrich: true,
-        dateFilterFromPreset: "beginning",
-        dateFilterFromPresetOptions: getDateFilterFromPresetOptions(null),
-        dateFilterFromTimestamp: undefined,
-        dateFilterToPreset: "today",
-        dateFilterToPresetOptions: getDateFilterToPresetOptions(),
-        dateFilterToTimestamp: getEndOfTodayTimestamp(now),
-        isDateFilterOpen: false,
-        isDateFilterFromPresetOpen: false,
-        isDateFilterToPresetOpen: false,
-        dateFilterButtonElement: null,
-        fromPresetButtonElement: null,
-        toPresetButtonElement: null,
-        lastSuccessfulParseAt: null,
-        status: shouldRestoreImportState ? "restoring" : "pristine",
-        error: null,
-        notice: null,
-        query: "",
-        parsed: null,
-        bookMetadataEnrichmentStatus: "not-requested",
-        ...getEmptyCompiledResultState(props.uiCapabilities),
-      },
+      initialState: getInitialKindleClippingsToolLandingState({
+        uiCapabilities: props.uiCapabilities,
+        now,
+        shouldRestoreImportState,
+      }),
     });
     this.inputs = props;
   }
@@ -242,36 +199,12 @@ export class KindleClippingsToolLandingLogic extends Logic<
             : null;
         if (this.signal.aborted) return;
         if (canRestoreImportState(storedImportState)) {
-          const lastSuccessfulParseAt = storedImportState.lastSuccessfulParseAt;
-          this.setState({
-            sourceText: storedImportState.sourceText,
-            filename: storedImportState.filename,
-            format: storedImportState.format,
-            shouldEnrich: storedImportState.shouldEnrich,
-            dateFilterFromPreset: storedImportState.dateFilterFromPreset,
-            dateFilterFromTimestamp: storedImportState.dateFilterFromTimestamp,
-            dateFilterToPreset: storedImportState.dateFilterToPreset,
-            dateFilterToTimestamp: storedImportState.dateFilterToTimestamp,
-            lastSuccessfulParseAt,
-            dateFilterFromPresetOptions: getDateFilterFromPresetOptions(
-              lastSuccessfulParseAt,
-            ),
-            status: "success",
-            error: null,
-            notice: storedImportState.notice,
-            query: storedImportState.query,
-            parsed: storedImportState.parsed,
-            bookMetadataEnrichmentStatus:
-              storedImportState.bookMetadataEnrichmentStatus ?? "not-requested",
-            ...buildCompiledResultState({
-              parsed: storedImportState.parsed,
-              books: storedImportState.bookMetadata,
-              selectedBookKey: storedImportState.selectedBookKey,
-              query: storedImportState.query,
-              imageSupport: this.inputs.imageSupport ?? null,
-              uiCapabilities: this.inputs.uiCapabilities,
+          this.setState(
+            getRestoredKindleClippingsToolLandingState({
+              storedImportState,
+              inputs: this.inputs,
             }),
-          });
+          );
           if (shouldRefreshRestoredImportState(storedImportState)) {
             await this.refreshRestoredImportStateMetadata(storedImportState);
           }
@@ -312,28 +245,16 @@ export class KindleClippingsToolLandingLogic extends Logic<
       return Promise.resolve();
     }
 
-    const deps = { ...getDefaultDeps(), ...this.inputs };
+    const deps = this.getInputsWithDefaults();
     return this.queueImportStateWrite(async () => {
-      await persistence.saveLastImportState({
-        savedAt: deps.now().getTime(),
-        sourceText: state.sourceText,
-        filename: state.filename,
-        format: state.format,
-        shouldEnrich: state.shouldEnrich,
-        dateFilterFromPreset: state.dateFilterFromPreset,
-        dateFilterFromTimestamp: state.dateFilterFromTimestamp,
-        dateFilterToPreset: state.dateFilterToPreset,
-        dateFilterToTimestamp: state.dateFilterToTimestamp,
-        lastSuccessfulParseAt: state.lastSuccessfulParseAt,
-        manualImportStartedAt: state.manualImportStartedAt,
-        previousManualImportStartedAt: state.previousManualImportStartedAt,
-        parsed,
-        bookMetadata: getBookMetadataForStorage(state.books),
-        bookMetadataEnrichmentStatus: state.bookMetadataEnrichmentStatus,
-        selectedBookKey: state.selectedBookKey,
-        query: state.query,
-        notice: state.notice,
-      });
+      await persistence.saveLastImportState(
+        buildStoredKindleClippingsImportState({
+          state,
+          parsed,
+          bookMetadata: getBookMetadataForStorage(state.books),
+          savedAt: deps.now().getTime(),
+        }),
+      );
     });
   };
 
@@ -364,6 +285,20 @@ export class KindleClippingsToolLandingLogic extends Logic<
     });
   }
 
+  private getInputsWithDefaults() {
+    return { ...getDefaultDeps(), ...this.inputs };
+  }
+
+  private getOperationDeps(): KindleClippingsLandingOperationDeps {
+    return {
+      getState: () => this.state,
+      setState: (update) => this.setState(update),
+      inputs: this.getInputsWithDefaults(),
+      logger: this.deps.services.logger,
+      storeLastImportState: this.storeLastImportState,
+    };
+  }
+
   private refreshRestoredImportStateMetadata = async (
     storedImportState: StoredKindleClippingsImportState,
   ): Promise<void> => {
@@ -371,7 +306,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
     await this.executeTask("enrichRestored", async () => {
       this.setState({ status: "enriching" });
       try {
-        const deps = { ...getDefaultDeps(), ...this.inputs };
+        const deps = this.getInputsWithDefaults();
         const enrichedBooks = await deps.enrichBooks(storedImportState.parsed);
         const compiledState = buildCompiledResultState({
           parsed: storedImportState.parsed,
@@ -453,38 +388,21 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   setDateFilterFromPreset = (value: string) => {
-    const preset: KindleClippingsDateFilterFromPreset =
-      value === "last-success"
-        ? "last-success"
-        : value === "custom"
-          ? "custom"
-          : "beginning";
-
-    this.setState({
-      dateFilterFromPreset: preset,
-      isDateFilterFromPresetOpen: false,
-      ...(preset === "beginning" ? { dateFilterFromTimestamp: undefined } : {}),
-      ...(preset === "last-success"
-        ? {
-            dateFilterFromTimestamp:
-              this.state.lastSuccessfulParseAt ?? undefined,
-          }
-        : {}),
-    });
+    this.setState(
+      getDateFilterFromPresetUpdate({
+        value,
+        lastSuccessfulParseAt: this.state.lastSuccessfulParseAt,
+      }),
+    );
   };
 
   setDateFilterToPreset = (value: string) => {
-    const preset: KindleClippingsDateFilterToPreset =
-      value === "custom" ? "custom" : "today";
-    const now = this.inputs.now?.() ?? new Date();
-
-    this.setState({
-      dateFilterToPreset: preset,
-      isDateFilterToPresetOpen: false,
-      ...(preset === "today"
-        ? { dateFilterToTimestamp: getEndOfTodayTimestamp(now) }
-        : {}),
-    });
+    this.setState(
+      getDateFilterToPresetUpdate({
+        value,
+        now: this.inputs.now?.() ?? new Date(),
+      }),
+    );
   };
 
   setDateFilterFromTimestamp = (value?: number) => {
@@ -542,149 +460,25 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   processText = async (text: string) => {
-    this.setState({ parseState: "running", parseError: null });
-    const trimmedText = text.trim();
-    if (!trimmedText) {
-      this.setState({
-        parseState: "error",
-        parseError: "Paste or upload a My Clippings.txt file first.",
-        error: "Paste or upload a My Clippings.txt file first.",
-        status: "error",
-      });
-      return;
-    }
-
-    this.setState({
-      sourceText: text,
-      status: "parsing",
-      error: null,
-      notice: null,
-    });
-
-    try {
-      const nextParsed = parseKindleClippingsText(trimmedText);
-      const filteredParsed = filterKindleClippingsByDateRange({
-        parsed: nextParsed,
-        fromTimestamp: this.state.dateFilterFromTimestamp,
-        toTimestamp: this.state.dateFilterToTimestamp,
-      });
-
-      if (filteredParsed.highlights.length === 0) {
-        this.setState({
-          parsed: null,
-          ...getEmptyCompiledResultState(this.inputs.uiCapabilities),
-          parseState: "error",
-          parseError: "No Kindle clippings were found for this date filter.",
-          error: "No Kindle clippings were found for this date filter.",
-          status: "error",
-        });
-        return;
-      }
-
-      const plainBooks = getPlainBookMetadata(filteredParsed);
-      const plainCompiledState = buildCompiledResultState({
-        parsed: filteredParsed,
-        books: plainBooks,
-        selectedBookKey: filteredParsed.books[0]?.clientBookKey ?? null,
-        query: this.state.query,
-        imageSupport: this.inputs.imageSupport ?? null,
-        uiCapabilities: this.inputs.uiCapabilities,
-      });
-
-      this.setState({
-        parsed: filteredParsed,
-        ...plainCompiledState,
-        bookMetadataEnrichmentStatus: "not-requested",
-      });
-
-      let compiledStateForStorage = plainCompiledState;
-      let bookMetadataEnrichmentStatus: KindleClippingsToolLandingLogicState["bookMetadataEnrichmentStatus"] =
-        "not-requested";
-      let noticeForStorage: string | null = null;
-
-      if (this.state.shouldEnrich) {
-        this.setState({ status: "enriching" });
-        try {
-          const deps = { ...getDefaultDeps(), ...this.inputs };
-          const enrichedBooks = await deps.enrichBooks(filteredParsed);
-          compiledStateForStorage = buildCompiledResultState({
-            parsed: filteredParsed,
-            books: enrichedBooks,
-            selectedBookKey:
-              this.state.selectedBookKey ??
-              filteredParsed.books[0]?.clientBookKey ??
-              null,
-            query: this.state.query,
-            imageSupport: this.inputs.imageSupport ?? null,
-            uiCapabilities: this.inputs.uiCapabilities,
-          });
-          this.setState(compiledStateForStorage);
-          bookMetadataEnrichmentStatus = "complete";
-        } catch (enrichmentError) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes after the page closes, so its enrichment failure is logged
-          this.deps.services.logger.warn(
-            "Failed to enrich Kindle clipping books",
-            { error: enrichmentError },
-          );
-          noticeForStorage =
-            "Parsed locally. Google Books enrichment is unavailable right now.";
-          this.setState({
-            notice: noticeForStorage,
-            ...plainCompiledState,
-          });
-          compiledStateForStorage = plainCompiledState;
-        }
-      }
-
-      const deps = { ...getDefaultDeps(), ...this.inputs };
-      const successfulParseAt = deps.now().getTime();
-      this.setState({
-        lastSuccessfulParseAt: successfulParseAt,
-        dateFilterFromPresetOptions:
-          getDateFilterFromPresetOptions(successfulParseAt),
-        status: "success",
-        bookMetadataEnrichmentStatus,
-      });
-      await Promise.allSettled([
-        this.executeTask("saveTimestamp", async () => {
-          try {
-            await this.inputs.persistence?.storeLastSuccessfulParseTime(
-              successfulParseAt,
-            );
-          } catch (error) {
-            this.captureError(error, "kindle-clippings:save-timestamp");
-            throw error;
-          }
-        }),
-        this.storeLastImportState({
-          sourceText: text,
-          parsed: filteredParsed,
-          ...compiledStateForStorage,
-          lastSuccessfulParseAt: successfulParseAt,
-          bookMetadataEnrichmentStatus,
-          dateFilterFromPresetOptions:
-            getDateFilterFromPresetOptions(successfulParseAt),
-          status: "success",
-          notice: noticeForStorage,
-        }),
-      ]);
-      this.setState({ parseState: "success" });
-    } catch (parseError) {
-      this.setState({
-        parseState: "error",
-        parseError:
-          parseError instanceof Error
-            ? parseError.message
-            : "Failed to parse this clipping file.",
-        parsed: null,
-        ...getEmptyCompiledResultState(this.inputs.uiCapabilities),
-        error:
-          parseError instanceof Error
-            ? parseError.message
-            : "Failed to parse this clipping file.",
-        status: "error",
-      });
-    }
+    const inputs = this.getInputsWithDefaults();
+    await processKindleClippingsText(
+      {
+        ...this.getOperationDeps(),
+        now: () => inputs.now(),
+        saveParseTime: (successfulParseAt) =>
+          this.executeTask("saveTimestamp", async () => {
+            try {
+              await this.inputs.persistence?.storeLastSuccessfulParseTime(
+                successfulParseAt,
+              );
+            } catch (error) {
+              this.captureError(error, "kindle-clippings:save-timestamp");
+              throw error;
+            }
+          }),
+      },
+      text,
+    );
   };
 
   onInputChange = (event: FileInputChangeEvent) => {
@@ -707,20 +501,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       return;
     }
 
-    this.setState({ filename: file.name });
-    this.setState({ readFileState: "running", readFileError: null });
-    void file
-      .text()
-      .then((text) => {
-        this.setState({ sourceText: text, readFileState: "success" });
-        void this.processText(text);
-      })
-      .catch((error) => {
-        this.setState({
-          readFileState: "error",
-          readFileError: error instanceof Error ? error.message : String(error),
-        });
-      });
+    this.readClippingsFile(file);
   };
 
   onDrop = (event: FileDropEvent) => {
@@ -729,6 +510,10 @@ export class KindleClippingsToolLandingLogic extends Logic<
     if (!file) {
       return;
     }
+    this.readClippingsFile(file);
+  };
+
+  private readClippingsFile(file: File): void {
     this.setState({ filename: file.name });
     this.setState({ readFileState: "running", readFileError: null });
     void file
@@ -743,7 +528,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           readFileError: error instanceof Error ? error.message : String(error),
         });
       });
-  };
+  }
 
   onDragOver = (event: FileDragOverEvent) => {
     event.preventDefault();
@@ -754,81 +539,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   onEnrichChange = (nextValue: boolean) => {
-    this.setState({
-      shouldEnrich: nextValue,
-      enrichState: nextValue && this.state.parsed ? "running" : "pristine",
-      enrichError: null,
-    });
-    if (this.state.parsed && nextValue) {
-      this.setState({ status: "enriching" });
-      const deps = { ...getDefaultDeps(), ...this.inputs };
-      void deps
-        .enrichBooks(this.state.parsed)
-        .then((nextBooks) => {
-          if (!this.state.parsed) {
-            return;
-          }
-          const compiledState = buildCompiledResultState({
-            parsed: this.state.parsed,
-            books: nextBooks,
-            selectedBookKey: this.state.selectedBookKey,
-            query: this.state.query,
-            imageSupport: this.inputs.imageSupport ?? null,
-            uiCapabilities: this.inputs.uiCapabilities,
-          });
-          this.setState({
-            ...compiledState,
-            bookMetadataEnrichmentStatus: "complete",
-            enrichState: "success",
-            status: "success",
-          });
-          void this.storeLastImportState({
-            ...compiledState,
-            bookMetadataEnrichmentStatus: "complete",
-            status: "success",
-          });
-        })
-        .catch((enrichmentError) => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the enrichment that the user turned on saves its notice after the page closes, so its failure is logged
-          this.deps.services.logger.warn(
-            "Failed to enrich Kindle clipping books",
-            { error: enrichmentError },
-          );
-          this.setState({
-            enrichState: "error",
-            enrichError:
-              enrichmentError instanceof Error
-                ? enrichmentError.message
-                : String(enrichmentError),
-            notice:
-              "Parsed locally. Google Books enrichment is unavailable right now.",
-            status: "success",
-          });
-          void this.storeLastImportState({
-            notice:
-              "Parsed locally. Google Books enrichment is unavailable right now.",
-            status: "success",
-          });
-        });
-    }
-    if (this.state.parsed && !nextValue) {
-      const compiledState = buildCompiledResultState({
-        parsed: this.state.parsed,
-        books: getPlainBookMetadata(this.state.parsed),
-        selectedBookKey: this.state.selectedBookKey,
-        query: this.state.query,
-        imageSupport: this.inputs.imageSupport ?? null,
-        uiCapabilities: this.inputs.uiCapabilities,
-      });
-      this.setState({
-        ...compiledState,
-        bookMetadataEnrichmentStatus: "not-requested",
-      });
-      void this.storeLastImportState({
-        ...compiledState,
-        bookMetadataEnrichmentStatus: "not-requested",
-      });
-    }
+    changeKindleClippingsEnrichment(this.getOperationDeps(), nextValue);
   };
 
   onDownloadFormatClick = (nextFormat: KindleClippingsOutputFormat) => {
@@ -865,7 +576,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
         if (!this.state.parsed || !this.state.canExport) {
           throw new Error("There are no Kindle clippings to save.");
         }
-        const deps = { ...getDefaultDeps(), ...this.inputs };
+        const deps = this.getInputsWithDefaults();
         const manualImportStartedAt = deps.now().getTime();
         const previousManualImportStartedAt =
           await persistence.getLastManualImportStartedAt();
