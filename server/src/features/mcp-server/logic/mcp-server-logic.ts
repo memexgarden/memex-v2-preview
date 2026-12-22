@@ -25,10 +25,10 @@ import {
   handleAuthorizationClientLookup,
   handleAuthorizationComplete,
   handleAuthorizationRequest,
-  handleDynamicClientRegistration,
   handleTokenExchange,
   handleTokenRevocation,
 } from "../utils/oauth";
+import { handleDynamicClientRegistration } from "../utils/oauth-client-registration";
 import {
   handleAuthorizationServerMetadata,
   handleProtectedResourceMetadata,
