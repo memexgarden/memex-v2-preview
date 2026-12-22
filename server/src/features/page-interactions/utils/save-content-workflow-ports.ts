@@ -10,7 +10,7 @@ import type {
   SaveContentUrlOutput,
 } from "./save-content-entity-shared";
 
-type SaveContentEntityOperation = {
+export type SaveContentEntityOperation = {
   (
     payload: SaveContentUrlInput,
     deps: FunctionHandlerDeps,

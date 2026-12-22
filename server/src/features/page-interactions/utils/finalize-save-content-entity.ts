@@ -1,0 +1,356 @@
+import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { getContentEntityById } from "./get-content-entity-by-id";
+import type { InitializedPdfSave } from "./initialize-pdf-save";
+import { invokeEnrichContentFunction } from "./invoke-enrich-content-function";
+import { isDrawingSelectorSave } from "./is-drawing-selector-save";
+import { isPdfReadyForAutoTagging } from "./is-pdf-ready-for-auto-tagging";
+import type { SaveContentProcessingPlan } from "./plan-save-content-processing";
+import type { QueuedMediaTranscription } from "./queue-save-content-media-transcription";
+import type {
+  ContentEntity,
+  FunctionHandlerDeps,
+  SaveContentInputInternal,
+  SavedContentEntity,
+} from "./save-content-entity-shared";
+import { scheduleAutoTagContentInvocation } from "./schedule-auto-tag-content-invocation";
+import type { SaveContentAutoTagging } from "./start-save-content-auto-tagging";
+import { autoTagSavedContent } from "./start-save-content-auto-tagging";
+
+export type FinalizeSaveContentParams = {
+  payload: SaveContentInputInternal;
+  contentType: string;
+  contentEntityId: string;
+  entityData: Partial<ContentEntity>;
+  /** The entity of the reply before the processing. */
+  entity: SavedContentEntity;
+  processingRequestId?: string;
+  authUserId: string;
+  savedLibraryId: string | undefined;
+  persistedExistingTwitterEntity: ContentEntity | null;
+  enrichReason: "insert" | "update";
+  isPdfContent: boolean;
+  pdfJobId: InitializedPdfSave["jobId"] | undefined;
+  needsAwaitedRequiredMediaEnrichment: boolean;
+  shouldWaitForEnrichment: boolean;
+  plan: SaveContentProcessingPlan;
+  mediaTranscription: QueuedMediaTranscription;
+  autoTagging: SaveContentAutoTagging;
+  deps: FunctionHandlerDeps;
+};
+
+/** Runs, schedules or skips the processing. Returns the entity of the reply. */
+export async function finalizeSaveContentEntity(
+  params: FinalizeSaveContentParams,
+): Promise<SavedContentEntity> {
+  const { payload, entity, plan } = params;
+  if (params.isPdfContent) {
+    await finalizePdfSave(params);
+    return entity;
+  }
+  if (params.shouldWaitForEnrichment && !plan.shouldSkipAsyncProcessing) {
+    return enrichSavedContentAndWait(params);
+  }
+  if (
+    !plan.shouldSkipAsyncProcessing &&
+    !payload.skipEnrichmentScheduling &&
+    !isDrawingSelectorSave(params.entityData)
+  ) {
+    scheduleSavedContentEnrichment(params);
+    return entity;
+  }
+  await finalizeSaveWithoutEnrichment(params);
+  return entity;
+}
+
+async function finalizePdfSave(
+  params: FinalizeSaveContentParams,
+): Promise<void> {
+  const {
+    contentType,
+    entity: responseEntity,
+    processingRequestId,
+    authUserId,
+    mediaTranscription,
+    deps,
+  } = params;
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  const skippedAutoTagging =
+    await deps.pageInteractionsRuntimeWorkflow.preparation.completeAutoTaggingSkippedIfNoActiveRules(
+      {
+        userId: authUserId,
+        processingRequestId,
+      },
+    );
+  await contentProcessing.markContentProcessingStageSkipped({
+    deps,
+    requestId: processingRequestId,
+    stage: "enrichment",
+    resultPatch: {
+      pdfIngestion: {
+        initialized: true,
+        contentEntityId: responseEntity.contentEntityId,
+        jobId: params.pdfJobId,
+        autoTaggingDeferred:
+          !skippedAutoTagging && !isPdfReadyForAutoTagging(responseEntity),
+      },
+    },
+  });
+  await syncLibraryUsersToSearchIndex(params);
+  await contentProcessing.markContentProcessingStageSkipped({
+    deps,
+    requestId: processingRequestId,
+    stage: "indexing",
+  });
+  if (!skippedAutoTagging && isPdfReadyForAutoTagging(responseEntity)) {
+    scheduleAutoTagContentInvocation({
+      deps,
+      contentEntityId: responseEntity.contentEntityId,
+      contentType,
+      userId: authUserId,
+      processingRequestId,
+    });
+  }
+  await mediaTranscription.trigger();
+}
+
+async function enrichSavedContentAndWait(
+  params: FinalizeSaveContentParams,
+): Promise<SavedContentEntity> {
+  const {
+    payload,
+    contentType,
+    contentEntityId,
+    processingRequestId,
+    authUserId,
+    mediaTranscription,
+    deps,
+  } = params;
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  const { isNew, isUpdate } = params.entity;
+  const ownsTranscription = mediaTranscription.requestIds.length > 0;
+  let responseEntity = params.entity;
+  const enrichResult = await invokeEnrichContentFunction({
+    deps,
+    contentEntityId,
+    contentType,
+    reason: params.enrichReason,
+    waitForEnrichment: true,
+    waitForIndexing: payload.waitForIndexing,
+    deferIndexing: ownsTranscription,
+    deferProcessingStageCompletion: ownsTranscription,
+    skipMediaTranscription: ownsTranscription,
+    skipBilling: payload.skipBilling,
+    provider: payload.provider,
+    processingRequestId,
+  });
+
+  if (ownsTranscription) {
+    await mediaTranscription.completeParentEnrichment();
+  }
+
+  if (enrichResult?.entity) {
+    responseEntity = {
+      ...responseEntity,
+      ...enrichResult.entity,
+      id: deps.userId ? contentEntityId : undefined,
+      contentEntityId,
+      isNew,
+      isUpdate,
+    } as SavedContentEntity;
+  } else {
+    throw new Error(
+      `Failed to resolve required enrichment for content entity ${contentEntityId}`,
+    );
+  }
+  if (ownsTranscription && authUserId) {
+    const enrichedEntity = await getContentEntityById({
+      deps,
+      userId: authUserId,
+      contentEntityId,
+    });
+    if (enrichedEntity) {
+      responseEntity = {
+        ...responseEntity,
+        ...enrichedEntity,
+        id: contentEntityId,
+        contentEntityId,
+        isNew,
+        isUpdate,
+      } as SavedContentEntity;
+    }
+  }
+  if (
+    params.needsAwaitedRequiredMediaEnrichment &&
+    needsRequiredMediaEnrichment(responseEntity, {
+      allowUnavailableTranscripts: false,
+    })
+  ) {
+    throw new Error(
+      `Required media enrichment is incomplete for content entity ${contentEntityId}`,
+    );
+  }
+  await contentProcessing.waitForContentProcessingStage({
+    deps,
+    requestId: processingRequestId,
+    stage: "enrichment",
+  });
+  if (payload.waitForIndexing) {
+    await contentProcessing.waitForContentProcessingStage({
+      deps,
+      requestId: processingRequestId,
+      stage: "indexing",
+    });
+  }
+  return responseEntity;
+}
+
+function scheduleSavedContentEnrichment(
+  params: FinalizeSaveContentParams,
+): void {
+  const {
+    payload,
+    contentType,
+    contentEntityId,
+    processingRequestId,
+    mediaTranscription,
+    deps,
+  } = params;
+  const ownsTranscription = mediaTranscription.requestIds.length > 0;
+  deps.pageInteractionsRuntimeWorkflow.scheduleEnrichContentInvocation({
+    deps,
+    contentEntityId,
+    contentType,
+    reason: params.enrichReason,
+    skipMediaTranscription: ownsTranscription,
+    deferIndexing: ownsTranscription,
+    deferProcessingStageCompletion: ownsTranscription,
+    skipBilling: payload.skipBilling,
+    provider: payload.provider,
+    processingRequestId,
+    afterEnrichment: ownsTranscription
+      ? mediaTranscription.completeParentEnrichment
+      : undefined,
+  });
+}
+
+async function finalizeSaveWithoutEnrichment(
+  params: FinalizeSaveContentParams,
+): Promise<void> {
+  const {
+    payload,
+    contentType,
+    contentEntityId,
+    processingRequestId,
+    plan,
+    mediaTranscription,
+    autoTagging,
+    deps,
+  } = params;
+  const { activeProcessingRequest } = plan;
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  if (mediaTranscription.requestIds.length > 0) {
+    await contentProcessing.markContentProcessingStageRunning({
+      deps,
+      requestId: processingRequestId,
+      stage: "enrichment",
+    });
+    await mediaTranscription.completeParentEnrichment();
+    return;
+  }
+  const shouldRetryUnindexedExistingEntity =
+    !payload.skipEnrichmentScheduling &&
+    !isDrawingSelectorSave(params.entityData) &&
+    !plan.shouldSkipIndexedExistingContentEntityProcessing &&
+    activeProcessingRequest == null;
+  await contentProcessing.markContentProcessingStageSkipped({
+    deps,
+    requestId: processingRequestId,
+    stage: "enrichment",
+    resultPatch: {
+      asyncProcessing: {
+        skipped: !shouldRetryUnindexedExistingEntity,
+        ...(activeProcessingRequest
+          ? {
+              reason: "active-processing-request",
+              requestId: activeProcessingRequest.id,
+              currentStage: activeProcessingRequest.current_stage,
+            }
+          : plan.shouldSkipIndexedExistingContentEntityProcessing
+            ? {
+                reason: "existing-content-entity-indexed",
+              }
+            : shouldRetryUnindexedExistingEntity
+              ? {
+                  reason: "retry-unindexed-existing-content-entity",
+                }
+              : {}),
+      },
+    },
+  });
+  if (shouldRetryUnindexedExistingEntity) {
+    deps.pageInteractionsRuntimeWorkflow.scheduleDirectIndexContentInvocation({
+      deps,
+      contentEntityId,
+      contentType,
+      force: true,
+      processingRequestId,
+    });
+    if (payload.waitForIndexing) {
+      await contentProcessing.waitForContentProcessingStage({
+        deps,
+        requestId: processingRequestId,
+        stage: "indexing",
+      });
+    }
+  } else {
+    await syncLibraryUsersToSearchIndex(params);
+    await contentProcessing.markContentProcessingStageSkipped({
+      deps,
+      requestId: processingRequestId,
+      stage: "indexing",
+    });
+  }
+  if (
+    !autoTagging.handledAfterFetch &&
+    !autoTagging.mustWaitForMedia &&
+    autoTagging.persistedEntity
+  ) {
+    await autoTagSavedContent(params);
+  }
+  await mediaTranscription.trigger();
+}
+
+// A save that does not index (already-indexed shared content, an
+// indexing run already in progress, a PDF) still adds this user's library
+// row, so the content's Qdrant points need the new library users now.
+async function syncLibraryUsersToSearchIndex(
+  params: FinalizeSaveContentParams,
+): Promise<void> {
+  const {
+    contentType,
+    contentEntityId,
+    savedLibraryId,
+    persistedExistingTwitterEntity,
+    deps,
+  } = params;
+  if (params.payload.skipUserLibrary) return;
+  if (
+    savedLibraryId &&
+    (contentType === "twitter" || contentType === "linkedin")
+  ) {
+    await deps.socialSaveWorkflow.syncSavedSocialPostTargets({
+      deps,
+      postId: contentEntityId,
+      libraryId: savedLibraryId,
+      tweet:
+        params.plan.hasExistingContentEntityIndexingDone &&
+        persistedExistingTwitterEntity?.type === "twitter"
+          ? persistedExistingTwitterEntity
+          : undefined,
+    });
+  }
+  await deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+    deps,
+    contentId: contentEntityId,
+  });
+}

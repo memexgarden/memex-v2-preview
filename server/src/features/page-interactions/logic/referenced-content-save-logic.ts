@@ -1,3 +1,4 @@
+import type { SaveReferencedContent } from "../utils/save-content-hydration-types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
@@ -22,10 +23,6 @@ import { isDeterministicSharedSegmentSelector } from "../utils/is-deterministic-
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { resolveReferenceIdForSave } from "../utils/resolve-reference-id-for-save";
 import { resolveSavedReferenceId } from "../utils/resolve-saved-reference-id";
-
-type SaveReferencedContent = (
-  payload: SaveContentInputInternal,
-) => Promise<SaveContentOutput>;
 
 function getLinkedInPostIdentityCandidates(
   value: string | null | undefined,
