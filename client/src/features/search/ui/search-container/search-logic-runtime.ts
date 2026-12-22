@@ -1,9 +1,14 @@
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedDashboardContentScope } from "./filter-sidebar-model";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  pendingEntityEvents: Array<{
+    type: "entityCreated" | "entityUpdated";
+    entity: ContentEntity;
+  }> | null;
   libraryBrowseCursor: string | undefined;
   pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
   latestFilterSidebarSearchRequestId: number;
@@ -48,6 +53,7 @@ export function createSearchLogicRuntime(
   signal: AbortSignal,
 ): SearchLogicRuntime {
   return {
+    pendingEntityEvents: null,
     libraryBrowseCursor: undefined,
     pendingTimeRangeSearchTimeout: null,
     latestFilterSidebarSearchRequestId: 0,

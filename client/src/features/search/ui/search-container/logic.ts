@@ -7,13 +7,8 @@ import {
   ContentEntity,
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
-import {
-  DEFAULT_SEARCH_LIMIT,
-  DEEP_SEARCH_RERANK_WINDOW,
-} from "@app/common/features/search/logic/constants";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
-import { getSearchResultPageSize } from "@app/common/features/search/utils";
 import { applyDashboardUrlImportEvent } from "./pending-search-entry-results";
 import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
@@ -23,7 +18,6 @@ import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
 } from "@/utils/dashboard-load-benchmark";
-import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import { parsePersistedGridColumnCount } from "./grid-layout";
 export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
@@ -40,11 +34,6 @@ export {
 import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import { SearchPerformanceTracker } from "./search-performance-tracker";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
-import {
-  areAllFilterableContentTypesExcluded,
-  buildPostViewFilterScopeExpression,
-} from "./filter-scope-expression";
 import {
   isPersistedDashboardContentScope,
   DEFAULT_COLLAPSED_FILTER_SECTIONS,
@@ -72,7 +61,6 @@ import {
   createInitialSearchState,
   getInitialDashboardSearchState,
 } from "../../utils/search-initial-state";
-import { getInitialScopedContentEntitySetState } from "../../utils/scoped-content-entity-set-cache";
 import type {
   SearchLogicCore,
   SearchLogicDeps,
@@ -107,6 +95,7 @@ import { createSearchFilterActions } from "./search-filter-actions";
 import { createSearchDashboardViews } from "./search-dashboard-views";
 import { createSearchQuerySubmission } from "./search-query-submission";
 import { createSearchStreamedSearch } from "./search-streamed-search";
+import { createSearchContentLoading } from "./search-content-loading";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -364,6 +353,17 @@ export class SearchLogic extends Logic<
     mutations: () => this.mutations,
     related: () => this.related,
     postInitial: () => this.postInitial,
+  });
+  private readonly load = createSearchContentLoading({
+    ...this.core,
+    runtime: this.runtime,
+    streams: () => this.streams,
+    topBar: () => this.topBar,
+    source: () => this.source,
+    scoped: () => this.scoped,
+    postInitial: () => this.postInitial,
+    streamed: () => this.streamed,
+    applyEntityEvent: (...args) => this.applyEntityEvent(...args),
   });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
@@ -977,11 +977,6 @@ export class SearchLogic extends Logic<
     return didInitialize && !signal.aborted;
   }
 
-  private pendingEntityEvents: Array<{
-    type: "entityCreated" | "entityUpdated";
-    entity: ContentEntity;
-  }> | null = null;
-
   /**
    * Loads the note presence of the shown results that changed on another
    * touchpoint or on the server. Without ids every shown result reloads,
@@ -1127,7 +1122,7 @@ export class SearchLogic extends Logic<
         return;
       }
 
-      this.pendingEntityEvents?.push(event);
+      this.runtime.pendingEntityEvents?.push(event);
       this.applyEntityEvent(event);
     });
     this.runtime.inputsReady = true;
@@ -1656,371 +1651,8 @@ export class SearchLogic extends Logic<
   }
   patchScopedContentEntitySetFromCache =
     this.scoped.patchScopedContentEntitySetFromCache;
-
-  /**
-   * `reuseSearchSession` marks a search that only changes the filters of
-   * the query already shown, so the server may answer it from that query's
-   * stored result list. False explicitly refreshes even an exact rerank.
-   * `performance` names what started the search, when the default (a filter
-   * change for `reuseSearchSession`, else a submit) is wrong.
-   */
-  loadContent = async (
-    options: {
-      reuseSearchSession?: boolean;
-      performance?: SearchPerformanceTrigger;
-    } = {},
-  ) => {
-    const signal = this.signal;
-    if (signal.aborted) {
-      return;
-    }
-    const searchId = ++this.runtime.latestSearchId;
-    const performanceRequestId = this.searchPerformance.startSearch(
-      options.performance ??
-        (options.reuseSearchSession === true ? "filter-change" : "submit"),
-    );
-    const pendingEntityEvents = [...(this.pendingEntityEvents ?? [])];
-    this.pendingEntityEvents = pendingEntityEvents;
-    try {
-      if (this.runtime.activeSearchStreams.size > 0) {
-        await this.streams.abortActiveSearchStreams();
-      }
-      if (signal.aborted || searchId !== this.runtime.latestSearchId) {
-        return;
-      }
-      this.streams.resetAnnotationHydrationTracking();
-      const query = this.state.query.trim();
-      const runtimeQuery = query;
-      const pageSize = this.topBar.shouldEnableRerankForSearchDepth(
-        runtimeQuery,
-      )
-        ? DEFAULT_SEARCH_LIMIT
-        : getSearchResultPageSize(runtimeQuery);
-      const activePageScopeContentEntityId =
-        this.source.getActivePageScopeContentEntityId();
-      const isPageScope = activePageScopeContentEntityId != null;
-      const shouldUseLexicalSearchMode =
-        isPageScope || this.state.searchMode === "lexical";
-      const scopedContentEntityIds = this.currentInputs.contentEntitySet?.ids;
-      const requestContentEntityIds =
-        scopedContentEntityIds ??
-        (activePageScopeContentEntityId != null
-          ? [activePageScopeContentEntityId]
-          : undefined);
-      const hasExplicitEmptySourceFilter =
-        this.source.hasExplicitEmptyDashboardSourceFilter();
-      const allContentSearchSourceParams =
-        this.source.getAllContentSearchSourceParams();
-      const scopeExpression = isPageScope
-        ? undefined
-        : buildPostViewFilterScopeExpression({
-            selectedViewScope: this.state.selectedViewScope,
-            selectedTagIds: this.state.selectedTagIds,
-            tagFilterMode: this.state.tagFilterMode,
-            contentTypes: this.state.contentTypes,
-            excludedContentTypes: this.state.excludedContentTypes,
-            startDate: this.state.startDate,
-            endDate: this.state.endDate,
-          });
-      if (this.currentInputs.contentEntitySetLoadState === "running") {
-        this.setState({
-          filteredResults: [],
-          snippets: {},
-          selectedIndex: undefined,
-          canLoadMore: false,
-          activeSearchSessionId: undefined,
-          activeSearchNextOffset: undefined,
-          loadState: "running",
-          loadMoreState: "pristine",
-          annotationHydrationState: "idle",
-          searchResultReferencesByContentEntityId: {},
-          errorMessage: null,
-        });
-        return;
-      }
-      if (
-        scopedContentEntityIds &&
-        query.length === 0 &&
-        this.state.selectedDomains.length === 0
-      ) {
-        const initialScopedState = getInitialScopedContentEntitySetState(
-          { ...this.deps, ...this.currentInputs },
-          {
-            query,
-            contentTypes: this.state.contentTypes,
-            excludedContentTypes: this.state.excludedContentTypes,
-            selectedTagIds: this.state.selectedTagIds,
-            tagFilterMode: this.state.tagFilterMode,
-            startDate: this.state.startDate,
-            endDate: this.state.endDate,
-            sortBy: this.state.sortBy,
-          },
-        );
-        if (initialScopedState) {
-          this.setState({
-            ...initialScopedState,
-            selectedIndex: undefined,
-            loadMoreState: "pristine",
-            activeSearchSessionId: undefined,
-            activeSearchNextOffset: undefined,
-            errorMessage: null,
-          });
-          await this.scoped.loadScopedContentEntitySetFromCache({
-            searchId,
-            offset: 0,
-            mode: "replace",
-          });
-          if (!signal.aborted) {
-            this.postInitial.markInitialSearchSettled();
-          }
-          return;
-        }
-        if (scopedContentEntityIds.length > 0) {
-          this.setState({
-            filteredResults: [],
-            snippets: {},
-            selectedIndex: undefined,
-            canLoadMore: false,
-            activeSearchSessionId: undefined,
-            activeSearchNextOffset: undefined,
-            loadState: "running",
-            loadMoreState: "pristine",
-            annotationHydrationState: "idle",
-            searchResultReferencesByContentEntityId: {},
-            errorMessage: null,
-          });
-          return;
-        }
-      }
-
-      this.setState({
-        loadState: "running",
-        loadMoreState: "pristine",
-        canLoadMore: false,
-        activeSearchSessionId: undefined,
-        activeSearchNextOffset: undefined,
-        errorMessage: null,
-        searchResultReferencesByContentEntityId: {},
-      });
-
-      if (
-        hasExplicitEmptySourceFilter ||
-        areAllFilterableContentTypesExcluded(this.state.excludedContentTypes) ||
-        (scopedContentEntityIds && scopedContentEntityIds.length === 0)
-      ) {
-        this.setState({
-          filteredResults: [],
-          snippets: {},
-          selectedIndex: undefined,
-          canLoadMore: false,
-          activeSearchSessionId: undefined,
-          activeSearchNextOffset: undefined,
-          loadState: "success",
-          annotationHydrationState: "success",
-        });
-        // No request was sent: an empty source answers itself.
-        this.searchPerformance.discardSearch(performanceRequestId);
-        this.postInitial.markInitialSearchSettled();
-        return;
-      }
-      if (
-        scopedContentEntityIds &&
-        query.length === 0 &&
-        this.state.selectedDomains.length === 0
-      ) {
-        await this.scoped.loadScopedContentEntitySetFromCache({
-          searchId,
-          offset: 0,
-          mode: "replace",
-        });
-        if (!signal.aborted) {
-          this.postInitial.markInitialSearchSettled();
-        }
-        return;
-      }
-
-      await this.streamed.startStreamedSearch(
-        {
-          query: runtimeQuery || undefined,
-          siteDomains: isPageScope ? [] : this.state.selectedDomains,
-          ...(options.reuseSearchSession != null
-            ? { reuseSearchSession: options.reuseSearchSession }
-            : {}),
-          ...(shouldUseLexicalSearchMode
-            ? { searchMode: "lexical" as const }
-            : {
-                searchMode: "hybrid" as const,
-                enableRerank:
-                  this.topBar.shouldEnableRerankForSearchDepth(runtimeQuery),
-                rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
-              }),
-          ...(!isPageScope && this.state.selectedNamedEntityIds.length > 0
-            ? { namedEntityIds: this.state.selectedNamedEntityIds }
-            : {}),
-          ...(scopeExpression ? { scopeExpression } : {}),
-          ...(requestContentEntityIds
-            ? { contentEntityIds: requestContentEntityIds }
-            : {}),
-          ...allContentSearchSourceParams,
-          ...(!isPageScope && this.state.selectedViewId
-            ? { viewIds: [this.state.selectedViewId] }
-            : {}),
-          sortBy: this.state.sortBy,
-          relevanceThreshold: this.state.relevanceThreshold / 10,
-          includeChunkContext: true,
-          limit: pageSize,
-          offset: 0,
-        },
-        {
-          query,
-          searchId,
-          mode: "replace",
-          persistForBoot: true,
-          performanceRequestId,
-        },
-      );
-    } catch (e) {
-      if (signal.aborted) {
-        return;
-      }
-      if (searchId === this.runtime.latestSearchId) {
-        this.searchPerformance.markError(performanceRequestId);
-        this.setState({
-          loadState: "error",
-          errorMessage: normalizeErrorMessage(e, "Search failed"),
-        });
-      }
-      this.postInitial.markInitialSearchSettled();
-      throw e;
-    } finally {
-      if (this.pendingEntityEvents === pendingEntityEvents) {
-        this.pendingEntityEvents = null;
-        pendingEntityEvents.forEach(this.applyEntityEvent);
-      }
-    }
-  };
-
-  loadMore = async () => {
-    if (
-      this.signal.aborted ||
-      this.state.loadState === "running" ||
-      this.state.loadMoreState === "running" ||
-      this.state.loadMoreState === "error" ||
-      !this.state.canLoadMore
-    ) {
-      return;
-    }
-    if (this.currentInputs.contentEntitySet?.ids.length === 0) {
-      return;
-    }
-    if (this.source.hasExplicitEmptyDashboardSourceFilter()) {
-      return;
-    }
-
-    const searchId = this.runtime.latestSearchId;
-    const performanceRequestId = this.searchPerformance.startPage(
-      this.state.activeSearchNextOffset ?? this.state.filteredResults.length,
-      searchId,
-    );
-    this.setState({ loadMoreState: "running" });
-
-    try {
-      const query = this.state.query.trim();
-      const runtimeQuery = query;
-      const pageSize = this.topBar.shouldEnableRerankForSearchDepth(
-        runtimeQuery,
-      )
-        ? DEFAULT_SEARCH_LIMIT
-        : getSearchResultPageSize(runtimeQuery);
-      const activePageScopeContentEntityId =
-        this.source.getActivePageScopeContentEntityId();
-      const isPageScope = activePageScopeContentEntityId != null;
-      const shouldUseLexicalSearchMode =
-        isPageScope || this.state.searchMode === "lexical";
-      const requestContentEntityIds =
-        this.currentInputs.contentEntitySet?.ids ??
-        (activePageScopeContentEntityId != null
-          ? [activePageScopeContentEntityId]
-          : undefined);
-      const allContentSearchSourceParams =
-        this.source.getAllContentSearchSourceParams();
-      const scopeExpression = isPageScope
-        ? undefined
-        : buildPostViewFilterScopeExpression({
-            selectedViewScope: this.state.selectedViewScope,
-            selectedTagIds: this.state.selectedTagIds,
-            tagFilterMode: this.state.tagFilterMode,
-            contentTypes: this.state.contentTypes,
-            excludedContentTypes: this.state.excludedContentTypes,
-            startDate: this.state.startDate,
-            endDate: this.state.endDate,
-          });
-      if (
-        this.currentInputs.contentEntitySet?.ids &&
-        query.length === 0 &&
-        this.state.selectedDomains.length === 0
-      ) {
-        await this.scoped.loadScopedContentEntitySetFromCache({
-          searchId,
-          offset: this.state.filteredResults.length,
-          mode: "append",
-        });
-        return;
-      }
-
-      await this.streamed.startStreamedSearch(
-        {
-          query: runtimeQuery || undefined,
-          siteDomains: isPageScope ? [] : this.state.selectedDomains,
-          searchSessionId: shouldUseLexicalSearchMode
-            ? undefined
-            : this.state.activeSearchSessionId,
-          reuseSearchSession: true,
-          searchMode: shouldUseLexicalSearchMode ? "lexical" : "hybrid",
-          ...(shouldUseLexicalSearchMode
-            ? {}
-            : {
-                enableRerank:
-                  this.topBar.shouldEnableRerankForSearchDepth(runtimeQuery),
-                rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
-              }),
-          ...(!isPageScope && this.state.selectedNamedEntityIds.length > 0
-            ? { namedEntityIds: this.state.selectedNamedEntityIds }
-            : {}),
-          ...(scopeExpression ? { scopeExpression } : {}),
-          ...(requestContentEntityIds
-            ? {
-                contentEntityIds: requestContentEntityIds,
-              }
-            : {}),
-          ...allContentSearchSourceParams,
-          ...(!isPageScope && this.state.selectedViewId
-            ? { viewIds: [this.state.selectedViewId] }
-            : {}),
-          sortBy: this.state.sortBy,
-          relevanceThreshold: this.state.relevanceThreshold / 10,
-          includeChunkContext: true,
-          limit: pageSize,
-          libraryBrowseCursor: this.runtime.libraryBrowseCursor,
-          offset:
-            this.state.activeSearchNextOffset ??
-            this.state.filteredResults.length,
-        },
-        {
-          query,
-          searchId,
-          mode: "append",
-          performanceRequestId,
-        },
-      );
-    } catch (e) {
-      if (searchId === this.runtime.latestSearchId) {
-        this.searchPerformance.markError(performanceRequestId);
-        this.setState({ loadMoreState: "error" });
-      }
-      throw e;
-    }
-  };
+  loadContent = this.load.loadContent;
+  loadMore = this.load.loadMore;
   hasImportableQueryUrls(query?: string): boolean {
     return this.query.hasImportableQueryUrls(query);
   }
