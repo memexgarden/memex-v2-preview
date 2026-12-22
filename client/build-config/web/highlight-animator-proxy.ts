@@ -1,9 +1,7 @@
 import type { LoggerServiceInterface } from "../../../common/src/features/core/services/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import {
-  fetchViewerProxyResource,
-  ViewerProxyError,
-} from "../../../server/src/features/self-hosting/runtime/viewer-proxy-runtime";
+import { fetchViewerProxyResource } from "../../../server/src/features/self-hosting/runtime/viewer-proxy-runtime";
+import { ViewerProxyError } from "../../../server/src/features/self-hosting/runtime/viewer-proxy-targets";
 import type { DevRoute } from "./dev-route";
 
 // These dev routes serve fetched pages on the app origin. They use the same

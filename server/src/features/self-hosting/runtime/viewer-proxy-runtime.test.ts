@@ -6,13 +6,10 @@
  */
 import {
   createServer,
-  request as sendRequest,
-  type IncomingHttpHeaders,
   type IncomingMessage,
   type Server,
   type ServerResponse,
 } from "node:http";
-import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import {
   afterAll,
@@ -25,6 +22,12 @@ import {
   vi,
 } from "vitest";
 import type { SelfHostedServerConfig } from "./config";
+import {
+  close,
+  listen,
+  requestProxy,
+  type ProxyRequestOptions,
+} from "./test-viewer-proxy-client";
 import {
   createViewerProxyRuntime,
   fetchViewerProxyResource,
@@ -87,18 +90,6 @@ let siteServer: Server;
 let proxyServer: Server;
 let clearSiteData: boolean;
 
-const listen = (server: Server) =>
-  new Promise<number>((resolve) =>
-    server.listen(0, "127.0.0.1", () =>
-      resolve((server.address() as AddressInfo).port),
-    ),
-  );
-const close = (server: Server) =>
-  new Promise<void>((resolve) => {
-    server.closeAllConnections();
-    server.close(() => resolve());
-  });
-
 function createConfig() {
   return {
     discovery: { publicOrigin: APP_ORIGIN },
@@ -108,41 +99,8 @@ function createConfig() {
   } as unknown as SelfHostedServerConfig;
 }
 
-async function proxy(
-  targetUrl: string,
-  options: {
-    method?: string;
-    headers?: Record<string, string>;
-    query?: Record<string, string>;
-  } = {},
-): Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }> {
-  const query = new URLSearchParams({ url: targetUrl, ...options.query });
-  return new Promise((resolve, reject) => {
-    const request = sendRequest(
-      {
-        hostname: "127.0.0.1",
-        port: (proxyServer.address() as AddressInfo).port,
-        path: `/api/proxy?${query}`,
-        method: options.method ?? "GET",
-        headers: options.headers,
-      },
-      (response) => {
-        const chunks: Buffer[] = [];
-        response.on("data", (chunk: Buffer) => chunks.push(chunk));
-        response.once("error", reject);
-        response.once("end", () =>
-          resolve({
-            status: response.statusCode ?? 0,
-            headers: response.headers,
-            body: Buffer.concat(chunks),
-          }),
-        );
-      },
-    );
-    request.once("error", reject);
-    request.end();
-  });
-}
+const proxy = (targetUrl: string, options: ProxyRequestOptions = {}) =>
+  requestProxy({ server: proxyServer, targetUrl, ...options });
 
 const errorOf = (body: Buffer) =>
   (JSON.parse(body.toString("utf8")) as { error: string }).error;
@@ -215,6 +173,7 @@ describe("viewer proxy pages", () => {
         <a id="private" href="http://127.0.0.1/admin">Private</a>
         <form id="search" action="/search" method="post"></form>
         <img id="photo" src="//cdn.example.net/a.jpg" srcset="/a-1x.jpg 1x, data:image/png;base64,AA 2x">
+        <picture><source id="wide" srcset="/wide.jpg 2x"></picture>
         <div id="styled" style="background:url(/tile.png)"></div>
       </body></html>`,
       {
@@ -262,6 +221,9 @@ describe("viewer proxy pages", () => {
     );
     expect(proxiedTarget(attribute("photo", "srcset")?.split(" 1x")[0])).toBe(
       "http://news.example.com/a-1x.jpg",
+    );
+    expect(proxiedTarget(attribute("wide", "srcset")?.split(" 2x")[0])).toBe(
+      "http://news.example.com/wide.jpg",
     );
     expect(attribute("styled", "style")).toContain(
       encodeURIComponent("http://news.example.com/tile.png"),
@@ -502,6 +464,9 @@ describe("viewer proxy redirects and limits", () => {
 
   it("refuses a redirect to a private target and an endless redirect", async () => {
     site = redirectTo("http://169.254.169.254/");
+    expect((await proxy("http://news.example.com/")).status).toBe(400);
+    network.addresses["www.news.example.com"] = ["10.0.0.8"];
+    site = redirectTo("http://www.news.example.com/");
     expect((await proxy("http://news.example.com/")).status).toBe(400);
 
     network.outgoing.length = 0;
