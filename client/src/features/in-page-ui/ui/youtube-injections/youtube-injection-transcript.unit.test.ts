@@ -255,6 +255,26 @@ describe("YouTubeInjectionLogic save", () => {
     ]);
   });
 
+  it("saves the current video before another cached entity of it", async () => {
+    const injection = createInjection({
+      viewerSourceUrl: "https://example.com/article",
+      player: null,
+      currentContentEntity: { id: "video-1", type: "youtube", url: WATCH_URL },
+    });
+    const entities = injection.globalState.contentEntities;
+    const current = entities["video-1"];
+    delete entities["video-1"];
+    entities.older = { id: "older", type: "youtube", external_id: VIDEO_ID };
+    entities["video-1"] = current;
+
+    await injection.logic.saveVideo();
+
+    expect(injection.globalLogic.activateViewerContent).toHaveBeenCalledWith(
+      "video-1",
+      { readyForStorageOps: true },
+    );
+  });
+
   it("shows the save feedback for an update of the current video only", async () => {
     addDesktopPlayer();
     const injection = createInjection({
