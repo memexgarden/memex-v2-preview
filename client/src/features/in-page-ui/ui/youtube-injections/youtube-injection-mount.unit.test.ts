@@ -454,4 +454,33 @@ describe("YouTubeInjectionLogic mobile mount points", () => {
     await injection.logic.cleanup();
     expect(app.style.opacity).toBe("");
   });
+
+  it("removes duplicate player buttons and wrappers on a check", async () => {
+    const { leftControls } = addDesktopPlayer();
+    const injection = createInjection();
+    const { logic } = injection;
+    await startWithPlayer(injection);
+    await waitUntil(() => logic.state.playerButtonMountPoint != null);
+    const button = logic.state.playerButtonMountPoint!;
+    const wrapper = document.createElement("div");
+    wrapper.id = PLAYER_BUTTON_WRAPPER_ID;
+    const container = document.createElement("div");
+    container.id = PLAYER_BUTTON_CONTAINER_ID;
+    wrapper.append(container);
+    const looseContainer = document.createElement("div");
+    looseContainer.id = PLAYER_BUTTON_CONTAINER_ID;
+    document.body.append(wrapper, looseContainer);
+
+    logic.syncMountPoints();
+
+    const containers = document.querySelectorAll(
+      `#${PLAYER_BUTTON_CONTAINER_ID}`,
+    );
+    expect(Array.from(containers)).toEqual([button]);
+    expect(
+      document.querySelectorAll(`#${PLAYER_BUTTON_WRAPPER_ID}`),
+    ).toHaveLength(1);
+    expect(button.parentElement?.parentElement).toBe(leftControls);
+    await logic.cleanup();
+  });
 });
