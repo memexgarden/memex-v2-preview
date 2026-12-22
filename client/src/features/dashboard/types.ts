@@ -1,3 +1,4 @@
+import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "@/features/prompt-templates/types";
 import type { DashboardDisplayContext } from "./action-bar/layout";
 import type {
   DashboardNotesRequest,
@@ -222,3 +223,6 @@ export type DashboardFilterSidebarStateCache = {
   collapsedGroups: Record<FilterSidebarGroupKey, boolean> | null;
   collapsedSections: Record<FilterSectionKey, boolean> | null;
 };
+
+export const ASK_INSTANT_EXECUTE_FALLBACK_PROMPT =
+  DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT;

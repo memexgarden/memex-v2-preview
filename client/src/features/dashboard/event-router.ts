@@ -1,5 +1,4 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "@/features/prompt-templates/types";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
@@ -14,6 +13,7 @@ import type {
 } from "./editor-command-types";
 import { isAgentChatEditorCommandTarget } from "./editor-command-types";
 import type { JSONContent } from "@tiptap/core";
+import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "./types";
 
 export type { EditorCommandRequest } from "./editor-command-types";
 
@@ -103,9 +103,6 @@ export type DashboardEventRouterHandlers = {
 type UnknownEvent = { type: string; [key: string]: unknown };
 
 const AI_CHAT_EDITOR_READY_TIMEOUT_MS = 30_000;
-export const ASK_INSTANT_EXECUTE_FALLBACK_PROMPT =
-  DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object";
 }

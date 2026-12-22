@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
-import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/event-router";
+import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/types";
 import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { SidebarLogicDependencies } from "./logic-state";
