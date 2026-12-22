@@ -4,7 +4,7 @@ import {
   MEMEX_API_KEY_HEADER,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
-import type { MemexAuthClient } from "./memex-auth-client";
+import type { MemexAuthSessionClient } from "../types";
 import type { AuthenticatedInstanceSession } from "./types";
 import { toAuthSessionPayload, toAuthUser } from "./memex-auth-payload";
 
@@ -137,7 +137,7 @@ export function createInstanceAuthRequest(deps: InstanceAuthDeps) {
 }
 
 export async function installInstanceSession(
-  auth: MemexAuthClient,
+  auth: Pick<MemexAuthSessionClient, "restoreSession">,
   payload: unknown,
 ): Promise<AuthenticatedInstanceSession> {
   const tokens = await parseSessionTokens(payload);

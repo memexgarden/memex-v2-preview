@@ -4,7 +4,7 @@ import type {
   MemexAuthSession,
   MemexAuthTokens,
   MemexAuthUser,
-} from "./memex-auth-payload";
+} from "../types";
 import {
   createInstanceAuthRequest,
   InstanceAuthRequestError,

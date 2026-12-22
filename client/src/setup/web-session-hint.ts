@@ -1,4 +1,4 @@
-import type { MemexAuthSession } from "@/features/auth/services/memex-auth-payload";
+import type { MemexAuthSession } from "@/features/auth/types";
 import { getMemexWebRuntimeConfig, getApiUrl } from "./api-url";
 import { getMemexInstanceAuthStorageKey } from "@app/common/features/self-hosting/runtime-config-global";
 

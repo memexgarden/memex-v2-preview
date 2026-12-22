@@ -10,6 +10,14 @@ import type {
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
 
+/** A field of an instance response that has the wrong type or no value. */
+export interface ResponseIssue {
+  data: unknown;
+  path: (string | number)[];
+  expected: "object" | "string" | "boolean" | "array";
+  tooSmall?: "array" | "string";
+}
+
 export interface AuthenticatedInstanceSession {
   user: AuthUser & { accessToken: string };
   session: CompletedOAuthSessionPayload;

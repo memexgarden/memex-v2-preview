@@ -23,12 +23,6 @@ export function normalizeOAuthProviderId(
     : null;
 }
 
-export type {
-  MemexAuthSession,
-  MemexAuthTokens,
-  MemexAuthUser,
-} from "../types";
-
 export function toAuthUser(user: MemexAuthUser | null): AuthUser | null {
   if (!user) {
     return null;

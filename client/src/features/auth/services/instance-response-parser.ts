@@ -1,12 +1,5 @@
 import { isResponseObject } from "@app/common/utils/response-object";
-
-type ExpectedType = "object" | "string" | "boolean" | "array";
-export interface ResponseIssue {
-  data: unknown;
-  path: (string | number)[];
-  expected: ExpectedType;
-  tooSmall?: "array" | "string";
-}
+import type { ResponseIssue } from "./types";
 
 class ResponseFields {
   readonly issues: ResponseIssue[] = [];

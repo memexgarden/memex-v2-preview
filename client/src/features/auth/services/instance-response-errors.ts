@@ -7,7 +7,7 @@ import {
   ZodError,
   type IssueData,
 } from "zod";
-import type { ResponseIssue } from "./instance-response-parser";
+import type { ResponseIssue } from "./types";
 
 export function invalidInstanceResponse(issues: ResponseIssue[]): Error {
   const override = getErrorMap();
