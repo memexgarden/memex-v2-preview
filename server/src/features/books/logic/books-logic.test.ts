@@ -305,7 +305,7 @@ test.each([
   ["the same name and no works", "J. K. Rowling", "OL16278610A", []],
   [
     "matching initials and many works",
-    "Joanne Rowling",
+    "Judith Rowling",
     "OL23919A",
     ["OL23919A"],
   ],
@@ -314,7 +314,7 @@ test.each([
   async (_name, author, key, expected) => {
     const { authorKeys } = await enrichFrom({
       book: {
-        title: "Harry Potter and the Philosopher's Stone",
+        title: "The Casual Vacancy",
         authors: [author],
       },
       authors: rowlings.filter((doc) => doc.key === key),
