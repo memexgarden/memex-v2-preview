@@ -113,6 +113,7 @@ export class TwitterInteractionLogic extends Logic<
         saveRequest,
       });
       const receipt =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post on X, so the save finishes after cleanup.
         await this.deps.bgModules.pageInteractions.saveTweetFromFeed({
           url: params.url,
           saveType,
@@ -128,6 +129,7 @@ export class TwitterInteractionLogic extends Logic<
       });
       this.completeOnboardingSubstep(params);
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the user runs after cleanup, so its failure is still reported.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
