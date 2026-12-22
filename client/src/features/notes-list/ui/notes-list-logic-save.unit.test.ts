@@ -129,14 +129,23 @@ describe("NotesListLogic note save", () => {
   });
 
   it("saves a reply to an annotation in the cache of the annotation", async () => {
-    const { logic, globalLogic } = await setupSave({
+    const { logic, globalLogic, globalState } = await setupSave({
       page: buildAnnotationEntity(CONTENT_ID, "Parent"),
       sourceContext: { sharedResourceId: "shared-1" },
       sources: [buildSharedSource("shared-1")],
     });
+    globalState.contentEntities["reply-1"] = buildAnnotationEntity(
+      "reply-1",
+      "Reply",
+    );
 
-    await logic.saveNote({ saveAsPrivate: true });
+    await logic.saveNote({ id: "reply-1", saveAsPrivate: true });
 
+    expect(globalLogic.saveNoteToPage.mock.calls[0]?.slice(1, 4)).toEqual([
+      CONTENT_ID,
+      "reply-1",
+      true,
+    ]);
     expect(globalLogic.saveNoteToPage.mock.calls[0]?.[4]).toEqual({
       referenceCacheKey: CONTENT_ID,
       skipAutoSourceReference: true,
@@ -145,13 +154,22 @@ describe("NotesListLogic note save", () => {
   });
 
   it("saves a note into the selected shared source that the user can write", async () => {
-    const { logic, globalLogic } = await setupSave({
+    const { logic, globalLogic, globalState } = await setupSave({
       sourceContext: { sharedResourceId: "shared-1" },
       sources: [buildSharedSource("shared-1")],
     });
+    globalState.contentEntities["note-1"] = buildAnnotationEntity(
+      "note-1",
+      "Old",
+    );
 
-    await logic.saveNote({});
+    await logic.saveNote({ id: "note-1" });
 
+    expect(globalLogic.saveNoteToPage.mock.calls[0]?.slice(1, 4)).toEqual([
+      CONTENT_ID,
+      "note-1",
+      true,
+    ]);
     expect(globalLogic.saveNoteToPage.mock.calls[0]?.[4]).toEqual({
       sharedResourceId: "shared-1",
       referenceCacheKey: buildSharedNotesReferenceKey({
@@ -199,6 +217,72 @@ describe("NotesListLogic note save", () => {
     await expect(saving).resolves.toBe("new-note-1");
     expect(globalLogic.setActiveEditorId).not.toHaveBeenCalledWith(null);
     expect(active.calls).toEqual(["clearContent"]);
+  });
+});
+
+describe("NotesListLogic unsaved notes retry", () => {
+  it("saves the unsaved notes again and marks the saved notes", async () => {
+    const { logic, globalLogic } = await setupNotesListLogicTest();
+
+    await logic.retryUnsavedNotes([]);
+    await logic.retryUnsavedNotes(["note-1"]);
+    await logic.retryUnsavedNotes(["note-2"]);
+
+    expect(globalLogic.retryUnsavedAnnotationSaves.mock.calls).toEqual([
+      [["note-1"]],
+      [["note-2"]],
+    ]);
+    expect(logic.state).toMatchObject({
+      unsavedNotesRetryState: "success",
+      unsavedNotesRetryError: null,
+      succeededUnsavedNoteRetryIds: { "note-1": true, "note-2": true },
+    });
+  });
+
+  it("shows an error when a note is still not saved", async () => {
+    const { logic, globalLogic } = await setupNotesListLogicTest();
+    globalLogic.retryUnsavedAnnotationSaves.mockResolvedValue({
+      succeeded: ["note-1"],
+      failed: ["note-2"],
+    });
+
+    await expect(
+      logic.retryUnsavedNotes(["note-1", "note-2"]),
+    ).resolves.toBeUndefined();
+
+    expect(logic.state).toMatchObject({
+      unsavedNotesRetryState: "error",
+      unsavedNotesRetryError: "Some notes could not be saved.",
+      succeededUnsavedNoteRetryIds: { "note-1": true },
+    });
+  });
+
+  it("gives the error of a failed retry to the caller", async () => {
+    const error = new Error("offline");
+    const { logic, globalLogic } = await setupNotesListLogicTest();
+    globalLogic.retryUnsavedAnnotationSaves.mockRejectedValue(error);
+
+    await expect(logic.retryUnsavedNotes(["note-1"])).rejects.toBe(error);
+
+    expect(logic.state.unsavedNotesRetryState).toBe("error");
+  });
+
+  it("starts no second retry while a retry runs", async () => {
+    const { logic, globalLogic } = await setupNotesListLogicTest();
+    let finish = () => {};
+    globalLogic.retryUnsavedAnnotationSaves.mockImplementation(
+      (noteIds) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ succeeded: noteIds, failed: [] });
+        }),
+    );
+
+    const first = logic.retryUnsavedNotes(["note-1"]);
+    await logic.retryUnsavedNotes(["note-2"]);
+    finish();
+    await first;
+
+    expect(globalLogic.retryUnsavedAnnotationSaves).toHaveBeenCalledTimes(1);
   });
 });
 
