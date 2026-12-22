@@ -5,10 +5,8 @@ import {
   replacePromptReferencesWithStoredTokens,
   STORED_REFERENCE_TOKEN_REGEX,
 } from "../ai-chat/utils/reference-tokens";
-import {
-  getAiRuntimeSourceReferenceId,
-  type AiRuntimeSourcePacket,
-} from "./sources";
+import { getAiRuntimeSourceReferenceId } from "./sources";
+import type { AiRuntimeSourcePacket } from "./types";
 
 const SOURCE_REFERENCE_ID_PATTERN = /^ref-([1-9]\d*)$/;
 const PROMPT_REFERENCE_PREFIX = "{{ref-";

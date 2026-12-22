@@ -1,4 +1,4 @@
-import type { AiRuntimeProvider } from "./providers";
+import type { AiRuntimeProvider } from "./types";
 
 export const AI_PROVIDER_CONNECTION_REQUIRED_ERROR_CODE =
   "AI_PROVIDER_CONNECTION_REQUIRED";

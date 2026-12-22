@@ -1,11 +1,13 @@
-import type { AiRuntimeJsonObject, AiRuntimeJsonValue } from "./json";
 import type {
+  AiRuntimeJsonObject,
+  AiRuntimeJsonValue,
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
   AiRuntimeProvider,
   AiRuntimeSessionStateMode,
-} from "./providers";
-import type { AiRuntimeCitation, AiRuntimeSourcePacket } from "./sources";
+  AiRuntimeCitation,
+  AiRuntimeSourcePacket,
+} from "./types";
 
 const AI_RUNTIME_TASK_KINDS = [
   "chat",

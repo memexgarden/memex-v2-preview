@@ -2,7 +2,7 @@ import type { CloudFunctionName } from "@app/common/features/cloud-functions/ser
 import {
   AI_RUNTIME_PROVIDERS,
   type AiRuntimeProvider,
-} from "@app/common/features/ai-runtime/providers";
+} from "@app/common/features/ai-runtime/types";
 import { parseCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/compatibility-envelope";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";

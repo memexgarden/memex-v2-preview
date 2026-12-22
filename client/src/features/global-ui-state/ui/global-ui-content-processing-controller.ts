@@ -3,7 +3,7 @@ import {
   type ContentProcessingSubscription,
   type PendingContentEntitySave,
 } from "../utils/content-entity-save";
-import { AI_RUNTIME_PROVIDERS } from "@app/common/features/ai-runtime/providers";
+import { AI_RUNTIME_PROVIDERS } from "@app/common/features/ai-runtime/types";
 import type { ContentProcessingAiConnectionUnavailable } from "@app/common/features/page-interactions/types";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { AI_RUNTIME_PROVIDER_LABELS } from "@/features/settings/ui/constants";

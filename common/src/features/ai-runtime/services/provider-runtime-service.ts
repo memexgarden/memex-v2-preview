@@ -1,6 +1,8 @@
 import type {
   ApiKeyConnectionRequest,
   ProviderRuntimeServiceInterface,
+  AiRuntimeConnection,
+  AiRuntimeModel,
 } from "../types";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import type {
@@ -12,7 +14,6 @@ import type {
   AiRuntimeTaskSelection,
 } from "../executions";
 import { AiConnectionUnavailableError } from "../errors";
-import type { AiRuntimeConnection, AiRuntimeModel } from "../providers";
 
 const SUMMARY_ADMISSION_TIMEOUT_MS = 120_000;
 

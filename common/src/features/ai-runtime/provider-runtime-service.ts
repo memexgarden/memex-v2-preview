@@ -4,7 +4,7 @@ import type {
   AiExecutionResult,
   AiExecutionStatus,
 } from "./executions";
-import type { AiRuntimeJsonValue } from "./json";
+import type { AiRuntimeJsonValue } from "./types";
 
 type AiExecutionBlockedStatus = Extract<
   AiExecutionStatus,

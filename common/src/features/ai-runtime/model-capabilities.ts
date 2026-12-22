@@ -1,20 +1,4 @@
-import type { AiIqCatalog } from "./types";
-import type { AiRuntimeJsonObject } from "./json";
-
-export interface AiIqModel extends AiRuntimeJsonObject {
-  id: string;
-  name: string;
-  provider: string;
-  providerTier: number;
-  modelType: string;
-  generationOffset: number | null;
-  releaseDate: string | null;
-  iq: number | null;
-  rank: number | null;
-  dimensions: AiRuntimeJsonObject;
-  iqCoverage: AiRuntimeJsonObject | null;
-  updatedAt: string;
-}
+import type { AiIqCatalog, AiIqModel, AiRuntimeJsonObject } from "./types";
 
 export function isJsonObject(value: unknown): value is AiRuntimeJsonObject {
   return value != null && typeof value === "object" && !Array.isArray(value);

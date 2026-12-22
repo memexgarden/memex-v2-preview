@@ -2,7 +2,7 @@ import type {
   AiProviderConnectionSummary,
   AiRuntimeModel,
   AiRuntimeProvider,
-} from "./providers";
+} from "./types";
 import type { AiRuntimeTaskPreference } from "./executions";
 import {
   createProviderRuntimeModelSelectionValue,

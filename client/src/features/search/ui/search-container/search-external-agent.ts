@@ -10,7 +10,7 @@ import {
 } from "@/features/external-agent-handoff/logic";
 import { buildPostViewFilterScopeExpression } from "./filter-scope-expression";
 import { getMemexUrl } from "@/utils/memex-url-utils";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/providers";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import type { AgentPluginLaunchContext } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
 import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 

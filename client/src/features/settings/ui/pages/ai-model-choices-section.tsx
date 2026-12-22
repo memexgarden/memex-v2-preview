@@ -11,7 +11,7 @@ import {
 import { Field } from "@/features/core/ui/coss/field";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/providers";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import {
   getTaskPreferenceModelSelectionValue,
   listProviderRuntimeModelOptions,

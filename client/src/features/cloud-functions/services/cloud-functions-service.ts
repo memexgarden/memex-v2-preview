@@ -13,7 +13,7 @@ import type {
   SaveContentFunctionOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/providers";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,

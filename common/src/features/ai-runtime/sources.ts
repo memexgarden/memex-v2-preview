@@ -1,69 +1,11 @@
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
+  type AiRuntimeSourcePacket,
   type AiRuntimeSourceRegistrationEnvelope,
+  type AiRuntimeJsonObject,
+  type AiRuntimeJsonValue,
 } from "./types";
 import { z } from "zod";
-import type { AiRuntimeJsonObject, AiRuntimeJsonValue } from "./json";
-
-type AiRuntimeSourceType =
-  | "webpage"
-  | "youtube_video"
-  | "audio"
-  | "document"
-  | "memex_content"
-  | "text"
-  | "other";
-
-type AiRuntimeSourceLocation =
-  | {
-      type: "webpage_block";
-      blockId?: string;
-      blockIndex?: number;
-    }
-  | {
-      type: "video_time";
-      startMs: number;
-      endMs?: number;
-    }
-  | {
-      type: "audio_time";
-      startMs: number;
-      endMs?: number;
-      speaker?: string;
-    }
-  | {
-      type: "document_page";
-      page: number;
-    }
-  | {
-      type: "text_range";
-      start: number;
-      end: number;
-    }
-  | {
-      type: "custom";
-      value: AiRuntimeJsonObject;
-    };
-
-interface AiRuntimeSourceSegment {
-  id: string;
-  text: string;
-  location?: AiRuntimeSourceLocation;
-  metadata?: AiRuntimeJsonObject;
-}
-
-export interface AiRuntimeSourcePacket {
-  id: string;
-  type: AiRuntimeSourceType;
-  version: string;
-  digest: string;
-  title?: string;
-  url?: string;
-  contentEntityId?: string;
-  mimeType?: string;
-  segments: AiRuntimeSourceSegment[];
-  metadata?: AiRuntimeJsonObject;
-}
 
 export interface AiRuntimeSourceRegistry {
   /** Packets stay in first-seen order so ref-N handles remain stable. */
@@ -74,19 +16,6 @@ export interface AiRuntimeSourceRegistry {
 export interface AiRuntimeSourceRegistryMerge {
   packets: readonly AiRuntimeSourcePacket[];
   addedPackets: readonly AiRuntimeSourcePacket[];
-}
-
-export interface AiRuntimeCitation {
-  id: string;
-  sourceId: string;
-  sourceSegmentIds: string[];
-  canonicalToken?: string;
-  label?: string;
-  url?: string;
-  quote?: string;
-  location?: AiRuntimeSourceLocation;
-  status: "resolved" | "unresolved";
-  metadata?: AiRuntimeJsonObject;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -108,7 +37,10 @@ const sourceTypeSchema = z.enum([
   "memex_content",
   "text",
   "other",
-] satisfies [AiRuntimeSourceType, ...AiRuntimeSourceType[]]);
+] satisfies [
+  AiRuntimeSourcePacket["type"],
+  ...AiRuntimeSourcePacket["type"][],
+]);
 
 const jsonValueSchema: z.ZodType<AiRuntimeJsonValue> = z.lazy(() =>
   z.union([

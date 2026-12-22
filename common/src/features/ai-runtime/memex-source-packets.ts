@@ -3,8 +3,7 @@ import type {
   AgentSourceAnnotation,
   AgentSourceDocument,
 } from "../page-interactions/cloud-functions/types";
-import type { AiRuntimeJsonObject } from "./json";
-import type { AiRuntimeSourcePacket } from "./sources";
+import type { AiRuntimeJsonObject, AiRuntimeSourcePacket } from "./types";
 
 const MEMEX_SOURCE_PACKET_VERSION = "memex-source-v1";
 

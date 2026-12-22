@@ -1,6 +1,6 @@
 import { convertReferencePacketToYAML } from "./reference-packet-yaml";
 import { getMemexSourcePacketMetadata } from "./memex-source-packets";
-import type { AiRuntimeSourcePacket } from "./sources";
+import type { AiRuntimeSourcePacket } from "./types";
 
 type SourcePromptRoot = {
   id: string;

@@ -1,10 +1,12 @@
-import type { AiRuntimeModel, AiRuntimeProvider } from "./providers";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   AI_IQ_MODELS_URL,
   type AiIqCatalog,
+  type AiRuntimeModel,
+  type AiRuntimeProvider,
+  type AiIqModel,
 } from "./types";
-import { isJsonObject, type AiIqModel } from "./model-capabilities";
+import { isJsonObject } from "./model-capabilities";
 
 const PROVIDERS: Record<AiRuntimeProvider, string> = {
   codex: "OpenAI",
