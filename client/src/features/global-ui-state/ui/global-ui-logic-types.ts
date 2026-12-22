@@ -5,7 +5,6 @@ import type {
 import type { ExtDependencies } from "@/types";
 import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
-import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { SettingsGlobalLogicPlugin } from "@/features/settings/logic-plugin";
 import type { TagsGlobalLogicPlugin } from "@/features/tag-picker/logic-plugin";
