@@ -2,7 +2,7 @@ import {
   APP_STORE_CREDIT_PACKS,
   getBillingPlanIncludedUsageBalanceMicros,
   resolveBillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";

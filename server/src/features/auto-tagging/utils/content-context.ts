@@ -1,9 +1,9 @@
-import { extractTwitterImageAnalysisDescriptions } from "@app/common/features/twitter/utils/image-analysis";
+import { extractTwitterImageAnalysisDescriptions } from "@app/common/features/core/utils/social-media/twitter-image-analysis";
 import { extractHtmlText } from "../../core/utils/extract-html-text";
 import {
   extractTwitterProfileFtsText,
   extractTwitterProfileImageDescriptions,
-} from "../../search/extractors/types/twitter-profile";
+} from "../../core/utils/twitter-profile-text";
 import type { BackendStorageModules } from "../../core/types";
 import type {
   AutoTagContentContext,

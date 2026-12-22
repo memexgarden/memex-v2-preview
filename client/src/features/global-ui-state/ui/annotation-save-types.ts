@@ -5,7 +5,7 @@ import type {
   SelectorEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
 
 export type ReferencedAnnotationSelector = {
   id: string;

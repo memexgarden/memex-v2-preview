@@ -1,5 +1,5 @@
 import type { VideoPlayer } from "@/features/video/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import { normalizePlaybackSpeed } from "../../utils/youtube-injection-surface";
 import { YOUTUBE_STORAGE_KEYS } from "../../types";
 import { DEFAULT_PLAYBACK_SPEED } from "./constants";

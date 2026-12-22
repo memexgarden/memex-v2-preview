@@ -916,7 +916,7 @@
         "client/src/features/core/ui/{coss,registry}/**",
         "client/src/features/component-library/**",
         "client/src/features/core/ui/error*",
-        "client/src/features/icons/index.ts"
+        "client/src/features/icons/ui/index.ts"
       ],
       "rules": {
         "memex-ui/no-lucide-import": "error",
@@ -959,7 +959,7 @@
     },
     {
       "files": [
-        "client/src/features/global-ui-state/ui/full-screen-overlay/frame.tsx",
+        "client/src/features/core/ui/components/full-screen-overlay/frame.tsx",
         "client/src/features/dashboard/ui/overlays/dashboard-file-drop-overlay.tsx"
       ],
       "rules": {

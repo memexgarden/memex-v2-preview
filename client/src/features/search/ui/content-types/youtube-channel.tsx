@@ -5,7 +5,7 @@ import {
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { SearchResultEntity } from "../search-container/logic";
 import { SearchSnippet } from "../search-container/search-logic-types";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { YoutubeChannelContentEntity } from "@app/common/features/page-interactions/types";
@@ -16,7 +16,7 @@ import {
   getYoutubeChannelDirectBannerUrl,
   getYoutubeChannelStoredAvatarUrl,
   getYoutubeChannelStoredBannerUrl,
-} from "../result-cards/youtube-utils";
+} from "@/features/core/utils/social-media/youtube-media-urls";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ProfileCardContent } from "./profile-card";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";

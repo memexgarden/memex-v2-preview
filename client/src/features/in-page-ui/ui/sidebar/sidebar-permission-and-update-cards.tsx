@@ -1,6 +1,6 @@
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { SidebarLogic } from "./sidebar-logic";
 import type { SidebarViewPlugin } from "./sidebar-view-plugin";

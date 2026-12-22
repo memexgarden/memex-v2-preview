@@ -1,4 +1,4 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { FetchTranscriptInput } from "@app/common/features/youtube/types";
 import {
   FetchTranscriptResult,
@@ -6,8 +6,8 @@ import {
   YoutubeTranscriptBackgroundRemoteInterface,
   YoutubeTranscriptBackgroundState,
 } from "./types";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { youtubeSegmentsToText } from "@app/common/features/youtube/utils/youtube-segments-to-text";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { youtubeSegmentsToText } from "@app/common/features/core/utils/social-media/youtube-segments-to-text";
 
 export interface Deps extends BackgroundModuleDeps {}
 

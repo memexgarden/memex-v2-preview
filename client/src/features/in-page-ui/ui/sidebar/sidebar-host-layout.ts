@@ -2,7 +2,7 @@ import type {
   SidebarLogicDependencies,
   SidebarLogicState,
 } from "./logic-state";
-import { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
+import { SIDEBAR_MIN_WIDTH } from "../../utils/sidebar-constants";
 
 /**
  * Lays out the page for the sidebar: a host that lays out the sidebar gets

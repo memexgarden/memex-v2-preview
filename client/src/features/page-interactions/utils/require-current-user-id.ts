@@ -1,4 +1,4 @@
-import { AccountChangedError } from "@/features/auth/utils/require-current-account";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 
 export async function requireCurrentUserId(

@@ -4,10 +4,12 @@ import type {
   AiExecutionEvent,
   AiExecutionRequest,
   AiExecutionSessionBinding,
+  AiExecutionConversationTurn,
+} from "@app/common/features/ai-runtime/services/types";
+import type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
-  AiExecutionConversationTurn,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import {
   createConnection,

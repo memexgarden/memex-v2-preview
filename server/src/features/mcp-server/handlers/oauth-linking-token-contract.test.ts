@@ -6,7 +6,7 @@ import {
   callMcpInitialize,
   createTestHarness,
 } from "./test-oauth-linking-harness";
-import { createOAuthTestClient } from "./oauth-linking-test-helpers";
+import { createOAuthTestClient } from "./test-oauth-linking-helpers";
 import { sha256Base64Url } from "./test-oauth-linking-storage";
 
 const REDIRECT_URI = "https://connector.example/callback";

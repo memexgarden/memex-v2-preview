@@ -1,9 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { Client as PgClient } from "pg";
-import { withFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
-import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
+import { withFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
+import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { resolvePdfSourceStorageBucket } from "../../page-interactions/utils/resolve-pdf-source-storage-bucket";
-import { invokeDirectFunction } from "../../cloud-functions/utils/direct-invoke";
+import { invokeDirectFunction } from "../../core/live/direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../cloud-functions/utils/registry";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createBackendWorkflows } from "../../core/live/workflows";

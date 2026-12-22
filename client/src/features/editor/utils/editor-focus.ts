@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { TextSelection } from "prosemirror-state";
-import { scrollElementIntoLocalContainers } from "@/utils/focus-element-without-scroll";
+import { scrollElementIntoLocalContainers } from "@/features/core/utils/focus-element-without-scroll";
 import {
   type EditorSelectionRange,
   getDocumentEndCursorPosition,

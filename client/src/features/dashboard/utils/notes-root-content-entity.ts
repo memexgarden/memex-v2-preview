@@ -4,7 +4,7 @@ import type {
   ContentEntityReference,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
+import { resolveContentEntityByAnyId } from "@/features/core/utils/content-entity-cache";
 
 /** The global content cache that the root lookup reads. */
 type NotesRootCache = {

@@ -1,4 +1,4 @@
-import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
+import { isMemexGetStartedPage } from "@/features/core/utils/memex-url-utils";
 import { getHighlightTooltipSetting } from "../../utils/highlight-tooltip-settings";
 import { resolveCurrentContentEntity } from "./contracts";
 import type { HighlightingTooltipCore } from "./tooltip-core";

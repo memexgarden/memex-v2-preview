@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import webFixture from "@/features/testing/fixtures/content-types/web.json";
-import { lazyMemexStaticContent } from "@/ui-scripts/lazy-ui-modules";
+import { lazyMemexStaticContent } from "@/features/core/live/ui/lazy-ui-modules";
 import {
   renderMarkup,
   testCardRuntime,

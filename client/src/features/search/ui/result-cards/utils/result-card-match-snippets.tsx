@@ -1,7 +1,7 @@
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { extractSnippetsFromChunkMatches } from "../../../utils";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { extractSnippetsFromChunkMatches } from "../../../utils/search-snippets";
 import { SearchResultEntity } from "../../search-container/logic";
 import { SearchSnippet } from "../../search-container/search-logic-types";
 import { HighlightedText } from "../utils.tsx";

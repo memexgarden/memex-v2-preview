@@ -1,6 +1,6 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { extensionStaticSyncToken } from "./generated-static-sync-token";
-import { setupStorage } from "@/storage";
+import { setupStorage } from "@/features/core/live/storage";
 import {
   getMemexAuthClient,
   createExtensionPairingAuthClient,
@@ -8,33 +8,36 @@ import {
   getApiUrl,
   getFunctionsUrl,
   getPublishableKey,
-} from "@/setup/database-client";
-import { createDatabaseService } from "@/storage/database-service";
-import { setupBackgroundServices } from "@/services/background";
-import { BackgroundSentryErrorHandler } from "@/features/error-handling/services/sentry";
-import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/transports/web-extension";
-import { createRpcServer, createRpcClient } from "@/features/web-extension-rpc";
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
-import type { OptionsScriptRemoteInterface } from "@/options-script/types";
-import { setupBackgroundModules } from "@/background-worker/modules";
-import { setupOffscreenRuntime } from "@/services/background/offscreen-runtime";
-import { BackgroundContextType } from "@/background-worker/types";
+} from "@/features/core/live/setup/database-client";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
+import { setupBackgroundServices } from "@/features/core/live/services/background";
+import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/services/background-sentry-error-handling-service";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
+import {
+  createRpcServer,
+  createRpcClient,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundModules } from "@/features/core/live/background-worker/modules";
+import { setupOffscreenRuntime } from "@/features/core/live/services/background/offscreen-runtime";
+import { BackgroundContextType } from "@/features/core/live/background-worker/types";
 import { hasAllowedApiConnectSources } from "./background-manifest-diagnostics";
 import { setupOffscreenLatexRenderer } from "./offscreen-latex-background";
 import {
   MEMEX_PROTOCOL_VERSION,
   createMemexClientRequestHeaders,
-} from "@app/common/features/self-hosting/contracts";
-import { initializeExtensionBackendProfile } from "@/features/self-hosting/extension/backend-profiles";
+} from "@app/common/features/self-hosting/utils/contracts";
+import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
 import {
   setupExtensionBackendProfileBackground,
   setupExtensionBackendProfileConfig,
-} from "@/features/app-runtime/setup-extension-backend-profiles";
-import { isConfiguredExternalOriginSync } from "@/features/self-hosting/extension/configured-external-origins";
+} from "@/features/core/live/setup-extension-backend-profiles";
+import { isConfiguredExternalOriginSync } from "@/features/self-hosting/utils/extension/configured-external-origins";
 import { setupExtensionInstallAuthNavigation } from "@/features/onboarding/utils/extension-action-navigation";
 import { setupExtensionSessionLinkNavigation } from "@/features/auth/utils/extension-session-link-navigation";
 import { ExtensionSessionLinkNavigationService } from "@/features/auth/services/extension-session-link-navigation-service";
-import { setServerUpdateErrorHandling } from "@/features/self-hosting/extension/server-update";
+import { setServerUpdateErrorHandling } from "@/features/self-hosting/utils/extension/server-update";
 import {
   setExtensionCommandBridgeErrorHandling,
   setupExtensionCommandBridgeOriginCheck,
@@ -91,7 +94,7 @@ async function main() {
       persistDefault: true,
     });
     const db = getDatabaseClient();
-    const errorHandling = new BackgroundSentryErrorHandler({ logger });
+    const errorHandling = new BackgroundSentryErrorHandlingService({ logger });
     const auth = getMemexAuthClient();
     const { adminUpdate, onCompatibilityError } =
       setupExtensionBackendProfileBackground({
@@ -305,7 +308,7 @@ setupExtensionCommandBridgeOriginCheck({
   runtime: chrome.runtime,
   isConfiguredExternalOriginSync,
   loadOriginCheck: () =>
-    import("@/features/self-hosting/extension/backend-profiles"),
+    import("@/features/self-hosting/utils/extension/backend-profiles"),
 });
 setupExtensionInstallAuthNavigation({ webExtAPIs: chrome, logger });
 main();

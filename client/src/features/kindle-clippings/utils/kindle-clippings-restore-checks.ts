@@ -1,5 +1,5 @@
 import type { KindleClippingBookMetadata } from "@app/common/features/kindle-clippings/types";
-import type { StoredKindleClippingsImportState } from "../storage/import-state";
+import type { StoredKindleClippingsImportState } from "../storage/types";
 
 export function canRestoreImportState(
   value: StoredKindleClippingsImportState | null,

@@ -1,4 +1,4 @@
-import type { useUIContext } from "@/ui-scripts/context-provider";
+import type { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";

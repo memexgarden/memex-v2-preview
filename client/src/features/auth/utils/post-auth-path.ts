@@ -3,7 +3,7 @@ import {
   NEXT_PATH_PARAM,
   PENDING_CHECKOUT_OFFER_PARAM,
 } from "../types";
-import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/query-params";
+import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/utils/query-params";
 
 const DASHBOARD_PATH = "/dashboard";
 const POST_AUTH_FLOW_PARAM = "flow";

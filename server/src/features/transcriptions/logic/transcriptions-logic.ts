@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { MediaTranscription } from "@app/common/features/media-transcription/types";
-import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/transcription/billing";
+import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { TranscribeMediaInput, TranscriptionsWorkflow } from "../types";
 

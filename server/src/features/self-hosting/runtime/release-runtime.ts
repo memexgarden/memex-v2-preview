@@ -7,8 +7,8 @@ import {
   type MemexUpdateChoice,
   type MemexReleaseRecord,
   type MemexUpdateState,
-} from "@app/common/features/self-hosting/releases";
-import { compareMemexVersions } from "@app/common/features/self-hosting/version";
+} from "@app/common/features/self-hosting/utils/releases";
+import { compareMemexVersions } from "@app/common/features/self-hosting/utils/version";
 import { access, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SelfHostedServerConfig } from "./config";

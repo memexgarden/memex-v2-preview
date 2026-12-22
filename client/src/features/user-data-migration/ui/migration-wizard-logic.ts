@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { LegacyMigrationAuthSession } from "../types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import type {
@@ -10,7 +10,7 @@ import type {
 import {
   clearV1MigrationStarted,
   markV1MigrationStarted,
-} from "../local-storage";
+} from "../utils/local-storage";
 
 type MigrationWizardStep =
   | "loading"

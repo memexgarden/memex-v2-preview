@@ -1,8 +1,8 @@
 import { TextSelection } from "prosemirror-state";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { emitErrorToContentScript } from "@/content-script/events";
-import { getPublicImageUrl } from "@/utils/image-url";
-import { captureComposerAttachmentInsertion } from "../t3-composer-attachment-insertion";
+import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
+import { captureComposerAttachmentInsertion } from "./t3-composer-attachment-insertion";
 import { type EditorContext, isCurrentLiveEditor } from "./live-editor";
 
 export type InsertImageParams = {

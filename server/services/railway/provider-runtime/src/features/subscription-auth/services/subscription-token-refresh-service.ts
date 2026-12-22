@@ -6,9 +6,9 @@ import {
   readClaudeOAuthCredential,
   replaceClaudeOAuthCredential,
   restoreNativeHomeBundle,
-} from "../../provider-state/utils/native-home-bundle";
+} from "../../core/utils/native-home-bundle";
 import { InvalidSubscriptionCredentialError } from "../../provider-state/types";
-import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type {
   ProcessExecutor,
   RuntimeProcessHandle,

@@ -30,8 +30,8 @@ import {
   CheckIcon,
   FileTextIcon,
   SearchIcon,
-} from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
+} from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 
 export const SearchModeToggle = ({
   mode,

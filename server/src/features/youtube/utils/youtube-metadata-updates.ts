@@ -7,7 +7,7 @@ import type {
 import {
   extractPrimaryYoutubeVideoEntry,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 
 export const ENRICHMENT_DONE_STATUS = "enrichment-done";
 

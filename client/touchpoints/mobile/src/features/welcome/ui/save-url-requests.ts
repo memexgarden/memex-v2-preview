@@ -1,5 +1,5 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { getJwtSubject } from "~/utils/jwt";
+import { getJwtSubject } from "~/features/core/utils/jwt";
 import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
 import { applySaveUrlResultToChildWebViewState } from "./mobile-save-url-state";
 import {

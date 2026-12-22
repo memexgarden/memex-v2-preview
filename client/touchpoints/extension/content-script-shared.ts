@@ -1,28 +1,28 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { createRpcClient } from "@/features/web-extension-rpc";
+import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import {
   isFatalRpcRuntimeChannelError,
   WebExtensionRpcTransport,
-} from "@/features/web-extension-rpc/transports/web-extension";
-import { setupContentScriptServices } from "@/services/content-script";
-import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
+} from "@/features/web-extension-rpc/utils/transports/web-extension";
+import { setupContentScriptServices } from "@/features/core/live/services/content-script";
+import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
-import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
-import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
+import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import {
   isMemexTutorialPage,
   isMemexUrl,
   isViewerProxyUrl,
-} from "@/utils/memex-url-utils";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+} from "@/features/core/utils/memex-url-utils";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import {
   applyUIThemeToDocument,
   resolveUIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { initializeExtensionBackendProfile } from "@/features/self-hosting/extension/backend-profiles";
-import { setupExtensionBackendProfileConfig } from "@/features/app-runtime/setup-extension-backend-profiles";
-import { isConfiguredExternalOriginSync } from "@/features/self-hosting/extension/configured-external-origins";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
+import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profiles";
+import { isConfiguredExternalOriginSync } from "@/features/self-hosting/utils/extension/configured-external-origins";
 import { installBlockedUrlRecovery } from "./content-script-blocked-url-recovery";
 import {
   isReadAmazonPage,
@@ -48,10 +48,10 @@ import type {
   MountedInPageUi,
 } from "./content-script-ui-types";
 import { isDefaultBlockedContentScriptUrl } from "./content-script-url-policy";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/extension/pairing-content-bridge";
-import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/content-script/command-bridge";
-import { bindScrollbarPreference } from "@/features/ui-scrollbars/preference";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/utils/extension/pairing-content-bridge";
+import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/utils/content-script-command-bridge";
+import { bindScrollbarPreference } from "@/features/ui-scrollbars/utils/preference";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 setupExtensionBackendProfileConfig();

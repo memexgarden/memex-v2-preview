@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
-import { InfoIcon } from "@/features/icons";
+import { InfoIcon } from "@/features/icons/ui";
 
 export function DashboardLandingDemoBanner(props: {
   isSignupPending: boolean;

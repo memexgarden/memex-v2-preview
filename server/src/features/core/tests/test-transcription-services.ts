@@ -4,7 +4,7 @@ import type {
   MediaTranscriptionTestModeOptions,
 } from "../../media-transcription/types";
 import type { AssemblyAIServiceInterface } from "../../assembly-ai/types";
-import { extractTwitterVideoMediaEntries } from "@app/common/features/twitter/utils/media";
+import { extractTwitterVideoMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
 import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
 import type { XaiSpeechToTextServiceInterface } from "../../xai/services/types";

@@ -1,5 +1,5 @@
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 /**
  * Loads the public profile of the signed-in user through the global Logic,

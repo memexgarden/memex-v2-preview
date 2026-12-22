@@ -1,5 +1,5 @@
-import { ObjectStorageService } from "@app/common/features/object-storage/service";
-import { resolveApiRouting } from "../../self-hosting/runtime/api-routing";
+import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
+import { resolveApiRouting } from "../utils/api-routing";
 import { getEnv, requireEnv } from "../utils/env";
 
 // Memex object storage for backend code: requests leave through the same

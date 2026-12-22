@@ -1,6 +1,9 @@
-import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
-import type { Database, Json } from "@app/common/storage/database.types";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
 export type PdfMetadata = { [key: string]: Json | undefined };
 export type PdfLlmUsage = {
   prompt_tokens: number;

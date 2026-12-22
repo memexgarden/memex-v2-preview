@@ -8,15 +8,15 @@ import {
   AlertDescription,
 } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
-import { CircleXIcon } from "@/features/icons";
+import { CircleXIcon } from "@/features/icons/ui";
 import {
   lazyContentEntityOverlays,
   lazyResultCardActionMenu,
   lazyResultCardMobileActionSheet,
   lazyResultCardTemplateEditor,
   lazyTagPicker,
-} from "@/ui-scripts/lazy-ui-modules";
-import { useLazyUIModule } from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/lazy-ui-modules";
+import { useLazyUIModule } from "@/features/core/live/ui/ui-capabilities";
 import type { ResultCardActionMenu } from "./action-menu-overlays";
 import type { ResultCardMobileActionSheetOverlayProps } from "./mobile-action-sheet-overlay";
 import type { ResultCardTemplateEditorOverlayProps } from "./template-editor-overlay";

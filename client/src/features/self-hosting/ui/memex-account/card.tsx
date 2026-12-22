@@ -1,4 +1,4 @@
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { Badge } from "@/features/core/ui/coss/badge";
@@ -10,7 +10,7 @@ import {
   SegmentedControlItem,
 } from "@/features/core/ui/coss/segmented-control";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { AdminRow, AdminSection, UnloadedRow } from "../admin-section";
 import { MemexAccountConnectDialog } from "./connect-dialog";
 import type { MemexAccountLogic } from "./logic";

@@ -4,10 +4,10 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/features/core/ui/coss/segmented-control";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { SmileIcon, UsersIcon } from "@/features/icons";
-import { TagPicker } from "@/ui-scripts/ui-capabilities";
-import { ViewOptionsList } from "@/features/views";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
+import { SmileIcon, UsersIcon } from "@/features/icons/ui";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
+import { ViewOptionsList } from "@/features/core/ui/components/view-options-list";
 import type { SearchFilterSidebarDerivedValues } from "./search-filter-sidebar-derived-values";
 import type { SearchFilterSidebarLogic } from "./search-filter-sidebar-logic";
 import type { SearchFilterSidebarLogicState } from "./search-filter-sidebar-logic-state";

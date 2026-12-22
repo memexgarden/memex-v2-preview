@@ -13,7 +13,7 @@ import {
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
-import { createTestTag } from "../../core/tests/app-paths";
+import { createTestTag } from "../../core/tests/test-app-paths";
 
 const PUBLIC_ARTICLE_URL = "https://en.wikipedia.org/wiki/Sourdough";
 const OTHER_PUBLIC_ARTICLE_URL = "https://en.wikipedia.org/wiki/Bread";

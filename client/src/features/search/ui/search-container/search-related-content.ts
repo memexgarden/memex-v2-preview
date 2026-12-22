@@ -7,7 +7,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type { SearchEventStreams } from "./search-event-streams";
 import type { SearchResultEntity } from "../../types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { collectNestedTargetEntities } from "../../utils/nested-target-entities";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import { isPersistedContentEntity } from "../../utils/search-result-entities";

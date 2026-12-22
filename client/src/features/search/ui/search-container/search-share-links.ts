@@ -1,13 +1,13 @@
 import type { SearchLogicCore } from "./search-logic-core";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { buildSharedSearchPath } from "@app/common/features/sharing/shared-link-url";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { buildSharedSearchPath } from "@app/common/features/core/utils/content/shared-link-url";
 import type {
   SharedSearchLinkListItem,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
 import { buildInvitePath } from "@/features/sharing/types";
 import { getEffectiveContentTypes } from "./filter-scope-expression";
-import { copyTextToClipboard } from "@/utils/clipboard";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
 
 /** What the share links read and change in the SearchLogic. */

@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { VideoPlayer } from "@/features/video/types";
 import { YouTubeInjectionLogic } from "./youtube-injection-logic";
 import { YOUTUBE_STORAGE_KEYS } from "../../types";

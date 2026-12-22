@@ -8,7 +8,7 @@ import {
   CardFrameDescription,
 } from "@/features/core/ui/coss/card";
 import { Field, FieldLabel } from "@/features/core/ui/coss/field";
-import { getVisibleFeatureFlagStates } from "@app/common/features/feature-flags";
+import { getVisibleFeatureFlagStates } from "@app/common/features/core/utils/settings/feature-flag-access";
 import { SettingsPageProps } from "./types";
 import { Switch } from "@/features/core/ui/coss/switch";
 import type { FeatureFlagId } from "@app/common/features/feature-flags/types";

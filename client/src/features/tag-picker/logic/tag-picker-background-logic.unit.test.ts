@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TagFolder } from "../types";
-import { DEFAULT_SPACE_BETWEEN } from "../utils";
+import { DEFAULT_SPACE_BETWEEN } from "../utils/item-order";
 import {
   TagPickerBackgroundLogic,
   type Deps,
 } from "./tag-picker-background-logic";
 
-vi.mock("@app/common/utils/generate-uuid", () => ({
+vi.mock("@app/common/features/core/utils/generate-uuid", () => ({
   generateUUID: () => "new-uuid",
 }));
 

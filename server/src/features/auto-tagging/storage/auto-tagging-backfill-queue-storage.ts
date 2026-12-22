@@ -3,7 +3,7 @@ import type {
   AutoTaggingBackfillQueueItem,
   AutoTaggingBackfillTarget,
 } from "@app/common/features/auto-tagging/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import {
   toCommonJson,
   normalizeStringIds,

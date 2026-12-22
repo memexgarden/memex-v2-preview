@@ -7,12 +7,12 @@ import type {
 } from "./search-logic-types";
 import type { SearchResultEntity } from "../../types";
 import { buildPendingSearchResultsFromEntries } from "./pending-search-entry-results";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
-import { isMemexDashboardPage } from "@/utils/memex-url-utils";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
+import { isMemexDashboardPage } from "@/features/core/utils/memex-url-utils";
 import { isPersistedContentEntity } from "../../utils/search-result-entities";
 import type { CommittedSearchResults } from "./search-performance-tracker";
-import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
-import { waitForNextPaint } from "@/utils/wait-for-next-paint";
+import { preloadResultCardModulesInBackground } from "@/features/core/live/ui/lazy-ui-modules";
+import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
 import {
   areStringArraysEqual,
   areGridNavigationItemsEqual,

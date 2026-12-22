@@ -1,29 +1,29 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { PageInteractionsStorage } from "../storage";
+import type { PageInteractionsStorage } from "../storage/page-interactions-storage";
 import {
   deleteAnnotationWorkflow,
   deleteAnnotationsForPageWorkflow,
   deletePageForUserWorkflow,
   deleteSelectorWorkflow,
   type PageInteractionsDeletionPersistence,
-} from "./deletion-workflows";
+} from "../utils/deletion-workflows";
 import {
   saveUserLibraryReferenceWorkflow,
   upsertContentEntityRelationshipWorkflow,
-} from "./relationship-workflows";
+} from "../utils/relationship-workflows";
 import {
   saveSelectorWorkflow,
   updateSelectorWorkflow,
-} from "./selector-workflows";
-import { saveUserLibraryEntryWorkflow } from "./user-library-workflows";
+} from "../utils/selector-workflows";
+import { saveUserLibraryEntryWorkflow } from "../utils/user-library-workflows";
 import type {
   ContentEntity,
   PageEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
-import { cleanObject } from "@app/common/utils/clean-object";
-import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { cleanObject } from "@app/common/features/core/utils/clean-object";
+import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import {
   isDeterministicUserOwnedContentType,
@@ -34,7 +34,7 @@ import {
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
   normalizePdfFingerprint,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
 import { preserveGeneratedMedia } from "../utils/preserve-generated-media";
 

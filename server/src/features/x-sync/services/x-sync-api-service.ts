@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { PrefetchedXProfile } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { PrefetchedXProfile } from "@app/common/features/page-interactions/handlers/types";
 import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
 import { XSyncApiError } from "../utils/x-sync-api-error";
 import type {

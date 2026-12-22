@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getInstagramKindFromUrl } from "@app/common/utils/url-utils/instagram-url";
+import { getInstagramKindFromUrl } from "@app/common/features/social-media/utils/instagram-url";
 import {
   detectContentType,
   getTikTokProfileHandleFromUrl,

@@ -4,7 +4,7 @@ import { Button as SharedButton } from "@/features/core/ui/coss/button";
 
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { CSSProperties, FC } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { useSearchParams } from "react-router-dom";
 import { SEOMeta } from "../../page-head/ui/seo";
 import { getWebsiteUrl } from "../../../site-config";
@@ -12,7 +12,7 @@ import { useWebsiteDependencies } from "../../../website-dependencies";
 import { DevicePresetButton } from "./device-preset-button";
 import { IosPreviewLogic } from "./ios-preview-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { GlobeIcon } from "@/features/icons";
+import { GlobeIcon } from "@/features/icons/ui";
 import {
   DEFAULT_PREVIEW_SCALE,
   IOS_EXPORT_BRIDGE_URL,

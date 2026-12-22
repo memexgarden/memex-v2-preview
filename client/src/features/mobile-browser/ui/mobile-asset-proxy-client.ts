@@ -1,6 +1,6 @@
 // Client for the native asset request protocol. The native shell ignores
 // these requests from the website view, so they time out there.
-import type { WindowWithMobileBridge } from "@/setup/api-url";
+import type { WindowWithMobileBridge } from "@/features/core/utils/api-url";
 import type {
   MobileNativeAssetFetchRequestMessage,
   MobileNativeAssetFetchResponseMessage,

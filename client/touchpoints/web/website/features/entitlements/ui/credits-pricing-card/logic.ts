@@ -7,7 +7,7 @@ import {
   USD_MICROS_PER_USD,
 } from "@app/common/features/usage-pricing/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import { buildCheckoutUrl } from "@/features/app-entry-points";
+import { buildCheckoutUrl } from "@/features/app-entry-points/utils/app-entry-points";
 
 export interface CreditsPricingStop {
   isTrial: boolean;

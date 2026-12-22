@@ -1,7 +1,7 @@
 import {
   createObsidianPullImportLogic,
   createObsidianRuntime,
-} from "@/features/app-runtime/create-obsidian-dependencies";
+} from "@/features/core/live/create-obsidian-dependencies";
 import {
   Editor,
   Notice,
@@ -21,9 +21,9 @@ import {
   getEditorPositionAfterInsertedText,
   MEMEX_RESULT_CARD_CODE_BLOCK_LANGUAGE,
   MEMEX_RESULT_CARD_DRAG_MIME_TYPE,
-} from "@/features/obsidian/result-card-format";
-import { getMemexAuthClient } from "@/setup/database-client";
-import { toAuthSessionPayload } from "@/features/auth/services/memex-auth-payload";
+} from "@/features/obsidian/utils/result-card-format";
+import { getMemexAuthClient } from "@/features/core/live/setup/database-client";
+import { toAuthSessionPayload } from "@/features/auth/utils/memex-auth-payload";
 import {
   DEFAULT_SETTINGS,
   type MemexObsidianSettings,
@@ -45,7 +45,7 @@ import {
   ObsidianAuthService,
   type ObsidianAuthServiceInterface,
 } from "@/features/obsidian/services/obsidian-auth-service";
-import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
+import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory-error-handling-service";
 import {
   buildCallbackUrlFromProtocolParams,
   OAUTH_PROTOCOL_ACTION,

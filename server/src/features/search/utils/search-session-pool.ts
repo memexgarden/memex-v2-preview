@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import {
   type PersistedContentEntityType,
   isPersistedContentEntityType,

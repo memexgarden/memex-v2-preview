@@ -3,17 +3,17 @@ import type {
   ContentTypeRenderParams,
   ContentTypeRenderSpec,
 } from "./render-spec";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { UnavailableImageRetryOptions } from "@/ui-scripts/ui-capabilities";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { UnavailableImageRetryOptions } from "@/features/core/live/ui/ui-capabilities";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import type { ImageContentEntity } from "@app/common/features/page-interactions/types";
-import { isDirectUiSafeImageUrl } from "@/utils/direct-ui-safe-image-url";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { getPublicImageUrl } from "@/utils/image-url";
+import { isDirectUiSafeImageUrl } from "@/features/image-support/utils/direct-ui-safe-image-url";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import { IMAGE_NATIVE_FULLSCREEN_TARGET_ATTRIBUTE } from "../result-cards/constants";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {

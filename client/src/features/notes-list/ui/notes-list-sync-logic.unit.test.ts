@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
-import { NotesListSyncLogic } from "../notes-list-sync-logic";
+import { NotesListSyncLogic } from "./notes-list-sync-logic";
 import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 import {
   CONTENT_ID,

@@ -1,8 +1,8 @@
 import {
   isUuidString,
   mapCanonicalChunkAnchorContentIdDeterministic,
-  mapContentSearchChunkIdDeterministic,
-} from "@app/common/features/page-interactions";
+} from "@app/common/features/core/utils/content/content-id-policy";
+import { mapContentSearchChunkIdDeterministic } from "~/features/search/utils/search-chunk-ids";
 import { resolvePdfImageSelectorContentIdFromSourceRef } from "~/features/core/utils/image-url";
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import {

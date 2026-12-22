@@ -1,7 +1,7 @@
 import { Effect } from "effect";
-import type { LatestRequest } from "@/features/cancellation/latest-request";
+import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
 import {
@@ -11,7 +11,7 @@ import {
 import {
   getDefaultPromptTextFromTemplates,
   resolveSidebarOpenRoute,
-} from "./sidebar-open-request";
+} from "../../utils/sidebar-open-request";
 import { getCachedContentEntity } from "./sidebar-selector-notes";
 
 export type SidebarOpenEventDeps = SidebarDashboardEventDeps & {

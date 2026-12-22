@@ -13,14 +13,14 @@ import {
   Trash2Icon,
   AudioLinesIcon,
   XIcon,
-} from "@/features/icons";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { DashboardRoute } from "../../event-router";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
-import { measureAddContentMenuPlacement } from "../../action-bar/layout";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
-import { DashboardAddContentMenuPopout } from "../../action-bar/lazy-overlays";
-import type { useDashboardImportProgress } from "../../action-bar/global-subscriptions";
+} from "@/features/icons/ui";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { DashboardRoute } from "../../utils/event-router";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
+import { measureAddContentMenuPlacement } from "../../utils/action-bar-layout";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
+import { DashboardAddContentMenuPopout } from "./lazy-overlays";
+import type { useDashboardImportProgress } from "./global-subscriptions";
 import {
   ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION,
   DashboardImportProgressButton,

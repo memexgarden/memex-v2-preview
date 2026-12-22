@@ -14,9 +14,9 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { MicIcon } from "@/features/icons";
+import { MicIcon } from "@/features/icons/ui";
 
 export function useAudioRecordingShortcutKeys(): KeyboardShortcut | null {
   const context = useUIContext();

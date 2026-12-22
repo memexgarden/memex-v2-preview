@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import type { Services } from "~/services/types";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { Services } from "~/features/core/types";
 import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/types";
 import type {
   NativeAppUpdateCheckResult,
@@ -13,7 +13,7 @@ import type {
   ExpoUpdatesServiceInterface,
   ExpoUpdatesSnapshot,
   MobileSystemUIServiceInterface,
-} from "../services";
+} from "../services/types";
 import { deriveMobileAppUpdateViewState } from "./view-state";
 import type { MobileAppUpdateViewState } from "./view-state";
 

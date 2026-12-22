@@ -4,8 +4,8 @@ import {
   OrderedItem,
   DEFAULT_SPACE_BETWEEN,
   DEFAULT_KEY,
-} from "../utils";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+} from "./item-order";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   getAvailableTagFolders,
   getRootFolderId,

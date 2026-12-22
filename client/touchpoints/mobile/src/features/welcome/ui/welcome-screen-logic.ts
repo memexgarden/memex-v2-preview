@@ -1,7 +1,7 @@
 import type { StatusBarStyle } from "expo-status-bar";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { buildWebViewPreloadScript } from "./webview-preload-script";
-import { getMemexInstanceDisplayName } from "@app/common/features/self-hosting/endpoints";
+import { getMemexInstanceDisplayName } from "@app/common/features/core/utils/public-endpoints";
 import { isSaveContentInsufficientCreditsErrorCode } from "./mobile-save-url-state";
 import {
   buildChildInjectedJavaScriptBeforeContentLoaded,

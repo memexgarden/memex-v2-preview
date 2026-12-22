@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
 import {
   ReferencePopoutPlugin,

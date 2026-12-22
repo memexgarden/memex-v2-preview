@@ -1,6 +1,6 @@
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
 import type { AiExecution } from "../../core/types";
-import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 
 export class ConnectionRevokedError extends Error {
   constructor() {

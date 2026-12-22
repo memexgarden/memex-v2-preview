@@ -1,4 +1,4 @@
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { getContentEntityById } from "./get-content-entity-by-id";
 import type { InitializedPdfSave } from "./initialize-pdf-save";
 import { invokeEnrichContentFunction } from "./invoke-enrich-content-function";

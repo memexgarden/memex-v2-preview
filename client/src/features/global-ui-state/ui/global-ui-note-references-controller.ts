@@ -7,13 +7,13 @@ import type {
   SaveContentOutput,
   SaveContentReceiptOutput,
   SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { resolveCachedContentEntityByAnyId } from "../utils/content-reference-cache";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUINoteReferencesControllerDeps = Pick<

@@ -11,7 +11,7 @@ import {
   SearchSnippet,
   SearchLogicDependencies,
 } from "../search-container/search-logic-types";
-import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type {
   EditorConfirmEditOptions,
@@ -24,7 +24,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import { type ResultCardSelectionModeSource } from "./selection-mode";
 import { type MouseEvent, type ReactNode, type Ref } from "react";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 export type ResultCardDataProps = {
   services?: ExtUIContextType["services"];
   bgModules?: ExtUIContextType["bgModules"];

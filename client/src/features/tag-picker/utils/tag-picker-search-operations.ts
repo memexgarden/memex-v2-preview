@@ -1,7 +1,7 @@
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { getVisibleNodes } from "../ui/visible-nodes";
-import { waitForNextPaint } from "@/utils/wait-for-next-paint";
+import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
 import { isTouchMode, usesStaticTagSource } from "./tag-picker-context-queries";
 import type { TagPickerOperationContext } from "./tag-picker-operation-context";
 

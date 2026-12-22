@@ -3,8 +3,8 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { OverlayBadge } from "@/features/core/ui/project-registry/overlay-button/overlay-button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CalendarIcon } from "@/features/icons";
-import { getNativeTitle } from "@/utils/native-title";
+import { CalendarIcon } from "@/features/icons/ui";
+import { getNativeTitle } from "@/features/core/utils/native-title";
 import { formatDateTime } from "./utils/format-search-result-date";
 
 interface ResultCardUploadState {

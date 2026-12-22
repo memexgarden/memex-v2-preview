@@ -1,5 +1,5 @@
-import { usesDashboardAskShell } from "@app/common/features/self-hosting/app-shell";
-import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/runtime-config";
+import { usesDashboardAskShell } from "@app/common/features/self-hosting/utils/app-shell";
+import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/utils/runtime-config";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";

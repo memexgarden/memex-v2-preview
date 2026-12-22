@@ -1,8 +1,8 @@
 import type {
   AiProviderConnectionSummary,
   AiRuntimeConnection,
-} from "@app/common/features/ai-runtime";
-import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
+} from "@app/common/features/ai-runtime/types";
+import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { UserSettings } from "@app/common/features/users/types";
 
 /** The runtime connections of the settings, without the OpenRouter key status entry. */

@@ -1,10 +1,10 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   KindleImportAnnotation,
   KindleImportBook,
-} from "@app/common/features/books/kindle-import";
-import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
-import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "../messages";
+} from "@app/common/features/books/types";
+import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
+import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "./messages";
 import type {
   KindleImportBrowserServiceInterface,
   KindleImportHttpServiceInterface,

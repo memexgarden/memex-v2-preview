@@ -7,7 +7,7 @@ import {
   SPECIAL_TAG_TYPES,
   TIKTOK_SAVE_TYPES,
   YOUTUBE_SHORTS_SAVE_TYPES,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import {
   AI_RUNTIME_TASK_LABELS,
   SETTINGS_AI_RUNTIME_TASK_KINDS,

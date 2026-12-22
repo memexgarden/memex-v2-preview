@@ -3,7 +3,7 @@ import {
   isContentBodyRef,
 } from "@app/common/features/content-bodies/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
+import { normalizeWebContentEntities } from "@app/common/features/core/utils/content/normalize-web-content-entity";
 import type { BackendStorageModules } from "../types";
 
 // Loads the requested stored bodies into entities read through page

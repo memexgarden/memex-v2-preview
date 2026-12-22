@@ -17,8 +17,8 @@ import {
 } from "@/features/core/ui/components/overlay";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
@@ -34,7 +34,7 @@ import { HighlightingTooltipLogic } from "./logic";
 
 import { resolveCurrentContentEntity } from "./contracts";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 
 export interface Props {
   portalRoot?: HTMLElement;

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 import { callInternalCloudFunction } from "../utils/internal-call-cloud-function";
 import type {
   TwitterBotBackendDeps,

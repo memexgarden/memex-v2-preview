@@ -1,6 +1,6 @@
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ExtGlobalUIState } from "../types";
-import type { BaseGlobalUILogic } from "./base-logic";
+import type { BaseGlobalUILogic } from "./base-global-ui-logic";
 import type { ExtUIDependencies, ExtUIPlugins } from "./global-ui-logic-types";
 import type { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controller";
 

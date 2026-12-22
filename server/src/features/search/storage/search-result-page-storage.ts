@@ -1,12 +1,12 @@
 import {
   mapSearchReferenceRows,
   mapHybridSearchRowsToContentEntities,
-} from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
-import { mapTagRowToEntity } from "@app/common/features/page-interactions/utils/tag-row-mapping";
+} from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
+import { mapTagRowToEntity } from "@app/common/features/core/utils/content/tag-row-mapping";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
-import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   isDirectPgSearchAvailable,
   type createDirectSearchQueries,

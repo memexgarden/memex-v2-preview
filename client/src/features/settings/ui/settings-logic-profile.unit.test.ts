@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,
-} from "@app/common/features/users/avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import { DEFAULT_USER_PROFILE_SOCIAL_LINKS } from "@app/common/features/users/types";
 import { createSettingsLogic, savedUser, settled } from "./test-settings-logic";
 

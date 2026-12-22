@@ -7,11 +7,11 @@ import {
   buildTestUser,
   setupGlobalUILogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import {
   ExtUIContextProvider,
   type ExtUIContextProviderProps,
-} from "@/ui-scripts/context-provider";
+} from "@/features/core/live/ui/context-provider";
 import type { Props } from "./notes-list-props";
 import { buildShareLink, CONTENT_ID } from "./test-notes-list-view-logic";
 import { buildSharedSource } from "./test-notes-list-logic";

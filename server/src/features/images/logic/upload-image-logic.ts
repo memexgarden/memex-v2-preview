@@ -2,8 +2,8 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   UploadImageInput,
   UploadImageOutput,
-} from "@app/common/features/images/functions/types";
-import type { SaveContentInput } from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/images/types";
+import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendServicesModules } from "../../core/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";

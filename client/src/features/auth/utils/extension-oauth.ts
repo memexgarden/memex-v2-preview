@@ -7,7 +7,7 @@ import type { OffscreenAuthResponseMessage } from "../logic/types";
 import {
   MEMEX_OFFSCREEN_AUTH_START,
   type OffscreenAuthStartResponse,
-} from "../offscreen-messages";
+} from "./offscreen-messages";
 import type { AuthBrowserWindow } from "../services/types";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
 import { getNewUserLandingUrl } from "./new-user-onboarding-url";

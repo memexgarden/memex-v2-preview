@@ -3,7 +3,7 @@ import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,
 } from "@app/common/features/voice-input/types";
-import { DEFAULT_VOICE_CLEANUP_PROMPT } from "@app/common/features/voice-input/constants";
+import { DEFAULT_VOICE_CLEANUP_PROMPT } from "@app/common/features/voice-input/utils/constants";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { VoiceInputWorkflow } from "../types";
 

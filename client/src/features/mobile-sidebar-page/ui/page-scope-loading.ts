@@ -1,11 +1,11 @@
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import {
   addLoadedPageItems,
   getPageIdentity,
   isEntityOfPage,
-} from "../page-bridge/page-scope";
+} from "../utils/page-bridge/page-scope";
 import { buildUnsavedPageEntity } from "./page-entity-helpers";
 import type { MobileSidebarPageScope } from "../types";
 

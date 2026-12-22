@@ -1,4 +1,4 @@
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 
 /** One finished query or RPC call, as the database receives it. */
 export interface DatabaseCall {

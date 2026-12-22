@@ -1,6 +1,6 @@
-import { isOnboardingYoutubeUrl } from "@app/common/features/onboarding/constants";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
+import { isOnboardingYoutubeUrl } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import type { YoutubeVideoCache } from "./youtube-video-cache";
 import type {
   DisplayTranscriptSegment,

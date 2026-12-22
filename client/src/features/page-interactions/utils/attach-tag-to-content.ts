@@ -1,6 +1,6 @@
 import { saveCurrentPage } from "./get-or-create-page";
-import { getContentIdForUrl } from "@/utils/page-interactions";
-import { sleep } from "@/utils/sleep";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { sleep } from "@/features/core/utils/sleep";
 import type {
   ContentEntity,
   ContentType,

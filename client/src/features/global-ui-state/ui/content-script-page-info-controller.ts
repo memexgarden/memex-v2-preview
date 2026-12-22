@@ -1,19 +1,19 @@
 import { Effect, Fiber, Result } from "effect";
-import { type CachedContentEntity } from "./base-logic";
+import { type CachedContentEntity } from "./base-global-ui-logic";
 import type { ContentScriptGlobalUIState } from "./content-script-logic-types";
 import { ContentType } from "@app/common/features/page-interactions/types";
-import { emitErrorToContentScript } from "@/content-script/events";
-import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
+import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
+import { normalizeCurrentPageTitle } from "@/features/core/utils/current-page-title";
 import {
   getTweetIdFromUrl,
   getTwitterHandleFromUrl,
-} from "@app/common/utils/url-utils/twitter-url";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+} from "@app/common/features/social-media/utils/twitter-url";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import {
   detectContentType,
   getContentIdForUrl,
-} from "@/utils/page-interactions";
-import { isSharedContentType } from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import { isSharedContentType } from "@app/common/features/core/utils/content/content-id-policy";
 import { generateDeterministicCurrentPageIds } from "./current-page-id";
 import {
   hydrateUnsavedTwitterMetadata,

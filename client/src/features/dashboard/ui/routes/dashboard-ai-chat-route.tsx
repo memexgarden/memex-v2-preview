@@ -1,12 +1,12 @@
 import { type ComponentProps, type DragEvent } from "react";
 import { DASHBOARD_EMPTY_AI_CHAT_CENTER_MIN_WIDTH } from "../../utils/dashboard-layout-constants";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { UnifiedAskSearchSurfaceFrame } from "@/features/shared-composer/ui/unified-ask-search-surface-frame";
+import { UnifiedAskSearchSurfaceFrame } from "@/features/core/ui/components/shared-composer/unified-ask-search-surface-frame";
 import { Suspense } from "react";
 import { useDomHost, type DomHost } from "@/features/core/logic/dom-host";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardLogic } from "../dashboard-logic";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import type { DashboardViewType } from "../../utils/get-dashboard-view-state";
 import { FrozenDashboardSurface } from "../frozen-dashboard-surface";
 import type { ControlledDashboardSidebarState } from "../dashboard-search-surface";

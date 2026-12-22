@@ -3,10 +3,10 @@ import type { MemexEditorProps, MemexEditorRef } from "@/features/editor/types";
 import {
   MemexEditor,
   MemexEditorWithRuntime,
-} from "@/ui-scripts/ui-capabilities";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@/features/core/live/ui/ui-capabilities";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { UnifiedComposer } from "@/features/shared-composer/ui/composer";
+import { UnifiedComposer } from "@/features/core/ui/components/shared-composer/composer";
 import { AnnotationEditorLogic } from "./logic";
 import { AnnotationEditorReferenceSearchContext } from "./reference-search-context";
 

@@ -3,14 +3,14 @@ import type {
   TiktokContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { SearchResultProjection } from "@app/common/features/search/logic";
+import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
-import { normalizeTiktokMediaEntries } from "@app/common/features/tiktok/utils/media";
+import { normalizeTiktokMediaEntries } from "@app/common/features/core/utils/social-media/tiktok-media";
 import {
   extractTwitterVideoMediaEntries,
   extractTwitterImageMediaEntries,
   normalizeTwitterMediaEntries,
-} from "@app/common/features/twitter/utils/media";
+} from "@app/common/features/core/utils/social-media/twitter-media";
 
 const STREAM_RESULT_ENTITY_OMITTED_FIELDS = [
   "article_body",

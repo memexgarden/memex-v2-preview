@@ -1,9 +1,9 @@
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
-import { isSaveCreditsErrorCode } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import { normalizeFailureMessage } from "./normalize-failure-message";
 import type {

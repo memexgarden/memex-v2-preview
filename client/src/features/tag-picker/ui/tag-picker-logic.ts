@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import { TaskQueue } from "@/utils/tasks";
+import { TaskQueue } from "@/features/core/utils/tasks";
 import type { FolderMemberType } from "@app/common/features/tag-picker/types";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
 import type { ViewListItem } from "@app/common/features/views/types";

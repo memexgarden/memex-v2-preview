@@ -1,6 +1,6 @@
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
-import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { resolveVideoOverlayHost } from "./video-overlay-host";
 import {
   MAX_PLAYBACK_RATE,

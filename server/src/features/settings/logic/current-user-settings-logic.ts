@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import {
   SETTINGS_CONFIG,
   type UserSettings,
@@ -7,9 +7,9 @@ import {
 import {
   isOpenRouterKeyStatusConnection,
   sanitizeUserSettingsForProfileCache,
-} from "@app/common/features/users/settings-storage";
-import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/users/utils/open-router-key-status";
-import { getMcpConnectedProviders } from "@app/common/features/users/mcp-connections";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
+import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/core/utils/settings/open-router-key-status";
+import { getMcpConnectedProviders } from "@app/common/features/core/utils/settings/mcp-connected-providers";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 

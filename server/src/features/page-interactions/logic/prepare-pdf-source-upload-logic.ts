@@ -2,9 +2,9 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PreparePdfSourceUploadInput,
   PreparePdfSourceUploadOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { BackendStorageModules } from "../../core/types";
-import { mapPdfTemporaryUploadIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapPdfTemporaryUploadIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 
 const PDF_SOURCE_STORAGE_BUCKET = "pdf-assets";
 

@@ -2,9 +2,9 @@ import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-
 import { lazy, type FC } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Navigate, useLocation, useParams } from "react-router-dom";
-import { lazyNotesList } from "@/ui-scripts/lazy-ui-modules";
-import type { OptionsContextType } from "@/options-script/types";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
+import { lazyNotesList } from "@/features/core/live/ui/lazy-ui-modules";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { NoteCardRouteLogic } from "./website-entry-logic";

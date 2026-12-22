@@ -1,4 +1,4 @@
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";

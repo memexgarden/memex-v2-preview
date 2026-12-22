@@ -4,8 +4,8 @@ import type {
   AgentPluginId,
   AgentPluginLaunchContext,
 } from "@/features/external-agent-handoff/types";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/lazy";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui/lazy";
 
 export const ExternalAgentConnectionGate = (props: {
   isMobilePhone: boolean;

@@ -1,5 +1,5 @@
 import { jsonResponse, withHeaders } from "./function-response";
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -7,12 +7,12 @@ import {
   BACKGROUND_WORKER_USER_ID_HEADER,
   backgroundWorkerFunctionNames,
   backgroundWorkerServiceAuth,
-} from "~/features/core/handlers/background-worker-service-auth";
+} from "~/features/core/utils/background-worker-service-auth";
 import {
   invokeDirectFunction,
   invokeDirectStreamFunction,
-} from "~/features/cloud-functions/utils/direct-invoke";
-import { loadRegisteredFunctionOptions } from "~/features/cloud-functions/utils/generated-options";
+} from "~/features/core/live/direct-invoke";
+import { loadRegisteredFunctionOptions } from "~/features/core/live/generated-options";
 import type {
   RegisteredFunctionName,
   RegisteredFunctionNames,
@@ -23,7 +23,7 @@ import type {
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
-import { selfHostedOAuthRequestHandlers as oauth } from "~/features/self-hosting/runtime/self-hosted-oauth";
+import { selfHostedOAuthRequestHandlers as oauth } from "~/features/core/live/self-hosted-oauth";
 import {
   RequestBodyTooLargeError,
   toWebRequest,

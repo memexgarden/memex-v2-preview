@@ -32,12 +32,12 @@ import {
   FakeCodexProcess,
   FakeReplayProcess,
   payloadOf,
-} from "./execution-coordinator-test-helpers";
+} from "./test-execution-coordinator";
 import type {
   Frame,
   LiveEvent,
   TurnScript,
-} from "./execution-coordinator-test-helpers";
+} from "./test-execution-coordinator";
 import type { RuntimeProcessHandle } from "../types";
 import type { ProviderProcessAdapter } from "../../provider-adapters/types";
 

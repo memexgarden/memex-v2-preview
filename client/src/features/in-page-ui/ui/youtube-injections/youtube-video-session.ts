@@ -1,6 +1,6 @@
 import type { VideoPlayer } from "@/features/video/types";
-import { sleep } from "@/utils/sleep";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { sleep } from "@/features/core/utils/sleep";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 

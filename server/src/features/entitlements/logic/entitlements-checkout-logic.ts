@@ -4,7 +4,7 @@ import {
   PRO_YEARLY_BILLING_PLAN_ID,
   resolveBillingPlanCatalogEntry,
   type BillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type {

@@ -3,7 +3,7 @@ import type {
   SaveNoteToPageResult,
   UnsavedAnnotationSaveEntry,
 } from "./annotation-save-types";
-import { isReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-only-error";
+import { isReadOnlyDemoAccountError } from "@app/common/features/core/errors/read-only-demo-error";
 import type { ExtGlobalUIState } from "../types";
 import type {
   AnnotationEntity,
@@ -13,11 +13,11 @@ import {
   getContentEntityReferenceIds,
   mergeContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import type { JSONContent } from "@tiptap/core";
 import { getCachedReferencesForEntity } from "../utils/content-reference-cache";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUINoteSaveRequestControllerDeps = Pick<

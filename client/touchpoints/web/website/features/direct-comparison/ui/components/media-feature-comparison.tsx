@@ -2,7 +2,7 @@ import type { FC } from "react";
 import { Button } from "@/features/core/ui/coss/button";
 import { Card } from "@/features/core/ui/coss/card";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ChevronLeftIcon, ChevronRightIcon } from "@/features/icons";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/features/icons/ui";
 import type {
   DirectComparisonImage,
   DirectComparisonMediaFeatureComparisonSection,

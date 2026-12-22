@@ -6,7 +6,7 @@ import type { LibraryResourceSnapshot } from "@app/common/features/library-resou
 import type { Placement } from "@/features/core/ui/components/overlay";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { TagPickerSearchHandle } from "../types";
 
 export type TagPickerListMode = "lastUsed" | "favourites";

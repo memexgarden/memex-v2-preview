@@ -5,7 +5,7 @@ import {
 } from "@/features/core/ui/coss/input-group";
 import { Button } from "@/features/core/ui/coss/button";
 import { Alert } from "@/features/core/ui/coss/alert";
-import InlineIcon from "@/features/icons/icon";
+import InlineIcon from "@/features/core/ui/components/icon";
 import type { FC } from "react";
 import type { YoutubeToolMode } from "../../types";
 import { useLogic } from "@/features/core/logic/use-logic";

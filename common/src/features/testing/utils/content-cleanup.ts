@@ -1,4 +1,4 @@
-import type { CommonDatabaseClient } from "../../../storage/database-client-types";
+import type { CommonDatabaseClient } from "../../core/database/database-client-types";
 
 export const ID_BATCH_SIZE = 100;
 const SHARED_ROOT_CONTENT_TYPES = [

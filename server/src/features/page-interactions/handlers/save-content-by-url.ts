@@ -6,9 +6,9 @@ import { agentRuntimeServiceAuth } from "~/features/core/handlers/agent-runtime-
 import type {
   SaveContentByUrlInput,
   SaveContentByUrlOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import { saveContentEntityFunction } from "../logic/save-content-entity-logic";
-import { withMemexGardenContent } from "../../content-api/handlers/with-memex-garden-content";
+import { withMemexGardenContent } from "../../core/handlers/with-memex-garden-content";
 
 export async function saveContentByUrl(
   input: SaveContentByUrlInput,

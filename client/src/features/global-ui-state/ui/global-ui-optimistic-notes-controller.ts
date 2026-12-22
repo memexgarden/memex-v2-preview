@@ -13,7 +13,7 @@ import {
   getContentEntityReferenceIds,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
+import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import type { JSONContent } from "@tiptap/core";
 import {
   resolveCachedContentEntityByAnyId,

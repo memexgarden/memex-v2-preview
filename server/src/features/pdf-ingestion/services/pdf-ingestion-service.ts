@@ -4,7 +4,7 @@ import type {
   PdfAutoTagDispatchInput,
   PdfIngestionServiceInterface,
 } from "../types";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 
 export type PdfIngestionServiceConfig = {
   logger: LoggerServiceInterface;

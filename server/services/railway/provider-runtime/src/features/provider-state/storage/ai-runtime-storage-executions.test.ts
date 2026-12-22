@@ -6,7 +6,7 @@ import {
   eventRow,
   executionRow,
   testEncryption,
-} from "../utils/recorded-database-test-helpers";
+} from "../utils/test-recorded-database";
 import { AiRuntimeStorage } from "./ai-runtime-storage";
 
 const execution = {

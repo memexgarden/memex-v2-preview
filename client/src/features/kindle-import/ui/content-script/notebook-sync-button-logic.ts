@@ -1,7 +1,7 @@
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { KindleImportStatus } from "@app/common/features/books/kindle-import";
+import type { KindleImportStatus } from "@app/common/features/books/types";
 import { forceKindleImportSync } from "../start-login-flow";
 import type { KindleNotebookSyncButtonProps } from "./notebook-sync-button";
 

@@ -1,7 +1,7 @@
 import type {
   PhoneShellActionConfig,
   PhoneShellActionId,
-} from "@/features/in-page-ui/phone-shell/ui";
+} from "@/features/in-page-ui/ui/phone-shell";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import type { SidebarLogicState } from "./logic-state";
 import {

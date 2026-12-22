@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import {
   MEMEX_CLIENT_HEADERS,
   evaluateMemexCompatibility,
-} from "@app/common/features/self-hosting/contracts";
+} from "@app/common/features/self-hosting/utils/contracts";
 import { existsSync } from "node:fs";
 import { access } from "node:fs/promises";
 import {

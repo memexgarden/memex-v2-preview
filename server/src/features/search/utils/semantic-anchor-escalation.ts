@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchRetrievalDebug } from "@app/common/features/cloud-functions/services/types";
 import {
   type SemanticAnchorRetrievalConfidenceDebug,

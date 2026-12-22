@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lazyBackgroundModule } from "@/background-worker/lazy-module";
+import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
 import {
   ALARM_ENABLED_KEY,
   ALARM_NAME,

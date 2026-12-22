@@ -1,6 +1,6 @@
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
-import { getTweetUrlFromElement } from "@/features/twitter/utils.ts/extract-twitter-metadata";
-import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
+import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
+import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
 
 export function extractVideoMetadata(params: {
   video: HTMLVideoElement;

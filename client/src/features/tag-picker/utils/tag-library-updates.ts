@@ -5,7 +5,7 @@ import type {
   TagFolder,
   TagsGlobalLogicPluginState,
 } from "@/features/tag-picker/types";
-import { DEFAULT_SPACE_BETWEEN } from "@/features/tag-picker/utils";
+import { DEFAULT_SPACE_BETWEEN } from "@/features/tag-picker/utils/item-order";
 
 type TagFolders = TagsGlobalLogicPluginState["tagFolders"];
 type TagEntities = TagsGlobalLogicPluginState["tagEntities"];

@@ -9,7 +9,7 @@ import {
 import {
   extractMemexReferenceIdsFromJSONContent,
   getAnnotationReferenceContentIds,
-} from "@app/common/features/annotations/util/reference-content-ids";
+} from "@app/common/features/core/utils/content/reference-content-ids";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 
 type EntityState = Pick<

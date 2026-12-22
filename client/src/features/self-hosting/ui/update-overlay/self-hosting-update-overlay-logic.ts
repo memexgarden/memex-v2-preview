@@ -1,11 +1,11 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
-import type { MemexReleaseRecord } from "@app/common/features/self-hosting/releases";
-import { AdminUpdateRequestError } from "../../admin-update-error";
+import type { MemexReleaseRecord } from "@app/common/features/self-hosting/utils/releases";
+import { AdminUpdateRequestError } from "../../utils/admin-update-error";
 import type { AdminUpdateServiceInterface } from "../../services/types";
 export interface SelfHostingUpdateOverlayLogicDependencies {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;

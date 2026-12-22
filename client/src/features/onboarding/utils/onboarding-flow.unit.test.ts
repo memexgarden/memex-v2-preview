@@ -7,7 +7,7 @@ import {
   ONBOARDING_TIKTOK_URL,
   ONBOARDING_TWITTER_URL,
   ONBOARDING_YOUTUBE_VIDEO_URLS,
-} from "@app/common/features/onboarding/constants";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import {
   applyOnboardingActionEvent,
   applyOnboardingAnnotationEvent,
@@ -26,9 +26,9 @@ import {
   resolveOnboardingState,
   resumeOnboarding,
   validateOnboardingQuestionnaire,
-} from "@app/common/features/onboarding/flow";
-import { normalizeOnboardingContentTypes } from "@app/common/features/onboarding/content-types";
-import { getOnboardingContentTypeForStepId } from "@app/common/features/onboarding/flow-definitions";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
+import { normalizeOnboardingContentTypes } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
+import { getOnboardingContentTypeForStepId } from "@app/common/features/core/utils/onboarding/onboarding-flow-definitions";
 import type {
   OnboardingContentType,
   OnboardingPathDoc,

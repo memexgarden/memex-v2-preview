@@ -3,11 +3,11 @@ import {
   clearTestDatabaseData,
   setupDatabaseTestUser,
   type MemexTestOptions,
-} from "@app/common/features/testing/database";
+} from "@app/common/features/testing/utils/database";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
-import { invokeDirectFunction } from "~/features/cloud-functions/utils/direct-invoke";
+import { invokeDirectFunction } from "~/features/core/live/direct-invoke";
 import { createTestBackendServices } from "~/features/core/tests/test-services";
 import type { TestBackendServiceOverrides } from "~/features/core/tests/test-services";
 import type {

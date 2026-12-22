@@ -1,10 +1,10 @@
-import type { KindleImportBook } from "@app/common/features/books/kindle-import";
+import type { KindleImportBook } from "@app/common/features/books/types";
 import {
   normalizeBookIsbns,
   normalizeKindleBookId,
   normalizeMarketplaceDomain as normalizeBookMarketplaceDomain,
-} from "@app/common/features/books/identity";
-import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
+} from "@app/common/features/core/utils/content/book-identity";
+import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import type {
   KindleClippingBookCandidate,
   KindleClippingBookMetadata,

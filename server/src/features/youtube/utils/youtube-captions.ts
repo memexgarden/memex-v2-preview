@@ -5,8 +5,8 @@ import type {
 import {
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
-import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/social-media/youtube-media";
+import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   buildYoutubeNoSpeechTranscriptSegments,

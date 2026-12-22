@@ -2,10 +2,13 @@ import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
 import { stripTranscriptSummaryReferences } from "../../utils/transcript-summary-references";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import {
   extractLocalizedSummaryText,
   extractLocalizedTranscriptText,

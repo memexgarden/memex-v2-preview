@@ -1,16 +1,19 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
-import { parseTimestamp } from "@app/common/utils/format-time";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
 import {
   resolveCurrentContentEntity,
   type CachedContentEntity,
-} from "@/ui-scripts/content-entity-cache";
+} from "@/features/core/utils/content-entity-cache";
 import type { ReaderSidebarContent } from "../types";
 import { resolveReaderContent } from "./reader-content";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";

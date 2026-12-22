@@ -1,4 +1,4 @@
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import { pdfMetadataObject } from "./pdf-metadata-normalization";
 
 export function getPdfIngestionJobOptions(jobRow: { options?: Json }) {

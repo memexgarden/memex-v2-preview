@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
-import { ChevronLeftIcon } from "@/features/icons";
+import { ChevronLeftIcon } from "@/features/icons/ui";
 
 export function NotesSidebarHeader(props: {
   title: string;

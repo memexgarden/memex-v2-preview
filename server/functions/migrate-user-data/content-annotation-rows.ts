@@ -1,5 +1,5 @@
 import type { WrapperDeps } from "../_shared/wrapper.ts";
-import { extractMemexReferenceContentIdsFromTiptapJSON } from "../../../common/src/features/annotations/util/compile-annotation-with-references.ts";
+import { extractMemexReferenceContentIdsFromTiptapJSON } from "../../../common/src/features/core/utils/content/compile-annotation-with-references.ts";
 import { rewriteProseMirrorReferenceIds } from "./annotation-reference-rewrite.ts";
 import type { ContentPhaseRows } from "./content-phase-rows.ts";
 import {

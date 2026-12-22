@@ -4,10 +4,10 @@ import {
   type NamedEntityQueryMention,
   NAMED_ENTITY_QUERY_POLICY_VERSION,
 } from "@app/common/features/named-entities/types";
-import { normalizeNamedEntityQueryMentions } from "@app/common/features/named-entities/query";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import { normalizeNamedEntityQueryMentions } from "@app/common/features/core/utils/search/named-entity-query-mentions";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
-import { intersectSearchDateFilter } from "@app/common/features/search/utils/query-date-filter";
+import { intersectSearchDateFilter } from "@app/common/features/core/utils/search/search-query-date-filter";
 import {
   isLikelyNaturalLanguageSearchQuery,
   countSearchQueryTerms,

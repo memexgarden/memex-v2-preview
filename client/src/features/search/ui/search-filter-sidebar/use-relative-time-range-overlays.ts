@@ -1,6 +1,6 @@
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { SearchSelectOverlayLogic } from "../search-container/search-select-overlay-logic";
+import { SearchSelectOverlayLogic } from "@/features/core/ui/components/search-select-overlay/search-select-overlay-logic";
 import type { SearchFilterSidebarLogic } from "./search-filter-sidebar-logic";
 import type { SearchFilterSidebarLogicState } from "./search-filter-sidebar-logic-state";
 

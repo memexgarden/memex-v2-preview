@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 import { waitForContentEntityVisibility } from "../utils/wait-for-content-entity-visibility";
 import type { SaveIndexingRuntime, SaveEnrichmentRuntime } from "./types";
 

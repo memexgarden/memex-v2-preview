@@ -10,16 +10,16 @@ import type {
   SaveContentInput,
   SaveContentUnsavedReference,
   SaveContentUrlInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type InlineMark = NonNullable<JSONContent["marks"]>[number];

@@ -1,5 +1,5 @@
-import { isYoutubeHost } from "../services/ordered-native-videos";
-import { syncYoutubeSessionPlaybackRate } from "../services/youtube-session-playback-rate";
+import { isYoutubeHost } from "./ordered-native-videos";
+import { syncYoutubeSessionPlaybackRate } from "./youtube-session-playback-rate";
 import type { VideoPlayer } from "../types";
 
 export class NativeVideoPlayer implements VideoPlayer {

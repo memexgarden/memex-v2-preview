@@ -4,7 +4,7 @@ import type {
   PendingEmbedding,
 } from "./types";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
-import { triggerRegisteredFunctionBestEffort } from "../../../cloud-functions/utils/internal-invoke";
+import { triggerRegisteredFunctionBestEffort } from "../../../core/utils/internal-function-invocation";
 import {
   buildEmbeddingGenerationIssue,
   insertPendingEmbeddings,
@@ -15,7 +15,7 @@ import {
   type PersistSelectorChunksResult,
 } from "./selector-chunks";
 import type { SelectorChunkSpec } from "../../types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 
 const DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE = 25;
 const DEFAULT_PDF_EMBEDDING_MAX_ATTEMPTS = 5;

@@ -3,7 +3,7 @@ import {
   convertComposerCodeFenceOnEnter,
   exitComposerCodeBlockOnTrailingBlankLines,
   insertComposerIndentedCodeNewline,
-} from "../t3-composer-keyboard";
+} from "./t3-composer-keyboard";
 import type { EditorPopup, EditorPopupProgress } from "./editor-popups";
 import type { EditorContext } from "./live-editor";
 

@@ -1,12 +1,12 @@
 import type { ResultCardNotesAction } from "./result-card-types";
 import type { ResultCardLogicState } from "./logic-state";
-import type { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-logic";
+import type { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-plugin";
 import type { ResultCardViewMode } from "./logic-state";
 import { type ListMenuItem } from "./action-menu-overlays";
 import { LazyResultCardActionMenu } from "./lazy-overlays";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 import { ResultCardFooterControls } from "./note-presence";
 

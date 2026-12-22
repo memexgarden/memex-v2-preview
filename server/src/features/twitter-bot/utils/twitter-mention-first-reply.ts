@@ -1,4 +1,4 @@
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import type {
   ProcessTwitterMentionDeps,

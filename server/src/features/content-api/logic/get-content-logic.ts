@@ -8,8 +8,8 @@ import type {
   AgentSource,
   AgentSourceAnnotation,
   SaveContentUrlOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
+} from "@app/common/features/page-interactions/handlers/types";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { GetContentParams } from "../types";
 import type { BackendStorageModules } from "../../core/types";
 

@@ -10,8 +10,8 @@ import type {
 } from "../../core/types";
 import { balanceFromRow } from "../utils/storage-results";
 import { AiProviderGatewayError } from "../utils/provider-gateway-contract";
-import { sanitizeUserSettingsForProfileCache } from "@app/common/features/users/settings-storage";
-import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/users/utils/open-router-key-status";
+import { sanitizeUserSettingsForProfileCache } from "@app/common/features/core/utils/settings/user-settings-serialization";
+import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/core/utils/settings/open-router-key-status";
 import type {
   OpenRouterKeyAction,
   OpenRouterKeyChangeResult,

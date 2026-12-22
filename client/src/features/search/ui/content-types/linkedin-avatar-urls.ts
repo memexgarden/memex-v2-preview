@@ -1,8 +1,8 @@
 import type { ContentTypeRenderParams } from "./render-spec";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type { LinkedInContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 
 export const getLinkedInStoredAuthorAvatarUrl = (
   authorHandle: string | undefined,

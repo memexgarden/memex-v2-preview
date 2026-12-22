@@ -1,11 +1,11 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { getCurrentViewerYoutubeInjectionIntegration } from "@/features/content-viewer";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { getCurrentViewerYoutubeInjectionIntegration } from "@/features/core/utils/youtube-injection-integration";
 import {
   type CachedContentEntity,
   resolveCurrentContentEntity,
-} from "@/ui-scripts/content-entity-cache";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
+} from "@/features/core/utils/content-entity-cache";
+import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
 import {
   hasViewerYoutubeEmbedSurfaceMarker,
   isLandingYoutubeDemoInjectionSurfaceInDocument,

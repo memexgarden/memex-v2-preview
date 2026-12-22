@@ -1,13 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
-import { LatestRequest } from "@/features/cancellation";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type {
   AutoTaggingRuleEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
 import {
   type RuleConditionKind,

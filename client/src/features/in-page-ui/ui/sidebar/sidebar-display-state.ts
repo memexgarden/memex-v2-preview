@@ -1,8 +1,8 @@
 import type { Props } from ".";
 import type { SidebarPageContext } from "./use-sidebar-page-context";
 import type { SidebarLogicAndSettings } from "./use-sidebar-logic-and-settings";
-import { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
-import { resolveSidebarMode } from "./sidebar-mode";
+import { SIDEBAR_MIN_WIDTH } from "../../utils/sidebar-constants";
+import { resolveSidebarMode } from "../../utils/sidebar-mode";
 import { isTwitterTimelineHost } from "@/features/core/utils/twitter-timeline-url";
 
 export const resolveSidebarDisplayState = (

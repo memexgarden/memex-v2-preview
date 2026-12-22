@@ -1,4 +1,4 @@
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardColumnsInputs } from "../dashboard-columns-plugin";
 

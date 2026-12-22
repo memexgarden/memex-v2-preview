@@ -1,4 +1,4 @@
-import { hasSearchQueryTimeFrame } from "@app/common/features/search/utils/query-date-filter";
+import { hasSearchQueryTimeFrame } from "@app/common/features/core/utils/search/search-query-date-filter";
 
 export const SEARCH_REWRITE_DECISION_VERSION = "search-rewrite-decision-v5";
 

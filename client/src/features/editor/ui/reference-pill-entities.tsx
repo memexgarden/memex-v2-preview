@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   MemexContentEntityResolverContext,
   MemexEditorRuntimeContext,
@@ -10,7 +10,7 @@ import {
   createContentEntityResolverFromState,
   resolveContentEntityByAnyIdFromCache,
   type MemexContentEntityResolver,
-} from "../content-entity-resolver";
+} from "@/features/core/utils/content-entity-resolver";
 
 export function useMemexEditorRuntime(): ExtUIContextType {
   const runtime = useContext(MemexEditorRuntimeContext);

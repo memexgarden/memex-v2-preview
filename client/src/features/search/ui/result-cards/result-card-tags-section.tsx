@@ -15,7 +15,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { buildResultCardStatusPills } from "./result-card-status-pills";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { TagPillGroup } from "@/features/core/ui/components/tag-picker-pill-list";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 
 export const buildResultCardTagsSection = ({

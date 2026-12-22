@@ -2,7 +2,7 @@ import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { ViewExpression } from "@app/common/features/views/types";
 
-export type { SearchServerTiming } from "./performance-types";
+export type { SearchServerTiming } from "@app/common/features/search-performance/types";
 
 export type SearchQueryTextMatchMode = "AND" | "OR" | "WEBSEARCH";
 

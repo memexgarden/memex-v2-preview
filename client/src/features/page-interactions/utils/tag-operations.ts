@@ -1,14 +1,14 @@
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
 import {
   getSpecialTagTypeFromTag,
   getTagTypeFromTag,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type {
   ContentEntity,
   ContentType,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   attachTagToContentWithRetry,
   type TagAttachContext,

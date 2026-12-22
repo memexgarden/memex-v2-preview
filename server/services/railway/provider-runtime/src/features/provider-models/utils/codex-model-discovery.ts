@@ -1,7 +1,7 @@
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/types";
 import {
   asString,
   modelCatalogSignal,

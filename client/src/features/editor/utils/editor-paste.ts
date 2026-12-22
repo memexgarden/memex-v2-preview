@@ -8,8 +8,8 @@ import {
   inlineChipInsertion,
   plainTextParagraphInsertion,
   readPastedPlainText,
-} from "../t3-composer-content";
-import { markAsClipboardEdit } from "../t3-composer-undo-grouping";
+} from "./t3-composer-content";
+import { markAsClipboardEdit } from "./t3-composer-undo-grouping";
 import { insertAndUploadImage } from "./editor-image-upload";
 import { type EditorContext, getCurrentLiveEditor } from "./live-editor";
 

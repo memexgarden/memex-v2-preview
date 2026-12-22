@@ -2,26 +2,26 @@ import type { NamedEntitySearchEvidence } from "../../named-entities/types";
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
-} from "@app/common/features/favicons/backend/types";
+} from "@app/common/features/favicons/types";
 import type {
   FetchTweetInput,
   FetchTweetOutput,
-} from "@app/common/features/twitter/backend/types";
+} from "@app/common/features/twitter/handlers/types";
 import type {
   AnalyzeImageContentInput,
   AnalyzeImageContentOutput,
   FetchImageProxyInput,
   FetchImageProxyOutput,
-} from "@app/common/features/images/functions/types";
+} from "@app/common/features/images/types";
 import type {
   SaveLinkedInPostInput,
   SaveLinkedInPostOutput,
-} from "@app/common/features/linkedIn/backend/types";
+} from "@app/common/features/linkedIn/types";
 import type {
   SaveContentFunctionInput,
   SaveContentFunctionOutput,
   SaveContentProvider,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   FetchTranscriptInput,
   FetchTranscriptOutput,
@@ -41,7 +41,7 @@ import type {
   AIChatNonStreamingOptions,
   OpenRouterMessage,
 } from "@app/common/features/ai-chat/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { ViewExpression } from "@app/common/features/views/types";
 import type {
   SearchDateBasis,

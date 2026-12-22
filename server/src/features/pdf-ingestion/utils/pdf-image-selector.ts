@@ -1,11 +1,11 @@
 import {
   buildPdfImageIdentity,
   mapPdfImageSelectorContentIdDeterministicSync,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import {
   getPdfImageSelectorStoragePath,
   getGlobalImageAssetPath,
-} from "@app/common/utils/image-url";
+} from "@app/common/features/image-support/utils/image-url";
 import type { PdfRasterImage, PdfMetadata } from "../types";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { toBase64 } from "./pdf-raster-images";

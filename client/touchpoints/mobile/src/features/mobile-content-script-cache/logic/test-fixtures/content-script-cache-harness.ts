@@ -1,4 +1,7 @@
-import { calculateSha256Base64, calculateSha256Hex } from "~/utils/sha256";
+import {
+  calculateSha256Base64,
+  calculateSha256Hex,
+} from "~/features/core/utils/sha256";
 import { MobileContentScriptBackgroundLogic } from "../mobile-content-script-background-logic";
 import type { MobileContentScriptBackgroundDeps } from "../types";
 import { MobileContentScriptStorage } from "../../storage/mobile-content-script-storage";

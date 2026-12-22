@@ -6,8 +6,8 @@ import {
   isResultTemplateContentType,
   getResultTemplateSetting,
 } from "@app/common/features/result-templates/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
-import { lazyResultCardTransfer } from "@/ui-scripts/lazy-ui-modules";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
+import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
 
 /** What the result copy reads from the SearchLogic. */
 export interface SearchResultClipboardContext extends Pick<

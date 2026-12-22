@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
-import { OAuthTwoFactorRequired } from "@app/common/features/auth";
-import type { MobileOAuthBridgeResult } from "@app/common/features/auth/mobile-oauth-bridge";
+import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
+import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import {
   setupWelcomeScreenTest,

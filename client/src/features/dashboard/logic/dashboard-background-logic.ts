@@ -1,11 +1,11 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
-} from "@/background-worker/common";
-import type { DashboardStateCachePatch } from "../state-cache";
+} from "@/features/core/live/background-worker/common";
+import type { DashboardStateCachePatch } from "../utils/state-cache";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
-import type { DashboardStorage } from "../storage";
+import type { DashboardStorage } from "../storage/dashboard-storage";
 import type {
   DashboardBackgroundEvent,
   DashboardBackgroundRemoteInterface,

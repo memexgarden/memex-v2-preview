@@ -5,7 +5,7 @@ import type {
   TweetContentEntity,
   RedditContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { SearchResultEntity } from "../types";
 import { getAnnotationTitle } from "../ui/utils/safe-content";
 

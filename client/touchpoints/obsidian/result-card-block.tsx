@@ -13,16 +13,16 @@ import type {
   TwitterProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   findAnnotationTargetReferenceId,
   getAnnotationReferenceContentIds,
-} from "@app/common/features/annotations/util/reference-content-ids";
+} from "@app/common/features/core/utils/content/reference-content-ids";
 import { UniversalResultCard } from "@/features/search/ui/result-cards";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { getAnnotationTitle } from "@/features/search/ui/utils/safe-content";
 import type { ObsidianExternalUrlServiceInterface } from "@/features/obsidian/services/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { ObsidianRenderedResultCardLogic } from "./obsidian-rendered-result-card-logic";
 import { ObsidianRuntime, ObsidianRuntimeProvider } from "./runtime";
 

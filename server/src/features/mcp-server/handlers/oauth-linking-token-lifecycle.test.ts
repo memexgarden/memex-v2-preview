@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractResourceMetadataUrl } from "./oauth-linking-test-helpers";
+import { extractResourceMetadataUrl } from "./test-oauth-linking-helpers";
 import {
   clearMcpOAuthEnvForEachTest,
   HOSTED_ORIGIN,

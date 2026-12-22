@@ -1,9 +1,9 @@
-import type { UpdateKindleImportSettingsInput } from "@app/common/features/books/kindle-import";
+import type { UpdateKindleImportSettingsInput } from "@app/common/features/books/types";
 import {
   KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE,
   KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
   KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE,
-} from "../messages";
+} from "./messages";
 import type { KindleImportSyncInput } from "../logic/types";
 import type {
   KindleImportBrowserServiceInterface,

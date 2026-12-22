@@ -6,9 +6,9 @@ import type { useSearchResultsListModel } from "./use-search-results-list-model"
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { ChevronLeftIcon } from "@/features/icons";
+import { ChevronLeftIcon } from "@/features/icons/ui";
 import { Suspense } from "react";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 
 type SearchInlineNotesViewProps = { props: SearchComponentInnerProps } & Pick<
   ReturnType<typeof useSearchComponentInnerCore>,

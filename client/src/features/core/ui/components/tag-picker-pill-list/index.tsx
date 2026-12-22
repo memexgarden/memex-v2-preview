@@ -1,10 +1,10 @@
 import { Group } from "@/features/core/ui/coss/group";
 import { Button } from "@/features/core/ui/coss/button";
 import type { ComponentProps, MouseEvent, MouseEventHandler } from "react";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import { HashIcon, XIcon } from "@/features/icons";
+import { HashIcon, XIcon } from "@/features/icons/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { TagPickerPillListLogic } from "./logic";
 

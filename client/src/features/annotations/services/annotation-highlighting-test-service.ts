@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { HighlightElement } from "@/features/annotations/highlighter";
+import type { HighlightElement } from "@/features/annotations/utils/highlighter";
 import type { AnnotationsServiceInterface } from "./types";
 
 // TODO: Fully implement this

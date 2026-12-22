@@ -16,7 +16,7 @@ import type {
   PrepareImageUploadOutput,
   UploadImageInput,
   UploadImageOutput,
-} from "@app/common/features/images/functions/types";
+} from "@app/common/features/images/types";
 import type {
   MediaTranscription,
   VideoMetadata,

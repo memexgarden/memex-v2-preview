@@ -2,7 +2,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import {
   type SearchResultProjection,
   buildSearchResultProjection,
-} from "@app/common/features/search/logic";
+} from "@app/common/features/search/utils/stream-search";
 import type {
   SearchChunkMatchContextsByResultId,
   SearchContentRawOutput,

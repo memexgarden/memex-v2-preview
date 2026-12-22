@@ -2,7 +2,7 @@ import {
   buildKindleClippingsBookExport,
   exportKindleClippingsToCsv,
   exportKindleClippingsToJson,
-} from "@/features/kindle-clippings";
+} from "@/features/kindle-clippings/utils/kindle-clippings";
 import type {
   KindleClippingEntry,
   KindleClippingBookMetadata,
@@ -10,8 +10,8 @@ import type {
   KindleClippingsOutputFormat,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/logic/types";
+import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
 import type {
   KindleClippingsToolLandingLogicState,
   KindleResultEntities,

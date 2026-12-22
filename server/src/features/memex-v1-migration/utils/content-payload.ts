@@ -1,8 +1,8 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MemexV1FirestoreSource } from "./source";
 import { Effect } from "effect";
-import { isSaveContentUrlInput } from "../../page-interactions/utils/is-save-content-url-input";
-import { assertQueuedSaveContentPayload } from "../../page-interactions/utils/assert-queued-save-content-payload";
+import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-input";
+import { assertQueuedSaveContentPayload } from "../../core/utils/assert-queued-save-content-payload";
 import { randomBytes, randomUUID } from "node:crypto";
 import { toCommonJson } from "../../core/utils/to-common-json";
 import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../../page-interactions/utils/types";
@@ -19,7 +19,7 @@ import type {
   SaveContentInput,
   SaveContentItemInput,
   SaveContentUrlInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export function contentPayloadForItem(
   item: MemexV1ProjectedContent,

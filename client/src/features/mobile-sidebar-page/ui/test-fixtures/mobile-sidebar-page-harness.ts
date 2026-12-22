@@ -6,15 +6,15 @@ import type {
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { createMobileSidebarPageRuntime } from "@/features/app-runtime/create-mobile-sidebar-page-runtime";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { createMobileSidebarPageRuntime } from "@/features/core/live/create-mobile-sidebar-page-runtime";
 import {
   buildTestUser,
   setupGlobalUILogicTest,
   type GlobalUIHarnessRemote,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import type { OptionsContextType } from "@/options-script/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { MobileSidebarLayout } from "../../types";
 import { MobileSidebarPageLogic } from "../logic";
 

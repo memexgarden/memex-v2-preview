@@ -1,4 +1,4 @@
-import type { FetchImageResult } from "@/features/image-support/logic/types";
+import type { FetchImageResult } from "@/features/images/logic/types";
 import type { PageContent } from "@/features/page-interactions/types";
 import type {
   PageEntity,

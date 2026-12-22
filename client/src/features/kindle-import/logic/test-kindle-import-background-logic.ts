@@ -2,13 +2,13 @@ import { vi } from "vitest";
 import type {
   KindleImportBook,
   KindleImportSettings,
-} from "@app/common/features/books/kindle-import";
+} from "@app/common/features/books/types";
 import {
   SETTINGS_CONFIG,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type { KindleImportNotebookDomResponse } from "../messages";
-import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "../messages";
+import type { KindleImportNotebookDomResponse } from "../utils/messages";
+import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "../utils/messages";
 import type {
   KindleImportBrowserServiceInterface,
   RuntimeMessageListener,

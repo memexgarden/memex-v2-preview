@@ -1,5 +1,5 @@
 import type { AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION } from "@app/common/features/ai-runtime/types";
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 export type McpOAuthAgentKind = "codex" | "claude" | "grok" | "other";

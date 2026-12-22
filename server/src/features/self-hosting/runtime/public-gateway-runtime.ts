@@ -19,9 +19,9 @@ import {
   resolveParakeetModelArtifactPath,
   resolvePublicGatewayOAuthWellKnownRoute,
   resolvePublicGatewayRoute,
-} from "@app/common/features/self-hosting/public-gateway-routes";
+} from "@app/common/features/core/utils/instance/public-gateway-routes";
 import type { SelfHostedServerConfig } from "./config";
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { writeJson } from "./http";
 import { withStoredAssetHeaders } from "./stored-asset-headers";
 

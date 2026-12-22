@@ -1,6 +1,6 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
-import type { SearchStorageInterface } from "../storage";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
+import type { SearchStorageInterface } from "../storage/search-storage";
 import type {
   SearchPersistenceBackgroundEvent,
   SearchPersistenceBackgroundRemoteInterface,

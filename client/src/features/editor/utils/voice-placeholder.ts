@@ -4,7 +4,7 @@ import {
   getVoiceProcessingPlaceholderPosition,
   getVoiceProcessingReplacementRange,
   removeVoiceProcessingPlaceholder,
-} from "../extensions/voice-processing-placeholder-extension";
+} from "./extensions/voice-processing-placeholder-extension";
 import { getInsertableContent } from "./editor-document-content";
 import {
   type EditorContext,

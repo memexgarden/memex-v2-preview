@@ -1,15 +1,15 @@
 import { Button } from "@/features/core/ui/coss/button";
-import { NotesListLogic } from "../notes-list-logic";
+import { NotesListLogic } from "./notes-list-logic";
 import { AnnotationEntity } from "@app/common/features/page-interactions/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import {
   type SearchResultCardOverrides,
   type SearchResultEntity,
-} from "@/ui-scripts/ui-capabilities";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
+} from "@/features/core/live/ui/ui-capabilities";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import type { Props } from "./notes-list-props";
-import type { NotesListState } from "../logic-types";
-import { isAnnotationOwnedByCurrentUser } from "../notes-list-display-model";
+import type { NotesListState } from "../utils/logic-types";
+import { isAnnotationOwnedByCurrentUser } from "../utils/notes-list-display-model";
 import { NoteAuthorCachedIdentity } from "./cached-user-avatars";
 import {
   NotePrivacyDesktopAction,

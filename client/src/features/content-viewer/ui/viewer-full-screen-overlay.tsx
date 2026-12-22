@@ -1,10 +1,10 @@
 import type { FC } from "react";
-import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-screen-overlay/frame";
+import { FullScreenOverlayFrame } from "@/features/core/ui/components/full-screen-overlay/frame";
 import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state";
+import { useFullScreenOverlayState } from "@/features/core/ui/components/full-screen-overlay/state";
 import type { FullScreenOverlayStoreContract } from "@/features/global-ui-state/types";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 
 const ViewerFullScreenOverlayState: FC<{
   store: FullScreenOverlayStoreContract;

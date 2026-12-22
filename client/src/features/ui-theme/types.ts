@@ -1,5 +1,5 @@
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import type { IconUrls } from "@/features/core/ui/icons-context";
 
 export type MediaQueryBreakpoint = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";

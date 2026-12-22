@@ -3,8 +3,8 @@ import type {
   RedditContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { getRedditTranscriptSourceUrl } from "@app/common/features/reddit/utils/media";
-import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
+import { getRedditTranscriptSourceUrl } from "@app/common/features/core/utils/social-media/reddit-media";
+import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
 import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";

@@ -1,5 +1,5 @@
 import { createRunnerLogger } from "../../utils/runner-logger";
-import { invokeDirectFunction } from "../../../cloud-functions/utils/direct-invoke";
+import { invokeDirectFunction } from "../../../core/live/direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../../cloud-functions/utils/registry";
 import { setupDatabaseDeps } from "../../../core/live/setup-deps";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";

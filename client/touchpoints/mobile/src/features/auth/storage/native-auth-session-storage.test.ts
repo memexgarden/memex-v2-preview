@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NativeAuthSessionStorage,
   createNativeAuthSessionStorageScope,
-} from ".";
+} from "./native-auth-session-storage";
 
 const session = {
   accessToken: "access",

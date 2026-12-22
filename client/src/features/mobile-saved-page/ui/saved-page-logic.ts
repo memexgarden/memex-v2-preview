@@ -1,12 +1,12 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AnnotationEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
-import { LatestRequest } from "@/features/cancellation";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 
 interface SavedPageLogicDeps {

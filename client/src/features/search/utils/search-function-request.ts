@@ -1,5 +1,5 @@
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
-import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
+import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
 import type { SearchBackgroundContentInput } from "../logic/types";
 
 /** The input of the search function. Only the coverage ranking choice comes from the resolved parameters. */

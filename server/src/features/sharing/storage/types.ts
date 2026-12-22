@@ -1,7 +1,7 @@
 import type {
   TablesInsert,
   TablesUpdate,
-} from "@app/common/storage/database.types";
+} from "@app/common/features/core/database/database.types";
 import type {
   SharedResourceRow,
   SharedResourceInviteRow,

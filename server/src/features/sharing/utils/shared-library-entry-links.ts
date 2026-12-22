@@ -7,7 +7,7 @@ import type {
 import {
   generateSecretToken,
   hashSecretToken,
-} from "@app/common/utils/secret-token";
+} from "@app/common/features/core/utils/secret-token";
 import type {
   FunctionHandlerDeps,
   SharingRuntimeWorkflow,

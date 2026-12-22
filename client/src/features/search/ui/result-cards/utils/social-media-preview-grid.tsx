@@ -1,4 +1,4 @@
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   SocialPostMediaEntry,
   TweetMediaEntry,
@@ -6,7 +6,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import { getVideoMediaDurationSeconds } from "../../content-types/video-duration";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { VideoPlayIndicator } from "../../content-types/video-thumbnail-preview";

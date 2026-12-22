@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { TagPicker } from "@/ui-scripts/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
 
 interface MobileTagPickerProps {
   contentEntityId: ContentEntity["id"] | undefined;

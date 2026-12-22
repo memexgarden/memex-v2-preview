@@ -1,7 +1,7 @@
 import { SearchComponent } from "@/features/search/ui/search-container";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
 import { AppContentViewerPage } from "@/features/app-runtime/ui/content-viewer-page";
-import { SharedViewWelcome } from "@/features/views/shared-view-welcome";
+import { SharedViewWelcome } from "@/features/views/ui/shared-view-welcome";
 import {
   SharedResourcePage,
   type SharedResourcePageProps,

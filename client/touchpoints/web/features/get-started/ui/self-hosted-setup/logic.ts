@@ -1,13 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
   InstanceSetupFeatures,
 } from "@/features/self-hosting/services/types";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import {
   SIGN_UP_PROVIDERS,
   SIGN_UP_PROVIDER_IDS,

@@ -1,5 +1,5 @@
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export function hasConnectedAIProvider(
   connections: AiProviderConnectionSummary[] | undefined,

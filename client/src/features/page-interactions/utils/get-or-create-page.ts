@@ -1,15 +1,15 @@
 import {
   detectContentType,
   getContentIdForUrl,
-} from "@/utils/page-interactions";
+} from "@app/common/features/core/utils/content/content-entity-utils";
 import type {
   ContentEntity,
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { isUnsupportedFacebookStoryUrl } from "@app/common/utils/url-utils/facebook-url";
-import { getTikTokVideoIdFromUrl } from "@app/common/utils/url-utils/tiktok-url";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isUnsupportedFacebookStoryUrl } from "@app/common/features/social-media/utils/facebook-url";
+import { getTikTokVideoIdFromUrl } from "@app/common/features/social-media/utils/tiktok-url";
 import type { PageContent } from "../types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";

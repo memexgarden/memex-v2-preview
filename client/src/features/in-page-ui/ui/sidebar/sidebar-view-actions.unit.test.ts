@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { PAGE_ID } from "./test-sidebar";
 import { createSidebarView } from "./test-sidebar-view";
 

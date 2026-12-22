@@ -11,7 +11,7 @@ import {
   MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
+} from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
 import { buildDocumentGuardedScript } from "../utils/web-view-injected-scripts";
 import { buildMobileNativeBridgeDispatchScript } from "../utils/native-dispatch-scripts";
 import {

@@ -1,11 +1,11 @@
 import type { Props } from ".";
 
-import { MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH } from "../../phone-shell/types";
+import { MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH } from "../phone-shell/types";
 import { SidebarCurrentPageNotesLogic } from "./sidebar-current-page-notes-logic";
 import { SidebarPageLocationLogic } from "./sidebar-page-location-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
-import { getDashboardViewState } from "@/utils/dashboard-view-state";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
+import { getDashboardViewState } from "@/features/core/utils/dashboard-view-state";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 export const useSidebarPageContext = (props: Props) => {

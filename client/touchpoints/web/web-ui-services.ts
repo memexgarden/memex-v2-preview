@@ -1,10 +1,10 @@
 import type {
   UIServices,
   UIServicesDeps,
-} from "@/services/content-script/types";
-import { buildSharedUIServices } from "@/services/content-script/shared-ui-services";
-import { getImportBridgeDeps } from "@/services/content-script/import-bridge-deps";
-import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";
+} from "@/features/core/live/services/content-script/types";
+import { buildSharedUIServices } from "@/features/core/live/services/content-script/shared-ui-services";
+import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
+import { getFunctionsUrl, getApiUrl } from "@/features/core/utils/api-url";
 import type { VoiceCaptureServiceInterface } from "@/features/voice-input/types";
 
 function loadOnce<T>(factory: () => Promise<T>) {
@@ -65,7 +65,7 @@ export function setupWebUIServices(
   let releaseGeneration = 0;
   const voice = loadOnce(async () => {
     const { VoiceCaptureService } =
-      await import("@/features/voice-input/services");
+      await import("@/features/voice-input/services/voice-capture-service");
     recorder = new VoiceCaptureService();
     return recorder;
   });

@@ -1,16 +1,16 @@
 import {
   MEMEX_PROTOCOL_VERSION,
   type MemexInstanceDiscovery,
-} from "@app/common/features/self-hosting/contracts";
-import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/discovery";
-import { memexVersionSchema } from "@app/common/features/self-hosting/version";
+} from "@app/common/features/self-hosting/utils/contracts";
+import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
+import { memexVersionSchema } from "@app/common/features/self-hosting/utils/version";
 import {
   MEMEX_PUBLIC_ENDPOINT_PATHS,
   resolveMemexServicesOrigin,
-} from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/core/utils/public-endpoints";
 import { z } from "zod";
 import { getSocialContentProviderCapabilities } from "../../social-content/types";
-import { resolveApiRouting } from "./api-routing";
+import { resolveApiRouting } from "~/features/core/utils/api-routing";
 
 export const MEMEX_DISCOVERY_PATH = MEMEX_PUBLIC_ENDPOINT_PATHS.discovery;
 

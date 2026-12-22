@@ -14,29 +14,29 @@ import {
   getSharedSourceAccess,
   getSharedSourceTitle,
   getSharedSourceViewFavicon,
-} from "../shared-source-format";
-import { NotesListLogic } from "../notes-list-logic";
+} from "../utils/shared-source-format";
+import { NotesListLogic } from "./notes-list-logic";
 import type { NotesSidebarSection } from "../types";
-import { NotesListViewLogic } from "../notes-list-view-logic";
+import { NotesListViewLogic } from "./notes-list-view-logic";
 import type { NotesSharePlugin } from "./notes-share-plugin";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { AvatarGroup, AvatarGroupCount } from "@/features/core/ui/coss/avatar";
 import { AccessAvatarGroups } from "@/features/core/ui/components/access-avatar-groups";
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { ChevronDownIcon, EyeIcon, Share2Icon } from "@/features/icons";
+import { ChevronDownIcon, EyeIcon, Share2Icon } from "@/features/icons/ui";
 import {
   CachedUserProfileAvatar,
   SourceParticipantAvatars,
 } from "./cached-user-avatars";
-import type { NotesListState } from "../logic-types";
+import type { NotesListState } from "../utils/logic-types";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 import {
   getNotesSourceCountsFromReferences,
   getSharedSourceParticipantName,
-} from "../notes-list-display-model";
+} from "../utils/notes-list-display-model";
 const MY_NOTES_LABEL = "My Notes";
 
 type ListMenuItem = {

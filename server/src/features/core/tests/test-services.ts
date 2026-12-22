@@ -1,6 +1,6 @@
 import type { BackendServicesModules } from "../types";
-import { CryptoService } from "@app/common/services/crypto";
-import { createRuntimeConfig } from "@app/common/services/runtime-config";
+import { CryptoService } from "@app/common/features/core/services/crypto-service";
+import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { createBackendServices } from "../live/backend-services";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import type { BackendDatabaseClient } from "../database/database";

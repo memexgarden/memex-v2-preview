@@ -1,15 +1,17 @@
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   AiExecution,
   AiExecutionEvent,
   AiExecutionStartRequest,
-  AiRuntimeConnection,
-  AiRuntimeModel,
   AiRuntimeTaskKind,
   AiRuntimeTaskSelection,
-} from "@app/common/features/ai-runtime";
-import { isProviderRuntimeEnabled } from "@/setup/api-url";
-import { sleep } from "@/utils/sleep";
+} from "@app/common/features/ai-runtime/services/types";
+import type {
+  AiRuntimeConnection,
+  AiRuntimeModel,
+} from "@app/common/features/ai-runtime/types";
+import { isProviderRuntimeEnabled } from "@/features/core/utils/api-url";
+import { sleep } from "@/features/core/utils/sleep";
 import { AiRuntimeConfigurationError } from "../utils/ai-runtime-configuration-error";
 import type {
   AiRuntimeApprovalDecisionInput,

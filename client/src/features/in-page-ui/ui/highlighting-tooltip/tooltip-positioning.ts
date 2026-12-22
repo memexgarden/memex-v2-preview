@@ -1,12 +1,12 @@
 import { Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   observeSelectionPosition,
   positionSelectionUndoOverlay,
   type SelectionAnchor,
 } from "@/features/core/ui/components/overlay/selection-position";
-import { isNativeTouchPresentation } from "@/features/ui-environment/host-environment";
+import { isNativeTouchPresentation } from "@/features/core/utils/host-environment";
 import { getClickedSelector } from "../../utils/highlight-ownership";
 import { resolveCurrentContentEntity } from "./contracts";
 import type {

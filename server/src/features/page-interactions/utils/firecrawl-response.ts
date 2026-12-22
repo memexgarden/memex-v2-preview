@@ -1,5 +1,5 @@
-import { isWikipediaArticleUrl } from "@app/common/features/page-interactions/utils/extract-publish-date-from-document";
-import { normalizePublishedAt } from "@app/common/features/page-interactions/utils/normalize-published-at";
+import { isWikipediaArticleUrl } from "@app/common/features/core/utils/content/extract-publish-date-from-document";
+import { normalizePublishedAt } from "@app/common/features/core/utils/content/normalize-published-at";
 import { WebFetchFailedError, type FetchedPublicUrlContent } from "../types";
 import { cleanHtmlForSave } from "./clean-html-for-save";
 import { extractDescriptionFromHtml } from "./extract-description-from-html";

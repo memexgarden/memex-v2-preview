@@ -1,6 +1,6 @@
 import type { SidebarPageContext } from "./use-sidebar-page-context";
 import type { SidebarLogicAndSettings } from "./use-sidebar-logic-and-settings";
-import { isYoutubeUrl } from "./sidebar-url";
+import { isYoutubeUrl } from "../../utils/sidebar-url";
 import { useCurrentPostVideoPresence } from "./use-current-post-video-presence";
 import {
   useActivationIntroPointerMove,
@@ -9,7 +9,7 @@ import {
 import {
   isSocialVideoPostUrl,
   isTranscribedSocialVideoPostType,
-} from "@/features/media-transcription/utils/social-post-video";
+} from "@/features/social-media/utils/social-post-video";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 
 export const useSidebarTranscriptAndPointerEffects = (

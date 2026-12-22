@@ -1,4 +1,4 @@
 export {
   hasRequiredMediaEnrichment,
   needsRequiredMediaEnrichment,
-} from "@app/common/features/page-interactions/utils/required-media-ready";
+} from "@app/common/features/core/utils/content/required-media-ready";

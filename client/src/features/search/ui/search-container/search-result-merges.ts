@@ -1,9 +1,9 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SearchResultEntity } from "../../types";
-import { getContentEntityIdentityIds } from "@/ui-scripts/content-entity-cache";
+import { getContentEntityIdentityIds } from "@/features/core/utils/content-entity-cache";
 import { removePendingSearchEntryResults } from "./pending-search-entry-results";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 
 /** What the result merges read and change in the SearchLogic. */
 export type SearchResultMergesContext = Pick<

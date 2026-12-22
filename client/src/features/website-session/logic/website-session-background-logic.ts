@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { WebsiteSessionStorage } from "../storage";
+import type { WebsiteSessionStorage } from "../storage/website-session-storage";
 import type { WebsiteSessionBackgroundRemoteInterface } from "./types";
 
 export interface WebsiteSessionBackgroundDeps {

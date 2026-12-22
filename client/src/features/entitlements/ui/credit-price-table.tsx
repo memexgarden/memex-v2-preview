@@ -6,12 +6,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/features/core/ui/coss/table";
-import { CoinsIcon } from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { CoinsIcon } from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   formatCredits,
   formatCreditsPrice,
-} from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/usage-balance";
 import type { SelfHostedCreditPricesProps } from "../types";
 import {
   BILLING_CREDIT_PRICE_ITEMS,

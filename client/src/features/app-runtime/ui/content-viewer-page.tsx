@@ -2,13 +2,13 @@ import {
   ContentViewerPage,
   type ViewerPageProps,
 } from "@/features/content-viewer/ui/page";
-import { MobileSidebarPageBridge } from "@/features/mobile-sidebar-page/page-bridge";
+import { MobileSidebarPageBridge } from "@/features/mobile-sidebar-page/utils/page-bridge/mobile-sidebar-page-bridge";
 import {
   addLoadedPageItems,
   createPageScope,
   getPageIdentity,
   isEntityOfPage,
-} from "@/features/mobile-sidebar-page/page-bridge/page-scope";
+} from "@/features/mobile-sidebar-page/utils/page-bridge/page-scope";
 import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
 
 const pageBridgeRuntime: PageBridgeRuntime = {

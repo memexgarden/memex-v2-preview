@@ -60,7 +60,7 @@
     "sync:claude-skill": "pnpm run sync:agent-plugins",
     "sync:memex-agent-skill": "pnpm run sync:agent-plugins",
     "gen:agent-action-catalog": "tsx scripts/build-tools/generate-agent-action-catalog.ts",
-    "gen:self-hosted-function-options": "node scripts/build-tools/generate-self-hosted-function-options.mjs && prettier --write server/src/features/cloud-functions/utils/generated-options.ts",
+    "gen:self-hosted-function-options": "node scripts/build-tools/generate-self-hosted-function-options.mjs && prettier --write server/src/features/core/live/generated-options.ts",
     "build:self-hosted:web": "pnpm --filter client run build:self-hosted:web",
     "build:self-hosted:runtime": "node scripts/checks/run-shared-check.mjs --no-confirm build-self-hosted-runtime node scripts/build-tools/build-self-hosted-runtime.mjs",
     "build:self-hosted": "pnpm run gen:self-hosted-function-options && pnpm run build:self-hosted:web && pnpm run build:self-hosted:runtime",

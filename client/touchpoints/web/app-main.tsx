@@ -1,27 +1,27 @@
 import "@/features/core/ui/app.css";
 import "@/features/ui-theme/fonts.css";
-import { hasStoredWebSessionHint } from "@/setup/web-session-hint";
-import { bootPrefetch } from "@/setup/boot-prefetch";
+import { hasStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
+import { bootPrefetch } from "@/features/core/live/setup/boot-prefetch";
 import {
   getFunctionsUrl,
   getApiUrl,
   getMemexWebRuntimeConfig,
-} from "@/setup/api-url";
+} from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   getCloudFunctionUrl,
   getPostgrestRpcUrl,
-} from "@/features/cloud-functions/services/function-request";
-import { CURRENT_USER_BOOT_BUNDLE_RPC } from "@app/common/features/users";
+} from "@/features/cloud-functions/utils/function-request";
+import { CURRENT_USER_BOOT_BUNDLE_RPC } from "@app/common/features/users/utils/current-user-boot-bundle";
 import { getDashboardRouteFromUrlPathname } from "@/features/dashboard/utils/dashboard-route-url";
-import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
+import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
-import { applyStoredReaderNotesWidth } from "@/features/content-viewer/storage/reader-notes-width";
+import { applyStoredReaderNotesWidth } from "@/features/content-viewer/storage/reader-notes-width-storage";
 import {
   lazyMarkdownContent,
   lazyMobileShareFlow,
   lazySearchResultCards,
-} from "@/ui-scripts/lazy-ui-modules";
+} from "@/features/core/live/ui/lazy-ui-modules";
 import {
   isSignUpProvider,
   SETUP_SIGN_IN_CHECK_PARAM,

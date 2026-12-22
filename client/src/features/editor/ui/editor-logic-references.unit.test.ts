@@ -3,26 +3,29 @@ import { Editor, type JSONContent } from "@tiptap/react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   PageEntity,
   TagEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
-import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
+import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import webPage from "@/features/testing/fixtures/content-types/web.json";
 import steveJobsVideo from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
 import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { setupContentScriptTestServices } from "@/services/content-script/tests";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import { MemexEditorLogic } from "../logic";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { MemexEditorLogic } from "./memex-editor-logic";
 import type { MemexEditorLogicProps } from "../types";
 
 /** A saved video, built from the captured YouTube fixture. */

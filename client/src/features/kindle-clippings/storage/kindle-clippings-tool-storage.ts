@@ -3,7 +3,7 @@ import type { BrowserStorageArea } from "@/features/local-storage/storage/types"
 import {
   LAST_IMPORT_STATE_ID,
   type StoredKindleClippingsImportState,
-} from "./import-state";
+} from "./types";
 
 const LAST_SUCCESSFUL_PARSE_STORAGE_KEY =
   "kindle-clippings-viewer:last-successful-parse-at";

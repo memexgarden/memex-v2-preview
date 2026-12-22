@@ -1,7 +1,7 @@
 import type {
   GetSaveContentBulkImportProgressInput,
   GetSaveContentBulkImportProgressOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { OperationContext } from "./operation-context";
 
 export async function subscribeToContentProcessingRealtime(

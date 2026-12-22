@@ -2,7 +2,7 @@ import type { StructuredVideoChapters } from "@app/common/features/page-interact
 import {
   normalizeStructuredVideoChapter,
   normalizeStructuredVideoChapters,
-} from "@app/common/features/page-interactions/utils/video-summary-data";
+} from "@app/common/features/core/utils/content/video-summary-data";
 import { jsonrepair } from "jsonrepair";
 import type { StructuredVideoChapterCandidate } from "./twitter-bot-chapter-reply-helpers";
 import { normalizeWhitespace } from "./chapter-transcript-windows";

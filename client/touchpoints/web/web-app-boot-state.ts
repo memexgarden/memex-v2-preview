@@ -4,16 +4,16 @@ import {
   isDashboardRootPath,
   isDashboardRootTarget,
 } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
+import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
 import { buildAuthPath, buildAuthRedirectPath } from "@/features/auth/types";
-import { isKindleImportAuthIntent } from "@/features/kindle-import/auth-intent";
+import { isKindleImportAuthIntent } from "@/features/kindle-import-routing/utils/auth-intent";
 import { normalizeTwitterBotDashboardTid } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
-import { isAnonymousLandingDemoSearch } from "@/features/demo-mode/config";
-import { parseOAuthCallbackUrl } from "@/features/auth/services/oauth-callback";
+import { isAnonymousLandingDemoSearch } from "@/features/demo-mode/utils/config";
+import { parseOAuthCallbackUrl } from "@app/common/features/core/utils/instance/oauth-callback";
 import { getMcpAppConnection } from "@/features/auth/services/mcp-app-session-service";
-import { hasStoredWebSessionHint } from "@/setup/web-session-hint";
+import { hasStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
 import {
   DEMO_MODE_QUERY_PARAM,
   normalizeDemoSlug,

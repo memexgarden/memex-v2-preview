@@ -5,7 +5,7 @@ import type {
   UpdateViewInput,
   ViewEntity,
 } from "@app/common/features/views/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { buildView, setupViewsRouteLogicTest } from "./test-views-route-logic";
 
 function profile(userId: string): PublicUserProfile {

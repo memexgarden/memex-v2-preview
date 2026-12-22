@@ -8,14 +8,14 @@ import { useSidebarMobileBrowserState } from "./use-sidebar-mobile-browser-state
 import { buildSidebarSurfaceContent } from "./sidebar-surface-content";
 import { SidebarSurfaces } from "./sidebar-surfaces";
 import { type FC, type ReactNode } from "react";
-import { type PhoneShellHostAdapter } from "@/features/in-page-ui/phone-shell/ui";
+import { type PhoneShellHostAdapter } from "@/features/in-page-ui/ui/phone-shell";
 
 /** Owns Sidebar browser subscriptions and lifecycle cleanup. */
 
 import type {
   MobileBrowserNavigationControls,
   SidebarRuntimeRenderMode,
-} from "@/features/in-page-ui/sidebar-runtime/types";
+} from "@/features/in-page-ui/ui/sidebar-runtime/types";
 import { SidebarLogicDependencies } from "./logic-state";
 
 // The sidebar subscribes to the global state it shows, so callers do not pass it.

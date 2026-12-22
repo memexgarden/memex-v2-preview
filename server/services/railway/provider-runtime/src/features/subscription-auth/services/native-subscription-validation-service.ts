@@ -1,8 +1,5 @@
-import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
-import {
-  MuseHost,
-  museCommandId,
-} from "../../provider-execution/utils/muse-host";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
+import { MuseHost, museCommandId } from "../../core/utils/muse-host";
 import { getRecord, getString } from "../../core/utils/record-fields";
 
 import type {

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ONBOARDING_MEMEX_WIKIPEDIA_URL,
   ONBOARDING_YOUTUBE_VIDEO_URLS,
-} from "@app/common/features/onboarding/constants";
-import { resolveOnboardingState } from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { resolveOnboardingState } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   setupResumeOverlayLogic,
   startedPath,

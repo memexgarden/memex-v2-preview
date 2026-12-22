@@ -167,7 +167,7 @@ As a last pass on any new or updated test, make sure passing tests do not leave 
 
 If a test intentionally triggers an expected console path, do not use ad hoc `vi.spyOn(console, ...).mockImplementation(() => {})` suppression.
 
-Use the shared helper in `common/src/features/testing/expected-console.ts`:
+Use the shared helper in `common/src/features/core/utils/expected-console.ts`:
 
 - `withExpectedConsoleCalls(...)` for scoped assertion + auto-restore
 - `installExpectedConsoleCallTracker(...)` for longer tests that need call count inspection

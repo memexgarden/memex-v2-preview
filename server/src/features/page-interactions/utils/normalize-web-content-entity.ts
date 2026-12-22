@@ -5,7 +5,7 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizePublishedAt } from "@app/common/features/page-interactions/utils/normalize-published-at";
+import { normalizePublishedAt } from "@app/common/features/core/utils/content/normalize-published-at";
 import type { NormalizeWebContentEntityOptions } from "../types";
 
 const clampExcessiveLineBreaks = (text: string): string =>

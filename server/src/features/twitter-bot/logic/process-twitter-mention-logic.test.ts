@@ -1,4 +1,4 @@
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, it } from "vitest";
 import {
   BOT_HANDLE,

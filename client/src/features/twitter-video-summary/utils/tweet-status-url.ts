@@ -1,5 +1,5 @@
-import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
-import { getTweetUrlFromElement } from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
+import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
 import { SUMMARY_BUTTON_CLASS } from "./summary-button-search";
 
 export function resolveTweetUrlForButton(params: {

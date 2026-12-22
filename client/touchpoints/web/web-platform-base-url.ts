@@ -1,7 +1,7 @@
 import {
   isLocalMemexHostname,
   isTunnelMemexHostname,
-} from "@/utils/memex-url-utils";
+} from "@/features/core/utils/memex-url-utils";
 import {
   HOSTED_MEMEX_PUBLIC_ORIGIN,
   type GlobalWithMemexWebRuntimeConfig,

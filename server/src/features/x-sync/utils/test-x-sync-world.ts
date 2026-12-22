@@ -1,4 +1,4 @@
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type { UserXApiAccess } from "../../twitter/types";
 import {
   createRecordedDeps,

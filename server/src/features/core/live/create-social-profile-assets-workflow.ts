@@ -1,4 +1,4 @@
-import { getSocialAvatarAssetPath } from "@app/common/features/social/utils/profile-assets";
+import { getSocialAvatarAssetPath } from "@app/common/features/social-media/utils/profile-assets";
 import {
   buildUnavatarUrl,
   hasStoredImageAssetPath,

@@ -1,4 +1,4 @@
-import { normalizeBookIsbns } from "@app/common/features/books/identity";
+import { normalizeBookIsbns } from "@app/common/features/core/utils/content/book-identity";
 import type { OpenLibraryDoc, OpenLibraryEditionDoc } from "../types";
 import type { BookMetadataPatch, BookProviderMatchConfidence } from "../types";
 import { toTrimmedString } from "./matching";

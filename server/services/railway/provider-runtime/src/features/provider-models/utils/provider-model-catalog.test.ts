@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
 import { ProviderModelCatalog } from "./provider-model-catalog";
 import {

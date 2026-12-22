@@ -25,7 +25,7 @@ import { Form } from "@/features/core/ui/coss/form";
 import { Input } from "@/features/core/ui/coss/input";
 import { RadioGroup } from "@/features/core/ui/coss/radio-group";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { ExternalLinkIcon } from "@/features/icons";
+import { ExternalLinkIcon } from "@/features/icons/ui";
 import { ChoiceRow } from "../choice-row";
 import { MemexGardenFrame } from "../memex-account/frame";
 import {

@@ -10,7 +10,7 @@ import {
 } from "./constants";
 import { flushSync } from "react-dom";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useObsidianCapabilities } from "@/ui-scripts/ui-capabilities";
+import { useObsidianCapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 import { shouldForceMobileActionSheetForCurrentWindow } from "./utils/mobile-open";
 import type { resolveResultCardContentProps } from "./result-card-content-props";

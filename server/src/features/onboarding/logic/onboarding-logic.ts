@@ -1,8 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
+import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/handlers/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { normalizeOnboardingPath } from "@app/common/features/onboarding/utils";
+import { normalizeOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { BackendLogicProps } from "~/features/core/handlers/types";
 import type { UsersAccountLogic } from "~/features/users/types";
 

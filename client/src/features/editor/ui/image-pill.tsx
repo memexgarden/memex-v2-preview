@@ -5,12 +5,12 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { pill, primary } from "./node-class-names";
 import { NodeViewWrapper } from "@tiptap/react";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
 import {
   type ImageContentEntity,
   type SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { getPublicImageUrl } from "@/utils/image-url";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import { MemexEditorContext } from "./contexts";
 import {
   useMemexEditorRuntime,
@@ -24,7 +24,7 @@ import {
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ImageReferencePillLogic } from "./image-reference-pill-logic";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 import { type MentionPillProps } from "./mention-pill-props";
 
 export const ImagePill: FC<

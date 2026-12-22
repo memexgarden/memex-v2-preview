@@ -1,4 +1,4 @@
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { KindleImportBridgeServiceInterface } from "../services/types";
 
 export const KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY = 4;

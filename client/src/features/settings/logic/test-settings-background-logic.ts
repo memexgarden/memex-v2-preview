@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import {
   SETTINGS_CONFIG,
   type UserSettings,

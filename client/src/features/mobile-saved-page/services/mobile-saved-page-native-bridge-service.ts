@@ -1,4 +1,4 @@
-import type { WindowWithMobileBridge } from "@/setup/api-url";
+import type { WindowWithMobileBridge } from "@/features/core/utils/api-url";
 import { deserializeRpcError } from "@/features/core/utils/rpc-error-serialization";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "./types";
 import {
@@ -14,7 +14,7 @@ import {
   type MobileSavedPageNativeMessage,
   type MobileSavedPageNativeState,
   type MobileSavedPageWebMessage,
-} from "../bridge-protocol";
+} from "@app/common/features/mobile-saved-page/utils/bridge-protocol";
 
 const SAVED_PAGE_REQUEST_TIMEOUT_MS = 20_000;
 // Native polls for 30 seconds before returning a result or a processing error.

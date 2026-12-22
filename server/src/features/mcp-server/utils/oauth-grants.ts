@@ -1,4 +1,4 @@
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   MCP_ACCESS_TOKEN_TTL_MS,

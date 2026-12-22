@@ -5,11 +5,11 @@ import {
   subscribeToSystemUIThemeChange,
   type UITheme,
   type UIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import {
   getBrowserDeviceInfoSnapshot,
   subscribeToBrowserDeviceInfo,
-} from "@/features/core/ui/device-info";
+} from "@/features/core/utils/device-info";
 import { areCacheValuesEqual } from "./cache-equality";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,

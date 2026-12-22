@@ -1,7 +1,7 @@
 import {
   buildViewerSidebarOpenEvent,
   getViewerSidebarRequestKey,
-} from "../viewer-sidebar-adapter";
+} from "../utils/viewer-sidebar-adapter";
 import {
   getCanonicalViewerContentEntityId,
   isUnsavedYoutubeViewerEntity,

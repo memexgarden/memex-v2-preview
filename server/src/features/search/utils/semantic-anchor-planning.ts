@@ -1,5 +1,5 @@
 import { isMemoryStyleSearchQuery } from "@app/common/features/search/utils";
-import { preprocessSearchQuery } from "@app/common/features/search/utils/search-query-text";
+import { preprocessSearchQuery } from "@app/common/features/core/utils/search/search-query-text";
 import {
   type SearchAnchorEmbedding,
   type SearchIntentConfidence,

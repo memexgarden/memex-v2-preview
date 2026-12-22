@@ -2,9 +2,9 @@ import type {
   ContentEntity,
   TwitterProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;

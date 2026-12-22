@@ -8,12 +8,12 @@ import type {
 import {
   mapInstagramMediaAssetIdDeterministic,
   mapSharedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import {
   getInstagramKindFromUrl,
   getInstagramPostShortcodeFromUrl,
   getInstagramProfileHandleFromUrl,
-} from "@app/common/utils/url-utils/instagram-url";
+} from "@app/common/features/social-media/utils/instagram-url";
 import type { InstagramServiceInterface } from "../types";
 
 type InstagramApiObject = Record<string, unknown>;

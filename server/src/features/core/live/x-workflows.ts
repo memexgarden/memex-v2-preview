@@ -5,8 +5,8 @@ import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure
 import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
 import { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import { parseTweetPayload } from "~/features/twitter/utils/parse-tweet-payload";
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
-import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
+import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import { XSyncLogic } from "~/features/x-sync/logic/x-sync-logic";
 import { type SaveXSyncBatch } from "~/features/x-sync/types";
 import { XSyncWebhookLogic } from "~/features/x-sync/logic/x-sync-webhook-logic";
@@ -25,7 +25,7 @@ import type {
   TwitterBotMentionRequestContext,
   TwitterBotWorkflow,
 } from "~/features/twitter-bot/types";
-import { backgroundWorkerServiceAuth } from "../handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../utils/background-worker-service-auth";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
 
 export function createTwitterLogic({

@@ -1,13 +1,13 @@
 import { MessagePanel } from "@/features/core/ui/components/message-panel";
-import { NotesListLogic } from "../notes-list-logic";
+import { NotesListLogic } from "./notes-list-logic";
 import type { NamedEntityAssociation } from "@app/common/features/named-entities/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   type SearchResultCardOverrides,
   type SearchResultEntity,
-} from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/ui-capabilities";
 import type { DashboardViewType } from "@/features/dashboard/types";
-import { CommentIcon } from "@/features/icons";
+import { CommentIcon } from "@/features/icons/ui";
 import type { ComponentProps } from "react";
 import type { Props } from "./notes-list-props";
 import { NotesListLoadingState } from "./notes-list-loading-state";

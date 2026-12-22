@@ -1,8 +1,8 @@
 import { exitSuggestion } from "@tiptap/suggestion";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import { mentionSuggestionPluginKey } from "../suggestion-extensions";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { mentionSuggestionPluginKey } from "./suggestion-extensions";
 import type { EditorPopupState } from "../types";
 import { handleEditorKeydown } from "./editor-keydown";
 import {

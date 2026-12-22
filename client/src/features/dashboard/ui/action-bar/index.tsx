@@ -2,27 +2,30 @@ import { useDomHost } from "@/features/core/logic/dom-host";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Button } from "@/features/core/ui/coss/button";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { isNativeAppShell } from "@/features/ui-environment/device-info";
+import { isNativeAppShell } from "@/features/core/utils/device-info";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import { useFeatureFlag } from "@/features/feature-flags/ui";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { TagPicker, useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { isDashboardImportProgressFinished } from "../../import-progress-model";
+import { useFeatureFlag } from "@/features/core/ui/components/feature-flag";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import {
+  TagPicker,
+  useUICapabilities,
+} from "@/features/core/live/ui/ui-capabilities";
+import { isDashboardImportProgressFinished } from "../../utils/import-progress-model";
 import {
   DashboardActionBarLogic,
   type DashboardActionBarProps as DashboardActionBarLogicInputs,
-} from "../../action-bar/logic";
+} from "../dashboard-action-bar-logic";
 import {
   selectCurrentPageHasNotes,
   selectIsCurrentPageSaved,
   useDashboardActionBarLogicInputs,
   useDashboardImportProgress,
-} from "../../action-bar/global-subscriptions";
+} from "./global-subscriptions";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   DashboardAddContentOverlay,
@@ -30,8 +33,8 @@ import {
   DashboardKindleInstallOverlay,
   DashboardAgentPluginSetupOverlay,
   DashboardKindleImportStartingOverlay,
-} from "../../action-bar/lazy-overlays";
-import { PuzzleIcon, XIcon } from "@/features/icons";
+} from "./lazy-overlays";
+import { PuzzleIcon, XIcon } from "@/features/icons/ui";
 import { DashboardActionBarAccountActions } from "./dashboard-action-bar-account-actions";
 import { DashboardActionBarIntegrationsPopover } from "./dashboard-action-bar-integrations-popover";
 import { DashboardActionBarPrimaryActions } from "./dashboard-action-bar-primary-actions";

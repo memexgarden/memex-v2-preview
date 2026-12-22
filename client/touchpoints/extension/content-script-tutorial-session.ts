@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 
 export async function startTutorialSession({
   bgModules,

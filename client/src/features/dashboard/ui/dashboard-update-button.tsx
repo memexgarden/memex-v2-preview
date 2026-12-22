@@ -1,7 +1,7 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { DashboardUpdateLogic } from "./dashboard-update-logic";
 
 export function DashboardUpdateButton(props: {

@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { getUserId } from "../utils/get-user-id";
 import { getContentEntitiesByRpc } from "./content-entity-query-storage";
 

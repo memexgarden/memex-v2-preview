@@ -1,8 +1,8 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { GlobalUIHost } from "./global-ui-host";
 import type { GlobalUIParts } from "./global-ui-parts";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 /** The methods that the reader of the global UI Logic gives to the UI. */
 export function createGlobalUIReaderMethods({

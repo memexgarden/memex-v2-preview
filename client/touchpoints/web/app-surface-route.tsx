@@ -1,5 +1,5 @@
 import { Suspense, useEffect, type FC, type ReactNode } from "react";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   type WebAppRouteModuleLoader,

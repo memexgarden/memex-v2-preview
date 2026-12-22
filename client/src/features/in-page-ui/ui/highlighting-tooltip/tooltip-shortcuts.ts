@@ -1,5 +1,5 @@
-import { isInsideEditor } from "@/utils/editor-detection";
-import { postMobileHotkeyDiagnostic } from "@/features/mobile-browser/ui/hotkey-diagnostics";
+import { isInsideEditor } from "@/features/core/utils/editor-detection";
+import { postMobileHotkeyDiagnostic } from "@/features/core/utils/mobile-hotkey-diagnostics";
 import {
   getShortcutPrimaryModifier,
   normalizeModifierKey,

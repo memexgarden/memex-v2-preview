@@ -2,14 +2,14 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import {
   fetchFaviconExhaustive,
   inferMimeTypeFromUrl,
-} from "@app/common/features/favicons/utils";
+} from "~/features/core/utils/fetch-favicon";
 import type { FaviconDiscoveryServiceInterface } from "@app/common/features/favicons/services/types";
-import { base64ToBytes } from "@app/common/utils/blob-utils";
+import { base64ToBytes } from "@app/common/features/core/utils/blob-utils";
 import { parse } from "tldjs";
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
-} from "@app/common/features/favicons/backend/types";
+} from "@app/common/features/favicons/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 interface FaviconFetcherLogicProps {

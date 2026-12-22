@@ -1,7 +1,7 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { TwitterProfileBioLink } from "@app/common/features/page-interactions/types";
-import { ResolvedImage } from "@/ui-scripts/ui-capabilities";
+import { ResolvedImage } from "@/features/core/live/ui/ui-capabilities";
 import { HighlightedText } from "../highlighted-text";
 import {
   getMarkdownListClass,

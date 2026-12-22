@@ -1,6 +1,6 @@
 import { backendLogger } from "../../core/live/backend-logger";
 import { createConsoleLogger } from "../../core/live/create-console-logger";
-import { parseIdleSleepMinutes } from "@app/common/utils/runtime-idle-sleep";
+import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
 import {
   IDLE_WAKER_WORKER_CHANNELS,
   nextScheduleSlotMs,

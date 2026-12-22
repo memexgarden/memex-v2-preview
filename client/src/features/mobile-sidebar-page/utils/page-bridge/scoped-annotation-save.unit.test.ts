@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { mapUserTextSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapUserTextSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   buildAnnotationEntity,
   buildPageEntity,

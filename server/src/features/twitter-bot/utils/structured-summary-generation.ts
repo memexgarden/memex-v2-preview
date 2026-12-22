@@ -1,7 +1,7 @@
 import { backendLogger } from "../../core/live/backend-logger";
 import { mapWithConcurrency } from "./twitter-bot-map-with-concurrency";
 import type { StructuredVideoSummary } from "@app/common/features/page-interactions/types";
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type {
   OpenRouterBillingContext,

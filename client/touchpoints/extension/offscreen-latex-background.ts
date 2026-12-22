@@ -3,8 +3,8 @@ import {
   MEMEX_OFFSCREEN_LATEX_RENDER,
   type LatexRenderRequestMessage,
   type LatexRenderResponseMessage,
-} from "@/utils/latex-renderer/extension-messages";
-import { ensureExtensionOffscreenRuntime } from "@/features/offscreen-runtime";
+} from "@/features/core/utils/latex-renderer/extension-messages";
+import { ensureExtensionOffscreenRuntime } from "@/features/offscreen-runtime/utils/extension-offscreen-runtime";
 import type { OffscreenDocumentServiceInterface } from "@/features/offscreen-runtime/types";
 
 function renderLatexInOffscreenDocument(

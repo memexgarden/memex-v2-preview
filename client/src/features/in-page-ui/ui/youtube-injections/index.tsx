@@ -34,25 +34,25 @@ import { createOverlayEnvironmentPortal } from "@/features/core/ui/components/ov
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { getInjectionShadowRoot } from "../host-shadow-root";
 import { isLandingYoutubeDemoInjectionSurface } from "../../utils/youtube-injection-surface";
 import { YouTubeInjectionLogic } from "./youtube-injection-logic";
 import { YouTubeInjectionViewLogic } from "./youtube-injection-view-logic";
 
 import type { ViewerYoutubeToolMode } from "@/features/content-viewer/types";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
-import { getNativeTitle } from "@/utils/native-title";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
+import { getNativeTitle } from "@/features/core/utils/native-title";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 import { VideoRangeSelector } from "../video-range-selector";
 
-import type { SidebarRuntimeRenderMode } from "@/features/in-page-ui/sidebar-runtime/types";
+import type { SidebarRuntimeRenderMode } from "@/features/in-page-ui/ui/sidebar-runtime/types";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { ScrollTextIcon } from "@/features/icons";
+import { ScrollTextIcon } from "@/features/icons/ui";
 
 export interface Props {
   compactReader?: boolean;

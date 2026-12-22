@@ -1,5 +1,5 @@
-import type { TablesInsert } from "@app/common/storage/database.types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { TablesInsert } from "@app/common/features/core/database/database.types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { SearchRewriteCacheRow } from "./types";
 

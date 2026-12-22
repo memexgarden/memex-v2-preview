@@ -13,12 +13,12 @@ import { resolveContentIdsWithinSharedScope } from "../utils/shared-content-scop
 import type {
   GetContentReferencesInput,
   GetContentReferencesOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import {
   isDeterministicUserOwnedContentType,
   mapUserOwnedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentEntityLookupRow } from "../storage/types";
 
 async function addPublicUserProfiles(

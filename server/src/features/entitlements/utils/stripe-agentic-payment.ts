@@ -1,4 +1,4 @@
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Effect } from "effect";
 import {

@@ -26,12 +26,12 @@ import {
   type ViewScopeV1,
   collectViewExpressionTagIds,
 } from "@app/common/features/views/types";
-import { normalizeViewConfiguration } from "@app/common/features/views/normalize";
+import { normalizeViewConfiguration } from "@app/common/features/views/utils/normalize";
 import {
   generateSecretToken,
   hashSecretToken,
-} from "@app/common/utils/secret-token";
-import type { TablesInsert } from "@app/common/storage/database.types";
+} from "@app/common/features/core/utils/secret-token";
+import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";

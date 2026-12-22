@@ -469,7 +469,7 @@ Stability: unstable (X video transcript fix 2026-11-24; 12 commits)
 
 ---
 
-## transcript-display (client/src/features/transcript-display)
+## transcript-display (client core/ui/components)
 
 Surfaces: inside reader-sidebar (web viewer, extension)
 Stability: stable (6 commits)

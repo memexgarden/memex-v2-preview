@@ -4,13 +4,13 @@ import type {
   SearchResultCacheRelevance,
   SearchResultCacheResourcesInputs,
   SearchResultCacheSnapshot,
-} from "./result-cache-resources-logic";
+} from "./search-result-cache-resources-logic";
 import type {
   SearchResultsListItem,
   SelectedSearchResultEntity,
 } from "./search-result-types";
 import { isSearchResultsPromoItem } from "./search-results-promos";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
 import {
   getContentEntityReferenceIds,
   toContentEntityReferences,

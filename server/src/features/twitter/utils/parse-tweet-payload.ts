@@ -2,10 +2,10 @@ import type {
   TweetContentEntity,
   TweetLink,
 } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { decodeHTML } from "@app/common/utils/html-utils";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
 import {
   getNestedValue,
   asRecord,

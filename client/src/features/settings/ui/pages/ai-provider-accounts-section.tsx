@@ -12,7 +12,7 @@ import { Field } from "@/features/core/ui/coss/field";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { AI_RUNTIME_PROVIDER_ICONS } from "../constants";
 import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
 import type { SettingsPageProps } from "./types";

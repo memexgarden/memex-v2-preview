@@ -1,6 +1,6 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { InstanceStorageMode } from "@app/common/features/self-hosting/storage-settings";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import type { InstanceStorageMode } from "@app/common/features/self-hosting/utils/storage-settings";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";

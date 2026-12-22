@@ -1,10 +1,13 @@
-import { extractTwitterImageAnalysisDescriptions } from "@app/common/features/twitter/utils/image-analysis";
+import { extractTwitterImageAnalysisDescriptions } from "@app/common/features/core/utils/social-media/twitter-image-analysis";
 import {
   extractTwitterVideoTranscriptGroups,
   flattenTwitterVideoTranscriptText,
-} from "@app/common/features/twitter/utils/video-transcripts";
+} from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import { selectPreferredSummaryText } from "../shared/localized";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import { packSocialTextIntoChunks } from "../shared/social-text-chunks";
 
 export function extractTwitterFtsText(row: Record<string, unknown>): string {

@@ -1,8 +1,8 @@
-import { getTemplateNestedValue as getNestedValue } from "@app/common/features/result-templates";
+import { getTemplateNestedValue as getNestedValue } from "@/features/obsidian/utils/render-markdown-template";
 import {
   flattenLocalizedSummaryText,
   flattenLocalizedTranscriptText,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import type { ObsidianImportContentType } from "./pull-import-definitions";
 import type { ObsidianPullImportRpcItem } from "./pull-import-response";
 import { isRecord, type UnknownRecord } from "./pull-import-values";

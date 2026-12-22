@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { UsersStorage } from "@app/common/features/users/storage";
+import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import {
   createUsersDatabase,
   operationOf,

@@ -1,6 +1,6 @@
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 
 export const SUMMARY_EXTRACTION_BLOCK_MIN_DURATION_SECONDS = 105;
 export const SUMMARY_EXTRACTION_BLOCK_MAX_DURATION_SECONDS = 120;

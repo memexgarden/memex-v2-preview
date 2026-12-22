@@ -4,8 +4,8 @@ import type {
   MouseEvent,
   ReactNode,
 } from "react";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
-import { DashboardRoute } from "../../event-router";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
+import { DashboardRoute } from "../../utils/event-router";
 import { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import { IconSource } from "@/features/icons/types";
 

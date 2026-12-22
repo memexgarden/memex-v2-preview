@@ -3,7 +3,7 @@ import {
   SEARCH_PERFORMANCE_HISTOGRAM_BOUNDS_MS,
   type SearchPerformanceSpeedTrends,
   type SearchPerformanceDistribution,
-} from "@app/common/features/search/performance-types";
+} from "@app/common/features/search-performance/types";
 
 const dayMs = 86400000;
 const end = Date.UTC(2026, 10, 30);

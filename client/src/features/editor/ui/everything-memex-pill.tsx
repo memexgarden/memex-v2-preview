@@ -7,7 +7,7 @@ import { useMemexEditorRuntime } from "./reference-pill-entities";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { EverythingMemexPillLogic } from "./everything-memex-pill-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 import { type MentionPillProps } from "./mention-pill-props";
 
 export const EverythingMemexPill: FC<

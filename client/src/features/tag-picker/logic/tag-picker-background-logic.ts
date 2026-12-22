@@ -1,8 +1,8 @@
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
-} from "@/background-worker/common";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+} from "@/features/core/live/background-worker/common";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   TagPickerBackgroundRemoteInterface,
   TagPickerEvent,
@@ -11,11 +11,11 @@ import type {
   SearchUserTagsParams,
   SearchUserTagsResult,
 } from "../types";
-import { DEFAULT_SPACE_BETWEEN } from "../utils";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { TaskQueue } from "@/utils/tasks";
-import { sleep } from "@/utils/sleep";
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
+import { DEFAULT_SPACE_BETWEEN } from "../utils/item-order";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { TaskQueue } from "@/features/core/utils/tasks";
+import { sleep } from "@/features/core/utils/sleep";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
 import type { TagPickerPreferencesStorage } from "../storage/tag-picker-preferences-storage";
 
 export interface TagPickerBackgroundState {}

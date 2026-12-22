@@ -16,9 +16,9 @@ import {
   DialogDescription,
 } from "@/features/core/ui/coss/dialog";
 import { useOverlay, type OverlaySurface } from "../overlay";
-import { ConfirmationDialogPlugin } from "./logic";
+import { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
-export { ConfirmationDialogPlugin } from "./logic";
+export { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
 interface ConfirmationDialogSurfaceProps {
   documentSurface?: OverlaySurface;

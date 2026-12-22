@@ -58,13 +58,13 @@ import type { KindleClippingsServiceInterface } from "../kindle-clippings/types"
 import type { LinkedInServiceInterface } from "../linkedIn/types";
 import type { CryptoServiceInterface } from "@app/common/features/core/services/types";
 import type { BackendSentryServiceInterface } from "../error-handling/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
-import type { UsersStorage } from "@app/common/features/users/storage";
-import type { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage";
-import type { BlogStorage } from "@app/common/features/blog/storage";
-import type { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { UsersStorage } from "@app/common/features/users/storage/users-storage";
+import type { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage/favicon-storage";
+import type { BlogStorage } from "@app/common/features/blog/storage/blog-storage";
+import type { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage/media-transcription-storage";
 import type { QueryTrackingStorageInterface } from "../query-tracking/storage/types";
-import type { OpenRouterCredentialStore } from "@app/common/features/entitlements/open-router-credentials";
+import type { OpenRouterCredentialStore } from "@app/common/features/entitlements/utils/open-router-credentials";
 import type { AnnotationsStorageInterface } from "../annotations/types";
 import type { UsersStorageInterface } from "../users/storage/types";
 import type {
@@ -76,7 +76,7 @@ import type { TwitterBotStorageInterface } from "../twitter-bot/storage/types";
 import type { EntitlementsAiBillingStorage } from "../entitlements/types";
 import type { AiBillingStorageInterface } from "../ai-billing/storage/types";
 import type { AIChatStorageInterface } from "@app/common/features/ai-chat/types";
-import type { TagPickerStorage } from "@app/common/features/tag-picker/storage";
+import type { TagPickerStorage } from "@app/common/features/tag-picker/storage/tag-picker-storage";
 import type { ContentBodyStorageInterface } from "../content-bodies/types";
 import type { FeaturebaseServiceInterface } from "../featurebase/services/types";
 import type { SearchServiceInterface } from "../search/services/types";

@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Table, TableHead } from "@/features/core/ui/coss/table";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type {
   DirectComparisonFeatureMatrixSection,
   DirectComparisonSupportedContentTypesSection,

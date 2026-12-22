@@ -1,6 +1,6 @@
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import { getOAuthScopesForProvider } from "@/features/auth/services/oauth-scopes";
-import { isLocalMemexHostname } from "@/utils/memex-url-utils";
+import { getOAuthScopesForProvider } from "@/features/auth/utils/oauth-scopes";
+import { isLocalMemexHostname } from "@/features/core/utils/memex-url-utils";
 
 export function getOAuthOptions({
   providerId,

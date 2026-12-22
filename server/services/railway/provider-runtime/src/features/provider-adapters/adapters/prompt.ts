@@ -1,6 +1,6 @@
 import type { AiExecutionRequest } from "../../core/types";
 import { AI_RUNTIME_CITATION_INSTRUCTION } from "@app/common/features/ai-runtime/types";
-import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/ai-runtime/source-prompt";
+import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/core/utils/ai/ai-runtime-source-prompt";
 
 /**
  * Builds only the current turn. Provider-native session state owns history,

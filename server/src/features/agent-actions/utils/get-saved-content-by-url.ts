@@ -1,7 +1,7 @@
 import type {
   AgentSource,
   AgentSourceAnnotation,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 

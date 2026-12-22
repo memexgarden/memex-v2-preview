@@ -18,7 +18,7 @@ import {
   logSearchDebug,
 } from "../../utils/search-debug-log";
 import type { SearchResultEntity } from "../../types";
-import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
+import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
 import { createEmptySearchResultsRelatedContent } from "../../utils/enrich-search-results-related-content";
 import { collectNestedTargetEntities } from "../../utils/nested-target-entities";
 

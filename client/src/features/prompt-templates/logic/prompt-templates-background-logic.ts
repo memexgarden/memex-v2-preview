@@ -3,7 +3,7 @@ import {
   asPromptTemplate,
   DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
   type PromptTemplateStorageRow,
-} from "@app/common/features/prompt-templates/storage";
+} from "@app/common/features/prompt-templates/storage/prompt-templates-storage";
 import type { PromptTemplateCollectionId } from "@app/common/features/prompt-templates/storage/types";
 import type {
   PromptTemplatesBackgroundRemoteInterface,
@@ -11,8 +11,8 @@ import type {
   PromptTemplatesBackgroundState,
   PromptTemplateWriteResult,
 } from "./types";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 
 export interface PromptTemplatesBackgroundDeps extends BackgroundModuleDeps {}
 

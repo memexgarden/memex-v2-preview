@@ -1,6 +1,6 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
+import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/utils/runtime-config";
 import type { SearchQualityWarning } from "@app/common/features/search/types";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminUpdateServiceInterface } from "./services/types";

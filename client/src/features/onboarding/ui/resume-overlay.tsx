@@ -18,21 +18,24 @@ import {
   EXTENSION_ONBOARDING_STARTED_PROGRESS_ID,
   isOnboardingTutorialUrl,
   isOnboardingYoutubeUrl,
-} from "@app/common/features/onboarding/constants";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
   getNextOnboardingStepId,
   getPreviousOnboardingStepId,
   isOnboardingOverlayHidden,
   normalizeOnboardingPath,
   resolveOnboardingState,
-} from "@app/common/features/onboarding/flow";
-import Icon from "@/features/icons/icon";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
+import Icon from "@/features/core/ui/components/icon";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 
-import { getMemexUrl, isMemexGetStartedPage } from "@/utils/memex-url-utils";
+import {
+  getMemexUrl,
+  isMemexGetStartedPage,
+} from "@/features/core/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ResumeOverlayLogic } from "./resume-overlay-logic";
@@ -48,7 +51,7 @@ import {
   isOnDisplayTutorialPage,
 } from "./tutorial-display-step";
 import type { OnboardingResumeOverlayProps } from "../types";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 import {
   OnboardingOverlayCard,
   type OnboardingCardConfig,

@@ -5,7 +5,7 @@ import type {
 import type {
   PreparePdfSourceUploadInput,
   PreparePdfSourceUploadOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export async function preparePdfSourceUpload(
   input: PreparePdfSourceUploadInput,

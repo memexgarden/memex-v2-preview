@@ -6,11 +6,11 @@ import { createViewerInitialState } from "./viewer-initial-state";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ViewerFileRequest } from "../types";
-import { downloadViewerPdf } from "./pdf-download-logic";
-import { buildViewerSidebarOpenEvent } from "../viewer-sidebar-adapter";
+import { downloadViewerPdf } from "./pdf-download";
+import { buildViewerSidebarOpenEvent } from "../utils/viewer-sidebar-adapter";
 import {
   getCanonicalViewerContentEntityId,
   shouldUseViewerEntityAsMetadataFallback,
@@ -39,7 +39,7 @@ import type {
 } from "./page-model";
 import { shouldRerenderHighlightsForSelectorCount } from "../utils/selector-count-change";
 import { showViewerBrowserTitle } from "../utils/viewer-browser-title";
-import { PdfToolbarPlugin } from "./pdf-toolbar-logic";
+import { PdfToolbarPlugin } from "./pdf-toolbar-plugin";
 
 /**
  * Owns the viewer page state: loading the document, auto-saving an unsaved

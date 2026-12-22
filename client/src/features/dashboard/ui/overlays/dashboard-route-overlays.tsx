@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { ContentEntityNotesOverlayProps } from "@/features/content-entity-actions/types";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import { getOverlayMeta } from "../../utils/dashboard-overlay-meta";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardLogic } from "../dashboard-logic";

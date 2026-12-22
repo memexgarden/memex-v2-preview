@@ -1,4 +1,4 @@
-import { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 
 export interface TutorialBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<TutorialBackgroundEvent> {
   setupTutorialSession(): Promise<{ uid: string }>;

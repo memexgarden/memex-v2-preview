@@ -9,13 +9,13 @@ import {
   selectPreferredStructuredVideoSummaryData,
   withStructuredVideoChapterData,
   withStructuredVideoSummaryData,
-} from "@app/common/features/page-interactions/utils/video-summary-data";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+} from "@app/common/features/core/utils/content/video-summary-data";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import {
   getYoutubeStructuredChaptersData,
   getYoutubePreferredStructuredSummaryData,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
 import type { TranscriptSourceBundle } from "./twitter-mention-transcript-sources";
 

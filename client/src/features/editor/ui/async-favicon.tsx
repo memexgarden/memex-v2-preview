@@ -1,7 +1,7 @@
 import { type FC } from "react";
 import { flexCenter } from "./node-class-names";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
-import { getFaviconByUrl } from "@/utils/favicon";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
+import { getFaviconByUrl } from "@/features/core/utils/favicon";
 import { useMemexEditorRuntime } from "./reference-pill-entities";
 
 export const AsyncFavicon: FC<{

@@ -6,12 +6,12 @@ import type {
   SavedContentEntityWithJob,
 } from "./types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   SaveContentReceiptInput,
   SaveContentReceiptOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+} from "@app/common/features/page-interactions/handlers/types";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { SaveOutboxRetryPlugin } from "./save-outbox-retry-plugin";
 import { ContentChangesSubscriptionsPlugin } from "./content-changes-subscriptions-plugin";
 import { registerCommandBridgeListener } from "../utils/command-bridge-listener";

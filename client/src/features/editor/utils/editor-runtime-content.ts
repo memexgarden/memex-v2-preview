@@ -1,7 +1,7 @@
 import type { Content, JSONContent } from "@tiptap/react";
 import { generateHTML } from "@tiptap/html";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import { convertEditorContentToRuntime } from "../t3-composer-content";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import { convertEditorContentToRuntime } from "./t3-composer-content";
 import type { MemexEditorDependencies, MemexEditorLogicProps } from "../types";
 import type { EditorContext } from "./live-editor";
 import { normalizeDocForStorage } from "./reference-storage";

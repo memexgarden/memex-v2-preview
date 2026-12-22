@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   MemexServicesCredential,
   MemexServicesOpenRouterPath,

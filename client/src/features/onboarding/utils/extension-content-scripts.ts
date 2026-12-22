@@ -1,5 +1,5 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { isMemexPage } from "@/utils/memex-url-utils";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { isMemexPage } from "@/features/core/utils/memex-url-utils";
 
 type ContentScriptDeps = Pick<
   BackgroundModuleDeps,

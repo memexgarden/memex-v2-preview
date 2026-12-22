@@ -1,4 +1,4 @@
-import { debounce } from "@/utils/debounce";
+import { debounce } from "@/features/core/utils/debounce";
 import {
   CHAPTER_SUMMARIZE_CONTAINER_ID,
   MOBILE_SPEED_CONTROL_CONTAINER_ID,

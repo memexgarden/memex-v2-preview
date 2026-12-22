@@ -2,7 +2,7 @@ import type { Plugin } from "vite";
 import {
   type ShadowRootCssEdit,
   undoShadowRootCssEdits,
-} from "../../src/features/ui-theme/shadow-root-css-edits";
+} from "../../src/features/ui-theme/utils/shadow-root-css-edits";
 
 // Asks for the shadow-root form of an inlined stylesheet:
 // `theme.css?inline&memex-shadow-root`.

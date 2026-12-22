@@ -3,8 +3,8 @@ import type { SearchComponentInnerProps } from "./search-component-props";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
-import { focusElementWithoutScroll } from "@/utils/focus-element-without-scroll";
-import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
+import { focusElementWithoutScroll } from "@/features/core/utils/focus-element-without-scroll";
+import { hasFocusElsewhere } from "@/features/core/utils/has-focus-elsewhere";
 import { useEffect } from "react";
 
 type UseSearchInputFocusEffectsInputs = {

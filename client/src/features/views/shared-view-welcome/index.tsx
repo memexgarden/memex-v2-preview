@@ -1,1 +1,0 @@
-export { SharedViewWelcome } from "./ui";

@@ -7,7 +7,7 @@ import type {
   BillingPlanId,
 } from "@app/common/features/entitlements/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import { isFreeTrialActive } from "@app/common/features/entitlements/free-trial";
+import { isFreeTrialActive } from "@app/common/features/core/utils/billing/free-trial";
 
 export type PublicPlanSelection = "trial" | "we-host" | "self-host";
 export type HostedBillingPeriod = "monthly" | "yearly" | "lifetime";

@@ -1,11 +1,11 @@
 import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
-import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime";
+import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime/services/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import type { AuthBackgroundEvent } from "@/features/auth/logic/types";
-import type { ImageSupportEvent } from "@/features/image-support/logic/types";
+import type { ImageSupportEvent } from "@/features/images/logic/types";
 import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

@@ -7,7 +7,7 @@ import {
   lazyResultCardActionMenu,
   lazyResultCardMobileActionSheet,
   lazyResultCardTemplateEditor,
-} from "@/ui-scripts/lazy-ui-modules";
+} from "@/features/core/live/ui/lazy-ui-modules";
 import type { ResultCardCore } from "./result-card-core";
 import type { ResultCardElements } from "./result-card-elements";
 import type { ResultCardPreloads } from "./result-card-preloads";

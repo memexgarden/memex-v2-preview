@@ -6,7 +6,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 
 export async function enrichContent(
   payload: EnrichContentInput,

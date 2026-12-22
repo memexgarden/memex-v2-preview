@@ -1,10 +1,10 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { NotesListLogic } from "../notes-list-logic";
+import { NotesListLogic } from "./notes-list-logic";
 import type { NotesSharePlugin } from "./notes-share-plugin";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { Props } from "./notes-list-props";
-import type { NotesListState } from "../logic-types";
+import type { NotesListState } from "../utils/logic-types";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 export function useNotesListOverlays(params: {
   props: Pick<Props, "canNavigateBack" | "onReferenceSearchStateChange">;

@@ -7,12 +7,12 @@ import type {
   NativeStateHomeManagerInterface,
   SessionLeaseParams,
 } from "../../provider-state/types";
-import { restoreNativeHomeBundle } from "../../provider-state/utils/native-home-bundle";
+import { restoreNativeHomeBundle } from "../../core/utils/native-home-bundle";
 import type {
   SubscriptionCredentialLease,
   SubscriptionCredentialOwner,
 } from "../../subscription-auth/types";
-import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type { ExecutionMcpProxy } from "./mcp-proxy";
 import type { ExecutionWorkspaceManager } from "./workspace-manager";
 import type { RuntimeProcessHandle } from "../types";

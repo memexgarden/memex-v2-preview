@@ -12,7 +12,7 @@ import {
   useResponsiveDialog,
 } from "@/features/core/ui/components/responsive-dialog";
 import { MemexGardenFrame } from "./frame";
-import type { MemexGardenFramePlugin } from "./frame-plugin";
+import type { MemexGardenFramePlugin } from "./memex-garden-frame-plugin";
 
 const TITLE = "memex.garden account";
 

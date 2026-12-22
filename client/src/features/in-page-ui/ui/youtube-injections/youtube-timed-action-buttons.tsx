@@ -1,6 +1,6 @@
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { CameraIcon, ClockIcon } from "@/features/icons";
+import { CameraIcon, ClockIcon } from "@/features/icons/ui";
 import type { ReactNode } from "react";
 import { TimedActionLabel } from "./timed-action-label";
 import { ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP } from "./constants";

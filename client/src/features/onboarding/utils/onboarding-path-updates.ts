@@ -1,10 +1,10 @@
-import { getOnboardingContentTypesForSelection } from "@app/common/features/onboarding/content-types";
+import { getOnboardingContentTypesForSelection } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
 import {
   applyOnboardingQuestionnaire,
   ONBOARDING_OVERLAY_PAUSED_PROGRESS_ID,
   resolveOnboardingState,
   validateOnboardingQuestionnaire,
-} from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 
 /**

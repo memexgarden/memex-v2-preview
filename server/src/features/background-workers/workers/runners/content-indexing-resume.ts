@@ -1,7 +1,7 @@
 import { createRunnerLogger } from "../../utils/runner-logger";
 import type { ContentIndexingStartupResumeResult } from "../../../search/logic/content-indexing-startup-resume-logic";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
-import { createContentIndexingStartupResumeLogic } from "../../../core/live/create-indexing-runner-logic";
+import { createContentIndexingStartupResumeLogic } from "../../../core/live/create-indexing-runners";
 import { createBackendServices } from "../../../core/live/backend-services";
 import { captureBackendSentryException } from "../../../core/errors/process-error-handler";
 import {

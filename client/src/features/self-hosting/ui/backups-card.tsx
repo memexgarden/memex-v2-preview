@@ -1,5 +1,5 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { InstanceBackupSettings } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
 import { Separator } from "@/features/core/ui/coss/separator";

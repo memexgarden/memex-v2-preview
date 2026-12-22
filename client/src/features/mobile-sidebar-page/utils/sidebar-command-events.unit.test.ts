@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createPageScope } from "../page-bridge/page-scope";
+import { createPageScope } from "./page-bridge/page-scope";
 import { buildAskAiEvent } from "./sidebar-command-events";
 
 it("opens Ask AI with the id that the page has in the library", () => {

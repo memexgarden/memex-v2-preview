@@ -9,9 +9,9 @@ import type {
   UploadUserAvatarOutput,
   UploadUserBannerInput,
   UploadUserBannerOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 
 export type UserProfileBackgroundEvent = Record<string, unknown>;
 

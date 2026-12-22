@@ -1,7 +1,7 @@
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
-} from "@app/common/features/favicons/backend/types";
+} from "@app/common/features/favicons/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

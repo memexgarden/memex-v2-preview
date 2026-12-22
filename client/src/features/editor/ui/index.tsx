@@ -4,15 +4,15 @@
 import { forwardRef, useContext, useEffect, useImperativeHandle } from "react";
 import type { Content } from "@tiptap/react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { MemexEditorLogic } from "../logic";
+import { MemexEditorLogic } from "./memex-editor-logic";
 import { useEditor, EditorContent } from "@tiptap/react";
 import type {
   MemexEditorLogicProps,
   MemexEditorProps,
   MemexEditorRef,
 } from "../types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   DepthContext,
   ExternalReferenceCountersContext,
@@ -20,8 +20,8 @@ import {
   MemexEditorRuntimeContext,
 } from "./contexts";
 import { MemexContentEntityResolverContext } from "./contexts";
-import { MentionPopup, TagPickerPopup } from "../suggestion-popups";
-import { getMemexEditorWrapperClassName } from "../editor-wrapper-class-name";
+import { MentionPopup, TagPickerPopup } from "./suggestion-popups";
+import { getMemexEditorWrapperClassName } from "../utils/editor-wrapper-class-name";
 import { RetainedEditorDocumentLogic } from "./retained-editor-document-logic";
 export {
   MemexReferenceChip,

@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { BackendDatabase } from "../../core/database/database";
 import { getEnv, requireEnv } from "../../core/utils/env";
-import { resolveApiRouting } from "./api-routing";
+import { resolveApiRouting } from "~/features/core/utils/api-routing";
 
 export function createRoutedDatabaseClient(
   fetchImpl = globalThis.fetch,

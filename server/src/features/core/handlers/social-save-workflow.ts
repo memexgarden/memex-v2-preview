@@ -12,7 +12,7 @@ import type {
   SaveContentProvider,
   PrefetchedXPost,
   PrefetchedXProfile,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export type SocialSaveWorkflow = RumbleSaveWorkflow & {
   syncSavedSocialPostTargets: LinkedPostOperations["syncSavedSocialPostTargets"];

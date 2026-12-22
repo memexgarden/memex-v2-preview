@@ -1,31 +1,31 @@
-import "../result-card-content.css";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import "@/features/core/ui/components/result-card-frame/result-card-content.css";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import {
   ChatThreadEntity,
   ContentEntity,
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
 import {
   getChatMessageEditorContent,
   getChatMessageMemexMetadata,
 } from "@app/common/features/ai-chat/types";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { IconSource } from "@/features/icons/types";
-import { SPECIAL_TAG_TYPE_TO_NAME } from "@app/common/features/page-interactions/constants";
+import { SPECIAL_TAG_TYPE_TO_NAME } from "@app/common/features/content-tags/types";
 import { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { detectContentType } from "@/utils/page-interactions";
+import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
 import { type ShortcutActionId } from "@app/common/features/users/types";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import { createContext } from "react";
 import {
   FAVICON_IMAGE_CACHE_TTL_MS,
   getFaviconCandidateSources,
-} from "../../../utils";
+} from "../../../utils/search-snippets";
 import { SearchResultEntity } from "../../search-container/logic";
 import { SearchSnippet } from "../../search-container/search-logic-types";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
@@ -38,7 +38,7 @@ import {
   PenIcon,
   Repeat2Icon,
   UsersIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export {
   getAnnotationEditorReferenceIds,

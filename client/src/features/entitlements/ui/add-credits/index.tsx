@@ -20,9 +20,9 @@ import {
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ContextualActionHeader } from "@/features/contextual-actions/ui";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+import { ContextualActionHeader } from "@/features/core/ui/components/contextual-actions/contextual-action-header";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import {
   AddCreditsLogic,
   type AddCreditsLogicState,
@@ -33,7 +33,7 @@ import {
   CircleCheckIcon,
   CoinsIcon,
   CreditCardIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 function formatPackCredits(pack: CreditPackOption): string {
   return `${pack.credits.toLocaleString("en-US")} credits`;

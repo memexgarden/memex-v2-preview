@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, onTestFinished } from "vitest";
-import type { PrepareImageUploadOutput } from "@app/common/features/images/functions/types";
-import type { PreparePdfSourceUploadOutput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { ObjectStorageService } from "@app/common/features/object-storage/service";
+import type { PrepareImageUploadOutput } from "@app/common/features/images/types";
+import type { PreparePdfSourceUploadOutput } from "@app/common/features/page-interactions/handlers/types";
+import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { createTestBackend } from "../../core/tests/api";
 import { requestJson } from "../../core/tests";
 

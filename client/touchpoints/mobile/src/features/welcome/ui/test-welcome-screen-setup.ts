@@ -6,7 +6,7 @@ import {
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/types";
 import { nativeTokensByColorTheme } from "~/features/core/ui/tokens";
-import { setupMobileAppTest } from "~/features/testing/setup";
+import { setupMobileAppTest } from "~/features/core/tests/setup";
 import { WelcomeScreenLogic } from "./welcome-screen-logic";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 

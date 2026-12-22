@@ -18,7 +18,7 @@ import {
   useNativeLogic,
   useNativeLogicValue,
 } from "~/features/core/logic/use-native-logic";
-import { useAppContext } from "~/features/global-ui-state";
+import { useAppContext } from "~/features/core/ui/native-app-context";
 import { MOBILE_WEBVIEW_ORIGIN_WHITELIST } from "../../mobile-webview-bridge";
 import {
   SavedPageHostLogic,

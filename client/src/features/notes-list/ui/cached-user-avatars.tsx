@@ -1,18 +1,18 @@
 import { type SyntheticEvent } from "react";
 import { UserProfileIdentity } from "@/features/core/ui/components/user-profile-identity";
-import { ProfileCard } from "@/features/profile-card/common-exports";
+import { ProfileCard } from "@/features/core/ui/components/profile-card/index";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { AvatarGroup, AvatarGroupCount } from "@/features/core/ui/coss/avatar";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import { useResolvedImageCandidate } from "@/features/image-support/ui/use-resolved-image-candidate";
-import { getSharedSourceParticipantName } from "../notes-list-display-model";
+import { getSharedSourceParticipantName } from "../utils/notes-list-display-model";
 function hideBrokenAvatar(event: SyntheticEvent<HTMLImageElement>) {
   event.currentTarget.hidden = true;
 }

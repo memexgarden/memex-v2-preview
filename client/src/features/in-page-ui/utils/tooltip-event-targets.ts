@@ -1,4 +1,7 @@
-import { isFormElement, isInsideEditor } from "@/utils/editor-detection";
+import {
+  isFormElement,
+  isInsideEditor,
+} from "@/features/core/utils/editor-detection";
 
 const PENDING_PDF_IMAGE_SELECTION_CREATION_GRACE_MS = 350;
 const PENDING_PDF_IMAGE_SELECTION_INTERACTION_PADDING_PX = 24;

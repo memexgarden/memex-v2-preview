@@ -4,7 +4,7 @@ import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { SearchIcon } from "@/features/icons";
+import { SearchIcon } from "@/features/icons/ui";
 
 type SearchComposerBodyProps = { props: SearchComponentInnerProps } & Pick<
   ReturnType<typeof getDashboardLayoutFlags>,

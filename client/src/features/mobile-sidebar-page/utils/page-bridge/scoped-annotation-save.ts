@@ -1,12 +1,12 @@
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { OptionsContextType } from "@/options-script/types";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
-import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
+import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import {
   canCreateWithId,
   getAuthorizedSelectorIds,
@@ -16,7 +16,7 @@ import {
   isAuthorizedNewImageLink,
   isSelectorIdOfPage,
   reserveCreationId,
-} from "../../page-bridge/page-scope";
+} from "./page-scope";
 import {
   boundedHtml,
   hasAliasFields,
@@ -29,8 +29,8 @@ import {
   requireStringList,
   SELECTOR_NON_METADATA_FIELDS,
   withoutFields,
-} from "../../page-bridge/scoped-module-sanitizers";
-import { ENTITY_ALIAS_FIELDS } from "../../page-bridge/state-sync";
+} from "./scoped-module-sanitizers";
+import { ENTITY_ALIAS_FIELDS } from "./state-sync";
 import type {
   ResolvedMobileSidebarPageScope,
   PageHelperScopeAccess,

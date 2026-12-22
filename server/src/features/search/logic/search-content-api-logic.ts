@@ -4,7 +4,7 @@ import {
   getContentEntityReferenceIds,
   type TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { serializeCompactTagEntity } from "@app/common/features/page-interactions";
+import { serializeCompactTagEntity } from "@app/common/features/core/utils/content/compact-tag";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import type {
   SearchContentRawOutput,
@@ -13,7 +13,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
-import type { SearchRemainingUsageBalance } from "@app/common/features/search/logic";
+import type { SearchRemainingUsageBalance } from "@app/common/features/search/utils/stream-search";
 import type {
   FunctionHandlerDeps,
   SearchLogicDeps,

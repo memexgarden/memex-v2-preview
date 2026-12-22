@@ -1,6 +1,6 @@
-import type { JSONContent } from "../../types/tiptap-json-content";
+import type { JSONContent } from "../core/types/tiptap-json-content";
 import type { AIModelSelection } from "../entitlements/types";
-import type { SaveContentUnsavedReference } from "../page-interactions/cloud-functions/types";
+import type { SaveContentUnsavedReference } from "../page-interactions/handlers/types";
 import type { ContentEntity } from "../page-interactions/types";
 
 type AgentThreadTargetType = "chatThread";

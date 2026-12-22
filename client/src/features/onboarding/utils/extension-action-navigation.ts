@@ -1,12 +1,12 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import {
   isMemexGetStartedPage,
   isMemexUrl,
   getMemexUrl,
-} from "@/utils/memex-url-utils";
-import { buildSharedExternalUrlPath } from "@app/common/features/sharing/shared-link-url";
-import { detectContentType } from "@/utils/page-interactions";
-import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/onboarding/extension-progress";
+} from "@/features/core/utils/memex-url-utils";
+import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
+import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/extension-onboarding-progress";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 
 export function setupExtensionInstallAuthNavigation({

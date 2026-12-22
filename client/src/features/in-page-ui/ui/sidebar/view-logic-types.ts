@@ -1,8 +1,8 @@
-import type { PhoneShellHostAdapter } from "@/features/in-page-ui/phone-shell/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { PhoneShellHostAdapter } from "@/features/in-page-ui/ui/phone-shell/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { MobileActionSidebarBridgeServiceInterface } from "@/features/mobile-browser/types";
 import type { SidebarLogicState } from "./logic-state";
-import type { SidebarDisplayMode } from "./sidebar-mode";
+import type { SidebarDisplayMode } from "../../utils/sidebar-mode";
 
 export interface SidebarViewState {
   isMoreMenuOpen: boolean;

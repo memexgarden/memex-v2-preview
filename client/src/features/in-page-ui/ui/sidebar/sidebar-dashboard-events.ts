@@ -1,4 +1,4 @@
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   SidebarLogicDependencies,
   SidebarLogicState,

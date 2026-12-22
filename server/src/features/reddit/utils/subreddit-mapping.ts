@@ -2,7 +2,7 @@ import type {
   BannerMediaEntry,
   SubredditContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import type {
   RedditSubredditInfoResponse,
   UnsavedSubredditContentEntity,

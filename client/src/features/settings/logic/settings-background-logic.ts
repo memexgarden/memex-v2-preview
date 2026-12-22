@@ -20,15 +20,15 @@ import type {
 } from "@app/common/features/twitter/types";
 import type { ExtensionManagementServiceInterface } from "../services/types";
 import type { SettingsLocalStorage } from "../storage/settings-local-storage";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import {
   maskOpenRouterApiKey,
   sanitizeOpenRouterApiKeyForClientSettings,
   sanitizeUserSettingsForProfileCache,
-} from "@app/common/features/users/settings-storage";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import { setActionRibbonOrder } from "../utils/action-ribbon-settings";
 import { arePersistedSettingsEqual } from "../utils/persisted-settings";

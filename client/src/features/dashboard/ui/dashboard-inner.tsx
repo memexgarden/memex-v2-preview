@@ -3,7 +3,7 @@ import { type CSSProperties } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { DashboardActionBar } from "./action-bar";
 import { DashboardMobileActionFooter } from "./dashboard-mobile-action-footer";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
 import type { DashboardInnerProps } from "../types";
 import { DASHBOARD_COLUMN_RESIZE_HANDLE_WIDTH } from "../utils/dashboard-layout-constants";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";

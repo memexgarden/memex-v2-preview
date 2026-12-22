@@ -5,8 +5,8 @@ import type {
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { StoredKindleClippingsImportState } from "../storage/import-state";
+import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { StoredKindleClippingsImportState } from "../storage/types";
 import { KindleClippingsToolLandingLogic } from "./kindle-clippings-tool-landing-logic";
 import type { KindleClippingsToolLandingLogicDependencies } from "./kindle-clippings-tool-landing-types";
 

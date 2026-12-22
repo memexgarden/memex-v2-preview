@@ -16,9 +16,9 @@ import type {
   ConnectSelfHostedInstanceInput,
   MemexServicesAccount,
 } from "@app/common/features/memex-services/types";
-import { StorageChanges } from "@app/common/storage/types";
-import { BackgroundModuleRemoteInterface } from "@/background-worker/common";
-import type { RpcCallOptions } from "@/features/web-extension-rpc";
+import { StorageChanges } from "@app/common/features/core/database/types";
+import { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
 export type EntitlementsBackgroundEvent = {
   type: "entitlementsStorageChanges";

@@ -1,17 +1,17 @@
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/page-interactions/utils/required-media-ready";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
+import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/core/utils/content/required-media-ready";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import type { ReaderSidebarContent } from "../types";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/current-tweet-video";
-import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
-import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
+import { findCurrentTweetVideoElement } from "@/features/social-media/utils/current-tweet-video";
+import { findCurrentSocialPostVideoElement } from "@/features/social-media/utils/social-post-video";
+import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
 import {
   getFirstVideoTranscript,
   hasUnloadedVideoTranscript,

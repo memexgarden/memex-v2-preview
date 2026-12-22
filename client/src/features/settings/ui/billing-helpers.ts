@@ -4,7 +4,7 @@ import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-
 import {
   isLifetimeBillingPlan,
   resolveBillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 const FALLBACK_BILLING_URL = "https://memex.garden/dashboard?pricing=1";
 export function getFallbackBillingSummary(params: {
   entitlements: UsageEntitlement | null | undefined;

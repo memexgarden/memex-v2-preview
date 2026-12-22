@@ -10,12 +10,12 @@ import type {
   UserProfileSocialLinks,
   UserSettings,
 } from "@app/common/features/users/types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import type {
-  AiRuntimeProvider,
   AiRuntimeTaskKind,
   AiRuntimeTaskPreference,
-} from "@app/common/features/ai-runtime";
-import type { MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
+} from "@app/common/features/ai-runtime/services/types";
+import type { MemexHandleValidationResult } from "@/features/core/utils/memex-handle-profile-edit";
 import type { ProfileEditSnapshot } from "../utils/settings-profile-edit";
 
 export interface SettingsLogicState {

@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { isFeatureFlagEnabled } from "@app/common/features/feature-flags";
+import { isFeatureFlagEnabled } from "@app/common/features/core/utils/settings/feature-flag-access";
 import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
 import { isEmulator } from "../../core/utils/env";
 import { FeatureFlagAccessError, type FeatureFlagsLogicDeps } from "../types";

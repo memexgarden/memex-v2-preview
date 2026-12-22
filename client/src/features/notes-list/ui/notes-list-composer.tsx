@@ -1,9 +1,9 @@
 import type { Props } from "./notes-list-props";
-import type { useUIContext } from "@/ui-scripts/context-provider";
+import type { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { useNotesListLogics } from "./use-notes-list-logics";
-import { isXUrl } from "../notes-list-display-model";
-import { isSocialPostContentType } from "@app/common/features/page-interactions/utils/required-media-ready";
-import { getSocialVideoPostTypeForUrl } from "@/features/media-transcription/utils/social-post-video";
+import { isXUrl } from "../utils/notes-list-display-model";
+import { isSocialPostContentType } from "@app/common/features/core/utils/content/required-media-ready";
+import { getSocialVideoPostTypeForUrl } from "@/features/social-media/utils/social-post-video";
 import { type ReactNode } from "react";
 import { TooltipProvider } from "@/features/core/ui/coss/tooltip";
 import {
@@ -11,16 +11,16 @@ import {
   ToggleGroupItem,
 } from "@/features/core/ui/coss/toggle-group";
 import type { Content } from "@tiptap/react";
-import { NotesListLogic } from "../notes-list-logic";
+import { NotesListLogic } from "./notes-list-logic";
 import type { AnnotationRelatedAnnotationsFilter } from "../types";
-import { NotesListViewLogic } from "../notes-list-view-logic";
+import { NotesListViewLogic } from "./notes-list-view-logic";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { AnnotationEditor } from "@/ui-scripts/ui-capabilities";
+import { AnnotationEditor } from "@/features/core/live/ui/ui-capabilities";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { AtSignIcon, CommentIcon } from "@/features/icons";
+import { AtSignIcon, CommentIcon } from "@/features/icons/ui";
 import { NoteEditorFooter } from "./note-editor-footer";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 

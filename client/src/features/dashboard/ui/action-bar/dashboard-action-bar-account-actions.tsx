@@ -7,24 +7,24 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { LOW_CREDIT_REMINDER_THRESHOLDS_MICROS } from "@app/common/features/entitlements/constants";
+import { LOW_CREDIT_REMINDER_THRESHOLDS_MICROS } from "@app/common/features/core/utils/billing/content-save-prices";
 import {
   formatCredits,
   formatCreditsCompact,
   getTotalUsageBalanceMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
-import { MessagesSquareIcon, SettingsIcon, XIcon } from "@/features/icons";
+} from "@app/common/features/core/utils/billing/usage-balance";
+import { MessagesSquareIcon, SettingsIcon, XIcon } from "@/features/icons/ui";
 import { useResolvedImageCandidateWithBgModules } from "@/features/image-support/ui/use-resolved-image-candidate";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import { getHostedMemexUrl } from "@/utils/memex-url-utils";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import { getHostedMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
 
 export const DashboardActionBarAccountActions = ({
   logic,

@@ -1,5 +1,5 @@
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 import {
   MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
   MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,

@@ -17,7 +17,7 @@ import type {
   AuthBackgroundRemoteInterface,
   AuthBackgroundState,
 } from "./types";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { UserDoc } from "@app/common/features/users/types";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 import type { TwitterClaimDashboardNotice } from "../types";

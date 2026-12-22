@@ -4,8 +4,8 @@ import type {
   InstanceStorageMode,
   InstanceStorageSettings,
   InstanceStorageUpdate,
-} from "@app/common/features/self-hosting/storage-settings";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+} from "@app/common/features/self-hosting/utils/storage-settings";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
 

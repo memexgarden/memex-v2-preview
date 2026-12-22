@@ -7,7 +7,7 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { TagSelectorLogic } from "./logic";
 import type { AutoTaggingTagPickerRenderer } from "../types";
-import { PlusIcon } from "@/features/icons";
+import { PlusIcon } from "@/features/icons/ui";
 
 type TagSelectorProps = {
   tags: TagEntity[];

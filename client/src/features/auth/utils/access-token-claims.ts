@@ -1,4 +1,4 @@
-import { isResponseObject } from "@app/common/utils/response-object";
+import { isResponseObject } from "@app/common/features/core/utils/response-object";
 
 function accessTokenClaims(token: string): unknown {
   const [, payload] = token.split(".");

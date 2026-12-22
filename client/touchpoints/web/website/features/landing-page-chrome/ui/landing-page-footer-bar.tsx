@@ -1,7 +1,7 @@
 import memexLogoUrl from "@/files/icons/memexlogosolid.svg";
 import { Button } from "@/features/core/ui/coss/button";
 import type { FC } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 
 export const LandingPageFooterBar: FC = () => (
   <div className="flex flex-wrap items-center justify-between gap-6">

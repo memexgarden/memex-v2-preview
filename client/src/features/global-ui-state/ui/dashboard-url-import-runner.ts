@@ -1,17 +1,17 @@
 import { Effect } from "effect";
-import { isSaveCreditsErrorCode } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import {
   detectContentType,
   getContentIdForUrl,
-} from "@app/common/features/page-interactions/utils";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { isAccountChangedError } from "@/features/auth/utils/require-current-account";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
 } from "../types";
-import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
+import { savePdfUrlToLibrary } from "@/features/global-ui-state/utils/save-pdf-url";
 import { getImportableWebUrl } from "./importable-web-url";
 import {
   getUrlImportCreditFailureMessage,

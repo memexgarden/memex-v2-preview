@@ -27,7 +27,7 @@ import {
 import {
   parseMobileBrowserBridgeMessage,
   parseMobilePageBridgeMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "~/features/welcome/utils/mobile-browser-bridge";
 import type {
   MobileBrowserBridgeMessage,
   MobilePageBridgeMessage,

@@ -1,5 +1,8 @@
-import { AUTH_PATH, DASHBOARD_PATH } from "@/features/app-entry-points/paths";
-import { hasStoredWebSessionHint } from "@/setup/web-session-hint";
+import {
+  AUTH_PATH,
+  DASHBOARD_PATH,
+} from "@/features/app-entry-points/utils/paths";
+import { hasStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -12,16 +15,16 @@ import {
   resolveUIThemePreference,
   subscribeToSystemUIThemeChange,
   type UITheme as StoredUITheme,
-} from "@/utils/ui-theme-bootstrap";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import {
   CommentIcon,
   HeartIcon,
   PlugIcon,
   ScrollTextIcon,
   TagIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 type LandingPageSectionId = string;
 type BooleanStateSetter = (

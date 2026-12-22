@@ -3,7 +3,7 @@ import type {
   ShortcutActionId,
   UserSettings,
 } from "@app/common/features/users/types";
-import { postMobileHotkeyDiagnostic } from "@/features/mobile-browser/ui/hotkey-diagnostics";
+import { postMobileHotkeyDiagnostic } from "@/features/core/utils/mobile-hotkey-diagnostics";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
 
 type ShortcutPageDeps = Pick<

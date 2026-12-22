@@ -13,7 +13,7 @@ import type {
   InstagramContentEntity,
   InstagramProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeInstagramMediaEntries } from "@/features/instagram/utils/media";
+import { normalizeInstagramMediaEntries } from "@/features/core/utils/social-media/instagram-media";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";
 import { buildSocialMediaPreviewItems } from "../result-cards/utils/social-media-preview-grid";
 import {

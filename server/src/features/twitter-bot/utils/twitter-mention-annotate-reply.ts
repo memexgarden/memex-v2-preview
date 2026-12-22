@@ -1,4 +1,4 @@
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
 import type {
   ProcessTwitterMentionResult,

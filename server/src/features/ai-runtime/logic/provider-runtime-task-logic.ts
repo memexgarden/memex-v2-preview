@@ -1,16 +1,14 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime/services/types";
+import { AIProviderConnectionRequiredError } from "@app/common/features/core/errors/ai-connection-errors";
 import {
-  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-  AIProviderConnectionRequiredError,
-} from "@app/common/features/ai-runtime";
-import {
+  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/model-selection";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+} from "@app/common/features/ai-runtime/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { BackendServicesModules } from "../../core/types";
-import { drainAiExecutionStream } from "@app/common/features/ai-runtime/provider-runtime-service";
+import { drainAiExecutionStream } from "@app/common/features/ai-runtime/utils/drain-ai-execution-stream";
 import type {
   ProviderRuntimeTaskInput,
   ProviderRuntimeTaskResult,

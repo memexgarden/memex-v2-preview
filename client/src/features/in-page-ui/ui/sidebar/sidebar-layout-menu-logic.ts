@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { SIDEBAR_LAYOUTS, type SidebarLayout } from "./sidebar-mode";
+import { SIDEBAR_LAYOUTS, type SidebarLayout } from "../../utils/sidebar-mode";
 
 interface SidebarLayoutMenuState {
   triggerElement: HTMLButtonElement | null;

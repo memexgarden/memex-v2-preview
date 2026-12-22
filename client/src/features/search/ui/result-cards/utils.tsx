@@ -1,4 +1,4 @@
-import "./result-card-content.css";
+import "@/features/core/ui/components/result-card-frame/result-card-content.css";
 import { Checkbox } from "@/features/core/ui/coss/checkbox";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
@@ -13,7 +13,7 @@ import {
 import { marked, type Token, type Tokens } from "marked";
 import type { TwitterProfileBioLink } from "@app/common/features/page-interactions/types";
 
-import { ResolvedImage } from "@/ui-scripts/ui-capabilities";
+import { ResolvedImage } from "@/features/core/live/ui/ui-capabilities";
 import { HighlightedText } from "./highlighted-text";
 import {
   getMarkdownListClass,

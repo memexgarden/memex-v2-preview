@@ -1,4 +1,4 @@
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 
 export interface QueryTrackingStorageInterface {
   createUserQueryEvent(input: UserQueryEventStorageInput): Promise<string>;

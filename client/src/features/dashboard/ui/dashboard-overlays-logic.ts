@@ -2,7 +2,7 @@ import { DomHost } from "@/features/core/logic/dom-host";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { SettingsComponentHandle } from "@/features/settings/types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import type { DashboardRouteActions } from "../types";
 import type { DashboardOverlayType } from "../utils/dashboard-overlay-meta";
 

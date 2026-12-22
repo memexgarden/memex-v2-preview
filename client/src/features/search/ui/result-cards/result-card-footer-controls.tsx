@@ -12,7 +12,7 @@ import { MenuTrigger } from "@/features/core/ui/components/responsive-menu";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { ResultCardNotesButton } from "./note-presence";
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 
 export const buildResultCardFooterControls = ({
   footerOverride,

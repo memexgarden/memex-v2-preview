@@ -3,8 +3,8 @@ import type {
   SearchIntentConfidence,
   SearchPhraseGroup,
 } from "@app/common/features/search/types";
-import { parseSearchDateFilter } from "@app/common/features/search/utils/query-date-filter";
-import { normalizeNamedEntityQueryMentions } from "@app/common/features/named-entities/query";
+import { parseSearchDateFilter } from "@app/common/features/core/utils/search/search-query-date-filter";
+import { normalizeNamedEntityQueryMentions } from "@app/common/features/core/utils/search/named-entity-query-mentions";
 import type { ChatSearchNeedDecision, SearchRewriteResult } from "../types";
 
 const CHAT_SEARCH_PLANNER_MAX_QUERIES = 4;

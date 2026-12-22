@@ -1,7 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
-import type { StorageModules } from "@/storage/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { StorageModules } from "@/features/core/live/storage/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ErrorCaptureServiceInterface } from "./services/types";
 import type { ConnectionServiceInterface } from "@/features/connection/services/types";
 import type { AppAuthServiceInterface } from "@/features/auth/services/types";

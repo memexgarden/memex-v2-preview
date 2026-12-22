@@ -1,10 +1,10 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { setupInstalledExtensionSelfUninstallBridge } from "@/features/settings/extension-uninstall-bridge";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { setupInstalledExtensionSelfUninstallBridge } from "@/features/settings/utils/extension-uninstall-bridge";
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
-import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/content-script/command-bridge";
-import { createRpcClient } from "@/features/web-extension-rpc";
-import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/transports/web-extension";
+import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/utils/content-script-command-bridge";
+import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 
 /** Connects a Memex page to the extension. Returns the function that disconnects it. */
 export function mountMemexPageBridges(

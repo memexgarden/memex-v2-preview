@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
-import { UsersStorage } from "@app/common/features/users/storage";
+import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
+import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import {
   createUsersDatabase,
   operationOf,

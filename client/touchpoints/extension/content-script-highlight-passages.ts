@@ -1,6 +1,6 @@
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
-import { TextQuoteAnchor } from "@/features/annotations/anchoring/types";
-import type { ContentPageSiteToolsLogic } from "@/features/webmcp/content-script";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
+import { TextQuoteAnchor } from "@/features/annotations/utils/anchoring-types";
+import type { ContentPageSiteToolsLogic } from "@/features/webmcp/logic/content-page-site-tools-logic";
 
 type HighlightPassages = ConstructorParameters<
   typeof ContentPageSiteToolsLogic

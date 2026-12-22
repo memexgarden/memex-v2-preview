@@ -2,11 +2,11 @@ import type {
   KindleClippingEntry,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import { normalizeDateFromFreeText } from "@app/common/utils/normalize-date-from-free-text";
+import { normalizeDateFromFreeText } from "@app/common/features/core/utils/normalize-date-from-free-text";
 import type {
   KindleClippingsDateFilterFromPreset,
   KindleClippingsDateFilterToPreset,
-} from "../storage/import-state";
+} from "../storage/types";
 import type {
   KindleClippingsDatePresetOption,
   KindleClippingsToolLandingLogicState,

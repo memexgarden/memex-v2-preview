@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from "react";
 import {
   captureTwitterTimelineScrollAnchor,
   scheduleTwitterTimelineScrollAnchorRestore,
-} from "@/features/twitter/utils.ts/timeline-scroll-anchor";
+} from "@/features/social-media/utils/timeline-scroll-anchor";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { Mode, SidebarLogic } from "./sidebar-logic";
 

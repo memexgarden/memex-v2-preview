@@ -2,9 +2,9 @@ import { MenuShortcut } from "@/features/core/ui/components/responsive-menu";
 import { KeyDisplayLogic } from "@/features/core/ui/components/key-display/logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { ADD_CONTENT_MENU_ACTIONS } from "../../action-bar/logic";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
-import { BotIcon, EyeIcon, FileIcon, LinkIcon } from "@/features/icons";
+import { ADD_CONTENT_MENU_ACTIONS } from "../dashboard-action-bar-logic";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
+import { BotIcon, EyeIcon, FileIcon, LinkIcon } from "@/features/icons/ui";
 import type { ListMenuItem } from "./dashboard-action-bar-types";
 
 const addContentMenuDetails = {

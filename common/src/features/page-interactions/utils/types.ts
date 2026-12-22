@@ -1,5 +1,8 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import type { SpecialTagType, TagType } from "../constants";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import type {
+  SpecialTagType,
+  TagType,
+} from "@app/common/features/content-tags/types";
 
 export type CompactTagEntity = {
   id: string;

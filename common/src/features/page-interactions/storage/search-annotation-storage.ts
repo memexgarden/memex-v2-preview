@@ -8,20 +8,20 @@ import {
 import type {
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { mapTimestamps } from "@app/common/storage/database-helpers";
-import { normalizeContentEntityForUi } from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/database/database-client-types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
+import { normalizeContentEntityForUi } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import {
   SearchResultProjection,
   projectContentEntity,
   getRequiredSearchResultContentId,
-} from "../utils/search-result-projection";
-import { isChunkSelectorEntity } from "../utils/chunk-selector-detection";
+} from "@app/common/features/core/utils/search/search-result-projection";
+import { isChunkSelectorEntity } from "@app/common/features/core/utils/search/chunk-selector-detection";
 import {
   parseHybridSearchContentEntityReferences,
   parseHybridSearchReferencedEntityPayloads,
-} from "../utils/hybrid-search-row-mapping";
+} from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
 import { HybridSearchRow } from "../utils/types";
 import { getUserId } from "../utils/get-user-id";
 import type { ContentEntityRelationshipRow } from "./types";

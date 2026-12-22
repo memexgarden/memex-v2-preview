@@ -1,6 +1,6 @@
 // Rows built from untyped Firestore documents are cast to the insert type of
 // their table at each write; Postgres checks the columns.
-import type { Json } from "@app/common/storage/database.types.ts";
+import type { Json } from "@app/common/features/core/database/database.types.ts";
 import type { WrapperDeps } from "../_shared/wrapper.ts";
 import {
   MIGRATION_EXECUTION_KEY,

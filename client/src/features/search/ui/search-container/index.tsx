@@ -34,18 +34,18 @@ import { useSearchResultsKeyboardNavigation } from "./use-search-results-keyboar
 import { useSearchResultsListModel } from "./use-search-results-list-model";
 import { useSearchResultsScrollReset } from "./use-search-results-scroll-reset";
 import { useSearchToolbarPopovers } from "./use-search-toolbar-popovers";
-import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/context-sidebar/types";
+import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/core/ui/components/context-sidebar/types";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/core/utils/settings/feature-flag-access";
 import {
   NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
   SHARING_VIEWS_FEATURE_FLAG_ID,
@@ -73,7 +73,7 @@ export {
   getMobileSharedItemsFromPayload,
   type MobileSharedPayloadItem,
 } from "./mobile-share";
-export type { DragSelectionRect } from "./drag-selection-logic";
+export type { DragSelectionRect } from "./search-drag-selection-logic";
 export const hasSharedSearchRefinements = (params: {
   current: SharedSearchScopeDefinition;
   sharedBase: SharedSearchScopeDefinition;

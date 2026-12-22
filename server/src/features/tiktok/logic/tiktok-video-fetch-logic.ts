@@ -6,9 +6,9 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { getTiktokMediaAssetPath } from "../utils/asset-paths";
 import { parseWebVttTranscript } from "../utils/parse-webvtt-transcript";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type {
   TiktokVideoFetchDeps,
@@ -17,7 +17,7 @@ import type {
 import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
-} from "@app/common/features/tiktok/utils/media";
+} from "@app/common/features/core/utils/social-media/tiktok-media";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 type TiktokApiObject = Record<string, unknown>;

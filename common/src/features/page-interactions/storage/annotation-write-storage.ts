@@ -1,6 +1,6 @@
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { toCommonJson } from "../utils/content-entity-row-normalization";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import {
   resolveContentEntityIdForUser,
   findLibraryEntryId,

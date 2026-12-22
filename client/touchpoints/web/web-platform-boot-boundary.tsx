@@ -7,22 +7,22 @@ import {
   startWebsiteGlobalLogic,
 } from "./frontend-app";
 import type { FC, ReactNode } from "react";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
 import {
   ExtUIContextProvider,
   useUIContext,
-} from "@/ui-scripts/context-provider";
-import { OptionsContextProvider } from "@/options-script/context-provider";
-import type { OptionsContextType } from "@/options-script/types";
+} from "@/features/core/live/ui/context-provider";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { isForcedMobileDashboard } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { ErrorBox } from "@/features/in-page-ui/ui/error-box";
-import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
+import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
 import {
   getDemoModeFromSearch,
   isAnonymousLandingDemoSearch,
-} from "@/features/demo-mode/config";
+} from "@/features/demo-mode/utils/config";
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";

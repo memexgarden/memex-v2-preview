@@ -1,4 +1,4 @@
-import { memexCreatePairingCodeResponseSchema } from "@app/common/features/self-hosting/pairing";
+import { memexCreatePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
 import type { ExtensionPairingServiceInterface } from "../types";
 
 export class ExtensionPairingService implements ExtensionPairingServiceInterface {

@@ -1,4 +1,4 @@
-import { getJwtSubject } from "~/utils/jwt";
+import { getJwtSubject } from "~/features/core/utils/jwt";
 import {
   buildMobileSharedPayload,
   MobileSharedPayloadItem,

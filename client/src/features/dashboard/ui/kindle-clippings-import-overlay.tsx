@@ -1,5 +1,5 @@
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   Card,
   CardHeader,
@@ -18,7 +18,7 @@ import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-c
 import { KindleClippingsToolLoaderLogic } from "./kindle-clippings-tool-loader-logic";
 import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 type LandingLogicInputs = ConstructorParameters<
   KindleClippingsToolModule["LandingLogic"]

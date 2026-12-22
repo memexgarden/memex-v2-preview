@@ -1,5 +1,8 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { resolvablePromise, type Resolvable } from "@/utils/resolvable";
+import {
+  resolvablePromise,
+  type Resolvable,
+} from "@/features/core/utils/resolvable";
 
 type NoDeps = Record<string, never>;
 type ExtensionOAuthResult = { isNewUser?: boolean } | void;

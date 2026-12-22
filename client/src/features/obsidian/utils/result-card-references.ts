@@ -8,7 +8,7 @@ import {
 import {
   findAnnotationTargetReferenceId,
   getAnnotationReferenceContentIds,
-} from "@app/common/features/annotations/util/reference-content-ids";
+} from "@app/common/features/core/utils/content/reference-content-ids";
 
 export interface MemexResultCardReferences {
   contentEntityIds: ContentEntityReference[];

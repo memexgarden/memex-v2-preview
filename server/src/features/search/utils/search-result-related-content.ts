@@ -3,7 +3,7 @@ import {
   type ContentEntity,
   getContentEntityReferenceIds,
 } from "@app/common/features/page-interactions/types";
-import { compileAnnotationWithReferences } from "@app/common/features/annotations";
+import { compileAnnotationWithReferences } from "@app/common/features/core/utils/content/compile-annotation-with-references";
 import type {
   ReferencesByResultId,
   SearchResultAnnotation,

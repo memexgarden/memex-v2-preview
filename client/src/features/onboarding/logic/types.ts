@@ -1,6 +1,6 @@
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
+import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/handlers/types";
 import type {
   OnboardingContentType,
   OnboardingActionEvent,

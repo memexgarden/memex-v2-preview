@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { normalizeErrorMessage } from "./auto-tagging-manager-helpers";
 import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
 

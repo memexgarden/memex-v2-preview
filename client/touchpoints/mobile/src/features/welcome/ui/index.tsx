@@ -9,7 +9,7 @@ import {
   useNativeLogic,
   useNativeLogicInstance,
 } from "~/features/core/logic/use-native-logic";
-import { useAppContext } from "~/features/global-ui-state";
+import { useAppContext } from "~/features/core/ui/native-app-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   RootContainer,

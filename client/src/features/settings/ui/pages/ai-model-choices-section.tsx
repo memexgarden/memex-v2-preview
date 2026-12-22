@@ -15,7 +15,7 @@ import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtim
 import {
   getTaskPreferenceModelSelectionValue,
   listProviderRuntimeModelOptions,
-} from "@app/common/features/ai-runtime/model-catalog";
+} from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 import {
   Select,
   SelectTrigger,
@@ -29,7 +29,7 @@ import {
   SETTINGS_AI_RUNTIME_TASK_KINDS,
 } from "../constants";
 import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
-import { RotateCwIcon } from "@/features/icons";
+import { RotateCwIcon } from "@/features/icons/ui";
 import { ProviderModelLabel } from "./provider-model-label";
 import type { SettingsPageProps } from "./types";
 

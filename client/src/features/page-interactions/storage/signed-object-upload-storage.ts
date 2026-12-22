@@ -1,4 +1,4 @@
-import { getUploadLimitError } from "@app/common/features/object-storage/utils/object-storage-error";
+import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 import { SignedObjectUploadError } from "../utils/signed-object-upload-error";
 
 export interface SignedObjectUploadStorageInterface {

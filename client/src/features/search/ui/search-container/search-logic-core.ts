@@ -5,7 +5,7 @@ import type {
   TaskName,
 } from "@app/common/features/core/logic/logic";
 import type { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
-import type { SearchFilterFoldingPlugin } from "./filter-folding-logic";
+import type { SearchFilterFoldingPlugin } from "./search-filter-folding-plugin";
 import type { SearchPerformanceTracker } from "./search-performance-tracker";
 import type {
   SearchLogicEvents,

@@ -3,9 +3,9 @@ import { Button } from "@/features/core/ui/coss/button";
 import { ComposerActionGroup } from "@/features/core/ui/coss/composer";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { CheckIcon, XIcon } from "@/features/icons";
+import { CheckIcon, XIcon } from "@/features/icons/ui";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
-import { AnnotationVoiceInput } from "@/ui-scripts/ui-capabilities";
+import { AnnotationVoiceInput } from "@/features/core/live/ui/ui-capabilities";
 import type { RefObject } from "react";
 
 export const AnnotationSearchEditorFooter = ({

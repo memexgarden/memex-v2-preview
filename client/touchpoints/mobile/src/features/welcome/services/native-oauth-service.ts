@@ -3,10 +3,10 @@ import {
   getOAuthTwoFactorChallenge,
   OAuthTwoFactorRequired,
   parseOAuthCallbackUrl,
-  toAuthSessionPayload,
-} from "@app/common/features/auth";
+} from "@app/common/features/core/utils/instance/oauth-callback";
+import { toAuthSessionPayload } from "@app/common/features/core/utils/instance/memex-auth-payload";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { calculateSha256Base64 } from "../../../utils/sha256";
+import { calculateSha256Base64 } from "../../core/utils/sha256";
 import type { NativeOAuthProvider, NativeOAuthServiceInterface } from "./types";
 
 type GoogleSigninApi =

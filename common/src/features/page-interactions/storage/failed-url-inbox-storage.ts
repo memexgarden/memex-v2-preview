@@ -3,10 +3,10 @@ import type {
   CommonDatabase,
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { detectContentType } from "@app/common/features/page-interactions/utils";
-import { mapTimestamps } from "@app/common/storage/database-helpers";
+} from "@app/common/features/core/database/database-client-types";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
+import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
 
 const FAILED_URL_INBOX_SOURCES: FailedUrlInboxEntry["source"][] = [
   "mobile-share",

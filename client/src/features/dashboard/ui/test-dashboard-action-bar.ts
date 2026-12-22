@@ -1,19 +1,22 @@
 import { onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import type { KindleImportBackgroundEvent } from "@/features/kindle-import/logic/types";
 import {
   type GlobalUIHarnessRemote,
   setupGlobalUILogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import {
   DashboardActionBarLogic,
   type DashboardActionBarProps,
-} from "../action-bar/logic";
+} from "./dashboard-action-bar-logic";
 
 /**
  * A DashboardActionBarLogic on a global UI Logic without a signed-in user.

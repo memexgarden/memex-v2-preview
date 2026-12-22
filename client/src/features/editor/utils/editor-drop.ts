@@ -1,8 +1,8 @@
-import { extractImageUrlFromElement } from "../drag-image-utils";
+import { extractImageUrlFromElement } from "./drag-image-utils";
 import {
   normalizeDroppedImageUrl,
   showUnsupportedImageDropError,
-} from "../dropped-image-utils";
+} from "./dropped-image-utils";
 import { insertAndUploadImage } from "./editor-image-upload";
 import { insertReferenceContent } from "./insert-editor-reference";
 import { type EditorContext, getCurrentLiveEditor } from "./live-editor";

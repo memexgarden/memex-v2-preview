@@ -1,11 +1,11 @@
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { toCommonJson } from "../../core/utils/to-common-json";
-import { getReturnedContentEntityId } from "../../page-interactions/utils/get-returned-content-entity-id";
+import { getReturnedContentEntityId } from "../../core/utils/get-returned-content-entity-id";
 import { SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY } from "../../page-interactions/utils/types";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { withForcedRetryProcessing } from "../../page-interactions/utils/with-forced-retry-processing";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
+import { withForcedRetryProcessing } from "../../core/utils/with-forced-retry-processing";
 import { annotationTextBeforeRelationships } from "./annotation-images";
 import type { MemexV1ProjectedAnnotation } from "./contracts";
 import { MigrationLeaseLostError } from "./migration-lease";

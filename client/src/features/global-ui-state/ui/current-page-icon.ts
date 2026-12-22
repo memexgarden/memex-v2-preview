@@ -6,7 +6,7 @@ import {
   ImageIcon,
   PlayIcon,
   PlusIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 /** The icon that shows the type of a content entity. */
 export const getCurrentPageIcon = (

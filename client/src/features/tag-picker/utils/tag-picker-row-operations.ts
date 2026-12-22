@@ -1,6 +1,6 @@
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { createTagReferenceId } from "@app/common/features/annotations/types";
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
 import type { ViewListItem } from "@app/common/features/views/types";
 import {

@@ -76,7 +76,7 @@ to every component.
 
 Injected UI renders in a shadow root. Mount it through the shared shadow-DOM
 mount, which calls `attachUiStylesToShadowRoot` from
-`client/src/features/ui-theme/shadow-root-styles.ts`; content-viewer iframes use
+`client/src/features/ui-theme/utils/shadow-root-styles.ts`; content-viewer iframes use
 `attachUiStylesToDocument`. Do not add a separate stylesheet to a shadow root.
 That call applies the foundation sheet and every chunk utility sheet that has
 registered, including sheets of lazy chunks that load later.

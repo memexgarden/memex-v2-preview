@@ -1,24 +1,24 @@
-import { getUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
+import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import { isEmulator } from "@/utils/env";
-import type { OptionsScriptEvent } from "@/options-script/events";
-import type { OptionsScriptRemoteInterface } from "@/options-script/types";
-import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { isEmulator } from "@/features/core/utils/env";
+import type { OptionsScriptEvent } from "@/features/core/live/options-script/events";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
 import type {
   ContentEntity,
   PdfContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { CachedContentEntity, ExtGlobalUIState } from "../types";
-import { BaseGlobalUILogic } from "./base-logic";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import { BaseGlobalUILogic } from "./base-global-ui-logic";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
 import type {
   ExtUIProps,
   ExtUIDependencies,
   ExtUIPlugins,
 } from "./global-ui-logic-types";
-import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
+import { savePdfUrlToLibrary } from "@/features/global-ui-state/utils/save-pdf-url";
 
 export interface OptionsScriptGlobalUIState extends ExtGlobalUIState {}
 

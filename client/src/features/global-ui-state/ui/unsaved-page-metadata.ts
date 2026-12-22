@@ -2,8 +2,8 @@ import type {
   ContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
-import type { CachedContentEntity } from "./base-logic";
+import { normalizeCurrentPageTitle } from "@/features/core/utils/current-page-title";
+import type { CachedContentEntity } from "./base-global-ui-logic";
 import type {
   ContentScriptGlobalUIState,
   Dependencies,

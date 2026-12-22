@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { createSubscriptionLogins } from "@/features/app-runtime/create-subscription-logins";
+import { createSubscriptionLogins } from "@/features/core/live/create-subscription-logins";
 import AuthPage from "@/features/auth/ui/auth-page";
 
 const subscriptionLogins = createSubscriptionLogins();

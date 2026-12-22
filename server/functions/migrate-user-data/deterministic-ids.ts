@@ -1,5 +1,5 @@
 import { validate as isUuid, v5 } from "uuid";
-import { UUID_NAMESPACE } from "../../../common/src/features/ids/uuid-namespace.ts";
+import { UUID_NAMESPACE } from "../../../common/src/features/ids/utils/uuid-namespace.ts";
 import { parseLegacyImageIdentifier } from "./legacy-images.ts";
 import {
   DETERMINISTIC_USER_OWNED_CONTENT_TYPES,

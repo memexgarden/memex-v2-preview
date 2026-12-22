@@ -1,5 +1,5 @@
 import { onTestFinished, vi } from "vitest";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import {
@@ -9,7 +9,7 @@ import {
   lazyResultCardMobileActionSheet,
   lazyResultCardTemplateEditor,
   lazyTagPicker,
-} from "@/ui-scripts/lazy-ui-modules";
+} from "@/features/core/live/ui/lazy-ui-modules";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { ResultCardLogicDependencies } from "./logic-state";
 import { ResultCardShellLogic } from "./result-card-shell-logic";

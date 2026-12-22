@@ -1,10 +1,10 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import type { KindleImportBook } from "@app/common/features/books/kindle-import";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import type { KindleImportBook } from "@app/common/features/books/types";
 import type {
   SaveContentBatchInput,
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   EnrichKindleClippingsBooksOutput,
   KindleClippingBookMetadata,

@@ -3,7 +3,7 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { ReferencesByResultId } from "@app/common/features/cloud-functions/services/types";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import { appendYamlBlock } from "./format-llm-search-output-helpers";
 import {
   type MaybeContentEntity,

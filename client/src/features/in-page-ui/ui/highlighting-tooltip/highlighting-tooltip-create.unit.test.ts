@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ONBOARDING_MEMEX_WIKIPEDIA_URL } from "@app/common/features/onboarding/constants";
-import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
+import { ONBOARDING_MEMEX_WIKIPEDIA_URL } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/core/ui/components/shared-composer/types";
 import {
   clearDocument,
   createTooltip,

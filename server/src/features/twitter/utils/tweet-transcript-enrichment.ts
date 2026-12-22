@@ -8,7 +8,7 @@ import { extractTweetVideoTranscriptSourceMap } from "./parse-tweet-payload";
 import { isTwitterDirectVideoHlsPlaylistUrl } from "./transcript-source-urls";
 import { resolveUserXApiAccess } from "./user-x-api-access";
 import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 import type { MentionedTwitterProfilesResult } from "./tweet-profile-enrichment";
 
 export type TranscriptEligibleTwitterMediaEntry =

@@ -27,9 +27,9 @@ import {
   MOBILE_GLASS_TOP_ICON_CLASS,
 } from "@/features/core/ui/mobile-glass";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
-import { ArrowDownUpIcon, CircleAlertIcon } from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { InlineErrorBox } from "@/features/ui-components/inline-error-box";
+import { ArrowDownUpIcon, CircleAlertIcon } from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
+import { InlineErrorBox } from "@/features/core/ui/components/inline-error-box/index";
 
 type SelectionCountControlProps = Pick<
   ReturnType<typeof useSearchComponentInnerCore>,

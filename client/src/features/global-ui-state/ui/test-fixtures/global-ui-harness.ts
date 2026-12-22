@@ -10,16 +10,19 @@ import {
   type UserDoc,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
-import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
+import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { setupContentScriptTestServices } from "@/services/content-script/tests";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 
 class TestGlobalUILogic extends OptionsScriptGlobalUILogic {
   /** Runs the global state load of the Logic when it initializes. */

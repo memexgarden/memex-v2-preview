@@ -3,7 +3,7 @@ import type {
   KindleClippingBookMetadata,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import type { StoredKindleClippingsImportState } from "../storage/import-state";
+import type { StoredKindleClippingsImportState } from "../storage/types";
 import type {
   KindleClippingsToolLandingLogicDependencies,
   KindleClippingsToolLandingLogicState,

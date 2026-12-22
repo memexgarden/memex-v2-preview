@@ -4,9 +4,9 @@ import {
   getMemexHandleProfileEditIssue,
   type MemexHandleProfileEditIssue,
   type MemexHandleValidationResult,
-} from "@/utils/memex-handle-profile-edit";
+} from "@/features/core/utils/memex-handle-profile-edit";
 
-export type { MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
+export type { MemexHandleValidationResult } from "@/features/core/utils/memex-handle-profile-edit";
 
 export interface MemexHandleFieldLogicState {
   issue: MemexHandleProfileEditIssue | null;

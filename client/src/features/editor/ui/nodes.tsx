@@ -21,7 +21,7 @@ import {
 } from "./reference-pill-entities";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { MemexReferenceChip } from "./reference-chip";
-import { type ReferenceNodeViewProps } from "../reference-node-view";
+import { type ReferenceNodeViewProps } from "../utils/reference-node-view";
 import { YOUTUBE_TIMESTAMP_REFERENCE_TYPES } from "./youtube-reference-logic";
 import { shouldHideCurrentContentReferenceBlock } from "./reference-identity-logic";
 import { type MentionPillProps } from "./mention-pill-props";
@@ -40,7 +40,7 @@ import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ReferenceHoverLogic } from "./reference-hover-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { PencilIcon, XIcon } from "@/features/icons";
+import { PencilIcon, XIcon } from "@/features/icons/ui";
 
 const createMentionDispatcher = (isBlock: boolean) => {
   const MentionDispatcher: FC<ReferenceNodeViewProps> = (props) => {

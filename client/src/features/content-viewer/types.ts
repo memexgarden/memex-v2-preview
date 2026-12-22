@@ -5,11 +5,11 @@ import type {
 } from "@/features/core/logic/react-types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
-import type { OptionsContextType } from "@/options-script/types";
-import type { ContentViewerFilesStorageInterface } from "./storage";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ContentViewerFilesStorageInterface } from "./utils/file-cache-key";
 
 interface ViewerAdapterCapabilities {
   textHighlights: boolean;

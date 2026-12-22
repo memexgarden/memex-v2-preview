@@ -1,6 +1,6 @@
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { resolveEntityFromCache } from "@/utils/content-entity";
+import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
 import {
   collectAnnotationText,
   containsAnnotationReferenceNode,

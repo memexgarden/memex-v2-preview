@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AiExecutionEvent } from "@app/common/features/ai-runtime";
+import type { AiExecutionEvent } from "@app/common/features/ai-runtime/services/types";
 import { corsHeaders } from "../../core/utils/request-headers";
 import { encodeNdjson } from "../../core/utils/http";
 import type {

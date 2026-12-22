@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import {
   toRecord,
   normalizeStringIds,

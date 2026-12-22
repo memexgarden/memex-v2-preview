@@ -1,14 +1,14 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
+import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
 import { mountPageHelperTools } from "../page-helper/mount-page-tools";
 import {
   createViewerContentFrameBridgeTransport,
   VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
   type ViewerContentBridgeConfig,
   type ViewerContentBridgeFrameErrorReport,
-} from "@/features/content-viewer/live-web-bridge";
+} from "@/features/content-viewer/utils/live-web-bridge";
 import { VIEWER_CONTENT_BRIDGE_SYNC_MODULE } from "@/features/content-viewer/types";
-import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback";
+import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback-error-handling-service";
 import { installMobilePageHelperHost } from "../page-helper/bridge";
 import { LinkedInPostTagPickerBridge } from "@/features/linkedin/ui/post-tag-picker-bridge";
 

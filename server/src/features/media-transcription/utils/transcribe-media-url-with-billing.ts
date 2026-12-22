@@ -8,7 +8,7 @@ import type {
   TranscriptionProvider,
   TranscriptionQuality,
 } from "@app/common/features/transcription/types";
-import { getTranscriptionProviderForQuality } from "@app/common/features/transcription/billing";
+import { getTranscriptionProviderForQuality } from "@app/common/features/core/utils/billing/transcription-billing";
 
 const SPEAKER_ID_DIRECT_XAI_MAX_DURATION_SECONDS = 45 * 60;
 const LONG_MEDIA_TRANSCRIPTION_REQUEST_TIMEOUT_MS = 30 * 60 * 1000;

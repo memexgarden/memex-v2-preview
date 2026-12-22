@@ -1,5 +1,5 @@
 import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
-import { createFakeBackend } from "../../core/live/workflows-test-deps";
+import { createFakeBackend } from "../../core/live/test-fake-backend";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { SearchL1Cache } from "./search-l1-cache";
 import { SearchSessionStore } from "./search-session-store";

@@ -1,7 +1,7 @@
 import { vi } from "vitest";
-import { TagsGlobalLogicPlugin } from "../logic-plugin";
+import { TagsGlobalPlugin } from "./tags-global-plugin";
 
-type PluginDeps = ConstructorParameters<typeof TagsGlobalLogicPlugin>[0];
+type PluginDeps = ConstructorParameters<typeof TagsGlobalPlugin>[0];
 
 export const ROOT = "root-id";
 
@@ -99,7 +99,7 @@ export function setup(overrides: Record<string, unknown> = {}) {
     events: { emitDetached: vi.fn() },
     ...overrides,
   };
-  const plugin = new TagsGlobalLogicPlugin(deps as unknown as PluginDeps);
+  const plugin = new TagsGlobalPlugin(deps as unknown as PluginDeps);
   return { plugin, deps, global, pageInteractions, folders };
 }
 
@@ -111,7 +111,7 @@ export async function setupLoaded(overrides: Record<string, unknown> = {}) {
   return context;
 }
 
-export function memberIds(plugin: TagsGlobalLogicPlugin, folderId: string) {
+export function memberIds(plugin: TagsGlobalPlugin, folderId: string) {
   return plugin.state.tagFolders[folderId].members.map((member) => member.id);
 }
 

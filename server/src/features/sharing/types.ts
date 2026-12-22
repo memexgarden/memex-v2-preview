@@ -46,7 +46,7 @@ import type {
   SharedSearchScopeRefinement,
   SharedLibraryEntryContentType,
 } from "@app/common/features/sharing/types";
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type { SearchContentInput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 

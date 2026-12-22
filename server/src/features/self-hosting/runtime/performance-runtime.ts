@@ -7,7 +7,7 @@ import {
   type MemexPerformanceSettingValue,
   type MemexPerformanceSettingsDocument,
   type MemexPerformanceStatusResponse,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 import performanceProfilesJson from "../../../../launcher/performance-profiles.json" with { type: "json" };
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError } from "./http";

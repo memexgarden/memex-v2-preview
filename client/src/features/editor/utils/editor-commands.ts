@@ -2,7 +2,7 @@ import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
 } from "@/features/dashboard/types";
-import { executeEditorCommandRequest } from "../editor-command-runner";
+import { executeEditorCommandRequest } from "./editor-command-runner";
 import { isAskAiDebugEnabled } from "./ask-ai-debug";
 import type { EditorActions } from "./editor-actions";
 import type { EditorContext } from "./live-editor";

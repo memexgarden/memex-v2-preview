@@ -1,8 +1,8 @@
 import type { CSSProperties, ElementType, ReactNode } from "react";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { isDirectUiSafeImageUrl } from "@/utils/direct-ui-safe-image-url";
+import { isDirectUiSafeImageUrl } from "@/features/image-support/utils/direct-ui-safe-image-url";
 import { CachedImageLogic } from "./cached-image-logic";
 import {
   useResolvedImageCandidateWithBgModules,

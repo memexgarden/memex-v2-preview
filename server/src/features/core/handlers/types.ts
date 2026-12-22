@@ -104,7 +104,7 @@ import type {
   UserInitializationOperations,
 } from "../../auth/types";
 import type { ContentProcessingOperations } from "../../content-processing/types";
-import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
+import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/handlers/types";
 
 export type { FunctionHandlerOptions } from "./function-handler-options";
 

@@ -5,11 +5,11 @@ import {
   type SaveContentOutput,
   type SaveContentUnsavedReference,
 } from "../utils/save-content-entity-shared";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   PrefetchedXPost,
   SaveContentProvider,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import {
   areLinkedInPostIdentitiesEqual,
   getLinkedInActivityIdFromValue,

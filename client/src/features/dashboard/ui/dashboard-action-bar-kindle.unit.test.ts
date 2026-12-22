@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
+import type { KindleImportSettings } from "@app/common/features/books/types";
 import { setupDashboardActionBarTest } from "./test-dashboard-action-bar";
 
 const syncedSettings: KindleImportSettings = {

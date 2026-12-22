@@ -46,7 +46,7 @@ import { AsyncFailureInboxLogic } from "~/features/page-interactions/logic/async
 import { BuildSavePayloadFromUrlInputLogic } from "~/features/page-interactions/logic/build-save-payload-from-url-input-logic";
 import { MediaTranscriptionQueueLogic } from "~/features/page-interactions/logic/media-transcription-queue-logic";
 import { SaveContentEnrichmentLogic } from "~/features/page-interactions/logic/save-content-enrichment-logic";
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { PageContentRetrievalLogic } from "~/features/page-interactions/logic/page-content-retrieval-logic";
 import {
   fetchPublicUrlContent,

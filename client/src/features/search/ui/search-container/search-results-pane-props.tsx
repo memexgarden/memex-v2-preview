@@ -23,7 +23,7 @@ import type {
 import { SearchSelectionController } from "./selection-controller";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type { DashboardViewType } from "@/features/dashboard/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import type { ReactNode, RefObject } from "react";
 

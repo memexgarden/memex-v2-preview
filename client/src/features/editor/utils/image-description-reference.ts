@@ -5,13 +5,13 @@ import type {
   TextSelectorEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import {
   getPublicImageUrl,
   getPublicPdfImageSelectorImageUrl,
   resolvePdfImageSelectorContentIdFromSourceRef,
-} from "@/utils/image-url";
-import { pickFirstNonEmptyString } from "../reference-display-title";
+} from "@app/common/features/image-support/utils/image-url";
+import { pickFirstNonEmptyString } from "./reference-display-title";
 import { getCanonicalEntityId } from "./reference-entity-ids";
 
 const parseOptionalFiniteNumber = (value: unknown): number | undefined => {

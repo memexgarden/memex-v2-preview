@@ -7,14 +7,14 @@ import {
   subscribeToBrowserDeviceInfo,
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/utils/device-info";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Toolbar } from "@/features/core/ui/coss/toolbar";
 import { Input as TextField } from "@/features/core/ui/coss/input";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import type { EmojiClickData } from "@/features/emoji-picker/types";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import type { EmojiClickData } from "@/features/core/ui/components/lazy-emoji-picker/types";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
@@ -26,15 +26,17 @@ import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
+import type { AIChatModelPickerSource } from "@/features/ai-chat/types";
 import { Tree } from "@/features/core/ui/project-registry/tree/tree";
-import { PlusIcon } from "@/features/icons";
+import { PlusIcon } from "@/features/icons/ui";
 
 // The emoji picker loads when a template's icon is first changed.
 const EmojiPicker = lazySurface(() =>
-  import("@/features/emoji-picker/ui").then((module) => module.default),
+  import("@/features/core/ui/components/lazy-emoji-picker").then(
+    (module) => module.default,
+  ),
 );
 export const PromptTemplates: FC<PromptTemplatesProps> = ({
   onTemplateSelect,

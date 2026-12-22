@@ -1,6 +1,6 @@
 import { LANDING_DEMO_EDGE_ORIGIN as demo } from "../../../../common/src/features/demo-mode/types";
-import { MEMEX_API_KEY_HEADER } from "../../../../common/src/features/self-hosting/endpoints";
-import { usesDashboardAskShell } from "../../../../common/src/features/self-hosting/app-shell";
+import { MEMEX_API_KEY_HEADER } from "../../../../common/src/features/core/utils/public-endpoints";
+import { usesDashboardAskShell } from "../../../../common/src/features/self-hosting/utils/app-shell";
 import { cachedInitialSearch } from "./cache";
 
 interface Env {

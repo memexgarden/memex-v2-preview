@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import { INSTAGRAM_SAVE_TYPES } from "@app/common/features/page-interactions/constants";
+import { INSTAGRAM_SAVE_TYPES } from "@app/common/features/content-tags/types";
 import {
   getSettingsSearchMatchScore,
   getSettingsSearchTerms,

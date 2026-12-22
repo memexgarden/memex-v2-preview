@@ -1,5 +1,5 @@
-import { isFetchTransportError } from "@/utils/is-fetch-transport-error";
-import { sleep } from "@/utils/sleep";
+import { isFetchTransportError } from "@/features/core/utils/is-fetch-transport-error";
+import { sleep } from "@/features/core/utils/sleep";
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";

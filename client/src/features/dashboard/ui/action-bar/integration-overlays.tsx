@@ -1,6 +1,6 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Button } from "@/features/core/ui/coss/button";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import {
   Dialog,
   DialogDescription,
@@ -11,9 +11,9 @@ import {
   DialogTitle,
 } from "@/features/core/ui/coss/dialog";
 import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/types";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
 
 export const DashboardKindleInstallOverlay = (props: {
   logic: DashboardActionBarLogic;

@@ -1,4 +1,4 @@
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIContentChangesControllerDeps = Pick<

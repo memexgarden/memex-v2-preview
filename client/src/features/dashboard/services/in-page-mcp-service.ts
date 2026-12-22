@@ -1,7 +1,7 @@
 import type {
   ExecuteMemexActionOutput,
   MemexActionId,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/agent-actions/types";
 import {
   toWebMcpToolResult,
   type WebMcpToolDefinition,
@@ -190,7 +190,7 @@ export class InPageMcpService implements InPageMcpServiceInterface {
 
   private async compileTarget() {
     const { compileMemexMcpTarget } =
-      await import("@app/common/features/agent-actions/compiler");
+      await import("@app/common/features/core/utils/agent-actions/agent-action-compiler");
     return compileMemexMcpTarget<
       DashboardInPageMcpHandlers,
       ExecuteMemexActionOutput

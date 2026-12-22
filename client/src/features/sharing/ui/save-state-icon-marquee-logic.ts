@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { IconSource } from "@/features/icons/types";
-import { CameraIcon } from "@/features/icons";
+import { CameraIcon } from "@/features/icons/ui";
 
 const VORTEX_ICONS: ReadonlyArray<IconSource> = [
   "wikipediaLogoWhite",

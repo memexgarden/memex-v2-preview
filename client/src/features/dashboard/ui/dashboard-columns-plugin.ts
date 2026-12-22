@@ -1,13 +1,13 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import type { DashboardRoute } from "@/ui-scripts/types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardRoute } from "@/features/core/live/ui/types";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import type { DashboardRouteActions } from "../types";
 import type { DashboardState } from "../utils/dashboard-logic-state";
 import type {
   ColumnType,
   PersistedDashboardSurfaceLayoutState,
 } from "../utils/dashboard-persisted-layout";
-import { withDashboardHistoryRouteState } from "../history-state";
+import { withDashboardHistoryRouteState } from "../utils/history-state";
 import {
   clampDashboardSideColumnWidth,
   getDashboardActionModeColumn,

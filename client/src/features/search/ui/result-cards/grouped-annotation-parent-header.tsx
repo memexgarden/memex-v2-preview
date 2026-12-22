@@ -2,7 +2,7 @@ import { ReferenceHeaderIcon } from "./utils/top-level-helpers";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export const GroupedAnnotationParentHeader = ({
   groupedParentEntity,

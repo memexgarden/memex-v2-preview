@@ -1,4 +1,4 @@
-import type { Tables } from "@app/common/storage/database.types";
+import type { Tables } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 
 export async function deletePdfEmbeddingJobs(

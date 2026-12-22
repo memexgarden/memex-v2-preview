@@ -1,4 +1,4 @@
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import { getVisibleNodes } from "../ui/visible-nodes";
 import {
   findVisibleNode,

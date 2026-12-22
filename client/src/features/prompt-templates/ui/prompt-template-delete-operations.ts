@@ -2,8 +2,8 @@ import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   assignStoredTemplateIds,
   isDefaultTemplateId,

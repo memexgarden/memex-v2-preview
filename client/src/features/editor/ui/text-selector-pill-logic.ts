@@ -1,89 +1,145 @@
-import { type Content } from "@tiptap/react";
-import { type SelectorEntity } from "@app/common/features/page-interactions/types";
-import { type JSONContent } from "@app/common/types/tiptap-json-content";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
+import {
+  ReferencePopoutPlugin,
+  type ReferencePopoutDeps,
+} from "./reference-popout-plugin";
+import {
+  emitScrollToReference,
+  type ReferenceNavigation,
+} from "./reference-navigation";
 
-type PdfTextMarkupType = "highlight" | "underline" | "strikeout" | "squiggly";
-export function getPdfTextMarkupType(
-  selector: SelectorEntity | null,
-): PdfTextMarkupType | null {
-  if (selector?.selector_type !== "text_selector") {
-    return null;
-  }
-  const position = selector.position;
-  const pdfMarkupType =
-    position != null &&
-    typeof position === "object" &&
-    !Array.isArray(position) &&
-    "pdfMarkupType" in position
-      ? position.pdfMarkupType
-      : null;
-  if (
-    pdfMarkupType === "highlight" ||
-    pdfMarkupType === "underline" ||
-    pdfMarkupType === "strikeout" ||
-    pdfMarkupType === "squiggly"
-  ) {
-    return pdfMarkupType;
-  }
-  return null;
+export interface TextSelectorPillInputs {
+  nodeAttrs: Record<string, unknown>;
+  // oxlint-disable-next-line typescript/no-explicit-any
+  resolvedData: any;
+  resolvedType: string | null | undefined;
+  selectorId: string | null | undefined;
+  contentId: string | null | undefined;
+  selector: SelectorEntity | null;
+  selectorType: SelectorEntity["selector_type"] | undefined;
+  onReferenceActivate: MemexEditorContextValue["onReferenceActivate"];
+  navigation: ReferenceNavigation;
+  runtimeConfig: ImageUrlRuntimeConfig;
 }
-const isTiptapJsonContent = (value: unknown): value is JSONContent =>
-  value != null && typeof value === "object" && !Array.isArray(value);
-const isEmptyParagraphContent = (node: JSONContent): boolean =>
-  node.type === "paragraph" &&
-  (!Array.isArray(node.content) || node.content.length === 0);
-export function stripTrailingEmptyParagraphsFromSelectorContent(
-  content: Content,
-): Content {
-  if (typeof content === "string") {
-    return content;
+
+export class TextSelectorPillLogic extends Logic<
+  ReferencePopoutDeps & { initialInputs: TextSelectorPillInputs },
+  object,
+  never,
+  { popout: ReferencePopoutPlugin }
+> {
+  constructor(
+    deps: ReferencePopoutDeps & { initialInputs: TextSelectorPillInputs },
+  ) {
+    super({
+      deps,
+      initialState: {},
+      plugins: { popout: (deps) => new ReferencePopoutPlugin(deps) },
+    });
   }
-  if (Array.isArray(content)) {
-    let endIndex = content.length;
-    while (
-      endIndex > 0 &&
-      isTiptapJsonContent(content[endIndex - 1]) &&
-      isEmptyParagraphContent(content[endIndex - 1])
-    ) {
-      endIndex -= 1;
+
+  handleSmallMouseEnter = (): void => {
+    if (this.currentInputs.selectorType === "text_chunk") {
+      this.plugins.popout.clearScheduledClose();
+      this.plugins.popout.openPopout();
     }
-    return endIndex === content.length ? content : content.slice(0, endIndex);
-  }
-  if (!isTiptapJsonContent(content) || !Array.isArray(content.content)) {
-    return content;
-  }
-  let endIndex = content.content.length;
-  while (
-    endIndex > 0 &&
-    isEmptyParagraphContent(content.content[endIndex - 1])
-  ) {
-    endIndex -= 1;
-  }
-  if (endIndex === content.content.length) {
-    return content;
-  }
-  return {
-    ...content,
-    content: content.content.slice(0, endIndex),
   };
+
+  handleSmallMouseLeave = (): void => {
+    if (
+      this.currentInputs.selectorType === "text_chunk" &&
+      !this.plugins.popout.state.isPopoutPinned
+    ) {
+      this.plugins.popout.scheduleClose();
+    }
+  };
+
+  handleSmallPrimaryClick = (event: ReferenceMouseEvent): void => {
+    event.stopPropagation();
+    if (this.activateReference(event)) {
+      return;
+    }
+    this.plugins.popout.clearScheduledClose();
+    this.scrollToHighlight(event);
+    if (this.currentInputs.selectorType === "text_chunk") {
+      this.plugins.popout.setPopoutPinned(true);
+      this.plugins.popout.openPopout();
+    } else {
+      this.plugins.popout.openPopout();
+    }
+  };
+
+  handleBigPrimaryClick = (event: ReferenceMouseEvent): void => {
+    event.stopPropagation();
+    if (this.activateReference(event)) {
+      return;
+    }
+    this.scrollToHighlight(event);
+  };
+
+  scrollToHighlight = (event: ReferenceMouseEvent): void => {
+    const { selectorId, contentId, navigation, runtimeConfig } =
+      this.currentInputs;
+    event.stopPropagation();
+    const targetId = selectorId ?? contentId;
+    if (!targetId) return;
+    emitScrollToReference({
+      globalLogic: navigation,
+      runtimeConfig,
+      contentId: targetId,
+    });
+  };
+
+  private activateReference(event: ReferenceMouseEvent): boolean {
+    const {
+      nodeAttrs,
+      resolvedData,
+      resolvedType,
+      selectorId,
+      contentId,
+      selector,
+      onReferenceActivate,
+    } = this.currentInputs;
+    const startTime = Number(
+      (
+        selector as {
+          start_time?: unknown;
+        } | null
+      )?.start_time,
+    );
+    if (!Number.isFinite(startTime)) {
+      return false;
+    }
+    const endTime = Number(
+      (
+        selector as {
+          end_time?: unknown;
+        } | null
+      )?.end_time,
+    );
+    return (
+      onReferenceActivate?.({
+        event,
+        contentId:
+          typeof (selectorId ?? contentId) === "string"
+            ? (selectorId ?? contentId)
+            : null,
+        targetContentId:
+          typeof selector?.target_id === "string" ? selector.target_id : null,
+        referenceType:
+          typeof resolvedData?.referenceType === "string"
+            ? resolvedData.referenceType
+            : (resolvedType ?? null),
+        startTime,
+        endTime: Number.isFinite(endTime) ? endTime : undefined,
+        attrs: {
+          ...nodeAttrs,
+          ...resolvedData,
+        },
+      }) === true
+    );
+  }
 }
-// A highlight stored only as text, as a document, so it renders like the
-// highlights that carry their own content.
-export const getTextSelectorHighlightContent = (
-  highlight: string,
-): JSONContent => ({
-  type: "doc",
-  content: highlight
-    .split(/\n{2,}/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph.length > 0)
-    .map((paragraph) => ({
-      type: "paragraph",
-      content: paragraph
-        .split("\n")
-        .flatMap((line, index) => [
-          ...(index > 0 ? [{ type: "hardBreak" }] : []),
-          ...(line.length > 0 ? [{ type: "text", text: line }] : []),
-        ]),
-    })),
-});

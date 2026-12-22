@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { afterEach, beforeEach, vi } from "vitest";
-import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/discovery";
+import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { SelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
 import { createPublicGatewayRuntime } from "~/features/self-hosting/runtime/public-gateway-runtime";

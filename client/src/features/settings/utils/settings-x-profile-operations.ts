@@ -1,12 +1,12 @@
 import type { SettingsOperationContext } from "./settings-operation-context";
-import { getMemexUserAvatarUrl } from "@/utils/user-avatar-url";
+import { getMemexUserAvatarUrl } from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   buildXLinkAuthRelayUrl,
   X_LINK_START_QUERY_PARAM,
 } from "@/features/auth/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   getProfileFromXErrorMessage,
   isMissingLinkedXProfileMetadataError,

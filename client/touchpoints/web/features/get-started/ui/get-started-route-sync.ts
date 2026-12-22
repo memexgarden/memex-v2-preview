@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { buildLandingDemoPricingPath } from "@app/common/features/demo-mode/landing-demo-routing";
-import { buildAuthRedirectPath } from "@/features/auth";
+import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
+import { buildAuthRedirectPath } from "@/features/auth/types";
 import {
   getGetStartedHashForStep,
   isGetStartedOnboardingStep,

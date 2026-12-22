@@ -1,4 +1,4 @@
-import { type CachedContentEntity } from "./base-logic";
+import { type CachedContentEntity } from "./base-global-ui-logic";
 import { getUnsavedContentEntitySaveData } from "../utils/content-entity-save";
 import { type TaskState } from "@app/common/features/core/logic/logic";
 import {
@@ -10,16 +10,16 @@ import type {
   SaveContentReceiptOutput,
   SaveContentResponseMode,
   SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { emitErrorToContentScript } from "@/content-script/events";
-import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+} from "@app/common/features/page-interactions/handlers/types";
+import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
+import { normalizeCurrentPageTitle } from "@/features/core/utils/current-page-title";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import {
   getContentIdForUrl,
   getContentEntityUrl,
-} from "@/utils/page-interactions";
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/types";
-import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/utils/types";
+import { savePdfUrlToLibrary } from "@/features/global-ui-state/utils/save-pdf-url";
 import { generateDeterministicCurrentPageIds } from "./current-page-id";
 import {
   classifyCurrentWebPage,

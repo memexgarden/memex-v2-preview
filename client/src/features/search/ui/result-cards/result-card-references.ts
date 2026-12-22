@@ -3,10 +3,10 @@ import type {
   LinkedInContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { SearchResultEntity } from "../search-container/logic";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import { resolveEntityFromCache } from "@/utils/content-entity";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
 
 type MissingQuotedContentReference = {
   id: string;

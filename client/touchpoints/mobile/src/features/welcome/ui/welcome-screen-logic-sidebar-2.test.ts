@@ -19,9 +19,9 @@ import {
 import {
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
-import { MOBILE_AUTH_REQUIRED_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-session-bridge";
-import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-state-bridge";
+} from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
+import { MOBILE_AUTH_REQUIRED_MESSAGE_TYPE } from "@app/common/features/auth/utils/mobile-auth-session-bridge";
+import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/utils/mobile-auth-state-bridge";
 import {
   setupWelcomeScreenTest,
   webViewMessage,

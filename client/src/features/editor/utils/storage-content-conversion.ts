@@ -4,11 +4,11 @@ import type {
   ImageContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import { getPublicImageUrl } from "@/utils/image-url";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import { buildReferenceRuntime } from "../reference-utils";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import { buildReferenceRuntime } from "./reference-utils";
 import { getCanonicalEntityId } from "./reference-entity-ids";
 import { toStorageReference } from "./reference-storage";
 

@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import type { BookContentEntityRow, BookIdentityAliasInput } from "./types";
 

@@ -1,6 +1,6 @@
-import { isAccountChangedError } from "@/features/auth/utils/require-current-account";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { bytesToDataUrl } from "@app/common/utils/blob-utils";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { bytesToDataUrl } from "@app/common/features/core/utils/blob-utils";
 import {
   getSupportedImageMimeType,
   isSupportedPdfFile,
@@ -162,7 +162,7 @@ export async function uploadDashboardDroppedFiles(
 
         try {
           const { importPdfToLibrary } =
-            await import("@/utils/import-pdf-to-library");
+            await import("@/features/core/utils/import-pdf-to-library");
           const importedEntity = await importPdfToLibrary({
             localFile: file,
             pageInteractions: deps.bgModules.pageInteractions,

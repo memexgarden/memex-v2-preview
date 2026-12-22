@@ -1,4 +1,4 @@
-import { generateUUID } from "../../../utils/generate-uuid";
+import { generateUUID } from "../../core/utils/generate-uuid";
 
 export async function generateContentId(options?: {
   user_id?: string;

@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
+import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 

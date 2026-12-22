@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 
 const OPEN_DELAY_MS = 200;
 const CLOSE_DELAY_MS = 500;

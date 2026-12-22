@@ -6,8 +6,8 @@ import type {
 import { resolveStoredBillingPlanId } from "@app/common/features/entitlements/types";
 import { normalizeUsageMicros } from "@app/common/features/usage-pricing/types";
 import { mapEntitlements } from "@app/common/features/users/utils/user-row-mapping";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { isRetryableEntitlementRpcError } from "./users-storage-errors";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { isRetryableEntitlementRpcError } from "../utils/users-storage-errors";
 
 const ENTITLEMENT_RPC_MAX_ATTEMPTS = 4;
 const ENTITLEMENT_RPC_RETRY_BACKOFF_MS = 40;

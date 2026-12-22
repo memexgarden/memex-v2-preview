@@ -2,12 +2,15 @@ import { onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   ViewsRouteDependencies,
   ViewsRouteInputs,

@@ -3,7 +3,7 @@ import {
   isChatMessageConversationVisible,
   type ChatMessageEntity,
 } from "@app/common/features/ai-chat/types";
-import { toTrimmedString } from "./scalar";
+import { toTrimmedString } from "~/features/core/utils/scalar-text";
 
 export function extractChatThreadFtsText(row: Record<string, unknown>): string {
   return toTrimmedString(row.title);

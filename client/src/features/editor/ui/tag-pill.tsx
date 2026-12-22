@@ -8,7 +8,7 @@ import { useMemexEditorRuntime } from "./reference-pill-entities";
 import { emitScrollToReference } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ReferenceHoverLogic } from "./reference-hover-logic";
-import { HashIcon, XIcon } from "@/features/icons";
+import { HashIcon, XIcon } from "@/features/icons/ui";
 import { type MentionPillProps } from "./mention-pill-props";
 
 export const TagPill: FC<

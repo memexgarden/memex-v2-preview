@@ -1,4 +1,4 @@
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type {
   SearchQualityWarning,
   SearchRetrievalDebug,

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { RequestBodyError } from "./http";
 

@@ -3,8 +3,8 @@ import type { OnboardingOfferStorage } from "../storage/onboarding-offer-storage
 import {
   ONBOARDING_OFFER_DURATION_MS,
   type OnboardingOfferState,
-} from "../onboarding-offer-types";
-import type { OnboardingOfferBackgroundRemoteInterface } from "./onboarding-offer-types";
+} from "../utils/onboarding-offer";
+import type { OnboardingOfferBackgroundRemoteInterface } from "../utils/onboarding-offer-remote-interface";
 
 type OnboardingOfferBackgroundLogicDeps = {
   storage: { onboardingOffer: OnboardingOfferStorage };

@@ -13,7 +13,7 @@ import {
   captureCodexCredential,
   captureMuseCredential,
   restoreNativeHomeBundle,
-} from "../../provider-state/utils/native-home-bundle";
+} from "../../core/utils/native-home-bundle";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import type {
   RefreshSubscriptionConnectionResult,

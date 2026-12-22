@@ -1,4 +1,4 @@
-import { type EditorCommandRequest } from "../event-router";
+import { type EditorCommandRequest } from "./event-router";
 
 function escapeEditorHtml(value: string): string {
   return value

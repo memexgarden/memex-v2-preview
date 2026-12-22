@@ -1,7 +1,7 @@
 import { onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { SidebarLogicInputs } from "./logic-state";
 import { SidebarLogic } from "./sidebar-logic";
 

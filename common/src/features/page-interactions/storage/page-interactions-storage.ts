@@ -1,6 +1,6 @@
 import type { SearchRetrievalExecutor } from "../types";
-import type { CommonStorageModuleDeps } from "@app/common/storage/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { getUserId } from "../utils/get-user-id";
 import * as libraryEntries from "./library-entry-lookup-storage";
 import * as namedEntities from "./named-entity-storage";

@@ -6,7 +6,7 @@ import type {
   FacebookReelSaveType,
   TwitterSaveType,
   YoutubeShortsSaveType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   buildNextFacebookReelsIntegrationSaveTypes,

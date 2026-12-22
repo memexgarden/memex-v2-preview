@@ -1,6 +1,6 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { PlusIcon } from "@/features/icons";
+import { PlusIcon } from "@/features/icons/ui";
 import {
   renderClearButton,
   renderClearButtonCopy,

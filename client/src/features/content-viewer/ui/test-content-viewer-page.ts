@@ -1,7 +1,7 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ContentViewerPageInputs, ViewerResolution } from "./page-model";
 
 export function createTestEntity(

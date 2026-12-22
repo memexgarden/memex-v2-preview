@@ -1,4 +1,4 @@
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { dedupeFetchedEntities } from "./dedupe-fetched-entities";
 import { ensureRequestedSaveTags } from "./ensure-requested-save-tags";
 import { finalizeSaveContentEntity } from "./finalize-save-content-entity";

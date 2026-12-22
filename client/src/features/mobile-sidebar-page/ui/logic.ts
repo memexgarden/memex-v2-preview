@@ -1,17 +1,20 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ExternalCurrentPage } from "@/features/global-ui-state/types";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
   type MobileSidebarPageContext,
 } from "@/features/mobile-browser/types";
 import type { PageContent } from "@/features/page-interactions/types";
-import type { OptionsContextType } from "@/options-script/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { MobileSidebarPageBridge } from "../page-bridge";
-import { createPageScope, isInPageScope } from "../page-bridge/page-scope";
+import { MobileSidebarPageBridge } from "../utils/page-bridge/mobile-sidebar-page-bridge";
+import {
+  createPageScope,
+  isInPageScope,
+} from "../utils/page-bridge/page-scope";
 import type {
   MobileSidebarLayout,
   MobileSidebarPageRuntime,

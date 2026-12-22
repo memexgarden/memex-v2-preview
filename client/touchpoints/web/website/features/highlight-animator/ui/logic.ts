@@ -3,7 +3,7 @@ import type {
   HighlightAnimatorExportFormat,
   HighlightAnimatorStyle,
 } from "./export";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   ANIMATION_STYLES,
   DEFAULT_PAGE_FRAME_SIZE,

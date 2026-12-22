@@ -1,16 +1,16 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import { base64ToDataUrl } from "@app/common/utils/blob-utils";
-import type { ImageRenderProfileId } from "@app/common/utils/image-url";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { base64ToDataUrl } from "@app/common/features/core/utils/blob-utils";
+import type { ImageRenderProfileId } from "@app/common/features/image-support/utils/image-url";
 
 import type { FrontendLogicProps } from "@/features/core/logic/types";
-import type { ExtDependencies } from "@/types";
+import type { ExtDependencies } from "@/features/core/live/types";
 import {
   isBackgroundFetchableImageUrl,
   isDirectUiSafeImageUrl,
-} from "../allowed-remote-image-hosts";
+} from "../utils/allowed-remote-image-hosts";
 
 import type {
   ResolvedImageCandidateChange,

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { hashSecretToken } from "@app/common/utils/secret-token";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../core/utils/sharing-access";

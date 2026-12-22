@@ -1,6 +1,6 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
+import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
 import type { SearchPostInitialLoads } from "./search-post-initial-loads";
 
 /** What the load triggers read and change in the SearchLogic. */

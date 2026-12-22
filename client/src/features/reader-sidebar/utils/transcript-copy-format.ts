@@ -1,4 +1,4 @@
-import { parseTimestamp } from "@app/common/utils/format-time";
+import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 
 function escapeTranscriptHtml(value: string) {

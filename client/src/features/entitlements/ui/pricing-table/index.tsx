@@ -27,13 +27,13 @@ import {
   PRO_YEARLY_BILLING_PLAN_ID,
   resolveBillingPlanCatalogEntry,
   SELF_HOST_PREORDER_PLAN_ID,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import {
   PDF_PAGES_PER_BILLING_BLOCK,
   USAGE_LIST_PRICE_MICROS,
-} from "@app/common/features/entitlements/constants";
+} from "@app/common/features/core/utils/billing/content-save-prices";
 import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import {
   ToggleGroup,
   ToggleGroupItem,

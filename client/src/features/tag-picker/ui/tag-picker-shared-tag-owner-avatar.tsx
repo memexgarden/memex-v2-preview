@@ -1,12 +1,12 @@
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { UserProfileIdentity } from "@/features/core/ui/components/user-profile-identity";
-import { ProfileCard } from "@/features/profile-card/common-exports";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { ProfileCard } from "@/features/core/ui/components/profile-card/index";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useResolvedImageCandidate } from "@/features/image-support/ui/use-resolved-image-candidate";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type { ViewListItem } from "@app/common/features/views/types";
 
 export function SharedTagOwnerAvatar(props: {

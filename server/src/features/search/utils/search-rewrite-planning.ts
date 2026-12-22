@@ -1,4 +1,4 @@
-import { normalizeSearchError } from "@app/common/features/search/logic";
+import { normalizeSearchError } from "@app/common/features/search/utils/stream-search";
 import type {
   SearchRewriteWarning,
   SearchRetrievalDebug,

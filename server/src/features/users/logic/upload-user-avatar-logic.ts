@@ -2,7 +2,7 @@ import { getMemexUserAvatarAssetPath } from "~/features/users/utils/user-avatar-
 import type {
   UploadUserAvatarInput,
   UploadUserAvatarOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "~/features/core/types";
 

@@ -1,15 +1,15 @@
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
-import { PAGE_HELPER_ALLOWED_CALLS } from "@/features/mobile-browser/page-bridge/protocol";
+import { PAGE_HELPER_ALLOWED_CALLS } from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
 import {
   createRpcClientForModule,
   type RpcTransport,
-} from "@/features/web-extension-rpc";
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type {
   PageHelperBrowserServiceInterface,
   PageHelperInstagramPreferenceStorageInterface,
-} from "@/features/in-page-ui/page-helper/types";
+} from "@/features/in-page-ui/ui/page-helper/types";
 
 /** Events of the modules the page helper has no relay for go nowhere. */
 const UNRELAYED_MODULE_EVENTS = {

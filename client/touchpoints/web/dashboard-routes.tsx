@@ -6,17 +6,17 @@ import {
 import { Suspense, lazy, type FC } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Navigate, useLocation } from "react-router-dom";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
   getDashboardQuery,
   getInitialDashboardRouteFromPathname,
   buildSharedTokenInviteRedirectPath,
 } from "./app-routes-helpers";
 import { isForcedMobileDashboard } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { getDashboardHistoryRouteState } from "@/features/dashboard/history-state";
+import { getDashboardHistoryRouteState } from "@/features/dashboard/utils/history-state";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { OPTIMISTIC_SHARED_NAV_EVENT_NAME } from "@/features/sharing/ui/optimistic-shared-navigation";
-import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
+import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { getDashboardRouteBoot } from "./web-app-boot-state";

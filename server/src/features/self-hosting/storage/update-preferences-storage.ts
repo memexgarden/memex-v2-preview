@@ -4,7 +4,7 @@ import path from "node:path";
 import type {
   MemexUpdateChoice,
   MemexUpdatePreferences,
-} from "@app/common/features/self-hosting/releases";
+} from "@app/common/features/self-hosting/utils/releases";
 
 const updatePreferencesDocumentSchema = z.object({
   schemaVersion: z.literal(1),

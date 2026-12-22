@@ -14,9 +14,9 @@ import {
   PanelRightIcon,
   PictureInPicture2Icon,
   SquareSplitHorizontalIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { SidebarLayoutMenuLogic } from "./sidebar-layout-menu-logic";
-import type { SidebarLayout } from "./sidebar-mode";
+import type { SidebarLayout } from "../../utils/sidebar-mode";
 
 const LAYOUT_OPTION_BY_VALUE = {
   sideBySide: {

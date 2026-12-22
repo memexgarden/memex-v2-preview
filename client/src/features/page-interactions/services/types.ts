@@ -1,7 +1,7 @@
 import type {
   MemexExtensionCommand,
   MemexExtensionCommandResponse,
-} from "@app/common/features/web-extension-api/command-bridge-protocol";
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import type {
   PageEntity,
   SubstackPostEntity,

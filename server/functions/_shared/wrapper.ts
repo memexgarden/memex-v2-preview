@@ -1,19 +1,19 @@
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import { handleCors, withCors } from "./cors.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error.ts";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client.ts";
 import { createObjectStorageService } from "~/features/core/live/object-storage.ts";
-import type { Database as EdgeDatabase } from "@app/common/storage/database.types.ts";
-import { createRuntimeConfig } from "@app/common/services/runtime-config.ts";
+import type { Database as EdgeDatabase } from "@app/common/features/core/database/database.types.ts";
+import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config.ts";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types.ts";
 import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/types.ts";
 import {
   BACKGROUND_WORKER_USER_ID_HEADER,
   backgroundWorkerFunctionNames,
   backgroundWorkerServiceAuth,
-} from "~/features/core/handlers/background-worker-service-auth.ts";
+} from "~/features/core/utils/background-worker-service-auth.ts";
 import { getEnv } from "~/features/core/utils/env.ts";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
 import {

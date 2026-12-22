@@ -1,8 +1,8 @@
 import {
   detectContentType,
   getContentIdForUrl,
-} from "@/utils/page-interactions";
-import { classifyPublicWebContent } from "@app/common/features/page-interactions/public-web-detection";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import { classifyPublicWebContent } from "@app/common/features/core/utils/content/public-web-detection";
 import type {
   ContentEntity,
   FailedUrlInboxEntry,
@@ -14,8 +14,8 @@ import type {
   TwitterProfileContentEntity,
   YoutubeChannelContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { isUnsupportedFacebookStoryUrl } from "@app/common/utils/url-utils/facebook-url";
-import { getTikTokVideoIdFromUrl } from "@app/common/utils/url-utils/tiktok-url";
+import { isUnsupportedFacebookStoryUrl } from "@app/common/features/social-media/utils/facebook-url";
+import { getTikTokVideoIdFromUrl } from "@app/common/features/social-media/utils/tiktok-url";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { maybePersistClosedTabSaveFailure } from "./persist-closed-tab-save-failure";

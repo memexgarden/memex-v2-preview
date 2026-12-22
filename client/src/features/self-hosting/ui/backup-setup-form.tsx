@@ -2,7 +2,7 @@ import type { AuthServiceInterface } from "@app/common/features/auth/services/ty
 import type {
   InstanceBackupMode,
   InstanceBackupSettings,
-} from "@app/common/features/self-hosting/backup-settings";
+} from "@app/common/features/self-hosting/utils/backup-settings";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";

@@ -6,11 +6,11 @@ import {
 } from "@app/common/features/ai-chat/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserSettings } from "@app/common/features/users/types";
-import { normalizeExternalAgentLaunchPreference } from "@app/common/features/users/utils/ai-chat-settings";
-import { normalizeAiProviderConnectionSummaries } from "@app/common/features/users/utils/ai-provider-connections";
-import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
+import { normalizeExternalAgentLaunchPreference } from "@app/common/features/core/utils/ai/ai-chat-settings";
+import { normalizeAiProviderConnectionSummaries } from "@app/common/features/core/utils/ai/ai-provider-connection-summaries";
+import { maskOpenRouterApiKey } from "@app/common/features/core/utils/settings/open-router-key-status";
 import { normalizeAIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import type { PersistedSettingsConfig } from "../logic-plugin/social-integrations";
+import type { PersistedSettingsConfig } from "./social-integrations";
 
 type StoredPromptTemplateModel = {
   id: string;

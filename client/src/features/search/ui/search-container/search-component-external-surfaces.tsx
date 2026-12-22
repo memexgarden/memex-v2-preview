@@ -6,7 +6,7 @@ import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-fl
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 import type { useSearchToolbarPopovers } from "./use-search-toolbar-popovers";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/lazy";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui/lazy";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 

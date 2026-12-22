@@ -1,5 +1,5 @@
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { BookOpenIcon, HeartIcon } from "@/features/icons";
+import { BookOpenIcon, HeartIcon } from "@/features/icons/ui";
 import type { YouTubeInjectionLogic } from "./youtube-injection-logic";
 
 export const YoutubeTranscriptButton = ({

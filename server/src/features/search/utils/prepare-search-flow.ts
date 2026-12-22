@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
+import { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 import {
   getSearchResultPageSize,
   isMemoryStyleSearchQuery,

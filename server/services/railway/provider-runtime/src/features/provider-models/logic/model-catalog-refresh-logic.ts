@@ -1,12 +1,12 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import type { ProviderRuntimeLogicProps } from "../../core/types";
 import type {
+  AiIqCatalog,
   AiRuntimeConnection,
   AiRuntimeModel,
-} from "@app/common/features/ai-runtime";
-import type { ProviderRuntimeLogicProps } from "../../core/types";
-import type { AiIqCatalog } from "@app/common/features/ai-runtime/types";
-import { enrichModelCapabilities } from "@app/common/features/ai-runtime/model-capability-policy";
+} from "@app/common/features/ai-runtime/types";
+import { enrichModelCapabilities } from "@app/common/features/core/utils/ai/ai-model-capability-policy";
 import {
   cachedModelCatalog,
   cachedModels,

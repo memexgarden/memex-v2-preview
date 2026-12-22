@@ -14,7 +14,7 @@ export {
   type MobileSidebarPageContext,
   type MobileSidebarPanelMessage,
   type PageHelperAllowedModule,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
+} from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
 export {
   MOBILE_BROWSER_ACTION_SIDEBAR_WIDTH_PX,
   MOBILE_BROWSER_HEADER_HEIGHT_PX,
@@ -34,8 +34,8 @@ export {
   type MobileDashboardBackStateMessage,
   type MobileOverlayBackRequestMessage,
   type MobileOverlayBackStateMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-messages";
-import type { MobileBrowserActionSidebarVisibilityMessage } from "@app/common/features/mobile-browser/mobile-browser-messages";
+} from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
+import type { MobileBrowserActionSidebarVisibilityMessage } from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
 
 export interface MobileActionSidebarBridgeServiceInterface {
   postVisibility(

@@ -3,7 +3,7 @@ import type { AiRuntimeStorage } from "../provider-state/storage/ai-runtime-stor
 import type {
   AiExecutionEventPayload,
   AiExecutionStatus,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/services/types";
 
 export type {
   AiExecution,
@@ -16,14 +16,16 @@ export type {
   AiExecutionStartRequest,
   AiExecutionStateChanges,
   AiExecutionStatus,
+} from "@app/common/features/ai-runtime/services/types";
+export type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeCitation,
-  AiRuntimeCitationCanonicalizationResult,
   AiRuntimeConnection,
   AiRuntimeJsonObject,
   AiRuntimeJsonValue,
   AiRuntimeSourcePacket,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/types";
+export type { AiRuntimeCitationCanonicalizationResult } from "@app/common/features/core/utils/ai/ai-runtime-citations";
 export type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 
 interface ProviderRuntimeStorage {

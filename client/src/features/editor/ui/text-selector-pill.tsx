@@ -1,4 +1,4 @@
-import { referencePopoutEvents } from "../reference-popout-events";
+import { referencePopoutEvents } from "../utils/reference-popout-events";
 import { useContext, type FC } from "react";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
@@ -17,7 +17,7 @@ import {
 } from "./node-class-names";
 import { NodeViewWrapper } from "@tiptap/react";
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
-import { UniversalResultCard } from "@/ui-scripts/ui-capabilities";
+import { UniversalResultCard } from "@/features/core/live/ui/ui-capabilities";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
 import { type SelectorEntity } from "@app/common/features/page-interactions/types";
 import {
@@ -33,14 +33,14 @@ import {
 import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { TextSelectorPillLogic } from "./nodes-logic";
-import { XIcon } from "@/features/icons";
+import { TextSelectorPillLogic } from "./text-selector-pill-logic";
+import { XIcon } from "@/features/icons/ui";
 import { shouldShowTextSelectorReferenceTitle } from "./reference-identity-logic";
 import {
   getPdfTextMarkupType,
   stripTrailingEmptyParagraphsFromSelectorContent,
   getTextSelectorHighlightContent,
-} from "./text-selector-pill-logic";
+} from "../utils/text-selector-pill-content";
 import { type MentionPillProps } from "./mention-pill-props";
 import { AsyncFavicon } from "./async-favicon";
 

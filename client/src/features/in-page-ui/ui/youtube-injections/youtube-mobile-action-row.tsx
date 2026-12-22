@@ -1,6 +1,6 @@
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { CameraIcon, ScrollTextIcon } from "@/features/icons";
+import { CameraIcon, ScrollTextIcon } from "@/features/icons/ui";
 import type { ReactNode } from "react";
 import type { YouTubeInjectionLogic } from "./youtube-injection-logic";
 import type { YouTubeInjectionLogicState } from "./youtube-injection-types";

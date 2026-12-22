@@ -1,4 +1,4 @@
-import type { DBDocument } from "@app/common/storage/types";
+import type { DBDocument } from "@app/common/features/core/database/types";
 import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,

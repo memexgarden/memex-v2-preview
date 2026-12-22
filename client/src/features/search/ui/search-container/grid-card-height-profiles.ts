@@ -30,7 +30,7 @@ import type { PlainTextLinkOptions } from "../result-cards/utils/plain-text-segm
 import { RESULT_CARD_TEXT_BODY_HORIZONTAL_INSET_PX } from "../result-cards/utils/text-body-layout";
 import { SHRUNK_TEXT_LINES_WITHOUT_MEDIA } from "../result-cards/constants";
 import { buildLinkedInCompanyDescription } from "./grid-card-height-helpers";
-import { getYoutubePrimaryThumbnailUrl } from "@app/common/features/youtube/utils/media";
+import { getYoutubePrimaryThumbnailUrl } from "@app/common/features/core/utils/social-media/youtube-media";
 
 /** Height models of the profile, channel and publication cards. */
 

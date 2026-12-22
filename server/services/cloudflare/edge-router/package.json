@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./worker": "./src/index.ts"
+    "./worker": "./src/server.ts"
   },
   "devDependencies": {
     "@app/common": "workspace:*"

@@ -1,4 +1,4 @@
-import type { CommonAppDependencies } from "@/setup/types";
+import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -10,8 +10,8 @@ import {
   mergeContentEntityReferences,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { buildSearchResultProjection } from "@app/common/features/search/logic";
-import { hydrateCompactTagEntity } from "@app/common/features/page-interactions/utils/compact-tag";
+import { buildSearchResultProjection } from "@app/common/features/search/utils/stream-search";
+import { hydrateCompactTagEntity } from "@app/common/features/core/utils/content/compact-tag";
 import {
   createEmptySearchResultsRelatedContent,
   extractDirectReferenceContentIds,

@@ -1,5 +1,5 @@
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {

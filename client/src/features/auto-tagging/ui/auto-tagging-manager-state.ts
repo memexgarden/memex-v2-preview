@@ -3,11 +3,11 @@ import type {
   AutoTaggingRuleEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime/services/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
 import { autoTaggingToRules } from "./rule-expression-conversion";
-import type { AppIcon } from "@/features/icons";
+import type { AppIcon } from "@/features/icons/ui";
 
 export interface AutoTaggingManagerState {
   loadState: TaskState;

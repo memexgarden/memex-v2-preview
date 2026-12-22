@@ -11,8 +11,8 @@ import {
   type MobileRpcRequest,
   type MobileRpcResponse,
 } from "@/features/mobile-browser/ui/mobile-browser-bridge";
-import type { OptionsContextType } from "@/options-script/types";
-import { serializeRpcError } from "@/features/web-extension-rpc/error-serialization";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { serializeRpcError } from "@app/common/features/core/utils/serialize-error";
 
 const REQUIRED_BRIDGE_METHOD_TIMEOUT_MS = 5_000;
 const REQUIRED_BRIDGE_METHOD_POLL_MS = 50;

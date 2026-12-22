@@ -1,4 +1,4 @@
-import type { DashboardRoute } from "@/ui-scripts/types";
+import type { DashboardRoute } from "@/features/core/live/ui/types";
 import type { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import {
   type DashboardInitialActiveSidebarState,
@@ -11,7 +11,7 @@ import {
   getDefaultDashboardStateCache,
   parseDashboardSearchViewMode,
   parseDashboardStateCache,
-} from "../state-cache";
+} from "./state-cache";
 import type {
   DashboardFilterSidebarStateCache,
   DashboardSearchStateCache,

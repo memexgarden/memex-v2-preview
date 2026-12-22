@@ -2,7 +2,7 @@ import type { TweetContentEntity } from "@app/common/features/page-interactions/
 import {
   extractTwitterVideoMediaEntries,
   extractTwitterYoutubeMediaEntries,
-} from "@app/common/features/twitter/utils/media";
+} from "@app/common/features/core/utils/social-media/twitter-media";
 import { normalizeString } from "./normalize-string";
 
 export function hasTranscribableMediaCandidate(

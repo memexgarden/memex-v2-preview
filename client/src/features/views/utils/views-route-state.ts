@@ -3,7 +3,7 @@ import type { ViewListItem } from "@app/common/features/views/types";
 import type { SharedResourceAccessMode } from "@app/common/features/sharing/types";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
 import type { GlobalUIReader } from "@/features/global-ui-state/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ViewsReader, ViewsRouteOpenRequest } from "../types";
 
 export interface ViewsRouteState {

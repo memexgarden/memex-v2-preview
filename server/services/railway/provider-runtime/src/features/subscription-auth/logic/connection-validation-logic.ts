@@ -3,7 +3,7 @@ import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
 import type { SubscriptionConnectionValidationServiceInterface } from "../services/types";
-import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 
 interface ConnectionValidationLogicDeps {
   storage: Pick<

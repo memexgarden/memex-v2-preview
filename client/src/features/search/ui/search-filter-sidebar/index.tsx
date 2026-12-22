@@ -4,12 +4,12 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { MultiSelectContentTypePills } from "@/features/core/ui/components/supported-content-pills";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   ContextSidebarShell,
   getContextSidebarSurface,
-} from "@/features/context-sidebar/ui";
-import { CONTEXT_SIDEBAR_WIDTH } from "@/features/context-sidebar/types";
+} from "@/features/core/ui/components/context-sidebar";
+import { CONTEXT_SIDEBAR_WIDTH } from "@/features/core/ui/components/context-sidebar/types";
 import { Tree } from "@/features/core/ui/project-registry/tree/tree";
 import type {
   FilterSidebarGroupKey,
@@ -18,7 +18,7 @@ import type {
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { ChevronDownIcon, ChevronUpIcon, MenuIcon } from "@/features/icons";
+import { ChevronDownIcon, ChevronUpIcon, MenuIcon } from "@/features/icons/ui";
 import { SEARCH_RESULTS_GRID_MIN_COLUMNS } from "../search-container/logic";
 import {
   renderClearButton,

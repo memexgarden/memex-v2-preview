@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeBookIsbns } from "@app/common/features/books/identity";
+import { normalizeBookIsbns } from "@app/common/features/core/utils/content/book-identity";
 import type { BookMetadataProviderServiceInterface } from "../types";
 import type { BookMetadataPatch } from "../types";
 import {

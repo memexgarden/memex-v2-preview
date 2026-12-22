@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { PageInteractionsBackgroundRemoteInterface } from "../logic/types";
 

@@ -2,10 +2,10 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import type {
   PrefetchedXPost,
   PrefetchedXProfile,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import { X_BOOKMARK_FOLDER_TAG_TYPE } from "@app/common/features/content-tags/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import type {
   SaveXSyncBatch,
   XAuth,

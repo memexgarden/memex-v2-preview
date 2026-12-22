@@ -1,4 +1,4 @@
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { SearchQualityWarning } from "@app/common/features/cloud-functions/services/types";
 import type {

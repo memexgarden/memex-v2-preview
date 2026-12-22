@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createPageScope } from "../page-bridge/page-scope";
+import { createPageScope } from "../utils/page-bridge/page-scope";
 import { savePageWithHelper } from "./page-save";
 
 it("does not ask the page for a save when it is in the library", async () => {

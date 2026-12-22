@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { ContentEntityRelationshipRow } from "./types";
 
 export async function getUserOwnedAnnotationIdsForPage(

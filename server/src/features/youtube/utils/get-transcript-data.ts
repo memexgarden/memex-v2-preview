@@ -15,14 +15,14 @@ import {
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import {
   normalizeLocalizedTranscriptMap,
   normalizeLocalizedSummaryMap,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "~/features/core/utils/youtube-transcript";
 
 export function normalizeLanguage(language: string): string {

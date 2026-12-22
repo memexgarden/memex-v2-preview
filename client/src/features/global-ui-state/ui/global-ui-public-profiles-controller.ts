@@ -1,7 +1,7 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import { getAnonymousUserColor } from "@/features/ui-theme/user-colors";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import { getAnonymousUserColor } from "@/features/core/utils/annotation-colors/anonymous-user-color";
 import { keepUnchangedCacheEntries } from "./cache-equality";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

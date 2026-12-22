@@ -58,7 +58,7 @@ import {
 import {
   extractTwitterProfileEmbedText,
   extractTwitterProfileFtsText,
-} from "./types/twitter-profile";
+} from "~/features/core/utils/twitter-profile-text";
 import {
   extractWebEmbedText,
   extractWebFtsText,

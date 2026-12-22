@@ -1,7 +1,7 @@
 import {
   buildSearchMeta,
   normalizeSearchError,
-} from "@app/common/features/search/logic";
+} from "@app/common/features/search/utils/stream-search";
 import {
   prepareSearchFlow as runPrepareSearchFlow,
   type SearchFlowOptions,

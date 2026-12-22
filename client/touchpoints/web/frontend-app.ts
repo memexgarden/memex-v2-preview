@@ -1,20 +1,20 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import type { FrontendAppRuntime } from "@/features/app-runtime/create-frontend-app";
+import type { FrontendAppRuntime } from "@/features/core/live/create-frontend-app";
 import {
   disposeUIFrontendRuntime,
   getUIFrontendRuntime,
   registerUIFrontendRuntime,
-} from "@/ui-scripts/frontend-app-runtime";
-import type { OptionsContextType } from "@/options-script/types";
+} from "@/features/core/live/ui/frontend-app-runtime";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getUntracked } from "proxy-compare";
 import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
-import { BackgroundSentryErrorHandler } from "@/features/error-handling/services/sentry";
+import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/services/background-sentry-error-handling-service";
 
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
 import { getDashboardRouteBoot } from "./web-app-boot-state";
 import type { WebsiteBootResult } from "./website-entry-logic";
 
-const websiteSetupErrors = new BackgroundSentryErrorHandler({
+const websiteSetupErrors = new BackgroundSentryErrorHandlingService({
   logger: new ConsoleLoggerService({ minLevel: "debug" }),
 });
 
@@ -67,7 +67,7 @@ export function preloadDashboardBoot(loading?: {
   const dashboard = (loading?.dashboard ?? loadDashboardModule()).then(
     async (dashboardModule) => {
       const { preloadAgentChatView, preloadSearchComponent } =
-        await import("@/ui-scripts/app-ui-capabilities");
+        await import("@/features/core/live/ui/app-ui-capabilities");
       if (loading?.isAskRoute) {
         await Promise.all([
           dashboardModule.preloadDashboardAIChatRouteSurface(),

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { startViewerProxyServiceWorkerCleanup } from "../start-viewer-proxy-service-worker-cleanup";
+import { startViewerProxyServiceWorkerCleanup } from "@/features/core/live/start-viewer-proxy-service-worker-cleanup";
 
 const PROXY_WORKER_URL =
   "https://memex.garden/api/proxy?url=https%3A%2F%2Fexample.com%2Fsw.js";

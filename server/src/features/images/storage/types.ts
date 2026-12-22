@@ -1,5 +1,5 @@
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 
 export interface ImagesStorageInterface {
   uploadImageAsset(params: {

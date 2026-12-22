@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { installFakeChromeRuntime } from "@/features/web-extension-rpc/test-fixtures/chrome-ports";
-import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/transports/web-extension";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { installFakeChromeRuntime } from "@/features/web-extension-rpc/utils/test-fixtures/chrome-ports";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import type { WebExtensionBackgroundRemoteInterface } from "./types";
 import { WebExtensionBackgroundLogic } from "./web-extension-background-logic";
 

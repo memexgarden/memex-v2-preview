@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseTimestamp } from "@app/common/utils/format-time";
+import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { getTranscriptionProgressView } from "../utils/transcription-labels";
 import {

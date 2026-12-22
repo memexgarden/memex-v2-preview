@@ -1,10 +1,10 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
+import type { KindleImportSettings } from "@app/common/features/books/types";
 import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import {
   getKindleImportAttention,
   getKindleImportStatusState,
-} from "../action-bar/kindle-import-status";
+} from "./kindle-import-status";
 
 export interface DashboardActionBarState {
   hoveredMode: "search" | "ask" | null;

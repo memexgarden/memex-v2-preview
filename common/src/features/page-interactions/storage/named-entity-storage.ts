@@ -1,4 +1,4 @@
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type {
   NamedEntity,

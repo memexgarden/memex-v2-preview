@@ -6,13 +6,13 @@ import type {
   SearchFilterSearchMode,
 } from "./search-logic-types";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
-import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
+import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage/search-storage";
 import { clampSearchResultsGridColumnCount } from "./grid-layout";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import { buildDirectReplyNotesStack } from "./annotation-result-logic";
+import { buildDirectReplyNotesStack } from "./search-annotation-result-logic";
 
 /** What the view settings read and change in the SearchLogic. */
 export interface SearchViewSettingsContext extends Pick<

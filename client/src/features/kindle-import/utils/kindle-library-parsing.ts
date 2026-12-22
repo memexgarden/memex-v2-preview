@@ -3,8 +3,8 @@ import type {
   KindleImportAnnotation,
   KindleImportBook,
   KindleImportMediaType,
-} from "@app/common/features/books/kindle-import";
-import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
+} from "@app/common/features/books/types";
+import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import {
   isRecord,
   pickString,

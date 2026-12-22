@@ -5,7 +5,7 @@ import type {
   SETTINGS_CONFIG,
   ShortcutActionId,
 } from "@app/common/features/users/types";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 
 function getActionShortcutKeys(
   shortcutSettings: typeof SETTINGS_CONFIG.shortcuts,

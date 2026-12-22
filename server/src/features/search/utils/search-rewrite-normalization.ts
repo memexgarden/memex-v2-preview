@@ -1,4 +1,4 @@
-import { normalizeNamedEntityQueryMentions } from "@app/common/features/named-entities/query";
+import { normalizeNamedEntityQueryMentions } from "@app/common/features/core/utils/search/named-entity-query-mentions";
 import {
   isPersistedContentEntityType,
   PERSISTED_CONTENT_ENTITY_TYPES,
@@ -8,7 +8,7 @@ import type {
   SearchAnchorGroup,
   SearchPhraseGroup,
 } from "@app/common/features/search/types";
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import type { SearchRewriteResult } from "../../open-router/types";
 import { parseJevSearchClassification } from "../logic/jev-search-query-classification-logic";
 import type { JevSearchClassification } from "../logic/types";

@@ -1,4 +1,4 @@
-import { invokeDirectFunction } from "../../cloud-functions/utils/direct-invoke";
+import { invokeDirectFunction } from "./direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../cloud-functions/utils/registry";
 import type { BackendSentryServiceInterface } from "../../error-handling/types";
 import { MemexV1MigrationProgressStorage } from "../../memex-v1-migration/storage/memex-v1-migration-progress-storage";
@@ -13,7 +13,7 @@ import {
 } from "../../memex-v1-migration/utils/source";
 import { saveContentEntityWithProcessingRequest } from "../../page-interactions/logic/save-content-entity-logic";
 import { resumeContentIndexing } from "../../search/handlers/index-content";
-import { createAdminDatabaseClient } from "../database/admin-database-client";
+import { createAdminDatabaseClient } from "./admin-database-client";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import type { BackendContext } from "../handlers/wrapper-types";
 import { getEnv } from "../utils/env";

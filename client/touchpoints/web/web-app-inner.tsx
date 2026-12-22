@@ -1,8 +1,8 @@
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { useEffect, type FC, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { OptionsContextType } from "@/options-script/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import { SupportChatUnavailableNotification } from "@/features/help/ui/support-chat-unavailable-notification";

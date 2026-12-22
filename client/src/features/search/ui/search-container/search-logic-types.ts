@@ -35,8 +35,8 @@ import type {
   ViewListItem,
   ViewEntity,
 } from "@app/common/features/views/types";
-import type { SearchFilterFoldingState } from "./filter-folding-logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { SearchFilterFoldingState } from "./search-filter-folding-plugin";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sidebar/search-filter-sidebar-types";
 import type {
   DashboardOrientation,

@@ -1,4 +1,4 @@
-import type { HostEnvironment } from "@app/common/features/ui-environment/host-environment";
+import type { HostEnvironment } from "@app/common/features/ui-environment/utils/host-environment";
 import { MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE } from "../ui/mobile-webview-bridge";
 
 const MOBILE_SAVED_URL_EVENT_NAME = "memex-mobile-saved-url";

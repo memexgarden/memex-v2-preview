@@ -1,5 +1,5 @@
 import { useDomHost, type DomHost } from "@/features/core/logic/dom-host";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import type {
   DashboardOrientation,
   DashboardViewType,
@@ -8,7 +8,7 @@ import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { DashboardContentScope } from "@/features/search/types";
 import { ViewEntity, ViewListItem } from "@app/common/features/views/types";
 import { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
-import type { DashboardNotesRequest } from "../event-router";
+import type { DashboardNotesRequest } from "../utils/event-router";
 import type { ViewsRouteOpenRequest } from "@/features/views/types";
 import type { ReactNode } from "react";
 import type {
@@ -17,14 +17,14 @@ import type {
   DashboardSearchStateCache,
   DashboardFilterSidebarStateCache,
 } from "../types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { DashboardActionBarLogic } from "../action-bar/logic";
-import { useDashboardActionBarLogicInputs } from "../action-bar/global-subscriptions";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { DashboardActionBarLogic } from "./dashboard-action-bar-logic";
+import { useDashboardActionBarLogicInputs } from "./action-bar/global-subscriptions";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { UnifiedAskSearchSurfaceFrame } from "@/features/shared-composer/ui/unified-ask-search-surface-frame";
+import { UnifiedAskSearchSurfaceFrame } from "@/features/core/ui/components/shared-composer/unified-ask-search-surface-frame";
 import { buildAgentChatDraftTextCommand } from "../utils/dashboard-initial-editor-command";
-import { DashboardAddContentOverlay } from "../action-bar/lazy-overlays";
+import { DashboardAddContentOverlay } from "./action-bar/lazy-overlays";
 export type DashboardSearchSurfaceProps = {
   dashboardContext: DashboardDisplayContext;
   isMobileDashboardPreview: boolean;

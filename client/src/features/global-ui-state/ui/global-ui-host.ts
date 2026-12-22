@@ -1,8 +1,8 @@
 import type { Effect } from "effect";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
-import type { BaseGlobalUILogic } from "./base-logic";
+import type { BaseGlobalUILogic } from "./base-global-ui-logic";
 import type {
   ExtUIDependencies,
   ExtUIPlugins,

@@ -1,8 +1,8 @@
 import {
   getTranscriptionUsageMicrosForDurationSeconds,
   getTranscriptionUsageMicrosPerHour,
-} from "@app/common/features/transcription/billing";
-import { formatCreditsPrice } from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/transcription-billing";
+import { formatCreditsPrice } from "@app/common/features/core/utils/billing/usage-balance";
 import type { ReaderSidebarLogicState } from "../ui/reader-sidebar-types";
 
 /** What the transcription progress header shows. */

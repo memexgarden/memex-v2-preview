@@ -1,4 +1,4 @@
-import { createEmptyXDeveloperCredentials } from "@app/common/features/twitter/x-developer-credentials";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import {
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentialInput,

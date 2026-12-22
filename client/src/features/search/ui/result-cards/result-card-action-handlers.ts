@@ -13,9 +13,9 @@ import { toastManager } from "@/features/core/ui/coss/toast";
 import {
   lazyMobileShareFlow,
   lazyResultCardTransfer,
-} from "@/ui-scripts/lazy-ui-modules";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
+} from "@/features/core/live/ui/lazy-ui-modules";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import type {
   ContentEntity,
   TagEntity,

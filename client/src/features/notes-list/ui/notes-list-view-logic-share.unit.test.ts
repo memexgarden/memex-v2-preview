@@ -4,7 +4,7 @@ import type {
   SharedLibraryEntryLinkListItem,
   SharedResourceGrantListItem,
 } from "@app/common/features/sharing/types";
-import type { NotesListViewLogic } from "../notes-list-view-logic";
+import type { NotesListViewLogic } from "./notes-list-view-logic";
 import {
   buildShareLink,
   setupNotesListViewLogicTest,

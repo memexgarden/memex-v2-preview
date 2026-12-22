@@ -1,4 +1,4 @@
-import type { CommonClientServiceDeps } from "@/services/types";
+import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import type { PermissionsServiceInterface } from "./types";
 
 interface Deps extends CommonClientServiceDeps {

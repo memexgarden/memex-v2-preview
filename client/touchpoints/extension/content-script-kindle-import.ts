@@ -1,20 +1,20 @@
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
-import { setupKindleImportLoginCompleteDetector } from "@/features/kindle-import/content-script/login-complete-detector";
-import { setupKindleImportNotebookDomRpc } from "@/features/kindle-import/content-script/notebook-dom-rpc";
-import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "@/features/kindle-import/messages";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
+import { setupKindleImportLoginCompleteDetector } from "@/features/kindle-import/utils/login-complete-detector";
+import { setupKindleImportNotebookDomRpc } from "@/features/kindle-import/utils/notebook-dom-rpc";
+import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "@/features/kindle-import/utils/messages";
 import { isKindleMarketplaceDomain } from "@/features/kindle-import/services/kindle-import-http-service";
-import type { ContentScriptServices } from "@/services/content-script/types";
+import type { ContentScriptServices } from "@/features/core/live/services/content-script/types";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
   type FeatureFlagAccessUser,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/core/utils/settings/feature-flag-access";
 import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
   type FeatureFlagSettingsConfig,
 } from "@app/common/features/feature-flags/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 
 function getKindleImportLoginOverlayDisplayMode(params: {
   isPopupWindow: boolean;

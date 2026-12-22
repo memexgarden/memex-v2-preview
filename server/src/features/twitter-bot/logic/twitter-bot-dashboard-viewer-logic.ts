@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 
 import type {

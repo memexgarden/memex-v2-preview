@@ -18,8 +18,8 @@ import {
   getSearchResultsGridLoadingSkeletonEstimatedHeightPx,
 } from "./search-results-loading-specs";
 import { isSearchResultsPromoItem } from "./search-results-promos";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { isEmulator } from "@/utils/env";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { isEmulator } from "@/features/core/utils/env";
 import type {
   ContentEntity,
   InstagramContentEntity,

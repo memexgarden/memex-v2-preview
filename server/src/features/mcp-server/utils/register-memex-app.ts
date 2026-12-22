@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import type { SearchContentLightweightOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {

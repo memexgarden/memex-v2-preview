@@ -1,6 +1,6 @@
 import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/types";
 import { createContext } from "react";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { SearchResultEntity } from "./logic";
 import type { SearchLogicDependencies } from "./search-logic-types";
 

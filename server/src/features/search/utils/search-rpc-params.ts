@@ -1,11 +1,11 @@
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type {
   SearchAnchorGroup,
   SearchAnchorEmbedding,
   SearchPhraseGroup,
 } from "@app/common/features/search/types";
-import type { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
-import { getNowIso } from "@app/common/storage/database-helpers";
+import type { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import { moveIncludedContentTypesToFilter } from "./scope-content-types";
 import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
 

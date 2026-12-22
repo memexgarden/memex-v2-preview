@@ -1,15 +1,15 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { NotesListLogic } from "../notes-list-logic";
-import { type NotesListProps } from "../logic-types";
-import { NotesListViewLogic } from "../notes-list-view-logic";
+import { NotesListLogic } from "./notes-list-logic";
+import { type NotesListProps } from "../utils/logic-types";
+import { NotesListViewLogic } from "./notes-list-view-logic";
 import { getNotesListSectionScope } from "../utils/notes-list-section-scope";
 import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
-import { NotesContentEntitiesLogic } from "../notes-content-entities-logic";
+import { NotesContentEntitiesLogic } from "./notes-content-entities-logic";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
-import { useFeatureFlag } from "@/features/feature-flags/ui";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
+import { useFeatureFlag } from "@/features/core/ui/components/feature-flag";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { resolveContentEntityByAnyId } from "@/features/core/utils/content-entity-cache";
 import type { Props } from "./notes-list-props";
 export function useNotesListLogics(props: Props) {
   const context = useUIContext();

@@ -1,10 +1,10 @@
 import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
 import type {
+  AiRuntimeProvider,
   AiRuntimeConnection,
   AiRuntimeJsonObject,
   AiRuntimeModel,
-} from "@app/common/features/ai-runtime";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
+} from "@app/common/features/ai-runtime/types";
 import {
   MODEL_PRICING_URL,
   type ModelPrice,

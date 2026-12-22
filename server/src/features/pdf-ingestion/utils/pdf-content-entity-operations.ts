@@ -1,4 +1,4 @@
-import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
+import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import type { PdfMetadata } from "../types";
 import {
   isUniqueConstraintError,

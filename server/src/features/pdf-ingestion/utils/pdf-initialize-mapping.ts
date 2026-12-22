@@ -1,5 +1,5 @@
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
-import { mapTimestamps } from "@app/common/storage/database-helpers";
+import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
 import type {
   PdfIngestionInitializeInput,
   PdfInitializedContentEntity,

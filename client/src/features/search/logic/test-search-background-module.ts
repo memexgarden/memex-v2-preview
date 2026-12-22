@@ -5,7 +5,7 @@ import type {
   SearchStreamEvent,
 } from "@app/common/features/cloud-functions/services/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
@@ -13,8 +13,8 @@ import {
   createRpcClient,
   createRpcServer,
   type RemoteClient,
-} from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { SearchBackgroundLogic } from "./search-background-logic";
 import type { SearchBackgroundRemoteInterface } from "./types";
 

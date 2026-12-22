@@ -1,6 +1,6 @@
 import { AuthPage as CommonAuthPage } from "@/features/auth/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   AuthPageLogic,
   type AuthPageLogicDependencies,

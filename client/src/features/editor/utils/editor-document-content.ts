@@ -1,6 +1,6 @@
 import type { Content, Editor, JSONContent } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "prosemirror-model";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 
 export function getInsertableContent(content: Content): Content {
   if (

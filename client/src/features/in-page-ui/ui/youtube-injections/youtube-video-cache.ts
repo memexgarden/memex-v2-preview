@@ -3,8 +3,8 @@ import type {
   YoutubeContentEntity,
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { VideoPlayer } from "@/features/video/types";
 import { isYoutubeVideoEntityType } from "../../utils/youtube-injection-surface";
 import {

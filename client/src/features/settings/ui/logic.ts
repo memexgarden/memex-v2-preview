@@ -4,7 +4,7 @@ import type {
   TaskName,
 } from "@app/common/features/core/logic/logic";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SettingsLogicState } from "./logic-state";
 import type { SettingsLogicDeps, SettingsLogicProps } from "./logic-types";
 import { createSettingsInitialState } from "../utils/settings-initial-state";

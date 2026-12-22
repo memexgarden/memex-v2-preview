@@ -5,7 +5,7 @@ import { resolveAuthenticatedRequestUser } from "~/features/mcp-server/utils/oau
 import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
 import { listSharedLibraryEntryLinks } from "~/features/sharing/handlers/list-shared-library-entry-links";
 import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
-import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data-logic";
+import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data";
 import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
 import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";

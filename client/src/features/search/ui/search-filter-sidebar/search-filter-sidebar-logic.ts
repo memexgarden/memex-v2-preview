@@ -15,7 +15,7 @@ import {
 import type { TagPickerSearchHandle } from "@/features/tag-picker/types";
 import type { SearchFilterSidebarContentProps } from "./search-filter-sidebar-types";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import {
   FILTER_SIDEBAR_GROUP_SECTION_KEYS,
   getDomainRowId,

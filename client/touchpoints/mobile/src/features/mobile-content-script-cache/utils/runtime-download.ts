@@ -1,7 +1,7 @@
 import {
   calculateSha256Base64Async,
   calculateSha256HexAsync,
-} from "~/utils/sha256";
+} from "~/features/core/utils/sha256";
 import type { MobileContentScriptServiceInterface } from "../services/types";
 import type {
   MobileContentScriptManifest,

@@ -1,9 +1,9 @@
 import {
   detectContentType,
   getContentIdForUrl,
-} from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import {
   hasAnnotationImages,
   prepareAnnotationImageHtml,
@@ -19,7 +19,7 @@ import {
   mapUserLibraryIdDeterministic,
   mapUserOwnedContentIdDeterministic,
   normalizePdfFingerprint,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 
 import {
   MEMEX_V1_FIREBASE_PROJECT_ID,

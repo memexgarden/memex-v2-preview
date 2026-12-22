@@ -1,4 +1,4 @@
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import {

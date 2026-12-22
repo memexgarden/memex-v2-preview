@@ -1,4 +1,4 @@
-import { getPreservedMobileViewerSearch } from "../open-in-viewer";
+import { getPreservedMobileViewerSearch } from "@/features/core/utils/open-in-viewer";
 import { canOpenOriginalSourceUrl } from "./page-document-helpers";
 import type { ContentViewerPageInputs } from "./page-model";
 

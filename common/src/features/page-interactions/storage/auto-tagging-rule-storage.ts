@@ -1,11 +1,11 @@
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
-import { mapAutoTaggingRuleRowToEntity } from "@app/common/features/auto-tagging/rule-entity";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { getNowIso } from "@app/common/storage/database-helpers";
-import { toCommonJson } from "../utils/content-entity-row-normalization";
+import { mapAutoTaggingRuleRowToEntity } from "@app/common/features/page-interactions/utils/auto-tagging-rule-entity";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
+import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 
 export async function getAutoTaggingRules(

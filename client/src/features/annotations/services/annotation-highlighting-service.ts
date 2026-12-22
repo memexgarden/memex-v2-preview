@@ -1,6 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { HighlightDom } from "./highlight-dom";
-import { AnnotationRenderer } from "./renderer";
+import type { HighlightDom } from "../utils/highlight-dom";
+import { AnnotationRenderer } from "../utils/annotation-renderer";
 import type {
   AnnotationHighlightingServiceInterface,
   LoadHighlightUserBubbles,

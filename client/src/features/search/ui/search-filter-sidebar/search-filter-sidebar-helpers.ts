@@ -3,7 +3,7 @@ import {
   isListKeyboardKey,
   scrollHighlightedRowIntoView,
 } from "@/features/core/utils/list-keyboard";
-import type { SpecialTagType } from "@app/common/features/page-interactions/constants";
+import type { SpecialTagType } from "@app/common/features/content-tags/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
   FilterSidebarGroupKey,

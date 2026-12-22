@@ -1,9 +1,9 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 export const LINKEDIN_TAG_PICKER_OVERLAY_Z_INDEX = 2147483647;
 

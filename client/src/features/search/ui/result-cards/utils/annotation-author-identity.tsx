@@ -1,18 +1,18 @@
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { UserProfileIdentity } from "@/features/core/ui/components/user-profile-identity";
-import { ProfileCard } from "@/features/profile-card/common-exports";
+import { ProfileCard } from "@/features/core/ui/components/profile-card/index";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   useResolvedImageCandidateWithBgModules,
   useUICapabilities,
-} from "@/ui-scripts/ui-capabilities";
-import { AnnotationAuthorIdentityLogic } from "./view-logic";
+} from "@/features/core/live/ui/ui-capabilities";
+import { AnnotationAuthorIdentityLogic } from "./annotation-author-identity-logic";
 
 export function buildPublicProfileFallbackFromUserRecord(params: {
   userId: string;

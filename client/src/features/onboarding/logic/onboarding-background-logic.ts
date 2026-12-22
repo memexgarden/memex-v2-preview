@@ -1,7 +1,7 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/handlers/types";
 import {
   applyOnboardingContentSavedEvent,
   applyOnboardingActionEvent,
@@ -9,13 +9,13 @@ import {
   applyOnboardingOfferAction,
   applyOnboardingSummarizeEvent,
   completeOnboardingSubsteps,
-} from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type {
   OnboardingContentType,
   OnboardingPathDoc,
   OnboardingSubstepId,
 } from "@app/common/features/onboarding/types";
-import { resolveOnboardingFlowTargetFromUrl } from "../flow-definitions";
+import { resolveOnboardingFlowTargetFromUrl } from "@app/common/features/core/utils/onboarding/onboarding-flow-definitions";
 import type {
   OnboardingBackgroundEvent,
   OnboardingBackgroundRemoteInterface,
@@ -563,7 +563,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
   }
 
   protected async onInitialize(): Promise<void> {
-    // `trackOnboardingContentSaves` in background-worker/common.ts tracks
+    // `trackOnboardingContentSaves` in features/core/live/background-worker/common.ts tracks
     // saved content, so this module can load on first use.
     if (this.deps.skipExtensionSetup) {
       return;

@@ -6,7 +6,7 @@ import type { useSearchComponentInnerCore } from "./use-search-component-inner-c
 import type { useSearchResultsListModel } from "./use-search-results-list-model";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ChevronDownIcon, ChevronUpIcon } from "@/features/icons";
+import { ChevronDownIcon, ChevronUpIcon } from "@/features/icons/ui";
 import type { IconSource } from "@/features/icons/types";
 import type { ReactNode } from "react";
 

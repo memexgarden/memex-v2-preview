@@ -9,7 +9,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { FC } from "react";
 import type { ChatThreadShareDropdownContentProps } from "../types";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CheckIcon, LinkIcon } from "@/features/icons";
+import { CheckIcon, LinkIcon } from "@/features/icons/ui";
 
 export const ChatThreadShareDropdownContent: FC<
   ChatThreadShareDropdownContentProps

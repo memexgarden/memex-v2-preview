@@ -1,6 +1,6 @@
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 import type { EnrichContentResult } from "../../content-enrichment/types";
 import type { EnrichFacebookContentInput } from "../logic/facebook-logic";
 import { FacebookLogic as FacebookLogicImplementation } from "../logic/facebook-logic";

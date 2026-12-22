@@ -1,13 +1,13 @@
 import type {
   UpdateUserProfileInput,
   UpdateUserProfileOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import {
   DEFAULT_USER_PROFILE_SOCIAL_LINKS,
   type UserDoc,
   type UserProfileSocialLinks,
 } from "@app/common/features/users/types";
-import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
+import { isLifetimeBillingPlan } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "~/features/core/types";
 

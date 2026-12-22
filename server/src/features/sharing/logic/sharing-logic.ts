@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { parseSharedLinkUrl } from "@app/common/features/sharing/shared-link-url";
+import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
 import type {
   CreateSharedLibraryEntryInviteInput,
   CreateSharedLibraryEntryInviteOutput,

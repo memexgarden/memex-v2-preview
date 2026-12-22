@@ -1,6 +1,6 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { DownloadIcon } from "@/features/icons";
+import { DownloadIcon } from "@/features/icons/ui";
 import type { HighlightAnimatorStyle } from "./export";
 import type {
   AnimationStyleConfig,

@@ -3,7 +3,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   APP_STORE_CREDIT_PACKS,
   BILLING_PLAN_CATALOG,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import {
   CREDIT_PACK_PLAN_IDS,
   type CreditPackPlanId,
@@ -13,13 +13,13 @@ import type { UsageEntitlement } from "@app/common/features/entitlements/storage
 import {
   getTotalUsageBalanceMicros,
   usageMicrosToCredits,
-} from "@app/common/features/entitlements/utils/usage-balance";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+} from "@app/common/features/core/utils/billing/usage-balance";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { isMobileAppWebView } from "@/features/entitlements/ui/upgrade-flow";
 import type {
   BaseGlobalUILogicType,
   ExtUIContextType,
-} from "@/ui-scripts/types";
+} from "@/features/core/live/ui/types";
 
 const CHECKOUT_POLL_INTERVAL_MS = 2_000;
 const CHECKOUT_WAIT_TIMEOUT_MS = 15 * 60 * 1000;

@@ -3,7 +3,7 @@ import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import type { Placement } from "@/features/core/ui/components/overlay";
 import { Switch as ToggleSwitch } from "@/features/core/ui/coss/switch";
 import type { ComponentProps, ReactNode } from "react";
-import { ACTION_BAR_TOOLTIP_OFFSET_PX } from "./sidebar-constants";
+import { ACTION_BAR_TOOLTIP_OFFSET_PX } from "../../utils/sidebar-constants";
 import type { SidebarLogic } from "./sidebar-logic";
 import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 

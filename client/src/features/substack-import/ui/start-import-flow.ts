@@ -1,4 +1,4 @@
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { SubstackImportInput } from "../logic/types";
 import type { SubstackImportBridgeServiceInterface } from "../services/types";
 

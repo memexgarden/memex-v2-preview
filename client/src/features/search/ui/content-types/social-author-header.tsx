@@ -1,4 +1,4 @@
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { IconSource } from "@/features/icons/types";
 import {
@@ -8,7 +8,7 @@ import {
 } from "@/features/core/ui/coss/avatar";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { HighlightedText } from "../result-cards/utils";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { CachedImage } from "@/features/image-support/ui/cached-image";

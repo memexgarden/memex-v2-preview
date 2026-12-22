@@ -6,7 +6,7 @@ import {
 import {
   hasViewExpressionQueryNode,
   resolveViewExpressionQueries,
-} from "./qdrant-keyword-match";
+} from "~/features/core/utils/qdrant-keyword-match";
 import type { SearchViewKeywordsStorageInterface } from "../storage/types";
 import type { QdrantFilter, QdrantLexicalReader } from "../types";
 

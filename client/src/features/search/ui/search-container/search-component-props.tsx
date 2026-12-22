@@ -22,9 +22,9 @@ import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import type { RenderUnifiedSurface } from "@/features/shared-composer/types";
+import type { RenderUnifiedSurface } from "@/features/core/ui/components/shared-composer/types";
 import type { ViewsRouteOpenRequest } from "@/features/views/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { GetSharedSearchScopeOutput } from "@app/common/features/sharing/types";
 import type {

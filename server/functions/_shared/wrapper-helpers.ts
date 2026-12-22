@@ -1,4 +1,4 @@
-import { resolveApiRouting } from "~/features/self-hosting/runtime/api-routing.ts";
+import { resolveApiRouting } from "~/features/core/utils/api-routing.ts";
 
 export function getApiUrl(): string {
   return resolveApiRouting((name) => process.env[name]).publicUrl;

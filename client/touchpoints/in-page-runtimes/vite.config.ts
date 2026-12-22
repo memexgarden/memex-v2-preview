@@ -249,7 +249,7 @@ export default defineConfig(async ({ mode, command }) => {
   }
 
   // The sidebar runtime forwards its errors to the app, so its build drops
-  // the Sentry defaults (see `setup/database-client.ts`).
+  // the Sentry defaults (see `core/live/setup/database-client.ts`).
   config.define = {
     ...config.define,
     "import.meta.env.VITE_IS_SIDEBAR_RUNTIME": ctx.isSidebarRuntime,

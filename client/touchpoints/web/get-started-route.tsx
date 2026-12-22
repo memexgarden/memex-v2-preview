@@ -2,7 +2,7 @@ import {
   KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY,
   startKindleImportLoginFlow,
 } from "@/features/kindle-import/ui/start-login-flow";
-import { preloadSearchComponent } from "@/ui-scripts/app-ui-capabilities";
+import { preloadSearchComponent } from "@/features/core/live/ui/app-ui-capabilities";
 import { loadDashboardModule } from "./frontend-app";
 import GetStartedPage from "./features/get-started/ui";
 import type { GetStartedPageDeps } from "./features/get-started/ui/get-started-types";

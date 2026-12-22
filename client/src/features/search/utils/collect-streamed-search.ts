@@ -3,7 +3,7 @@ import type {
   SearchResultEntity,
   SearchStreamEvent,
 } from "@app/common/features/cloud-functions/services/types";
-import { buildSearchMeta } from "@app/common/features/search/logic";
+import { buildSearchMeta } from "@app/common/features/search/utils/stream-search";
 import { getSearchResultPageSize } from "@app/common/features/search/utils";
 import type { SearchBackgroundContentInput } from "../logic/types";
 import {

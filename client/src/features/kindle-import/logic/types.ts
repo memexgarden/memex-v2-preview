@@ -3,12 +3,12 @@ import type {
   KindleImportBook,
   KindleImportSettings,
   UpdateKindleImportSettingsInput,
-} from "@app/common/features/books/kindle-import";
+} from "@app/common/features/books/types";
 import type {
   KindleClippingBookCandidate,
   KindleClippingBookMetadata,
 } from "@app/common/features/kindle-clippings/types";
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 
 export interface KindleImportBackgroundState {
   isSyncing: boolean;

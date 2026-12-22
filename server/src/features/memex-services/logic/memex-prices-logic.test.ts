@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { MEMEX_PRICES } from "@app/common/features/memex-services/prices";
+import { MEMEX_PRICES } from "@app/common/features/core/utils/billing/memex-services-prices";
 import type { MemexPrices } from "@app/common/features/memex-services/types";
 import { MemexPricesLogic } from "./memex-prices-logic";
 

@@ -1,4 +1,4 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   ChatGptComposerEvent,
   ChatGptComposerRemoteInterface,

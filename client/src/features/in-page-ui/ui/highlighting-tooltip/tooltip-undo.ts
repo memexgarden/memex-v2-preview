@@ -1,5 +1,5 @@
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
-import { getSelectorEntitiesFromContentEntities } from "@/utils/page-interactions";
+import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { HighlightHistoryItem } from "./floating-style-types";
 import type { HighlightingTooltipCore } from "./tooltip-core";
 import { reportHighlightError } from "./tooltip-error-report";

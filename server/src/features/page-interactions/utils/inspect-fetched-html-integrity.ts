@@ -1,4 +1,4 @@
-import { parseHtmlIntoChunks } from "@app/common/features/page-interactions/html-parsing";
+import { parseHtmlIntoChunks } from "@app/common/features/core/utils/content/html-parsing";
 import type { HtmlChunk } from "@app/common/features/page-interactions/utils/types";
 
 import {

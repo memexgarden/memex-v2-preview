@@ -1,4 +1,4 @@
-import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime";
+import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime/services/types";
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import type {
   AiExecutionEvent,

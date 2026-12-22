@@ -9,7 +9,7 @@ import type {
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { MobileRpcRequest } from "@app/common/features/mobile-browser/types";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
-import { serializeRpcError } from "@app/common/features/core/rpc/serialize-error";
+import { serializeRpcError } from "@app/common/features/core/utils/serialize-error";
 import {
   MOBILE_SAVED_PAGE_BACK_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_PRESENTED_MESSAGE_TYPE,

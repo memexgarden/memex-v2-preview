@@ -3,11 +3,11 @@ import {
   type SelectorEntity,
   getContentEntityReferenceIds,
 } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { getReferencedContentEntityUrl } from "@/utils/page-interactions";
-import { getPublicImageUrl } from "@/utils/image-url";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import { getReferencedContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import {
   type MemexResultCardReferences,
   getContentEntityFromCache,

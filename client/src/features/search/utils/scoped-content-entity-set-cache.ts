@@ -10,8 +10,8 @@ import {
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import { getEffectiveContentTypesForLocalUiFiltering } from "../ui/search-container/filter-scope-expression";
-import { getLegacyReferenceContentIds } from "../ui/search-container/annotation-result-logic";
-import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/logic/constants";
+import { getLegacyReferenceContentIds } from "../ui/search-container/search-annotation-result-logic";
+import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/utils/search-constants";
 import { isRenderableSearchResultEntity } from "./search-result-entities";
 import type { SearchResultEntity } from "../types";
 

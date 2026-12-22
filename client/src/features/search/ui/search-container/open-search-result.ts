@@ -6,23 +6,23 @@ import {
 import {
   buildSharedAskPath,
   buildSharedReadPath,
-} from "@app/common/features/sharing/shared-link-url";
-import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
-import { getPublicImageUrl } from "@/utils/image-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
+import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import {
   getContentEntityUrl,
   resolveReferenceRootEntity,
-} from "@/utils/page-interactions";
+} from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   dispatchMobileDashboardNavigation,
   getPreservedMobileViewerSearch,
   getViewerUrlForContentEntity,
   isMobileDashboardViewerUrl,
-} from "@/utils/open-in-viewer";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { shouldOpenPdfSelectionInCurrentTab } from "./annotation-result-logic";
+} from "@/features/core/utils/open-in-viewer";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { shouldOpenPdfSelectionInCurrentTab } from "./search-annotation-result-logic";
 import type { SearchResultEntity } from "./logic";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import type {

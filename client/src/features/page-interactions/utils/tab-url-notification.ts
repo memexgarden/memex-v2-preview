@@ -1,4 +1,4 @@
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import { checkContentScriptAlive } from "./check-content-script-alive";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 

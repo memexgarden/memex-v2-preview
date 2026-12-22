@@ -1,5 +1,5 @@
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
-import Icon from "@/features/icons/icon";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
+import Icon from "@/features/core/ui/components/icon";
 import { AI_RUNTIME_PROVIDER_COLOR_ICONS } from "../constants";
 import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
 

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/transcription/billing";
-import { isDurationPricedVideo } from "@app/common/features/entitlements/constants";
+import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
+import { isDurationPricedVideo } from "@app/common/features/core/utils/billing/content-save-prices";
 import { VIDEO_SAVE_MINIMUM_MICROS } from "@app/common/features/usage-pricing/types";
 import type { McpRuntimeWorkflow } from "../../core/handlers/mcp-runtime-workflow-types";
 import type { ElevenLabsCredentialStorageInterface } from "../storage/types";

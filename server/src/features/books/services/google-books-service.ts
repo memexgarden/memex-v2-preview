@@ -1,4 +1,4 @@
-import { normalizeKindleCoverUrl } from "@app/common/features/books/kindle-cover";
+import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
 import type {

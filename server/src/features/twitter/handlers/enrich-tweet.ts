@@ -2,7 +2,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { preserveLatestVideoEnrichment } from "../../core/utils/preserve-latest-video-enrichment";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
+import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
 import { saveLinkedTweetArticles } from "../utils/save-linked-tweet-articles";
 import { hasMissingTwitterVideoTranscripts } from "../utils/enrich-tweet-videos-with-transcripts";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
@@ -11,7 +11,7 @@ import type {
   RecoverableEnrichContentOutput,
 } from "../../core/utils/deferred-enrichment";
 import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 import { toTwitterMetadata } from "./enrich-tweet-helpers";
 import {
   analyzeTweetImageDescriptions,

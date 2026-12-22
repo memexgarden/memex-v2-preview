@@ -2,7 +2,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   normalizeSocialAccountHandle,
   type SocialAvatarNetwork,
-} from "@app/common/features/social/utils/profile-assets";
+} from "@app/common/features/social-media/utils/profile-assets";
 import {
   uploadRemoteImageAssetFromSources,
   type RemoteImageAssetDeps,

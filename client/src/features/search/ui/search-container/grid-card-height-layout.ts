@@ -17,9 +17,9 @@ import type {
   TweetContentEntity,
   TweetMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { decodeHTML } from "@app/common/utils/html-utils";
-import { extractSnippetsFromChunkMatches } from "../../utils";
-import { splitLatexSegments } from "@/utils/latex-segments";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
+import { splitLatexSegments } from "@/features/search/utils/latex-segments";
 
 /** Layout constants and text helpers that the card height models share. */
 

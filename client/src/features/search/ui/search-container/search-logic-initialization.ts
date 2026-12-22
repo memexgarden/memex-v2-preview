@@ -11,11 +11,11 @@ import type { SearchPostInitialLoads } from "./search-post-initial-loads";
 import type { SearchResultKeyboard } from "./search-result-keyboard";
 import type { SearchResultMerges } from "./search-result-merges";
 import type { SearchFilterUpdates } from "./search-filter-updates";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
-} from "@/utils/dashboard-load-benchmark";
+} from "@/features/core/utils/dashboard-load-benchmark";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS } from "./search-logic-constants";
 import type { SearchResultEntity } from "../../types";

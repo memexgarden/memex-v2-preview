@@ -1,7 +1,7 @@
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
-} from "../messages";
+} from "../utils/messages";
 import type {
   KindleImportBrowserServiceInterface,
   NotebookDomRequest,

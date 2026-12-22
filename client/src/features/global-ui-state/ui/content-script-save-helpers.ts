@@ -1,10 +1,10 @@
 import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
-import { classifyPublicWebContent } from "@app/common/features/page-interactions/public-web-detection";
-import { parseSharedLinkUrl } from "@app/common/features/sharing/shared-link-url";
-import { isMemexUrl } from "@/utils/memex-url-utils";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+import { classifyPublicWebContent } from "@app/common/features/core/utils/content/public-web-detection";
+import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
+import { isMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { ExtUIDependencies } from "./global-ui-logic-types";
 
 export const SAVE_ENTITLEMENTS_REFRESH_DELAY_MS = 20_000;

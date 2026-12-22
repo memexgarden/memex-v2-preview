@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { createSidebarView } from "./test-sidebar-view";
 
 vi.mock("./dashboard-surface", () => ({

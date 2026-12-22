@@ -1,6 +1,6 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { DEFAULT_PROMPTS } from "../storage/constants";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { DEFAULT_PROMPTS } from "../utils/default-prompts";
 import type {
   AIThinkingLevel,
   PromptTemplate,

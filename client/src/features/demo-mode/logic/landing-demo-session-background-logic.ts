@@ -2,7 +2,7 @@ import type { AppAuthServiceInterface } from "@/features/auth/services/types";
 import type { CloudFunctionsServiceInterface } from "@app/common/features/cloud-functions/services/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { parseLandingDemoSessionResponse } from "../session";
+import { parseLandingDemoSessionResponse } from "@app/common/features/demo-mode/types";
 
 export interface LandingDemoSessionBackgroundLogicDeps {
   auth: AppAuthServiceInterface;

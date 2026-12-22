@@ -4,7 +4,7 @@ import type {
   LogicPluginLifecycle,
   TaskState,
 } from "@app/common/features/core/logic/logic";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import type {
   FeatureFlagsConfig,
   KeyboardShortcut,

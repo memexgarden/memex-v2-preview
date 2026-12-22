@@ -1,12 +1,12 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
+import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
 import type { SearchResultSelection } from "./search-result-selection";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
 import type { SearchTopBar } from "./search-top-bar";
 import type { SearchFilterOptions } from "./search-filter-options";
 import { TIME_RANGE_SEARCH_DEBOUNCE_MS } from "./search-logic-constants";
-import { waitForNextPaint } from "@/utils/wait-for-next-paint";
+import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
 import type {
   SearchFilterCommitStateUpdates,
   SearchFilterSearchMode,

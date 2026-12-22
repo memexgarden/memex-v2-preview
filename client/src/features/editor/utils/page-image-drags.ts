@@ -2,7 +2,7 @@ import {
   extractImageUrlFromElement,
   isDragFromMemexUi,
   MEMEX_IN_PAGE_UI_HOST_ID,
-} from "../drag-image-utils";
+} from "./drag-image-utils";
 
 /**
  * Tells which image of the page the user drags, and `null` when the drag has no

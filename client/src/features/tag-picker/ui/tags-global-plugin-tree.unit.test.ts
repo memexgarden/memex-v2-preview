@@ -8,7 +8,7 @@ import {
   shownError,
 } from "./test-tags-global-plugin";
 
-vi.mock("@app/common/utils/generate-uuid", () => ({
+vi.mock("@app/common/features/core/utils/generate-uuid", () => ({
   generateUUID: () => "generated",
 }));
 

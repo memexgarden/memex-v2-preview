@@ -1,8 +1,8 @@
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { base64ToDataUrl } from "@app/common/utils/blob-utils";
+} from "@app/common/features/page-interactions/handlers/types";
+import { base64ToDataUrl } from "@app/common/features/core/utils/blob-utils";
 import {
   buildNativeSaveContentEntityRequestBody,
   buildNativeSaveImageUrlRequestBody,

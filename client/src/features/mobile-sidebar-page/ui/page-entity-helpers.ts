@@ -1,28 +1,28 @@
 import {
   getTweetIdFromUrl,
   getTwitterHandleFromUrl,
-} from "@app/common/utils/url-utils/twitter-url";
-import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
-import { isMemexUrl } from "@/utils/memex-url-utils";
+} from "@app/common/features/social-media/utils/twitter-url";
+import { normalizeCurrentPageTitle } from "@/features/core/utils/current-page-title";
+import { isMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   isDeterministicUserOwnedContentType,
   isSharedContentType,
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   ContentEntity,
   WebContentType,
 } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { getPageIdentity } from "../page-bridge/page-scope";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import { getPageIdentity } from "../utils/page-bridge/page-scope";
 import { isPlainObject } from "../utils/native-message";
 import {
   PAGE_SAVE_FORBIDDEN_FIELDS,
   X_NON_CONTENT_HANDLES,
 } from "./logic-constants";
-import { MAX_PAGE_HTML_LENGTH } from "../page-bridge/scoped-modules";
+import { MAX_PAGE_HTML_LENGTH } from "../utils/page-bridge/scoped-modules";
 
 /** A page the library can hold: http(s), not Memex, not an X feed page. */
 export function isLibraryPageUrl(url: string): boolean {

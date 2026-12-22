@@ -1,4 +1,4 @@
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type {
   SearchEntitiesFilters,
   SearchAnchorEmbedding,
@@ -10,12 +10,12 @@ import type {
 import {
   canonicalizeSearchFilters,
   buildSearchRetrievalRpcPayload,
-} from "@app/common/features/search/utils/retrieval-rpc-payload";
-import { getNowIso } from "@app/common/storage/database-helpers";
+} from "@app/common/features/core/utils/search/search-retrieval-rpc-payload";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import {
   toCommonJson,
   asContentEntity,
-} from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import {
   resolveNamedEntityScopedContentEntityIds,
   type DynamicDatabaseRpc,
@@ -36,8 +36,8 @@ import type {
 import {
   SearchResultProjection,
   projectContentEntity,
-} from "../utils/search-result-projection";
-import { isNonEmptyString } from "../utils/is-non-empty-string";
+} from "@app/common/features/core/utils/search/search-result-projection";
+import { isNonEmptyString } from "@app/common/features/core/utils/is-non-empty-string";
 import {
   isAnnotationContentTypeFilterWithSelectedRoots,
   filterSearchResultsForSelectedAnnotationRootTypes,
@@ -45,7 +45,7 @@ import {
 import {
   takeLibraryBrowseCursor,
   mapHybridSearchRowsToContentEntities,
-} from "../utils/hybrid-search-row-mapping";
+} from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
 import { HybridSearchRow } from "../utils/types";
 import { attachCanonicalTagsToEntities } from "./content-entity-query-storage";
 import {

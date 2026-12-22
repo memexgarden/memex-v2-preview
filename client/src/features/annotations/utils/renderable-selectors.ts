@@ -2,8 +2,8 @@ import type {
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { hasPdfGeometrySelector } from "@/utils/pdf-geometry-selectors";
-import { isSelectorOnCurrentPage } from "../global-logic-plugin/selector-context";
+import { hasPdfGeometrySelector } from "@/features/annotations/utils/pdf-geometry-selectors";
+import { isSelectorOnCurrentPage } from "./selector-context";
 
 /** The selectors that the open viewer document can show, exact PDF regions first. */
 export function getSelectorsForViewerDocument({

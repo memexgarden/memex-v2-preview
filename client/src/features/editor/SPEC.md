@@ -13,7 +13,7 @@ File Map
 - `ui/nodes.tsx`: TipTap nodes and React NodeViews for references and pills. The root `nodes.tsx` re-exports this module.
 - `reference-utils.ts`: reference runtime building. Storage/runtime conversions and normalization live in `utils/storage-content-conversion.ts`, `utils/reference-storage.ts` and `utils/content-reference.ts`.
 - `contexts.ts`: React contexts shared across node views and nested editors.
-- `extensions/*`: Stream animations + search highlight behavior.
+- `utils/extensions/*`: Stream animations + search highlight behavior.
 
 Core Concepts
 

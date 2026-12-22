@@ -3,7 +3,7 @@ import type { YoutubeContentEntity } from "@app/common/features/page-interaction
 import {
   extractPrimaryYoutubeVideoEntry,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import { getErrorMessage } from "../../core/utils/error-message";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 

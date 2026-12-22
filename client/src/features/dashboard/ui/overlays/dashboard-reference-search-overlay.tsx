@@ -1,5 +1,5 @@
 import { type ComponentProps } from "react";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import type { DashboardInnerProps } from "../../types";

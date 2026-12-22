@@ -1,10 +1,13 @@
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
-import type { SupportedMobileOAuthProvider } from "@/features/auth/ui/mobile-oauth-bridge";
+import type { SupportedMobileOAuthProvider } from "@app/common/features/auth/types";
 import type { SubscriptionLoginFactories } from "@/features/auth/services/types";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 
 export type PendingMobileOAuthRequest = {

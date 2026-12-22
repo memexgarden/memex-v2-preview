@@ -2,8 +2,8 @@ import type {
   PersistedContentEntityType,
   WebContentType,
 } from "@app/common/features/content-entity-types/types";
-import type { JSONContent } from "../../types/tiptap-json-content";
-import type { DBDocument } from "../../storage/types";
+import type { JSONContent } from "../core/types/tiptap-json-content";
+import type { DBDocument } from "../core/database/types";
 import type { VideoMetadata } from "../media-transcription/types";
 import type {
   SpeakerIdsMap,
@@ -26,7 +26,7 @@ import type {
   SpecialTagType,
   TagType,
 } from "@app/common/features/content-tags/types";
-import type { PublicUserProfile } from "../users/cloud-functions/types";
+import type { PublicUserProfile } from "../users/handlers/types";
 
 export type {
   SpeakerIdentityCandidate,

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { applyViewerDocumentType } from "../utils/viewer-document-type";
 import type { ContentViewerPageLogic } from "./content-viewer-page-logic";
 

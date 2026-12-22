@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { lazyBackgroundModule } from "@/background-worker/lazy-module";
-import { createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/transports/web-extension-server";
+import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
+import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/utils/transports/web-extension-server";
 import { setupOnboardingBackgroundLogic } from "./test-onboarding-background-logic";
 
 describe("OnboardingBackgroundLogic over RPC", () => {

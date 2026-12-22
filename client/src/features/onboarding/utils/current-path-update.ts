@@ -1,4 +1,4 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type { UserDoc } from "@app/common/features/users/types";

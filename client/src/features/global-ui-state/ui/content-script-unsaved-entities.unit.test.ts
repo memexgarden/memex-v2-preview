@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import { setupContentScriptLogicTest } from "./test-fixtures/content-script-harness";
 

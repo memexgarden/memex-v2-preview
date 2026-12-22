@@ -5,9 +5,9 @@ import type {
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/utils/reference-content-ids";
-import { getRequiredSearchResultContentId } from "./search-result-projection";
-import { isNonEmptyString } from "./is-non-empty-string";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
+import { getRequiredSearchResultContentId } from "@app/common/features/core/utils/search/search-result-projection";
+import { isNonEmptyString } from "@app/common/features/core/utils/is-non-empty-string";
 
 const collectAnnotationReferenceIds = (
   annotation: AnnotationEntity,

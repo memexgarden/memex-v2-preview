@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import {
   extractMemexReferenceIdsFromJSONContent,
   getAnnotationReferenceContentIds,
-} from "@app/common/features/annotations/util/reference-content-ids";
+} from "@app/common/features/core/utils/content/reference-content-ids";
 import type {
   AnnotationEntity,
   ContentEntity,

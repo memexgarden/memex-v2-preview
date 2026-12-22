@@ -5,20 +5,23 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
-import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
+import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import mzhVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { setupContentScriptTestServices } from "@/services/content-script/tests";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import type { SearchResultEntity } from "../../types";
 import { SearchLogic } from "./logic";
 import type { SearchLogicProps } from "./search-logic-types";

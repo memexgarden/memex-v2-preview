@@ -1,7 +1,7 @@
 import type {
   AnalyzeImageContentInput,
   AnalyzeImageContentOutput,
-} from "@app/common/features/images/functions/types";
+} from "@app/common/features/images/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

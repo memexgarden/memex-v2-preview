@@ -1,8 +1,8 @@
-import { type MemexSidebarHostMessage } from "@/features/obsidian/sidebar-iframe-bridge";
+import { type MemexSidebarHostMessage } from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import {
   OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
   isMemexSidebarHostMessage,
-} from "@/features/obsidian/sidebar-iframe-bridge";
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
 export interface ObsidianSidebarBridgeServiceInterface {
   installOpenExternalUrlBridge(): () => void;
   listenForHostMessages(

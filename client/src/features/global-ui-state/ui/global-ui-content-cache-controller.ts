@@ -24,7 +24,7 @@ import {
   buildContentEntityCacheEntries,
   mergeFetchedContentEntityForCache,
 } from "../utils/content-reference-cache";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIContentCacheControllerDeps = Pick<

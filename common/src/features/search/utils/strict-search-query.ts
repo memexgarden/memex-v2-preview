@@ -12,8 +12,8 @@ import {
 } from "./search-intent-normalization";
 import { SEARCH_ANCHOR_WEIGHT_EPSILON } from "./search-signal-groups";
 import { SEARCH_STOPWORDS } from "./index";
-import { formatWebsearchOperand } from "./search-query-text";
-import { SEARCH_PRE_PAGINATION_COVERAGE_MIN_TERMS } from "./search-lexical-coverage";
+import { formatWebsearchOperand } from "@app/common/features/core/utils/search/search-query-text";
+import { SEARCH_PRE_PAGINATION_COVERAGE_MIN_TERMS } from "@app/common/features/core/utils/search/search-lexical-coverage";
 
 export interface StrictSearchQueryTextResult {
   queryText?: string;

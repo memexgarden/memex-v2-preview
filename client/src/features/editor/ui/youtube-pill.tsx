@@ -9,22 +9,22 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { timestampBadgeStyles, pill, primary } from "./node-class-names";
 import { NodeViewWrapper } from "@tiptap/react";
 import Icon from "@/features/core/ui/components/icon";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
 import {
   type ContentEntity,
   type ImageContentEntity,
   type SelectorEntity,
   type YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { getPublicImageUrl } from "@/utils/image-url";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import { MemexEditorContext, MemexReferenceEmbedModeContext } from "./contexts";
 import {
   useMemexContentEntityResolver,
   useMemexEditorRuntime,
   useReferencePillContentEntities,
 } from "./reference-pill-entities";
-import { getYoutubeScreenshotRecoveryState } from "../youtube-screenshot-recovery";
+import { getYoutubeScreenshotRecoveryState } from "../utils/youtube-screenshot-recovery";
 import {
   buildInlineYoutubeEmbedUrl,
   createReferenceMediaNavigation,
@@ -37,8 +37,8 @@ import { YoutubeReferencePillLogic } from "./youtube-reference-pill-logic";
 import {
   type ReferenceNodeViewEditor,
   type ReferenceNodeViewProps,
-} from "../reference-node-view";
-import { XIcon } from "@/features/icons";
+} from "../utils/reference-node-view";
+import { XIcon } from "@/features/icons/ui";
 import {
   YOUTUBE_TIMESTAMP_REFERENCE_TYPES,
   resolveYoutubeVideoId,

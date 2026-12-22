@@ -1,4 +1,4 @@
-import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
+import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
 import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,

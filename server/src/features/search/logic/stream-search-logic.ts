@@ -23,7 +23,7 @@ import type {
   SearchContentRawOutput,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
-import { serializeCompactTagEntity } from "@app/common/features/page-interactions/utils/compact-tag";
+import { serializeCompactTagEntity } from "@app/common/features/core/utils/content/compact-tag";
 import {
   buildSearchServerTiming,
   resolveSearchRequestId,

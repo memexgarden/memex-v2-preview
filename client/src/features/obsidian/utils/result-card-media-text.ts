@@ -2,7 +2,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import {
   flattenLocalizedSummaryText,
   flattenLocalizedTranscriptText,
-} from "@app/common/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import type { SearchResultEntity } from "@/features/search/types";
 
 export function getContentSummary(entity: SearchResultEntity): string | null {

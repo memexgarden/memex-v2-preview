@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebViewNavigation } from "react-native-webview";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
-import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
-import { MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE } from "@app/common/features/self-hosting/mobile-instance-bridge";
+import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/utils/mobile-upgrade-bridge";
+import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/utils/mobile-restore-purchase-bridge";
+import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/utils/mobile-share-bridge";
+import { MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE } from "@app/common/features/self-hosting/utils/mobile-instance-bridge";
 import {
   buildMobileRestorePurchaseResultDispatchScript,
   buildMobileSelectInstanceResultDispatchScript,

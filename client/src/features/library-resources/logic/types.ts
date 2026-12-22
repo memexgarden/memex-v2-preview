@@ -4,7 +4,7 @@ import type {
   SetViewPublicInput,
   SetViewPublicOutput,
 } from "@app/common/features/library-resources/types";
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 
 export type LibraryResourcesBackgroundEvent = {
   type: "libraryResourcesNoop";

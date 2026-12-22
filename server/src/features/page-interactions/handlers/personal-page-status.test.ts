@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
-import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import { createTestBackend, type TestUser } from "../../core/tests/api";
 
 const url = "https://en.wikipedia.org/wiki/Sourdough";

@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type {
   CommonDatabase,
   CommonJson,
-} from "@app/common/storage/database-client-types";
+} from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 
 type RequestTable =

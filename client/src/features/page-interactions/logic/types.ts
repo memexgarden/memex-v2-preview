@@ -18,7 +18,7 @@ import type {
   FacebookReelSaveType,
   TikTokSaveType,
   YoutubeShortsSaveType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type {
   EnqueueAutoTaggingBackfillInput,
   EnqueueAutoTaggingBackfillOutput,
@@ -41,16 +41,16 @@ import type {
   AddNoteToContentInput,
   AddNoteToContentOutput,
   PdfSourceStorageReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   CurrentWindowTabImportPreview,
   ContentProcessingOverallStatus,
   ContentProcessingStageStatus,
 } from "../services/types";
-import type { RemotelyCallableInterface as BackgroundModuleRemoteInterface } from "@/features/web-extension-rpc/stateful-logic/types";
-import type { StorageChanges } from "@app/common/storage/types";
+import type { RemotelyCallableInterface as BackgroundModuleRemoteInterface } from "@/features/core/utils/rpc/types";
+import type { StorageChanges } from "@app/common/features/core/database/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
-import type { GetUserProfilesByIdsOutput } from "@app/common/features/users/cloud-functions/types";
+import type { GetUserProfilesByIdsOutput } from "@app/common/features/users/handlers/types";
 
 export type CurrentWindowTabImportOutput = SaveContentBatchOutput & {
   acceptedTabIds: number[];

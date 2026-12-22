@@ -8,9 +8,9 @@ import {
 } from "@app/common/features/page-interactions/types";
 import { emptyResultTagStore } from "./result-card-observer-and-tags";
 import { type CSSProperties } from "react";
-import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
+import { shouldIncludeBottomSystemSafeArea } from "@/features/core/utils/device-info";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
+import { getCanonicalContentEntityId } from "@/features/core/utils/content-entity-cache";
 import { resolveEntityFromCache } from "./logic";
 import { getCurrentLocationSearch } from "./utils/mobile-open";
 import type { useResultCardShellState } from "./use-result-card-shell-state";

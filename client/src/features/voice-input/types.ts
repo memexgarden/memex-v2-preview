@@ -3,7 +3,7 @@ import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { GlobalUIReader } from "@/features/global-ui-state/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export interface VoiceCaptureSample {
   amplitude: number;

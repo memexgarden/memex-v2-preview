@@ -1,14 +1,14 @@
 import { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import type { LatestRequest } from "@/features/cancellation";
-import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
+import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { KindleImportSettings } from "@app/common/features/books/types";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/core/utils/settings/feature-flag-access";
 import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   type DashboardActionBarState,
   getKindleImportSettingsState,

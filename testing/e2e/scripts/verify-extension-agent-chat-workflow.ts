@@ -2,10 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import {
-  getMemexSourcePacketMetadata,
-  type AiRuntimeSourcePacket,
-} from "@app/common/features/ai-runtime";
+import { getMemexSourcePacketMetadata } from "@app/common/features/core/utils/ai/memex-source-packets";
+import { type AiRuntimeSourcePacket } from "@app/common/features/ai-runtime/types";
 
 import { PersistenceVerificationStorage } from "./persistence-verification-storage.ts";
 

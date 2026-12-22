@@ -2,7 +2,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 import type { AutoTagContentInput, AutoTagContentOutput } from "../types";
 import { runAutoTaggingForContentEntity } from "../utils/run-auto-tagging";
 

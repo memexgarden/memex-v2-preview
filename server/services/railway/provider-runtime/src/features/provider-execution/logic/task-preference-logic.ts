@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime";
+import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   createProviderRuntimeModelSelectionValue,

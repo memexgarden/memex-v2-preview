@@ -1,11 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AiExecutionRequest,
+  AiRuntimeTaskSelection,
+} from "@app/common/features/ai-runtime/services/types";
+import type {
   AiRuntimeConnection,
   AiRuntimeExecutionSpeed,
   AiRuntimeModel,
-  AiRuntimeTaskSelection,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/types";
 import {
   type AiRuntimeProvider,
   createProviderRuntimeModelSelectionValue,
@@ -21,9 +23,9 @@ import {
   defaultBackgroundModel,
   equivalentBackgroundModel,
   modelCapability,
-} from "@app/common/features/ai-runtime/model-capability-policy";
+} from "@app/common/features/core/utils/ai/ai-model-capability-policy";
 import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
-import { resolveCatalogModel } from "@app/common/features/ai-runtime/model-catalog";
+import { resolveCatalogModel } from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 
 import { AiConnectionUnavailableError } from "../utils/ai-connection-unavailable-error";
 interface TaskSelectionParams {

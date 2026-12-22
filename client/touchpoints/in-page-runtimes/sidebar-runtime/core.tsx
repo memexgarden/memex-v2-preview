@@ -9,36 +9,36 @@
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect-only Trusted Types policy prelude that must run before React loads
 import "./trusted-types-prelude";
 import * as ReactDOMClient from "react-dom/client";
-import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
-import { createPublicFrontendApp } from "@/features/app-runtime/create-public-frontend-app";
+import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
+import { createPublicFrontendApp } from "@/features/core/live/create-public-frontend-app";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
-import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback";
+import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback-error-handling-service";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import {
   installMobilePageHelperHost,
   type MobilePageHelperChromeState,
 } from "../page-helper/bridge";
-import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/page-helper/types";
+import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
 import { startMobileYoutubeChromeCleanup } from "@/features/in-page-ui/ui/youtube-injections/mobile-youtube-cleanup";
-import { MobileNativeRpcTransport } from "@/features/mobile-browser/mobile-native-rpc-transport";
+import { MobileNativeRpcTransport } from "@/features/mobile-browser/utils/mobile-native-rpc-transport";
 import {
   MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
   type MobilePageHelperOpenSidebarMessage,
-} from "@/features/mobile-browser/page-bridge/protocol";
+} from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
 import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import {
   applyUIThemeToDocument,
   getStoredUIThemeSync,
   resolveUIThemePreference,
   subscribeToSystemUIThemeChange,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { configureSidebarChunkLoader } from "./chunk-loader";
 import { SidebarRuntimeCoreShell } from "./core-shell";
 import type { MobileCoreChromeStateSource } from "./mobile-in-page-ui-logic";

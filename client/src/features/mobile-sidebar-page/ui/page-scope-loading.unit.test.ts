@@ -4,7 +4,7 @@ import {
   buildPageEntity,
   buildTestUser,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createPageScope } from "../page-bridge/page-scope";
+import { createPageScope } from "../utils/page-bridge/page-scope";
 import {
   findSavedPage,
   loadAuthoritativePageItems,

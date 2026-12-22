@@ -1,7 +1,7 @@
 import {
   mapPdfContentIdDeterministicSync,
   mapUserLibraryIdDeterministicSync,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import { createHash } from "node:crypto";
 
 export function mapPdfContentIdDeterministicForWorker({

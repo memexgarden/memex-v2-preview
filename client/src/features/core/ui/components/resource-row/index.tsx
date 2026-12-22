@@ -1,5 +1,5 @@
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   Menu,
@@ -24,7 +24,7 @@ import type { IconSource } from "@/features/icons/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ResourceRowLogic } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 
 type ResourceRowItemType =
   "tag" | "folder" | "view" | "content-scope" | "create-item" | "option";

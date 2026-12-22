@@ -7,7 +7,7 @@ import { extractSubredditEmbeddingTexts } from "../../extractors/types/subreddit
 import {
   extractTwitterProfileEmbeddingTexts,
   extractTwitterProfileImageDescriptions,
-} from "../../extractors/types/twitter-profile";
+} from "~/features/core/utils/twitter-profile-text";
 import { extractLinkedInProfileEmbeddingTexts } from "../../extractors/types/linkedin-profile";
 import { extractLinkedInCompanyEmbeddingTexts } from "../../extractors/types/linkedin-company";
 import { extractYoutubeChannelEmbeddingTexts } from "../../extractors/types/youtube-channel";

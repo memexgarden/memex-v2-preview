@@ -1,6 +1,6 @@
 import type { TranscriptSegment as StoredTranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { TranscriptSegment as YoutubeTranscriptSegment } from "@app/common/features/youtube/types";
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import { normalizeNumericValue } from "./get-transcript-data";
 
 /** Timed lines of a transcript, or null when no caption is in the range. */

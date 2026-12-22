@@ -2,7 +2,7 @@ import type { SocialPostMediaEntry } from "@app/common/features/page-interaction
 import {
   getContentIdForUrl,
   getLinkedInProfileIdFromUrl,
-} from "@app/common/features/page-interactions/utils";
+} from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   isRecord,
   hasJsonLdType,

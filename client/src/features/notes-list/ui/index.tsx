@@ -3,10 +3,10 @@ import { useEffect } from "react";
 import { Tabs, TabsList, TabsTab } from "@/features/core/ui/coss/tabs";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { NotesSidebarSection } from "../types";
-import { NotesListSyncLogic } from "../notes-list-sync-logic";
-import { hidesNotesTitle } from "../sidebar-header";
+import { NotesListSyncLogic } from "./notes-list-sync-logic";
+import { hidesNotesTitle } from "../utils/sidebar-header";
 import { NotesSidebarHeader } from "./sidebar-header";
-import { type SearchResultEntity } from "@/ui-scripts/ui-capabilities";
+import { type SearchResultEntity } from "@/features/core/live/ui/ui-capabilities";
 import { useNotesListLogics } from "./use-notes-list-logics";
 import { useNotesListOverlays } from "./use-notes-list-overlays";
 import { NotesListExportControl } from "./notes-list-export-control";
@@ -32,7 +32,7 @@ import {
   getNotesListCapabilities,
   getNotesListHeaderModel,
   getNotesListSelectionModel,
-} from "../notes-list-selection-model";
+} from "../utils/notes-list-selection-model";
 import type { Props, NotesSidebarSurfaceProps } from "./notes-list-props";
 export const NotesSidebarSurface = (props: NotesSidebarSurfaceProps) => (
   <NotesList

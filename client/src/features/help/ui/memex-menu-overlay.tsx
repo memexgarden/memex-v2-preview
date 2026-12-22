@@ -6,15 +6,15 @@ import {
   MenuPopup,
 } from "@/features/core/ui/coss/menu";
 import type { Placement } from "@/features/core/ui/components/overlay";
-import Icon from "@/features/icons/icon";
-import { ThemePreferenceSwitch } from "@/features/ui-theme/ui/theme-preference-switch";
+import Icon from "@/features/core/ui/components/icon";
+import { ThemePreferenceSwitch } from "@/features/core/ui/components/theme-preference-switch";
 import type { FC } from "react";
 import { getFeaturebaseHelpUrl } from "@/features/help/utils/featurebase-url";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { getHostedMemexUrl } from "@/utils/memex-url-utils";
+import { getHostedMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { MemexMenuOverlayLogic } from "./memex-menu-overlay-logic";
 import {
   CreditsLine,
@@ -30,7 +30,7 @@ import {
   LogOutIcon,
   MessagesSquareIcon,
   SettingsIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export interface MemexMenuOverlayProps extends MemexMenuProps {
   isOpen?: boolean;

@@ -1,6 +1,8 @@
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
-import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
-import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
+import type {
+  OpenRouterBillingCredential,
+  AiRuntimeModel,
+} from "@app/common/features/ai-runtime/types";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type { SubscriptionCredentialLease } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {

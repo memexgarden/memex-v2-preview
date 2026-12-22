@@ -1,13 +1,13 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultProcessing } from "./search-result-processing";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
+import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
   getScopedContentEntitySetCacheSnapshot,
   getScopedContentEntityReferencesFromCache,
 } from "../../utils/scoped-content-entity-set-cache";
-import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/logic/constants";
+import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/utils/search-constants";
 
 /** What the scoped content set reads and changes in the SearchLogic. */
 export interface SearchScopedContentSetContext extends Pick<

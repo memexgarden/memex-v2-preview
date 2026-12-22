@@ -1,7 +1,7 @@
 import {
   MEMEX_EXTENSION_COMMAND_ORIGIN_CHECK_MESSAGE,
   type MemexExtensionCommandOriginCheckResponse,
-} from "@app/common/features/web-extension-api/command-bridge-protocol";
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 
 type RuntimeMessageListener = Parameters<
   typeof chrome.runtime.onMessage.addListener

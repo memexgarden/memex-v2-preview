@@ -14,7 +14,7 @@ import type {
 import {
   ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS,
   type ActionRibbonPointerEvent,
-} from "./sidebar-constants";
+} from "../../utils/sidebar-constants";
 
 /**
  * The reorder of the action ribbon buttons by drag: the order to save, the

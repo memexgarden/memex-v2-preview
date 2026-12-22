@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { observeResize } from "@/features/core/logic/observe-resize";
-import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
+import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import {
   INTEGRATION_SERVICE_PILLS,
   type IntegrationService,

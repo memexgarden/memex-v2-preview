@@ -4,12 +4,20 @@ import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { ResourceRow } from "@/features/core/ui/components/resource-row";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
-import { EyeIcon, LibraryIcon, PlusIcon, SearchIcon } from "@/features/icons";
-import { ResourcePickerList } from "@/features/resource-picker/ui";
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
-import { getViewRowElementId, getViewsMatchingQuery } from "@/features/views";
+import {
+  EyeIcon,
+  LibraryIcon,
+  PlusIcon,
+  SearchIcon,
+} from "@/features/icons/ui";
+import { ResourcePickerList } from "@/features/core/ui/components/resource-picker";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
+import {
+  getViewRowElementId,
+  getViewsMatchingQuery,
+} from "@/features/core/ui/components/view-options-list";
 import type {
   DashboardLibrarySource,
   FilterSectionKey,

@@ -1,5 +1,5 @@
 import type { getDashboardSearchBarLayout } from "./dashboard-search-bar-layout";
-import { SearchGridColumnDropdownLogic } from "./grid-view-logic";
+import { SearchGridColumnDropdownLogic } from "./search-grid-column-dropdown-logic";
 import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 import { useLogic } from "@/features/core/logic/use-logic";

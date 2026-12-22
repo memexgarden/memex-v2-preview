@@ -1,6 +1,6 @@
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { EditorCommandRequest } from "@/features/dashboard/types";
-import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
+import { withLocalReferenceDisplayTitleFallback } from "@/features/core/utils/reference-display-title";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIEditorsControllerDeps = Pick<

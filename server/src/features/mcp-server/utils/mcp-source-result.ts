@@ -10,7 +10,7 @@ import {
 import type {
   AgentSource,
   AgentSourceAnnotation,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 type CompletedMemexActionOutput = Extract<
   ExecuteMemexActionOutput,

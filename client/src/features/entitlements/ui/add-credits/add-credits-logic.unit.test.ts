@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type { HostEnvironment } from "@app/common/features/ui-environment/host-environment";
+import type { HostEnvironment } from "@app/common/features/ui-environment/utils/host-environment";
 import { AddCreditsLogic } from "./add-credits-logic";
 
 const POLL_MS = 2_000;

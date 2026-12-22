@@ -3,14 +3,14 @@ import {
   getLexicalCoverageTerms,
   normalizeTitleLightText,
   normalizeLexicalCoverageToken,
-} from "@app/common/features/search/utils/search-lexical-coverage";
+} from "@app/common/features/core/utils/search/search-lexical-coverage";
 import { type SearchQueryTextMatchMode } from "@app/common/features/search/types";
 import type {
   SearchChunkMatchContextsByResultId,
   SearchRetrievalDebugResultScore,
   SearchRetrievalDebug,
 } from "@app/common/features/cloud-functions/services/types";
-import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
+import { normalizeWebContentEntities } from "@app/common/features/core/utils/content/normalize-web-content-entity";
 import { extractContentText } from "../extractors/registry";
 import type { SearchRewriteClassification } from "./search-rewrite-decision";
 import {

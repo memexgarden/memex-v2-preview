@@ -96,12 +96,12 @@ describe("myFunction integration", () => {
 
 The client has no harness with a real backend. Use one of these:
 
-- For Logic and Background modules, use the service setups with test doubles: `setupBackgroundTestServices` in `client/src/services/background/tests.ts` and `setupContentScriptTestServices` in `client/src/services/content-script/tests.ts`. They need no backend.
+- For Logic and Background modules, use the service setups with test doubles: `setupBackgroundTestServices` in `client/src/features/core/live/services/background/test-background-services.ts` and `setupContentScriptTestServices` in `client/src/features/core/live/services/content-script/test-content-script-services.ts`. They need no backend.
 - For a full flow through the extension and the backend, write a scenario for `pnpm run test:e2e:extension`.
 
 ## Data setup and cleanup
 
-- `setupBackendTest` calls shared helpers from `@app/common/features/testing/database`.
+- `setupBackendTest` calls shared helpers from `@app/common/features/testing/utils/database`.
 - By default it runs managed test cleanup (`clearTestDatabaseData`) unless `skipDataWipe: true` is set.
 - The API URL check accepts `127.0.0.1` and `localhost`.
 - `setupTestUser: true` bootstraps/authenticates a reusable test user.

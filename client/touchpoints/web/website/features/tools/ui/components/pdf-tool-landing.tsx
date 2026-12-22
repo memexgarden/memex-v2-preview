@@ -11,7 +11,7 @@ import { useRef, type FC } from "react";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { PdfToolLandingLogic } from "./pdf-tool-landing-logic";
-import { FileTextIcon, SmartphoneIcon } from "@/features/icons";
+import { FileTextIcon, SmartphoneIcon } from "@/features/icons/ui";
 
 export const PdfToolLanding: FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);

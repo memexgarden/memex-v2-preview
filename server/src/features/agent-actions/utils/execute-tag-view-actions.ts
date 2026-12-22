@@ -1,4 +1,4 @@
-import type { MemexActionId } from "@app/common/features/agent-actions";
+import type { MemexActionId } from "@app/common/features/agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { ActionInputError } from "./action-input-error";
 import {

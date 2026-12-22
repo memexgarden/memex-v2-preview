@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SharedResourceGrantListItem } from "@app/common/features/sharing/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { buildTestUser } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { buildShareLink, CONTENT_ID } from "./test-notes-list-view-logic";
 import { setupNotesShareTest } from "./test-notes-share";

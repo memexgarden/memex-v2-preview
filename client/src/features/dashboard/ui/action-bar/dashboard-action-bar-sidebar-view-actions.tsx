@@ -1,8 +1,8 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { BanIcon, BookOpenIcon, Columns2Icon } from "@/features/icons";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { BanIcon, BookOpenIcon, Columns2Icon } from "@/features/icons/ui";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { DashboardSidebarShellState } from "./dashboard-action-bar-types";
 
 export const DashboardActionBarSidebarViewActions = ({

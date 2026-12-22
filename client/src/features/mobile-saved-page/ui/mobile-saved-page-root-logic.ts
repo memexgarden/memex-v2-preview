@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { MobileSavedPageNativeState } from "../bridge-protocol";
+import type { MobileSavedPageNativeState } from "@app/common/features/mobile-saved-page/utils/bridge-protocol";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 
 interface State {

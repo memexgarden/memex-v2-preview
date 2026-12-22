@@ -1,6 +1,6 @@
 import { Empty } from "@/features/core/ui/coss/empty";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ViewOptionsList } from "@/features/views";
+import { ViewOptionsList } from "@/features/core/ui/components/view-options-list";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { TagPickerLogic } from "./tag-picker-logic";
 import type { TagPickerLogicState } from "./tag-picker-logic-types";

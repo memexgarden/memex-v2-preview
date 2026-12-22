@@ -22,10 +22,10 @@ import {
   type ContentTypePillConfig,
 } from "../../landing-page-shared/ui/content-type-pills";
 import { createWebsiteKindleClippingsToolLandingLogicDependencies } from "./components/kindle-clippings-tool-landing-dependencies";
-import { useOptionsContext } from "@/options-script/context-provider";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
-import { GlobeIcon } from "@/features/icons";
+import { useOptionsContext } from "@/features/core/live/ui/options-script-context-provider";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { lazySearchResultCards } from "@/features/core/live/ui/lazy-ui-modules";
+import { GlobeIcon } from "@/features/icons/ui";
 
 type ToolOverviewContentType = "pdf" | "web" | "youtube" | "kindle" | "x-posts";
 type DynamicToolRenderer = (pageConfig: ToolPageConfig) => ReactNode;

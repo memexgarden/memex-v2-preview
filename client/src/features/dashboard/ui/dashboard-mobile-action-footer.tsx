@@ -4,8 +4,8 @@ import { getDashboardAddContentMenuItems } from "./action-bar/dashboard-action-b
 import {
   useDashboardActionBarLogicInputs,
   useDashboardImportProgress,
-} from "../action-bar/global-subscriptions";
-import { DashboardActionBarLogic } from "../action-bar/logic";
+} from "./action-bar/global-subscriptions";
+import { DashboardActionBarLogic } from "./dashboard-action-bar-logic";
 import {
   ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION,
   DashboardImportProgressButton,
@@ -13,15 +13,15 @@ import {
 import { DashboardUpdateButton } from "./dashboard-update-button";
 import { MOBILE_GLASS_TOP_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { TagPicker } from "@/ui-scripts/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
 import {
   DashboardAddContentOverlay,
   DashboardAddContentMenuPopout,
   DashboardImportProgressPopout,
-} from "../action-bar/lazy-overlays";
+} from "./action-bar/lazy-overlays";
 import { type DashboardActionMode } from "../utils/dashboard-overlay-meta";
-import { ArrowLeftIcon, EllipsisIcon } from "@/features/icons";
+import { ArrowLeftIcon, EllipsisIcon } from "@/features/icons/ui";
 
 export const DashboardMobileActionFooter = (props: {
   activeMode: DashboardActionMode | null;

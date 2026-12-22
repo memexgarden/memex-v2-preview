@@ -2,14 +2,14 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type {
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { mapTimestamps } from "@app/common/storage/database-helpers";
+} from "@app/common/features/core/database/database-client-types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
 import {
   NormalizeContentEntityOptions,
   asContentEntity,
   normalizeContentEntityForUi,
-} from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 
 export const SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID = new Set([

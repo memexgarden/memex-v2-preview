@@ -648,7 +648,7 @@ Stability: not-applicable (internal session markers; covered by session-restore 
 
 Stability: not-applicable (online listener service; covered by settings-save-failure).
 
-## feature-flags (client/src/features/feature-flags)
+## feature-flags (client core/ui/components)
 
 Stability: not-applicable (hook only; behaviour covered by settings beta-feature-flags).
 

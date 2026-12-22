@@ -8,7 +8,7 @@ import {
   getSharedPublicFilesSourceDirs,
 } from "../touchpoints/extension/scripts/extension-static.mjs";
 import { LOCAL_MEMEX_GATEWAY_URL } from "./constants";
-import { normalizeMemexPublicOrigin } from "../../common/src/features/self-hosting/endpoints";
+import { normalizeMemexPublicOrigin } from "../../common/src/features/core/utils/public-endpoints";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "../../common/src/features/self-hosting/types";
 import { clientDir, repoRoot } from "./paths";
 import { getTouchpointForTarget, type Touchpoint } from "./targets.mjs";

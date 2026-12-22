@@ -3,12 +3,12 @@ import {
   ComposerActions,
   ComposerActionGroup,
 } from "@/features/core/ui/coss/composer";
-import { ArrowUpIcon } from "@/features/icons";
+import { ArrowUpIcon } from "@/features/icons/ui";
 import { Button } from "@/features/core/ui/coss/button";
 import { Card, CardPanel } from "@/features/core/ui/coss/card";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import {
   McpSimulationLogic,
   type IntegrationService,

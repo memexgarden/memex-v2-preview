@@ -10,7 +10,7 @@ import {
   SegmentedControlItem,
 } from "@/features/core/ui/coss/segmented-control";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { PlusIcon } from "@/features/icons";
+import { PlusIcon } from "@/features/icons/ui";
 import type { TagPickerLogic } from "./tag-picker-logic";
 import type { TagPickerLogicState } from "./tag-picker-logic-types";
 import type { TagPickerProps } from "./tag-picker-props";

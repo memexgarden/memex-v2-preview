@@ -1,13 +1,13 @@
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
-import { getOAuthScopesForProvider } from "@/features/auth/services/oauth-scopes";
+import { getOAuthScopesForProvider } from "@/features/auth/utils/oauth-scopes";
 import type { NativeAuthBridgeServiceInterface } from "@/features/auth/services/types";
 import {
   MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
   type MobileOAuthBridgeResult,
-} from "@/features/auth/ui/mobile-oauth-bridge";
+} from "@app/common/features/auth/types";
 import { toError } from "@/features/auth/utils/to-error";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { PendingMobileOAuthRequest } from "./auth-page-logic-types";
 import type { AuthSuccessPayload } from "./logic-types";
 import { resolveMobileOAuthResult } from "./mobile-oauth-result";

@@ -5,21 +5,21 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { buildLoadedContentEntityCacheEntries } from "@/ui-scripts/content-entity-cache";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { buildLoadedContentEntityCacheEntries } from "@/features/core/utils/content-entity-cache";
 import {
   createContentEntityResolverFromState,
   type MemexContentEntityResolver,
-} from "@/ui-scripts/content-entity-resolver";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@/features/core/utils/content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { SearchLogicDependencies } from "../search-container/search-logic-types";
-import { getPublicAssetUrl } from "@/utils/image-url";
-import { buildAnnotationCopyText } from "@/utils/annotation-export";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
+import { buildAnnotationCopyText } from "@/features/core/utils/annotation-export";
 import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { resolveEntityFromCache } from "@/utils/content-entity";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
 import {
   getMissingQuotedContentReference,

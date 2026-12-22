@@ -8,7 +8,7 @@ import {
 import {
   createOAuthTestClient,
   extractResourceMetadataUrl,
-} from "./oauth-linking-test-helpers";
+} from "./test-oauth-linking-helpers";
 import {
   InMemoryMcpOAuthStorage,
   sha256Base64Url,

@@ -11,16 +11,16 @@ import { ErrorBox } from "@/features/in-page-ui/ui/error-box";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
-import { createMobileSidebarPageRuntime } from "@/features/app-runtime/create-mobile-sidebar-page-runtime";
+import { createMobileSidebarPageRuntime } from "@/features/core/live/create-mobile-sidebar-page-runtime";
 import {
   MobileSidebarPage,
   type MobileSidebarLayout,
 } from "@/features/mobile-sidebar-page/ui";
 import { MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import { initializeBrowserDeviceInfoTracking } from "@/features/ui-environment/device-info";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
-import { OptionsContextProvider } from "@/options-script/context-provider";
-import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
+import { initializeBrowserDeviceInfoTracking } from "@/features/core/utils/device-info";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
+import { ExtUIContextProvider } from "@/features/core/live/ui/context-provider";
 import {
   getWebsiteContextApp,
   startWebsiteContextApp,

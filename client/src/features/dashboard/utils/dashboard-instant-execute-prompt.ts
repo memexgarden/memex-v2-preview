@@ -1,10 +1,10 @@
 import { PromptTemplatesBackgroundRemoteInterface } from "@/features/prompt-templates/logic/types";
 import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "../types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   getPromptTemplateTextFromContent,
   getPromptTemplateContent,
-} from "@app/common/features/prompt-templates/utils";
+} from "@app/common/features/core/utils/settings/prompt-template-content";
 import { type PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import { isRecord } from "./dashboard-entity-guards";
 

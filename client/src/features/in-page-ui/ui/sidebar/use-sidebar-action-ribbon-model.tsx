@@ -7,7 +7,7 @@ import { buildActionRibbonButtonConfigs } from "./sidebar-action-ribbon-button-c
 import { createSidebarActionTooltips } from "./sidebar-action-tooltips";
 import { SidebarAutoHighlightRibbonControl } from "./sidebar-auto-highlight-ribbon-control";
 import type { ButtonConfig } from "./sidebar-button-config";
-import { normalizeComparableUrl } from "./sidebar-url";
+import { normalizeComparableUrl } from "../../utils/sidebar-url";
 import {
   useCancelPageDeleteOnEscape,
   useSidebarOverlayEscapeRegistration,
@@ -16,8 +16,8 @@ import {
   useOverlay,
   type Placement,
 } from "@/features/core/ui/components/overlay";
-import { SettingsIcon } from "@/features/icons";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import { SettingsIcon } from "@/features/icons/ui";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 type ThemePreferenceOption = UIThemePreference;
 

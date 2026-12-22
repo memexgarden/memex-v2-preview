@@ -2,14 +2,16 @@ import type {
   AiExecution,
   AiExecutionEvent,
   AiExecutionStartRequest,
-  AiRuntimeConnection,
-  AiRuntimeModel,
-  AiRuntimeProvider,
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
   AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+} from "@app/common/features/ai-runtime/services/types";
+import type {
+  AiRuntimeConnection,
+  AiRuntimeModel,
+  AiRuntimeProvider,
+} from "@app/common/features/ai-runtime/types";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type {
   AiRuntimeApprovalDecisionInput,

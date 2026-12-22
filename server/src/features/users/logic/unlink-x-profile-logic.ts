@@ -1,4 +1,4 @@
-import type { UnlinkXProfileOutput } from "@app/common/features/users/cloud-functions/types";
+import type { UnlinkXProfileOutput } from "@app/common/features/users/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   BackendStorageModules,

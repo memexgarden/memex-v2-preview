@@ -1,18 +1,18 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
   preloadAccountMenu,
   preloadAgentChatView,
   preloadSearchComponent,
-} from "@/ui-scripts/app-ui-capabilities";
+} from "@/features/core/live/ui/app-ui-capabilities";
 import type {
   AccountMenuVariant,
   useUICapabilities,
-} from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/ui-capabilities";
 import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
-import type { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
-import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
-import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
+import type { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
+import { preloadResultCardModulesInBackground } from "@/features/core/live/ui/lazy-ui-modules";
+import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import type { ColumnType } from "../utils/dashboard-persisted-layout";
 import type { DashboardInnerProps } from "../types";
 import {

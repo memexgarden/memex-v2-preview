@@ -9,7 +9,7 @@ import type { useSearchComponentInnerCore } from "./use-search-component-inner-c
 import { GroupSeparator } from "@/features/core/ui/coss/group";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { GlassGroup } from "@/features/core/ui/project-registry/overlay-button/glass";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 
 type DashboardTopBarSearchControlProps = {
   props: SearchComponentInnerProps;

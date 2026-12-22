@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
-import { resolveMemexServicesOrigin } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexServicesOrigin } from "@app/common/features/core/utils/public-endpoints";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { createMemexServicesClient } from "~/features/memex-services/utils/create-memex-services-client";
 import { FetchSocialContentLogic } from "~/features/content-api/logic/fetch-social-content-logic";
@@ -12,7 +12,7 @@ import { MemexServicesCredentialLogic } from "~/features/memex-services/logic/me
 import { MemexPricesService } from "~/features/memex-services/services/memex-prices-service";
 import { resolveSocialContentProviderConfig } from "~/features/social-content/utils/provider-config";
 import { getEnv } from "~/features/core/utils/env";
-import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data-logic";
+import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
 import { providerResponseTape } from "./provider-response-tape";
 import { createTwitterLogic } from "./x-workflows";

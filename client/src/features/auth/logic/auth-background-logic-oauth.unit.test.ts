@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import {
   authUser,
   createAuthBackground,

@@ -4,7 +4,7 @@ import type {
   SharedResourceGrantListItem,
   SharedResourceJoinPermission,
 } from "@app/common/features/sharing/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 
 type SearchModule = ExtUIContextType["bgModules"]["search"];

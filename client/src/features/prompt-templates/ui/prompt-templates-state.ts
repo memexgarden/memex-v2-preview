@@ -6,7 +6,7 @@ import {
   createPromptTemplateContentFromText,
   getPromptTemplateContent,
   getPromptTemplateTextFromContent,
-} from "@app/common/features/prompt-templates/utils";
+} from "@app/common/features/core/utils/settings/prompt-template-content";
 import type {
   AIThinkingLevel,
   PromptTemplate,

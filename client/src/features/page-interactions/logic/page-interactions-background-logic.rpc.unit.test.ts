@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
-import { createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/transports/web-extension-server";
-import { lazyBackgroundModule } from "@/background-worker/lazy-module";
+import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/utils/transports/web-extension-server";
+import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
 
 const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
 function make() {

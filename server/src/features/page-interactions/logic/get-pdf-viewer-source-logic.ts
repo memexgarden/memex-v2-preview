@@ -1,4 +1,4 @@
-import type { GetPdfViewerSourceOutput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { GetPdfViewerSourceOutput } from "@app/common/features/page-interactions/handlers/types";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import type { BackendStorageModules } from "../../core/types";
 import type { PdfViewerSourceOperation } from "./types";

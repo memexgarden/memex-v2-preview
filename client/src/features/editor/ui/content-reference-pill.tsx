@@ -1,4 +1,4 @@
-import { referencePopoutEvents } from "../reference-popout-events";
+import { referencePopoutEvents } from "../utils/reference-popout-events";
 import { useContext, type FC } from "react";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
@@ -8,9 +8,9 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { timestampBadgeStyles, pill, primary } from "./node-class-names";
 import { NodeViewWrapper } from "@tiptap/react";
 import Icon from "@/features/core/ui/components/icon";
-import { UniversalResultCard } from "@/ui-scripts/ui-capabilities";
+import { UniversalResultCard } from "@/features/core/live/ui/ui-capabilities";
 import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
-import { getFaviconByUrl } from "@/utils/favicon";
+import { getFaviconByUrl } from "@/features/core/utils/favicon";
 import { ExternalReferenceCountersContext } from "./contexts";
 import {
   useMemexEditorRuntime,
@@ -21,7 +21,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ReferenceHoverLogic } from "./reference-hover-logic";
 import { ReferencePopoutLogic } from "./reference-popout-logic";
-import { MessageSquareIcon, XIcon } from "@/features/icons";
+import { MessageSquareIcon, XIcon } from "@/features/icons/ui";
 import { getYoutubeSegmentReferenceLabel } from "./youtube-reference-logic";
 import { type MentionPillProps } from "./mention-pill-props";
 import { AsyncFavicon } from "./async-favicon";

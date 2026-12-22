@@ -1,6 +1,6 @@
 import type { Props } from ".";
 import type { SidebarPageContext } from "./use-sidebar-page-context";
-import { resolveExtensionUpdateVersion } from "./resolve-extension-update-version";
+import { resolveExtensionUpdateVersion } from "../../utils/resolve-extension-update-version";
 import { SidebarLogic } from "./sidebar-logic";
 import {
   isSidebarTriggerBlocked,
@@ -12,8 +12,8 @@ import {
   resolveSidebarSettingValues,
 } from "./sidebar-setting-values";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
-import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
+import { shouldIncludeBottomSystemSafeArea } from "@/features/core/utils/device-info";
+import { isMemexGetStartedPage } from "@/features/core/utils/memex-url-utils";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 export const useSidebarLogicAndSettings = (

@@ -3,7 +3,7 @@ import type { SearchSnippet } from "../ui/search-container/search-logic-types";
 import {
   extractSnippetsFromChunkMatches,
   extractSnippetsFromText,
-} from "../utils";
+} from "./search-snippets";
 
 export function computeSearchResultSnippets(
   result: SearchResultEntity,

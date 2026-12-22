@@ -1,6 +1,6 @@
-import type { TablesInsert } from "@app/common/storage/database.types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
+import type { TablesInsert } from "@app/common/features/core/database/database.types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 
 export async function getSearchChunks(

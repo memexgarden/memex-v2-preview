@@ -1,5 +1,5 @@
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { getUserId } from "../utils/get-user-id";
 import type { ContentEntityRelationshipRow } from "./types";
 

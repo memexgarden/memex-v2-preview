@@ -1,17 +1,17 @@
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { TagType } from "@app/common/features/page-interactions/constants";
-import type { CreateResult } from "@app/common/storage/types";
+import type { TagType } from "@app/common/features/content-tags/types";
+import type { CreateResult } from "@app/common/features/core/database/types";
 import type {
   CommonDatabase,
   CommonDataClient,
-} from "@app/common/storage/database-client-types";
-import { getNowIso } from "@app/common/storage/database-helpers";
+} from "@app/common/features/core/database/database-client-types";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import {
   mapTagRowToEntity,
   isUniqueViolationError,
   normalizeOrdinaryTagName,
   getOrdinaryTagLookupKey,
-} from "../utils/tag-row-mapping";
+} from "@app/common/features/core/utils/content/tag-row-mapping";
 
 export function isUserLibraryProvisioningDelayError(error: unknown): boolean {
   if (!error || typeof error !== "object") {

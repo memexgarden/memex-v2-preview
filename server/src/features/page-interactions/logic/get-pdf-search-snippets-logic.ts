@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   GetPdfSearchSnippetsInput,
   GetPdfSearchSnippetsOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type GetPdfSearchSnippetsLogicDeps = {

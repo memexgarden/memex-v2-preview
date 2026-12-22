@@ -6,11 +6,11 @@ import type {
   SharedResourceJoinPermission,
 } from "@app/common/features/sharing/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { isNamedEntitiesSectionShown } from "../utils/notes-list-section-scope";
 import type {
   NotesListViewLogicProps,

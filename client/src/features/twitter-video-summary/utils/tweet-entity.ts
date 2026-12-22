@@ -1,7 +1,7 @@
-import type { ContentScriptServicesDeps } from "@/services/content-script/types";
+import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@/utils/page-interactions";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 
 const DEFAULT_TWEET_TEXT = "X video";
 const DEFAULT_TWEET_AUTHOR = "X";

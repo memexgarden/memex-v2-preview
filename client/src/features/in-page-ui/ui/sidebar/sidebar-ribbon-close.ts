@@ -5,7 +5,7 @@ import type {
 import {
   DEFAULT_RIBBON_CLOSE_DELAY_MS,
   DEFAULT_SHORTCUT_SAVE_RIBBON_VISIBLE_MS,
-} from "./sidebar-constants";
+} from "../../utils/sidebar-constants";
 import type { Mode } from "./sidebar-logic";
 
 /**

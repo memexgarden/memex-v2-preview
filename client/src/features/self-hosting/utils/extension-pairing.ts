@@ -1,14 +1,14 @@
 import {
   memexExtensionPairingMessageSchema,
   memexPendingPairingSchema,
-} from "@app/common/features/self-hosting/pairing";
+} from "@app/common/features/self-hosting/utils/pairing";
 import type { MemexAuthSessionClient } from "@/features/auth/types";
 import {
   MEMEX_PENDING_PAIRING_STORAGE_KEY,
   permissionPatternForOrigin,
   type MemexBackendProfile,
   type MemexBackendProfileStore,
-} from "../profiles";
+} from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
 import { readExtensionStorage } from "./extension-storage";
 

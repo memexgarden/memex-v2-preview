@@ -5,12 +5,12 @@ import {
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { SearchResultEntity } from "../search-container/logic";
 import { SearchSnippet } from "../search-container/search-logic-types";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ProfileCardContent } from "./profile-card";

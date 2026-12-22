@@ -1,7 +1,7 @@
 import type {
   CommonDatabase,
   CommonJson,
-} from "@app/common/storage/database-client-types";
+} from "@app/common/features/core/database/database-client-types";
 
 export interface ContentProcessingStorageInterface {
   updateLockedRequest(params: ContentProcessingLockedUpdate): Promise<boolean>;

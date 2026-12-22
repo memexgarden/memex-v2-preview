@@ -8,7 +8,7 @@ import {
   buildAnnotationsMarkdownExport,
   copyAnnotationExportToClipboard,
   type AnnotationExportFormat,
-} from "@/utils/annotation-export";
+} from "@/features/core/utils/annotation-export";
 import type { NotesListOperationCore } from "./notes-list-operation-core";
 
 const EXPORT_COPIED_FEEDBACK_DURATION_MS = 2500;

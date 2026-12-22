@@ -1,6 +1,6 @@
-import { deserializeRpcError } from "../error-serialization";
-import { getRpcAbortError } from "../index";
-import type { WebExtensionRpcTraceFn } from "../transports/web-extension-server";
+import { deserializeRpcError } from "@app/common/features/core/utils/serialize-error";
+import { getRpcAbortError } from "./web-extension-rpc";
+import type { WebExtensionRpcTraceFn } from "./transports/web-extension-server";
 import type { RpcRequest, RpcResponse } from "../types";
 
 export const RPC_CALL_PORT_NAME = "rpc-call:";

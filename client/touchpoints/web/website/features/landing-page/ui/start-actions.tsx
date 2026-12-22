@@ -1,5 +1,5 @@
 import { Button } from "@/features/core/ui/coss/button";
-import { AUTH_PATH } from "@/features/app-entry-points";
+import { AUTH_PATH } from "@/features/app-entry-points/utils/app-entry-points";
 
 export function StartActions({ signUpOnly = false }: { signUpOnly?: boolean }) {
   return (

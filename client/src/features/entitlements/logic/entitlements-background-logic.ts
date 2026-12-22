@@ -5,10 +5,10 @@ import type {
   EntitlementsBackgroundRemoteInterface,
   EntitlementsBackgroundState,
 } from "./types";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { CheckoutInput } from "@app/common/features/entitlements/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { CheckoutTabsServiceInterface } from "../services/types";
 

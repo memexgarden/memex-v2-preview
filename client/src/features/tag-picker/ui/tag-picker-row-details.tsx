@@ -1,14 +1,14 @@
 import { X_BOOKMARK_FOLDER_TAG_TYPE } from "@app/common/features/content-tags/types";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import {
   BotIcon,
   ListPlusIcon,
   SquarePenIcon,
   Trash2Icon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { SharedTagOwnerAvatar } from "./tag-picker-shared-tag-owner-avatar";
 import type { TagPickerLogic } from "./tag-picker-logic";
 import type {

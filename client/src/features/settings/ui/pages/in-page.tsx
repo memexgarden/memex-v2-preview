@@ -14,7 +14,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { PageEntity } from "@app/common/features/page-interactions/types";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { BlocklistRow } from "./blocklist-row";
 import { getInPageBlocklistItems } from "./in-page-blocklist-items";

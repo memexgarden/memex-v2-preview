@@ -18,7 +18,7 @@ import type {
   WelcomeScreenOperationBase,
   WelcomeScreenReactionSnapshot,
 } from "./welcome-screen-state";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { type MobileDashboardReturnState } from "./mobile-navigation-stack";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";
 

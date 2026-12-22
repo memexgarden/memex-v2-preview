@@ -3,7 +3,7 @@ import type {
   UniversalResultCardResolvedProps,
 } from "./result-card-types";
 import { UniversalResultCardContent } from "./universal-result-card-content";
-import "./result-card-content.css";
+import "@/features/core/ui/components/result-card-frame/result-card-content.css";
 import {
   type ResultCardAnnotationHydrationState,
   type SearchResultPreviewMode,
@@ -14,12 +14,12 @@ import { type CachedImageSourceMode } from "@/features/image-support/ui/cached-i
 import type { ResultCardActions, ResultCardViewMode } from "./logic-state";
 import { type BookTitleSectionVisibility } from "./constants";
 import { ResultCardObserver } from "./result-card-observer-and-tags";
-import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 export type { CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 export { TwitterProfileClaimCard } from "../content-types/twitter-profile-claim-card";
-export { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
+export { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 export { LoadingRowSkeleton } from "./loading-row-skeleton";
 export {
   getAnnotationResultContentReadinessKey,

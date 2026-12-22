@@ -1,6 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ComposerActionGroup } from "@/features/core/ui/coss/composer";
 import { RecordingTrigger } from "./recording-trigger";

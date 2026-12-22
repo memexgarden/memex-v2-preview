@@ -1,8 +1,8 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { WebContentType } from "@app/common/features/content-entity-types/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type { SaveContentBulkImportProgressTrigger } from "../types";
 

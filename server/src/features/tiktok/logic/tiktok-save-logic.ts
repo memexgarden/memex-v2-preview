@@ -4,11 +4,11 @@ import type {
   TiktokContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
-} from "@app/common/features/tiktok/utils/media";
+} from "@app/common/features/core/utils/social-media/tiktok-media";
 import type { TiktokSaveWorkflow, TiktokServiceInterface } from "../types";
 
 type TiktokApiObject = Record<string, unknown>;

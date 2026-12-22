@@ -10,7 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getEntityShareTitle } from "./logic";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 

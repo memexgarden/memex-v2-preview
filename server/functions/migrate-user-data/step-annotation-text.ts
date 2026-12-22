@@ -2,7 +2,7 @@ import type { WrapperDeps } from "../_shared/wrapper.ts";
 import {
   compileAnnotationWithReferences,
   extractMemexReferenceContentIdsFromTiptapJSON,
-} from "../../../common/src/features/annotations/util/compile-annotation-with-references.ts";
+} from "../../../common/src/features/core/utils/content/compile-annotation-with-references.ts";
 import { legacyLookupKey } from "./index-helpers";
 import { resolveLibraryIdsForLegacyEntries } from "./legacy-library-lookup.ts";
 import { IN_QUERY_CHUNK_SIZE } from "./migration-constants.ts";

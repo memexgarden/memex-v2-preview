@@ -6,7 +6,7 @@ import type {
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { WelcomeScreenSearchParams } from "../types";
 
 export type NativeVibrationPattern = number | number[];

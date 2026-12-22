@@ -19,7 +19,7 @@ import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-fl
 import { useSearchResultsListSelection } from "./selection-controller";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 
 type UseSearchResultsListModelInputs = {
   props: SearchComponentInnerProps;

@@ -1,5 +1,5 @@
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
-import { OAuthTwoFactorRequired } from "@app/common/features/auth";
+import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
 import {
   isMatchingOAuthCallbackUrl,
   resolveOAuthCallbackParam,

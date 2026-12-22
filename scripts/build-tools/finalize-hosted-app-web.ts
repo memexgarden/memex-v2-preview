@@ -6,7 +6,7 @@ import {
   DASHBOARD_ASK_APP_SHELL_PATH,
   DEFAULT_APP_SHELL_PATH,
 } from "../../client/touchpoints/web/edge/cloudflare-pages-runtime.js";
-import { DASHBOARD_PATH } from "../../client/src/features/app-entry-points/paths";
+import { DASHBOARD_PATH } from "../../client/src/features/app-entry-points/utils/paths";
 import {
   buildAppShellManifestFromDist,
   readDashboardAskAssets,

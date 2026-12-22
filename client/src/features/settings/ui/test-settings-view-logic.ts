@@ -3,7 +3,7 @@ import type { SettingsSearchItem } from "./search";
 import {
   SettingsViewLogic,
   type SettingsViewLogicDependencies,
-} from "./view-logic";
+} from "./settings-view-logic";
 
 export function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));

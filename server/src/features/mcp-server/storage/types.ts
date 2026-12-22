@@ -1,4 +1,7 @@
-import type { Database, Json } from "@app/common/storage/database.types";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
 
 export interface McpServerStorageInterface {
   createClient(

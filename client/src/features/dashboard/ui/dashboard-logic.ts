@@ -1,5 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { DashboardRoute, ExtUIContextType } from "@/ui-scripts/types";
+import type {
+  DashboardRoute,
+  ExtUIContextType,
+} from "@/features/core/live/ui/types";
 import type { DashboardViewType } from "../utils/get-dashboard-view-state";
 import { buildAuthPath } from "@/features/auth/types";
 import type { NotesListSourceContext } from "@/features/notes-list/types";
@@ -8,8 +11,8 @@ import { getRootContentEntityIdForNotesOpen } from "../utils/notes-root-content-
 import type {
   DashboardNotesRequest,
   DashboardSelectorNotesRequest,
-} from "../event-router";
-import { type DashboardStateCachePatch } from "../state-cache";
+} from "../utils/event-router";
+import { type DashboardStateCachePatch } from "../utils/state-cache";
 import { uploadDashboardDroppedFiles } from "./dashboard-dropped-files-upload";
 import {
   type ColumnType,

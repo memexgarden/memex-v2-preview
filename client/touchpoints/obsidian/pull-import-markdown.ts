@@ -1,7 +1,7 @@
 import {
   getTemplateNestedValue as getNestedValue,
   stringifyTemplatePlaceholderValue,
-} from "@app/common/features/result-templates";
+} from "@/features/obsidian/utils/render-markdown-template";
 import { getPreferredTitlePlaceholder } from "./pull-import-default-templates";
 import type { PullImportRuleSettings } from "./pull-import-definitions";
 import type { ObsidianPullImportRpcItem } from "./pull-import-response";

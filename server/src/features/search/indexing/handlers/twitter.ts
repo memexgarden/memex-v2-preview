@@ -1,5 +1,5 @@
-import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/page-interactions";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import { extractTwitterEmbedText } from "../../extractors/types/twitter";
 import { runStandardIndexingHandler } from "../shared/handler-utils";
 import { persistSelectorChunks } from "../shared/selector-chunks";

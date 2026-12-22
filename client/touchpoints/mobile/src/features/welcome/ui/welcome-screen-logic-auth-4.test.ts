@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebViewNavigation } from "react-native-webview";
-import type { MobileOAuthBridgeResult } from "@app/common/features/auth/mobile-oauth-bridge";
+import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import {
   setupWelcomeScreenTest,

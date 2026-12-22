@@ -1,5 +1,5 @@
-import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/page-helper/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/ui/page-helper/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { buildSavePageEntity } from "./page-entity-helpers";

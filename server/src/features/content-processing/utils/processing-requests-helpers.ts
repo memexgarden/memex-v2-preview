@@ -1,4 +1,4 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingStageAttemptsColumn,

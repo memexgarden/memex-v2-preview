@@ -1,17 +1,17 @@
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { SpecialTagType } from "@app/common/features/page-interactions/constants";
+import type { SpecialTagType } from "@app/common/features/content-tags/types";
 import {
   SPECIAL_TAG_TYPE_TO_NAME,
   getSpecialTagTypeFromTag,
-} from "@app/common/features/page-interactions/constants";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { getNowIso } from "@app/common/storage/database-helpers";
-import { generateUUID } from "../../../utils/generate-uuid";
+} from "@app/common/features/content-tags/types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
+import { generateUUID } from "../../core/utils/generate-uuid";
 import {
   mapTagRowToEntity,
   isUniqueViolationError,
-} from "../utils/tag-row-mapping";
+} from "@app/common/features/core/utils/content/tag-row-mapping";
 import { getUserId } from "../utils/get-user-id";
 import { resolveContentEntityIdForUser } from "./library-entry-lookup-storage";
 import { getCanonicalTagsForContentIds } from "./content-entity-query-storage";

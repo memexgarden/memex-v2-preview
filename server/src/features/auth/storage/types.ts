@@ -1,4 +1,7 @@
-import type { TablesInsert, Tables } from "@app/common/storage/database.types";
+import type {
+  TablesInsert,
+  Tables,
+} from "@app/common/features/core/database/database.types";
 
 export interface AuthStorageInterface {
   uploadSignupAvatar(params: {

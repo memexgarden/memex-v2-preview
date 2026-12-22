@@ -1,5 +1,5 @@
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { combineSignals } from "../../cancellation/combine-signals";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import { combineSignals } from "../../core/utils/combine-signals";
 import type {
   FaviconDiscoveryServiceInterface,
   FaviconManifest,

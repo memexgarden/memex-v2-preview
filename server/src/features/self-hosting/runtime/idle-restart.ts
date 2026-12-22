@@ -4,7 +4,7 @@ import {
   createIdleSleepController,
   parseIdleSleepMinutes,
   type IdleSleepTriggerInfo,
-} from "@app/common/utils/runtime-idle-sleep";
+} from "@app/common/features/core/utils/runtime-idle-sleep";
 
 /**
  * Probe paths from the launcher's readiness checks and the server's own

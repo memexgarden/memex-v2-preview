@@ -8,10 +8,10 @@ import type {
 import type {
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
-import { mapTimestamps } from "@app/common/storage/database-helpers";
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
-import { normalizeStoredAnnotationContent } from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/database/database-client-types";
+import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { normalizeStoredAnnotationContent } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import {
   resolveContentEntityIdForUser,
   getReferenceContentIdsByLibraryIds,

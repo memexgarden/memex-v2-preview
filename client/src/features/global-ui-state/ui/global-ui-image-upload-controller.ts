@@ -1,11 +1,11 @@
 import type { ExtGlobalUIState } from "../types";
-import { fileToBase64 } from "@/features/images/utils/file-to-base64";
+import { fileToBase64 } from "@/features/core/utils/file-to-base64";
 import type {
   ContentEntity,
   ImageContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIImageUploadControllerDeps = Pick<

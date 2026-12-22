@@ -1,6 +1,6 @@
 export type { ViewsCreateDraft } from "../types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import { TaskQueue } from "@/utils/tasks";
+import { TaskQueue } from "@/features/core/utils/tasks";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type {
@@ -9,9 +9,9 @@ import type {
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
 import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
-import { buildSharedViewPath } from "@app/common/features/sharing/shared-link-url";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
+import { buildSharedViewPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
 import type { ViewsCreateDraft } from "../types";
 import {

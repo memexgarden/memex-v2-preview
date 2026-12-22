@@ -6,21 +6,21 @@ import {
   isOnboardingTikTokUrl,
   isOnboardingTwitterUrl,
   isOnboardingYoutubeUrl,
-} from "@app/common/features/onboarding/constants";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import {
   doesUrlMatchGenericOnboardingContentType,
   isGenericOnboardingContentType,
   resolveGenericOnboardingContentTypeFromUrl,
-} from "@app/common/features/onboarding/content-types";
-import { getOnboardingContentTypeForStepId } from "@app/common/features/onboarding/flow-definitions";
-import { getOnboardingStepEntryUrl } from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-content-types";
+import { getOnboardingContentTypeForStepId } from "@app/common/features/core/utils/onboarding/onboarding-flow-definitions";
+import { getOnboardingStepEntryUrl } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type {
   OnboardingContentStepId,
   OnboardingPathDoc,
   OnboardingResolvedStep,
   OnboardingStepId,
 } from "@app/common/features/onboarding/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 
 export const ONBOARDING_RUNTIME = {
   platform: "desktop" as const,

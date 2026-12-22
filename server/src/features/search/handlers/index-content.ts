@@ -16,8 +16,8 @@ import {
 import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import { toCommonJson } from "../../core/utils/to-common-json";
-import { triggerAutoTagContentBestEffort } from "../../cloud-functions/utils/internal-invoke";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { triggerAutoTagContentBestEffort } from "../../core/utils/internal-function-invocation";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 
 export type {
   IndexContentPayload,

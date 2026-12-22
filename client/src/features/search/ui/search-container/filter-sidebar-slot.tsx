@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { getContextSidebarSurface } from "@/features/context-sidebar/ui";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import { lazyTagPicker } from "@/ui-scripts/lazy-ui-modules";
+import { getContextSidebarSurface } from "@/features/core/ui/components/context-sidebar";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
+import { lazyTagPicker } from "@/features/core/live/ui/lazy-ui-modules";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import type { SearchFilterSidebarProps } from "../search-filter-sidebar/search-filter-sidebar-types";
 
@@ -28,7 +28,7 @@ export function preloadFilterSidebarModule(): Promise<
   return filterSidebarModulePromise;
 }
 
-export { scheduleAfterIdle } from "@/utils/schedule-after-idle";
+export { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 
 const SearchFilterSidebar = lazySurface(
   async () => (await preloadFilterSidebarModule()).SearchFilterSidebar,

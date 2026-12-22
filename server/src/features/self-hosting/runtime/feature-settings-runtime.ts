@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
-import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";
+import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/utils/feature-settings";
 import { buildFeatureEnvironment } from "../../../../launcher/feature-environment.mjs";
 import type { InstanceMemexServicesCredentials } from "../types";
 import { RequestBodyError } from "./http";

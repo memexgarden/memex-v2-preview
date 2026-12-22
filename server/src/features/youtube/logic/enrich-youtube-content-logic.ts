@@ -16,12 +16,12 @@ import {
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import {
   normalizeLocalizedSummaryMap,
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import {
   buildYoutubeFallbackSummary,
   hasYoutubeSummaryKey,

@@ -3,7 +3,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Input as TextField } from "@/features/core/ui/coss/input";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { PlusIcon, SearchIcon, XIcon } from "@/features/icons";
+import { PlusIcon, SearchIcon, XIcon } from "@/features/icons/ui";
 import type { PromptTemplatesLogic } from "./prompt-templates-logic";
 
 export function PromptTemplatePickerFooter({

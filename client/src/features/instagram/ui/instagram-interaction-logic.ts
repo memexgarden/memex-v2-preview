@@ -1,16 +1,16 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   isInstagramSaveType,
   type InstagramSaveType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import {
   SETTINGS_CONFIG,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 export interface InstagramInteractionLogicDependencies {
   bgModules: Pick<

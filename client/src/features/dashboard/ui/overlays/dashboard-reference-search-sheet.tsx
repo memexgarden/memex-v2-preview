@@ -1,4 +1,4 @@
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import DashboardMobileSheet from "../dashboard-mobile-sheet";
 import type { DashboardReferenceSearchProps } from "./dashboard-reference-search-overlay";
 

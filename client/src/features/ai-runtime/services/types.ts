@@ -3,14 +3,16 @@ import type {
   AiExecutionApprovalDecision,
   AiExecutionEvent,
   AiExecutionStartRequest,
-  AiRuntimeConnection,
-  AiRuntimeModel,
-  AiRuntimeProvider,
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
   AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
-export type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/services/types";
+import type {
+  AiRuntimeConnection,
+  AiRuntimeModel,
+  AiRuntimeProvider,
+} from "@app/common/features/ai-runtime/types";
+export type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime/services/types";
 
 export interface AiRuntimeClientOptions {
   signal?: AbortSignal;

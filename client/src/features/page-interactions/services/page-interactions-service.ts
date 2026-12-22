@@ -1,4 +1,4 @@
-import type { BackgroundServicesDeps } from "@/services/background/types";
+import type { BackgroundServicesDeps } from "@/features/core/live/services/background/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   CurrentWindowTabImportPreview,
@@ -8,7 +8,7 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 
 interface Deps extends Pick<
   BackgroundServicesDeps,

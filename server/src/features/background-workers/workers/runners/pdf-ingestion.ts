@@ -1,4 +1,4 @@
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
+import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
 import { backendLogger } from "../../../core/live/backend-logger";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";

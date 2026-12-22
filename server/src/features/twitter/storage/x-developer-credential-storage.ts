@@ -2,7 +2,7 @@ import {
   createEmptyXDeveloperCredentialStatus,
   createEmptyXDeveloperCredentials,
   createXDeveloperCredentialFieldHints,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import type {
   XDeveloperCredentialStatus,
   XDeveloperCredentials,

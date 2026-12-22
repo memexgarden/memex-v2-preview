@@ -2,7 +2,7 @@ import type {
   SaveContentItemInput,
   SaveContentOutput,
   SaveContentUrlOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendContext } from "../../core/handlers/wrapper-types";

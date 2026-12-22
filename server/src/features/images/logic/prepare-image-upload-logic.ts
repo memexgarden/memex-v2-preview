@@ -2,8 +2,8 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PrepareImageUploadInput,
   PrepareImageUploadOutput,
-} from "@app/common/features/images/functions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/images/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ImagesStorageInterface } from "../storage/types";
 
 const IMAGE_STORAGE_BUCKET = "images";

@@ -6,16 +6,16 @@ import type {
 } from "@app/common/features/youtube/types";
 import type { TranscriptSegment as StorageTranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { YoutubeVideoLikeContentEntity } from "@app/common/features/page-interactions/types";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import {
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isDemoUserId,
@@ -26,7 +26,7 @@ import type {
   FunctionRequestContext,
 } from "../../core/handlers/types";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
-import { triggerIndexContentBestEffort } from "../../cloud-functions/utils/internal-invoke";
+import { triggerIndexContentBestEffort } from "../../core/utils/internal-function-invocation";
 
 function normalizeLanguage(language: string): string {
   const normalized = language.trim().toLowerCase();

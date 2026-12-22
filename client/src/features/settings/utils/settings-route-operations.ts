@@ -1,5 +1,5 @@
 import type { SettingsOperationContext } from "./settings-operation-context";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   SETTINGS_CONFIG,
   type UserSettings,
@@ -7,7 +7,7 @@ import {
 import {
   hydrateUserSettingsFromStorage,
   serializeUserSettingsForStorage,
-} from "@app/common/features/users/settings-storage";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { matchesSettingsSearch } from "./settings-search";
 
 export async function runAtomicSettingsMutation(

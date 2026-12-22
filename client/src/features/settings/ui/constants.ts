@@ -4,13 +4,13 @@ import type {
   TikTokSaveType,
   TwitterSaveType,
   YoutubeShortsSaveType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type { IconKeys } from "@/features/icons/types";
 import type {
   AiProviderConnectionSummary,
   AiRuntimeProvider,
-  AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/types";
+import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 import type { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/types";
 import type { XSyncImportFeed } from "@app/common/features/x-sync/types";
 export const X_INTEGRATION_DESCRIPTIONS: Record<TwitterSaveType, string> = {

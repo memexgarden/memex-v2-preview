@@ -1,4 +1,4 @@
-import { parseKindleClippingsText } from "@/features/kindle-clippings";
+import { parseKindleClippingsText } from "@/features/kindle-clippings/utils/kindle-clippings";
 import type { KindleClippingsToolLandingLogicState } from "../ui/kindle-clippings-tool-landing-types";
 import {
   buildCompiledResultState,

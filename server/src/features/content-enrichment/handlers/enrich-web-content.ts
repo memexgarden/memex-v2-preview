@@ -1,16 +1,16 @@
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import { getFaviconAssetPathForUrl } from "@app/common/features/favicons/asset-path";
+import { getFaviconAssetPathForUrl } from "@app/common/features/core/utils/content/favicon-asset-path";
 import {
   fetchFaviconData,
   fetchFaviconExhaustive,
   inferMimeTypeFromUrl,
-} from "@app/common/features/favicons/utils";
+} from "~/features/core/utils/fetch-favicon";
 import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { base64ToBytes } from "@app/common/utils/blob-utils";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { base64ToBytes } from "@app/common/features/core/utils/blob-utils";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import { getGlobalImageAssetPath } from "~/features/core/utils/image-url";
 import { parseDocument, DomUtils } from "htmlparser2";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";

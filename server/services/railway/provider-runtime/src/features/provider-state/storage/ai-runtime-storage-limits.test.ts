@@ -11,7 +11,7 @@ import {
   createRecordedDatabase,
   eventRow,
   testEncryption,
-} from "../utils/recorded-database-test-helpers";
+} from "../utils/test-recorded-database";
 import { AiRuntimeStorage } from "./ai-runtime-storage";
 
 const { request } = JSON.parse(

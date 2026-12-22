@@ -11,9 +11,9 @@ import { Input } from "@/features/core/ui/coss/input";
 import { EmptyTitle } from "@/features/core/ui/coss/empty";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { HighlightProxyService } from "../services/highlight-proxy";
-import { GlobeIcon, HighlighterIcon } from "@/features/icons";
+import { GlobeIcon, HighlighterIcon } from "@/features/icons/ui";
 
 const highlightProxyService = new HighlightProxyService(globalThis.fetch);
 export const HighlightAnimatorTool: FC = () => {

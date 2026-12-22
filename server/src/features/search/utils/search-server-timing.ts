@@ -1,6 +1,6 @@
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
-import type { SearchServerTiming } from "@app/common/features/search/performance-types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import type { SearchServerTiming } from "@app/common/features/search-performance/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchServerPhaseTimings } from "./types";
 

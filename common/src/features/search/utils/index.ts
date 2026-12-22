@@ -1,8 +1,11 @@
 import {
   DEFAULT_SEARCH_LIMIT,
   MEMORY_SEARCH_LIMIT,
-} from "@app/common/features/search/logic/constants";
-import { preprocessSearchQuery, tokenizeQuery } from "./search-query-text";
+} from "@app/common/features/search/utils/search-constants";
+import {
+  preprocessSearchQuery,
+  tokenizeQuery,
+} from "@app/common/features/core/utils/search/search-query-text";
 
 const MIN_SEARCH_RERANK_TERM_COUNT = 4;
 export const EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY =

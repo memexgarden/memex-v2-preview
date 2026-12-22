@@ -24,7 +24,7 @@
   },
   "overrides": [
     {
-      "files": ["**/features/agent-chat/ui/timeline/*.tsx"],
+      "files": ["**/features/ai-chat/ui/timeline/*.tsx"],
       "rules": {
         "shadcn/no-unknown-classes": [
           "error",
@@ -46,7 +46,7 @@
       }
     },
     {
-      "files": ["**/features/editor/editor-wrapper-class-name.ts"],
+      "files": ["**/features/editor/utils/editor-wrapper-class-name.ts"],
       "rules": {
         "shadcn/no-unknown-classes": [
           "error",
@@ -173,7 +173,7 @@
       }
     },
     {
-      "files": ["**/features/transcript-display/ui/index.tsx"],
+      "files": ["**/features/core/ui/components/transcript-display/index.tsx"],
       "rules": {
         "shadcn/no-unknown-classes": [
           "error",
@@ -271,7 +271,7 @@
       }
     },
     {
-      "files": ["**/features/ui-components/ui/result-card-frame.tsx"],
+      "files": ["**/features/search/ui/result-cards/result-card-frame.tsx"],
       "rules": {
         "shadcn/no-restyle": [
           "error",
@@ -305,7 +305,7 @@
       }
     },
     {
-      "files": ["**/features/agent-chat/ui/timeline/agent-run-activity.tsx"],
+      "files": ["**/features/ai-chat/ui/timeline/agent-run-activity.tsx"],
       "rules": {
         "shadcn/no-restyle": [
           "error",

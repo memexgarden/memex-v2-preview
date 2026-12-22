@@ -1,5 +1,5 @@
-import type { CSContextType } from "@/content-script/types";
-import type { Mount } from "@/features/in-page-ui/shadow-dom-mount";
+import type { CSContextType } from "@/features/core/live/content-script/types";
+import type { Mount } from "@/features/in-page-ui/ui/shadow-dom-mount";
 
 export interface MountedInPageUi {
   dispose(): void | Promise<void>;

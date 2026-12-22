@@ -9,9 +9,9 @@ import type {
 import {
   getHideScrollbarsSetting,
   serializeUserSettingsForStorage,
-} from "@app/common/features/users/settings-storage";
-import { hydrateInpageUiSettings } from "@app/common/features/users/inpage-ui-settings";
-import { isSpecialTagType } from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
+import { hydrateInpageUiSettings } from "@app/common/features/core/utils/settings/inpage-ui-settings";
+import { isSpecialTagType } from "@app/common/features/content-tags/types";
 import { normalizeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags/types";
 import {
   normalizeResultTemplateSettings,
@@ -23,7 +23,7 @@ import {
   backfillTikTokIntegration,
   backfillYoutubeShortsIntegration,
   type PersistedSettingsConfig,
-} from "../logic-plugin/social-integrations";
+} from "./social-integrations";
 import { backfillAIChat } from "./ai-chat-settings-backfill";
 
 export function backfillSettings(

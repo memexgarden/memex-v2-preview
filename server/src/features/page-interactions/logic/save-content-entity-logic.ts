@@ -1,5 +1,5 @@
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { ContentProcessingPendingError } from "~/features/content-processing/types";
 import { getErrorMessage } from "../../core/utils/error-message";
 import { assertAuthenticatedSaveContentRequest } from "../utils/assert-authenticated-save-content-request";
@@ -11,7 +11,7 @@ import {
 } from "../utils/fetch-public-url-content";
 import { getFailureFallbackEntity } from "../utils/get-failure-fallback-entity";
 import { getFailureTrackingEntityId } from "../utils/get-failure-tracking-entity-id";
-import { getReturnedContentEntityId } from "../utils/get-returned-content-entity-id";
+import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-content-entity-id";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
 import { hasRequestedSaveTags } from "../utils/has-requested-save-tags";
 import { hydrateSaveOutputTranscripts } from "../utils/hydrate-save-output-transcripts";
@@ -20,7 +20,7 @@ import { isForcedRetryProcessingPayload } from "../utils/is-forced-retry-process
 import { isIndexedYoutubeEntityForSave } from "../utils/is-indexed-youtube-entity-for-save";
 import { isProcessQueuedSaveContentBulkImportItemInput } from "../utils/is-process-queued-save-content-bulk-import-item-input";
 import { isSaveContentBatchInput } from "../utils/is-save-content-batch-input";
-import { isSaveContentUrlInput } from "../utils/is-save-content-url-input";
+import { isSaveContentUrlInput } from "~/features/core/utils/is-save-content-url-input";
 import { needsYoutubeTranscriptEnrichment } from "../utils/needs-youtube-transcript-enrichment";
 import {
   normalizeUserSaveContentInput,
@@ -49,7 +49,7 @@ import {
   getContentIdForUrl,
   mapSharedContentIdDeterministic,
 } from "../utils/save-content-entity-shared";
-import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
+import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
   SaveContentInputInternal,
   SaveContentWorkflowPorts,

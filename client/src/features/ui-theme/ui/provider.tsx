@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { applyThemeModeToTarget } from "../mode";
+import { applyThemeModeToTarget } from "../utils/mode";
 
 import type { ThemeStateContextType, ThemeProviderProps } from "../types";
 import { useLogic } from "@/features/core/logic/use-logic";

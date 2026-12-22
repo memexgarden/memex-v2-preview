@@ -4,7 +4,7 @@ import { isYoutubeVideoEntityType } from "../../utils/youtube-injection-surface"
 import {
   getCurrentViewerYoutubeInjectionIntegration,
   subscribeToViewerYoutubeInjectionIntegration,
-} from "@/features/content-viewer";
+} from "@/features/core/utils/youtube-injection-integration";
 import { createYouTubeInjectionInitialState } from "./youtube-injection-initial-state";
 import { createYoutubeMainMount } from "./youtube-main-mount";
 import { takeYoutubeSnapshot } from "./youtube-snapshot";

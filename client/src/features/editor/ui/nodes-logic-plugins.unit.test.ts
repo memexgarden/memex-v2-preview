@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { referencePopoutEvents } from "../reference-popout-events";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { referencePopoutEvents } from "../utils/reference-popout-events";
 import type { ReferenceMouseEvent } from "./contexts";
 import { ImageReferencePillLogic } from "./image-reference-pill-logic";
 import { ReferencePopoutLogic } from "./reference-popout-logic";

@@ -5,7 +5,7 @@ import {
   parseCompatibleApiKeyCredential,
   PROVIDER_API_BASE_URLS,
   serializeCompatibleApiKeyCredential,
-} from "./api-key-credential";
+} from "../../core/utils/api-key-credential";
 import { OPENROUTER_API_BASE_URL } from "../types";
 
 export async function validateApiKey(

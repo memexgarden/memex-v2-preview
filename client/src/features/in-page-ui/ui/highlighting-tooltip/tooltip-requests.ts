@@ -1,5 +1,5 @@
-import { isOnboardingMemexWikipediaUrl } from "@app/common/features/onboarding/constants";
-import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
+import { isOnboardingMemexWikipediaUrl } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/core/ui/components/shared-composer/types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
 import { resolveCurrentContentEntity } from "./contracts";
 import type { AskAISource, HighlightingTooltipCore } from "./tooltip-core";

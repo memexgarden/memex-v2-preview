@@ -1,4 +1,4 @@
-import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
+import { normalizePdfPublishedAt } from "@app/common/features/core/utils/content/normalize-pdf-published-at";
 import type { PdfFileMetadata, PdfMetadata } from "../types";
 
 export function pdfMetadataObject(value: unknown): PdfMetadata {

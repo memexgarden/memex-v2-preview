@@ -24,7 +24,7 @@ export function browserApiRules({ rule, propertyName }) {
       }),
     ),
     "no-abort-signal-any": rule(
-      "Use combineSignals from @app/common/features/cancellation/combine-signals instead of AbortSignal.any (iOS 16.4 support).",
+      "Use combineSignals from @app/common/features/core/utils/combine-signals instead of AbortSignal.any (iOS 16.4 support).",
       (context) => ({
         'MemberExpression[object.name="AbortSignal"]'(node) {
           if (propertyName(node) === "any") {

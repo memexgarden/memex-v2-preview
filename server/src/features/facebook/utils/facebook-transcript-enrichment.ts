@@ -2,7 +2,7 @@ import type {
   FacebookContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
+import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";

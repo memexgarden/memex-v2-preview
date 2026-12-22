@@ -4,20 +4,20 @@ import {
 } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { SearchResultEntity } from "../search-container/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { SubstackPublicationContentEntity } from "@app/common/features/page-interactions/types";
-import { getPublicAssetUrl } from "@app/common/utils/image-url";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { extractSnippetsFromChunkMatches } from "../../utils";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describePlainTextBodyForView } from "./list-text-body-layouts";
-import { RssIcon } from "@/features/icons";
+import { RssIcon } from "@/features/icons/ui";
 
 const trimNonEmptyString = (value?: string | null): string | undefined => {
   if (typeof value !== "string") {

@@ -1,6 +1,6 @@
 import type { AiRuntimeCapabilitySnapshot } from "../../core/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
-import { parseCompatibleApiKeyCredential } from "../../subscription-auth/utils/api-key-credential";
+import { parseCompatibleApiKeyCredential } from "../../core/utils/api-key-credential";
 import { AcpProviderAdapter } from "./acp-provider-adapter";
 
 const KIMI_DEFAULT_API_MODEL = "kimi-k3";

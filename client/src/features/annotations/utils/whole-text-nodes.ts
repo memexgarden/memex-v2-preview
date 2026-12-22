@@ -1,4 +1,4 @@
-import { isNodeInRange } from "../util/range-util";
+import { isNodeInRange } from "./range-util";
 
 /**
  * Return text nodes which are entirely inside `range`.

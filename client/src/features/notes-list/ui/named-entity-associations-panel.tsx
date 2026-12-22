@@ -14,7 +14,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   NamedEntityAssociationsPanelLogic,
   type NamedEntityAssociationsPanelLogicProps,
-} from "../named-entity-associations-panel-logic";
+} from "./named-entity-associations-panel-logic";
 import type {
   NamedEntityAssociation,
   NamedEntityFeedbackType,
@@ -29,8 +29,8 @@ import {
   DialogFooter,
 } from "@/features/core/ui/coss/dialog";
 import { Field, FieldLabel } from "@/features/core/ui/coss/field";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { CircleAlertIcon, XIcon } from "@/features/icons";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { CircleAlertIcon, XIcon } from "@/features/icons/ui";
 
 const NAMED_ENTITY_FEEDBACK_OPTIONS: Array<{
   type: NamedEntityFeedbackType;

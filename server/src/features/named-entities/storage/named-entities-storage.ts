@@ -1,4 +1,4 @@
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type {
   NamedEntityExtractionCertainty,
   NamedEntityKind,

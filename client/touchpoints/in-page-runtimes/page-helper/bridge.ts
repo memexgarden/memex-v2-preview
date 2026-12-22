@@ -1,31 +1,31 @@
 import {
   applyViewerContentBridgeStateUpdate,
   type ViewerContentBridgeStateUpdate,
-} from "@/features/content-viewer/live-web-bridge";
+} from "@/features/content-viewer/utils/live-web-bridge";
 import {
   VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
   VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
 } from "@/features/content-viewer/types";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import type { MobileSidebarDrawerAction } from "@/features/mobile-browser/types";
 import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   PAGE_HELPER_CONTENT_SCRIPT_MODULE,
   MOBILE_PAGE_CONTENT_MAX_LENGTH,
-} from "@/features/mobile-browser/page-bridge/protocol";
+} from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
 import type { PageContent } from "@/features/page-interactions/types";
 import type {
   RegisteredModule,
   RemoteCall,
   RpcTransport,
-} from "@/features/web-extension-rpc";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   MobilePageHelperContentScriptInterface,
   MobilePageHelperSidebarOpener,
-} from "@/features/in-page-ui/page-helper/types";
+} from "@/features/in-page-ui/ui/page-helper/types";
 
 const MAX_PAGE_CONTENT_LENGTH = MOBILE_PAGE_CONTENT_MAX_LENGTH;
 

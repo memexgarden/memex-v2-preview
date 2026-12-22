@@ -1,6 +1,6 @@
 import type { UsageEntitlement } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { serializeUserSettingsForStorage } from "@app/common/features/users/settings-storage";
+import { serializeUserSettingsForStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type {
   UserDoc,
   UserProfileSocialLinks,
@@ -8,24 +8,24 @@ import type {
   UserTwitterProfileMetadata,
 } from "@app/common/features/users/types";
 import type { UserPublicProfileRow } from "@app/common/features/users/utils/user-row-mapping";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { getNowIso } from "@app/common/storage/database-helpers";
-import type { TablesInsert } from "@app/common/storage/database.types";
-import type { CreateResult } from "@app/common/storage/types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
+import type { TablesInsert } from "@app/common/features/core/database/database.types";
+import type { CreateResult } from "@app/common/features/core/database/types";
 import {
   getTwitterHandleFromPublicProfileMetadata,
   mapUserPublicProfileSocialLinks,
   normalizeNullableString,
   normalizeUserTwitterProfileMetadata,
   serializeUserPublicProfileMetadata,
-} from "./public-profile-metadata";
+} from "@app/common/features/core/utils/settings/public-profile-metadata";
 import {
   isMissingBetaChannelColumnError,
   isMissingFeaturebaseSignedUpColumnError,
   isMissingOnboardingPathColumnError,
   isMissingSignupLocationMetadataColumnError,
   isUserProfileProvisioningDelayError,
-} from "./users-storage-errors";
+} from "../utils/users-storage-errors";
 
 /** What the profile writes need from the users storage. */
 export interface UserProfileWriteDeps {

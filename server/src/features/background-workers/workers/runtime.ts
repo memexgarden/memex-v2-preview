@@ -10,7 +10,7 @@ import {
   createIdleSleepController,
   listenServerWithSocketActivation,
   parseIdleSleepMinutes,
-} from "@app/common/utils/runtime-idle-sleep";
+} from "@app/common/features/core/utils/runtime-idle-sleep";
 import type {
   BackgroundWorkerActivityReporter,
   BackgroundWorkerRunner,

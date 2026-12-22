@@ -1,4 +1,4 @@
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { isSelectorOwnedByCurrentUser } from "../../utils/highlight-ownership";
 import {
   isEventInsidePdfImageSelectionSurface,

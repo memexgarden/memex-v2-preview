@@ -16,7 +16,7 @@ import type {
   SearchResultEntity,
   ReferencesByResultId,
 } from "@app/common/features/cloud-functions/services/types";
-import type { SearchServerTiming } from "@app/common/features/search/performance-types";
+import type { SearchServerTiming } from "@app/common/features/search-performance/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type {
   ContentEntity,
@@ -27,7 +27,7 @@ import type { NamedEntitySearchEvidence } from "@app/common/features/named-entit
 import type {
   SearchResultProjection,
   PreparedSearchRequest,
-} from "@app/common/features/search/logic";
+} from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 export interface LibraryInvalidationListenerInterface {

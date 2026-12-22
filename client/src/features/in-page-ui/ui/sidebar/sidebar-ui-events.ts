@@ -1,12 +1,15 @@
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/utils/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
-} from "@/ui-scripts/content-entity-cache";
+} from "@/features/core/utils/content-entity-cache";
 import type { SidebarLogicDependencies } from "./logic-state";
 import { getSidebarModeConfig } from "./sidebar-display-mode";
-import { buildAskAiOpenEvent, canCustomizeAskAI } from "./sidebar-open-request";
+import {
+  buildAskAiOpenEvent,
+  canCustomizeAskAI,
+} from "../../utils/sidebar-open-request";
 import { hasShortcutSelection } from "../highlighting-tooltip/shortcut-consumers";
 import type { Mode } from "./sidebar-logic";
 import {

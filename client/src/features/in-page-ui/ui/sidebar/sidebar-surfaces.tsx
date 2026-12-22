@@ -11,12 +11,12 @@ import { FloatingSidebarHeader } from "./floating-sidebar-header";
 import { SidebarAccountMenuPopup } from "./sidebar-account-menu";
 import { SidebarFrame } from "./sidebar-frame";
 import { SidebarTagPicker } from "./sidebar-tag-picker";
-import { ContextualActionHeader } from "@/features/contextual-actions/ui";
+import { ContextualActionHeader } from "@/features/core/ui/components/contextual-actions/contextual-action-header";
 import { Button as SharedButtonComponent } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import { PhoneShell } from "@/features/in-page-ui/phone-shell/ui";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
+import { PhoneShell } from "@/features/in-page-ui/ui/phone-shell";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 import { TagPicker } from "@/features/tag-picker/ui";
 import { Suspense } from "react";
 

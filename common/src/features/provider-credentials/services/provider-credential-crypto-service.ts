@@ -1,7 +1,7 @@
 import {
   arrayBufferToBase64,
   base64ToBytes,
-} from "@app/common/utils/blob-utils";
+} from "@app/common/features/core/utils/blob-utils";
 import type {
   EncryptedProviderCredential,
   ProviderCredentialCryptoServiceInterface,

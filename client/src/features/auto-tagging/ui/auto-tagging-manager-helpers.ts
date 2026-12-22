@@ -8,8 +8,8 @@ import {
   type RuleConditionKind,
   type RuleExpression,
 } from "@/features/core/ui/components/rules-designer/expression";
-import { collectAutoTaggingAiPrompts } from "@/features/auto-tagging/primary-prompt";
-import { FolderIcon, HeartIcon } from "@/features/icons";
+import { collectAutoTaggingAiPrompts } from "@/features/auto-tagging/utils/primary-prompt";
+import { FolderIcon, HeartIcon } from "@/features/icons/ui";
 import type {
   AutoTaggingManagerState,
   AutoTaggingSaveMenuItem,

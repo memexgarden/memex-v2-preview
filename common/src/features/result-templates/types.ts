@@ -2,7 +2,7 @@ import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
 } from "@app/common/features/content-entity-types/types";
-import { isRecord } from "./utils/is-record";
+import { isRecord } from "@app/common/features/core/utils/is-record";
 
 export type ResultTemplateContentType = Exclude<
   PersistedContentEntityType,

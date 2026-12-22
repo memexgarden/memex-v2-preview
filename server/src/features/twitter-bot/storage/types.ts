@@ -1,4 +1,4 @@
-import type { CommonDatabase } from "@app/common/storage/database-client-types";
+import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import type { TwitterBotMentionRow } from "../types";
 
 export type MentionInsert =

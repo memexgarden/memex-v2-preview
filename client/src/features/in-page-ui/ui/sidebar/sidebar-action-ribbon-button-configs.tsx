@@ -17,7 +17,7 @@ import {
   SettingsIcon,
   Trash2Icon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import type { IconSource } from "@/features/icons/types";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import type { ShortcutActionId } from "@app/common/features/users/types";

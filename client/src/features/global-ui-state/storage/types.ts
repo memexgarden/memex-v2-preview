@@ -6,7 +6,7 @@ import type {
 import type {
   SaveContentBulkImportProgressItem,
   SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export type GlobalUIOptimisticAnnotationEntity = AnnotationEntity & {
   unsaved: true;

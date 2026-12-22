@@ -1,4 +1,4 @@
-import type { GetAvailableTagNamesOutput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { GetAvailableTagNamesOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

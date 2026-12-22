@@ -5,17 +5,17 @@ import {
 } from "@/features/auth/types";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
-import { getTotalUsageBalanceMicros } from "@app/common/features/entitlements/utils/usage-balance";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
-import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/utils/open-in-viewer";
+import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/features/core/utils/open-in-viewer";
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
-import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/config";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/utils/config";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   isAuthLikePath,

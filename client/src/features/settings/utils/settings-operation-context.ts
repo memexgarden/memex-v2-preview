@@ -1,5 +1,5 @@
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import type { LatestRequest } from "@/features/cancellation/latest-request";
+import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SettingsLogicState } from "../ui/logic-state";
 import type { SettingsLogicDeps, SettingsLogicProps } from "../ui/logic-types";
 

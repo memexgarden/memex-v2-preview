@@ -13,9 +13,9 @@ import type {
   SaveContentBulkImportProgressListItem,
   SaveContentBulkImportProgressTrigger,
 } from "../types";
-import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIBulkImportProgressControllerDeps = Pick<

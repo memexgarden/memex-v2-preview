@@ -1,15 +1,18 @@
 import { onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import {
   buildTestUser,
   type GlobalUIHarnessRemote,
   setupGlobalUILogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { DashboardColumnsInputs } from "./dashboard-columns-plugin";
 import { DashboardLogic, type DashboardProps } from "./dashboard-logic";
 

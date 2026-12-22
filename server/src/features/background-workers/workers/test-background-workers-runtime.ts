@@ -5,7 +5,7 @@ import {
   installExpectedConsoleCallTracker,
   type ConsoleMethodName,
   type ExpectedConsoleCallTracker,
-} from "@app/common/features/testing/expected-console";
+} from "@app/common/features/core/utils/expected-console";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import type {
   BackgroundWorkerRunner,

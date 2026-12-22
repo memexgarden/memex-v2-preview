@@ -1,9 +1,9 @@
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ComponentType } from "react";
-import type { UnifiedAskSearchSurfaceFrameProps } from "@/features/shared-composer/types";
+import type { UnifiedAskSearchSurfaceFrameProps } from "@/features/core/ui/components/shared-composer/types";
 import { SearchComponent } from "@/features/search/ui/search-container";
-import type { ContextSidebarShellProps } from "@/features/context-sidebar/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import type { ContextSidebarShellProps } from "@/features/core/ui/components/context-sidebar/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type {
   DashboardOrientation,
   DashboardViewType,

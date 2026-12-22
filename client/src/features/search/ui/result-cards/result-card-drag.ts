@@ -11,7 +11,7 @@ import type {
   CardMouseEvent as MouseEvent,
   CardPointerEvent as PointerEvent,
 } from "./shell-event-types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   ContentEntity,
   TagEntity,

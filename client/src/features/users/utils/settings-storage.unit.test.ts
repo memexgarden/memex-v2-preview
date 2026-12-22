@@ -8,13 +8,13 @@ import {
   sanitizeOpenRouterApiKeyForClientSettings,
   sanitizeUserSettingsForProfileCache,
   serializeUserSettingsForStorage,
-} from "@app/common/features/users/settings-storage";
-import { normalizeExternalAgentLaunchPreference } from "@app/common/features/users/utils/ai-chat-settings";
-import { normalizeAiProviderConnectionSummaries } from "@app/common/features/users/utils/ai-provider-connections";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
+import { normalizeExternalAgentLaunchPreference } from "@app/common/features/core/utils/ai/ai-chat-settings";
+import { normalizeAiProviderConnectionSummaries } from "@app/common/features/core/utils/ai/ai-provider-connection-summaries";
 import {
   applyOpenRouterCredentialStatusToSettings,
   maskOpenRouterApiKey,
-} from "@app/common/features/users/utils/open-router-key-status";
+} from "@app/common/features/core/utils/settings/open-router-key-status";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 
 const OPENROUTER_KEY = "sk-or-v1-abcdefghijk";

@@ -1,4 +1,4 @@
-import { mapRedditMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapRedditMediaAssetIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   ImageMediaEntry,
   RedditContentEntity,

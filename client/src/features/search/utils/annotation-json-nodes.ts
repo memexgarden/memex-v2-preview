@@ -1,4 +1,4 @@
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 
 export const isAnnotationJsonNode = (value: unknown): value is JSONContent =>
   value != null && typeof value === "object";

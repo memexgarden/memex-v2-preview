@@ -5,11 +5,11 @@ import { heroPhrases, MorphingHeroWordLogic } from "./morphing-hero-word-logic";
 import { useMediaQuery } from "@/features/core/ui/coss/use-media-query";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { getLandingDemoBaseUrl } from "./demo-urls";
 import { getLandingDemoContentConfigForOrigin } from "../demo-content";
 import { StartActions } from "./start-actions";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 import { HeroOrbitLogic, providerRings } from "./hero-orbit-logic";
 
 function HeroOrbit({ isDark }: { isDark: boolean }) {

@@ -1,4 +1,4 @@
-import type { CommonAppDependencies } from "@/setup/types";
+import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchBackgroundRemoteInterface } from "../logic/types";
 
 type ViewRequests = Pick<

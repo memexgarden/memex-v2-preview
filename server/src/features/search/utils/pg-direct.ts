@@ -1,4 +1,4 @@
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   directDatabaseUrl,
   getDirectPgPool,

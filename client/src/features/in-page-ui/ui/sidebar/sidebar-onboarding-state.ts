@@ -1,9 +1,9 @@
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
   resolveOnboardingFlowTargetFromUrl,
   resolveOnboardingState,
-} from "@app/common/features/onboarding/flow";
-import { normalizeOnboardingPath } from "@app/common/features/onboarding/utils";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
+import { normalizeOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { SidebarLogicDependencies } from "./logic-state";
 
 type SidebarUser = SidebarLogicDependencies["globalLogic"]["state"]["user"];

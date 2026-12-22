@@ -1,13 +1,13 @@
 import type { ResultCardHeightChangeHandler } from "../result-cards";
 import { SearchResultDetailsProvider } from "../result-cards/search-result-details";
 import { getAnnotationResultContentReadinessKey } from "../result-cards/utils/annotation-reference-helpers";
-import { SearchAnnotationCardReadinessLogic } from "./annotation-content-readiness-logic";
+import { SearchAnnotationCardReadinessLogic } from "./search-annotation-card-readiness-logic";
 import { SearchResultEntity } from "./logic";
 import { SearchSnippet, type SearchLogicState } from "./search-logic-types";
 import {
   SearchResultCacheResourcesLogic,
   type SearchResultCacheSnapshot,
-} from "./result-cache-resources-logic";
+} from "./search-result-cache-resources-logic";
 import {
   SearchContentResultCard,
   type SearchContentResultCardProps,

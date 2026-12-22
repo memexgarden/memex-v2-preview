@@ -1,7 +1,7 @@
 import {
   memexCreatePairingCodeRequestSchema,
   memexExchangePairingCodeRequestSchema,
-} from "@app/common/features/self-hosting/pairing";
+} from "@app/common/features/self-hosting/utils/pairing";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SelfHostedServerConfig } from "./config";

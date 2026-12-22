@@ -4,15 +4,15 @@ import type {
   ResolveSharedInviteOutput,
 } from "@app/common/features/sharing/types";
 import type { NavigateFunction } from "react-router-dom";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { classifySharedInviteError } from "../utils/shared-invite-error";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
-import { getPreservedMobileViewerSearch } from "@/utils/open-in-viewer";
+import { getPreservedMobileViewerSearch } from "@/features/core/utils/open-in-viewer";
 import {
   buildSharedAskPath,
   buildSharedReadPath,
   buildSharedViewPath,
-} from "@app/common/features/sharing/shared-link-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
 
 const SHARED_RESOURCE_INVITE_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

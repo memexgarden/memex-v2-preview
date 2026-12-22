@@ -1,5 +1,5 @@
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import { preprocessSearchQuery } from "@app/common/features/search/utils/search-query-text";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
+import { preprocessSearchQuery } from "@app/common/features/core/utils/search/search-query-text";
 import { buildStrictSearchQueryText } from "@app/common/features/search/utils/strict-search-query";
 import type { SearchRewriteResult } from "../../open-router/types";
 

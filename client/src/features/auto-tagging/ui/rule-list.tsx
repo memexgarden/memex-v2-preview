@@ -10,7 +10,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { getAutoTaggingRuleText } from "./logic";
 import { ReadOnlyTagList } from "./read-only-rule-conditions";
-import { CheckIcon } from "@/features/icons";
+import { CheckIcon } from "@/features/icons/ui";
 
 type RuleListProps = {
   rules: AutoTaggingRuleEntity[];

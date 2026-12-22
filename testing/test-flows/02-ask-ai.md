@@ -88,4 +88,4 @@ AI output quality is outside this flow's deterministic assertions. These tests p
 - a provider-input inspector that exposes the final messages/context after reference processing
 - reusable assertions for reference identity, context inclusion, deduplication, access control, and stored chat-thread relationships
 
-Current implementation anchors include the app chat logic under `client/src/features/agent-chat/`, the search result actions under `client/src/features/search/ui/result-cards/`, the selection action under `client/src/features/in-page-ui/ui/highlighting-tooltip/`, and backend reference processing under `server/src/functions/handlers/ai-chat/`. Update these anchors if ownership moves; do not make test-flow IDs depend on file names.
+Current implementation anchors include the app chat logic under `client/src/features/ai-chat/`, the search result actions under `client/src/features/search/ui/result-cards/`, the selection action under `client/src/features/in-page-ui/ui/highlighting-tooltip/`, and backend reference processing under `server/src/functions/handlers/ai-chat/`. Update these anchors if ownership moves; do not make test-flow IDs depend on file names.

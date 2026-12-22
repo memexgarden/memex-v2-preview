@@ -1,4 +1,4 @@
-import type { KindleImportNotebookDomResponse } from "../messages";
+import type { KindleImportNotebookDomResponse } from "../utils/messages";
 
 export type RuntimeMessageListener = Parameters<
   typeof chrome.runtime.onMessage.addListener

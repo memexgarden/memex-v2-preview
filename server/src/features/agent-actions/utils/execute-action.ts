@@ -2,8 +2,8 @@ import {
   type ExecuteMemexActionInput,
   type ExecuteMemexActionOutput,
   type MemexActionId,
-  getMemexAction,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/agent-actions/types";
+import { getMemexAction } from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getSavedContentByUrl } from "./get-saved-content-by-url";
 import { ActionInputError } from "./action-input-error";

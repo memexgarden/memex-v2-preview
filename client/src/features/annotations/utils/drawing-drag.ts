@@ -1,9 +1,9 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
-import type { HighlightElement } from "../highlighter";
+import type { HighlightElement } from "./highlighter";
 import type { DrawingMoveHandler } from "../services/types";
-import { getMovedDrawingSelector } from "../services/geometry";
-import type { PDFPageView } from "../types/pdfjs";
+import { getMovedDrawingSelector } from "./geometry";
+import type { PDFPageView } from "./pdfjs-types";
 
 const DRAWING_TOUCH_LONG_PRESS_MS = 450;
 const DRAWING_DRAG_MOVE_THRESHOLD_PX = 8;

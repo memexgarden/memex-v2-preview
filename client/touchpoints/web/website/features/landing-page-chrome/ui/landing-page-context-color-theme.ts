@@ -3,7 +3,7 @@ import {
   useLogicState,
   type LogicStateStore,
 } from "@app/common/features/core/logic/use-logic-state";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 type ContextThemeState = { colorTheme?: ThemeType };
 

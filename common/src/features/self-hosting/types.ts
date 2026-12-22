@@ -51,11 +51,11 @@ export interface MemexCompatibilityErrorEnvelope {
   helpUrl?: string;
 }
 
-export type { MemexInstanceDiscovery } from "./contracts";
+export type { MemexInstanceDiscovery } from "./utils/contracts";
 export type {
   GlobalWithMemexWebRuntimeConfig,
   MemexWebRuntimeConfig,
-} from "./runtime-config";
+} from "./utils/runtime-config";
 
 /** The web page asks the mobile shell to switch instance; `origin: null` returns to the shell's default deployment. */
 export const MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE =

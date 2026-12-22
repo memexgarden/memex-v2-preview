@@ -4,10 +4,10 @@ import {
   MenuItem,
 } from "@/features/core/ui/components/responsive-menu";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { Placement } from "@/features/core/ui/components/overlay";
 import type { ListMenuItem } from "./dashboard-action-bar-types";
-import { ADD_CONTENT_MENU_OFFSET } from "../../action-bar/layout";
+import { ADD_CONTENT_MENU_OFFSET } from "../../utils/action-bar-layout";
 
 export const DashboardAddContentMenuPopout = (props: {
   isOpen: boolean;

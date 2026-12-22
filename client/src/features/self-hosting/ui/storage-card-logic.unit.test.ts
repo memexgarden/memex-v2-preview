@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { InstanceStorageSettings } from "@app/common/features/self-hosting/storage-settings";
+import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import { StorageCardLogic } from "./storage-card-logic";
 
 const LOCAL: InstanceStorageSettings = {

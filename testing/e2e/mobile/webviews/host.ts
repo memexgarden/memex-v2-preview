@@ -1,7 +1,7 @@
 import {
   parseMobileBrowserBridgeMessage,
   parseMobilePageBridgeMessage,
-} from "../../../../common/src/features/mobile-browser/mobile-browser-bridge";
+} from "../../../../client/touchpoints/mobile/src/features/welcome/utils/mobile-browser-bridge";
 import * as contract from "../../../../common/src/features/mobile-browser/types";
 
 interface ScriptAsset {

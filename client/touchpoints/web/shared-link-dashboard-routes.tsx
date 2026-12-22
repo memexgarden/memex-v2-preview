@@ -2,9 +2,9 @@ import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-
 import { loadDashboardModule } from "./frontend-app";
 import { lazy, type FC } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { OptionsContextType } from "@/options-script/types";
-import type { SharedLinkUrlTarget } from "@app/common/features/sharing/shared-link-url";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { SharedLinkUrlTarget } from "@app/common/features/core/utils/content/shared-link-url";
 import { getSharedLinkTargetFromLocation } from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -14,7 +14,7 @@ import {
   ViewRouteLogic,
 } from "./website-entry-logic";
 import { AppSurfaceRoute } from "./app-surface-route";
-import { lazyAnnotationEditor } from "@/ui-scripts/lazy-ui-modules";
+import { lazyAnnotationEditor } from "@/features/core/live/ui/lazy-ui-modules";
 
 type DashboardModule = typeof import("@/features/dashboard/ui");
 export type DashboardComponent = DashboardModule["Dashboard"];
@@ -22,7 +22,7 @@ export type DashboardComponent = DashboardModule["Dashboard"];
 const SharedResourcePage = lazy(() =>
   Promise.all([
     import("./shared-resource-page"),
-    import("@/ui-scripts/app-ui-capabilities").then((module) =>
+    import("@/features/core/live/ui/app-ui-capabilities").then((module) =>
       module.preloadAgentChatView(),
     ),
     lazyAnnotationEditor.load(),

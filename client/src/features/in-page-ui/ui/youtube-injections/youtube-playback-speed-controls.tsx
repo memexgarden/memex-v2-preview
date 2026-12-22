@@ -1,7 +1,7 @@
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Slider } from "@/features/core/ui/coss/slider";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { MinusIcon, GaugeIcon, PlusIcon } from "@/features/icons";
+import { MinusIcon, GaugeIcon, PlusIcon } from "@/features/icons/ui";
 import {
   MAX_PLAYBACK_SPEED,
   MIN_PLAYBACK_SPEED,

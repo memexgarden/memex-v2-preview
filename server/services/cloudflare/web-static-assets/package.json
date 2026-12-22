@@ -5,6 +5,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./worker": "./src/index.js"
+    "./worker": "./src/features/web-static-assets/handlers/serve-web-static-assets.js"
   }
 }

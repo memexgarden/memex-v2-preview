@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { isPersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
-import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
+import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
+import { getCanonicalContentEntityId } from "@/features/core/utils/content-entity-cache";
 import type { NotesSidebarSection } from "../types";
 
 /** What the notes list offers for its content, whatever section shows. */

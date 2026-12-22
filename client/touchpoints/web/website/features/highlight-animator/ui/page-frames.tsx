@@ -1,6 +1,6 @@
 import type { FC, PointerEvent, ReactNode } from "react";
 import { Button } from "@/features/core/ui/coss/button";
-import { HandIcon, MaximizeIcon, SmartphoneIcon } from "@/features/icons";
+import { HandIcon, MaximizeIcon, SmartphoneIcon } from "@/features/icons/ui";
 import type { DragMode, FrameRect, PageFrameSize } from "./animator-types";
 
 export const PageFrame: FC<{

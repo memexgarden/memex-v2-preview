@@ -1,7 +1,7 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { CardTitle } from "@/features/core/ui/coss/card";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useOverlay } from "@/features/core/ui/components/overlay";
@@ -18,11 +18,11 @@ import {
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { KindleImportBridgeServiceInterface } from "../../services/types";
 import { LoginCompleteOverlayLogic } from "./login-complete-overlay-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { ChevronsRightIcon, XIcon } from "@/features/icons";
+import { ChevronsRightIcon, XIcon } from "@/features/icons/ui";
 
 const SYNC_FREQUENCY_OPTIONS = [
   { label: "Sync every 1h", value: 24 },

@@ -12,7 +12,7 @@ import { Pool } from "pg";
 import { format, resolveConfig } from "prettier";
 import { loadLauncherConfig } from "../../launcher/config.mjs";
 
-// Writes common/src/storage/database.types.ts from the local Memex database.
+// Writes common/src/features/core/database/database.types.ts from the local Memex database.
 // It reads the schema over a plain Postgres connection, so it needs no Docker:
 // the same generator `supabase gen types` runs, called in-process.
 //
@@ -22,7 +22,10 @@ import { loadLauncherConfig } from "../../launcher/config.mjs";
 // MEMEX_DATABASE_URL picks another database.
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "../../..");
-const outputPath = path.join(repoRoot, "common/src/storage/database.types.ts");
+const outputPath = path.join(
+  repoRoot,
+  "common/src/features/core/database/database.types.ts",
+);
 const schemas = ["public", "storage"];
 
 const argv = process.argv.slice(2);

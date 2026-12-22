@@ -40,7 +40,7 @@ function getPublicFilesAssetPaths(sourceText: string) {
 
 export async function getSharedIconRegistryAssetPaths(appDir: string) {
   const sourceText = await readFile(
-    resolve(appDir, "src/features/icons/constants.ts"),
+    resolve(appDir, "src/features/icons/utils/constants.ts"),
     "utf8",
   );
 

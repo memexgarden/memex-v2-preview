@@ -75,8 +75,8 @@
         "touchpoints/obsidian/main.tsx",
         // Replacements in `build-config/aliases.ts`.
         "build-config/disabled-sentry.ts",
-        "src/utils/latex-renderer/extension-offscreen.ts",
-        "src/features/editor/extensions/offscreen-mathematics-extension.ts",
+        "src/features/core/live/latex-renderer/extension-offscreen.ts",
+        "src/features/editor/utils/extensions/offscreen-mathematics-extension.ts",
         // The post-build steps copy these files or join them into one file.
         "public/runtime-config.js",
         "touchpoints/web/{app-shell-service-worker,mobile-dashboard-offline-service-worker}.js",

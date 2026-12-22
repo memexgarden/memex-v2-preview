@@ -1,11 +1,11 @@
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { mapPublicWebContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapPublicWebContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   detectContentType,
   getContentIdForUrl,
-} from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { isUrlOnDomain } from "@app/common/utils/url-utils/url-host";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import { isUrlOnDomain } from "@app/common/features/core/utils/url-utils/url-host";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 

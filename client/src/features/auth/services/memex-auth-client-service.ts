@@ -1,4 +1,4 @@
-import { isResponseObject } from "@app/common/utils/response-object";
+import { isResponseObject } from "@app/common/features/core/utils/response-object";
 import type { AuthSessionStorage } from "../storage/types";
 import type {
   MemexAuthSession,
@@ -11,11 +11,11 @@ import {
   createInstanceAuthRequest,
   InstanceAuthRequestError,
   readSecondFactorChallenge,
-} from "./instance-api";
+} from "../utils/instance-api";
 import {
   OAuthTwoFactorRequired,
   parseOAuthCallbackUrl,
-} from "@app/common/features/auth/oauth-callback";
+} from "@app/common/features/core/utils/instance/oauth-callback";
 
 const REFRESH_MARGIN_MS = 90_000;
 const REFRESH_INTERVAL_MS = 30_000;

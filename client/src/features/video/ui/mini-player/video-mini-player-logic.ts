@@ -1,14 +1,14 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { GlobalUIReader } from "@/features/global-ui-state/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   ContentEntity,
   SelectorEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { YoutubeIframeApiPlayer } from "../../types";
 
 export interface VideoMiniPlayerLogicState {

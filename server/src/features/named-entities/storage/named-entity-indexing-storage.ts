@@ -1,5 +1,8 @@
-import type { Database, Json } from "@app/common/storage/database.types";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   ContentEntityRecord,

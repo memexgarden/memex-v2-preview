@@ -3,7 +3,7 @@ import type {
   ContentEntity,
   VideoScreenshotSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { withExpectedConsoleCalls } from "@app/common/features/testing/expected-console";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { AnnotationEnrichmentLogic } from "./annotation-enrichment-logic";
 
 type Deps = ConstructorParameters<typeof AnnotationEnrichmentLogic>[0];

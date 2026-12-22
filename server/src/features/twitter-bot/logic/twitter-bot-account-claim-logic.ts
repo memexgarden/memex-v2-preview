@@ -3,7 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import type { SearchWorkflow } from "../../core/handlers/search-workflow-types";
 import type { UserInitializationWorkflow } from "../../core/handlers/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import type {
   ClaimTwitterBotAccountInput,
   ClaimTwitterBotAccountResult,

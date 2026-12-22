@@ -1,13 +1,13 @@
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
-import type { LatestRequest } from "@/features/cancellation/latest-request";
-import type { TaskQueue } from "@/utils/tasks";
+import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { TaskQueue } from "@/features/core/utils/tasks";
 import type {
   NotesListDependencies,
   NotesListProps,
   NotesListState,
-} from "../logic-types";
+} from "../utils/logic-types";
 
 /** The latest requests of the notes list; a new one cancels the last one. */
 export interface NotesListRequests {

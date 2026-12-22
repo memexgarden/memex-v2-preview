@@ -1,10 +1,10 @@
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
-import { getFaviconByUrl } from "@/utils/favicon";
+import { getFaviconByUrl } from "@/features/core/utils/favicon";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { ResourcePickerList } from "@/features/resource-picker/ui";
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import { ResourcePickerList } from "@/features/core/ui/components/resource-picker";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import { FilterOptionSearchField } from "./filter-option-search-field";
 import { getDomainRowId } from "./search-filter-sidebar-helpers";
 import type { SearchFilterSidebarLogic } from "./search-filter-sidebar-logic";

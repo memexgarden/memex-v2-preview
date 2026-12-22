@@ -3,7 +3,7 @@ import type {
   NamedEntityQueryMention,
   NamedEntityKind,
 } from "@app/common/features/named-entities/types";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchAnchorGroup } from "@app/common/features/search/types";
 import { getEnv } from "../../core/utils/env";
 import {

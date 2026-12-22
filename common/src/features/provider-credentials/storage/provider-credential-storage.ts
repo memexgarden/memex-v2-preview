@@ -1,4 +1,4 @@
-import type { CommonDatabaseClient } from "@app/common/storage/database-client-types";
+import type { CommonDatabaseClient } from "@app/common/features/core/database/database-client-types";
 import type {
   EncryptedProviderCredential,
   StoredProviderCredential,

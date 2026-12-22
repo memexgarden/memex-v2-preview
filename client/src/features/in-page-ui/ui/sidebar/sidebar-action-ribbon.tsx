@@ -5,17 +5,17 @@ import type { useOverlay } from "@/features/core/ui/components/overlay";
 import { Badge as SharedBadge } from "@/features/core/ui/coss/badge";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { CommentIcon, EllipsisIcon, SettingsIcon } from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { ThemePreferenceSwitch } from "@/features/ui-theme/ui/theme-preference-switch";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import { CommentIcon, EllipsisIcon, SettingsIcon } from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
+import { ThemePreferenceSwitch } from "@/features/core/ui/components/theme-preference-switch";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import type { SidebarLogicState } from "./logic-state";
 import {
   isButtonSelected,
   type ActionRibbonButtonConfig,
   type ButtonConfig,
 } from "./sidebar-button-config";
-import { ACTION_BAR_TOOLTIP_OFFSET_PX } from "./sidebar-constants";
+import { ACTION_BAR_TOOLTIP_OFFSET_PX } from "../../utils/sidebar-constants";
 import type { SidebarLogic } from "./sidebar-logic";
 import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 

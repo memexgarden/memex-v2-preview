@@ -21,8 +21,8 @@ import {
   resolveTextBodyHeight,
   trimNonEmpty,
 } from "./grid-card-height-layout";
-import { extractPrimaryTiktokVideoEntry } from "@app/common/features/tiktok/utils/media";
-import { getYoutubePreferredSummary } from "@app/common/features/youtube/utils/media";
+import { extractPrimaryTiktokVideoEntry } from "@app/common/features/core/utils/social-media/tiktok-media";
+import { getYoutubePreferredSummary } from "@app/common/features/core/utils/social-media/youtube-media";
 
 /** Height models of the video cards: YouTube, Rumble and TikTok. */
 

@@ -12,7 +12,7 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ReactNode } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { IconKeys } from "@/features/icons/types";
 import {
   Dialog,
@@ -22,7 +22,7 @@ import {
   DialogDescription,
   DialogPanel,
 } from "@/features/core/ui/coss/dialog";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { SupportedContentPills } from "@/features/core/ui/components/supported-content-pills";
 import {
@@ -30,8 +30,8 @@ import {
   SubscriptionLogin,
 } from "@/features/core/ui/subscription-login";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   AgentPluginSetupLogic,
   type AgentPluginSetupLogicState,
@@ -47,7 +47,7 @@ import {
   MessageSquareIcon,
   MonitorIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 const AGENT_PLUGIN_OPTIONS: Array<{
   id: AgentPluginId;

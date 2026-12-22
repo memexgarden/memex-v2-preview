@@ -363,7 +363,7 @@ Stability: stable for the desktop extension workflows below; the phone layout (`
 - Layer: UI Logic integration for most (they need hosted billing state); AI-provider-required is reachable black-box (no provider connected).
 - Priority: P2
 
-## context-sidebar (client/src/features/context-sidebar)
+## context-sidebar (client core/ui/components)
 
 Surfaces: extension (in-page sidebar shell), web (dashboard context sidebar)
 Stability: stable

@@ -1,6 +1,9 @@
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
 
 export const getFacebookMediaUrl = (
   assetId: string,

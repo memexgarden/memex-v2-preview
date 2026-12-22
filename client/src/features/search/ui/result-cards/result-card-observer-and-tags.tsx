@@ -2,7 +2,7 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
   getSpecialTagTypeFromTag,
   SPECIAL_TAG_TYPE_TO_NAME,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { useLayoutEffect, type ReactNode } from "react";
 import {
@@ -11,8 +11,8 @@ import {
 } from "@app/common/features/core/logic/use-logic-state";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
-import { HashIcon } from "@/features/icons";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { HashIcon } from "@/features/icons/ui";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ResultCardActions } from "./logic-state";
 import type { ResultCardHeightChangeHandler } from "./index";
 import type { ResultCardShellLogic } from "./result-card-shell-logic";

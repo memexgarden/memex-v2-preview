@@ -5,8 +5,8 @@ import {
 } from "../ui/mobile-webview-bridge";
 import { resolveInitialMobileWebViewUrl } from "./auth-callback-routing";
 import type { MobilePlatform } from "../services/types";
-import { getJwtIssuer } from "~/utils/jwt";
-import { nativeAuthIssuerMatchesBackend } from "~/utils/backend-origin";
+import { getJwtIssuer } from "~/features/core/utils/jwt";
+import { nativeAuthIssuerMatchesBackend } from "~/features/core/utils/backend-origin";
 
 export const shouldUseEmbeddedOAuthOverlay = (
   provider: SupportedMobileOAuthProvider,

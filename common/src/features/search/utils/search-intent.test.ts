@@ -10,8 +10,11 @@ import {
   getSearchResultPageSize,
   isLikelyNaturalLanguageSearchQuery,
 } from "./index";
-import { buildSearchQueryText, tokenizeQuery } from "./search-query-text";
-import { getSearchPrePaginationCoverageConfig } from "./search-lexical-coverage";
+import {
+  buildSearchQueryText,
+  tokenizeQuery,
+} from "@app/common/features/core/utils/search/search-query-text";
+import { getSearchPrePaginationCoverageConfig } from "@app/common/features/core/utils/search/search-lexical-coverage";
 
 describe("the words of a query", () => {
   test("keep a quoted phrase together", () => {

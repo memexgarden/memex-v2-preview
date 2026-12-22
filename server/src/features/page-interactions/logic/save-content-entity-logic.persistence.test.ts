@@ -3,7 +3,7 @@ import {
   mapSelectorLibraryIdDeterministic,
   mapSharedSegmentContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import { saveContentEntity } from "./save-content-entity-logic";
 import {
   createTestSaveContentBackend,

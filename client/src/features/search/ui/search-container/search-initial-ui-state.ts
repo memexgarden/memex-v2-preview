@@ -8,7 +8,7 @@ import type { SearchContainerWidth } from "./search-container-width";
 import type { SearchEventStreams } from "./search-event-streams";
 import type { DashboardSearchStateCache } from "@/features/dashboard/types";
 import type { SearchFilterSearchMode } from "./search-logic-types";
-import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
+import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage/search-storage";
 import {
   isResultCardViewMode,
   isDashboardFilterSidebarMode,

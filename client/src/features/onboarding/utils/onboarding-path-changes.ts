@@ -1,4 +1,4 @@
-import { isOnboardingOverlayHidden } from "@app/common/features/onboarding/flow";
+import { isOnboardingOverlayHidden } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 
 function getPathSignature(path: OnboardingPathDoc | null): string | null {

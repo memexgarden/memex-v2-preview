@@ -2,8 +2,8 @@ import type { Content } from "@tiptap/core";
 import { useContext } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import {
   DepthContext,
   ExternalReferenceCountersContext,
@@ -12,7 +12,7 @@ import {
   MemexEditorRuntimeContext,
   type MemexReferenceActivation,
 } from "./contexts";
-import { getMemexEditorWrapperClassName } from "../editor-wrapper-class-name";
+import { getMemexEditorWrapperClassName } from "../utils/editor-wrapper-class-name";
 import { getSearchHighlightPattern } from "@/features/core/utils/search-highlight-pattern";
 import { MemexStaticContentLogic } from "./memex-static-content-logic";
 import { StaticDocumentContent } from "./static-document-content";

@@ -33,8 +33,8 @@ import {
   EmptyTitle as EmptyStateTitle,
 } from "@/features/core/ui/coss/empty";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { SearchIcon } from "@/features/icons";
-import { InlineErrorBox } from "@/features/ui-components/inline-error-box";
+import { SearchIcon } from "@/features/icons/ui";
+import { InlineErrorBox } from "@/features/core/ui/components/inline-error-box/index";
 import { useEffect, type CSSProperties } from "react";
 
 export const SearchResultsPane = (props: SearchResultsPaneProps) => {

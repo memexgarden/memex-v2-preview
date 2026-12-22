@@ -1,7 +1,7 @@
 import type {
   CompleteOnboardingInput,
   CompleteOnboardingOutput,
-} from "@app/common/features/onboarding/cloud-functions/types";
+} from "@app/common/features/onboarding/handlers/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

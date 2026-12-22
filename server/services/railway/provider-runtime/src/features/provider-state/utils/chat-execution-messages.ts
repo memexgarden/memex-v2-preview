@@ -3,8 +3,8 @@ import type {
   ChatMessageEntity,
   ChatMessageJsonValue,
 } from "@app/common/features/ai-chat/types";
-import { convertMarkdownToEditorContent } from "@app/common/features/ai-chat/utils/markdown-to-editor-content";
-import { applyCitationRootFallbacks } from "@app/common/features/ai-chat/utils/citation-root-fallback";
+import { convertMarkdownToEditorContent } from "@app/common/features/core/utils/ai/markdown-to-editor-content";
+import { applyCitationRootFallbacks } from "./citation-root-fallback";
 import type { AiExecutionEvent } from "../../core/types";
 import { toAgentRunEvent } from "../../core/utils/common-runtime-values";
 import type { ChatExecutionMessagesParams } from "../types";

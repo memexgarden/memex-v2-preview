@@ -2,7 +2,7 @@ import type {
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { getSelectorEntitiesFromContentEntities } from "@app/common/features/page-interactions/utils";
+import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { HighlightElement } from "../types";
 import type { HighlightAnchoringGlobalLogicPluginDependencies } from "./highlight-anchoring-types";
 

@@ -3,7 +3,7 @@ import type { EditorCommandRequest } from "@/features/dashboard/types";
 import {
   countReferenceNodes,
   countRenderedReferenceNodes,
-} from "../reference-node-count";
+} from "./reference-node-count";
 import type { InitialEditorDocumentCommand } from "./initial-editor-document";
 import type { EditorContext } from "./live-editor";
 import { waitForAnimationFrame } from "./wait-for-animation-frame";

@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import type { App } from "@/features/core/types";
 import { ThemeProvider } from "@/features/ui-theme/ui/provider";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 const ResolvedImage = ({
   alt,

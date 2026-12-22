@@ -1,14 +1,14 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
-} from "@/background-worker/common";
+} from "@/features/core/live/background-worker/common";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
 import type {
   RecentSearchEntry,
   SearchPerformanceEvent,
   SearchPerformanceSummary,
-} from "@app/common/features/search/performance-types";
+} from "@app/common/features/search-performance/types";
 import type {
   SearchPerformanceBackgroundEvent,
   SearchPerformanceBackgroundRemoteInterface,

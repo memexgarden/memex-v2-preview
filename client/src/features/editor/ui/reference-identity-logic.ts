@@ -1,9 +1,9 @@
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/utils/reference-content-ids";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
 import {
   type ContentEntity,
   type SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
+import { getCanonicalContentEntityId } from "@/features/core/utils/content-entity-cache";
 import {
   getSelectorTargetEntity,
   resolveContentEntityByAnyId,

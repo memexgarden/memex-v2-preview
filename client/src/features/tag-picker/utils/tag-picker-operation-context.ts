@@ -1,5 +1,5 @@
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import type { TaskQueue } from "@/utils/tasks";
+import type { TaskQueue } from "@/features/core/utils/tasks";
 import type { TagPickerRenderSnapshot } from "../ui/tree-model";
 import type {
   TagPickerLogicDependencies,

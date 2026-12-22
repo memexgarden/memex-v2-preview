@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedDashboardContentScope } from "./filter-sidebar-model";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */

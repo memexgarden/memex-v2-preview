@@ -2,10 +2,10 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import type { useOverlay } from "@/features/core/ui/components/overlay";
-import { ThemePreferenceSwitch } from "@/features/ui-theme/ui/theme-preference-switch";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import { MoonIcon, SunIcon } from "@/features/icons";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
+import { ThemePreferenceSwitch } from "@/features/core/ui/components/theme-preference-switch";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import { MoonIcon, SunIcon } from "@/features/icons/ui";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
 
 const THEME_PREFERENCE_OPTIONS: UIThemePreference[] = [
   "light",

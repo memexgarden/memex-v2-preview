@@ -1,5 +1,5 @@
 import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { EnrichYoutubeContentInput } from "../types";
 import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";

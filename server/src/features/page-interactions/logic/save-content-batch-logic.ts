@@ -11,7 +11,7 @@ import {
   type SaveContentItemInput,
   type SaveContentReceiptOutput,
 } from "../utils/save-content-entity-shared";
-import { assertQueuedSaveContentPayload } from "../utils/assert-queued-save-content-payload";
+import { assertQueuedSaveContentPayload } from "~/features/core/utils/assert-queued-save-content-payload";
 import { assertReceiptModeCanRun } from "../utils/assert-receipt-mode-can-run";
 import { claimQueuedSaveContentBulkImportItem } from "../utils/claim-queued-save-content-bulk-import-item";
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
@@ -21,7 +21,7 @@ import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
 import { triggerSaveContentBulkImportRunnerBestEffort } from "../utils/trigger-save-content-bulk-import-runner-best-effort";
-import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
+import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
   SaveContentEntityWithProcessingRequestOperation,
   SaveBatchProcessingOperation,

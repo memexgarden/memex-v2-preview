@@ -1,9 +1,9 @@
 import {
   EXTENSION_ONBOARDING_QUERY_PARAM,
   EXTENSION_ONBOARDING_STARTED_PROGRESS_ID,
-} from "@app/common/features/onboarding/extension-progress";
+} from "@app/common/features/core/utils/onboarding/extension-onboarding-progress";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { getMemexUrl, isMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl, isMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { commitCurrentUser } from "./commit-current-user";
 import { refreshCurrentUser } from "./get-current-user";
 import type { HydrationContext } from "./hydrate-current-user";
@@ -38,7 +38,7 @@ export async function resolveOnboardingHandoff(
   }
   const now = new Date().toISOString();
   const { syncOnboardingExtensionState } =
-    await import("@app/common/features/onboarding/flow");
+    await import("@app/common/features/core/utils/onboarding/onboarding-flow");
   const syncedPath = syncOnboardingExtensionState({
     path: onboardingPath,
     extensionInstalled: true,
@@ -87,7 +87,7 @@ async function resolveOnboardingPathUrl(
     extensionInstalled: true,
   };
   const { getCurrentOnboardingStepId, getOnboardingStepEntryUrl } =
-    await import("@app/common/features/onboarding/flow");
+    await import("@app/common/features/core/utils/onboarding/onboarding-flow");
   const currentStepId = getCurrentOnboardingStepId(path, runtime);
   const entryUrl = getOnboardingStepEntryUrl(path, currentStepId, runtime);
   if (entryUrl == null) {

@@ -7,8 +7,8 @@ import type {
   SavedContentEntityWithJob,
 } from "@/features/page-interactions/logic/types";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
-import { ClipboardService } from "@/services/clipboard";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import { ClipboardService } from "@/features/ui-environment/services/clipboard-service";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ReaderSidebarContent } from "../types";
 import { ReaderSidebarLogic } from "./reader-sidebar-logic";
 

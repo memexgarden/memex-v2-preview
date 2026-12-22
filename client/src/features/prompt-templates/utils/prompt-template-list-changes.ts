@@ -2,8 +2,8 @@ import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import { createPromptTemplateContentFromText } from "@app/common/features/prompt-templates/utils";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { createPromptTemplateContentFromText } from "@app/common/features/core/utils/settings/prompt-template-content";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   DEFAULT_KEY,
   DEFAULT_SPACE_BETWEEN,
@@ -12,7 +12,7 @@ import {
   insertOrderedItemBeforeIndex,
   pushOrderedItem,
   recalculateOrders,
-} from "@app/common/utils/item-ordering";
+} from "@app/common/features/core/utils/item-ordering";
 
 export function sortTemplates(templates: PromptTemplate[]): PromptTemplate[] {
   return [...templates].sort((a, b) => a.orderPos - b.orderPos);

@@ -2,15 +2,17 @@ import { randomUUID } from "node:crypto";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   AI_RUNTIME_EXECUTION_SPEEDS,
+  type AiRuntimeConnection,
+  type AiRuntimeExecutionSpeed,
+} from "@app/common/features/ai-runtime/types";
+import {
   parseAiExecutionSourceEffectsProtocolVersion,
   type AiExecution,
   type AiExecutionRequest,
   type AiExecutionStartRequest,
-  type AiRuntimeConnection,
-  type AiRuntimeExecutionSpeed,
   type AiRuntimeTaskKind,
   type AiRuntimeTaskSelection,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/services/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 
 export function isTaskKind(value: string): value is AiRuntimeTaskKind {

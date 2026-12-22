@@ -7,14 +7,14 @@ import {
 import {
   MEMEX_PRICES,
   formatEmbeddingPrice,
-} from "@app/common/features/memex-services/prices";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/memex-services-prices";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Button } from "@/features/core/ui/coss/button";
 import { MessagePanel } from "@/features/core/ui/components/message-panel";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { AddCreditsView } from "@/features/entitlements/ui/add-credits";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { ConnectInstanceConsentLogic } from "./connect-instance-consent-logic";
 import { ConnectInstanceFrameLogic } from "./connect-instance-frame-logic";
 

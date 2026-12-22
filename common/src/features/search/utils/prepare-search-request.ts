@@ -1,4 +1,4 @@
-import { parseIsoDate } from "@app/common/utils/normalize-date-from-free-text/standard-date";
+import { parseIsoDate } from "@app/common/features/core/utils/normalize-date-from-free-text/standard-date";
 import type { SearchContentInput } from "../../cloud-functions/services/types";
 import {
   buildPreparedSearchRequestBase,
@@ -15,7 +15,7 @@ async function parseSearchDate(value: string): Promise<number | undefined> {
   const isoTimestamp = parseIsoDate(date);
   if (isoTimestamp !== undefined) return isoTimestamp ?? undefined;
   const { normalizeDateFromFreeText } =
-    await import("@app/common/utils/normalize-date-from-free-text");
+    await import("@app/common/features/core/utils/normalize-date-from-free-text");
   return normalizeDateFromFreeText(date) ?? undefined;
 }
 

@@ -3,14 +3,14 @@ import type {
   TweetContentEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import { extractTwitterYoutubeMediaEntries } from "@app/common/features/twitter/utils/media";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import { extractTwitterYoutubeMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import {
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
-import { getYoutubePrimaryTranscriptMap } from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/content/localized-metadata";
+import { getYoutubePrimaryTranscriptMap } from "@app/common/features/core/utils/social-media/youtube-media";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
 
 type YoutubeReferenceDeps = Pick<ProcessTwitterMentionDeps, "storage">;

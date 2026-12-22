@@ -11,8 +11,8 @@ import type {
 import type { Props as DashboardProps } from "@/features/dashboard/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { OptionsContextType } from "@/options-script/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { AnimatedLandingHeroIconMarqueeBackground } from "@/features/sharing/ui/hero-icon-marquee-background";
 import { VisitedSharedLinksSection } from "./visited-shared-links-section";
 import { OptimisticLibraryEntrySkeleton } from "./optimistic-library-entry-skeleton";

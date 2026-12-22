@@ -2,7 +2,7 @@ import type {
   ViewScopeV1,
   ViewAiFilterDefinition,
 } from "@app/common/features/views/types";
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 
 export interface ViewsStorageInterface {

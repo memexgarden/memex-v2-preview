@@ -16,7 +16,7 @@ import type {
 } from "../services/types";
 import { AuthExtensionSessionLinkStorage } from "../storage/auth-extension-session-link-storage";
 import { AuthStorage } from "../storage/auth-storage";
-import { AuthCurrentUserCacheStorage } from "../storage/current-user-cache";
+import { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 
 export type TestAuthUser = AuthUser & { accessToken?: string };
 type TestTab = {

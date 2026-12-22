@@ -12,12 +12,12 @@ import type { ThemeColors } from "@/features/ui-theme/types";
 import {
   getPublicImageUrl,
   getPublicPdfImageSelectorImageUrl,
-} from "@/utils/image-url";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+} from "@app/common/features/image-support/utils/image-url";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   getReferenceContentTitle,
   pickFirstNonEmptyString,
-} from "../reference-display-title";
+} from "./reference-display-title";
 import { resolveImageDescriptionReferenceData } from "./image-description-reference";
 import {
   getCanonicalEntityId,

@@ -1,6 +1,6 @@
-import { detectContentType } from "@/utils/page-interactions";
+import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import { checkContentScriptAlive } from "./check-content-script-alive";
 import { upsertFailedUrlInboxEntry } from "./failed-url-inbox";
 import { normalizeFailureMessage } from "./normalize-failure-message";

@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-import { assertLocalTestTarget } from "../../../common/src/features/testing/database.ts";
+import { assertLocalTestTarget } from "../../../common/src/features/testing/utils/database.ts";
 import type { DiagnosticFilter } from "./production-diagnostics-contracts.ts";
 import {
   optionalDiagnosticsGateway,

@@ -1,13 +1,13 @@
 import type {
   PhoneShellActionId,
   PhoneShellHostAdapter,
-} from "@/features/in-page-ui/phone-shell/types";
-import { PdfToolsSheet } from "../backends/pdf";
+} from "@/features/in-page-ui/ui/phone-shell/types";
+import { PdfToolsSheet } from "../utils/pdf-backend";
 import type { PdfToolbarControls } from "../types";
 import type { ContentViewerPageLogic } from "./content-viewer-page-logic";
 import { buildPhoneShellMenuItems } from "./phone-shell-menu-items";
 import type { ViewerResolution } from "./page-model";
-import type { PdfToolbarPlugin } from "./pdf-toolbar-logic";
+import type { PdfToolbarPlugin } from "./pdf-toolbar-plugin";
 import type { getHighlightColorOptions } from "./viewer-highlight-colors";
 
 const PHONE_READER_WEB_ACTION_IDS: PhoneShellActionId[] = [

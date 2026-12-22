@@ -1,11 +1,11 @@
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import type { ReactNode } from "react";
-import { ProfileCard } from "@/features/profile-card/common-exports";
+import { ProfileCard } from "@/features/core/ui/components/profile-card/index";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import {
   PreviewCard,
   PreviewCardPopup,
@@ -14,8 +14,8 @@ import {
   useOverlay,
   type Placement,
 } from "@/features/core/ui/components/overlay";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ProfileCardLogic } from "./profile-card-logic";

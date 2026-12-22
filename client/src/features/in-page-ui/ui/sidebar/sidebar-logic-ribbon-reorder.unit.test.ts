@@ -5,7 +5,7 @@ import {
   type ActionRibbonItemId,
 } from "@app/common/features/users/types";
 import { createSidebar } from "./test-sidebar";
-import { ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS } from "./sidebar-constants";
+import { ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS } from "../../utils/sidebar-constants";
 
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),

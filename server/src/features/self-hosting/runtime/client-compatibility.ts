@@ -3,7 +3,7 @@ import {
   memexClientDescriptorSchema,
   type MemexClientDescriptor,
   type MemexCompatibilityResult,
-} from "@app/common/features/self-hosting/contracts";
+} from "@app/common/features/self-hosting/utils/contracts";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type { IncomingMessage } from "node:http";
 import type { SelfHostedServerConfig } from "./config";

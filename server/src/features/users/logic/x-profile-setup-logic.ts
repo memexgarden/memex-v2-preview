@@ -4,7 +4,7 @@ import type {
   UserDoc,
   UserTwitterProfileMetadata,
 } from "@app/common/features/users/types";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import type {
   BackendServicesModules,
   BackendStorageModules,
@@ -12,7 +12,7 @@ import type {
 import type {
   SyncXProfileInput,
   SyncXProfileOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import type {
   ApplyXProfileSetupInput,
   ApplyXProfileSetupOutput,

@@ -10,8 +10,8 @@ import type { useSearchDragSelection } from "./use-search-drag-selection";
 import type { useSearchResultsListModel } from "./use-search-results-list-model";
 import type { useSearchResultsScrollReset } from "./use-search-results-scroll-reset";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { RotateCwIcon } from "@/features/icons";
-import { isNativeAppShell } from "@/features/ui-environment/device-info";
+import { RotateCwIcon } from "@/features/icons/ui";
+import { isNativeAppShell } from "@/features/core/utils/device-info";
 import type { CSSProperties } from "react";
 
 type SearchResultsRegionProps = { props: SearchComponentInnerProps } & Pick<

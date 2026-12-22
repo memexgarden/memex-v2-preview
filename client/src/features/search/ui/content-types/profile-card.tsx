@@ -1,13 +1,13 @@
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { SearchResultEntity } from "../search-container/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import { IconSource } from "@/features/icons/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { extractSnippetsFromChunkMatches } from "../../utils";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";

@@ -1,9 +1,9 @@
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
-import type { NotesListProps, NotesListState } from "../logic-types";
+import type { NotesListProps, NotesListState } from "./logic-types";
 import {
   getSourceSelectionFromContext,
   hasSourceContextChanged,
-} from "../source-selection";
+} from "./source-selection";
 import type { NotesListSourceContext, NotesSourceSelection } from "../types";
 
 /** The state of a notes list before its first load. */

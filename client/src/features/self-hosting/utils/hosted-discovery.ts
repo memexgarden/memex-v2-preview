@@ -3,13 +3,13 @@ import {
   MEMEX_PROTOCOL_VERSION,
   memexInstanceDiscoverySchema,
   type MemexInstanceDiscovery,
-} from "@app/common/features/self-hosting/contracts";
+} from "@app/common/features/self-hosting/utils/contracts";
 import {
   appendMemexEndpointPath,
   resolveMemexApiUrl,
   resolveMemexPublicEndpoints,
-} from "@app/common/features/self-hosting/endpoints";
-import { permissionPatternForOrigin } from "../profiles";
+} from "@app/common/features/core/utils/public-endpoints";
+import { permissionPatternForOrigin } from "./profiles";
 
 export const HOSTED_INSTANCE_ID = "00000000-0000-4000-8000-000000000001";
 const OFFICIAL_EXTENSION_ID = "jafcdndekgfbdajgmkiogbjackacckdp";

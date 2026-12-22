@@ -1,6 +1,6 @@
-import { isDeterministicUserOwnedContentType } from "@app/common/features/page-interactions/id-policy";
+import { isDeterministicUserOwnedContentType } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
-import { fetchWithInFilter } from "@app/common/features/search/in-filter";
+import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
 import type { GetContentReferencesContext } from "./content-references-types";
 import type { ContentEntityLookupRow } from "../storage/types";
 

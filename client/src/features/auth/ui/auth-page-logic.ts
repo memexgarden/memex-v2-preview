@@ -11,19 +11,19 @@ import { toastManager } from "@/features/core/ui/coss/toast";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import { withConnectInstanceApproval } from "./connect-instance-sign-in";
 import { getOAuthOptions } from "./oauth-callback-options";
-import { isEmulator } from "@/utils/env";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import { isLocalMemexWebRuntime } from "@/utils/memex-url-utils";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import { isEmulator } from "@/features/core/utils/env";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import { isLocalMemexWebRuntime } from "@/features/core/utils/memex-url-utils";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
   MOBILE_OAUTH_RESUME_MESSAGE_TYPE,
   MOBILE_OAUTH_RESULT_EVENT_TYPE,
-} from "@/features/auth/ui/mobile-oauth-bridge";
+} from "@app/common/features/auth/types";
 import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@/features/auth/ui/mobile-auth-session-bridge";
 import {
   getClientPublicEndpoints,
   getMemexWebRuntimeConfig,
-} from "@/setup/api-url";
+} from "@/features/core/utils/api-url";
 import {
   requestHostedPopupOAuth,
   startHostedPopupOAuth,

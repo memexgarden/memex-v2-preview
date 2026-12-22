@@ -3,8 +3,8 @@ import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export type PromptTemplateDefaults = Array<
   Omit<PromptTemplate, "id" | "orderPos">

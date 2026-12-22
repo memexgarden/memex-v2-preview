@@ -5,15 +5,15 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
-import { emitErrorToContentScript } from "@/content-script/events";
+import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import {
   getContentEntityIdentityIds,
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
-} from "@/ui-scripts/content-entity-cache";
-import { buildReferenceRuntime } from "../reference-utils";
-import { inlineChipInsertion } from "../t3-composer-content";
-import { markAsClipboardEdit } from "../t3-composer-undo-grouping";
+} from "@/features/core/utils/content-entity-cache";
+import { buildReferenceRuntime } from "./reference-utils";
+import { inlineChipInsertion } from "./t3-composer-content";
+import { markAsClipboardEdit } from "./t3-composer-undo-grouping";
 import type { MemexReferenceStorageAttrs } from "./reference-storage";
 import type { EditorSelectionRange } from "./editor-selection";
 import {

@@ -9,7 +9,7 @@ import {
 import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import { MOBILE_BROWSER_ACTION_SIDEBAR_WIDTH_PX } from "@/features/mobile-browser/types";
 import {
   mobileOverlayLayerVariants,

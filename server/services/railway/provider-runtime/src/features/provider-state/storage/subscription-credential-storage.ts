@@ -5,7 +5,7 @@ import {
   timestamp,
   type DatabaseRow,
 } from "../utils/ai-runtime-rows";
-import { codexAccountSubject } from "../utils/native-home-bundle";
+import { codexAccountSubject } from "../../core/utils/native-home-bundle";
 import type {
   ClaimSubscriptionRefreshParams,
   ConnectCodexSubscriptionParams,

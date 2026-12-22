@@ -1,4 +1,4 @@
-import type { TablesInsert } from "@app/common/storage/database.types";
+import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   AuthUserInitializationProfile,

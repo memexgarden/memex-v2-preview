@@ -24,7 +24,11 @@ import {
   type ResponsiveSurfaceProps,
   useMenuIsMobile,
 } from "./surface";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "@/features/icons";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from "@/features/icons/ui";
 
 const { MenuPrimitive: Primitive } = Coss;
 

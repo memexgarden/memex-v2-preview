@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsTab } from "@/features/core/ui/coss/tabs";
 import type { NotesSidebarSection } from "../types";
-import type { NotesListViewLogic } from "../notes-list-view-logic";
+import type { NotesListViewLogic } from "./notes-list-view-logic";
 
 export const NotesListSectionTabs = (props: {
   selectedSidebarSection: NotesSidebarSection;

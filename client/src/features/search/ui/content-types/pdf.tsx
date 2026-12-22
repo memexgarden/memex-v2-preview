@@ -8,9 +8,12 @@ import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { PdfContentEntity } from "@app/common/features/page-interactions/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
-import { extractSnippetsFromChunkMatches } from "../../utils";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
 import { SearchResultEntity } from "../search-container/logic";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
@@ -21,7 +24,7 @@ import { ResultCardTitleRow, WebMetadataLine } from "./web-metadata-line";
 import { ImageWithLoading } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describePdfTextBodyForView } from "./list-text-body-layouts";
-import { FileTextIcon } from "@/features/icons";
+import { FileTextIcon } from "@/features/icons/ui";
 
 const MAX_VISIBLE_MATCH_SNIPPETS = 3;
 const mergeSnippetTimestampsFromChunkMatches = (params: {

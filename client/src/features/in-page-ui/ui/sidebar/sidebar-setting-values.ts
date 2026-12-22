@@ -1,4 +1,4 @@
-import { normalizeActionRibbonOrder } from "@app/common/features/users/settings-storage";
+import { normalizeActionRibbonOrder } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   DEFAULT_ACTION_RIBBON_ORDER,
   DEFAULT_HIGHLIGHT_COLORS,

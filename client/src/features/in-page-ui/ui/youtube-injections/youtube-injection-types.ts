@@ -3,9 +3,9 @@ import type {
   TaskName,
   TaskState,
 } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/types";
-import type { getCurrentViewerYoutubeInjectionIntegration } from "@/features/content-viewer";
+import type { getCurrentViewerYoutubeInjectionIntegration } from "@/features/core/utils/youtube-injection-integration";
 
 export interface DisplayTranscriptSegment {
   offset: string;

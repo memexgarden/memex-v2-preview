@@ -1,11 +1,11 @@
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import {
   getViewerToolModeForSharedLinkMode,
   normalizeSharedLinkUrlMode,
   type SharedLinkUrlMode,
-} from "@app/common/features/sharing/shared-link-url";
-import { buildViewerSidebarRequest } from "../viewer-sidebar-adapter";
+} from "@app/common/features/core/utils/content/shared-link-url";
+import { buildViewerSidebarRequest } from "../utils/viewer-sidebar-adapter";
 import type { ViewerYoutubeToolMode } from "../types";
 
 function parseViewerYoutubeToolMode(

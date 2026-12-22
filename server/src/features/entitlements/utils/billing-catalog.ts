@@ -3,7 +3,7 @@ import {
   getAvailablePlans,
   type BillingCatalogEnvironment,
   type BillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import {
   isCreditPackPlanId,
   type AvailablePlan,

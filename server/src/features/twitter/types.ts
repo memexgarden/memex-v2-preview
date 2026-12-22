@@ -1,4 +1,4 @@
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 import type {
   TwitterProfileBioLink,
   TweetContentEntity,

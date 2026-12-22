@@ -1,6 +1,6 @@
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Avatar } from "@/features/core/ui/components/user-profile-identity";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 
 import { Input } from "@/features/core/ui/coss/input";
@@ -21,7 +21,7 @@ import {
   type ProfileSocialLinksSectionProps,
 } from "@/features/user-profile/ui/profile-edit-form/profile-social-links-section";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CameraIcon, ImageIcon } from "@/features/icons";
+import { CameraIcon, ImageIcon } from "@/features/icons/ui";
 
 export interface UserProfileEditFormProps extends ProfileSocialLinksSectionProps {
   variant?: "default" | "publicOverlay";

@@ -16,9 +16,9 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
 import { Alert } from "@/features/core/ui/coss/alert";
 import { Input } from "@/features/core/ui/coss/input";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
-import { ClockIcon } from "@/features/icons";
+import { ClockIcon } from "@/features/icons/ui";
 import { SearchDateField } from "../search-container/search-date-field";
 import { parseCustomSearchFilterRelativeTimeRange } from "../search-container/filter-sidebar-model";
 import {

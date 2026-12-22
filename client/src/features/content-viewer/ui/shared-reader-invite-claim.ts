@@ -1,4 +1,4 @@
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 export type SharedReaderInviteClaim = {
   token: string;

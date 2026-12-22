@@ -1,5 +1,5 @@
 import { INSTAGRAM_VIDEO_MUTED_PREFERENCE_STORAGE_KEY } from "@/features/instagram/types";
-import type { PageHelperInstagramPreferenceStorageInterface } from "../page-helper/types";
+import type { PageHelperInstagramPreferenceStorageInterface } from "../ui/page-helper/types";
 
 export class PageHelperInstagramPreferenceStorage implements PageHelperInstagramPreferenceStorageInterface {
   constructor(

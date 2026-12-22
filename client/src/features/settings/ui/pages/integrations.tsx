@@ -10,7 +10,7 @@ import {
 } from "@/features/core/ui/coss/card";
 import { Field, FieldLabel } from "@/features/core/ui/coss/field";
 import { SettingsPageProps } from "./types";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { Input } from "@/features/core/ui/coss/input";
 import { Button } from "@/features/core/ui/coss/button";
 import { Switch } from "@/features/core/ui/coss/switch";
@@ -33,7 +33,7 @@ import { useOverlay } from "@/features/core/ui/components/overlay";
 import {
   SPECIAL_TAG_TYPE_TO_NAME,
   SPECIAL_TAG_TYPES,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/types";
 import {
   X_DEVELOPER_CREDENTIAL_CONFIG,
@@ -47,7 +47,7 @@ import {
   X_PEOPLE_SAVE_TYPE_ROWS,
   X_INTEGRATION_DESCRIPTIONS,
 } from "../constants";
-import { InfoIcon, RotateCwIcon } from "@/features/icons";
+import { InfoIcon, RotateCwIcon } from "@/features/icons/ui";
 import { SaveTypeRow } from "./save-type-row";
 import { SocialFeedIntegrations } from "./social-feed-integrations";
 import { XSyncRows } from "./x-sync-rows";

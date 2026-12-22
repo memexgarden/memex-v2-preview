@@ -1,7 +1,7 @@
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
-} from "@app/common/features/favicons/backend/types";
+} from "@app/common/features/favicons/types";
 import type {
   SearchNamedEntityFilterOptionsInput,
   SearchNamedEntityFilterOptionsOutput,
@@ -9,7 +9,7 @@ import type {
 import type {
   FetchTweetInput,
   FetchTweetOutput,
-} from "@app/common/features/twitter/backend/types";
+} from "@app/common/features/twitter/handlers/types";
 import type {
   AnalyzeImageContentInput,
   AnalyzeImageContentOutput,
@@ -17,11 +17,11 @@ import type {
   FetchImageProxyOutput,
   PrepareImageUploadInput,
   PrepareImageUploadOutput,
-} from "@app/common/features/images/functions/types";
+} from "@app/common/features/images/types";
 import type {
   SaveLinkedInPostInput,
   SaveLinkedInPostOutput,
-} from "@app/common/features/linkedIn/backend/types";
+} from "@app/common/features/linkedIn/types";
 import type {
   GetAvailableTagNamesOutput,
   GetAgentReferenceContextInput,
@@ -52,7 +52,7 @@ import type {
   SaveUserLibraryEntryOutput,
   SetAnnotationPrivateInput,
   SetAnnotationPrivateOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   FetchTranscriptInput,
   FetchTranscriptOutput,

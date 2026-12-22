@@ -8,10 +8,14 @@ import type { useSearchComponentInnerCore } from "./use-search-component-inner-c
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ArrowRightIcon, ListFilterIcon, MaximizeIcon } from "@/features/icons";
-import { AskSearchModeSwitch } from "@/features/shared-composer/ui/ask-search-mode-switch";
-import { UnifiedComposer } from "@/features/shared-composer/ui/composer";
-import { getNativeTitle } from "@/utils/native-title";
+import {
+  ArrowRightIcon,
+  ListFilterIcon,
+  MaximizeIcon,
+} from "@/features/icons/ui";
+import { AskSearchModeSwitch } from "@/features/core/ui/components/shared-composer/ask-search-mode-switch";
+import { UnifiedComposer } from "@/features/core/ui/components/shared-composer/composer";
+import { getNativeTitle } from "@/features/core/utils/native-title";
 
 type UnifiedSearchComposerProps = { props: SearchComponentInnerProps } & Pick<
   ReturnType<typeof getDashboardLayoutFlags>,

@@ -1,4 +1,4 @@
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 
 export function createSelectionContextMenus(
   contextMenus: typeof chrome.contextMenus,

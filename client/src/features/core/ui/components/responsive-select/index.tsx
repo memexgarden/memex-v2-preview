@@ -13,7 +13,7 @@ import {
   type ResponsiveSurfaceProps,
   useMenuIsMobile,
 } from "../responsive-menu/surface";
-import { CheckIcon } from "@/features/icons";
+import { CheckIcon } from "@/features/icons/ui";
 
 const { SelectPrimitive: Primitive } = Coss;
 

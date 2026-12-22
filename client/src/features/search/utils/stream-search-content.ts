@@ -1,6 +1,6 @@
-import type { CommonAppDependencies } from "@/setup/types";
+import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
-import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
+import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import {
   streamPreparedSearchEvents,

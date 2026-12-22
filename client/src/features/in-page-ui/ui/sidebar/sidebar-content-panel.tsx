@@ -2,7 +2,7 @@ import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import { SidebarDashboard } from "./dashboard-surface";
-import { FLOATING_SIDEBAR_WIDTH_PX } from "./sidebar-constants";
+import { FLOATING_SIDEBAR_WIDTH_PX } from "../../utils/sidebar-constants";
 import { SidebarLayoutMenu } from "./sidebar-layout-menu";
 import type { SidebarLogic } from "./sidebar-logic";
 import type { SidebarViewPlugin } from "./sidebar-view-plugin";

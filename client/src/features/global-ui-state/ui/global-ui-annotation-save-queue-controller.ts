@@ -14,14 +14,14 @@ import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
+import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import type { JSONContent } from "@tiptap/core";
-import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/logic-plugin/types";
+import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/utils/types";
 import {
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,
 } from "../utils/content-reference-cache";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIAnnotationSaveQueueControllerDeps = Pick<
@@ -86,7 +86,7 @@ export class GlobalUIAnnotationSaveQueueController {
       this.deps.plugins.onboarding.state;
     if (!currentUrl || !isActiveOnboardingPage) return [];
     const { resolveOnboardingFlowTargetFromUrl } =
-      await import("@app/common/features/onboarding/flow");
+      await import("@app/common/features/core/utils/onboarding/onboarding-flow");
     if (resolveOnboardingFlowTargetFromUrl(currentUrl) !== "web") return [];
 
     const hasReferencedWebHighlight = params.newReferenceContentIds.some(

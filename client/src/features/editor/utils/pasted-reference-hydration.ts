@@ -3,10 +3,10 @@ import {
   Slice,
   type Node as ProseMirrorNode,
 } from "prosemirror-model";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import type { MemexEditorDependencies, MemexEditorLogicProps } from "../types";
-import { buildReferenceRuntime } from "../reference-utils";
-import { clipboardContainsReferences } from "../t3-composer-content";
+import { buildReferenceRuntime } from "./reference-utils";
+import { clipboardContainsReferences } from "./t3-composer-content";
 import { toStorageReference } from "./reference-storage";
 
 /** Gives pasted references the attributes that this editor shows for them. */

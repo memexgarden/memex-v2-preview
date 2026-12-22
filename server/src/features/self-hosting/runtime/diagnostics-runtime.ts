@@ -1,10 +1,10 @@
 import { readFile, readdir, statfs } from "node:fs/promises";
 import path from "node:path";
-import { parseIdleSleepMinutes } from "@app/common/utils/runtime-idle-sleep";
+import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
 import { createObjectStorageService } from "~/features/core/live/object-storage";
 import type { SelfHostedServerConfig } from "./config";
 import type { ReleaseRuntime } from "./release-runtime";
-import { resolveApiRouting } from "./api-routing";
+import { resolveApiRouting } from "~/features/core/utils/api-routing";
 
 type DiagnosticCheck = {
   ok: boolean;

@@ -16,7 +16,7 @@ import type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,
 } from "../../content-enrichment/types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
 import type { FacebookContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import {
   analyzeFacebookMedia,

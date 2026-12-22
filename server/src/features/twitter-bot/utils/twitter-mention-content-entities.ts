@@ -1,6 +1,6 @@
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
 import { hasReadyYoutubeMediaReference } from "./process-twitter-mention-helpers";

@@ -1,4 +1,4 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { YoutubeVideoContentType } from "@app/common/features/page-interactions/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";

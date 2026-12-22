@@ -5,11 +5,11 @@ import type {
   TagEntity,
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import {
   type SearchPrePaginationCoverageConfig,
   getSearchPrePaginationCoverageConfig,
-} from "@app/common/features/search/utils/search-lexical-coverage";
+} from "@app/common/features/core/utils/search/search-lexical-coverage";
 import type {
   SearchIncludeNotesOption,
   SearchResultEntity,

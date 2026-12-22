@@ -1,6 +1,6 @@
 import type { ContentTypeRenderParams } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -8,11 +8,11 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import {
   extractSnippetsFromChunkMatches,
   getFaviconCandidateSources,
-} from "../../utils";
+} from "../../utils/search-snippets";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";

@@ -2,7 +2,7 @@ import { getEnv } from "~/features/core/utils/env";
 import {
   IDLE_SLEEP_MINUTES_ENV,
   parseIdleSleepMinutes,
-} from "@app/common/utils/runtime-idle-sleep";
+} from "@app/common/features/core/utils/runtime-idle-sleep";
 import { LibraryInvalidationListener } from "~/features/search/utils/library-invalidation-listener";
 import type { LibraryInvalidationListenerInterface } from "../../search/utils/types";
 import { PostgresLibraryInvalidationService } from "~/features/search/services/postgres-library-invalidation-service";

@@ -1,7 +1,7 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardInnerProps } from "../../types";
 import { DashboardRouteOpenersLogic } from "../dashboard-route-openers-logic";

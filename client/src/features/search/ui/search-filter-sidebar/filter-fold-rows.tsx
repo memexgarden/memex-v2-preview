@@ -12,7 +12,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ListFilterIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import type {
   FilterSidebarGroupKey,
   FilterSectionKey,

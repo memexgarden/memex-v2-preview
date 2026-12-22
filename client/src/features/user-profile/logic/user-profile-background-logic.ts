@@ -1,16 +1,16 @@
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type {
   UpdateUserProfileOutput,
   SyncXProfileOutput,
   UnlinkXProfileOutput,
   UploadUserAvatarOutput,
   UploadUserBannerOutput,
-} from "@app/common/features/users/cloud-functions/types";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+} from "@app/common/features/users/handlers/types";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   UserProfileBackgroundEvent,
   UserProfileBackgroundRemoteInterface,

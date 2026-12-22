@@ -8,7 +8,7 @@ import type {
   SharedResourceType,
   SharedSearchScopeDefinition,
 } from "@app/common/features/sharing/types";
-import { hashSecretToken } from "@app/common/utils/secret-token";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 
 import { normalizeSharedLibraryEntryContentType } from "./sharing-utils-helpers";
 import { createMissingPublicSharedGrantForRequester } from "./sharing-utils";

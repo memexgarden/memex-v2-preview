@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import type { Database, Json } from "@app/common/storage/database.types";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
 import type { McpOAuthClientSource } from "../types";
 import type { McpServerStorageInterface } from "../storage/types";
 

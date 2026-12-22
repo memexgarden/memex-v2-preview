@@ -1,6 +1,6 @@
 import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { OAuthTwoFactorRequired } from "@app/common/features/auth";
+import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
 import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_PAGE_HELPER_ALLOWED_MESSAGE_TYPES,

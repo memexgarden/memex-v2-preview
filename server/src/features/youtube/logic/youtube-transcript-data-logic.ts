@@ -9,12 +9,12 @@ import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
-} from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/youtube-media";
 import {
   normalizeLocalizedSummaryMap,
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
 import {
   normalizeLanguage,

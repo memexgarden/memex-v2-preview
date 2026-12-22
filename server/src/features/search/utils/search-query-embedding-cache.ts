@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { getNowIso } from "@app/common/storage/database-helpers";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { EMBED_DIMENSIONS, EMBED_MODEL } from "./constants";

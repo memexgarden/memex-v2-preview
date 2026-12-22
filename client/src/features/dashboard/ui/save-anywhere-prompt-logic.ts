@@ -1,9 +1,9 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import type { IconKeys } from "@/features/icons/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,

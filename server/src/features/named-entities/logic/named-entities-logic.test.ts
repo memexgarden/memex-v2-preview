@@ -1,4 +1,4 @@
-import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/facebook-fixtures";
+import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { describe, expect, it } from "vitest";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import type { OpenRouterChatOptions } from "../../open-router/types";

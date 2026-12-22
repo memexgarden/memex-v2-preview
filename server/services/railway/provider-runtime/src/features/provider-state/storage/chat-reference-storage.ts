@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { filterAuthorizedChatRootIds } from "@app/common/features/ai-chat/utils/reference-authorization";
+import { filterAuthorizedChatRootIds } from "../utils/reference-authorization";
 import type { ChatRelationshipsParams, ChatSelectorCandidates } from "../types";
 
 export async function finalizeProviderChatRelationships(

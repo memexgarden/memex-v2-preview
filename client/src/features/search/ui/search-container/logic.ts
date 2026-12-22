@@ -1,5 +1,5 @@
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
-import { SearchFilterFoldingPlugin } from "./filter-folding-logic";
+import { SearchFilterFoldingPlugin } from "./search-filter-folding-plugin";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
@@ -13,7 +13,7 @@ export {
   calculateSearchResultsGridLayout,
   type SearchResultsGridLayout,
 } from "./grid-layout";
-import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
+import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage/search-storage";
 import { SearchPerformanceTracker } from "./search-performance-tracker";
 import {
   isPersistedDashboardContentScope,

@@ -4,7 +4,7 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "../types";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -12,8 +12,8 @@ import type {
   AiRuntimeTaskKind,
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
-} from "../executions";
-import { AiConnectionUnavailableError } from "../errors";
+} from "./types";
+import { AiConnectionUnavailableError } from "@app/common/features/core/errors/ai-connection-errors";
 
 const SUMMARY_ADMISSION_TIMEOUT_MS = 120_000;
 

@@ -1,7 +1,7 @@
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import { buildAuthRedirectPath } from "@/features/auth/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 
 export type SearchPreviewPromoId =
   "claim-twitter-account" | "install-capture-apps";

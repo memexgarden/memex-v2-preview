@@ -16,7 +16,7 @@ import { WebAppWrapper } from "./web-platform-boot-boundary";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { SettingsExamples } from "./component-settings";
 
-import { LibraryIcon, SearchIcon } from "@/features/icons";
+import { LibraryIcon, SearchIcon } from "@/features/icons/ui";
 import {
   SidebarProvider,
   Sidebar,

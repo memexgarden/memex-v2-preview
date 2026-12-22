@@ -1,7 +1,7 @@
 import { FetchYoutubeTranscriptLogic } from "~/features/youtube/logic/fetch-youtube-transcript-logic";
 import { YoutubeTranscriptSummaryLogic } from "~/features/youtube/logic/youtube-transcript-summary-logic";
 import { YoutubeChannelLogic } from "~/features/youtube/logic/youtube-channel-logic";
-import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data-logic";
+import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data";
 import {
   hasStoredImageAssetPath,
   uploadRemoteProfileImageAssetFromSources,

@@ -1,6 +1,6 @@
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { Trash2Icon } from "@/features/icons";
+import { Trash2Icon } from "@/features/icons/ui";
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { ReactNode } from "react";
 import { DeleteHighlightTooltipContent } from "./delete-highlight-tooltip-content";

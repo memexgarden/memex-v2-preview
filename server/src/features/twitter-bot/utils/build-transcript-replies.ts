@@ -1,6 +1,6 @@
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
-import { resolveSpeakerNameFromSpeakerIds } from "@app/common/features/youtube/utils/speaker-ids";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
+import { resolveSpeakerNameFromSpeakerIds } from "@app/common/features/core/utils/social-media/transcript-speaker-names";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import type { SpeakerIdsMap } from "@app/common/features/page-interactions/types";
 

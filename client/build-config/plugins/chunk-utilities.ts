@@ -4,8 +4,8 @@ import { createHash } from "crypto";
 import { readFileSync, statSync } from "fs";
 import { extname, posix, resolve } from "path";
 import type { Plugin } from "vite";
-import { UI_CHUNK_SHEETS_KEY } from "../../src/features/ui-theme/chunk-sheets";
-import { undoShadowRootCssEdits } from "../../src/features/ui-theme/shadow-root-css-edits";
+import { UI_CHUNK_SHEETS_KEY } from "../../src/features/ui-theme/utils/chunk-sheets";
+import { undoShadowRootCssEdits } from "../../src/features/ui-theme/utils/shadow-root-css-edits";
 import { clientDir, repoRoot } from "../paths";
 import { toShadowRootStyles } from "./shadow-root-styles";
 import {
@@ -41,7 +41,7 @@ export type ChunkUtilitiesMode = "document" | "shadow-root" | "none";
 
 const THEME_PATH = resolve(clientDir, "src/features/core/ui/theme.css");
 const SHADOW_ROOT_STYLES_MODULE =
-  "/src/features/ui-theme/shadow-root-styles.ts";
+  "/src/features/ui-theme/utils/shadow-root-styles.ts";
 const SCANNABLE_EXTENSIONS = new Set(["ts", "tsx", "js", "jsx", "mjs", "html"]);
 const CSS_MODULE_ID = /\.css(?:\?|$)|&lang\.css/;
 const SHADOW_ROOT_INLINE_CSS_ID =

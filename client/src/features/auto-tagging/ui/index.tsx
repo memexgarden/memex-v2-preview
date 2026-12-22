@@ -14,7 +14,7 @@ import {
 import type { FC } from "react";
 
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { RulesDesigner } from "@/features/core/ui/components/rules-designer";
 
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -37,10 +37,10 @@ import {
 import {
   getTaskPreferenceModelSelectionValue,
   listProviderRuntimeModelOptions,
-} from "@app/common/features/ai-runtime/model-catalog";
+} from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 import {
   AUTO_TAGGING_RULE_KINDS,
   getExistingAddTagIds,
@@ -64,7 +64,7 @@ import {
   ClockIcon,
   PlusIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 function formatRuleLastUpdated(value: AutoTaggingRuleEntity["updated_at"]) {
   const date = new Date(value);

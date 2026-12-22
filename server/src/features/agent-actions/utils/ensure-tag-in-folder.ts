@@ -1,5 +1,5 @@
 import type { TagFolder } from "@app/common/features/tag-picker/types";
-import { DEFAULT_SPACE_BETWEEN } from "@app/common/utils/item-ordering";
+import { DEFAULT_SPACE_BETWEEN } from "@app/common/features/core/utils/item-ordering";
 import { ActionInputError } from "./action-input-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 

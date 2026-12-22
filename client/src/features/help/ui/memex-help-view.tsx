@@ -1,9 +1,9 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { ContextualActionHeader } from "@/features/contextual-actions/ui";
+import { ContextualActionHeader } from "@/features/core/ui/components/contextual-actions/contextual-action-header";
 import type { MemexMenuOverlayLogic } from "./memex-menu-overlay-logic";
-import { ExternalLinkIcon } from "@/features/icons";
+import { ExternalLinkIcon } from "@/features/icons/ui";
 
 /** The help or feedback board of the account menu, loaded when it is opened. */
 export function MemexHelpView(props: {

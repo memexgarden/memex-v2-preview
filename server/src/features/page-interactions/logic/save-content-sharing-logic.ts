@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getPublicSharedGrantReferenceIdsForSaveRequest } from "../utils/get-public-shared-grant-reference-ids-for-save-request";
 

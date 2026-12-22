@@ -1,4 +1,4 @@
-import { getCanonicalLinkedInCompanyUrl } from "@app/common/features/page-interactions/utils";
+import { getCanonicalLinkedInCompanyUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type {
   LinkedInCompanyAcquisition,
   LinkedInPostAcquisition,

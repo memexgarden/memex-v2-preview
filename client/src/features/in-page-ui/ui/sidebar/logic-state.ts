@@ -3,7 +3,7 @@ import type {
   BaseGlobalUILogicType,
   ExtUIContextType,
   ExtUIEvent,
-} from "@/ui-scripts/types";
+} from "@/features/core/live/ui/types";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import type { Mode } from "./sidebar-logic";
 import type { Tab } from "../../types";

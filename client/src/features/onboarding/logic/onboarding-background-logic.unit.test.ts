@@ -3,9 +3,9 @@ import {
   ONBOARDING_MEMEX_WIKIPEDIA_URL,
   ONBOARDING_TWITTER_URL,
   ONBOARDING_YOUTUBE_VIDEO_URLS,
-} from "@app/common/features/onboarding/constants";
-import { getOnboardingContentTypesForSelection } from "@app/common/features/onboarding/content-types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { getOnboardingContentTypesForSelection } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   setupOnboardingBackgroundLogic,
   settled,

@@ -2,8 +2,8 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   DeleteContentEntityInput,
   DeleteContentEntityOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/page-interactions/handlers/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "~/features/core/handlers/page-interactions-workflow-types";
 

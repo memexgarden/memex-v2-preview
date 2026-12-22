@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { CryptoService } from "@app/common/services/crypto-service";
+import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   registerViewerAnnotationIntegration,
   unregisterViewerAnnotationIntegration,
   type ViewerAnnotationIntegration,
-} from "@/utils/viewer-annotation-integration";
+} from "@/features/core/utils/viewer-annotation-integration";
 import type { PDFPageView } from "../types";
 import { AnnotationHighlightingService } from "./annotation-highlighting-service";
-import { HighlightDom } from "./highlight-dom";
+import { HighlightDom } from "../utils/highlight-dom";
 
 const PAGE_HEIGHT = 400;
 const LONG_PRESS_MS = 450;

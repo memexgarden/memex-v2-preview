@@ -4,7 +4,7 @@ import type {
 } from "./result-card-types";
 import { ResultCardContent } from "./result-card-shell";
 import { ResultCardObserver } from "./result-card-observer-and-tags";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 export const ResultCardWithInjectedContext = (
   props: ResultCardResolvedProps,
 ) => {

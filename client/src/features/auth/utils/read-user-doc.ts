@@ -1,8 +1,8 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
-import { sleep } from "@/utils/sleep";
+import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
+import { sleep } from "@/features/core/utils/sleep";
 import {
   areUserEntitlementsEquivalent,
   mapPageProfileToUserDoc,

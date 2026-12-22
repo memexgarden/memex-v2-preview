@@ -2,7 +2,7 @@ import { z } from "zod";
 import type {
   XCredentialSetupEnvelope,
   XCredentialSetupSaveInput,
-} from "@app/common/features/twitter/credential-setup";
+} from "@app/common/features/twitter/utils/credential-setup";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 import type { XCredentialSetupServiceInterface } from "./types";
 

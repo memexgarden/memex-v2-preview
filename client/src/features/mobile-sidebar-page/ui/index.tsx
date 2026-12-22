@@ -1,10 +1,10 @@
 import { Suspense, type ComponentType } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import type { OptionsContextType } from "@/options-script/types";
-import { InPageSidebar } from "@/ui-scripts/ui-capabilities";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { InPageSidebar } from "@/features/core/live/ui/ui-capabilities";
 import { MobileSidebarPageLogic } from "./logic";
 import type { MobileSidebarLayout, MobileSidebarPageRuntime } from "../types";
 

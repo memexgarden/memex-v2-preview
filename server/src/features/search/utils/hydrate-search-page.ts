@@ -4,11 +4,11 @@ import {
   type TagEntity,
   mergeContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { projectContentEntity } from "@app/common/features/page-interactions/utils/search-result-projection";
+import { projectContentEntity } from "@app/common/features/core/utils/search/search-result-projection";
 import type {
   SearchResultProjection,
   PreparedSearchRequest,
-} from "@app/common/features/search/logic";
+} from "@app/common/features/search/utils/stream-search";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type {
   SearchRetrievalDebug,

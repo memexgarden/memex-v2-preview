@@ -1,4 +1,4 @@
-import { getApiUrl } from "@/setup/api-url";
+import { getApiUrl } from "@/features/core/utils/api-url";
 import type { Deps } from "../logic/types";
 
 export type ExtensionSessionLinkSideDeps = Pick<

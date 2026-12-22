@@ -2,8 +2,8 @@ import type {
   ContentTypeRenderParams,
   ContentTypeRenderSpec,
 } from "./render-spec";
-import { ExtUIContextType } from "@/ui-scripts/types";
-import { type MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
+import { type MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -18,8 +18,8 @@ import type { MemexEditorRef } from "@/features/editor/types";
 import {
   AnnotationEditor,
   MemexStaticContent,
-} from "@/ui-scripts/ui-capabilities";
-import { useUIContext } from "@/ui-scripts/context-provider";
+} from "@/features/core/live/ui/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { getSafeJsonContent } from "../utils/safe-content";
 import { resolveEntityFromCache } from "../result-cards/logic";
 import {

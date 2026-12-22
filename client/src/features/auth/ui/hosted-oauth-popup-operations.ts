@@ -1,6 +1,6 @@
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   isTrustedHostedOAuthTokenMessage,
   replaceHostedOAuthPopup,

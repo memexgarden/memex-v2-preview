@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { Button } from "@/features/core/ui/coss/button";
-import { NotesListViewLogic } from "../notes-list-view-logic";
-import { ChevronLeftIcon } from "@/features/icons";
+import { NotesListViewLogic } from "./notes-list-view-logic";
+import { ChevronLeftIcon } from "@/features/icons/ui";
 export const NotesListHeaderRow = (props: {
   setHeaderRowRef: NotesListViewLogic["setHeaderRowRef"];
   canNavigateBack: boolean | undefined;

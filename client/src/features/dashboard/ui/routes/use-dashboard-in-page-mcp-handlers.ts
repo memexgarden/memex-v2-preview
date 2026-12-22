@@ -1,6 +1,6 @@
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { DashboardInnerProps } from "../../types";
 import { DashboardInPageMcpLogic } from "../dashboard-in-page-mcp-logic";
 import type { DashboardRouteOpenersLogic } from "../dashboard-route-openers-logic";

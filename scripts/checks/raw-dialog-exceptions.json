@@ -1,5 +1,5 @@
 {
-  "client/src/features/agent-chat/ui/provider-connection-gate/index.tsx": "Not moved yet.",
+  "client/src/features/ai-chat/ui/provider-connection-gate/index.tsx": "Not moved yet.",
   "client/src/features/auto-tagging/ui/backfill.tsx": "Not moved yet.",
   "client/src/features/auto-tagging/ui/index.tsx": "Not moved yet; opens MobileBottomSheetPortal itself on phones.",
   "client/src/features/content-entity-actions/ui/overlays.tsx": "Not moved yet; opens MobileBottomSheetPortal itself on phones.",
@@ -11,7 +11,7 @@
   "client/src/features/dashboard/ui/overlays/dashboard-settings-overlay.tsx": "Not moved yet; opens DashboardMobileSheet itself on phones.",
   "client/src/features/dashboard/ui/overlays/dashboard-unsaved-settings-dialog.tsx": "Not moved yet.",
   "client/src/features/external-agent-handoff/ui/agent-plugin-setup/index.tsx": "Not moved yet; opens MobileBottomSheetPortal itself on phones.",
-  "client/src/features/global-ui-state/ui/full-screen-overlay/frame.tsx": "The shared full-screen overlay, not a dialog card.",
+  "client/src/features/core/ui/components/full-screen-overlay/frame.tsx": "The shared full-screen overlay, not a dialog card.",
   "client/src/features/kindle-import/ui/content-script/login-complete-overlay.tsx": "Not moved yet.",
   "client/src/features/notes-list/ui/named-entity-associations-panel.tsx": "Not moved yet.",
   "client/src/features/notes-list/ui/notes-list-reference-search-dialog.tsx": "Not moved yet.",
@@ -25,7 +25,7 @@
   "client/src/features/settings/ui/pages/integrations.tsx": "Not moved yet.",
   "client/src/features/settings/ui/shell.tsx": "Not moved yet.",
   "client/src/features/sharing/ui/search-share-modal.tsx": "Not moved yet.",
-  "client/src/features/user-profile/ui/share-display-name-gate/index.tsx": "Not moved yet.",
+  "client/src/features/app-runtime/ui/share-display-name-gate/index.tsx": "Not moved yet.",
   "client/src/features/views/ui/index.tsx": "Not moved yet; opens MobileBottomSheetPortal itself on phones.",
   "client/src/features/views/ui/view-share-modal.tsx": "Not moved yet.",
   "client/touchpoints/extension/options.tsx": "Not moved yet."

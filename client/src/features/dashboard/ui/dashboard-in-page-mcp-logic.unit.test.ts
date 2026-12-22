@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { dashboardServices } from "@/features/app-runtime/dashboard-services";
+import { dashboardServices } from "@/features/core/live/dashboard-services";
 import type { WebMcpToolDefinition } from "@/features/webmcp/services/types";
 import type { DashboardServices } from "../types";
 import {

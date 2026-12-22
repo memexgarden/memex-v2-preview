@@ -1,4 +1,4 @@
-import type { InstanceBackupSettings } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import type { FeatureSettingsReader } from "../types";
 import type { AdminStatus } from "./self-hosting-admin-logic";
 

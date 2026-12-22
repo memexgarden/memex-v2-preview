@@ -1,6 +1,6 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
+import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
 import {
   isDeletedAccountError,
   isRecentlyCreatedAuthUser,

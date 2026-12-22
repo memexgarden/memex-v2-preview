@@ -1,5 +1,5 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   PermissionsBackgroundEvents,
   PermissionsBackgroundRemoteInterface,

@@ -1,5 +1,5 @@
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardOverlayType } from "../../utils/dashboard-overlay-meta";

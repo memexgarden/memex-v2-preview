@@ -2,7 +2,7 @@ import type { SettingsOperationContext } from "./settings-operation-context";
 import {
   hydrateUserSettingsFromStorage,
   serializeUserSettingsForStorage,
-} from "@app/common/features/users/settings-storage";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   runAtomicSettingsMutation,
   getCurrentRouteSettings,

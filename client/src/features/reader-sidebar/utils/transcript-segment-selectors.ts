@@ -1,8 +1,8 @@
-import { parseTimestamp } from "@app/common/utils/format-time";
+import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { TranscriptSegmentSelectorEntity } from "@app/common/features/page-interactions/types";
-import { mapCanonicalChunkSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import { mapCanonicalChunkSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 
 /**
  * Builds a transcript chunk selector for each segment, at the segment's index

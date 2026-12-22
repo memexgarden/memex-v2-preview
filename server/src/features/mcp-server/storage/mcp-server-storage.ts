@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Json, Database } from "@app/common/storage/database.types";
+import type {
+  Json,
+  Database,
+} from "@app/common/features/core/database/database.types";
 import type { McpActiveClient, McpActiveClientStorage } from "../types";
 import type {
   OAuthClientRow,

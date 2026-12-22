@@ -1,7 +1,7 @@
 import type { ContentType } from "@app/common/features/page-interactions/types";
-import { hasSearchQueryTimeFrame } from "@app/common/features/search/utils/query-date-filter";
-import { getNowIso } from "@app/common/storage/database-helpers";
-import type { Json } from "@app/common/storage/database.types";
+import { hasSearchQueryTimeFrame } from "@app/common/features/core/utils/search/search-query-date-filter";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
+import type { Json } from "@app/common/features/core/database/database.types";
 import {
   parseCachedSearchRewritePayload,
   serializeCachedSearchRewritePayload,

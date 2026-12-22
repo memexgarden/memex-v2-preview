@@ -7,7 +7,7 @@ import {
   getChatMessageText,
   isChatMessageConversationVisible,
 } from "@app/common/features/ai-chat/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 
 const EMPTY_DOC: JSONContent = { type: "doc", content: [] };
 const MAX_DEBUG_DEPTH = 4;

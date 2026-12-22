@@ -1,4 +1,4 @@
-import type { PhoneShellMenuItem } from "@/features/in-page-ui/phone-shell/types";
+import type { PhoneShellMenuItem } from "@/features/in-page-ui/ui/phone-shell/types";
 import type { PdfToolbarControls } from "../types";
 import { canOpenOriginalSourceUrl } from "./page-document-helpers";
 import type { ViewerResolution } from "./page-model";
@@ -6,7 +6,7 @@ import {
   PDF_SPREAD_MODE_OPTIONS,
   PDF_SCROLL_STRATEGY_OPTIONS,
   type PdfToolbarPlugin,
-} from "./pdf-toolbar-logic";
+} from "./pdf-toolbar-plugin";
 
 /**
  * The PDF options of the phone "…" sheet: the actions of the desktop "More"

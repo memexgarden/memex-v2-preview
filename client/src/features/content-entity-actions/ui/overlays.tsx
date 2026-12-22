@@ -20,14 +20,17 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { TagPicker, useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import {
+  TagPicker,
+  useUICapabilities,
+} from "@/features/core/live/ui/ui-capabilities";
 import type {
   ContentEntityNotesOverlayProps,
   ContentEntityOverlayFrameProps,
   ContentEntityTagPickerOverlayProps,
 } from "../types";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import { SmallScreenSidebarShell } from "@/features/contextual-actions/ui";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
+import { SmallScreenSidebarShell } from "@/features/core/ui/components/contextual-actions/small-screen-sidebar-shell";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ContentEntityNotesOverlayLogic } from "./content-entity-notes-overlay-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";

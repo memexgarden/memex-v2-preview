@@ -1,6 +1,6 @@
 import type { MemexAuthSession } from "@/features/auth/types";
-import { getFaviconAssetPathForHost } from "@app/common/features/favicons/asset-path";
-import type { CommonClientServiceDeps } from "@/services/types";
+import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
+import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import type {
   CloudFunctionsServiceInterface,
   CloudFunctionName,
@@ -11,15 +11,15 @@ import type {
 import type {
   SaveContentFunctionInput,
   SaveContentFunctionOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+} from "@app/common/features/page-interactions/handlers/types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,
   getCloudFunctionUrl,
-} from "./function-request";
-import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";
+} from "../utils/function-request";
+import { MEMEX_API_KEY_HEADER } from "@app/common/features/core/utils/public-endpoints";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import {
   isCloudFunctionReachabilityError,

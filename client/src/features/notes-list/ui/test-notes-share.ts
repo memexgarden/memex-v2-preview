@@ -1,6 +1,6 @@
 import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { NotesListViewLogicDependencies } from "../notes-list-view-logic";
+import type { NotesListViewLogicDependencies } from "./notes-list-view-logic";
 import type { NotesShareInputs } from "../utils/notes-list-view-state";
 import {
   buildShareLink,

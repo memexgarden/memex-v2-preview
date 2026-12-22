@@ -1,15 +1,15 @@
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   AiExecution,
   AiExecutionEvent,
   AiExecutionStartRequest,
   AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/services/types";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
-} from "@/background-worker/common";
+} from "@/features/core/live/background-worker/common";
 import type {
   AiRuntimeApprovalDecisionInput,
   CreateAiRuntimeApiKeyConnectionInput,

@@ -1,11 +1,11 @@
 import type { OnboardingTutorialStepIcon } from "@app/common/features/onboarding/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   BookmarkIcon,
   HashIcon,
   HeartIcon,
   SearchIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import type { IconSource } from "@/features/icons/types";
 
 /** The onboarding flow (shared with the server) names its step icons by key. */

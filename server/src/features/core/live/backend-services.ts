@@ -1,7 +1,7 @@
 import { getMemexWebAppOrigin } from "../utils/web-app-origin";
 import { EdgeRuntimeService } from "../services/edge-runtime-service";
 import { XCredentialSetupService } from "../../twitter/services/x-credential-setup-service";
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
+import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
 import {
   createLazyOpenRouter,
   createLazyOpenRouterChat,
@@ -11,7 +11,7 @@ import {
   createOpenRouterEmbeddingService,
 } from "./create-open-router";
 import { TypeSafeService } from "../../typesafe/services/type-safe-service";
-import { createAdminDatabaseClient } from "../database/admin-database-client";
+import { createAdminDatabaseClient } from "./admin-database-client";
 import { XTwitterBotService } from "../../twitter-bot/services/x-twitter-bot-service";
 import { InstanceAuthSharingInviteService } from "../../sharing/services/instance-auth-sharing-invite-service";
 import type { AirtableServiceInterface } from "../../airtable/types";
@@ -64,7 +64,7 @@ import { PostgrestSearchService } from "../../search/services/postgrest-search-s
 import { AuthService } from "../../auth/services/auth-service";
 import { AuthAdminService } from "../../auth/services/auth-admin-service";
 import { createInstanceAuthRequest } from "../../auth/utils/instance-auth";
-import { resolveApiRouting } from "../../self-hosting/runtime/api-routing";
+import { resolveApiRouting } from "../utils/api-routing";
 import { ContentEnrichmentService } from "../../content-enrichment/services/content-enrichment-service";
 import { UsersService } from "../../users/services/users-service";
 import { FetchPageInteractionsService } from "../../page-interactions/services/fetch-page-interactions-service";
@@ -82,9 +82,9 @@ import { getEnv, isEmulator, isTestMode, requireEnv } from "../utils/env";
 import { memoizeAsyncFactory, memoizeSyncFactory } from "../utils/lazy";
 import type { BackendServicesModules } from "../types";
 import type { BackendDatabaseClient } from "../database/database";
-import { CryptoService } from "@app/common/services/crypto";
+import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";
-import { createRuntimeConfig } from "@app/common/services/runtime-config";
+import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   getFirstConfiguredEnvValue,

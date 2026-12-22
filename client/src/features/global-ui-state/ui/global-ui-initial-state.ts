@@ -3,11 +3,11 @@ import type { ExtUIProps } from "./global-ui-logic-types";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
   resolveUIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import {
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-} from "@/features/core/ui/device-info";
+} from "@/features/core/utils/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 
 export function getBaseGlobalUIInitialState(

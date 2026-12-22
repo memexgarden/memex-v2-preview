@@ -1,6 +1,6 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { commitCurrentUser } from "./commit-current-user";
 import {
   hydrateCurrentUser,

@@ -1,4 +1,4 @@
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
+import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
 import {
   asString,
   stopProcess,

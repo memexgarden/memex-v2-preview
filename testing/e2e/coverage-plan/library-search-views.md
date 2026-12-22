@@ -678,13 +678,13 @@ mark not-applicable with that reason; recommended: not-applicable
 Internal "Show actions" menu button used by cards. Not-applicable: generic
 UI part; covered by search/card-actions.
 
-## contextual-actions (client/src/features/contextual-actions)
+## contextual-actions (client core/ui/components)
 
 Phone footer / tablet ribbon / contextual header used by sidebar, tag
 picker, content viewer, add-credits. Not-applicable: layout part; covered by
 the workflows of the screens that use it.
 
-## resource-picker (client/src/features/resource-picker)
+## resource-picker (client core/ui/components)
 
 Shared virtualised row list for tags, folders, views, domains (filter
 sidebar, tag picker, view list). Not-applicable as a feature: its user

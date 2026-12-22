@@ -1,4 +1,4 @@
-import { normalizeActionRibbonOrder } from "@app/common/features/users/settings-storage";
+import { normalizeActionRibbonOrder } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   type ActionRibbonItemId,
   SETTINGS_CONFIG,

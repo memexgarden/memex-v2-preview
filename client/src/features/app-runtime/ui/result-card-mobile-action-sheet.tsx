@@ -1,5 +1,5 @@
 import { DrawerMenu } from "@/features/core/ui/coss/drawer";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { ResultCardMobileActionSheetOverlay as SearchMobileActionSheetOverlay } from "@/features/search/ui/result-cards/mobile-action-sheet-overlay";
 import type {

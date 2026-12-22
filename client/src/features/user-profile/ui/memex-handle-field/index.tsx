@@ -1,5 +1,5 @@
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   InputGroup,
   InputGroupAddon,

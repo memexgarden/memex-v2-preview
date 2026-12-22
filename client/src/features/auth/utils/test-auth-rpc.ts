@@ -1,6 +1,6 @@
-import { createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/transports/web-extension-server";
+import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/utils/transports/web-extension-server";
 import type { AuthBackgroundLogic } from "../logic/auth-background-logic";
 import type { AuthBackgroundRemoteInterface } from "../logic/types";
 

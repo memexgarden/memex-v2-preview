@@ -4,10 +4,10 @@ import {
   SETTINGS_CONFIG,
   type UserSettings,
 } from "@app/common/features/users/types";
-import { serializeUserSettingsForStorage } from "@app/common/features/users/settings-storage";
+import { serializeUserSettingsForStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { SettingsLogic } from "./logic";
 import type { SettingsLogicProps } from "./logic-types";
 

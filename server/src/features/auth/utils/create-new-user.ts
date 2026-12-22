@@ -5,9 +5,9 @@ import {
   SPECIAL_TAG_TYPES,
   SPECIAL_TAG_TYPE_TO_NAME,
 } from "@app/common/features/content-tags/types";
-import { DEFAULT_SPACE_BETWEEN } from "@app/common/utils/item-ordering";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
+import { DEFAULT_SPACE_BETWEEN } from "@app/common/features/core/utils/item-ordering";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import {
   BackendStorageModules,
   BackendServicesModules,

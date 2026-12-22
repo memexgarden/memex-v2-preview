@@ -4,13 +4,13 @@ import type {
   UserSettings,
 } from "@app/common/features/users/types";
 import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import {
   hydrateUserSettingsFromStorage,
   preserveSensitiveUserSettings,
   sanitizeOpenRouterApiKeyForClientSettings,
   serializeUserSettingsForStorage,
-} from "@app/common/features/users/settings-storage";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   preserveHiddenOpenRouterApiKey,
   preserveSystemSettings,
@@ -31,11 +31,11 @@ import type {
 import type {
   CommonStorageModuleDeps,
   CreateResult,
-} from "@app/common/storage/types";
-import { requireUserId } from "@app/common/storage/database-helpers";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import { getTwitterHandleFromPublicProfileMetadata } from "./public-profile-metadata";
-import { loadCurrentUserBootBundle } from "./current-user-boot";
+} from "@app/common/features/core/database/types";
+import { requireUserId } from "@app/common/features/core/database/database-helpers";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
+import { getTwitterHandleFromPublicProfileMetadata } from "@app/common/features/core/utils/settings/public-profile-metadata";
+import { loadCurrentUserBootBundle } from "./current-user-boot-storage";
 import {
   readCurrentUserMemexHandle,
   readCurrentUserProfileVersion,

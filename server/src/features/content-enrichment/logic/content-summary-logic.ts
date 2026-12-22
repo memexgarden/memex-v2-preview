@@ -8,16 +8,16 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AiExecutionInstructionProfile,
-  AiRuntimeJsonObject,
   AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/services/types";
+import type { AiRuntimeJsonObject } from "@app/common/features/ai-runtime/types";
 import {
   AiConnectionUnavailableError,
   isAIProviderConnectionRequiredError,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/core/errors/ai-connection-errors";
 
 type SummarySourceStorage = Pick<
   FunctionHandlerDeps["storage"],

@@ -99,7 +99,7 @@ Sanitize credentials, session data, private user data, and unstable tracking fie
 
 #### Exhaustive persisted content-type matrix
 
-The canonical source of truth is `PERSISTED_CONTENT_ENTITY_TYPES` in `common/src/features/page-interactions/content-entity-types.ts`. The coverage suite must enumerate that constant and fail if any value lacks a registered real fixture and storage scenario. This table is the human-readable coverage inventory, not a second type registry.
+The canonical source of truth is `PERSISTED_CONTENT_ENTITY_TYPES` in `common/src/features/content-entity-types/types.ts`. The coverage suite must enumerate that constant and fail if any value lacks a registered real fixture and storage scenario. This table is the human-readable coverage inventory, not a second type registry.
 
 | Matrix ID                          | Content type          | Required real fixture source                                                            | Required type-specific storage proof                                                            | Status  |
 | ---------------------------------- | --------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------- |

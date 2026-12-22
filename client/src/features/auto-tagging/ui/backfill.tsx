@@ -17,7 +17,7 @@ import type { FC } from "react";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { AutoTagBackfillQueueLogic } from "./auto-tag-backfill-queue-logic";
 import {
@@ -28,7 +28,7 @@ import {
   CircleHelpIcon,
   PlusIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 function formatQueueRunDate(item: AutoTaggingBackfillQueueItem) {
   const value = item.finishedAt ?? item.updatedAt ?? item.createdAt;

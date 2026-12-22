@@ -3,7 +3,7 @@ import {
   LANDING_DEMO_DEFAULT_SLUG,
   isDemoUserId,
 } from "@app/common/features/demo-mode/types";
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { UserDoc } from "@app/common/features/users/types";
 import { commitCurrentUser } from "./commit-current-user";
 import { getCurrentUser } from "./get-current-user";

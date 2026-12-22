@@ -1,12 +1,12 @@
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "./action-bar-layout";
 import {
   type DashboardEventCommand,
   type DashboardRouteRequest,
-} from "../event-router";
+} from "./event-router";
 import type { DashboardSearchStateCache } from "../types";
 import { ColumnType } from "./dashboard-persisted-layout";
-import { isAgentChatEditorCommandTarget } from "../editor-command-types";
-import type { DashboardRoute } from "@/ui-scripts/types";
+import { isAgentChatEditorCommandTarget } from "./editor-command-types";
+import type { DashboardRoute } from "@/features/core/live/ui/types";
 
 export function getInitialRouteFromDashboardEventCommands(
   commands: DashboardEventCommand[],

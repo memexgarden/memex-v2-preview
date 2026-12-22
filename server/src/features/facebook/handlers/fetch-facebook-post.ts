@@ -3,8 +3,8 @@ import type {
   ImageMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { mapFacebookMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { decodeUrl } from "@app/common/utils/url-encoding";
+import { mapFacebookMediaAssetIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { decodeUrl } from "@app/common/features/core/utils/url-encoding";
 import {
   buildFacebookReelExternalId,
   buildFacebookUrlFromIds,
@@ -12,7 +12,7 @@ import {
   getFacebookPostTokenFromUrl,
   getFacebookVideoIdFromUrl,
   isUnsupportedFacebookStoryUrl,
-} from "@app/common/utils/url-utils/facebook-url";
+} from "@app/common/features/social-media/utils/facebook-url";
 import type { WrapperDeps } from "@shared/wrapper.ts";
 
 type FacebookApiObject = Record<string, unknown>;

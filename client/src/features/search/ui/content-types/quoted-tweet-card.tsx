@@ -1,9 +1,9 @@
 import { SearchLogicDependencies } from "../search-container/search-logic-types";
-import { ExtUIContextType } from "@/ui-scripts/types";
-import { type MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
+import { type MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import { type ReactNode } from "react";
 import { type SearchResultDateFormatConfig } from "@app/common/features/users/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import {
   ContentEntity,
   TagEntity,

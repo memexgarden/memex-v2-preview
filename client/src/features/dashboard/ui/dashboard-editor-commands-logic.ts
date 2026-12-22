@@ -1,15 +1,15 @@
 import type { LogFields } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ViewListItem } from "@app/common/features/views/types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
-import { isAgentChatEditorCommandTarget } from "../editor-command-types";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
+import { isAgentChatEditorCommandTarget } from "../utils/editor-command-types";
 import {
   buildEditorCommandFromMentionRequest,
   withEditorCommandDefaults,
   type DashboardMentionRequest,
   type DashboardNotesRequest,
   type EditorCommandRequest,
-} from "../event-router";
+} from "../utils/event-router";
 import type { DashboardInnerProps, DashboardNavigationActions } from "../types";
 import { prepareInitialEditorCommand } from "../utils/dashboard-initial-editor-command";
 import type { ColumnType } from "../utils/dashboard-persisted-layout";

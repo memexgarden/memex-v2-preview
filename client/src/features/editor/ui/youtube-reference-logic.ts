@@ -1,5 +1,5 @@
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import {
   type ContentEntity,
   type SelectorEntity,

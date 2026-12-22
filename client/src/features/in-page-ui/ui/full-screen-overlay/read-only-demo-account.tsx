@@ -1,4 +1,4 @@
-import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   DialogDescription,
@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@/features/core/ui/components/responsive-dialog";
 import { Button } from "@/features/core/ui/coss/button";
-import { ExternalLinkIcon } from "@/features/icons";
+import { ExternalLinkIcon } from "@/features/icons/ui";
 
 const { authUrl } = resolveMemexPublicEndpoints(HOSTED_MEMEX_PUBLIC_ORIGIN);
 

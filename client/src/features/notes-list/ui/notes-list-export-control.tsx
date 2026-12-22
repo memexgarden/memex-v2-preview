@@ -1,7 +1,7 @@
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { Button } from "@/features/core/ui/coss/button";
-import { NotesListLogic } from "../notes-list-logic";
-import { NotesListViewLogic } from "../notes-list-view-logic";
+import { NotesListLogic } from "./notes-list-logic";
+import { NotesListViewLogic } from "./notes-list-view-logic";
 import { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import {
   Menu,
@@ -9,8 +9,8 @@ import {
   MenuItem,
 } from "@/features/core/ui/components/responsive-menu";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CheckIcon, DownloadIcon } from "@/features/icons";
-import type { NotesListState } from "../logic-types";
+import { CheckIcon, DownloadIcon } from "@/features/icons/ui";
+import type { NotesListState } from "../utils/logic-types";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 export const NotesListExportControl = (props: {
   isIconOnly: boolean;

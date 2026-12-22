@@ -147,7 +147,7 @@ export function findBackgroundLogicBundleProblems({
       }
     } else if (!backgroundReached.has(file)) {
       problems.push(
-        `${file} is Background Logic but the extension background worker does not register it. Register it in client/src/background-worker/ or list it as web-only with a reason.`,
+        `${file} is Background Logic but the extension background worker does not register it. Register it in client/src/features/core/live/background-worker/ or list it as web-only with a reason.`,
       );
     }
     const className = expectedClassName(file);

@@ -1,5 +1,5 @@
-import { isAccountChangedError } from "@/features/auth/utils/require-current-account";
-import { dataUrlToBase64 } from "@app/common/utils/blob-utils";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
+import { dataUrlToBase64 } from "@app/common/features/core/utils/blob-utils";
 
 export const MOBILE_SHARE_EVENT_NAME = "memex-mobile-share";
 export const MOBILE_SHARE_WINDOW_KEY = "__MEMEX_MOBILE_PENDING_SHARE__";

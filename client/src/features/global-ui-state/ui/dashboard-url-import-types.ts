@@ -2,8 +2,8 @@ import type {
   ContentEntity,
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
-import type { ExtDependencies } from "@/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtDependencies } from "@/features/core/live/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type {
   PendingSearchEntry,

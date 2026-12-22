@@ -7,11 +7,11 @@ import {
 } from "~/features/content-processing/utils/processing-requests";
 import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
 import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
-import { resolveLandingDemoOwnerUserId } from "~/features/demo-mode/utils/landing-demo";
+import { resolveLandingDemoOwnerUserId } from "~/features/auth/utils/landing-demo";
 import { resolveMediaRangeTextFromYoutubeEntity } from "~/features/page-interactions/utils/media-range-selector-text";
 import { normalizeWebContentEntitiesForResponse } from "~/features/page-interactions/utils/normalize-web-content-entity";
 import { recordUserQueryEvent } from "~/features/query-tracking/utils/record-user-query-event";
-import { resolveApiRouting } from "~/features/self-hosting/runtime/api-routing";
+import { resolveApiRouting } from "~/features/core/utils/api-routing";
 import {
   clearViewReadAccessCache,
   invalidateViewReadAccessCache,

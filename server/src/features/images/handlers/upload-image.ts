@@ -5,7 +5,7 @@ import type {
 import type {
   UploadImageInput,
   UploadImageOutput,
-} from "@app/common/features/images/functions/types";
+} from "@app/common/features/images/types";
 
 export async function uploadImage(
   input: UploadImageInput,

@@ -1,7 +1,7 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
+import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
 import type { SearchResultSelection } from "./search-result-selection";
 import type { SearchMobileShare } from "./search-mobile-share";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
@@ -25,7 +25,7 @@ import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/t
 import {
   DEFAULT_SEARCH_LIMIT,
   DEEP_SEARCH_RERANK_WINDOW,
-} from "@app/common/features/search/logic/constants";
+} from "@app/common/features/search/utils/search-constants";
 import { getSearchResultPageSize } from "@app/common/features/search/utils";
 import { buildPostViewFilterScopeExpression } from "./filter-scope-expression";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";

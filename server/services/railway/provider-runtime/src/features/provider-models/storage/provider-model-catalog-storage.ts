@@ -3,7 +3,7 @@ import type {
   AiRuntimeProvider,
   AiIqCatalog,
 } from "@app/common/features/ai-runtime/types";
-import { parseAiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
+import { parseAiIqCatalog } from "@app/common/features/core/utils/ai/ai-iq-catalog";
 
 export const MODEL_PRICING_URL = "https://openrouter.ai/api/v1/models";
 

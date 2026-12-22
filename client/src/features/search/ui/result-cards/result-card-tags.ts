@@ -1,12 +1,12 @@
 import type { ResultCardActions, ResultCardLogicState } from "./logic-state";
 import type { CardMouseEvent as MouseEvent } from "./shell-event-types";
 import { observeResize } from "@/features/core/logic/observe-resize";
-import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
+import { getCanonicalContentEntityId } from "@/features/core/utils/content-entity-cache";
 import {
   lazyContentEntityOverlays,
   lazyTagPicker,
-} from "@/ui-scripts/lazy-ui-modules";
-import { resolveEntityFromCache } from "@/utils/content-entity";
+} from "@/features/core/live/ui/lazy-ui-modules";
+import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
 import type { ResultCardCore } from "./result-card-core";
 import type { ResultCardElements } from "./result-card-elements";
 import type { ResultCardOverlays } from "./result-card-overlays";

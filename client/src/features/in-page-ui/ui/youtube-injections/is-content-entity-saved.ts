@@ -1,5 +1,5 @@
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 
 export const isContentEntitySaved = (globalState: ExtGlobalUIState) => {

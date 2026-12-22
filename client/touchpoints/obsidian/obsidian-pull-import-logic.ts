@@ -1,7 +1,7 @@
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
-import { renderMarkdownTemplate } from "@app/common/features/result-templates";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { renderMarkdownTemplate } from "@/features/obsidian/utils/render-markdown-template";
 import type { TAbstractFile, TFile } from "obsidian";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { ObsidianTimerServiceInterface } from "@/features/obsidian/services/obsidian-timer-service";
 import {
   buildDefaultTemplate,

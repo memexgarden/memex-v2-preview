@@ -1,19 +1,19 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
+import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import type {
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
-import { cleanObject } from "@app/common/utils/clean-object";
+} from "@app/common/features/core/database/database-client-types";
+import { cleanObject } from "@app/common/features/core/utils/clean-object";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { getNowIso } from "@app/common/storage/database-helpers";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import {
   asRecord,
   normalizeStoredContentEntityTitleFields,
   toCommonJson,
-} from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID } from "./content-entity-query-storage";
 
 /** Each write of `content_entities.metadata` that a caller gives as a whole. */

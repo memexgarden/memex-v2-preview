@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
+import { lazySearchResultCards } from "@/features/core/live/ui/lazy-ui-modules";
 import type {
   GridCardHeightModelContext,
   GridCardHeightResult,

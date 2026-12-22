@@ -1,8 +1,8 @@
 import type { ReactNode, Ref } from "react";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { LinkedInProfileContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { SearchSnippet } from "../search-container/search-logic-types";

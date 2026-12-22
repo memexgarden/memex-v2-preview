@@ -1,5 +1,5 @@
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
-import type { StoredKindleClippingsImportState } from "../storage/import-state";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
+import type { StoredKindleClippingsImportState } from "../storage/types";
 
 export type KindleClippingsToolBackgroundEvent = { type: "nothing" };
 

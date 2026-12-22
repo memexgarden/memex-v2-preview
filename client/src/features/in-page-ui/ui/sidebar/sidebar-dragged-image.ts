@@ -1,4 +1,4 @@
-import { getImageUrlFromDragEvent } from "./dragged-image-url";
+import { getImageUrlFromDragEvent } from "../../utils/dragged-image-url";
 import {
   hasImageSaveRemoteInterface,
   type SidebarLogicDependencies,

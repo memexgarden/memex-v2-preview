@@ -1,14 +1,14 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import {
   asPromptTemplate,
   DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
   type PromptTemplateStorageRow,
-} from "@app/common/features/prompt-templates/storage";
+} from "@app/common/features/prompt-templates/storage/prompt-templates-storage";
 import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import { IndexedDbAdapter } from "@/features/indexed-db/storage";
+import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 
 const DB_NAME = "memex-prompt-templates";
 const DB_VERSION = 1;

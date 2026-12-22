@@ -4,7 +4,7 @@ import type { ContentReferences } from "@app/common/features/page-interactions/t
 import type {
   SaveContentBatchOutput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export function normalizeContentReferencesForClient(
   references: ContentReferences,

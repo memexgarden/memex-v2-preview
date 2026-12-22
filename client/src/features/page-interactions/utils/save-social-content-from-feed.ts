@@ -1,11 +1,11 @@
-import { getContentIdForUrl } from "@/utils/page-interactions";
-import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/cloud-functions/types";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   FacebookReelSaveType,
   SpecialTagType,
   TikTokSaveType,
   YoutubeShortsSaveType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
   attachTagToContentWithRetry,

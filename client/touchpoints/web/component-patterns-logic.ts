@@ -4,7 +4,7 @@ import { toastManager } from "@/features/core/ui/coss/toast";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
 import { createChatThreadAgentState } from "@app/common/features/ai-chat/types";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 
 const threadId = "library-chat-example";
 const timestamp = Date.UTC(2026, 10, 12, 10);

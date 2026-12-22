@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { toCommonJson } from "../../core/utils/to-common-json";

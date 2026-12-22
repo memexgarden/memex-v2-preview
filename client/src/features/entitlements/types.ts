@@ -1,15 +1,15 @@
 import type { ReactNode } from "@/features/core/logic/react-types";
 import type { MemexPrices } from "@app/common/features/memex-services/types";
-import type { MobileUpgradeBridgeResult } from "@app/common/features/entitlements/mobile-upgrade-bridge";
+import type { MobileUpgradeBridgeResult } from "@app/common/features/entitlements/utils/mobile-upgrade-bridge";
 
-export type { OnboardingOfferBackgroundRemoteInterface } from "./logic/onboarding-offer-types";
+export type { OnboardingOfferBackgroundRemoteInterface } from "./utils/onboarding-offer-remote-interface";
 
 export {
   MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
   MOBILE_UPGRADE_RESULT_EVENT_TYPE,
   type MobileUpgradeBridgeResult,
-} from "@app/common/features/entitlements/mobile-upgrade-bridge";
-export type { MobileRestorePurchaseBridgeResult } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+} from "@app/common/features/entitlements/utils/mobile-upgrade-bridge";
+export type { MobileRestorePurchaseBridgeResult } from "@app/common/features/entitlements/utils/mobile-restore-purchase-bridge";
 
 export interface UpgradeFlowRequest {
   source: string;

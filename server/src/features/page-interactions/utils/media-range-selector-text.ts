@@ -1,6 +1,6 @@
 import type { YoutubeVideoLikeContentEntity } from "@app/common/features/page-interactions/types";
-import { getYoutubePreferredTranscript } from "@app/common/features/youtube/utils/media";
-import { youtubeSegmentsToText } from "@app/common/features/youtube/utils/youtube-segments-to-text";
+import { getYoutubePreferredTranscript } from "@app/common/features/core/utils/social-media/youtube-media";
+import { youtubeSegmentsToText } from "@app/common/features/core/utils/social-media/youtube-segments-to-text";
 import { YOUTUBE_NO_SPEECH_TRANSCRIPT_TEXT } from "../../core/utils/youtube-transcript";
 
 type TranscriptSegmentLike = {

@@ -4,9 +4,9 @@ import type {
   TextChunkSelectorEntity,
   TextSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentEntityUrl } from "@app/common/features/page-interactions/utils";
-import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
-import { resolveEntityFromCache } from "../global-logic-plugin/selector-context";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import { resolveEntityFromCache } from "../utils/selector-context";
 import { appendHighlightFragment } from "../utils/highlight-text-fragment";
 import type { HighlightAnchoringGlobalLogicPluginDependencies } from "./highlight-anchoring-types";
 

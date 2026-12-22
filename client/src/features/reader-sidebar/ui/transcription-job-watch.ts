@@ -1,6 +1,6 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import { getTranscriptionProgressState } from "../utils/transcription-progress-state";

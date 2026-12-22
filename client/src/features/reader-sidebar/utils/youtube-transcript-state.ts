@@ -1,9 +1,9 @@
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import {
   clusterTranscript,
   getTranscriptClusterDurationBounds,
-} from "@app/common/features/youtube/utils/cluster-transcript";
-import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/youtube/utils/media";
+} from "@app/common/features/core/utils/social-media/cluster-transcript";
+import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/core/utils/social-media/youtube-media";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
 import type { ReaderSidebarLogicState } from "../ui/reader-sidebar-types";
 import { getAudioTranscriptionCostLabel } from "./transcription-labels";

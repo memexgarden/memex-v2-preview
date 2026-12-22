@@ -2,16 +2,16 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   PhoneShellBars,
   type PhoneShellActionConfig,
-} from "@/features/in-page-ui/phone-shell/ui/bars";
-import type { PhoneShellActionId } from "@/features/in-page-ui/phone-shell/types";
-import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/page-helper/types";
+} from "@/features/in-page-ui/ui/phone-shell/bars";
+import type { PhoneShellActionId } from "@/features/in-page-ui/ui/phone-shell/types";
+import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
 import {
   BotIcon,
   CommentIcon,
   HashIcon,
   HeartIcon,
   SearchIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import {
   MobileInPageUiLogic,
   type MobileCoreChromeStateSource,

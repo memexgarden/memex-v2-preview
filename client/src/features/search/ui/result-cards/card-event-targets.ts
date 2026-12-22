@@ -1,8 +1,8 @@
 import type { SearchResultEntity } from "../search-container/logic";
-import { isDirectUiSafeImageUrl } from "@/utils/direct-ui-safe-image-url";
+import { isDirectUiSafeImageUrl } from "@/features/image-support/utils/direct-ui-safe-image-url";
 import { IMAGE_NATIVE_FULLSCREEN_TARGET_ATTRIBUTE } from "./constants";
-import { getFaviconUrl } from "../../utils";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import { getFaviconUrl } from "../../utils/search-snippets";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 
 /** Marks the link that covers a result card; it stands for the card itself. */
 const RESULT_CARD_LINK_ATTRIBUTE = "data-result-card-link";

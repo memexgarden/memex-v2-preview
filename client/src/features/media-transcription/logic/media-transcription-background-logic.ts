@@ -1,10 +1,10 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   MediaTranscriptionBackgroundEvent,
   MediaTranscriptionBackgroundRemoteInterface,
   MediaTranscriptionBackgroundState,
 } from "./types";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import {
   VideoMetadata,
   MediaTranscription,
@@ -17,8 +17,8 @@ import {
   ContentEntity,
   TranscribedMediaContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { deductUsageBalance } from "@app/common/features/entitlements/utils/deduct-usage-balance";
-import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/transcription/billing";
+import { deductUsageBalance } from "@/features/media-transcription/utils/deduct-usage-balance";
+import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
 
 export type Deps = BackgroundModuleDeps;
 

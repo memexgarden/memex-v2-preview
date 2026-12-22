@@ -1,11 +1,11 @@
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import type {
   ImageContentEntity,
   MediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
-import { resolveTranscriptSpeakerName } from "@app/common/features/youtube/utils/speaker-ids";
+import { resolveTranscriptSpeakerName } from "@app/common/features/core/utils/social-media/transcript-speaker-names";
 import type { SearchContentLlmReadyMedia } from "@app/common/features/cloud-functions/services/types";
 import { COMPACT_SEARCH_SCHEMA_BY_TYPE } from "./compact-search-schema";
 import {

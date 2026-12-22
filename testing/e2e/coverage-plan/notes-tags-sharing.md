@@ -9,7 +9,7 @@ Cross-folder note: most note and highlight UI lives outside `annotations/`, in
 `client/src/features/`: the sidebar notes list (`notes-list/`), the selection
 tooltip (`in-page-ui/ui/highlighting-tooltip/`), the YouTube buttons
 (`in-page-ui/ui/youtube-injections/`), the view share dialog
-(`views/ui/index.tsx`) and the chat share button (`agent-chat/ui/index.tsx`).
+(`views/ui/index.tsx`) and the chat share button (`ai-chat/ui/index.tsx`).
 The workflows below are under the feature of their intent (`annotations`,
 `sharing`). The coordinator removes duplicates with the `notes-list`,
 `in-page-ui`, `views` and `agent-chat` plans and picks one owner per workflow in
@@ -48,7 +48,7 @@ sidebar on a real webpage, **mobile** = Expo shell around the web app.
 
 Surfaces: ext (selection tooltip + sidebar notes on any webpage, YouTube
 buttons), web (reader `/read/*` mounts the same in-page UI through
-`client/src/features/content-viewer/backends/web/renderer.tsx`; dashboard
+`client/src/features/content-viewer/ui/web-renderer.tsx`; dashboard
 note result cards; `/note/:noteId` route in
 `client/touchpoints/web/app-routes.tsx:1249`), mobile (in-app browser sidebar
 uses the same notes list via `client/src/features/mobile-sidebar-page/`).
@@ -401,7 +401,7 @@ Spec: `client/src/features/editor/SPEC.md`.
 ## editor-copy (client/src/features/editor-copy)
 
 Surfaces: web/ext/mobile — only inside Ask/agent chat message actions
-(`EditorCopyButton` used in `agent-chat/ui/index.tsx:2786`).
+(`EditorCopyButton` used in `ai-chat/ui/index.tsx:2786`).
 Stability: stable (4 commits, cosmetic).
 
 ### Workflow: copy-chat-message-formats
@@ -431,7 +431,7 @@ Stability: not-applicable (a browser clipboard Service with a fake for
 tests; exercised by export-notes-to-clipboard, copy share links and
 copy-chat-message-formats).
 
-## cancellation (client/src/features/cancellation)
+## cancellation (common/src/features/cancellation)
 
 Surfaces: none of its own.
 Stability: not-applicable (`latest-request.ts`, one `LatestRequest` helper that
@@ -440,7 +440,7 @@ newer one — belongs in UI Logic integration of its users, e.g. the
 auto-tagging library scan count `auto-tagging/ui/auto-tagging-manager-logic.ts`
 `countFullLibraryScanItems`).
 
-## emoji-picker (client/src/features/emoji-picker)
+## emoji-picker (client core/ui/components/lazy-emoji-picker)
 
 Surfaces: web/ext — inside the views editor ("favicon" emoji,
 `views/ui/index.tsx:975`) and prompt templates.
@@ -527,7 +527,7 @@ regression candidates). Persistence goes through
   `user_tags.id`, new name; relationships unchanged.
 - Cases: rename; rename to existing name (refused, message); empty (refused);
   Escape cancels; protected tag (X "Like", "Bookmark", … from
-  `common/src/features/page-interactions/constants.ts:3`) offers no Edit.
+  `common/src/features/content-tags/types.ts`) offers no Edit.
 - Layer: black-box E2E (web).
 - Real data needed: none beyond a real page.
 - Blockers: protected-tag case needs a fixture that creates an X special tag
@@ -786,9 +786,9 @@ menu "Share" `views/ui/view-options-list.tsx:477`), search share
 container), page-notes share ("Share my Notes" / "Share"
 `notes-list/ui/index.tsx`, `notes-list/share-logic.ts`), single note
 "Share Note" (`search/ui/result-cards/index.tsx:2877`), chat thread "Share
-thread" (`agent-chat/ui/index.tsx:1993`), recipient routes `/invite`
+thread" (`ai-chat/ui/index.tsx:1993`), recipient routes `/invite`
 (`sharing/ui/shared-invite-route.tsx`), shared read/ask/views paths parsed by
-`common/src/features/sharing/shared-link-url.ts`, shared resource page with
+`common/src/features/core/utils/content/shared-link-url.ts`, shared resource page with
 "visited shared links" (`sharing/ui/shared-resource-page.tsx`,
 `visited-shared-links-section.tsx`); ext — sidebar notes share; mobile — same
 web routes.
@@ -943,7 +943,7 @@ on the branch under test).
 ### Workflow: share-chat-thread
 
 - Intent: share an Ask/chat thread.
-- Entry point(s): chat "Share thread" (`agent-chat/ui/index.tsx:1993`) →
+- Entry point(s): chat "Share thread" (`ai-chat/ui/index.tsx:1993`) →
   `sharing/ui/chat-thread-share-modal.tsx`.
 - Starting state: an existing thread (seeded from a real captured run).
 - Steps: share → recipient opens the shared ask path.

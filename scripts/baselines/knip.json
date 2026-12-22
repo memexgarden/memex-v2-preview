@@ -67,79 +67,57 @@
         "vite-plugin-checker": {}
       }
     },
-    "client/src/content-script/context-provider.tsx": {
-      "exports": {
-        "CSContext": {},
-        "useCSContext": {}
-      }
-    },
-    "client/src/content-script/services/cache/utils/extract-page-metadata.ts": {
-      "exports": {
-        "waitForTwitterTitle": {},
-        "waitForYouTubeMetadata": {}
-      }
-    },
-    "client/src/content-script/services/cache/utils/wait-for-cache-notes.ts": {
-      "files": {
-        "client/src/content-script/services/cache/utils/wait-for-cache-notes.ts": {}
-      }
-    },
-    "client/src/content-script/types.ts": {
-      "types": {
-        "UnsavedState": {}
-      }
-    },
-    "client/src/features/action-menu/index.tsx": {
-      "files": {
-        "client/src/features/action-menu/index.tsx": {}
-      }
-    },
     "client/src/features/action-menu/ui/index.tsx": {
       "files": {
         "client/src/features/action-menu/ui/index.tsx": {}
       }
     },
-    "client/src/features/agent-chat/logic/types.ts": {
+    "client/src/features/ai-chat/logic/types.ts": {
       "types": {
         "AIChatBackgroundEvent": {},
         "AIChatBackgroundRemoteInterface": {},
         "AIChatBackgroundState": {}
       }
     },
-    "client/src/features/agent-chat/ui/agent-chat-view-props.ts": {
+    "client/src/features/ai-chat/services/model-catalog.ts": {
+      "files": {
+        "client/src/features/ai-chat/services/model-catalog.ts": {}
+      }
+    },
+    "client/src/features/ai-chat/ui/agent-chat-view-props.ts": {
       "types": {
         "AIChatModeChangeRequest": {}
       }
     },
-    "client/src/features/agent-chat/ui/ai-chat-composer-logic.ts": {
+    "client/src/features/ai-chat/ui/ai-chat-composer-logic.ts": {
       "types": {
         "AIChatComposerActionProps": {}
       }
     },
-    "client/src/features/agent-chat/ui/ai-chat-model-selector-dropdown-logic.ts": {
+    "client/src/features/ai-chat/ui/ai-chat-model-selector-dropdown-logic.ts": {
       "types": {
         "AIChatModelSelectorDropdownLogicDependencies": {}
       }
     },
-    "client/src/features/agent-chat/ui/assistant-reasoning.ts": {
+    "client/src/features/ai-chat/ui/assistant-reasoning.ts": {
       "exports": {
         "getStoredAssistantReasoning": {}
       }
     },
-    "client/src/features/agent-chat/ui/chat-content-helpers.ts": {
+    "client/src/features/ai-chat/ui/chat-content-helpers.ts": {
       "exports": {
         "buildAssistantHydrationFallbackContent": {},
         "normalizeReferenceRunLineBreaks": {}
       }
     },
-    "client/src/features/agent-chat/ui/chat-message-helpers.ts": {
+    "client/src/features/ai-chat/ui/chat-message-helpers.ts": {
       "exports": {
         "dedupeContentEntitiesById": {},
         "extractStoredReferenceIdsFromOpenRouterContent": {},
         "hasMeaningfulEditorNode": {}
       }
     },
-    "client/src/features/agent-chat/ui/chat-unsaved-references.ts": {
+    "client/src/features/ai-chat/ui/chat-unsaved-references.ts": {
       "exports": {
         "collectUnsavedReferencesForEditorContentEffect": {}
       },
@@ -148,7 +126,12 @@
         "PendingReferencePersistence": {}
       }
     },
-    "client/src/features/agent-chat/ui/markdown/chat-markdown.tsx": {
+    "client/src/features/ai-chat/ui/editor-copy/editor-copy-logic.ts": {
+      "types": {
+        "EditorCopyLogicProps": {}
+      }
+    },
+    "client/src/features/ai-chat/ui/markdown/chat-markdown.tsx": {
       "exports": {
         "getMessageReferenceAttrs": {}
       },
@@ -156,17 +139,17 @@
         "hast": {}
       }
     },
-    "client/src/features/agent-chat/ui/markdown/markdown-fragments.ts": {
+    "client/src/features/ai-chat/ui/markdown/markdown-fragments.ts": {
       "unlisted": {
         "hast": {}
       }
     },
-    "client/src/features/agent-chat/ui/markdown/markdown-plugins.ts": {
+    "client/src/features/ai-chat/ui/markdown/markdown-plugins.ts": {
       "unlisted": {
         "hast": {}
       }
     },
-    "client/src/features/agent-chat/ui/markdown/markdown-renderer.tsx": {
+    "client/src/features/ai-chat/ui/markdown/markdown-renderer.tsx": {
       "types": {
         "MarkdownUrlTransform": {}
       },
@@ -174,33 +157,33 @@
         "hast": {}
       }
     },
-    "client/src/features/agent-chat/ui/message-display.ts": {
+    "client/src/features/ai-chat/ui/message-display.ts": {
       "exports": {
         "AI_CHAT_THREAD_SKELETON_BLOCK_PATTERNS": {}
       }
     },
-    "client/src/features/agent-chat/ui/provider-connection-gate/provider-connection-gate-logic.ts": {
+    "client/src/features/ai-chat/ui/provider-connection-gate/provider-connection-gate-logic.ts": {
       "types": {
         "ProviderConnectionGateLogicDependencies": {}
       }
     },
-    "client/src/features/agent-chat/ui/test-fixtures/ai-chat-stream-lifecycle-fixtures.ts": {
+    "client/src/features/ai-chat/ui/test-fixtures/ai-chat-stream-lifecycle-fixtures.ts": {
       "exports": {
         "CAPTURED_SESSION_BINDING_ID": {}
       }
     },
-    "client/src/features/agent-chat/ui/test-fixtures/steve-jobs-d-conference-localhost-copy.ts": {
+    "client/src/features/ai-chat/ui/test-fixtures/steve-jobs-d-conference-localhost-copy.ts": {
       "exports": {
         "steveJobsDConferenceLocalhostAssistantMessage": {},
         "steveJobsDConferenceLocalhostPromptReferences": {}
       }
     },
-    "client/src/features/agent-chat/ui/types.ts": {
+    "client/src/features/ai-chat/ui/types.ts": {
       "files": {
-        "client/src/features/agent-chat/ui/types.ts": {}
+        "client/src/features/ai-chat/ui/types.ts": {}
       }
     },
-    "client/src/features/agent-chat/utils/agent-chat-state.ts": {
+    "client/src/features/ai-chat/utils/agent-chat-state.ts": {
       "exports": {
         "isAgentChatAcceptingPrompt": {}
       },
@@ -208,24 +191,30 @@
         "AgentChatConnectionStatus": {}
       }
     },
-    "client/src/features/agent-chat/utils/convert-html-to-selectors.ts": {
+    "client/src/features/ai-chat/utils/convert-html-to-selectors.ts": {
       "files": {
-        "client/src/features/agent-chat/utils/convert-html-to-selectors.ts": {}
+        "client/src/features/ai-chat/utils/convert-html-to-selectors.ts": {}
       }
     },
-    "client/src/features/agent-chat/utils/convert-references-to-yaml.ts": {
+    "client/src/features/ai-chat/utils/convert-references-to-yaml.ts": {
       "files": {
-        "client/src/features/agent-chat/utils/convert-references-to-yaml.ts": {}
+        "client/src/features/ai-chat/utils/convert-references-to-yaml.ts": {}
       }
     },
-    "client/src/features/agent-chat/utils/get-youtube-transcript-sections.ts": {
-      "files": {
-        "client/src/features/agent-chat/utils/get-youtube-transcript-sections.ts": {}
+    "client/src/features/ai-chat/utils/editor-copy/serialization.ts": {
+      "exports": {
+        "formatEditorContentToHtml": {},
+        "formatEditorContentToMarkdown": {}
+      },
+      "types": {
+        "EditorCopyContent": {},
+        "EditorCopyReference": {},
+        "EditorCopyReferenceResolver": {}
       }
     },
-    "client/src/features/ai-chat/services/model-catalog.ts": {
+    "client/src/features/ai-chat/utils/get-youtube-transcript-sections.ts": {
       "files": {
-        "client/src/features/ai-chat/services/model-catalog.ts": {}
+        "client/src/features/ai-chat/utils/get-youtube-transcript-sections.ts": {}
       }
     },
     "client/src/features/ai-chat/utils/model-classification.ts": {
@@ -247,11 +236,6 @@
         "AiRuntimeSubscriptionCeremonyStatus": {}
       }
     },
-    "client/src/features/annotation-colors/anonymous-user-color.ts": {
-      "exports": {
-        "ANONYMOUS_USER_COLOR_PALETTE": {}
-      }
-    },
     "client/src/features/annotations/anchoring/pdf-viewer-context.ts": {
       "files": {
         "client/src/features/annotations/anchoring/pdf-viewer-context.ts": {}
@@ -260,13 +244,6 @@
     "client/src/features/annotations/anchoring/pdf.ts": {
       "files": {
         "client/src/features/annotations/anchoring/pdf.ts": {}
-      }
-    },
-    "client/src/features/annotations/anchoring/placeholder.ts": {
-      "exports": {
-        "createPlaceholder": {},
-        "hasPlaceholder": {},
-        "removePlaceholder": {}
       }
     },
     "client/src/features/annotations/anchoring/text-in-rect.ts": {
@@ -294,14 +271,6 @@
         "client/src/features/annotations/config/url-from-link-tag.ts": {}
       }
     },
-    "client/src/features/annotations/highlighter.ts": {
-      "exports": {
-        "clusterValues": {},
-        "getBoundingClientRect": {},
-        "getHighlightsFromPoint": {},
-        "updateClusters": {}
-      }
-    },
     "client/src/features/annotations/integrations/html-metadata.ts": {
       "files": {
         "client/src/features/annotations/integrations/html-metadata.ts": {}
@@ -320,14 +289,6 @@
     "client/src/features/annotations/services/annotation-frame-messaging-service.ts": {
       "files": {
         "client/src/features/annotations/services/annotation-frame-messaging-service.ts": {}
-      }
-    },
-    "client/src/features/annotations/services/index.ts": {
-      "exports": {
-        "getMovedDrawingSelector": {}
-      },
-      "types": {
-        "LoadHighlightUserBubbles": {}
       }
     },
     "client/src/features/annotations/shared/cfi.ts": {
@@ -395,59 +356,6 @@
         "client/src/features/annotations/shared/warn-once.ts": {}
       }
     },
-    "client/src/features/annotations/types/annotator.ts": {
-      "types": {
-        "AbstractRange": {},
-        "Anchor": {},
-        "ContentInfoItem": {},
-        "ContentInfoLinks": {},
-        "ContentInfoLogo": {},
-        "Destroyable": {},
-        "DocumentMetadata": {},
-        "Events": {},
-        "IntegrationBase": {},
-        "Link": {},
-        "Point": {},
-        "Rect": {},
-        "SegmentInfo": {},
-        "Shape": {},
-        "SideBySideMode": {},
-        "SideBySideOptions": {}
-      }
-    },
-    "client/src/features/annotations/types/api.ts": {
-      "types": {
-        "Annotation": {},
-        "AnnotationModeration": {},
-        "EPUBContentSelector": {},
-        "Group": {},
-        "GroupIdentifier": {},
-        "GroupMember": {},
-        "GroupMembers": {},
-        "GroupScopes": {},
-        "GroupType": {},
-        "ISODateTime": {},
-        "IndexResponse": {},
-        "LinksResponse": {},
-        "Mention": {},
-        "Organization": {},
-        "PaginatedResponse": {},
-        "PdfPageCoordinateOrigin": {},
-        "PdfPageCoordinateSpace": {},
-        "PdfPageCoordinateUnits": {},
-        "PdfPageGeometryBase": {},
-        "PointShape": {},
-        "Profile": {},
-        "RectShape": {},
-        "RouteMap": {},
-        "RouteMetadata": {},
-        "SavedAnnotation": {},
-        "SearchQuery": {},
-        "SearchResponse": {},
-        "Shape": {},
-        "UserInfo": {}
-      }
-    },
     "client/src/features/annotations/types/assert.d.ts": {
       "unlisted": {
         "chai": {},
@@ -457,30 +365,6 @@
     "client/src/features/annotations/types/config.ts": {
       "files": {
         "client/src/features/annotations/types/config.ts": {}
-      }
-    },
-    "client/src/features/annotations/types/pdfjs.ts": {
-      "types": {
-        "AppConfig": {},
-        "EventBus": {},
-        "GetTextContentParameters": {},
-        "GetViewportParameters": {},
-        "Metadata": {},
-        "PDFDocument": {},
-        "PDFDocumentInfo": {},
-        "PDFDocumentMetadata": {},
-        "PDFPageProxy": {},
-        "PDFViewer": {},
-        "PDFViewerApplication": {},
-        "PageViewport": {},
-        "PageViewportConstructor": {},
-        "PageViewportParameters": {},
-        "RenderParameters": {},
-        "RenderTask": {},
-        "TextContent": {},
-        "TextContentItem": {},
-        "TextLayer": {},
-        "ViewBox": {}
       }
     },
     "client/src/features/annotations/types/rpc.ts": {
@@ -559,16 +443,6 @@
         "nodeIsElement": {}
       }
     },
-    "client/src/features/annotations/util/range-util.ts": {
-      "exports": {
-        "forEachNodeInRange": {},
-        "getTextBoundingBoxes": {},
-        "isSelectionBackwards": {},
-        "itemsForRange": {},
-        "selectedRange": {},
-        "selectionFocusRect": {}
-      }
-    },
     "client/src/features/annotations/util/scroll.ts": {
       "files": {
         "client/src/features/annotations/util/scroll.ts": {}
@@ -589,10 +463,24 @@
         "client/src/features/annotations/util/url.ts": {}
       }
     },
-    "client/src/features/annotations/utils/color-utils.ts": {
-      "exports": {
-        "getContrastColor": {},
-        "getLuminance": {}
+    "client/src/features/annotations/utils/annotator-types.ts": {
+      "types": {
+        "AbstractRange": {},
+        "Anchor": {},
+        "ContentInfoItem": {},
+        "ContentInfoLinks": {},
+        "ContentInfoLogo": {},
+        "Destroyable": {},
+        "DocumentMetadata": {},
+        "Events": {},
+        "IntegrationBase": {},
+        "Link": {},
+        "Point": {},
+        "Rect": {},
+        "SegmentInfo": {},
+        "Shape": {},
+        "SideBySideMode": {},
+        "SideBySideOptions": {}
       }
     },
     "client/src/features/annotations/utils/export-annotation.ts": {
@@ -600,7 +488,89 @@
         "client/src/features/annotations/utils/export-annotation.ts": {}
       }
     },
-    "client/src/features/arxiv/content-script/host.ts": {
+    "client/src/features/annotations/utils/highlighter.ts": {
+      "exports": {
+        "clusterValues": {},
+        "getBoundingClientRect": {},
+        "getHighlightsFromPoint": {},
+        "updateClusters": {}
+      }
+    },
+    "client/src/features/annotations/utils/pdfjs-types.ts": {
+      "types": {
+        "AppConfig": {},
+        "EventBus": {},
+        "GetTextContentParameters": {},
+        "GetViewportParameters": {},
+        "Metadata": {},
+        "PDFDocument": {},
+        "PDFDocumentInfo": {},
+        "PDFDocumentMetadata": {},
+        "PDFPageProxy": {},
+        "PDFViewer": {},
+        "PDFViewerApplication": {},
+        "PageViewport": {},
+        "PageViewportConstructor": {},
+        "PageViewportParameters": {},
+        "RenderParameters": {},
+        "RenderTask": {},
+        "TextContent": {},
+        "TextContentItem": {},
+        "TextLayer": {},
+        "ViewBox": {}
+      }
+    },
+    "client/src/features/annotations/utils/placeholder.ts": {
+      "exports": {
+        "createPlaceholder": {},
+        "hasPlaceholder": {},
+        "removePlaceholder": {}
+      }
+    },
+    "client/src/features/annotations/utils/range-util.ts": {
+      "exports": {
+        "forEachNodeInRange": {},
+        "getTextBoundingBoxes": {},
+        "isSelectionBackwards": {},
+        "itemsForRange": {},
+        "selectedRange": {},
+        "selectionFocusRect": {}
+      }
+    },
+    "client/src/features/annotations/utils/selector-types.ts": {
+      "types": {
+        "Annotation": {},
+        "AnnotationModeration": {},
+        "EPUBContentSelector": {},
+        "Group": {},
+        "GroupIdentifier": {},
+        "GroupMember": {},
+        "GroupMembers": {},
+        "GroupScopes": {},
+        "GroupType": {},
+        "ISODateTime": {},
+        "IndexResponse": {},
+        "LinksResponse": {},
+        "Mention": {},
+        "Organization": {},
+        "PaginatedResponse": {},
+        "PdfPageCoordinateOrigin": {},
+        "PdfPageCoordinateSpace": {},
+        "PdfPageCoordinateUnits": {},
+        "PdfPageGeometryBase": {},
+        "PointShape": {},
+        "Profile": {},
+        "RectShape": {},
+        "RouteMap": {},
+        "RouteMetadata": {},
+        "SavedAnnotation": {},
+        "SearchQuery": {},
+        "SearchResponse": {},
+        "Shape": {},
+        "UserInfo": {}
+      }
+    },
+    "client/src/features/arxiv/utils/content-script-host.ts": {
       "exports": {
         "ARXIV_HOSTNAME": {}
       }
@@ -608,17 +578,6 @@
     "client/src/features/auth/logic/types.ts": {
       "types": {
         "AuthEmailPasswordResult": {}
-      }
-    },
-    "client/src/features/auth/services/index.ts": {
-      "types": {
-        "Deps": {}
-      }
-    },
-    "client/src/features/auth/services/oauth-scopes.ts": {
-      "exports": {
-        "GOOGLE_YOUTUBE_READONLY_SCOPE": {},
-        "getYoutubeImportOAuthScopes": {}
       }
     },
     "client/src/features/auth/services/types.ts": {
@@ -658,6 +617,12 @@
         "consumeOAuthRelayProviderToken": {}
       }
     },
+    "client/src/features/auth/utils/oauth-scopes.ts": {
+      "exports": {
+        "GOOGLE_YOUTUBE_READONLY_SCOPE": {},
+        "getYoutubeImportOAuthScopes": {}
+      }
+    },
     "client/src/features/auth/utils/orchestrate-migration.ts": {
       "exports": {
         "getDeltaMigrationStartupOptionsFromSettings": {}
@@ -678,20 +643,6 @@
       "exports": {
         "AUTH_OPERATION_TIMEOUT_MS": {},
         "AuthOperationTimeoutError": {}
-      }
-    },
-    "client/src/features/auto-tagging/logic-plugin/index.ts": {
-      "exports": {
-        "getAutoTaggingRules": {}
-      },
-      "types": {
-        "AutoTaggingGlobalLogicPluginDependencies": {}
-      }
-    },
-    "client/src/features/auto-tagging/primary-prompt.ts": {
-      "exports": {
-        "joinPrimaryPrompt": {},
-        "splitPrimaryPrompt": {}
       }
     },
     "client/src/features/auto-tagging/ui/auto-tagging-manager-state.ts": {
@@ -725,13 +676,19 @@
         "TagSelectorLogicState": {}
       }
     },
+    "client/src/features/auto-tagging/utils/primary-prompt.ts": {
+      "exports": {
+        "joinPrimaryPrompt": {},
+        "splitPrimaryPrompt": {}
+      }
+    },
     "client/src/features/boot-prefetch/services/boot-prefetch-service.ts": {
       "exports": {
         "BOOT_PREFETCH_ENTRY_TTL_MS": {},
         "getBootPrefetchRequestKey": {}
       }
     },
-    "client/src/features/browser-pdf-viewer/content-script/index.ts": {
+    "client/src/features/browser-pdf-viewer/ui/toolbar-probe.ts": {
       "exports": {
         "findPdfViewerToolbarEnd": {},
         "injectBrowserPdfViewerToolbarButton": {}
@@ -767,24 +724,6 @@
         "client/src/features/content-viewer/backends/pdf/bytes.ts": {}
       }
     },
-    "client/src/features/content-viewer/backends/pdf/embedpdf-annotations.ts": {
-      "exports": {
-        "PDF_INK_HIGHLIGHTER_OPACITY": {},
-        "buildEmbedPdfHighlightAnnotationFromSearchResult": {},
-        "getMemexPdfTextSelectorPageIndex": {},
-        "getMemexPdfTextSelectorPositionRange": {},
-        "getMemexPdfTextSelectorQuote": {},
-        "getMemexPdfTextSelectorSearchQueries": {},
-        "getSinglePageSelectionOffsets": {},
-        "selectionToSelectors": {},
-        "selectorsToNativeAnnotations": {}
-      },
-      "types": {
-        "EmbedPdfFormattedSelection": {},
-        "EmbedPdfSelectionDocumentState": {},
-        "NativePdfAnnotationStyle": {}
-      }
-    },
     "client/src/features/content-viewer/backends/pdf/image-regions.ts": {
       "files": {
         "client/src/features/content-viewer/backends/pdf/image-regions.ts": {}
@@ -795,27 +734,9 @@
         "client/src/features/content-viewer/backends/pdf/image-snapshot.ts": {}
       }
     },
-    "client/src/features/content-viewer/backends/pdf/index.ts": {
-      "exports": {
-        "PDF_NAVIGATE_TOOL": {},
-        "PdfDocumentRenderer": {},
-        "createPdfDocumentPagePart": {},
-        "resolvePdfViewerDocument": {}
-      },
-      "types": {
-        "PdfDocumentPagePartDeps": {},
-        "PdfEditToolConfig": {},
-        "PdfToolsSheetProps": {}
-      }
-    },
     "client/src/features/content-viewer/backends/pdf/pdf-geometry-selectors.ts": {
       "files": {
         "client/src/features/content-viewer/backends/pdf/pdf-geometry-selectors.ts": {}
-      }
-    },
-    "client/src/features/content-viewer/backends/pdf/resolve.ts": {
-      "exports": {
-        "isLocalFilePdfUrl": {}
       }
     },
     "client/src/features/content-viewer/backends/pdf/save-url.ts": {
@@ -823,7 +744,42 @@
         "client/src/features/content-viewer/backends/pdf/save-url.ts": {}
       }
     },
-    "client/src/features/content-viewer/backends/pdf/ui/renderer.tsx": {
+    "client/src/features/content-viewer/pdf-adapter.ts": {
+      "files": {
+        "client/src/features/content-viewer/pdf-adapter.ts": {}
+      }
+    },
+    "client/src/features/content-viewer/storage/pdf-native-menu-preference-storage.ts": {
+      "exports": {
+        "PdfNativeMenuPreferenceStorage": {}
+      }
+    },
+    "client/src/features/content-viewer/storage/reader-notes-width-storage.ts": {
+      "exports": {
+        "READER_NOTES_MAX_WIDTH": {},
+        "READER_NOTES_MIN_WIDTH": {},
+        "READER_NOTES_WIDTH_CSS_VAR": {},
+        "ReaderNotesWidthStorage": {},
+        "clampReaderNotesWidth": {}
+      }
+    },
+    "client/src/features/content-viewer/types.ts": {
+      "types": {
+        "PdfToolbarHistoryState": {},
+        "PdfToolbarPageSettingsState": {},
+        "PdfToolbarSearchState": {},
+        "PdfToolbarZoomPreset": {},
+        "ViewerAdapter": {},
+        "ViewerAdapterCapabilities": {}
+      }
+    },
+    "client/src/features/content-viewer/ui/page-document-helpers.ts": {
+      "exports": {
+        "canCustomizeAskAIForViewerUser": {},
+        "getYoutubeEntityVideoId": {}
+      }
+    },
+    "client/src/features/content-viewer/ui/pdf-renderer.tsx": {
       "exports": {
         "clampPdfZoomPercent": {},
         "clearEmbedPdfTextSelectionForTooltipTransition": {},
@@ -880,37 +836,37 @@
         "@embedpdf/plugin-scroll": {}
       }
     },
-    "client/src/features/content-viewer/backends/web/demo-pages.ts": {
+    "client/src/features/content-viewer/ui/web-renderer.tsx": {
+      "exports": {
+        "buildWebViewerSrcDoc": {}
+      }
+    },
+    "client/src/features/content-viewer/utils/demo-pages.ts": {
       "exports": {
         "LANDING_DEMO_YOUTUBE_CONTENT_ID": {},
         "LANDING_DEMO_YOUTUBE_CONTENT_IDS": {},
         "LANDING_DEMO_YOUTUBE_SOURCE_URL": {}
       }
     },
-    "client/src/features/content-viewer/backends/web/renderer.tsx": {
+    "client/src/features/content-viewer/utils/embedpdf-annotations.ts": {
       "exports": {
-        "buildWebViewerSrcDoc": {}
-      }
-    },
-    "client/src/features/content-viewer/backends/web/resolve.ts": {
-      "exports": {
-        "buildLiveWebViewerProxyFrameUrl": {},
-        "getWebViewerProxyBaseUrl": {}
+        "PDF_INK_HIGHLIGHTER_OPACITY": {},
+        "buildEmbedPdfHighlightAnnotationFromSearchResult": {},
+        "getMemexPdfTextSelectorPageIndex": {},
+        "getMemexPdfTextSelectorPositionRange": {},
+        "getMemexPdfTextSelectorQuote": {},
+        "getMemexPdfTextSelectorSearchQueries": {},
+        "getSinglePageSelectionOffsets": {},
+        "selectionToSelectors": {},
+        "selectorsToNativeAnnotations": {}
       },
       "types": {
-        "WebViewerLiveProxyDocument": {},
-        "WebViewerPageMetadata": {},
-        "WebViewerSnapshotDocument": {}
+        "EmbedPdfFormattedSelection": {},
+        "EmbedPdfSelectionDocumentState": {},
+        "NativePdfAnnotationStyle": {}
       }
     },
-    "client/src/features/content-viewer/backends/web/viewer-document-html.ts": {
-      "exports": {
-        "INLINE_YOUTUBE_THEME_OVERRIDE_STYLES": {},
-        "INLINE_YOUTUBE_THEME_OVERRIDE_STYLES_ID": {},
-        "stripExecutableStoredHtml": {}
-      }
-    },
-    "client/src/features/content-viewer/live-web-bridge/index.ts": {
+    "client/src/features/content-viewer/utils/live-web-bridge.ts": {
       "exports": {
         "VIEWER_CONTENT_BRIDGE_LEAVING_MESSAGE_TYPE": {},
         "VIEWER_CONTENT_BRIDGE_MESSAGE_SOURCE": {},
@@ -921,82 +877,123 @@
         "ViewerContentBridgeReadyMessage": {}
       }
     },
-    "client/src/features/content-viewer/open-in-viewer.ts": {
+    "client/src/features/content-viewer/utils/pdf-backend.ts": {
       "exports": {
-        "MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME": {},
-        "MOBILE_DASHBOARD_VIEWER_QUERY_PARAM": {},
-        "canOpenContentInViewer": {},
-        "dispatchMobileDashboardNavigation": {},
-        "getViewerUrlForContentEntity": {},
-        "isMobileDashboardViewerUrl": {},
-        "isViewerRouteUrl": {}
+        "PDF_NAVIGATE_TOOL": {},
+        "PdfDocumentRenderer": {},
+        "createPdfDocumentPagePart": {},
+        "resolvePdfViewerDocument": {}
+      },
+      "types": {
+        "PdfDocumentPagePartDeps": {},
+        "PdfEditToolConfig": {},
+        "PdfToolsSheetProps": {}
       }
     },
-    "client/src/features/content-viewer/pdf-adapter.ts": {
-      "files": {
-        "client/src/features/content-viewer/pdf-adapter.ts": {}
+    "client/src/features/content-viewer/utils/pdf-resolve.ts": {
+      "exports": {
+        "isLocalFilePdfUrl": {}
       }
     },
-    "client/src/features/content-viewer/registry.ts": {
+    "client/src/features/content-viewer/utils/registry.ts": {
       "exports": {
         "selectViewerBackend": {},
         "viewerBackends": {}
       }
     },
-    "client/src/features/content-viewer/services/pdf-source.ts": {
-      "types": {
-        "PdfSourceServiceDeps": {}
-      }
-    },
-    "client/src/features/content-viewer/storage/pdf-native-menu-preference.ts": {
+    "client/src/features/content-viewer/utils/viewer-document-html.ts": {
       "exports": {
-        "PdfNativeMenuPreferenceStorage": {}
+        "INLINE_YOUTUBE_THEME_OVERRIDE_STYLES": {},
+        "INLINE_YOUTUBE_THEME_OVERRIDE_STYLES_ID": {},
+        "stripExecutableStoredHtml": {}
       }
     },
-    "client/src/features/content-viewer/storage/reader-notes-width.ts": {
+    "client/src/features/content-viewer/utils/web-resolve.ts": {
       "exports": {
-        "READER_NOTES_MAX_WIDTH": {},
-        "READER_NOTES_MIN_WIDTH": {},
-        "READER_NOTES_WIDTH_CSS_VAR": {},
-        "ReaderNotesWidthStorage": {},
-        "clampReaderNotesWidth": {}
-      }
-    },
-    "client/src/features/content-viewer/types.ts": {
-      "types": {
-        "PdfToolbarHistoryState": {},
-        "PdfToolbarPageSettingsState": {},
-        "PdfToolbarSearchState": {},
-        "PdfToolbarZoomPreset": {},
-        "ViewerAdapter": {},
-        "ViewerAdapterCapabilities": {}
-      }
-    },
-    "client/src/features/content-viewer/ui/page-document-helpers.ts": {
-      "exports": {
-        "canCustomizeAskAIForViewerUser": {},
-        "getYoutubeEntityVideoId": {}
-      }
-    },
-    "client/src/features/context-sidebar/ui/hover-boundary-context.tsx": {
-      "exports": {
-        "useContextSidebarHoverBoundary": {},
-        "useRegisterContextSidebarHoverBoundary": {}
-      }
-    },
-    "client/src/features/contextual-actions/ui/index.tsx": {
-      "exports": {
-        "ContextualActionFooter": {}
+        "buildLiveWebViewerProxyFrameUrl": {},
+        "getWebViewerProxyBaseUrl": {}
       },
       "types": {
-        "ContextualActionFooterProps": {},
-        "ContextualActionHeaderProps": {}
+        "WebViewerLiveProxyDocument": {},
+        "WebViewerPageMetadata": {},
+        "WebViewerSnapshotDocument": {}
+      }
+    },
+    "client/src/features/core/live/content-script/types.ts": {
+      "types": {
+        "UnsavedState": {}
+      }
+    },
+    "client/src/features/core/live/latex-renderer/dynamic.ts": {
+      "exports": {
+        "DynamicLatexRendererLogic": {}
+      }
+    },
+    "client/src/features/core/live/services/content-script/types.ts": {
+      "types": {
+        "SiteContentScriptServices": {}
+      }
+    },
+    "client/src/features/core/live/services/content-script/ui-services.ts": {
+      "exports": {
+        "setupUIServices": {}
+      }
+    },
+    "client/src/features/core/live/setup-onboarding-offer.ts": {
+      "files": {
+        "client/src/features/core/live/setup-onboarding-offer.ts": {}
+      }
+    },
+    "client/src/features/core/live/setup/database-client.ts": {
+      "exports": {
+        "ANONYMOUS_LANDING_DEMO_AUTH_STORAGE_KEY": {},
+        "LANDING_DEMO_AUTH_STORAGE_KEY": {},
+        "normalizeMobileWebViewLocalUrl": {}
+      }
+    },
+    "client/src/features/core/live/ui/content-script-context-provider.tsx": {
+      "exports": {
+        "CSContext": {},
+        "useCSContext": {}
+      }
+    },
+    "client/src/features/core/live/ui/lazy-ui-modules.ts": {
+      "exports": {
+        "createLazyUIModule": {}
+      }
+    },
+    "client/src/features/core/live/ui/options-script-context-provider.tsx": {
+      "exports": {
+        "OptionsContext": {}
+      }
+    },
+    "client/src/features/core/live/ui/types.ts": {
+      "types": {
+        "DashboardMentionEvent": {},
+        "DashboardMentionRouting": {},
+        "DashboardMentionTarget": {},
+        "DashboardRouteEvent": {},
+        "DashboardRouterEvent": {}
+      }
+    },
+    "client/src/features/core/live/ui/ui-capabilities.tsx": {
+      "exports": {
+        "HighlightingTooltip": {},
+        "ResultTemplateEditor": {}
+      },
+      "types": {
+        "SearchSelectionController": {}
       }
     },
     "client/src/features/core/logic/keep-unchanged.ts": {
       "exports": {
         "mergeById": {},
         "removeIds": {}
+      }
+    },
+    "client/src/features/core/storage/dashboard-benchmark-preference-storage.ts": {
+      "exports": {
+        "DashboardBenchmarkPreferenceStorage": {}
       }
     },
     "client/src/features/core/ui/browser-device-types.ts": {
@@ -1014,11 +1011,38 @@
         "ConfirmationRequest": {}
       }
     },
+    "client/src/features/core/ui/components/context-sidebar/hover-boundary-context.tsx": {
+      "exports": {
+        "useContextSidebarHoverBoundary": {},
+        "useRegisterContextSidebarHoverBoundary": {}
+      }
+    },
+    "client/src/features/core/ui/components/date-time-picker/index.tsx": {
+      "exports": {
+        "areSearchFilterDatesOnSameDay": {},
+        "buildSearchFilterCalendarGrid": {},
+        "formatSearchFilterDateTimeValue": {},
+        "formatSearchFilterDateValue": {},
+        "getCurrentSearchFilterDate": {},
+        "padDateTimeSegment": {},
+        "parseSearchFilterDateTimeValue": {},
+        "parseSearchFilterDateValue": {}
+      }
+    },
     "client/src/features/core/ui/components/emoji-picker/index.tsx": {
       "exports": {
         "EmojiPickerCategoryHeader": {},
         "EmojiPickerEmoji": {},
         "EmojiPickerRow": {}
+      }
+    },
+    "client/src/features/core/ui/components/feature-flag/index.tsx": {
+      "exports": {
+        "FeatureFlagGate": {},
+        "useFeatureFlagWithLogic": {}
+      },
+      "types": {
+        "FeatureFlagGateProps": {}
       }
     },
     "client/src/features/core/ui/components/key-display/index.tsx": {
@@ -1074,6 +1098,33 @@
         "OverlayPlacement": {}
       }
     },
+    "client/src/features/core/ui/components/profile-card/index.tsx": {
+      "exports": {
+        "LinkifiedProfileBioText": {}
+      }
+    },
+    "client/src/features/core/ui/components/profile-card/profile-card-social-rows.ts": {
+      "exports": {
+        "normalizeExternalUrl": {}
+      }
+    },
+    "client/src/features/core/ui/components/resource-picker/index.tsx": {
+      "types": {
+        "ResourcePickerMode": {},
+        "ResourcePickerRowType": {},
+        "ResourcePickerSwitcherConfig": {}
+      }
+    },
+    "client/src/features/core/ui/components/resource-picker/resource-picker-list-logic.ts": {
+      "types": {
+        "ResourcePickerListDependencies": {}
+      }
+    },
+    "client/src/features/core/ui/components/resource-picker/types.ts": {
+      "types": {
+        "ResourcePickerRowType": {}
+      }
+    },
     "client/src/features/core/ui/components/resource-row/index.tsx": {
       "types": {
         "ResourceRowItemType": {},
@@ -1127,6 +1178,29 @@
         "RuleNot": {}
       }
     },
+    "client/src/features/core/ui/components/shared-composer/composer.tsx": {
+      "exports": {
+        "UNIFIED_CHAT_COMPOSER_MIN_HEIGHT": {}
+      }
+    },
+    "client/src/features/core/ui/components/shared-composer/types.ts": {
+      "duplicates": {
+        "DEFAULT_AGENT_CHAT_EDITOR_ID|DEFAULT_AI_CHAT_EDITOR_ID": {},
+        "DEFAULT_AGENT_CHAT_EDITOR_NAMESPACE|DEFAULT_AI_CHAT_EDITOR_NAMESPACE": {},
+        "getAgentChatEditorId|getAiChatEditorId": {}
+      },
+      "exports": {
+        "DEFAULT_AGENT_CHAT_EDITOR_NAMESPACE": {},
+        "DEFAULT_AI_CHAT_EDITOR_ID": {},
+        "DEFAULT_AI_CHAT_EDITOR_NAMESPACE": {},
+        "getAgentChatEditorId": {}
+      }
+    },
+    "client/src/features/core/ui/components/shared-composer/unified-ask-search-surface-frame.layout.ts": {
+      "files": {
+        "client/src/features/core/ui/components/shared-composer/unified-ask-search-surface-frame.layout.ts": {}
+      }
+    },
     "client/src/features/core/ui/components/supported-content-pills/index.tsx": {
       "exports": {
         "SUPPORTED_CONTENT_PILLS": {}
@@ -1138,16 +1212,6 @@
     "client/src/features/core/ui/components/user-profile-identity/index.tsx": {
       "types": {
         "UserProfileIdentityComponent": {}
-      }
-    },
-    "client/src/features/core/ui/device-info.ts": {
-      "exports": {
-        "__resetBrowserDeviceInfoForTests": {},
-        "isBrowserTouchDevice": {},
-        "isTabletSizedViewport": {}
-      },
-      "types": {
-        "NativeMobileDeviceType": {}
       }
     },
     "client/src/features/core/ui/error-fallbacks.tsx": {
@@ -1211,62 +1275,133 @@
         "client/src/features/core/ui/ui-test-id.ts": {}
       }
     },
+    "client/src/features/core/utils/annotation-colors/anonymous-user-color.ts": {
+      "exports": {
+        "ANONYMOUS_USER_COLOR_PALETTE": {}
+      }
+    },
+    "client/src/features/core/utils/annotation-export.ts": {
+      "exports": {
+        "getAnnotationExportSeparator": {}
+      }
+    },
+    "client/src/features/core/utils/api-url.ts": {
+      "exports": {
+        "PRODUCTION_MEMEX_PUBLIC_ORIGIN": {}
+      },
+      "types": {
+        "GlobalWithSidebarRuntimeConfig": {}
+      }
+    },
+    "client/src/features/core/utils/blob-utils.browser.ts": {
+      "exports": {
+        "base64ToBlob": {},
+        "base64ToBytes": {},
+        "bytesToBase64": {}
+      }
+    },
+    "client/src/features/core/utils/color-conversion.ts": {
+      "exports": {
+        "getContrastColor": {},
+        "getLuminance": {}
+      }
+    },
+    "client/src/features/core/utils/color-with-alpha.ts": {
+      "files": {
+        "client/src/features/core/utils/color-with-alpha.ts": {}
+      }
+    },
+    "client/src/features/core/utils/content-entity-cache.ts": {
+      "exports": {
+        "flattenLoadedContentEntities": {}
+      }
+    },
+    "client/src/features/core/utils/dashboard-view-state.ts": {
+      "types": {
+        "DashboardLayoutMode": {}
+      }
+    },
+    "client/src/features/core/utils/device-info.ts": {
+      "exports": {
+        "__resetBrowserDeviceInfoForTests": {},
+        "isBrowserTouchDevice": {},
+        "isTabletSizedViewport": {}
+      },
+      "types": {
+        "NativeMobileDeviceType": {}
+      }
+    },
+    "client/src/features/core/utils/env.ts": {
+      "exports": {
+        "isProduction": {}
+      }
+    },
+    "client/src/features/core/utils/featurebase-url.ts": {
+      "exports": {
+        "FEATUREBASE_FEEDBACK_URL": {},
+        "FEATUREBASE_HELP_URL": {}
+      }
+    },
+    "client/src/features/core/utils/import-pdf-to-library.ts": {
+      "exports": {
+        "getSyntheticLocalPdfUrl": {}
+      }
+    },
+    "client/src/features/core/utils/indexed-db-adapter.ts": {
+      "exports": {
+        "INDEXED_DB_UNAVAILABLE_ERROR": {},
+        "IndexedDbUnavailableError": {}
+      },
+      "types": {
+        "IndexedDbIndexConfig": {}
+      }
+    },
+    "client/src/features/core/utils/latex-renderer/static.ts": {
+      "files": {
+        "client/src/features/core/utils/latex-renderer/static.ts": {}
+      }
+    },
+    "client/src/features/core/utils/memex-handle-profile-edit.ts": {
+      "exports": {
+        "getMemexHandleProfileEditError": {}
+      }
+    },
+    "client/src/features/core/utils/memex-url-utils.ts": {
+      "exports": {
+        "isKnownMemexHostname": {}
+      }
+    },
+    "client/src/features/core/utils/native-title.ts": {
+      "exports": {
+        "shouldShowNativeTitle": {}
+      }
+    },
+    "client/src/features/core/utils/open-in-viewer.ts": {
+      "exports": {
+        "canOpenContentInViewer": {},
+        "isViewerRouteUrl": {}
+      }
+    },
+    "client/src/features/core/utils/overlay-stack.ts": {
+      "exports": {
+        "OVERLAY_STACK_BASE_Z_INDEX": {}
+      }
+    },
     "client/src/features/core/utils/pdf-xmp.ts": {
       "exports": {
         "extractPdfXmpPacket": {}
       }
     },
-    "client/src/features/dashboard/action-bar/layout.ts": {
+    "client/src/features/core/utils/social-media/instagram-media.ts": {
       "exports": {
-        "DASHBOARD_ACTION_BAR_WIDTH": {},
-        "MOBILE_SIDEBAR_ACTION_BAR_WIDTH": {}
+        "extractInstagramImageMediaEntries": {},
+        "extractInstagramVideoMediaEntries": {},
+        "extractInstagramVideoThumbnailEntries": {}
       }
     },
-    "client/src/features/dashboard/event-router.ts": {
+    "client/src/features/core/utils/social-media/youtube-media-urls.ts": {
       "exports": {
-        "getLastActiveDashboardEditorId": {},
-        "getLastActiveDashboardEditorIdForPrefix": {}
-      },
-      "types": {
-        "DashboardMentionRouting": {},
-        "DashboardMentionTarget": {},
-        "EditorCommandPostAction": {},
-        "EditorCommandRouting": {},
-        "EditorCommandTarget": {},
-        "EditorOperation": {}
-      }
-    },
-    "client/src/features/dashboard/grok-plugin-install-url.ts": {
-      "exports": {
-        "GROK_BUILD_INSTALL_URL": {},
-        "MEMEX_GROK_PLUGIN_INSTALL_URL": {}
-      }
-    },
-    "client/src/features/dashboard/import-progress-model.ts": {
-      "types": {
-        "DashboardImportProgressFailedItem": {},
-        "DashboardImportProgressJob": {}
-      }
-    },
-    "client/src/features/dashboard/state-cache.ts": {
-      "exports": {
-        "normalizeDashboardOpenRoutes": {}
-      },
-      "types": {
-        "DashboardActiveSidebarStateCache": {},
-        "DashboardContentScope": {},
-        "DashboardFilterSidebarMode": {},
-        "DashboardSearchDepthMode": {},
-        "DashboardSearchFiltersCache": {},
-        "DashboardSearchMode": {},
-        "FilterSidebarGroupKey": {},
-        "SearchFilterRelativeTimeRange": {},
-        "TagFilterMatchMode": {}
-      }
-    },
-    "client/src/features/dashboard/storage/benchmark-preference.ts": {
-      "exports": {
-        "DashboardBenchmarkPreferenceStorage": {}
+        "getYoutubeChannelCardAvatarUrl": {}
       }
     },
     "client/src/features/dashboard/ui/action-bar/index.tsx": {
@@ -1317,10 +1452,30 @@
         "SaveAnywherePromptLogicDependencies": {}
       }
     },
+    "client/src/features/dashboard/utils/action-bar-layout.ts": {
+      "exports": {
+        "DASHBOARD_ACTION_BAR_WIDTH": {},
+        "MOBILE_SIDEBAR_ACTION_BAR_WIDTH": {}
+      }
+    },
     "client/src/features/dashboard/utils/dashboard-kindle-import-types.ts": {
       "types": {
         "DashboardKindleImportCapability": {},
         "DashboardPreparedKindleImport": {}
+      }
+    },
+    "client/src/features/dashboard/utils/event-router.ts": {
+      "exports": {
+        "getLastActiveDashboardEditorId": {},
+        "getLastActiveDashboardEditorIdForPrefix": {}
+      },
+      "types": {
+        "DashboardMentionRouting": {},
+        "DashboardMentionTarget": {},
+        "EditorCommandPostAction": {},
+        "EditorCommandRouting": {},
+        "EditorCommandTarget": {},
+        "EditorOperation": {}
       }
     },
     "client/src/features/dashboard/utils/get-dashboard-view-state.ts": {
@@ -1329,48 +1484,33 @@
         "DashboardViewState": {}
       }
     },
-    "client/src/features/demo-mode/config.ts": {
+    "client/src/features/dashboard/utils/import-progress-model.ts": {
+      "types": {
+        "DashboardImportProgressFailedItem": {},
+        "DashboardImportProgressJob": {}
+      }
+    },
+    "client/src/features/dashboard/utils/state-cache.ts": {
+      "exports": {
+        "normalizeDashboardOpenRoutes": {}
+      },
+      "types": {
+        "DashboardActiveSidebarStateCache": {},
+        "DashboardContentScope": {},
+        "DashboardFilterSidebarMode": {},
+        "DashboardSearchDepthMode": {},
+        "DashboardSearchFiltersCache": {},
+        "DashboardSearchMode": {},
+        "FilterSidebarGroupKey": {},
+        "SearchFilterRelativeTimeRange": {},
+        "TagFilterMatchMode": {}
+      }
+    },
+    "client/src/features/demo-mode/utils/config.ts": {
       "exports": {
         "appendDemoModeParams": {},
         "buildLandingDemoPricingPath": {},
         "getLandingDemoConversionUserId": {}
-      }
-    },
-    "client/src/features/demo-mode/session.ts": {
-      "exports": {
-        "isAuthSessionPayload": {}
-      }
-    },
-    "client/src/features/editor-copy/serialization.ts": {
-      "exports": {
-        "formatEditorContentToHtml": {},
-        "formatEditorContentToMarkdown": {}
-      },
-      "types": {
-        "EditorCopyContent": {},
-        "EditorCopyReference": {},
-        "EditorCopyReferenceResolver": {}
-      }
-    },
-    "client/src/features/editor-copy/ui/editor-copy-logic.ts": {
-      "types": {
-        "EditorCopyLogicProps": {}
-      }
-    },
-    "client/src/features/editor/dropped-image-utils.ts": {
-      "exports": {
-        "UNSUPPORTED_IMAGE_DROP_MESSAGE": {}
-      }
-    },
-    "client/src/features/editor/extensions/inline-chip-keys-extension.ts": {
-      "exports": {
-        "INLINE_CHIP_NODE_NAMES": {},
-        "INLINE_CHIP_RANGE_SELECTED_CLASS": {}
-      }
-    },
-    "client/src/features/editor/extensions/offscreen-mathematics-extension.ts": {
-      "duplicates": {
-        "Mathematics|default": {}
       }
     },
     "client/src/features/editor/initialize-editor-reference.ts": {
@@ -1383,27 +1523,12 @@
         "client/src/features/editor/nodes.tsx": {}
       }
     },
-    "client/src/features/editor/t3-composer-keyboard.ts": {
-      "exports": {
-        "stepCaretAcrossStyledEdge": {}
-      }
-    },
-    "client/src/features/editor/t3-composer-undo-grouping.ts": {
-      "exports": {
-        "groupUndoByChangeKind": {}
-      }
-    },
     "client/src/features/editor/ui/node-class-names.ts": {
       "duplicates": {
         "referencePrimaryActionStyles|primary": {}
       },
       "exports": {
         "referencePrimaryActionStyles": {}
-      }
-    },
-    "client/src/features/editor/ui/nodes-logic.ts": {
-      "exports": {
-        "AddContentTagReferenceLogic": {}
       }
     },
     "client/src/features/editor/ui/nodes.tsx": {
@@ -1413,21 +1538,40 @@
         "seekTranscriptReferenceOnCurrentPage": {}
       }
     },
+    "client/src/features/editor/ui/text-selector-pill-logic.ts": {
+      "exports": {
+        "AddContentTagReferenceLogic": {}
+      }
+    },
+    "client/src/features/editor/utils/dropped-image-utils.ts": {
+      "exports": {
+        "UNSUPPORTED_IMAGE_DROP_MESSAGE": {}
+      }
+    },
+    "client/src/features/editor/utils/extensions/inline-chip-keys-extension.ts": {
+      "exports": {
+        "INLINE_CHIP_NODE_NAMES": {},
+        "INLINE_CHIP_RANGE_SELECTED_CLASS": {}
+      }
+    },
+    "client/src/features/editor/utils/extensions/offscreen-mathematics-extension.ts": {
+      "duplicates": {
+        "Mathematics|default": {}
+      }
+    },
+    "client/src/features/editor/utils/t3-composer-keyboard.ts": {
+      "exports": {
+        "stepCaretAcrossStyledEdge": {}
+      }
+    },
+    "client/src/features/editor/utils/t3-composer-undo-grouping.ts": {
+      "exports": {
+        "groupUndoByChangeKind": {}
+      }
+    },
     "client/src/features/entitlements/logic/onboarding-offer-background-logic.ts": {
       "files": {
         "client/src/features/entitlements/logic/onboarding-offer-background-logic.ts": {}
-      }
-    },
-    "client/src/features/entitlements/logic/onboarding-offer-types.ts": {
-      "types": {
-        "OnboardingOfferBackgroundRemoteInterface": {}
-      }
-    },
-    "client/src/features/entitlements/onboarding-offer-types.ts": {
-      "exports": {
-        "ONBOARDING_OFFER_DURATION_MS": {},
-        "ONBOARDING_OFFER_STARTED_AT_STORAGE_KEY": {},
-        "ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY": {}
       }
     },
     "client/src/features/entitlements/storage/onboarding-offer-storage.ts": {
@@ -1499,9 +1643,16 @@
         "isIOSMobileAppWebView": {}
       }
     },
-    "client/src/features/entitlements/utils/setup-onboarding-offer.ts": {
-      "files": {
-        "client/src/features/entitlements/utils/setup-onboarding-offer.ts": {}
+    "client/src/features/entitlements/utils/onboarding-offer-remote-interface.ts": {
+      "types": {
+        "OnboardingOfferBackgroundRemoteInterface": {}
+      }
+    },
+    "client/src/features/entitlements/utils/onboarding-offer.ts": {
+      "exports": {
+        "ONBOARDING_OFFER_DURATION_MS": {},
+        "ONBOARDING_OFFER_STARTED_AT_STORAGE_KEY": {},
+        "ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY": {}
       }
     },
     "client/src/features/external-agent-handoff/logic.ts": {
@@ -1516,23 +1667,10 @@
         "AgentPluginSetupStep": {}
       }
     },
-    "client/src/features/feature-flags/ui/index.tsx": {
+    "client/src/features/external-agent-handoff/utils/grok-plugin-install-url.ts": {
       "exports": {
-        "FeatureFlagGate": {},
-        "useFeatureFlagWithLogic": {}
-      },
-      "types": {
-        "FeatureFlagGateProps": {}
-      }
-    },
-    "client/src/features/global-ui-state/index.ts": {
-      "exports": {
-        "OVERLAY_STACK_BASE_Z_INDEX": {}
-      }
-    },
-    "client/src/features/global-ui-state/storage/index.ts": {
-      "types": {
-        "GlobalUIStorageInterface": {}
+        "GROK_BUILD_INSTALL_URL": {},
+        "MEMEX_GROK_PLUGIN_INSTALL_URL": {}
       }
     },
     "client/src/features/global-ui-state/storage/types.ts": {
@@ -1547,7 +1685,7 @@
         "ContentScriptLoadReader": {}
       }
     },
-    "client/src/features/global-ui-state/ui/base-logic.ts": {
+    "client/src/features/global-ui-state/ui/base-global-ui-logic.ts": {
       "exports": {
         "OVERLAY_STACK_BASE_Z_INDEX": {}
       },
@@ -1593,12 +1731,6 @@
         "FullScreenOverlayProviderProps": {}
       }
     },
-    "client/src/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state.ts": {
-      "types": {
-        "FullScreenOverlayState": {},
-        "FullScreenOverlayStoreContract": {}
-      }
-    },
     "client/src/features/global-ui-state/ui/pending-url-import.ts": {
       "exports": {
         "extractEntityCandidateUrls": {},
@@ -1614,6 +1746,17 @@
     "client/src/features/global-ui-state/ui/tracking-proxy.ts": {
       "files": {
         "client/src/features/global-ui-state/ui/tracking-proxy.ts": {}
+      }
+    },
+    "client/src/features/global-ui-state/utils/extract-page-metadata.ts": {
+      "exports": {
+        "waitForTwitterTitle": {},
+        "waitForYouTubeMetadata": {}
+      }
+    },
+    "client/src/features/global-ui-state/utils/wait-for-cache-notes.ts": {
+      "files": {
+        "client/src/features/global-ui-state/utils/wait-for-cache-notes.ts": {}
       }
     },
     "client/src/features/help/featurebase-boot.js": {
@@ -1652,12 +1795,7 @@
         "FeaturebaseUser": {}
       }
     },
-    "client/src/features/icons/icon.tsx": {
-      "types": {
-        "IconProps": {}
-      }
-    },
-    "client/src/features/icons/index.ts": {
+    "client/src/features/icons/ui/index.ts": {
       "exports": {
         "ArrowDownIcon": {},
         "MessageSquarePlusIcon": {},
@@ -1665,7 +1803,12 @@
         "StickyNoteIcon": {}
       }
     },
-    "client/src/features/image-support/allowed-remote-image-hosts.ts": {
+    "client/src/features/image-support/ui/use-resolved-image-candidate.ts": {
+      "types": {
+        "ResolvedImageCandidateChange": {}
+      }
+    },
+    "client/src/features/image-support/utils/allowed-remote-image-hosts.ts": {
       "exports": {
         "ALLOWED_REMOTE_IMAGE_HOST_PATTERNS": {},
         "getAllowedRemoteImageCspOrigins": {},
@@ -1674,42 +1817,15 @@
         "isPublicWebsiteFaviconCandidateUrl": {}
       }
     },
-    "client/src/features/image-support/logic/types.ts": {
+    "client/src/features/images/logic/types.ts": {
       "types": {
         "ResolveImageDownloadUrlParams": {},
         "ResolveImageDownloadUrlResult": {}
       }
     },
-    "client/src/features/image-support/ui/use-resolved-image-candidate.ts": {
-      "types": {
-        "ResolvedImageCandidateChange": {}
-      }
-    },
-    "client/src/features/image-support/utils/compress-upload-image.ts": {
+    "client/src/features/images/utils/compress-upload-image.ts": {
       "exports": {
         "compressUploadImageInput": {}
-      }
-    },
-    "client/src/features/in-page-ui/phone-shell/types.ts": {
-      "types": {
-        "PhoneShellBarsPlacement": {}
-      }
-    },
-    "client/src/features/in-page-ui/phone-shell/ui/index.tsx": {
-      "exports": {
-        "PHONE_SHELL_ROUTE_SHEET_HEIGHT": {},
-        "PhoneShellBars": {}
-      },
-      "types": {
-        "PhoneShellBarsPlacement": {},
-        "PhoneShellBarsProps": {},
-        "PhoneShellMenuItem": {},
-        "ReaderDocumentPagePart": {}
-      }
-    },
-    "client/src/features/in-page-ui/shadow-dom-mount.tsx": {
-      "exports": {
-        "shouldSkipContentScriptMount": {}
       }
     },
     "client/src/features/in-page-ui/sidebar-runtime/index.tsx": {
@@ -1730,6 +1846,28 @@
     "client/src/features/in-page-ui/ui/highlighting-tooltip/index.tsx": {
       "exports": {
         "getHighlightingTooltipPlacement": {}
+      }
+    },
+    "client/src/features/in-page-ui/ui/phone-shell/index.tsx": {
+      "exports": {
+        "PHONE_SHELL_ROUTE_SHEET_HEIGHT": {},
+        "PhoneShellBars": {}
+      },
+      "types": {
+        "PhoneShellBarsPlacement": {},
+        "PhoneShellBarsProps": {},
+        "PhoneShellMenuItem": {},
+        "ReaderDocumentPagePart": {}
+      }
+    },
+    "client/src/features/in-page-ui/ui/phone-shell/types.ts": {
+      "types": {
+        "PhoneShellBarsPlacement": {}
+      }
+    },
+    "client/src/features/in-page-ui/ui/shadow-dom-mount.tsx": {
+      "exports": {
+        "shouldSkipContentScriptMount": {}
       }
     },
     "client/src/features/in-page-ui/ui/sidebar/index.tsx": {
@@ -1773,27 +1911,6 @@
         "YouTubeInjectionLogicDependencies": {}
       }
     },
-    "client/src/features/indexed-db/storage/index.ts": {
-      "exports": {
-        "INDEXED_DB_UNAVAILABLE_ERROR": {},
-        "IndexedDbUnavailableError": {}
-      },
-      "types": {
-        "IndexedDbIndexConfig": {}
-      }
-    },
-    "client/src/features/instagram/content-script/index.ts": {
-      "types": {
-        "InstagramContentScriptInteractionEvent": {}
-      }
-    },
-    "client/src/features/instagram/utils/media.ts": {
-      "exports": {
-        "extractInstagramImageMediaEntries": {},
-        "extractInstagramVideoMediaEntries": {},
-        "extractInstagramVideoThumbnailEntries": {}
-      }
-    },
     "client/src/features/keyboard-shortcuts/ui/key-display.tsx": {
       "types": {
         "KeyDisplayProps": {}
@@ -1809,6 +1926,14 @@
         "isFormElement": {}
       }
     },
+    "client/src/features/keyboard-shortcuts/utils/editor-voice-input.ts": {
+      "exports": {
+        "EDITOR_VOICE_INPUT_SHORTCUT_REQUEST_EVENT": {}
+      },
+      "types": {
+        "EditorVoiceInputShortcutRequestDetail": {}
+      }
+    },
     "client/src/features/keyboard-shortcuts/utils/key-display.ts": {
       "files": {
         "client/src/features/keyboard-shortcuts/utils/key-display.ts": {}
@@ -1817,12 +1942,6 @@
     "client/src/features/kindle-clippings/storage/index.ts": {
       "types": {
         "KindleClippingsToolStorageInterface": {}
-      }
-    },
-    "client/src/features/kindle-import/auth-intent.ts": {
-      "exports": {
-        "KINDLE_IMPORT_AUTH_QUERY_PARAM": {},
-        "KINDLE_IMPORT_AUTH_QUERY_VALUE": {}
       }
     },
     "client/src/features/kindle-import/content-script/login-complete-overlay-logic.ts": {
@@ -1869,11 +1988,6 @@
         "client/src/features/local-storage/services/index.ts": {}
       }
     },
-    "client/src/features/local-storage/storage/index.ts": {
-      "types": {
-        "BrowserStorageArea": {}
-      }
-    },
     "client/src/features/media-transcription/ui/sidebar-view/index.tsx": {
       "files": {
         "client/src/features/media-transcription/ui/sidebar-view/index.tsx": {}
@@ -1900,11 +2014,6 @@
     "client/src/features/media-transcription/ui/video-actionbutton/video-transcription-logic.ts": {
       "types": {
         "VideoMetadata": {}
-      }
-    },
-    "client/src/features/media-transcription/utils/social-post-video.ts": {
-      "exports": {
-        "TRANSCRIBED_SOCIAL_VIDEO_POST_TYPES": {}
       }
     },
     "client/src/features/mobile-bottom-sheet/logic.ts": {
@@ -1939,12 +2048,21 @@
         "DEFAULT_NOTES_EDITOR_NAMESPACE": {}
       }
     },
-    "client/src/features/notes-list/shared-source-format.ts": {
+    "client/src/features/notes-list/utils/shared-source-format.ts": {
       "exports": {
         "formatSharedSourceDate": {}
       }
     },
-    "client/src/features/obsidian/sidebar-iframe-bridge.ts": {
+    "client/src/features/obsidian/utils/render-markdown-template.ts": {
+      "exports": {
+        "DEFAULT_RESULT_TEMPLATE_SETTING": {},
+        "normalizeResultTemplateSetting": {}
+      },
+      "types": {
+        "ResultTemplateContentType": {}
+      }
+    },
+    "client/src/features/obsidian/utils/sidebar-iframe-bridge.ts": {
       "exports": {
         "OBSIDIAN_OAUTH_CALLBACK_URL": {},
         "OBSIDIAN_SIDEBAR_DASHBOARD_PATH": {},
@@ -1968,14 +2086,6 @@
         "hasExtensionOffscreenRuntime": {}
       }
     },
-    "client/src/features/onboarding/download-target.ts": {
-      "exports": {
-        "getWebsiteDownloadText": {}
-      },
-      "types": {
-        "WebsiteDownloadPlatform": {}
-      }
-    },
     "client/src/features/onboarding/logic-plugin/registry.ts": {
       "exports": {
         "isOnboardingTutorialUrl": {},
@@ -1996,6 +2106,14 @@
     "client/src/features/onboarding/ui/resume-overlay-logic.ts": {
       "exports": {
         "ACTIVATION_INTRO_EXIT_DURATION_MS": {}
+      }
+    },
+    "client/src/features/onboarding/utils/download-target.ts": {
+      "exports": {
+        "getWebsiteDownloadText": {}
+      },
+      "types": {
+        "WebsiteDownloadPlatform": {}
       }
     },
     "client/src/features/page-interactions/logic/page-interactions-background-logic.ts": {
@@ -2038,19 +2156,6 @@
         "client/src/features/page-interactions/utils/constants.ts": {}
       }
     },
-    "client/src/features/permissions/services/index.ts": {
-      "types": {
-        "Deps": {}
-      }
-    },
-    "client/src/features/profile-card/common-exports.tsx": {
-      "exports": {
-        "LinkifiedProfileBioText": {}
-      },
-      "types": {
-        "ProfileCardProps": {}
-      }
-    },
     "client/src/features/profile-card/index.tsx": {
       "files": {
         "client/src/features/profile-card/index.tsx": {}
@@ -2066,16 +2171,6 @@
         "ProfileCardLogicDependencies": {}
       }
     },
-    "client/src/features/profile-card/ui/profile-card.tsx": {
-      "exports": {
-        "LinkifiedProfileBioText": {}
-      }
-    },
-    "client/src/features/profile-card/utils.ts": {
-      "exports": {
-        "normalizeExternalUrl": {}
-      }
-    },
     "client/src/features/prompt-templates/ui/prompt-template-composer-logic.ts": {
       "types": {
         "PromptTemplateComposerDependencies": {}
@@ -2089,6 +2184,14 @@
     "client/src/features/prompt-templates/ui/prompt-templates-logic.ts": {
       "types": {
         "Dependencies": {}
+      }
+    },
+    "client/src/features/reader-sidebar/utils/in-order-transcript-segments.ts": {
+      "exports": {
+        "parseContentProcessingTranscriptionProgress": {}
+      },
+      "types": {
+        "MediaTranscriptionProgress": {}
       }
     },
     "client/src/features/reddit/ui/index.tsx": {
@@ -2109,43 +2212,10 @@
         "RedditInjectionLogicDependencies": {}
       }
     },
-    "client/src/features/resource-picker/types.ts": {
-      "types": {
-        "ResourcePickerRowType": {}
-      }
-    },
-    "client/src/features/resource-picker/ui/index.tsx": {
-      "types": {
-        "ResourcePickerMode": {},
-        "ResourcePickerRowType": {},
-        "ResourcePickerSwitcherConfig": {}
-      }
-    },
-    "client/src/features/resource-picker/ui/resource-picker-list-logic.ts": {
-      "types": {
-        "ResourcePickerListDependencies": {}
-      }
-    },
-    "client/src/features/save-outbox/storage/index.ts": {
-      "types": {
-        "EnqueueSaveRequestParams": {},
-        "QueuedSaveRequest": {},
-        "SaveOutboxFunctionName": {},
-        "SaveOutboxSource": {}
-      }
-    },
     "client/src/features/save-outbox/storage/types.ts": {
       "types": {
         "SaveOutboxFunctionName": {},
         "SaveOutboxSource": {}
-      }
-    },
-    "client/src/features/search/index.ts": {
-      "exports": {
-        "openSearchResult": {}
-      },
-      "types": {
-        "OpenSearchResultContext": {}
       }
     },
     "client/src/features/search/storage/search-storage.ts": {
@@ -2320,6 +2390,11 @@
         "TWITTER_MENTION_PATTERN": {}
       }
     },
+    "client/src/features/search/ui/result-cards/utils/annotation-author-identity-logic.ts": {
+      "types": {
+        "AnnotationAuthorProfileLookup": {}
+      }
+    },
     "client/src/features/search/ui/result-cards/utils/keyboard-shortcuts.ts": {
       "exports": {
         "RESULT_CARD_EDITABLE_KEY_TARGET_SELECTOR": {},
@@ -2376,33 +2451,6 @@
         "getUserAvatarFallbackColor": {},
         "isCollectionReferenceId": {},
         "isLikelyPlaceholderYoutubePublishedAt": {}
-      }
-    },
-    "client/src/features/search/ui/result-cards/utils/view-logic.ts": {
-      "types": {
-        "AnnotationAuthorProfileLookup": {}
-      }
-    },
-    "client/src/features/search/ui/result-cards/youtube-utils.ts": {
-      "exports": {
-        "getYoutubeChannelCardAvatarUrl": {}
-      }
-    },
-    "client/src/features/search/ui/search-container/annotation-result-logic.ts": {
-      "types": {
-        "SearchAnnotationResultLogicDependencies": {}
-      }
-    },
-    "client/src/features/search/ui/search-container/date-time-picker.tsx": {
-      "exports": {
-        "areSearchFilterDatesOnSameDay": {},
-        "buildSearchFilterCalendarGrid": {},
-        "formatSearchFilterDateTimeValue": {},
-        "formatSearchFilterDateValue": {},
-        "getCurrentSearchFilterDate": {},
-        "padDateTimeSegment": {},
-        "parseSearchFilterDateTimeValue": {},
-        "parseSearchFilterDateValue": {}
       }
     },
     "client/src/features/search/ui/search-container/filter-sidebar-model.ts": {
@@ -2463,6 +2511,11 @@
         "buildMobileAppPromoUrl": {}
       }
     },
+    "client/src/features/search/ui/search-container/search-annotation-result-logic.ts": {
+      "types": {
+        "SearchAnnotationResultLogicDependencies": {}
+      }
+    },
     "client/src/features/search/ui/search-container/search-date-field-logic.ts": {
       "exports": {
         "searchDateValueToTimestamp": {},
@@ -2502,26 +2555,24 @@
         "getEntityDebugString": {}
       }
     },
-    "client/src/features/search/utils.ts": {
-      "exports": {
-        "extractTextFromHtml": {},
-        "getFaviconByUrl": {}
-      }
-    },
     "client/src/features/search/utils/dashboard-search-warm-up.ts": {
       "exports": {
         "SEARCH_WARM_UP_THROTTLE_MS": {}
       }
     },
-    "client/src/features/self-hosting/extension/server-update.ts": {
+    "client/src/features/search/utils/latex-segments.ts": {
       "exports": {
-        "isServerUpdateRequired": {}
+        "getStandaloneDisplayLatex": {}
+      },
+      "types": {
+        "LatexSegment": {},
+        "TextSegment": {}
       }
     },
-    "client/src/features/self-hosting/profiles.ts": {
+    "client/src/features/search/utils/search-snippets.ts": {
       "exports": {
-        "MEMEX_ACTIVE_BACKEND_PROFILE_STORAGE_KEY": {},
-        "memexBackendProfileSchema": {}
+        "extractTextFromHtml": {},
+        "getFaviconByUrl": {}
       }
     },
     "client/src/features/self-hosting/ui/ai-search-setup/logic.ts": {
@@ -2544,9 +2595,15 @@
         "client/src/features/self-hosting/ui/update-overlay/self-hosting-update-overlay-logic.ts": {}
       }
     },
-    "client/src/features/settings/logic-plugin/index.ts": {
-      "types": {
-        "XSyncSettingsStatus": {}
+    "client/src/features/self-hosting/utils/extension/server-update.ts": {
+      "exports": {
+        "isServerUpdateRequired": {}
+      }
+    },
+    "client/src/features/self-hosting/utils/profiles.ts": {
+      "exports": {
+        "MEMEX_ACTIVE_BACKEND_PROFILE_STORAGE_KEY": {},
+        "memexBackendProfileSchema": {}
       }
     },
     "client/src/features/settings/ui/billing-helpers.ts": {
@@ -2583,32 +2640,14 @@
         "client/src/features/settings/ui/pages/general.tsx": {}
       }
     },
-    "client/src/features/settings/ui/view-logic.ts": {
+    "client/src/features/settings/ui/settings-global-plugin.ts": {
+      "types": {
+        "XSyncSettingsStatus": {}
+      }
+    },
+    "client/src/features/settings/ui/settings-view-logic.ts": {
       "types": {
         "SettingsViewSettingsActions": {}
-      }
-    },
-    "client/src/features/shared-composer/types.ts": {
-      "duplicates": {
-        "DEFAULT_AGENT_CHAT_EDITOR_ID|DEFAULT_AI_CHAT_EDITOR_ID": {},
-        "DEFAULT_AGENT_CHAT_EDITOR_NAMESPACE|DEFAULT_AI_CHAT_EDITOR_NAMESPACE": {},
-        "getAgentChatEditorId|getAiChatEditorId": {}
-      },
-      "exports": {
-        "DEFAULT_AGENT_CHAT_EDITOR_NAMESPACE": {},
-        "DEFAULT_AI_CHAT_EDITOR_ID": {},
-        "DEFAULT_AI_CHAT_EDITOR_NAMESPACE": {},
-        "getAgentChatEditorId": {}
-      }
-    },
-    "client/src/features/shared-composer/ui/composer.tsx": {
-      "exports": {
-        "UNIFIED_CHAT_COMPOSER_MIN_HEIGHT": {}
-      }
-    },
-    "client/src/features/shared-composer/ui/unified-ask-search-surface-frame.layout.ts": {
-      "files": {
-        "client/src/features/shared-composer/ui/unified-ask-search-surface-frame.layout.ts": {}
       }
     },
     "client/src/features/sharing/ui/hero-icon-marquee-background.tsx": {
@@ -2642,6 +2681,22 @@
         "buildPublicInviteUrl": {}
       }
     },
+    "client/src/features/social-media/utils/extract-twitter-metadata.ts": {
+      "exports": {
+        "getTwitterProfileIdFromUrl": {}
+      }
+    },
+    "client/src/features/social-media/utils/social-post-video.ts": {
+      "exports": {
+        "TRANSCRIBED_SOCIAL_VIDEO_POST_TYPES": {}
+      }
+    },
+    "client/src/features/social-media/utils/timeline-scroll-anchor.ts": {
+      "exports": {
+        "isTwitterHomeTimelineUrl": {},
+        "restoreTwitterTimelineScrollAnchor": {}
+      }
+    },
     "client/src/features/substack-import/logic/types.ts": {
       "types": {
         "SubstackImportProgressCounts": {},
@@ -2651,11 +2706,6 @@
     "client/src/features/substack-import/ui/start-import-flow.ts": {
       "files": {
         "client/src/features/substack-import/ui/start-import-flow.ts": {}
-      }
-    },
-    "client/src/features/svg-renderer/index.tsx": {
-      "files": {
-        "client/src/features/svg-renderer/index.tsx": {}
       }
     },
     "client/src/features/svg-renderer/services/svg-renderer-service.ts": {
@@ -2683,15 +2733,15 @@
         "client/src/features/svg-renderer/ui/svg-renderer-logic.ts": {}
       }
     },
-    "client/src/features/tag-picker/logic-plugin/index.ts": {
-      "types": {
-        "TagsGlobalLogicPluginGlobalState": {}
-      }
-    },
     "client/src/features/tag-picker/ui/tag-picker-logic.ts": {
       "types": {
         "TagPickerContentEntityCache": {},
         "TagPickerFrozenListOrder": {}
+      }
+    },
+    "client/src/features/tag-picker/ui/tags-global-plugin.ts": {
+      "types": {
+        "TagsGlobalLogicPluginGlobalState": {}
       }
     },
     "client/src/features/tag-picker/ui/tree-model.ts": {
@@ -2703,7 +2753,7 @@
         "resolveContentEntityByAnyId": {}
       }
     },
-    "client/src/features/tag-picker/utils.ts": {
+    "client/src/features/tag-picker/utils/item-order.ts": {
       "exports": {
         "ItemOrderError": {},
         "MAX_KEY": {},
@@ -2716,38 +2766,9 @@
         "OrderedItemChange": {}
       }
     },
-    "client/src/features/twitter/utils.ts/extract-twitter-metadata.ts": {
-      "exports": {
-        "getTwitterProfileIdFromUrl": {}
-      }
-    },
-    "client/src/features/twitter/utils.ts/timeline-scroll-anchor.ts": {
-      "exports": {
-        "isTwitterHomeTimelineUrl": {},
-        "restoreTwitterTimelineScrollAnchor": {}
-      }
-    },
-    "client/src/features/ui-environment/device-info.ts": {
-      "exports": {
-        "__resetBrowserDeviceInfoForTests": {},
-        "isBrowserTouchDevice": {},
-        "isTabletSizedViewport": {}
-      },
+    "client/src/features/ui-environment/services/clipboard-service.ts": {
       "types": {
-        "BrowserOrientation": {},
-        "NativeMobileDeviceType": {},
-        "PointerInputType": {}
-      }
-    },
-    "client/src/features/ui-environment/host-environment.ts": {
-      "exports": {
-        "isNativeAppShell": {}
-      },
-      "types": {
-        "HostDeviceType": {},
-        "HostPresentation": {},
-        "NativeHostCapabilities": {},
-        "NativeHostInstance": {}
+        "ClipboardSelectionFallback": {}
       }
     },
     "client/src/features/ui-environment/types.ts": {
@@ -2763,26 +2784,9 @@
         "client/src/features/ui-theme/font-config.ts": {}
       }
     },
-    "client/src/features/ui-theme/font-loader.tsx": {
-      "exports": {
-        "getLocalFontFacesCss": {}
-      }
-    },
     "client/src/features/ui-theme/highlight-colors.ts": {
       "files": {
         "client/src/features/ui-theme/highlight-colors.ts": {}
-      }
-    },
-    "client/src/features/ui-theme/provider.tsx": {
-      "exports": {
-        "ThemeContext": {},
-        "ThemeStateContext": {},
-        "useThemeContext": {}
-      }
-    },
-    "client/src/features/ui-theme/shadow-root-styles.ts": {
-      "exports": {
-        "readUiCssVariable": {}
       }
     },
     "client/src/features/ui-theme/types.ts": {
@@ -2797,6 +2801,11 @@
         "getLocalFontFacesCss": {}
       }
     },
+    "client/src/features/ui-theme/ui/host-page-theme-logic.ts": {
+      "exports": {
+        "detectHostPageTheme": {}
+      }
+    },
     "client/src/features/ui-theme/ui/provider.tsx": {
       "duplicates": {
         "useThemeState|useThemeContext": {}
@@ -2807,15 +2816,15 @@
         "useThemeContext": {}
       }
     },
-    "client/src/features/ui-theme/user-colors.ts": {
+    "client/src/features/ui-theme/utils/shadow-root-styles.ts": {
       "exports": {
-        "ANONYMOUS_USER_COLOR_PALETTE": {},
-        "getUserColorTextColor": {}
+        "readUiCssVariable": {}
       }
     },
-    "client/src/features/user-data-migration/local-storage.ts": {
+    "client/src/features/ui-theme/utils/ui-theme-bootstrap.ts": {
       "exports": {
-        "V1_MIGRATION_STARTED_STORAGE_KEY": {}
+        "UI_THEME_LOCAL_STORAGE_FALLBACK_KEY": {},
+        "UI_THEME_SETTING_KEY": {}
       }
     },
     "client/src/features/user-data-migration/ui/banner.tsx": {
@@ -2832,6 +2841,11 @@
       "types": {
         "MigrationWizardLogicDeps": {},
         "MigrationWizardStep": {}
+      }
+    },
+    "client/src/features/user-data-migration/utils/local-storage.ts": {
+      "exports": {
+        "V1_MIGRATION_STARTED_STORAGE_KEY": {}
       }
     },
     "client/src/features/user-profile/types.ts": {
@@ -2868,11 +2882,6 @@
         "VideoMiniPlayerLogicEvents": {}
       }
     },
-    "client/src/features/views/shared-view-welcome/logic.ts": {
-      "files": {
-        "client/src/features/views/shared-view-welcome/logic.ts": {}
-      }
-    },
     "client/src/features/views/types.ts": {
       "types": {
         "ViewsRouteOperator": {},
@@ -2899,16 +2908,16 @@
         "ViewsRouteViewActionRequest": {}
       }
     },
+    "client/src/features/voice-input/ui/editor-voice-input/editor-voice-input-plugin.ts": {
+      "types": {
+        "EditorVoiceInputLogicInputs": {},
+        "EditorVoiceInputProcessingStage": {}
+      }
+    },
     "client/src/features/voice-input/ui/editor-voice-input/index.tsx": {
       "types": {
         "EditorVoiceInputAction": {},
         "EditorVoiceInputLogicDependencies": {}
-      }
-    },
-    "client/src/features/voice-input/ui/editor-voice-input/logic.ts": {
-      "types": {
-        "EditorVoiceInputLogicInputs": {},
-        "EditorVoiceInputProcessingStage": {}
       }
     },
     "client/src/features/youtube/logic/youtube-transcript-background-logic.ts": {
@@ -2919,166 +2928,6 @@
     "client/src/features/youtube/services/index.ts": {
       "files": {
         "client/src/features/youtube/services/index.ts": {}
-      }
-    },
-    "client/src/options-script/context-provider.tsx": {
-      "exports": {
-        "OptionsContext": {}
-      }
-    },
-    "client/src/services/clipboard.ts": {
-      "types": {
-        "ClipboardSelectionFallback": {}
-      }
-    },
-    "client/src/services/content-script/types.ts": {
-      "types": {
-        "SiteContentScriptServices": {}
-      }
-    },
-    "client/src/services/content-script/ui-services.ts": {
-      "exports": {
-        "setupUIServices": {}
-      }
-    },
-    "client/src/setup/api-url.ts": {
-      "exports": {
-        "PRODUCTION_MEMEX_PUBLIC_ORIGIN": {}
-      },
-      "types": {
-        "GlobalWithSidebarRuntimeConfig": {}
-      }
-    },
-    "client/src/setup/database-client.ts": {
-      "exports": {
-        "ANONYMOUS_LANDING_DEMO_AUTH_STORAGE_KEY": {},
-        "LANDING_DEMO_AUTH_STORAGE_KEY": {},
-        "normalizeMobileWebViewLocalUrl": {}
-      }
-    },
-    "client/src/ui-scripts/content-entity-cache.ts": {
-      "exports": {
-        "flattenLoadedContentEntities": {}
-      }
-    },
-    "client/src/ui-scripts/events/editor-voice-input.ts": {
-      "exports": {
-        "EDITOR_VOICE_INPUT_SHORTCUT_REQUEST_EVENT": {}
-      },
-      "types": {
-        "EditorVoiceInputShortcutRequestDetail": {}
-      }
-    },
-    "client/src/ui-scripts/lazy-ui-modules.ts": {
-      "exports": {
-        "createLazyUIModule": {}
-      }
-    },
-    "client/src/ui-scripts/types.ts": {
-      "types": {
-        "DashboardMentionEvent": {},
-        "DashboardMentionRouting": {},
-        "DashboardMentionTarget": {},
-        "DashboardRouteEvent": {},
-        "DashboardRouterEvent": {}
-      }
-    },
-    "client/src/ui-scripts/ui-capabilities.tsx": {
-      "exports": {
-        "HighlightingTooltip": {},
-        "ResultTemplateEditor": {}
-      },
-      "types": {
-        "SearchSelectionController": {}
-      }
-    },
-    "client/src/utils/annotation-export.ts": {
-      "exports": {
-        "getAnnotationExportSeparator": {}
-      }
-    },
-    "client/src/utils/blob-utils.browser.ts": {
-      "exports": {
-        "base64ToBlob": {},
-        "base64ToBytes": {},
-        "bytesToBase64": {}
-      }
-    },
-    "client/src/utils/color-with-alpha.ts": {
-      "files": {
-        "client/src/utils/color-with-alpha.ts": {}
-      }
-    },
-    "client/src/utils/dashboard-view-state.ts": {
-      "types": {
-        "DashboardLayoutMode": {}
-      }
-    },
-    "client/src/utils/env.ts": {
-      "exports": {
-        "isProduction": {}
-      }
-    },
-    "client/src/utils/featurebase-url.ts": {
-      "exports": {
-        "FEATUREBASE_FEEDBACK_URL": {},
-        "FEATUREBASE_HELP_URL": {}
-      }
-    },
-    "client/src/utils/import-pdf-to-library.ts": {
-      "exports": {
-        "getSyntheticLocalPdfUrl": {}
-      }
-    },
-    "client/src/utils/latex-renderer/dynamic.ts": {
-      "exports": {
-        "DynamicLatexRendererLogic": {}
-      }
-    },
-    "client/src/utils/latex-renderer/static.ts": {
-      "files": {
-        "client/src/utils/latex-renderer/static.ts": {}
-      }
-    },
-    "client/src/utils/latex-segments.ts": {
-      "exports": {
-        "getStandaloneDisplayLatex": {}
-      },
-      "types": {
-        "LatexSegment": {},
-        "TextSegment": {}
-      }
-    },
-    "client/src/utils/memex-handle-profile-edit.ts": {
-      "exports": {
-        "getMemexHandleProfileEditError": {}
-      }
-    },
-    "client/src/utils/memex-url-utils.ts": {
-      "exports": {
-        "isKnownMemexHostname": {}
-      }
-    },
-    "client/src/utils/native-title.ts": {
-      "exports": {
-        "shouldShowNativeTitle": {}
-      }
-    },
-    "client/src/utils/open-in-viewer.ts": {
-      "exports": {
-        "canOpenContentInViewer": {},
-        "isViewerRouteUrl": {}
-      }
-    },
-    "client/src/utils/theme.ts": {
-      "exports": {
-        "detectHostPageTheme": {}
-      }
-    },
-    "client/src/utils/ui-theme-bootstrap.ts": {
-      "exports": {
-        "UI_THEME_LOCAL_STORAGE_FALLBACK_KEY": {},
-        "UI_THEME_SETTING_KEY": {}
       }
     },
     "client/touchpoints/extension/background-manifest-diagnostics.ts": {
@@ -3147,9 +2996,31 @@
         "tailwindcss": {}
       }
     },
-    "client/touchpoints/mobile/src/features/auth/storage/index.ts": {
-      "types": {
-        "NativeAuthSessionAsyncStorage": {}
+    "client/touchpoints/mobile/src/features/core/live/backend-instance-storage.ts": {
+      "exports": {
+        "SELECTED_MOBILE_ORIGIN_KEY": {},
+        "readSelectedMobileOrigin": {}
+      }
+    },
+    "client/touchpoints/mobile/src/features/core/live/setup-dependencies.ts": {
+      "exports": {
+        "selectMobileInstance": {},
+        "setupDependencies": {}
+      }
+    },
+    "client/touchpoints/mobile/src/features/core/tests/setup.ts": {
+      "files": {
+        "client/touchpoints/mobile/src/features/core/tests/setup.ts": {}
+      }
+    },
+    "client/touchpoints/mobile/src/features/core/tests/test-dependencies.ts": {
+      "files": {
+        "client/touchpoints/mobile/src/features/core/tests/test-dependencies.ts": {}
+      }
+    },
+    "client/touchpoints/mobile/src/features/core/tests/test-services.ts": {
+      "files": {
+        "client/touchpoints/mobile/src/features/core/tests/test-services.ts": {}
       }
     },
     "client/touchpoints/mobile/src/features/core/ui/native-app-context.ts": {
@@ -3157,11 +3028,15 @@
         "useAppDependencies": {}
       }
     },
-    "client/touchpoints/mobile/src/features/global-ui-state/ui/app-context.ts": {
+    "client/touchpoints/mobile/src/features/core/utils/jwt.ts": {
       "exports": {
-        "AppDependenciesContext": {},
-        "GlobalLogicContext": {},
-        "useAppDependencies": {}
+        "decodeBase64Url": {}
+      }
+    },
+    "client/touchpoints/mobile/src/features/core/utils/sha256.ts": {
+      "exports": {
+        "calculateSha256Base64FromBytes": {},
+        "calculateSha256Base64FromBytesAsync": {}
       }
     },
     "client/touchpoints/mobile/src/features/global-ui-state/ui/index.tsx": {
@@ -3223,11 +3098,6 @@
     "client/touchpoints/mobile/src/features/search/ui/screen.tsx": {
       "files": {
         "client/touchpoints/mobile/src/features/search/ui/screen.tsx": {}
-      }
-    },
-    "client/touchpoints/mobile/src/features/testing/setup.ts": {
-      "files": {
-        "client/touchpoints/mobile/src/features/testing/setup.ts": {}
       }
     },
     "client/touchpoints/mobile/src/features/welcome/services/native-auth-browser-service.ts": {
@@ -3292,11 +3162,6 @@
         "isRedditShareUrl": {}
       }
     },
-    "client/touchpoints/mobile/src/features/welcome/ui/mobile-web-app-url.ts": {
-      "exports": {
-        "normalizeLocalDashboardHost": {}
-      }
-    },
     "client/touchpoints/mobile/src/features/welcome/ui/mobile-webview-bridge.ts": {
       "types": {
         "MobileAuthRequiredBridgeRequest": {},
@@ -3341,6 +3206,11 @@
         "ANDROID_INITIAL_SHARE_INTENT_PATH": {}
       }
     },
+    "client/touchpoints/mobile/src/features/welcome/utils/mobile-web-app-url.ts": {
+      "exports": {
+        "normalizeLocalDashboardHost": {}
+      }
+    },
     "client/touchpoints/mobile/src/features/welcome/utils/screen-helpers.ts": {
       "exports": {
         "FEATUREBASE_HELP_URL": {},
@@ -3372,39 +3242,6 @@
       },
       "types": {
         "PendingBridgeMessage": {}
-      }
-    },
-    "client/touchpoints/mobile/src/services/tests.ts": {
-      "files": {
-        "client/touchpoints/mobile/src/services/tests.ts": {}
-      }
-    },
-    "client/touchpoints/mobile/src/setup/dependencies.tests.ts": {
-      "files": {
-        "client/touchpoints/mobile/src/setup/dependencies.tests.ts": {}
-      }
-    },
-    "client/touchpoints/mobile/src/setup/dependencies.ts": {
-      "exports": {
-        "selectMobileInstance": {},
-        "setupDependencies": {}
-      }
-    },
-    "client/touchpoints/mobile/src/storage/backend-instance.ts": {
-      "exports": {
-        "SELECTED_MOBILE_ORIGIN_KEY": {},
-        "readSelectedMobileOrigin": {}
-      }
-    },
-    "client/touchpoints/mobile/src/utils/jwt.ts": {
-      "exports": {
-        "decodeBase64Url": {}
-      }
-    },
-    "client/touchpoints/mobile/src/utils/sha256.ts": {
-      "exports": {
-        "calculateSha256Base64FromBytes": {},
-        "calculateSha256Base64FromBytesAsync": {}
       }
     },
     "client/touchpoints/obsidian/obsidian-auth-session-logic.ts": {
@@ -3996,14 +3833,257 @@
         "@types/tinycolor2": {}
       }
     },
-    "common/src/features/agent-actions/compiler.ts": {
+    "common/src/features/agent-actions/types.ts": {
+      "exports": {
+        "MEMEX_ACTION_SURFACES": {}
+      },
+      "types": {
+        "MemexActionApi": {},
+        "MemexActionApprovalPolicy": {},
+        "MemexActionBinding": {},
+        "MemexActionCompletionEvidence": {},
+        "MemexActionEffect": {},
+        "MemexActionSourceProjection": {},
+        "MemexMcpGatewayId": {}
+      }
+    },
+    "common/src/features/agent-runs/types.ts": {
+      "exports": {
+        "IN_PROGRESS_AGENT_RUN_STATUSES": {}
+      },
+      "types": {
+        "AgentActivityDescriptor": {},
+        "AgentActivityKind": {},
+        "AgentRunApprovalStatus": {},
+        "AgentRunEventPayload": {},
+        "AgentRunExecutionMode": {},
+        "AgentRunExecutor": {},
+        "AgentRunInput": {},
+        "AgentRunPersistence": {},
+        "AgentRunPurpose": {},
+        "AgentRunSteeringInput": {},
+        "AgentRunSteeringResult": {},
+        "AgentSessionSnapshot": {},
+        "AgentThreadTargetType": {},
+        "AgentWriteOperation": {},
+        "CreateAgentRunEventInput": {},
+        "StartAgentRunInput": {},
+        "StartAgentRunOutput": {}
+      }
+    },
+    "common/src/features/ai-chat/storage/types.ts": {
+      "types": {
+        "ChatMessageEntity": {},
+        "ChatThreadSearchHit": {},
+        "SelectorEntity": {},
+        "UnsavedReference": {}
+      }
+    },
+    "common/src/features/ai-chat/types.ts": {
+      "exports": {
+        "AI_CHAT_MODEL_SPEEDS": {}
+      },
+      "types": {
+        "AIChatNonStreamingPurpose": {}
+      }
+    },
+    "common/src/features/ai-chat/utils/ai-chat-storage-mappers.ts": {
+      "exports": {
+        "extractContextAuthoritativeEditorReferenceIds": {}
+      }
+    },
+    "common/src/features/ai-chat/utils/constants.ts": {
+      "duplicates": {
+        "AI_CHAT_TRIAL_DEFAULT_MODEL_ID|DEFAULT_AI_CHAT_MODEL|AGENT_CHAT_DEFAULT_MODEL_ID": {},
+        "AI_CHAT_TRIAL_DEFAULT_MODEL_LABEL|AGENT_CHAT_DEFAULT_MODEL_LABEL": {}
+      },
+      "exports": {
+        "AGENT_CHAT_DEFAULT_MODEL_LABEL": {},
+        "AI_CHAT_CHEAP_GOOD_MODEL_IDS": {},
+        "AI_CHAT_MODEL_CLASSIFICATIONS": {},
+        "AI_CHAT_MODEL_CLASSIFICATION_LABELS": {},
+        "AI_CHAT_MODEL_CLASSIFICATION_ORDER": {},
+        "AI_CHAT_TRIAL_DEFAULT_MODEL_ID": {},
+        "AI_CHAT_TRIAL_DEFAULT_MODEL_LABEL": {},
+        "DEFAULT_AI_CHAT_MODEL_CONTEXT_WINDOW_TOKENS": {},
+        "REFERENCE_GROUNDED_ASK_PROMPT": {}
+      }
+    },
+    "common/src/features/ai-chat/utils/selected-models.ts": {
+      "exports": {
+        "getAIChatSelectedModelFromCatalogSummary": {},
+        "getEffectiveAIChatSelectedModelsFromCatalog": {}
+      }
+    },
+    "common/src/features/ai-runtime/adapter.ts": {
+      "types": {
+        "AiRuntimeAdapterExecutionContext": {},
+        "ProviderRuntimeAdapter": {}
+      }
+    },
+    "common/src/features/ai-runtime/json.ts": {
+      "types": {
+        "AiRuntimeJsonPrimitive": {}
+      }
+    },
+    "common/src/features/ai-runtime/providers.ts": {
+      "exports": {
+        "AI_RUNTIME_AUTH_MODES": {}
+      },
+      "types": {
+        "AiRuntimeApprovalMode": {},
+        "AiRuntimeAuthMode": {},
+        "AiRuntimeCancellationMode": {},
+        "AiRuntimeConnectionStatus": {},
+        "AiRuntimeCredentialReference": {},
+        "AiRuntimeModelMetadata": {},
+        "AiRuntimeProviderAccountIdentity": {}
+      }
+    },
+    "common/src/features/ai-runtime/services/types.ts": {
+      "exports": {
+        "AI_RUNTIME_TASK_KINDS": {}
+      },
+      "types": {
+        "AiConversationRestart": {},
+        "AiExecutionApprovalRequest": {},
+        "AiExecutionApprovalStatus": {},
+        "AiExecutionArtifact": {},
+        "AiExecutionErrorCode": {},
+        "AiExecutionInput": {},
+        "AiExecutionInputRequest": {},
+        "AiExecutionOutput": {},
+        "AiExecutionSourceEffect": {},
+        "AiExecutionToolCall": {},
+        "AiExecutionToolResult": {},
+        "AiExecutionUsage": {},
+        "AiRuntimeMcpPolicy": {},
+        "AiRuntimeToolApprovalPolicy": {},
+        "AiRuntimeWorkspaceFile": {},
+        "AiRuntimeWorkspaceManifest": {}
+      }
+    },
+    "common/src/features/ai-runtime/types.ts": {
+      "exports": {
+        "PROVIDER_RUNTIME_MODEL_SELECTION_PREFIX": {}
+      }
+    },
+    "common/src/features/ai-runtime/utils/drain-ai-execution-stream.ts": {
+      "types": {
+        "AiExecutionBlockedStatus": {}
+      }
+    },
+    "common/src/features/annotations/types.ts": {
+      "exports": {
+        "findAnnotationTargetReferenceId": {},
+        "jsonContentHasMemexReferenceId": {}
+      }
+    },
+    "common/src/features/auth/services/types.ts": {
+      "types": {
+        "AnonymousSignInOptions": {},
+        "AuthSignupContext": {},
+        "OAuthPayload": {}
+      }
+    },
+    "common/src/features/auth/utils/extension-session-link.ts": {
+      "types": {
+        "ExtensionSessionLinkErrorResponse": {},
+        "ExtensionSessionLinkSessionResponse": {}
+      }
+    },
+    "common/src/features/auth/utils/sign-in-link.ts": {
+      "exports": {
+        "SIGN_IN_LINK_PATH": {}
+      }
+    },
+    "common/src/features/auto-tagging/types.ts": {
+      "exports": {
+        "collectAutoTaggingConditionTagIds": {}
+      },
+      "types": {
+        "AutoTaggingAiPromptCondition": {},
+        "AutoTaggingBackfillEstimateKind": {},
+        "AutoTaggingConditionOperator": {},
+        "AutoTaggingContentTypeCondition": {},
+        "AutoTaggingGroupCondition": {},
+        "AutoTaggingKeywordCondition": {},
+        "AutoTaggingLeafCondition": {},
+        "AutoTaggingNotCondition": {},
+        "AutoTaggingRule": {},
+        "AutoTaggingTagCondition": {},
+        "RelevanceRubricLevel": {}
+      }
+    },
+    "common/src/features/content-bodies/utils/content-body-metadata.ts": {
+      "exports": {
+        "INLINE_CONTENT_BODY_KEYS": {},
+        "listContentBodyRefs": {}
+      }
+    },
+    "common/src/features/content-tags/types.ts": {
+      "exports": {
+        "SPECIAL_FOLDER_IDS": {},
+        "SPECIAL_FOLDER_UUIDS": {},
+        "TAG_TYPES": {}
+      }
+    },
+    "common/src/features/core/database/base-types.ts": {
+      "files": {
+        "common/src/features/core/database/base-types.ts": {}
+      }
+    },
+    "common/src/features/core/database/database-helpers.ts": {
+      "exports": {
+        "getDatabaseClient": {}
+      }
+    },
+    "common/src/features/core/database/database.types.ts": {
+      "exports": {
+        "Constants": {}
+      },
+      "types": {
+        "CompositeTypes": {},
+        "Enums": {}
+      }
+    },
+    "common/src/features/core/database/types.ts": {
+      "types": {
+        "DeleteResult": {},
+        "ReadResult": {},
+        "StorageChange": {},
+        "UpdateResult": {}
+      }
+    },
+    "common/src/features/core/errors/read-only-demo-error.ts": {
+      "exports": {
+        "READ_ONLY_DEMO_ACCOUNT_ERROR_CODE": {},
+        "READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE": {}
+      }
+    },
+    "common/src/features/core/errors/types.ts": {
+      "types": {
+        "ErrorSource": {}
+      }
+    },
+    "common/src/features/core/live/compose-page-interactions-storage.ts": {
+      "exports": {
+        "PageInteractionsLogic": {}
+      }
+    },
+    "common/src/features/core/utils/add-alpha-to-hex.ts": {
+      "files": {
+        "common/src/features/core/utils/add-alpha-to-hex.ts": {}
+      }
+    },
+    "common/src/features/core/utils/agent-actions/agent-action-compiler.ts": {
       "types": {
         "CompiledMemexMcpAction": {},
         "MemexActionExecutionRequest": {},
         "MemexMcpActionContract": {}
       }
     },
-    "common/src/features/agent-actions/mcp.ts": {
+    "common/src/features/core/utils/agent-actions/agent-action-mcp-schemas.ts": {
       "exports": {
         "MCP_CANCEL_AGENT_RUN_INPUT_SCHEMA": {},
         "MCP_CREATE_ANNOTATION_FROM_AGENT_MESSAGE_INPUT_SCHEMA": {},
@@ -4054,121 +4134,12 @@
         "MCP_UPDATE_VISITED_SHARING_LINK_INPUT_SCHEMA": {}
       }
     },
-    "common/src/features/agent-actions/types.ts": {
-      "exports": {
-        "MEMEX_ACTION_SURFACES": {}
-      },
-      "types": {
-        "MemexActionApi": {},
-        "MemexActionApprovalPolicy": {},
-        "MemexActionBinding": {},
-        "MemexActionCompletionEvidence": {},
-        "MemexActionEffect": {},
-        "MemexActionSourceProjection": {},
-        "MemexMcpGatewayId": {}
-      }
-    },
-    "common/src/features/agent-runs/types.ts": {
-      "exports": {
-        "IN_PROGRESS_AGENT_RUN_STATUSES": {}
-      },
-      "types": {
-        "AgentActivityDescriptor": {},
-        "AgentActivityKind": {},
-        "AgentRunApprovalStatus": {},
-        "AgentRunEventPayload": {},
-        "AgentRunExecutionMode": {},
-        "AgentRunExecutor": {},
-        "AgentRunInput": {},
-        "AgentRunPersistence": {},
-        "AgentRunPurpose": {},
-        "AgentRunSteeringInput": {},
-        "AgentRunSteeringResult": {},
-        "AgentSessionSnapshot": {},
-        "AgentThreadTargetType": {},
-        "AgentWriteOperation": {},
-        "CreateAgentRunEventInput": {},
-        "StartAgentRunInput": {},
-        "StartAgentRunOutput": {}
-      }
-    },
-    "common/src/features/ai-chat/constants.ts": {
-      "duplicates": {
-        "AI_CHAT_TRIAL_DEFAULT_MODEL_ID|DEFAULT_AI_CHAT_MODEL|AGENT_CHAT_DEFAULT_MODEL_ID": {},
-        "AI_CHAT_TRIAL_DEFAULT_MODEL_LABEL|AGENT_CHAT_DEFAULT_MODEL_LABEL": {}
-      },
-      "exports": {
-        "AGENT_CHAT_DEFAULT_MODEL_LABEL": {},
-        "AI_CHAT_CHEAP_GOOD_MODEL_IDS": {},
-        "AI_CHAT_MODEL_CLASSIFICATIONS": {},
-        "AI_CHAT_MODEL_CLASSIFICATION_LABELS": {},
-        "AI_CHAT_MODEL_CLASSIFICATION_ORDER": {},
-        "AI_CHAT_TRIAL_DEFAULT_MODEL_ID": {},
-        "AI_CHAT_TRIAL_DEFAULT_MODEL_LABEL": {},
-        "DEFAULT_AI_CHAT_MODEL_CONTEXT_WINDOW_TOKENS": {},
-        "REFERENCE_GROUNDED_ASK_PROMPT": {}
-      }
-    },
-    "common/src/features/ai-chat/storage/ai-chat-storage-mappers.ts": {
-      "exports": {
-        "extractContextAuthoritativeEditorReferenceIds": {}
-      }
-    },
-    "common/src/features/ai-chat/storage/index.ts": {
-      "exports": {
-        "extractContextAuthoritativeEditorReferenceIds": {}
-      }
-    },
-    "common/src/features/ai-chat/storage/types.ts": {
-      "types": {
-        "ChatMessageEntity": {},
-        "ChatThreadSearchHit": {},
-        "SelectorEntity": {},
-        "UnsavedReference": {}
-      }
-    },
-    "common/src/features/ai-chat/types.ts": {
-      "exports": {
-        "AI_CHAT_MODEL_SPEEDS": {}
-      },
-      "types": {
-        "AIChatNonStreamingPurpose": {}
-      }
-    },
-    "common/src/features/ai-chat/utils/latex-segments.ts": {
-      "exports": {
-        "splitLatexSegments": {}
-      },
-      "types": {
-        "TextOrLatexSegment": {},
-        "TextSegment": {}
-      }
-    },
-    "common/src/features/ai-chat/utils/reference-tokens.ts": {
-      "exports": {
-        "extractPromptReferenceNumbers": {},
-        "invertReferenceMap": {},
-        "migrateLegacyPromptTextToStoredTokens": {}
-      }
-    },
-    "common/src/features/ai-chat/utils/selected-models.ts": {
-      "exports": {
-        "getAIChatSelectedModelFromCatalogSummary": {},
-        "getEffectiveAIChatSelectedModelsFromCatalog": {}
-      }
-    },
-    "common/src/features/ai-runtime/adapter.ts": {
-      "types": {
-        "AiRuntimeAdapterExecutionContext": {},
-        "ProviderRuntimeAdapter": {}
-      }
-    },
-    "common/src/features/ai-runtime/agent-run-bridge.ts": {
+    "common/src/features/core/utils/agent-actions/agent-run-bridge.ts": {
       "exports": {
         "toAgentRunStatus": {}
       }
     },
-    "common/src/features/ai-runtime/citations.ts": {
+    "common/src/features/core/utils/ai/ai-runtime-citations.ts": {
       "exports": {
         "canonicalizeAiRuntimeCitations": {}
       },
@@ -4178,62 +4149,7 @@
         "AiRuntimeStableCitation": {}
       }
     },
-    "common/src/features/ai-runtime/executions.ts": {
-      "exports": {
-        "AI_RUNTIME_TASK_KINDS": {}
-      },
-      "types": {
-        "AiConversationRestart": {},
-        "AiExecutionApprovalRequest": {},
-        "AiExecutionApprovalStatus": {},
-        "AiExecutionArtifact": {},
-        "AiExecutionErrorCode": {},
-        "AiExecutionInput": {},
-        "AiExecutionInputRequest": {},
-        "AiExecutionOutput": {},
-        "AiExecutionSourceEffect": {},
-        "AiExecutionToolCall": {},
-        "AiExecutionToolResult": {},
-        "AiExecutionUsage": {},
-        "AiRuntimeMcpPolicy": {},
-        "AiRuntimeToolApprovalPolicy": {},
-        "AiRuntimeWorkspaceFile": {},
-        "AiRuntimeWorkspaceManifest": {}
-      }
-    },
-    "common/src/features/ai-runtime/json.ts": {
-      "types": {
-        "AiRuntimeJsonPrimitive": {}
-      }
-    },
-    "common/src/features/ai-runtime/memex-source-packets.ts": {
-      "exports": {
-        "MEMEX_SOURCE_PACKET_VERSION": {}
-      },
-      "types": {
-        "MemexSourceKind": {}
-      }
-    },
-    "common/src/features/ai-runtime/provider-runtime-service.ts": {
-      "types": {
-        "AiExecutionBlockedStatus": {}
-      }
-    },
-    "common/src/features/ai-runtime/providers.ts": {
-      "exports": {
-        "AI_RUNTIME_AUTH_MODES": {}
-      },
-      "types": {
-        "AiRuntimeApprovalMode": {},
-        "AiRuntimeAuthMode": {},
-        "AiRuntimeCancellationMode": {},
-        "AiRuntimeConnectionStatus": {},
-        "AiRuntimeCredentialReference": {},
-        "AiRuntimeModelMetadata": {},
-        "AiRuntimeProviderAccountIdentity": {}
-      }
-    },
-    "common/src/features/ai-runtime/sources.ts": {
+    "common/src/features/core/utils/ai/ai-runtime-source-registry.ts": {
       "exports": {
         "areAiRuntimeSourcePacketsRegistrationEquivalent": {},
         "validateAiRuntimeSourcePacket": {}
@@ -4244,123 +4160,45 @@
         "AiRuntimeSourceType": {}
       }
     },
-    "common/src/features/ai-runtime/types.ts": {
+    "common/src/features/core/utils/ai/latex-segments.ts": {
       "exports": {
-        "PROVIDER_RUNTIME_MODEL_SELECTION_PREFIX": {}
-      }
-    },
-    "common/src/features/annotations/types.ts": {
-      "exports": {
-        "findAnnotationTargetReferenceId": {},
-        "jsonContentHasMemexReferenceId": {}
-      }
-    },
-    "common/src/features/annotations/util/memex-reference-ids.ts": {
-      "exports": {
-        "createTagReferenceId": {}
-      }
-    },
-    "common/src/features/auth/extension-session-link.ts": {
-      "types": {
-        "ExtensionSessionLinkErrorResponse": {},
-        "ExtensionSessionLinkSessionResponse": {}
-      }
-    },
-    "common/src/features/auth/index.ts": {
-      "types": {
-        "ParsedOAuthCallback": {}
-      }
-    },
-    "common/src/features/auth/services/types.ts": {
-      "types": {
-        "AnonymousSignInOptions": {},
-        "AuthSignupContext": {},
-        "OAuthPayload": {}
-      }
-    },
-    "common/src/features/auth/sign-in-link.ts": {
-      "exports": {
-        "SIGN_IN_LINK_PATH": {}
-      }
-    },
-    "common/src/features/auto-tagging/types.ts": {
-      "exports": {
-        "collectAutoTaggingConditionTagIds": {}
+        "splitLatexSegments": {}
       },
       "types": {
-        "AutoTaggingAiPromptCondition": {},
-        "AutoTaggingBackfillEstimateKind": {},
-        "AutoTaggingConditionOperator": {},
-        "AutoTaggingContentTypeCondition": {},
-        "AutoTaggingGroupCondition": {},
-        "AutoTaggingKeywordCondition": {},
-        "AutoTaggingLeafCondition": {},
-        "AutoTaggingNotCondition": {},
-        "AutoTaggingRule": {},
-        "AutoTaggingTagCondition": {},
-        "RelevanceRubricLevel": {}
+        "TextOrLatexSegment": {},
+        "TextSegment": {}
       }
     },
-    "common/src/features/books/identity.ts": {
+    "common/src/features/core/utils/ai/memex-source-packets.ts": {
       "exports": {
-        "buildKindleBookExternalId": {},
-        "isbn10ToIsbn13": {},
-        "normalizeIsbnToIsbn13": {}
-      }
-    },
-    "common/src/features/content-bodies/utils.ts": {
-      "exports": {
-        "INLINE_CONTENT_BODY_KEYS": {},
-        "listContentBodyRefs": {}
-      }
-    },
-    "common/src/features/content-tags/types.ts": {
-      "exports": {
-        "SPECIAL_FOLDER_IDS": {},
-        "SPECIAL_FOLDER_UUIDS": {},
-        "TAG_TYPES": {}
-      }
-    },
-    "common/src/features/core/errors/types.ts": {
-      "types": {
-        "ErrorSource": {}
-      }
-    },
-    "common/src/features/core/utils/change-envelope.ts": {
-      "files": {
-        "common/src/features/core/utils/change-envelope.ts": {}
-      }
-    },
-    "common/src/features/core/utils/log-level.ts": {
-      "exports": {
-        "LOG_LEVELS": {}
-      }
-    },
-    "common/src/features/demo-mode/read-only-error.ts": {
-      "exports": {
-        "READ_ONLY_DEMO_ACCOUNT_ERROR_CODE": {},
-        "READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE": {}
-      }
-    },
-    "common/src/features/demo-mode/types.ts": {
-      "duplicates": {
-        "LANDING_DEMO_EDGE_ORIGIN|LANDING_DEMO_WEB_APP_ORIGIN": {}
-      },
-      "exports": {
-        "isAuthSessionPayload": {}
+        "MEMEX_SOURCE_PACKET_VERSION": {}
       },
       "types": {
-        "MaybeDemoModeConfig": {}
+        "MemexSourceKind": {}
       }
     },
-    "common/src/features/entitlements/ai-billing.ts": {
+    "common/src/features/core/utils/ai/reference-tokens.ts": {
+      "exports": {
+        "extractPromptReferenceNumbers": {},
+        "invertReferenceMap": {},
+        "migrateLegacyPromptTextToStoredTokens": {}
+      }
+    },
+    "common/src/features/core/utils/billing/ai-billing.ts": {
       "exports": {
         "AI_PROVIDER_GATEWAY_ERROR_CODES": {},
         "MODEL_CREDIT_MARKUP_BASIS_POINTS": {},
         "MODEL_CREDIT_TOP_UP_PRESETS_USD": {}
       }
     },
-    "common/src/features/entitlements/constants.ts": {
+    "common/src/features/core/utils/billing/billing-plan-catalog.ts": {
+      "exports": {
+        "LIFETIME_TRANSITION_CREDITS": {},
+        "PRO_MONTHLY_CREDITS": {},
+        "hasFreeImportsBillingPlan": {}
+      }
+    },
+    "common/src/features/core/utils/billing/content-save-prices.ts": {
       "exports": {
         "AUTO_TAG_AI_PROMPT_BILLING_INTERVAL_CHARACTERS": {},
         "TRANSCRIPTION_BILLING_INTERVAL_SECONDS": {},
@@ -4370,14 +4208,12 @@
         "WEBSITE_AI_SUMMARY_OR_CHAT_TURN_USAGE_LIST_PRICE_MICROS": {}
       }
     },
-    "common/src/features/entitlements/plan-catalog.ts": {
+    "common/src/features/core/utils/billing/transcription-billing.ts": {
       "exports": {
-        "LIFETIME_TRANSITION_CREDITS": {},
-        "PRO_MONTHLY_CREDITS": {},
-        "hasFreeImportsBillingPlan": {}
+        "getTranscriptionQuality": {}
       }
     },
-    "common/src/features/entitlements/utils/usage-balance.ts": {
+    "common/src/features/core/utils/billing/usage-balance.ts": {
       "exports": {
         "DEFAULT_USAGE_BALANCE_TIER_ID": {},
         "PLAN_USAGE_ECONOMICS_BY_TIER": {},
@@ -4394,151 +4230,30 @@
         "PlanUsageEconomics": {}
       }
     },
-    "common/src/features/favicons/services/types.ts": {
-      "types": {
-        "FaviconManifestIcon": {}
-      }
-    },
-    "common/src/features/favicons/utils.ts": {
-      "exports": {
-        "extractFaviconFromHTML": {},
-        "faviconToDataUrl": {},
-        "getDomainFromUrl": {},
-        "toTopLevelDomain": {},
-        "validateDomain": {},
-        "validateUrl": {},
-        "verifyFaviconUrl": {}
-      },
-      "types": {
-        "FaviconFetchRequest": {},
-        "FaviconStorageItem": {}
-      }
-    },
-    "common/src/features/feature-flags/index.ts": {
-      "exports": {
-        "FEATURE_FLAGS_SETTINGS_ID": {},
-        "FEATURE_FLAG_ADMIN_CHANNEL": {},
-        "FEATURE_FLAG_DEFINITIONS": {},
-        "FEATURE_FLAG_PRIVATE_BETA_CHANNEL": {},
-        "FEATURE_FLAG_PUBLIC_BETA_CHANNEL": {},
-        "canAccessFeatureFlagChannel": {},
-        "createDefaultFeatureFlagSettingsConfig": {},
-        "isFeatureFlagPlanEligible": {},
-        "isFeatureFlagVisibleInSettings": {},
-        "resolveFeatureFlagChannel": {},
-        "resolveFeatureFlagDefinition": {},
-        "resolveFeatureFlagState": {}
-      },
-      "types": {
-        "FeatureFlagChannel": {}
-      }
-    },
-    "common/src/features/ids/node-uuid-v5.ts": {
+    "common/src/features/core/utils/change-envelope.ts": {
       "files": {
-        "common/src/features/ids/node-uuid-v5.ts": {}
+        "common/src/features/core/utils/change-envelope.ts": {}
       }
     },
-    "common/src/features/library-resources/types.ts": {
+    "common/src/features/core/utils/content/book-identity.ts": {
+      "exports": {
+        "buildKindleBookExternalId": {},
+        "isbn10ToIsbn13": {},
+        "normalizeIsbnToIsbn13": {}
+      }
+    },
+    "common/src/features/core/utils/content/clean-html-document.ts": {
       "types": {
-        "LibraryResourcesScopeInput": {}
+        "HtmlCleanerElement": {}
       }
     },
-    "common/src/features/media-transcription/transcription-progress.ts": {
+    "common/src/features/core/utils/content/content-entity-utils.ts": {
       "exports": {
-        "parseContentProcessingTranscriptionProgress": {}
-      },
-      "types": {
-        "MediaTranscriptionProgress": {}
+        "getClaudeChatThreadIdFromUrl": {},
+        "getLinkedInCompanyIdFromUrl": {}
       }
     },
-    "common/src/features/media-transcription/types.ts": {
-      "types": {
-        "MediaTranscriptionProgress": {}
-      }
-    },
-    "common/src/features/memex-services/github.ts": {
-      "exports": {
-        "MEMEX_GITHUB_OWNER": {}
-      }
-    },
-    "common/src/features/named-entities/query.ts": {
-      "types": {
-        "NamedEntityQueryMatchMethod": {},
-        "NamedEntityQueryRole": {}
-      }
-    },
-    "common/src/features/object-storage/services/object-storage-service.ts": {
-      "types": {
-        "ObjectStorageBody": {}
-      }
-    },
-    "common/src/features/onboarding/constants.ts": {
-      "exports": {
-        "ONBOARDING_TUTORIAL_URLS": {},
-        "ONBOARDING_YOUTUBE_VIDEO_IDS": {}
-      }
-    },
-    "common/src/features/onboarding/content-types.ts": {
-      "exports": {
-        "ONBOARDING_CONTENT_TYPE_OPTIONS": {},
-        "ONBOARDING_CONTENT_TYPE_QUERY_PARAM": {}
-      }
-    },
-    "common/src/features/onboarding/flow-definitions.ts": {
-      "exports": {
-        "CONTENT_TYPE_LABELS": {},
-        "ONBOARDING_CONTENT_TYPE_ORDER": {},
-        "ONBOARDING_MEMEX_WIKIPEDIA_URL": {},
-        "ONBOARDING_REDDIT_URL": {},
-        "ONBOARDING_TIKTOK_URL": {},
-        "ONBOARDING_TWITTER_URL": {},
-        "getOnboardingContentStepId": {},
-        "getVisibleOnboardingContentTypes": {},
-        "isOnboardingMemexWikipediaUrl": {}
-      }
-    },
-    "common/src/features/onboarding/flow.ts": {
-      "exports": {
-        "getCurrentOnboardingSubstepId": {},
-        "getInPageOnboardingStepCopy": {},
-        "getOnboardingJourney": {},
-        "getOrderedOnboardingStepIds": {},
-        "getVisibleOnboardingOverlay": {},
-        "markDesktopInstallWarningSeen": {},
-        "markOnboardingStepViewed": {},
-        "setCurrentOnboardingStep": {},
-        "skipDesktopInstallStep": {}
-      }
-    },
-    "common/src/features/onboarding/types.ts": {
-      "types": {
-        "OnboardingIntegration": {},
-        "OnboardingJourneyStepId": {},
-        "OnboardingOverlayProgressId": {},
-        "OnboardingPlatform": {},
-        "OnboardingSavingTarget": {}
-      }
-    },
-    "common/src/features/page-interactions/cloud-functions/types.ts": {
-      "types": {
-        "AgentSourceChunk": {},
-        "SaveContentFetchedImage": {}
-      }
-    },
-    "common/src/features/page-interactions/constants.ts": {
-      "exports": {
-        "SPECIAL_FOLDER_IDS": {},
-        "SPECIAL_FOLDER_UUIDS": {},
-        "TAG_TYPES": {},
-        "isTagType": {}
-      }
-    },
-    "common/src/features/page-interactions/content-entity-types.ts": {
-      "exports": {
-        "PERSISTED_CONTENT_ENTITY_TYPES_DOC": {}
-      }
-    },
-    "common/src/features/page-interactions/id-policy.ts": {
+    "common/src/features/core/utils/content/content-id-policy.ts": {
       "exports": {
         "DETERMINISTIC_USER_LIBRARY_ID_CONTENT_TYPES": {},
         "DETERMINISTIC_USER_OWNED_CONTENT_TYPES": {},
@@ -4552,17 +4267,7 @@
         "resolveFallbackUserLibraryIdForContentEntity": {}
       }
     },
-    "common/src/features/page-interactions/logic/index.ts": {
-      "exports": {
-        "PageInteractionsLogic": {}
-      }
-    },
-    "common/src/features/page-interactions/logic/selector-workflows.ts": {
-      "exports": {
-        "isGloballySharedUserSelector": {}
-      }
-    },
-    "common/src/features/page-interactions/public-web-detection.ts": {
+    "common/src/features/core/utils/content/public-web-detection.ts": {
       "exports": {
         "PUBLIC_WEB_FEED_PATHS": {},
         "extractCanonicalHref": {},
@@ -4571,7 +4276,12 @@
         "isSelfReferencingCanonical": {}
       }
     },
-    "common/src/features/page-interactions/substack-detection.ts": {
+    "common/src/features/core/utils/content/required-media-ready.ts": {
+      "exports": {
+        "hasRequiredMediaEnrichment": {}
+      }
+    },
+    "common/src/features/core/utils/content/substack-detection.ts": {
       "exports": {
         "hasSubstackHtmlEvidence": {},
         "isSubstackPostPath": {},
@@ -4579,141 +4289,41 @@
         "isSubstackPublicationPostUrl": {}
       }
     },
-    "common/src/features/page-interactions/utils.ts": {
-      "exports": {
-        "getClaudeChatThreadIdFromUrl": {},
-        "getLinkedInCompanyIdFromUrl": {}
-      }
-    },
-    "common/src/features/page-interactions/utils/clean-html-document.ts": {
-      "types": {
-        "HtmlCleanerElement": {}
-      }
-    },
-    "common/src/features/page-interactions/utils/required-media-ready.ts": {
-      "exports": {
-        "hasRequiredMediaEnrichment": {}
-      }
-    },
-    "common/src/features/page-interactions/utils/video-summary-data.ts": {
-      "exports": {
-        "normalizeStructuredVideoChapterMap": {},
-        "normalizeStructuredVideoSummaryMap": {}
-      },
-      "types": {
-        "LocalizedStructuredVideoChapterData": {},
-        "LocalizedStructuredVideoSummaryData": {}
-      }
-    },
-    "common/src/features/prompt-templates/storage/prompt-templates-storage.ts": {
-      "exports": {
-        "toPromptTemplateStorageData": {}
-      }
-    },
-    "common/src/features/prompt-templates/utils.ts": {
-      "exports": {
-        "EMPTY_PROMPT_TEMPLATE_CONTENT": {}
-      }
-    },
-    "common/src/features/result-templates/index.ts": {
-      "exports": {
-        "DEFAULT_RESULT_TEMPLATE_SETTING": {},
-        "normalizeResultTemplateSetting": {}
-      },
-      "types": {
-        "ResultTemplateContentType": {}
-      }
-    },
-    "common/src/features/result-templates/types.ts": {
-      "exports": {
-        "DEFAULT_RESULT_TEMPLATE_SETTING": {},
-        "normalizeResultTemplateSetting": {}
-      }
-    },
-    "common/src/features/search/logic/index.ts": {
-      "types": {
-        "PreparedSearchRequestBase": {}
-      }
-    },
-    "common/src/features/search/performance-types.ts": {
-      "exports": {
-        "SEARCH_PERFORMANCE_OUTCOMES": {},
-        "SEARCH_PERFORMANCE_PATHS": {},
-        "SEARCH_PERFORMANCE_PLATFORMS": {}
-      },
-      "types": {
-        "SearchPerformanceGlobalSnapshot": {},
-        "SearchPerformancePath": {},
-        "SearchQueryHistoryCounts": {}
-      }
-    },
-    "common/src/features/search/ranking-config.ts": {
-      "exports": {
-        "HYBRID_SEARCH_RANKING_PROFILES": {},
-        "HYBRID_SEARCH_RANKING_RULES": {}
-      },
-      "types": {
-        "HybridSearchRankingConfigOverride": {},
-        "HybridSearchSelectorTypeWeights": {}
-      }
-    },
-    "common/src/features/search/storage/constants.ts": {
+    "common/src/features/core/utils/country-display-names/index.ts": {
       "files": {
-        "common/src/features/search/storage/constants.ts": {}
+        "common/src/features/core/utils/country-display-names/index.ts": {}
       }
     },
-    "common/src/features/search/utils/index.ts": {
+    "common/src/features/core/utils/country-display-names/locales/en.ts": {
+      "files": {
+        "common/src/features/core/utils/country-display-names/locales/en.ts": {}
+      }
+    },
+    "common/src/features/core/utils/env.ts": {
       "exports": {
-        "MIN_SEARCH_RERANK_TERM_COUNT": {},
-        "SEARCH_PRE_PAGINATION_COVERAGE_MIN_TERMS": {},
-        "SEARCH_PRE_PAGINATION_COVERAGE_MODE": {},
-        "getTitleLightQueryTerms": {},
-        "shouldUseStrictSearchIntent": {}
+        "isProduction": {}
       }
     },
-    "common/src/features/self-hosting/contracts.ts": {
+    "common/src/features/core/utils/expected-console.ts": {
       "exports": {
-        "memexClientTypeSchema": {}
-      }
-    },
-    "common/src/features/self-hosting/endpoints.ts": {
-      "exports": {
-        "MEMEX_PUBLISHABLE_KEY_PREFIX": {},
-        "MEMEX_SECRET_KEY_PREFIX": {}
-      }
-    },
-    "common/src/features/self-hosting/pairing.ts": {
-      "types": {
-        "MemexExtensionPairingMessage": {},
-        "MemexPendingPairing": {}
-      }
-    },
-    "common/src/features/self-hosting/performance.ts": {
-      "exports": {
-        "memexPerformanceGroupSchema": {},
-        "memexPerformanceOperationResultSchema": {},
-        "memexPerformancePendingRequestSchema": {},
-        "memexPerformancePresetIdSchema": {},
-        "memexPerformancePresetSchema": {},
-        "memexPerformanceSelectionIdSchema": {},
-        "memexPerformanceSettingDefinitionSchema": {},
-        "memexPerformanceSettingOptionSchema": {},
-        "memexPerformanceStatusResponseSchema": {}
+        "normalizeConsoleArgs": {}
       },
       "types": {
-        "MemexPerformanceGroup": {},
-        "MemexPerformancePreset": {},
-        "MemexPerformanceSettingOption": {}
+        "ConsoleMethodName": {},
+        "MatchedConsoleCall": {}
       }
     },
-    "common/src/features/self-hosting/providers.ts": {
+    "common/src/features/core/utils/instance/memex-github.ts": {
       "exports": {
-        "memexSocialOperationSchema": {},
-        "memexSocialProviderErrorSchema": {},
-        "memexSocialProviderModeSchema": {}
+        "MEMEX_GITHUB_OWNER": {}
       }
     },
-    "common/src/features/self-hosting/public-gateway-routes.ts": {
+    "common/src/features/core/utils/instance/memex-version-format.ts": {
+      "exports": {
+        "MEMEX_VERSION_PART_COUNT_MIN": {}
+      }
+    },
+    "common/src/features/core/utils/instance/public-gateway-routes.ts": {
       "exports": {
         "ALWAYS_ON_FUNCTION_SLUGS": {},
         "IMAGE_TRANSFORM_QUERY_KEYS": {},
@@ -4734,7 +4344,330 @@
         "stripPublicGatewayPathPrefix": {}
       }
     },
-    "common/src/features/self-hosting/releases.ts": {
+    "common/src/features/core/utils/item-ordering.ts": {
+      "exports": {
+        "MAX_KEY": {},
+        "MIN_KEY": {},
+        "defaultOrderableSorter": {}
+      },
+      "types": {
+        "OrderedItemChange": {}
+      }
+    },
+    "common/src/features/core/utils/language-display-names/index.ts": {
+      "files": {
+        "common/src/features/core/utils/language-display-names/index.ts": {}
+      }
+    },
+    "common/src/features/core/utils/language-display-names/locales/en.ts": {
+      "files": {
+        "common/src/features/core/utils/language-display-names/locales/en.ts": {}
+      }
+    },
+    "common/src/features/core/utils/log-level.ts": {
+      "exports": {
+        "LOG_LEVELS": {}
+      }
+    },
+    "common/src/features/core/utils/normalized-state.ts": {
+      "files": {
+        "common/src/features/core/utils/normalized-state.ts": {}
+      }
+    },
+    "common/src/features/core/utils/onboarding/onboarding-content-types.ts": {
+      "exports": {
+        "ONBOARDING_CONTENT_TYPE_OPTIONS": {},
+        "ONBOARDING_CONTENT_TYPE_QUERY_PARAM": {}
+      }
+    },
+    "common/src/features/core/utils/onboarding/onboarding-flow-definitions.ts": {
+      "exports": {
+        "CONTENT_TYPE_LABELS": {},
+        "ONBOARDING_CONTENT_TYPE_ORDER": {},
+        "ONBOARDING_MEMEX_WIKIPEDIA_URL": {},
+        "ONBOARDING_REDDIT_URL": {},
+        "ONBOARDING_TIKTOK_URL": {},
+        "ONBOARDING_TWITTER_URL": {},
+        "getOnboardingContentStepId": {},
+        "getVisibleOnboardingContentTypes": {},
+        "isOnboardingMemexWikipediaUrl": {}
+      }
+    },
+    "common/src/features/core/utils/onboarding/onboarding-flow.ts": {
+      "exports": {
+        "getCurrentOnboardingSubstepId": {},
+        "getInPageOnboardingStepCopy": {},
+        "getOnboardingJourney": {},
+        "getOrderedOnboardingStepIds": {},
+        "getVisibleOnboardingOverlay": {},
+        "markDesktopInstallWarningSeen": {},
+        "markOnboardingStepViewed": {},
+        "setCurrentOnboardingStep": {},
+        "skipDesktopInstallStep": {}
+      }
+    },
+    "common/src/features/core/utils/onboarding/onboarding-tutorial-urls.ts": {
+      "exports": {
+        "ONBOARDING_TUTORIAL_URLS": {},
+        "ONBOARDING_YOUTUBE_VIDEO_IDS": {}
+      }
+    },
+    "common/src/features/core/utils/public-endpoints.ts": {
+      "exports": {
+        "MEMEX_PUBLISHABLE_KEY_PREFIX": {},
+        "MEMEX_SECRET_KEY_PREFIX": {}
+      }
+    },
+    "common/src/features/core/utils/rgba-object-translation.ts": {
+      "files": {
+        "common/src/features/core/utils/rgba-object-translation.ts": {}
+      }
+    },
+    "common/src/features/core/utils/runtime-idle-sleep.ts": {
+      "exports": {
+        "SYSTEMD_LISTEN_FDS_START": {},
+        "resolveServerListenTarget": {},
+        "resolveSystemdActivationFd": {}
+      }
+    },
+    "common/src/features/core/utils/search/named-entity-query-mentions.ts": {
+      "types": {
+        "NamedEntityQueryMatchMethod": {},
+        "NamedEntityQueryRole": {}
+      }
+    },
+    "common/src/features/core/utils/search/search-ranking-config.ts": {
+      "exports": {
+        "HYBRID_SEARCH_RANKING_PROFILES": {},
+        "HYBRID_SEARCH_RANKING_RULES": {}
+      },
+      "types": {
+        "HybridSearchRankingConfigOverride": {},
+        "HybridSearchSelectorTypeWeights": {}
+      }
+    },
+    "common/src/features/core/utils/settings/feature-flag-access.ts": {
+      "exports": {
+        "FEATURE_FLAGS_SETTINGS_ID": {},
+        "FEATURE_FLAG_ADMIN_CHANNEL": {},
+        "FEATURE_FLAG_DEFINITIONS": {},
+        "FEATURE_FLAG_PRIVATE_BETA_CHANNEL": {},
+        "FEATURE_FLAG_PUBLIC_BETA_CHANNEL": {},
+        "canAccessFeatureFlagChannel": {},
+        "createDefaultFeatureFlagSettingsConfig": {},
+        "isFeatureFlagPlanEligible": {},
+        "isFeatureFlagVisibleInSettings": {},
+        "resolveFeatureFlagChannel": {},
+        "resolveFeatureFlagDefinition": {},
+        "resolveFeatureFlagState": {}
+      },
+      "types": {
+        "FeatureFlagChannel": {}
+      }
+    },
+    "common/src/features/core/utils/settings/memex-user-avatar-url.ts": {
+      "exports": {
+        "removeMemexUserAvatarTransformParams": {}
+      }
+    },
+    "common/src/features/core/utils/settings/prompt-template-content.ts": {
+      "exports": {
+        "EMPTY_PROMPT_TEMPLATE_CONTENT": {}
+      }
+    },
+    "common/src/features/core/utils/settings/public-profile-metadata.ts": {
+      "exports": {
+        "getPublicProfileMetadataRecord": {},
+        "normalizeUserPublicProfileSocialLinks": {}
+      }
+    },
+    "common/src/features/core/utils/social-media/x-developer-credentials.ts": {
+      "exports": {
+        "maskXDeveloperCredential": {}
+      },
+      "types": {
+        "XDeveloperCredentialField": {}
+      }
+    },
+    "common/src/features/core/utils/split-array.ts": {
+      "files": {
+        "common/src/features/core/utils/split-array.ts": {}
+      }
+    },
+    "common/src/features/core/utils/url-utils/extract-parts/index.ts": {
+      "files": {
+        "common/src/features/core/utils/url-utils/extract-parts/index.ts": {}
+      }
+    },
+    "common/src/features/core/utils/url-utils/extract-parts/types.ts": {
+      "files": {
+        "common/src/features/core/utils/url-utils/extract-parts/types.ts": {}
+      }
+    },
+    "common/src/features/core/utils/url-utils/extract-root-domain.ts": {
+      "files": {
+        "common/src/features/core/utils/url-utils/extract-root-domain.ts": {}
+      }
+    },
+    "common/src/features/core/utils/url-utils/normalize/query-string-normalization-rules.ts": {
+      "exports": {
+        "rules": {}
+      }
+    },
+    "common/src/features/core/utils/url-utils/normalize/types.ts": {
+      "types": {
+        "URLNormalizer": {}
+      }
+    },
+    "common/src/features/core/utils/url-utils/normalize/utils.ts": {
+      "exports": {
+        "convertGmailURL": {},
+        "isFileUrl": {},
+        "isurl": {}
+      }
+    },
+    "common/src/features/demo-mode/types.ts": {
+      "duplicates": {
+        "LANDING_DEMO_EDGE_ORIGIN|LANDING_DEMO_WEB_APP_ORIGIN": {}
+      },
+      "exports": {
+        "isAuthSessionPayload": {}
+      },
+      "types": {
+        "MaybeDemoModeConfig": {}
+      }
+    },
+    "common/src/features/favicons/services/types.ts": {
+      "types": {
+        "FaviconManifestIcon": {}
+      }
+    },
+    "common/src/features/ids/node-uuid-v5.ts": {
+      "files": {
+        "common/src/features/ids/node-uuid-v5.ts": {}
+      }
+    },
+    "common/src/features/image-support/utils/image-url.ts": {
+      "exports": {
+        "IMAGE_RENDER_PROFILES": {},
+        "buildPdfImageIdentity": {},
+        "buildPdfImageSelectorContentId": {},
+        "getImageRenderTransform": {},
+        "getPdfImageSelectorAssetPath": {}
+      },
+      "types": {
+        "ImageRenderResizeMode": {}
+      }
+    },
+    "common/src/features/library-resources/types.ts": {
+      "types": {
+        "LibraryResourcesScopeInput": {}
+      }
+    },
+    "common/src/features/media-transcription/types.ts": {
+      "types": {
+        "MediaTranscriptionProgress": {}
+      }
+    },
+    "common/src/features/object-storage/services/object-storage-service.ts": {
+      "types": {
+        "ObjectStorageBody": {}
+      }
+    },
+    "common/src/features/onboarding/types.ts": {
+      "types": {
+        "OnboardingIntegration": {},
+        "OnboardingJourneyStepId": {},
+        "OnboardingOverlayProgressId": {},
+        "OnboardingPlatform": {},
+        "OnboardingSavingTarget": {}
+      }
+    },
+    "common/src/features/page-interactions/handlers/types.ts": {
+      "types": {
+        "AgentSourceChunk": {},
+        "SaveContentFetchedImage": {}
+      }
+    },
+    "common/src/features/page-interactions/utils/selector-workflows.ts": {
+      "exports": {
+        "isGloballySharedUserSelector": {}
+      }
+    },
+    "common/src/features/prompt-templates/storage/prompt-templates-storage.ts": {
+      "exports": {
+        "toPromptTemplateStorageData": {}
+      }
+    },
+    "common/src/features/result-templates/types.ts": {
+      "exports": {
+        "DEFAULT_RESULT_TEMPLATE_SETTING": {},
+        "normalizeResultTemplateSetting": {}
+      }
+    },
+    "common/src/features/search-performance/types.ts": {
+      "exports": {
+        "SEARCH_PERFORMANCE_OUTCOMES": {},
+        "SEARCH_PERFORMANCE_PATHS": {},
+        "SEARCH_PERFORMANCE_PLATFORMS": {}
+      },
+      "types": {
+        "SearchPerformanceGlobalSnapshot": {},
+        "SearchPerformancePath": {},
+        "SearchQueryHistoryCounts": {}
+      }
+    },
+    "common/src/features/search/storage/constants.ts": {
+      "files": {
+        "common/src/features/search/storage/constants.ts": {}
+      }
+    },
+    "common/src/features/search/utils/index.ts": {
+      "exports": {
+        "MIN_SEARCH_RERANK_TERM_COUNT": {},
+        "SEARCH_PRE_PAGINATION_COVERAGE_MIN_TERMS": {},
+        "SEARCH_PRE_PAGINATION_COVERAGE_MODE": {},
+        "getTitleLightQueryTerms": {},
+        "shouldUseStrictSearchIntent": {}
+      }
+    },
+    "common/src/features/self-hosting/utils/contracts.ts": {
+      "exports": {
+        "memexClientTypeSchema": {}
+      }
+    },
+    "common/src/features/self-hosting/utils/pairing.ts": {
+      "types": {
+        "MemexExtensionPairingMessage": {},
+        "MemexPendingPairing": {}
+      }
+    },
+    "common/src/features/self-hosting/utils/performance.ts": {
+      "exports": {
+        "memexPerformanceGroupSchema": {},
+        "memexPerformanceOperationResultSchema": {},
+        "memexPerformancePendingRequestSchema": {},
+        "memexPerformancePresetIdSchema": {},
+        "memexPerformancePresetSchema": {},
+        "memexPerformanceSelectionIdSchema": {},
+        "memexPerformanceSettingDefinitionSchema": {},
+        "memexPerformanceSettingOptionSchema": {},
+        "memexPerformanceStatusResponseSchema": {}
+      },
+      "types": {
+        "MemexPerformanceGroup": {},
+        "MemexPerformancePreset": {},
+        "MemexPerformanceSettingOption": {}
+      }
+    },
+    "common/src/features/self-hosting/utils/providers.ts": {
+      "exports": {
+        "memexSocialOperationSchema": {},
+        "memexSocialProviderErrorSchema": {},
+        "memexSocialProviderModeSchema": {}
+      }
+    },
+    "common/src/features/self-hosting/utils/releases.ts": {
       "exports": {
         "MEMEX_RELEASE_MANIFEST_SCHEMA_VERSION": {},
         "memexReleaseArtifactSchema": {},
@@ -4747,15 +4680,10 @@
         "MemexSignedDocument": {}
       }
     },
-    "common/src/features/self-hosting/runtime-config.ts": {
+    "common/src/features/self-hosting/utils/runtime-config.ts": {
       "exports": {
         "MEMEX_RUNTIME_CONFIG_SCHEMA_VERSION": {},
         "memexWebRuntimeConfigSchema": {}
-      }
-    },
-    "common/src/features/self-hosting/version-format.ts": {
-      "exports": {
-        "MEMEX_VERSION_PART_COUNT_MIN": {}
       }
     },
     "common/src/features/sharing/types.ts": {
@@ -4768,26 +4696,43 @@
         "VisitedSharedSearchLinkListItem": {}
       }
     },
-    "common/src/features/testing/constants.ts": {
-      "files": {
-        "common/src/features/testing/constants.ts": {}
-      }
-    },
-    "common/src/features/testing/database.ts": {
-      "files": {
-        "common/src/features/testing/database.ts": {}
-      }
-    },
-    "common/src/features/testing/expected-console.ts": {
+    "common/src/features/social-media/utils/rumble-url.ts": {
       "exports": {
-        "normalizeConsoleArgs": {}
+        "isRumbleUrl": {}
+      }
+    },
+    "common/src/features/social-media/utils/substack-url.ts": {
+      "exports": {
+        "isSubstackPublicationHost": {}
+      }
+    },
+    "common/src/features/social-media/utils/youtube-url.ts": {
+      "exports": {
+        "VIDEO_PROVIDER_URLS": {},
+        "YOUTUBE_URLS": {},
+        "extractYoutubePlaylistIdFromUrl": {},
+        "getYoutubeChannelIdFromPlaylistId": {},
+        "getYoutubePlaylistKindFromId": {},
+        "isSupportedVideoDomain": {},
+        "isUrlMemexSupportedVideo": {},
+        "parseYoutubePlaylistUrl": {}
       },
       "types": {
-        "ConsoleMethodName": {},
-        "MatchedConsoleCall": {}
+        "YoutubePlaylistUrlInfo": {},
+        "YoutubePlaylistUrlKind": {}
       }
     },
-    "common/src/features/testing/facebook-fixtures.ts": {
+    "common/src/features/testing/utils/constants.ts": {
+      "files": {
+        "common/src/features/testing/utils/constants.ts": {}
+      }
+    },
+    "common/src/features/testing/utils/database.ts": {
+      "files": {
+        "common/src/features/testing/utils/database.ts": {}
+      }
+    },
+    "common/src/features/testing/utils/facebook-fixtures.ts": {
       "exports": {
         "FACEBOOK_POST_DERIVED_FIXTURE_PATH": {},
         "FACEBOOK_POST_FIXTURE_PATH": {},
@@ -4803,9 +4748,9 @@
         "LoadedFacebookAssetFixture": {}
       }
     },
-    "common/src/features/testing/instagram-fixtures.ts": {
+    "common/src/features/testing/utils/instagram-fixtures.ts": {
       "files": {
-        "common/src/features/testing/instagram-fixtures.ts": {}
+        "common/src/features/testing/utils/instagram-fixtures.ts": {}
       }
     },
     "common/src/features/tiktok/utils/image-analysis.ts": {
@@ -4813,22 +4758,9 @@
         "common/src/features/tiktok/utils/image-analysis.ts": {}
       }
     },
-    "common/src/features/transcription/billing.ts": {
-      "exports": {
-        "getTranscriptionQuality": {}
-      }
-    },
-    "common/src/features/transcription/elevenlabs-credentials.ts": {
+    "common/src/features/transcription/utils/elevenlabs-credentials.ts": {
       "exports": {
         "createEmptyElevenLabsCredentialStatus": {}
-      }
-    },
-    "common/src/features/twitter/x-developer-credentials.ts": {
-      "exports": {
-        "maskXDeveloperCredential": {}
-      },
-      "types": {
-        "XDeveloperCredentialField": {}
       }
     },
     "common/src/features/user-data-migration/types.ts": {
@@ -4836,12 +4768,7 @@
         "SelfServeMigrationRunStatus": {}
       }
     },
-    "common/src/features/users/avatar-url.ts": {
-      "exports": {
-        "removeMemexUserAvatarTransformParams": {}
-      }
-    },
-    "common/src/features/users/cloud-functions/types.ts": {
+    "common/src/features/users/handlers/types.ts": {
       "types": {
         "FetchProfileInput": {},
         "FetchProfileOutput": {},
@@ -4849,34 +4776,22 @@
         "UserProfileEditableFields": {}
       }
     },
-    "common/src/features/users/firestore-migration-types.ts": {
-      "types": {
-        "FirestoreMigrationMode": {},
-        "FirestoreMigrationStatus": {}
-      }
-    },
-    "common/src/features/users/settings-config-types.ts": {
-      "types": {
-        "IndexingAction": {},
-        "Shortcut": {},
-        "StorageSettingsConfig": {}
-      }
-    },
-    "common/src/features/users/storage/public-profile-metadata.ts": {
-      "exports": {
-        "getPublicProfileMetadataRecord": {},
-        "normalizeUserPublicProfileSocialLinks": {}
-      }
-    },
     "common/src/features/users/storage/users-storage.ts": {
       "exports": {
         "mapEntitlements": {}
       }
     },
-    "common/src/features/views/normalize.ts": {
-      "exports": {
-        "normalizeViewAiFilters": {},
-        "normalizeViewScope": {}
+    "common/src/features/users/utils/firestore-migration-types.ts": {
+      "types": {
+        "FirestoreMigrationMode": {},
+        "FirestoreMigrationStatus": {}
+      }
+    },
+    "common/src/features/users/utils/settings-config-types.ts": {
+      "types": {
+        "IndexingAction": {},
+        "Shortcut": {},
+        "StorageSettingsConfig": {}
       }
     },
     "common/src/features/views/storage/views-storage.ts": {
@@ -4899,6 +4814,12 @@
         "ViewTimeExpression": {}
       }
     },
+    "common/src/features/views/utils/normalize.ts": {
+      "exports": {
+        "normalizeViewAiFilters": {},
+        "normalizeViewScope": {}
+      }
+    },
     "common/src/features/x-sync/types.ts": {
       "types": {
         "XSyncImportEstimateItem": {},
@@ -4908,165 +4829,6 @@
     "common/src/features/youtube/storage/types.ts": {
       "files": {
         "common/src/features/youtube/storage/types.ts": {}
-      }
-    },
-    "common/src/storage/base-types.ts": {
-      "files": {
-        "common/src/storage/base-types.ts": {}
-      }
-    },
-    "common/src/storage/database-helpers.ts": {
-      "exports": {
-        "getDatabaseClient": {}
-      }
-    },
-    "common/src/storage/database.types.ts": {
-      "exports": {
-        "Constants": {}
-      },
-      "types": {
-        "CompositeTypes": {},
-        "Enums": {}
-      }
-    },
-    "common/src/storage/types.ts": {
-      "types": {
-        "DeleteResult": {},
-        "ReadResult": {},
-        "StorageChange": {},
-        "UpdateResult": {}
-      }
-    },
-    "common/src/utils/add-alpha-to-hex.ts": {
-      "files": {
-        "common/src/utils/add-alpha-to-hex.ts": {}
-      }
-    },
-    "common/src/utils/country-display-names/index.ts": {
-      "files": {
-        "common/src/utils/country-display-names/index.ts": {}
-      }
-    },
-    "common/src/utils/country-display-names/locales/en.ts": {
-      "files": {
-        "common/src/utils/country-display-names/locales/en.ts": {}
-      }
-    },
-    "common/src/utils/env.ts": {
-      "exports": {
-        "isProduction": {}
-      }
-    },
-    "common/src/utils/image-url.ts": {
-      "exports": {
-        "IMAGE_RENDER_PROFILES": {},
-        "buildPdfImageIdentity": {},
-        "buildPdfImageSelectorContentId": {},
-        "getImageRenderTransform": {},
-        "getPdfImageSelectorAssetPath": {}
-      },
-      "types": {
-        "ImageRenderResizeMode": {}
-      }
-    },
-    "common/src/utils/item-ordering.ts": {
-      "exports": {
-        "MAX_KEY": {},
-        "MIN_KEY": {},
-        "defaultOrderableSorter": {}
-      },
-      "types": {
-        "OrderedItemChange": {}
-      }
-    },
-    "common/src/utils/language-display-names/index.ts": {
-      "files": {
-        "common/src/utils/language-display-names/index.ts": {}
-      }
-    },
-    "common/src/utils/language-display-names/locales/en.ts": {
-      "files": {
-        "common/src/utils/language-display-names/locales/en.ts": {}
-      }
-    },
-    "common/src/utils/normalized-state.ts": {
-      "files": {
-        "common/src/utils/normalized-state.ts": {}
-      }
-    },
-    "common/src/utils/rgba-object-translation.ts": {
-      "files": {
-        "common/src/utils/rgba-object-translation.ts": {}
-      }
-    },
-    "common/src/utils/runtime-idle-sleep.ts": {
-      "exports": {
-        "SYSTEMD_LISTEN_FDS_START": {},
-        "resolveServerListenTarget": {},
-        "resolveSystemdActivationFd": {}
-      }
-    },
-    "common/src/utils/split-array.ts": {
-      "files": {
-        "common/src/utils/split-array.ts": {}
-      }
-    },
-    "common/src/utils/url-utils/extract-parts/index.ts": {
-      "files": {
-        "common/src/utils/url-utils/extract-parts/index.ts": {}
-      }
-    },
-    "common/src/utils/url-utils/extract-parts/types.ts": {
-      "files": {
-        "common/src/utils/url-utils/extract-parts/types.ts": {}
-      }
-    },
-    "common/src/utils/url-utils/extract-root-domain.ts": {
-      "files": {
-        "common/src/utils/url-utils/extract-root-domain.ts": {}
-      }
-    },
-    "common/src/utils/url-utils/normalize/query-string-normalization-rules.ts": {
-      "exports": {
-        "rules": {}
-      }
-    },
-    "common/src/utils/url-utils/normalize/types.ts": {
-      "types": {
-        "URLNormalizer": {}
-      }
-    },
-    "common/src/utils/url-utils/normalize/utils.ts": {
-      "exports": {
-        "convertGmailURL": {},
-        "isFileUrl": {},
-        "isurl": {}
-      }
-    },
-    "common/src/utils/url-utils/rumble-url.ts": {
-      "exports": {
-        "isRumbleUrl": {}
-      }
-    },
-    "common/src/utils/url-utils/substack-url.ts": {
-      "exports": {
-        "isSubstackPublicationHost": {}
-      }
-    },
-    "common/src/utils/url-utils/youtube-url.ts": {
-      "exports": {
-        "VIDEO_PROVIDER_URLS": {},
-        "YOUTUBE_URLS": {},
-        "extractYoutubePlaylistIdFromUrl": {},
-        "getYoutubeChannelIdFromPlaylistId": {},
-        "getYoutubePlaylistKindFromId": {},
-        "isSupportedVideoDomain": {},
-        "isUrlMemexSupportedVideo": {},
-        "parseYoutubePlaylistUrl": {}
-      },
-      "types": {
-        "YoutubePlaylistUrlInfo": {},
-        "YoutubePlaylistUrlKind": {}
       }
     },
     "lint/lint-fixture.ts": {
@@ -5554,16 +5316,16 @@
         "server/scripts/utils/require-social-content-provider.ts": {}
       }
     },
-    "server/services/cloudflare/edge-router/src/health-monitor.ts": {
-      "types": {
-        "CoreServiceHealthResult": {},
-        "CoreServiceName": {}
-      }
-    },
-    "server/services/cloudflare/edge-router/src/viewer-proxy.ts": {
+    "server/services/cloudflare/edge-router/src/features/edge-router/handlers/viewer-proxy.ts": {
       "exports": {
         "getViewerContentRuntimeOrigin": {},
         "resolveAndValidateViewerProxyUrl": {}
+      }
+    },
+    "server/services/cloudflare/edge-router/src/features/edge-router/utils/health-monitor.ts": {
+      "types": {
+        "CoreServiceHealthResult": {},
+        "CoreServiceName": {}
       }
     },
     "server/services/database-setup/setup.mjs": {
@@ -5576,6 +5338,12 @@
         "RuntimeApprovalCommand": {},
         "RuntimeConnectionWithSecret": {},
         "RuntimeExecutionRecord": {}
+      }
+    },
+    "server/services/railway/provider-runtime/src/features/core/utils/native-home-bundle.ts": {
+      "exports": {
+        "claudeCredentialExpiresAt": {},
+        "codexCredentialExpiresAt": {}
       }
     },
     "server/services/railway/provider-runtime/src/features/provider-adapters/adapters/acp-provider-adapter.ts": {
@@ -5596,12 +5364,6 @@
     "server/services/railway/provider-runtime/src/features/provider-models/utils/model-catalog-policy.ts": {
       "exports": {
         "cheapestSummaryModel": {}
-      }
-    },
-    "server/services/railway/provider-runtime/src/features/provider-state/utils/native-home-bundle.ts": {
-      "exports": {
-        "claudeCredentialExpiresAt": {},
-        "codexCredentialExpiresAt": {}
       }
     },
     "server/services/railway/provider-runtime/src/features/provider-state/utils/native-state-home.ts": {
@@ -5761,7 +5523,7 @@
         "getPromptUsageMicrosForTasks": {}
       }
     },
-    "server/src/features/auto-tagging/testing/ai-prompt-rules.ts": {
+    "server/src/features/auto-tagging/testing/test-ai-prompt-rules.ts": {
       "exports": {
         "RecordingSentryService": {}
       }
@@ -5809,12 +5571,6 @@
       "types": {
         "BookIdentityAliasConfidence": {},
         "BookIdentityAliasSource": {}
-      }
-    },
-    "server/src/features/cloud-functions/utils/internal-invoke.ts": {
-      "exports": {
-        "invokeRegisteredFunctionAndEnsureSuccess": {},
-        "invokeSaveContentEntity": {}
       }
     },
     "server/src/features/cloud-functions/utils/registry.ts": {
@@ -5946,6 +5702,27 @@
     "server/src/features/core/utils/deferred-enrichment.ts": {
       "types": {
         "RecoverableEnrichContentError": {}
+      }
+    },
+    "server/src/features/core/utils/fetch-favicon.ts": {
+      "exports": {
+        "extractFaviconFromHTML": {},
+        "faviconToDataUrl": {},
+        "getDomainFromUrl": {},
+        "toTopLevelDomain": {},
+        "validateDomain": {},
+        "validateUrl": {},
+        "verifyFaviconUrl": {}
+      },
+      "types": {
+        "FaviconFetchRequest": {},
+        "FaviconStorageItem": {}
+      }
+    },
+    "server/src/features/core/utils/internal-function-invocation.ts": {
+      "exports": {
+        "invokeRegisteredFunctionAndEnsureSuccess": {},
+        "invokeSaveContentEntity": {}
       }
     },
     "server/src/features/core/utils/linkedin-activity-url.ts": {

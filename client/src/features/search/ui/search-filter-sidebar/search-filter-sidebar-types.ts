@@ -1,4 +1,4 @@
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   ContentType,
   TagEntity,
@@ -8,7 +8,7 @@ import type { LibraryResourceSnapshot } from "@app/common/features/library-resou
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { ContextSidebarSurface } from "@/features/context-sidebar/types";
+import type { ContextSidebarSurface } from "@/features/core/ui/components/context-sidebar/types";
 import type { DashboardFilterSidebarMode } from "../search-container/search-logic-types";
 import type {
   DashboardContentScope,
@@ -18,7 +18,7 @@ import type {
   FilterSectionKey,
   SearchFilterRelativeTimeRange,
 } from "../search-container/filter-sidebar-model";
-import type { SearchFilterFoldingState } from "../search-container/filter-folding-logic";
+import type { SearchFilterFoldingState } from "../search-container/search-filter-folding-plugin";
 import type { TagFilterMatchMode } from "../search-container/tag-filter-match-mode";
 
 export type ResolvedDashboardFilterSidebarMode =

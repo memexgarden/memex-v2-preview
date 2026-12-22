@@ -1,5 +1,5 @@
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { createRuntimeConfig } from "@app/common/services/runtime-config";
+import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { BrowserConnectionService } from "@/features/connection/services/browser-connection-service";
 import { BrowserWindowScrollService } from "@/features/window-scroll/services/browser-window-scroll-service";
 import { BrowserPointerTrackingService } from "@/features/ui-environment/services/browser-pointer-tracking-service";
@@ -9,7 +9,7 @@ import { AuthStorage } from "@/features/auth/storage/auth-storage";
 import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import { BrowserErrorCaptureService } from "../services/browser-error-capture-service";
 import type { App } from "../types";
-import { createBrowserFileService } from "@/features/app-runtime/create-browser-file-service";
+import { createBrowserFileService } from "@/features/core/live/create-browser-file-service";
 
 export interface TestAppOptions {
   fetch?: typeof globalThis.fetch;

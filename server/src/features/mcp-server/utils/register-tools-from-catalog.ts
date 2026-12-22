@@ -4,13 +4,17 @@ import type { ZodRawShape } from "zod";
 import {
   getMemexAction,
   getMemexActionApprovalMode,
+} from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
+import {
   getMemexActionPurpose,
-  getMemexRuntimeMcpToolDefinitions,
-  listMemexRuntimeMcpTools,
   MCP_PURPOSE_DISCOVERY_TOOL,
   MEMEX_ACTION_PURPOSES,
   type MemexActionPurposeDefinition,
-} from "@app/common/features/agent-actions";
+} from "~/features/mcp-server/utils/agent-action-purposes";
+import {
+  getMemexRuntimeMcpToolDefinitions,
+  listMemexRuntimeMcpTools,
+} from "@app/common/features/core/utils/agent-actions/agent-action-mcp-runtime-tools";
 import type {
   MemexActionDefinition,
   MemexActionId,

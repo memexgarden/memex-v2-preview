@@ -1,10 +1,10 @@
 import { SubredditContentEntity } from "@app/common/features/page-interactions/types";
 
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 
 import { type ReactNode } from "react";
 
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 
 import { SearchResultEntity } from "../search-container/logic";
 import { SearchSnippet } from "../search-container/search-logic-types";

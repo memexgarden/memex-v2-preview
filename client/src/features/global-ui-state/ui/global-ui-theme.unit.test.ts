@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createMobileShellColorThemeChangedMessage,
   createMobileShellColorThemeSyncMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-messages";
+} from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
 import { MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT } from "@app/common/features/mobile-browser/types";
 import { setupLoadedGlobalUILogicTest } from "./test-fixtures/global-ui-harness";
 

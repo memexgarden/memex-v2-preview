@@ -11,7 +11,7 @@ import type {
 import {
   classifyPublicWebContent,
   type PublicWebDetectionResult,
-} from "@app/common/features/page-interactions/public-web-detection";
+} from "@app/common/features/core/utils/content/public-web-detection";
 import {
   isContentBodyRef,
   transcriptRefHasSegments,

@@ -1,5 +1,5 @@
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
-import type { ContentScriptGlobalUILogic } from "./content-script-logic";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import type { ContentScriptGlobalUILogic } from "./content-script-global-ui-logic";
 import type {
   ContentScriptGlobalUIState,
   Dependencies,

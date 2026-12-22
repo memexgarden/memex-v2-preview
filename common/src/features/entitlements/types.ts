@@ -1,4 +1,4 @@
-import { resolveBillingPlanCatalogEntry } from "./plan-catalog";
+import { resolveBillingPlanCatalogEntry } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import type { UsageEntitlement } from "./storage/types";
 
 export type ModelCreditTopUpUsd = 10 | 25 | 50 | 100;

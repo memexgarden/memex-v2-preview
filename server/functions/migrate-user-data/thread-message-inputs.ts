@@ -1,4 +1,4 @@
-import { extractMemexReferenceContentIdsFromTiptapJSON } from "../../../common/src/features/annotations/util/compile-annotation-with-references.ts";
+import { extractMemexReferenceContentIdsFromTiptapJSON } from "../../../common/src/features/core/utils/content/compile-annotation-with-references.ts";
 import { mapContentIdDeterministic } from "./deterministic-ids.ts";
 import type { LegacyLibraryLookup } from "./index-helpers";
 import { normalizePotentialImageLegacyReferenceId } from "./legacy-images.ts";

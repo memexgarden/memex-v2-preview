@@ -5,12 +5,12 @@ import {
   ToggleGroupItem,
 } from "@/features/core/ui/coss/toggle-group";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
-import { NotesListLogic } from "../notes-list-logic";
+import { NotesListLogic } from "./notes-list-logic";
 import { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { LockKeyholeIcon, UsersIcon } from "@/features/icons";
+import { LockKeyholeIcon, UsersIcon } from "@/features/icons/ui";
 
 export const NotePrivacyDesktopAction = ({
   note,

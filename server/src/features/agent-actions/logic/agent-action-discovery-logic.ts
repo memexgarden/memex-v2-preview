@@ -1,8 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import {
-  discoverMemexActions,
-  type DiscoverMemexActionsInput,
-} from "@app/common/features/agent-actions";
+import { discoverMemexActions } from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
+import { type DiscoverMemexActionsInput } from "@app/common/features/agent-actions/types";
 
 export class AgentActionDiscoveryLogic extends Logic<
   Record<string, never>,

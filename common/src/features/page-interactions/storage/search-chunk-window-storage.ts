@@ -1,17 +1,17 @@
 import type {
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
+} from "@app/common/features/core/database/database-client-types";
 import type {
   SearchChunkContext,
   SearchChunkContextEntry,
 } from "@app/common/features/cloud-functions/services/types";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import {
   DEFAULT_IN_FILTER_BATCH_SIZE,
   fetchWithInFilter,
-} from "@app/common/features/search/in-filter";
-import { HybridSearchChunkMatch } from "../utils/hybrid-search-row-mapping";
+} from "@app/common/features/core/utils/in-filter";
+import { HybridSearchChunkMatch } from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
 
 type SearchChunkContextSourceRow = {
   id: string;

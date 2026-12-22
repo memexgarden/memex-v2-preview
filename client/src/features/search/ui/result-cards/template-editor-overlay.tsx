@@ -6,13 +6,13 @@ import type {
   ResultTemplateContentType,
   ResultTemplateSettings,
 } from "@app/common/features/result-templates/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { ComponentType } from "react";
 import type {
   BuildObsidianResultCardTransferData,
   ResultTemplateEditorProps,
 } from "@/features/obsidian/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { SearchResultEntity } from "../search-container/logic";
 import { ResultCardTemplateEditorDialog } from "./action-menu-overlays";
 

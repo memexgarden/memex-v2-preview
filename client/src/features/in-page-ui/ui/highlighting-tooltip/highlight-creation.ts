@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { TextSelectorEntity } from "@app/common/features/page-interactions/types";
-import { postMobileHotkeyDiagnostic } from "@/features/mobile-browser/ui/hotkey-diagnostics";
+import { postMobileHotkeyDiagnostic } from "@/features/core/utils/mobile-hotkey-diagnostics";
 import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import { resolveCurrentContentEntity } from "./contracts";
 import type { HighlightHistoryItem } from "./floating-style-types";

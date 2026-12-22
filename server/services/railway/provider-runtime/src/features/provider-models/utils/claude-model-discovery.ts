@@ -1,4 +1,4 @@
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
+import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
 import {
   asString,

@@ -14,12 +14,12 @@ import {
   DashboardBootstrapLogic,
   type DashboardBootstrapLogicProps,
 } from "./dashboard-bootstrap-logic";
-import { getDefaultDashboardStateCache } from "../state-cache";
-import { normalizeDashboardEvent } from "../event-router";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { isAnonymousLandingDemoSearch } from "@app/common/features/demo-mode/landing-demo-routing";
+import { getDefaultDashboardStateCache } from "../utils/state-cache";
+import { normalizeDashboardEvent } from "../utils/event-router";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { isAnonymousLandingDemoSearch } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
 import { getDashboardViewState } from "../utils/get-dashboard-view-state";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { Props } from "../types";
 import {
   getDashboardViewportSize,

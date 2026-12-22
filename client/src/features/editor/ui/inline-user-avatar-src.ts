@@ -1,4 +1,4 @@
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 
 export function getSafeInlineUserAvatarSrc(
   profile: PublicUserProfile | undefined,

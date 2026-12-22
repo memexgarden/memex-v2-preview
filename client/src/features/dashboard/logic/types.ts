@@ -1,5 +1,5 @@
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
-import type { DashboardStateCachePatch } from "../state-cache";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
+import type { DashboardStateCachePatch } from "../utils/state-cache";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
 
 export type DashboardBackgroundEvent = { type: "nothing" };

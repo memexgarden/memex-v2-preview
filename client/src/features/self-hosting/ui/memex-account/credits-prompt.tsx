@@ -8,9 +8,9 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
-import { CoinsIcon } from "@/features/icons";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { getSelfHostedPublicOrigin } from "../../self-hosted-public-origin";
+import { CoinsIcon } from "@/features/icons/ui";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { getSelfHostedPublicOrigin } from "../../utils/self-hosted-public-origin";
 import { MemexAccountConnectDialog } from "./connect-dialog";
 import { MemexAccountLogic } from "./logic";
 

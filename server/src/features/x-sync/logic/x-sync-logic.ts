@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { PrefetchedXPost } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { PrefetchedXPost } from "@app/common/features/page-interactions/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   X_SYNC_IMPORT_FEEDS,

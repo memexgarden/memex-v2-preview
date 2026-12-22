@@ -1,10 +1,10 @@
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import {
   preloadAgentChatView,
   preloadSearchComponent,
-} from "@/ui-scripts/app-ui-capabilities";
+} from "@/features/core/live/ui/app-ui-capabilities";
 
 // Not suspending, so a Dashboard whose code the ribbon already loaded renders
 // at once instead of after React's Suspense reveal throttle.

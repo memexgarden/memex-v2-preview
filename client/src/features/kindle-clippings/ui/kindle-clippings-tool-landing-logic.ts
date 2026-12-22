@@ -14,12 +14,12 @@ import type {
   KindleClippingsOutputFormat,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
   KINDLE_IMPORT_AUTH_QUERY_VALUE,
 } from "@/features/kindle-import/types";
-import type { StoredKindleClippingsImportState } from "@/features/kindle-clippings/storage/import-state";
+import type { StoredKindleClippingsImportState } from "@/features/kindle-clippings/storage/types";
 import {
   buildCompiledResultState,
   getEmptyCompiledResultState,
@@ -55,7 +55,7 @@ import {
 export type {
   KindleClippingsDateFilterFromPreset,
   KindleClippingsDateFilterToPreset,
-} from "@/features/kindle-clippings/storage/import-state";
+} from "@/features/kindle-clippings/storage/types";
 export { createKindleClippingsToolLandingLogicDependencies } from "./kindle-clippings-tool-landing-dependencies";
 export type {
   KindleClippingCardEntity,

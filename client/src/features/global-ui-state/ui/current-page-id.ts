@@ -2,17 +2,17 @@ import type {
   ContentType,
   PublicWebScope,
 } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { ExternalCurrentPage } from "../types";
 import type { ExtUIDependencies } from "./global-ui-logic-types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   isDeterministicUserOwnedContentType,
   isSharedContentType,
   mapPublicWebContentIdDeterministic,
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 export async function generateDeterministicCurrentPageIds(
   userId: string | undefined,
   params: {

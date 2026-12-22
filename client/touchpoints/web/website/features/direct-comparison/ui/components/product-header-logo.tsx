@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { DirectComparisonProduct } from "../../types";
 
 export const ProductHeaderLogo: FC<{

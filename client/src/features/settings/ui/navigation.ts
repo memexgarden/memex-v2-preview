@@ -11,7 +11,7 @@ import {
   SettingsIcon,
   SunIcon,
   UserRoundIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 const SETTINGS_PAGE_IDS = [
   "general",

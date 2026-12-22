@@ -2,7 +2,7 @@ import type {
   ViewListItem,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import {
   buildViewInviteUrl,
   normalizeErrorMessage,

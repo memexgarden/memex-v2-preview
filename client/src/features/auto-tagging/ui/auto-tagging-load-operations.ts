@@ -3,7 +3,7 @@ import type {
   AutoTaggingRuleEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   filterSelectableTags,
   normalizeErrorMessage,

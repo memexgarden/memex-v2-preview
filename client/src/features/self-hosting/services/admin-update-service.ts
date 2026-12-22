@@ -1,36 +1,36 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import { isResponseObject } from "@app/common/utils/response-object";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { isResponseObject } from "@app/common/features/core/utils/response-object";
 import type {
   MemexPerformanceStatusResponse,
   MemexPerformanceUpdatePayload,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 import type {
   MemexUpdateChoice,
   MemexUpdatePreferences,
-} from "@app/common/features/self-hosting/releases";
+} from "@app/common/features/self-hosting/utils/releases";
 import type {
   InstanceBackupSettings,
   InstanceBackupUpdate,
-} from "@app/common/features/self-hosting/backup-settings";
+} from "@app/common/features/self-hosting/utils/backup-settings";
 import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,
   InstanceMemexServices,
   InstanceSearchBackfill,
-} from "@app/common/features/self-hosting/feature-settings";
+} from "@app/common/features/self-hosting/utils/feature-settings";
 import type {
   InstanceStorageSettings,
   InstanceStorageUpdate,
-} from "@app/common/features/self-hosting/storage-settings";
+} from "@app/common/features/self-hosting/utils/storage-settings";
 
 import {
   MEMEX_PRICES_FUNCTION,
   parseMemexPrices,
-} from "@app/common/features/memex-services/prices";
+} from "@app/common/features/core/utils/billing/memex-services-prices";
 import type { MemexPrices } from "@app/common/features/memex-services/types";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
-import { AdminUpdateRequestError } from "../admin-update-error";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
+import { AdminUpdateRequestError } from "../utils/admin-update-error";
 import type {
   AdminStatus,
   AdminUpdateCredentials,

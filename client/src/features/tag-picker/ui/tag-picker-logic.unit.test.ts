@@ -6,7 +6,7 @@ import {
   ROOT,
 } from "./test-tag-picker-logic";
 
-vi.mock("@app/common/utils/generate-uuid", () => ({
+vi.mock("@app/common/features/core/utils/generate-uuid", () => ({
   generateUUID: () => "new-uuid",
 }));
 

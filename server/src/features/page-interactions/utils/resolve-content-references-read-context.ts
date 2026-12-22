@@ -1,4 +1,4 @@
-import type { GetContentReferencesInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { GetContentReferencesInput } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentReferenceSharedNoteSource } from "@app/common/features/page-interactions/types";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import {

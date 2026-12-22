@@ -5,7 +5,7 @@ import type {
   ResultCardLogicState,
 } from "./logic-state";
 import { createResultCardMountState } from "./mount-state";
-import { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-logic";
+import { ResultCardHoverControlsPlugin } from "./result-card-hover-controls-plugin";
 import { MenuCreateHandle } from "@/features/core/ui/components/responsive-menu";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { createResultCardParts } from "./result-card-parts";

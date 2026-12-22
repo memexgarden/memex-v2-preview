@@ -1,16 +1,16 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { DrawerMenu, DrawerMenuGroup } from "@/features/core/ui/coss/drawer";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
-import Icon from "@/features/icons/icon";
-import { ThemePreferenceSwitch } from "@/features/ui-theme/ui/theme-preference-switch";
+import Icon from "@/features/core/ui/components/icon";
+import { ThemePreferenceSwitch } from "@/features/core/ui/components/theme-preference-switch";
 import type { FC } from "react";
 import {
   getFeaturebaseFeedbackUrl,
   getFeaturebaseHelpUrl,
 } from "@/features/help/utils/featurebase-url";
-import { getHostedMemexUrl } from "@/utils/memex-url-utils";
+import { getHostedMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import {
   MemexMenuOverlayLogic,
   type MemexMenuOverlayView,
@@ -29,7 +29,7 @@ import {
   LogOutIcon,
   MessagesSquareIcon,
   SettingsIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export interface MemexMenuContentProps extends MemexMenuProps {
   onViewChange?: (view: MemexMenuOverlayView) => void;

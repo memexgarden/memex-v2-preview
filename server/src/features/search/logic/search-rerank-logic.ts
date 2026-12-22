@@ -13,13 +13,13 @@ import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   createProviderRuntimeModelSelectionValue,
   type AiRuntimeProvider,
+  type AiRuntimeConnection,
+  type AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
 import {
   AIProviderConnectionRequiredError,
   isAIProviderConnectionRequiredError,
-  type AiRuntimeConnection,
-  type AiRuntimeModel,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/core/errors/ai-connection-errors";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { SearchRerankLogicDeps } from "../utils/search-rerank-helpers";

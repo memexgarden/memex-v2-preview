@@ -3,7 +3,7 @@ import type { ProcessedUserAvatarImage } from "@/features/user-profile/types";
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import {
   USER_AVATAR_FALLBACK_MAX_BYTES,
   USER_AVATAR_MAX_DIMENSION,

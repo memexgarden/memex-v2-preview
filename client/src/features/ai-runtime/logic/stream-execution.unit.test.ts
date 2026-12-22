@@ -1,24 +1,24 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import type { AiExecutionEvent } from "@app/common/features/ai-runtime";
+import type { AiExecutionEvent } from "@app/common/features/ai-runtime/services/types";
 import type {
   CommonDatabase,
   CommonDatabaseClient,
-} from "@app/common/storage/database-client-types";
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
+} from "@app/common/features/core/database/database-client-types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import {
   createRpcClient,
   createRpcServer,
   isAbortError,
   isAbortSignal,
-} from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import type { OptionsScriptRemoteInterface } from "@/options-script/types";
-import { setupBackgroundTestServices } from "@/services/background/tests";
-import { setupStorage } from "@/storage";
-import { createDatabaseService } from "@/storage/database-service";
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+import { setupStorage } from "@/features/core/live/storage";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import { AiExecutionsBackgroundLogic } from "./ai-executions-background-logic";
 import type { AiExecutionsBackgroundRemoteInterface } from "./types";
 

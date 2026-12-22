@@ -1,9 +1,14 @@
 import type { CSSProperties } from "react";
 import { CreateFirstViewEmptyState } from "./create-first-view-empty-state";
 import { EmptyMedia } from "@/features/core/ui/coss/empty";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { MessagePanel } from "@/features/core/ui/components/message-panel";
-import { CameraIcon, GlobeIcon, LibraryIcon, PlusIcon } from "@/features/icons";
+import {
+  CameraIcon,
+  GlobeIcon,
+  LibraryIcon,
+  PlusIcon,
+} from "@/features/icons/ui";
 
 const DASHBOARD_EMPTY_ICON_ROWS = [
   [

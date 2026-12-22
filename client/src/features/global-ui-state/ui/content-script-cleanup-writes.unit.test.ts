@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import type { ContentScriptEvent } from "@/content-script/events";
+import type { ContentScriptEvent } from "@/features/core/live/content-script/events";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import {
   buildTestEntitlements,

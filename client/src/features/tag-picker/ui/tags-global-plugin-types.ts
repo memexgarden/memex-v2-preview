@@ -5,7 +5,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { BrowserLocationServiceInterface } from "@/features/settings/services/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { TagPickerBackgroundRemoteInterface } from "@/features/tag-picker/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 interface TagsGlobalLogicPluginGlobalState {
   currentContentEntity?: string;

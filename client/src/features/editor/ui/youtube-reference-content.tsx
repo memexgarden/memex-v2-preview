@@ -4,10 +4,10 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { primary } from "./node-class-names";
 import Icon from "@/features/core/ui/components/icon";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import { buildInlineYoutubeEmbedUrl } from "./reference-navigation";
-import { type ReferenceNodeViewProps } from "../reference-node-view";
-import { XIcon } from "@/features/icons";
+import { type ReferenceNodeViewProps } from "../utils/reference-node-view";
+import { XIcon } from "@/features/icons/ui";
 import { type YoutubeReferencePillLogic } from "./youtube-reference-pill-logic";
 
 export const YoutubeReferenceContent: FC<{

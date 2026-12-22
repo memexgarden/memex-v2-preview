@@ -5,7 +5,7 @@ import { timestampBadgeStyles, pill, primary } from "./node-class-names";
 import { NodeViewWrapper } from "@tiptap/react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ReferenceHoverLogic } from "./reference-hover-logic";
-import { EyeIcon, XIcon } from "@/features/icons";
+import { EyeIcon, XIcon } from "@/features/icons/ui";
 import { type MentionPillProps } from "./mention-pill-props";
 
 const ViewReferenceFavicon = (props: { favicon?: unknown }) => {

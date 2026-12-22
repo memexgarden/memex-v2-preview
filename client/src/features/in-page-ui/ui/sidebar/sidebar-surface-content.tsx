@@ -13,9 +13,9 @@ import { MobileTagPicker } from "./mobile-tag-picker";
 import { buildPhoneShellActionConfigs } from "./phone-shell-action-configs";
 import { PhoneShellMenuContent } from "./sidebar-account-menu";
 import { SidebarContentPanel } from "./sidebar-content-panel";
-import { getDashboardInitialRouteForSidebarState } from "./sidebar-open-request";
-import { normalizeComparableUrl } from "./sidebar-url";
-import { getOverlayStackZIndex } from "@/features/global-ui-state";
+import { getDashboardInitialRouteForSidebarState } from "../../utils/sidebar-open-request";
+import { normalizeComparableUrl } from "../../utils/sidebar-url";
+import { getOverlayStackZIndex } from "@/features/core/utils/overlay-stack";
 
 export const buildSidebarSurfaceContent = (
   props: Props,

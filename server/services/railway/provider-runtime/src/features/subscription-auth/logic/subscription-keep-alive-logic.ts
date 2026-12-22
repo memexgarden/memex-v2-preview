@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeConnection } from "../../core/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
-import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 
 const PAGE_SIZE = 100;
 // Refresh when no credential was committed for this long, so a daily sweep

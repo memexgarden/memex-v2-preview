@@ -4,9 +4,9 @@ import type {
   ResultCardHeightChangeHandler,
   SearchResultPreviewMode,
 } from "../result-cards";
-import { SearchAnnotationResultLogic } from "./annotation-result-logic";
+import { SearchAnnotationResultLogic } from "./search-annotation-result-logic";
 import { AnnotationSearchEditorFooter } from "./annotation-search-editor-footer";
-import { SearchContentResultCardViewLogic } from "./content-result-card-view-logic";
+import { SearchContentResultCardViewLogic } from "./search-content-result-card-view-logic";
 import { SearchResultEntity } from "./logic";
 import {
   SearchLogicDependencies,
@@ -28,7 +28,7 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import type { DashboardViewType } from "@/features/dashboard/types";
 import type { MemexEditorRef } from "@/features/editor/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 

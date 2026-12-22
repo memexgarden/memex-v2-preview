@@ -9,7 +9,7 @@ import {
   getLocalizedTranscriptLanguageKeys,
   normalizeLocalizedTranscriptMap,
   selectPreferredLanguageKey,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendServicesModules } from "../../core/types";

@@ -1,5 +1,5 @@
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { ActionInputError } from "./action-input-error";
 

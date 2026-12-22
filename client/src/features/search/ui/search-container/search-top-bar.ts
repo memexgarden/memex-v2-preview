@@ -2,7 +2,7 @@ import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultKeyboard } from "./search-result-keyboard";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
+import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
 import type { SearchPostInitialLoads } from "./search-post-initial-loads";
 import type { SearchLogicState } from "./search-logic-types";
 import { shouldEnableSearchRerank } from "@app/common/features/search/utils";

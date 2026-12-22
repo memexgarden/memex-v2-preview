@@ -1,12 +1,12 @@
 import type { UserDoc } from "@app/common/features/users/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import { areCacheValuesEqual } from "./cache-equality";
 import {
   getTotalUsageBalanceMicros as getEntitlementTotalUsageBalanceMicros,
   hasSufficientUsageBalanceMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/usage-balance";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";

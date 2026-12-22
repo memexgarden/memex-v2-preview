@@ -1,4 +1,4 @@
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type {
   PromptTemplate,
   PromptTemplateCollectionId,

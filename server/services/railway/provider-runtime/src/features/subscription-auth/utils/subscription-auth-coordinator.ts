@@ -11,9 +11,9 @@ import { aiRuntimeProviderSupportsSubscription } from "../../core/utils/common-r
 import {
   captureMuseCredential,
   serializeNativeHome,
-} from "../../provider-state/utils/native-home-bundle";
+} from "../../core/utils/native-home-bundle";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
-import { MuseHost } from "../../provider-execution/utils/muse-host";
+import { MuseHost } from "../../core/utils/muse-host";
 import type {
   ProcessExecutor,
   RuntimeProcessHandle,

@@ -15,7 +15,7 @@ import {
 import type {
   PhoneShellActionId,
   PhoneShellHostAdapter,
-} from "@/features/in-page-ui/phone-shell/ui";
+} from "@/features/in-page-ui/ui/phone-shell";
 
 /** Default bottom bar actions of the phone in-app browser when no adapter is passed. */
 const MOBILE_BROWSER_PHONE_SHELL_ACTION_IDS: PhoneShellActionId[] = [

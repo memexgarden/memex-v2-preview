@@ -1,4 +1,4 @@
-import { requireCurrentAccountAccessToken } from "@/features/auth/utils/require-current-account";
+import { requireCurrentAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
@@ -9,7 +9,7 @@ import type {
   SaveContentReceiptInput,
   SaveContentReceiptOutput,
   SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,

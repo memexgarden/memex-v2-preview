@@ -1,7 +1,7 @@
 import type { MediaTranscription } from "../types";
-import type { CommonStorageModuleDeps } from "../../../storage/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import { getNowIso } from "@app/common/storage/database-helpers";
+import type { CommonStorageModuleDeps } from "../../core/database/types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 
 const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 const asMediaTranscription = (value: CommonJson): MediaTranscription => {

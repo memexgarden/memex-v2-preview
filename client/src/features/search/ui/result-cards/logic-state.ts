@@ -3,7 +3,7 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   SearchLogic,
   SearchResultEntity,
@@ -12,7 +12,7 @@ import {
   type ResultTemplateContentType,
   type ResultTemplateSettings,
 } from "@app/common/features/result-templates/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { ChatGptComposerRemoteInterface } from "@/features/chatgpt-composer/types";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";

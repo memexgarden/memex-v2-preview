@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { extractTextFromHtml } from "@app/common/utils/html-utils";
+import { extractTextFromHtml } from "@app/common/features/core/utils/html-utils";
 
 type SearchResultProjection = {
   includeFields?: string[];

@@ -1,6 +1,6 @@
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { memexSignedDocumentSchema } from "@app/common/features/self-hosting/releases";
+import { memexSignedDocumentSchema } from "@app/common/features/self-hosting/utils/releases";
 
 function decodeBase64Url(value: string): Buffer {
   return Buffer.from(value, "base64url");

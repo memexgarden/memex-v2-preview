@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SEARCH_FILTERS } from "@app/common/features/search/logic/constants";
+import { DEFAULT_SEARCH_FILTERS } from "@app/common/features/search/utils/search-constants";
 import type { SearchBackgroundRemoteInterface } from "./types";
 import {
   NAMED_ENTITY_ID,

@@ -6,8 +6,8 @@ import type {
   TextChunkSelectorEntity,
   TextSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { HighlightElement } from "@/features/annotations/highlighter";
-import type { Selector } from "@/features/annotations/types/api";
+import type { HighlightElement } from "@/features/annotations/utils/highlighter";
+import type { Selector } from "@/features/annotations/utils/selector-types";
 import type {
   HighlightHoverUser,
   HighlightUserBubbleContext,

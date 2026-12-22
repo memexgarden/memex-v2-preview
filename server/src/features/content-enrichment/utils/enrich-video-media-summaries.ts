@@ -7,7 +7,7 @@ import {
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedValue,
   selectPreferredLocalizedTranscriptValue,
-} from "@app/common/features/youtube/utils/localized-metadata";
+} from "@app/common/features/core/utils/content/localized-metadata";
 import type { BackendStorageModules } from "../../core/types";
 import type { ContentSummaryWorkflow } from "../../core/handlers/content-enrichment-workflow-types";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";

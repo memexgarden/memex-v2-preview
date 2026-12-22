@@ -3,19 +3,19 @@ import {
   subscribeToBrowserDeviceInfo,
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/utils/device-info";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { PromptTemplateComposerLogic } from "./prompt-template-composer-logic";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   MemexEditor,
   SearchComponent,
   TagPicker,
-} from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/ui-capabilities";
 import type { MemexEditorRef } from "@/features/editor/types";
 import {
   type AIChatSelectedModel,
@@ -24,19 +24,19 @@ import {
 import {
   UnifiedComposer,
   UNIFIED_CHAT_THREAD_COMPOSER_MIN_HEIGHT,
-} from "@/features/shared-composer/ui/composer";
-import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
+} from "@/features/core/ui/components/shared-composer/composer";
+import { ReferenceActionTooltip } from "@/features/core/ui/components/shared-composer/reference-action-tooltip";
 import {
   formatAIChatModelNameWithoutProviderPrefix,
   type AIChatModelPickerSource,
-} from "@/features/agent-chat/types";
+} from "@/features/ai-chat/types";
 import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { AtSignIcon, HashIcon } from "@/features/icons";
+import { AtSignIcon, HashIcon } from "@/features/icons/ui";
 
 /** The picker row that clears the template's model: it uses the chat's. */
 const PROMPT_TEMPLATE_CHAT_MODEL_OPTION: AIChatSelectedModel = {

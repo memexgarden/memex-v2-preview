@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { z } from "zod";
-import type { InstanceStorageSettings } from "@app/common/features/self-hosting/storage-settings";
+import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import {
   buildObjectStorageEnvironment,
   parseEnvFile,

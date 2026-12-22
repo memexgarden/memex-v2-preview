@@ -1,11 +1,11 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import { isOnboardingTwitterUrl } from "@app/common/features/onboarding/constants";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { isOnboardingTwitterUrl } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import { InstagramInteractionLogic } from "@/features/instagram/ui/instagram-interaction-logic";
 import { TwitterInteractionLogic } from "@/features/twitter/ui/logic";
-import type { ContentScriptServices } from "@/services/content-script/types";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
+import type { ContentScriptServices } from "@/features/core/live/services/content-script/types";
+import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
 
 interface SocialInteractionsSetup {
   bgModules: BackgroundModuleRemoteInterfaces;

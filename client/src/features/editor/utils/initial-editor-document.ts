@@ -4,18 +4,18 @@ import type {
   EditorCommandRequest,
   EditorOperation,
 } from "@/features/dashboard/types";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
 import {
   createContentEntityResolverFromState,
   resolveContentEntityByAnyIdFromCache,
   type MemexContentEntityResolver,
-} from "../content-entity-resolver";
+} from "@/features/core/utils/content-entity-resolver";
 import type {
   MemexEditorDependencies,
   MemexEditorLogicProps,
   MemexEditorState,
 } from "../types";
-import { countReferenceNodes } from "../reference-node-count";
+import { countReferenceNodes } from "./reference-node-count";
 import { convertContentForInputs } from "./editor-runtime-content";
 
 export type InitialEditorDocumentCommand = {

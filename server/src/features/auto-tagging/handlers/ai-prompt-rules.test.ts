@@ -15,7 +15,7 @@
  * `AUTO_TAGGING_BACKFILL_SWEEP_INTERVAL_MS=2000000000` in the namespace's
  * provider-keys.env before `e2e:ns up`.
  */
-import { withExpectedConsoleCalls } from "@app/common/features/testing/expected-console";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { beforeAll, describe, expect, it } from "vitest";
 import { autoTagContent } from "./auto-tag-content";
 import {
@@ -29,7 +29,7 @@ import {
   pointBackendCodeAtNamespace,
   ScriptedProviderRuntimeService,
   type ProviderAnswer,
-} from "../testing/ai-prompt-rules";
+} from "../testing/test-ai-prompt-rules";
 
 const SOURDOUGH_URL = "https://en.wikipedia.org/wiki/Sourdough";
 const CARBURETOR_URL = "https://en.wikipedia.org/wiki/Carburetor";

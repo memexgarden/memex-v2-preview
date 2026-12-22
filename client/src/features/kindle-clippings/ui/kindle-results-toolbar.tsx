@@ -7,8 +7,8 @@ import {
   ToolbarGroup as InlineToolbarGroup,
 } from "@/features/core/ui/coss/toolbar";
 import { ToolbarButton } from "@/features/core/ui/coss/toolbar";
-import Icon from "@/features/icons/icon";
-import { DownloadIcon, PlusIcon } from "@/features/icons";
+import Icon from "@/features/core/ui/components/icon";
+import { DownloadIcon, PlusIcon } from "@/features/icons/ui";
 
 export function KindleResultsToolbar({
   disabled,

@@ -1,10 +1,10 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { CommonAppDependencies } from "@/setup/types";
+import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
   DEFAULT_SEARCH_FILTERS,
   DEFAULT_SEARCH_LIMIT,
-} from "@app/common/features/search/logic/constants";
+} from "@app/common/features/search/utils/search-constants";
 import { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
@@ -19,7 +19,7 @@ import type {
   SearchResultsRelatedContent,
   SearchResultNotePresenceResult,
 } from "./types";
-import { LogicWithRPC } from "../../web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "../../core/utils/rpc/logic-with-rpc";
 import type {
   SearchContentRawOutput,
   SearchStreamEvent,

@@ -1,4 +1,4 @@
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
+import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
 
 function supportedThinkingLevels(model: AiRuntimeModel | undefined): string[] {
   const efforts = model?.metadata?.supportedReasoningEfforts;

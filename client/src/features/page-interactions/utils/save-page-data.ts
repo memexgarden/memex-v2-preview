@@ -3,7 +3,7 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { SavedContentEntityWithJob } from "../logic/types";
 import type { OperationContext } from "./operation-context";
 import {

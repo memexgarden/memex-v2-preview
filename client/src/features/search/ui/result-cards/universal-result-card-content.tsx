@@ -17,8 +17,8 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import {
   getAnnotationReferenceHeaderText,
   resolveAnnotationReferenceEntityFromCache,
-} from "@/utils/annotation-export";
-import { getNativeTitle } from "@/utils/native-title";
+} from "@/features/core/utils/annotation-export";
+import { getNativeTitle } from "@/features/core/utils/native-title";
 import { RowMediaPlaceholder } from "../content-types/annotation";
 import { renderResultCardContentForType } from "../content-types/render-result-card-content";
 import type {

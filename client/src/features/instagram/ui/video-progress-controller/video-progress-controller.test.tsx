@@ -3,12 +3,12 @@
 import { act, createElement, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
 import { InstagramVideoProgressController } from "./index";
 
 const { toasts } = vi.hoisted(() => ({ toasts: [] as unknown[] }));
 // The build makes these styles, so the test runs without them.
-vi.mock("@/features/ui-theme/shadow-root-styles", () => ({
+vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
   attachUiStylesToShadowRoot: () => {},
 }));
 vi.mock("@/features/core/ui/coss/toast", () => ({

@@ -1,14 +1,14 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
 import {
   MEMEX_SERVICES_FUNCTION,
   type MemexServicesRequest,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/core/utils/instance/memex-services-contracts";
 import {
   appendMemexEndpointPath,
   resolveMemexPublicEndpoints,
-} from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/core/utils/public-endpoints";
 import { isMemexServicesErrorCode } from "./errors";
 import type { EmbeddingResponse } from "../../open-router/types";
 import { MemexServicesError } from "../types";

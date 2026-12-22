@@ -13,7 +13,7 @@ import type {
   AgentPluginLaunchContext,
 } from "@/features/external-agent-handoff/types";
 import { buildPostViewFilterScopeExpression } from "./filter-scope-expression";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 
 /** What the external agent handoff reads and changes in the SearchLogic. */

@@ -1,5 +1,5 @@
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import type { ImageContentEntityRow, ImagesStorageInterface } from "./types";

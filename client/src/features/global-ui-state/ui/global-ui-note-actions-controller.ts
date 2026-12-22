@@ -6,8 +6,8 @@ import type {
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
-import { emitErrorToContentScript } from "@/content-script/events";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   getAnnotationReferenceIds,
   isSelectorReferencedByAnotherCachedEntity,

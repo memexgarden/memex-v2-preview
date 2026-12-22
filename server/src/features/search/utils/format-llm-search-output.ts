@@ -8,7 +8,7 @@ import type {
   ReferencesByResultId,
   SearchContentLlmReadyResult,
 } from "@app/common/features/cloud-functions/services/types";
-import { extractTextFromHtml } from "@app/common/utils/html-utils";
+import { extractTextFromHtml } from "@app/common/features/core/utils/html-utils";
 import { extractChatThreadEmbeddingTexts } from "../extractors/shared/chat";
 import {
   TRANSCRIPT_CHUNK_ROLES,

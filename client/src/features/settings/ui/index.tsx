@@ -6,13 +6,13 @@ import {
   useOverlay,
   OverlayEnvironment,
 } from "@/features/core/ui/components/overlay";
-import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
+import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   createFeatureFlagAccessContext,
   getVisibleFeatureFlagStates,
   isFeatureFlagAdmin,
   isFeatureFlagEnabled,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/core/utils/settings/feature-flag-access";
 import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
   X_SYNC_FEATURE_FLAG_ID,
@@ -30,15 +30,15 @@ import {
 import {
   lazyCreditPrices,
   lazySelfHostingAdminPage,
-} from "@/ui-scripts/lazy-ui-modules";
-import { useUIContext } from "@/ui-scripts/context-provider";
+} from "@/features/core/live/ui/lazy-ui-modules";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { SettingsLogic, SettingsLogicDependencies } from "./logic";
 import { getVisibleSettingsNavGroups, type SettingsPageId } from "./navigation";
 import { AppearancePage } from "./pages/appearance";
 import { getSettingsSearchItems, searchSettings } from "./search";
 import { SettingsShell } from "./shell";
-import { SettingsViewLogic } from "./view-logic";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { SettingsViewLogic } from "./settings-view-logic";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 

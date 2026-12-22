@@ -1,7 +1,7 @@
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/types";
 import { z } from "zod";
 import { getEnv, requireEnv } from "../../core/utils/env";
-import { resolveApiRouting } from "../../self-hosting/runtime/api-routing";
+import { resolveApiRouting } from "../../core/utils/api-routing";
 import { InstanceAuthError } from "../types";
 
 const optionalString = z

@@ -1,4 +1,4 @@
-import { sleep } from "@/utils/sleep";
+import { sleep } from "@/features/core/utils/sleep";
 import type {
   SidebarLogicDependencies,
   SidebarLogicState,

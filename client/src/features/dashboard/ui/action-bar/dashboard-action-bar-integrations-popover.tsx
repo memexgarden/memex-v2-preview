@@ -11,10 +11,10 @@ import type {
   Placement,
   useOverlay,
 } from "@/features/core/ui/components/overlay";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { McpConnectedProviders } from "@app/common/features/users/types";
-import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
+import type { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
 import { getDashboardActionBarIntegrationMenuItems } from "./dashboard-action-bar-integration-menu-items";
 
 export const DashboardActionBarIntegrationsPopover = ({

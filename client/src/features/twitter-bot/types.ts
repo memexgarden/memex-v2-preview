@@ -1,4 +1,4 @@
-import type { ResolveTwitterBotDashboardViewerOutput } from "@app/common/features/twitter-bot/dashboard-viewer-types";
+import type { ResolveTwitterBotDashboardViewerOutput } from "@app/common/features/twitter-bot/types";
 
 export type TwitterBotDashboardViewerState =
   | {

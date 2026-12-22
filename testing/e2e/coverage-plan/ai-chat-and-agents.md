@@ -77,7 +77,7 @@ noun from that page's real title (a paraphrase is a warning, not a failure).
 
 ---
 
-## agent-chat (client/src/features/agent-chat)
+## agent-chat (client/src/features/ai-chat)
 
 Surfaces: web (dashboard Ask mode, `features/dashboard/ui/routes/dashboard-route-layout.ts` 'ask' column; search page side column `features/search/ui/search-container`), extension (in-page sidebar `features/in-page-ui/ui/sidebar/logic.ts:1561` 'askAi', highlight tooltip "Ask AI" `features/in-page-ui/ui/highlighting-tooltip/index.tsx:501`), mobile (phone dashboard Ask, mobile sidebar runtime)
 Stability: unstable in parts (chat renderer replacement planned — see memory "Agent chat T3-style replacement"; restyle 0460292cd; mobile model picker fix 23d7f962f). Core send/persist/history is stable enough to protect now.
@@ -419,7 +419,7 @@ Stability: stable logic; UI restyled with Ask (0460292cd).
 - Real data needed: live provider only for the send.
 - Priority: P1
 
-## shared-composer (client/src/features/shared-composer)
+## shared-composer (client core/ui/components)
 
 Surfaces: web dashboard, mobile phone dashboard (unified ask/search surface)
 Stability: unstable (mobile keyboard/navigation-bar fixes 6dfcdf5a6, 63c9439a3, 2234abb99)
@@ -521,7 +521,7 @@ Stability: stable
 
 Stability: not-applicable (internal: model catalog storage/service, model search, provider display, markdown utils; exercised through `choose-model-and-thinking-level` and the chat timeline).
 
-## agent-runs (client/src/features/agent-runs)
+## agent-runs (client/src/features/ai-chat/utils)
 
 Stability: not-applicable (one constant: `MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS`, sent with executions; its effect is LLM behaviour, not assertable).
 

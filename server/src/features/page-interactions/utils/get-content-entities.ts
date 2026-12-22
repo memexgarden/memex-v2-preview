@@ -1,7 +1,7 @@
 import type {
   GetContentEntitiesInput,
   GetContentEntitiesOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";

@@ -1,4 +1,4 @@
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { OnboardingRuntimeContext } from "@app/common/features/onboarding/types";
 import type { GetStartedPageLogicDependencies } from "./get-started-types";
 import type { CurrentUser } from "./get-started-view";

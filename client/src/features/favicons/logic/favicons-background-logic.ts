@@ -1,11 +1,11 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import {
   FaviconsBackgroundEvent,
   FaviconsBackgroundRemoteInterface,
   FaviconsBackgroundState,
 } from "./types";
-import { bytesToDataUrl } from "@app/common/utils/blob-utils";
+import { bytesToDataUrl } from "@app/common/features/core/utils/blob-utils";
 
 export interface FaviconsBackgroundDeps extends BackgroundModuleDeps {}
 

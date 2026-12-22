@@ -1,13 +1,13 @@
 import { Effect } from "effect";
+import { getMemexAction } from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
 import {
-  getMemexAction,
   type ExecuteMemexActionInput,
   type ExecuteMemexActionOutput,
   type MemexActionId,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { asRecord, invoke, requireUserId } from "./action-input";
-import { ensureMcpApiKeyEffect } from "../../users/utils/ensure-mcp-api-key";
+import { ensureMcpApiKeyEffect } from "./ensure-mcp-api-key";
 import {
   getSafeSettings,
   updateSafeSettings,

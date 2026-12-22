@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UserDoc } from "@app/common/features/users/types";
-import { ErrorHandlingLogic } from ".";
+import { ErrorHandlingLogic } from "./error-handling-logic";
 import type { SentryOperation } from "../services/types";
 
 function setup({ isEnabled = true } = {}) {

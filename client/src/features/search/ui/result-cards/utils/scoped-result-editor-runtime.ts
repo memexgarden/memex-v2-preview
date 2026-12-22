@@ -4,8 +4,8 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { SearchLogicDependencies } from "../../search-container/search-logic-types";
 
 export type ScopedResultEditorRuntimeParams = {

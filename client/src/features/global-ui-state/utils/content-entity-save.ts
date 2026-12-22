@@ -2,9 +2,9 @@ import type {
   ContentEntity,
   PageEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/cloud-functions/types";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/handlers/types";
 import type { ExtGlobalUIState } from "../types";
 import { resolveCurrentContentEntity } from "../ui/content-entity-cache";
 

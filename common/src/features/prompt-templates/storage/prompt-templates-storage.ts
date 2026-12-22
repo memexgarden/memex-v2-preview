@@ -1,13 +1,16 @@
-import type { ClientStorageModuleDeps } from "@app/common/storage/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
+import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import {
   normalizeAIThinkingLevel,
   type PromptTemplate,
   type PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import { getNowIso, mapTimestamps } from "@app/common/storage/database-helpers";
-import { normalizePromptTemplateContent } from "@app/common/features/prompt-templates/utils";
+import {
+  getNowIso,
+  mapTimestamps,
+} from "@app/common/features/core/database/database-helpers";
+import { normalizePromptTemplateContent } from "@app/common/features/core/utils/settings/prompt-template-content";
 
 export interface PromptTemplateStorageRow {
   id: string;

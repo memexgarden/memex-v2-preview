@@ -1,5 +1,5 @@
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
-import type { ExtDependencies } from "@/types";
+import type { ExtDependencies } from "@/features/core/live/types";
 import type {
   SearchLogicState,
   SearchResultGridNavigationItem,

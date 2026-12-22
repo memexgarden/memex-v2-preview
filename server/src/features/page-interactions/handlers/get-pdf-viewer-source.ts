@@ -5,7 +5,7 @@ import type {
 import type {
   GetPdfViewerSourceInput,
   GetPdfViewerSourceOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import { buildPublicSignedStorageUrl } from "../utils/build-public-signed-storage-url";
 
 export { GetPdfViewerSourceLogic } from "../logic/get-pdf-viewer-source-logic";

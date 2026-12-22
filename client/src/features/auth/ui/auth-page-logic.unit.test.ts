@@ -19,7 +19,7 @@ const setup = vi.hoisted(() => ({
   createSetupAdmin: vi.fn(),
 }));
 
-vi.mock("@/setup/api-url", async (importActual) => ({
+vi.mock("@/features/core/utils/api-url", async (importActual) => ({
   ...(await importActual<object>()),
   getClientPublicEndpoints: () => ({
     publicOrigin: setup.publicOrigin,

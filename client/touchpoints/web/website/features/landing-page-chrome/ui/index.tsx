@@ -17,11 +17,11 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { CHANGELOG_URL } from "../../../constants";
 import type { ThemeType } from "@/features/ui-theme/types";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   LANDING_PAGE_FEATURE_DROPDOWN_ITEMS,
@@ -52,7 +52,7 @@ import {
   MoonIcon,
   SunIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export const LandingPageChrome: FC<{
   heroHeaderVisible?: boolean;

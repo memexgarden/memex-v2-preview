@@ -1,7 +1,7 @@
 import type { MobileSidebarDrawerAction } from "@/features/mobile-browser/types";
-import type { OptionsContextType } from "@/options-script/types";
-import { resolveUserLibraryIdByAnyId } from "@/ui-scripts/content-entity-cache";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { resolveUserLibraryIdByAnyId } from "@/features/core/utils/content-entity-cache";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   MobileSidebarLayout,
   ResolvedMobileSidebarPageScope,

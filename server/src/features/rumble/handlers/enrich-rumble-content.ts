@@ -4,14 +4,14 @@ import type {
   RumbleChannelContentEntity,
   RumbleContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { getRumbleChannelExternalIdFromUrl } from "@app/common/utils/url-utils/rumble-url";
+import { getRumbleChannelExternalIdFromUrl } from "@app/common/features/social-media/utils/rumble-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   getRumbleChannelAvatarAssetPath,
   getRumbleVideoThumbnailAssetPath,
 } from "../utils/image-assets";
-import { toRumbleChannelEntity } from "../utils/to-rumble-channel-entity";
+import { toRumbleChannelEntity } from "~/features/core/utils/to-rumble-channel-entity";
 
 export interface EnrichRumbleContentInput {
   entity_id: string;

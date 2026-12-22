@@ -1,4 +1,4 @@
-import type { AppIcon } from "@/features/icons";
+import type { AppIcon } from "@/features/icons/ui";
 
 export type IconKeys =
   | "adobePDF"

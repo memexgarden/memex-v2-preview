@@ -2,7 +2,7 @@ import type {
   PrefetchedXProfile,
   SaveContentBatchOutput,
   SaveContentItemInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { SpecialTagType } from "@app/common/features/content-tags/types";
 
 export type XAuth =

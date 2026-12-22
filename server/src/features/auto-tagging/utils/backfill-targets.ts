@@ -1,12 +1,12 @@
 import type { AutoTaggingBackfillTarget } from "@app/common/features/auto-tagging/types";
-import { mapUserLibraryIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapUserLibraryIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { FolderMember } from "@app/common/features/tag-picker/types";
 import type {
   AutoTaggingBackfillCandidate,
   AutoTaggingBackfillRow,
 } from "../storage/auto-tagging-storage";
 import type { AutoTaggingStorageInterface } from "../storage/types";
-import { resolveViewExpressionQueries } from "../../search/utils/qdrant-keyword-match";
+import { resolveViewExpressionQueries } from "../../core/utils/qdrant-keyword-match";
 import type { QdrantLexicalReader } from "../../search/types";
 
 type ResourceBackfillTarget = Extract<

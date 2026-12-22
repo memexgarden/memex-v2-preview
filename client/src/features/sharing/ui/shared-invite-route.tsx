@@ -4,7 +4,7 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { FC } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { AnimatedLandingHeroIconMarqueeBackground } from "@/features/sharing/ui/hero-icon-marquee-background";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {

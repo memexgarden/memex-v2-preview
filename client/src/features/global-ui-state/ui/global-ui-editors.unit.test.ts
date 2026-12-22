@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EditorCommandRequest } from "@/features/dashboard/editor-command-types";
+import type { EditorCommandRequest } from "@/features/dashboard/utils/editor-command-types";
 import type { MemexEditorRef } from "@/features/editor/ui";
 import {
   buildPageEntity,

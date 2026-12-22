@@ -1,5 +1,5 @@
 import { getPreferredString } from "./get-preferred-string";
-import { getReturnedContentEntityId } from "./get-returned-content-entity-id";
+import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-content-entity-id";
 import { getSavedContentEntities } from "./get-saved-content-entities";
 import type {
   FunctionHandlerDeps,

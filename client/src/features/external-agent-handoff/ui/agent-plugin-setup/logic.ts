@@ -1,15 +1,17 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import {
+  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
+  createProviderRuntimeModelSelectionValue,
+} from "@app/common/features/ai-runtime/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   getAgentPluginInstallPrompt,
   getAgentPluginProvider,
 } from "./agent-plugin-prompts";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { buildExternalAgentLaunchUrl } from "../../types";
 import type {
   AgentPluginId,

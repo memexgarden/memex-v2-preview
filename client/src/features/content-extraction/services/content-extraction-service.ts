@@ -1,11 +1,11 @@
-import { cleanHtml } from "./clean-html";
+import { cleanHtml } from "../utils/clean-html";
 import type { PageContent } from "@/features/page-interactions/types";
 import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import type { UIServicesDeps } from "@/services/content-script/types";
-import type { FetchImageResult } from "@/features/image-support/logic/types";
+import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
+import type { FetchImageResult } from "@/features/images/logic/types";
 import type { ContentExtractionServiceInterface } from "./types";
 function isClaudeChatPage(document: Document): boolean {
   try {
@@ -178,7 +178,7 @@ export class ContentExtractionService implements ContentExtractionServiceInterfa
       "id" | "type" | "user_id" | "tag_ids" | "html" | "full_text"
     >
   > {
-    const { getPageMetadata } = await import("./page-metadata");
+    const { getPageMetadata } = await import("../utils/page-metadata");
     return getPageMetadata(this.deps.document);
   }
 
@@ -190,7 +190,7 @@ export class ContentExtractionService implements ContentExtractionServiceInterfa
     const metadata = await this.getPageMetadata();
     const html = this.deps.document.documentElement.outerHTML;
     const { detectSubstackPost } =
-      await import("@app/common/features/page-interactions/substack-detection");
+      await import("@app/common/features/core/utils/content/substack-detection");
     return detectSubstackPost({ url: metadata.url, html })
       ? {
           ...metadata,

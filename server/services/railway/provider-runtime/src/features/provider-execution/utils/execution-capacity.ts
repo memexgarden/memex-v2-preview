@@ -1,4 +1,4 @@
-import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime";
+import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 
 export interface ExecutionCapacityLimits {
   maxConcurrentSummariesPerUser: number;

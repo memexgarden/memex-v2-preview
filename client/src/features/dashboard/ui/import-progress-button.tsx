@@ -4,11 +4,11 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   isDashboardImportProgressFinished,
   isDashboardImportProgressStatusTerminal,
-} from "../import-progress-model";
+} from "../utils/import-progress-model";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { MOBILE_GLASS_TOP_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
-import { CheckIcon, PlusIcon, XIcon } from "@/features/icons";
+import { CheckIcon, PlusIcon, XIcon } from "@/features/icons/ui";
 
 /** Told to assistive tech while the Add button's next press only hides a finished import's summary. */
 export const ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION =

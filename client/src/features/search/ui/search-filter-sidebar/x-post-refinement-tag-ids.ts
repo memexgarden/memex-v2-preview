@@ -1,7 +1,7 @@
 import {
   getSpecialTagTypeFromTag,
   type SpecialTagType,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { X_POST_SAVE_TYPE_FILTERS } from "./search-filter-sidebar-helpers";
 

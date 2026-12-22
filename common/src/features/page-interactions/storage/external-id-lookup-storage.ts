@@ -1,29 +1,29 @@
-import { getOrderedWebLookupIds } from "./web-lookup-ids";
+import { getOrderedWebLookupIds } from "../utils/web-lookup-ids";
 import type {
   PageEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { inferLookupContentTypesFromExternalId } from "./lookup-content-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { inferLookupContentTypesFromExternalId } from "../utils/lookup-content-types";
 import {
   mapLegacyUserOwnedWebContentIdDeterministic,
   mapPdfContentIdDeterministic,
   mapPublicWebContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
   normalizePdfFingerprint,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import {
   UserLibraryContentLookupRow,
   buildContentEntityFromLibraryLookupRow,
   asContentEntity,
-} from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 import {
   getCanonicalTagsForContentIds,
   getContentEntitiesByRpc,
 } from "./content-entity-query-storage";
 import type { Effect } from "effect";
-import { getPersonalPageStatusEffect } from "./personal-page-status";
+import { getPersonalPageStatusEffect } from "./personal-page-status-storage";
 
 export async function findContentEntityIdByExternalId(
   db: CommonDataClient,

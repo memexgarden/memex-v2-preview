@@ -1,7 +1,7 @@
-import type { DashboardDisplayContext } from "../../action-bar/layout";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
 import { getMobileQueryParams } from "../../utils/dashboard-mobile-app-display";
 import type { DashboardOverlayType } from "../../utils/dashboard-overlay-meta";
-import type { BrowserDeviceInfo } from "@/features/ui-environment/device-info";
+import type { BrowserDeviceInfo } from "@/features/core/utils/device-info";
 import type { DashboardState } from "../../utils/dashboard-logic-state";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardStackRoute } from "../../utils/dashboard-route-url";

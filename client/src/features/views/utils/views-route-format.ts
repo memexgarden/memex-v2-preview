@@ -2,9 +2,9 @@ import type {
   ListViewsOutput,
   ViewListItem,
 } from "@app/common/features/views/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import { buildSharedViewPath } from "@app/common/features/sharing/shared-link-url";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import { buildSharedViewPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 
 export function normalizeErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";

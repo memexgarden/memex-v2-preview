@@ -1,4 +1,4 @@
-import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/page-interactions";
+import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { runStandardIndexingHandler } from "../shared/handler-utils";
 import {
   buildCanonicalChunkSpecsForIndexing,

@@ -2,13 +2,13 @@ import type {
   MediaRangeSelectorEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   getOnboardingYoutubeSummaryThreadId,
   isOnboardingYoutubeVideoId,
-} from "@app/common/features/onboarding/constants";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import { hasConnectedAIProvider } from "@/features/ai-runtime/types";
-import { getApiUrl } from "@/setup/api-url";
+import { getApiUrl } from "@/features/core/utils/api-url";
 import type { VideoPlayer } from "@/features/video/types";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSidebar } from "./test-sidebar";
-import { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
+import { SIDEBAR_MIN_WIDTH } from "../../utils/sidebar-constants";
 
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),

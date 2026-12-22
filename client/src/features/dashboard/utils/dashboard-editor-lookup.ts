@@ -1,9 +1,9 @@
 import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/types";
-import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
+import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/core/ui/components/shared-composer/types";
 import {
   type EditorCommandRequest,
   isAgentChatEditorCommandTarget,
-} from "../editor-command-types";
+} from "./editor-command-types";
 
 type DashboardEditorLookup = {
   state: {

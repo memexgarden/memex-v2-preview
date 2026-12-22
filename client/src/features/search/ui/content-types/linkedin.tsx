@@ -2,7 +2,7 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
+import { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 import { LoadingRowSkeleton } from "../result-cards/loading-row-skeleton";
 import { ResultCardMediaSlot } from "../result-cards/media-slot";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -14,7 +14,7 @@ import {
   getGlobalImageAssetPath,
   getPublicAssetUrl,
   getPublicImageUrl,
-} from "@/utils/image-url";
+} from "@app/common/features/image-support/utils/image-url";
 import { resolveEntityFromCache } from "../result-cards/logic";
 import { ResultCardReferenceContent } from "../result-cards/search-result-details";
 import { describeLinkedInPostTextBodyForView } from "./list-text-body-layouts";

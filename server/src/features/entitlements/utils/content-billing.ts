@@ -1,4 +1,4 @@
-import { CONTENT_SAVE_USAGE_LIST_PRICE_MICROS_BY_CONTENT_TYPE } from "@app/common/features/entitlements/constants";
+import { CONTENT_SAVE_USAGE_LIST_PRICE_MICROS_BY_CONTENT_TYPE } from "@app/common/features/core/utils/billing/content-save-prices";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 export { SaveInsufficientCreditsError };

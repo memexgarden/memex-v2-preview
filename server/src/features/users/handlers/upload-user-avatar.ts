@@ -1,7 +1,7 @@
 import type {
   UploadUserAvatarInput,
   UploadUserAvatarOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

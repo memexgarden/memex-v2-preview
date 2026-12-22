@@ -20,22 +20,22 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type {
   EditorVoiceInputController,
   EditorVoiceInputLogicProps,
   EditorVoiceInputLogicState,
 } from "../../types";
-import { EditorVoiceInputPlugin } from "./logic";
+import { EditorVoiceInputPlugin } from "./editor-voice-input-plugin";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   ArrowRightIcon,
   PencilIcon,
   SquareIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
-export { EditorVoiceInputPlugin } from "./logic";
+export { EditorVoiceInputPlugin } from "./editor-voice-input-plugin";
 function formatVoiceRecordingDuration(durationMs: number): string {
   const durationSeconds = Math.floor(durationMs / 1000);
   const minutes = Math.floor(durationSeconds / 60);

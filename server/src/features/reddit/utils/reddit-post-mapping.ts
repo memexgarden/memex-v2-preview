@@ -2,8 +2,8 @@ import type {
   RedditComment,
   RedditContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import type {
   Reddit3PostResponse,
   Reddit3RateLimitInfo,

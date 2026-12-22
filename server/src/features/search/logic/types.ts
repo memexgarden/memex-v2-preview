@@ -30,7 +30,7 @@ import type {
 import type {
   SearchResultProjection,
   PreparedSearchRequest,
-} from "@app/common/features/search/logic";
+} from "@app/common/features/search/utils/stream-search";
 
 export type JevBillingContext = ReturnType<
   FunctionHandlerDeps["aiBillingWorkflow"]["getRequestUserActionBillingContext"]

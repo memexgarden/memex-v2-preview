@@ -1,10 +1,10 @@
 import { vi } from "vitest";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import {
   SETTINGS_CONFIG,
   type UserSettings,
 } from "@app/common/features/users/types";
-import { SettingsGlobalLogicPlugin } from "../logic-plugin";
+import { SettingsGlobalPlugin } from "./settings-global-plugin";
 
 type Listener = (event: unknown) => unknown;
 
@@ -81,7 +81,7 @@ export function createSettingsPlugin(
     events: { emitDetached: vi.fn() },
     isPageReadyForStorageOps: () => true,
   };
-  const plugin = new SettingsGlobalLogicPlugin(deps as never);
+  const plugin = new SettingsGlobalPlugin(deps as never);
   return {
     plugin,
     deps,

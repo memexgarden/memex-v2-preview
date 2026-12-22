@@ -1,5 +1,5 @@
-import type { UploadImageInput } from "@app/common/features/images/functions/types";
-import type { SaveContentFunctionInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { UploadImageInput } from "@app/common/features/images/types";
+import type { SaveContentFunctionInput } from "@app/common/features/page-interactions/handlers/types";
 
 type SaveOutboxOperation =
   | {

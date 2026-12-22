@@ -1,4 +1,4 @@
-import { clusterTranscript } from "@app/common/features/youtube";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { isVideoTranscriptSelectorType } from "@app/common/features/page-interactions/types";
 import type {
@@ -6,8 +6,8 @@ import type {
   HtmlChunk,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapContentSearchChunkIdDeterministic } from "@app/common/features/page-interactions";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import { mapContentSearchChunkIdDeterministic } from "~/features/search/utils/search-chunk-ids";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { PendingEmbedding } from "./types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 

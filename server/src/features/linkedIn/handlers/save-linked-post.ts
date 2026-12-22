@@ -1,7 +1,7 @@
 import type {
   SaveLinkedInPostInput,
   SaveLinkedInPostOutput,
-} from "@app/common/features/linkedIn/backend/types";
+} from "@app/common/features/linkedIn/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage";
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type {
   ContentReferences,
   PageEntity,
 } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 
 const RESULT_ID = "11111111-1111-4111-8111-111111111111";
 const OWN_REFERENCE_ID = "22222222-2222-4222-8222-222222222222";

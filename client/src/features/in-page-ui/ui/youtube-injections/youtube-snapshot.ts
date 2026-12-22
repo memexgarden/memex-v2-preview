@@ -1,5 +1,5 @@
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
-import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapUserTimedSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { VideoPlayer } from "@/features/video/types";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";

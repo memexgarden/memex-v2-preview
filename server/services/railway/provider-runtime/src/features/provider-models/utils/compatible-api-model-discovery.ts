@@ -1,5 +1,5 @@
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime";
-import { parseCompatibleApiKeyCredential } from "../../subscription-auth/utils/api-key-credential";
+import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
+import { parseCompatibleApiKeyCredential } from "../../core/utils/api-key-credential";
 import { asString, modelCatalogSignal } from "./model-discovery-process";
 import { asRecord } from "./provider-model-catalog-helpers";
 

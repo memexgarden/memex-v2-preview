@@ -1,6 +1,6 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 export const renderClearButton = (
   label: string,

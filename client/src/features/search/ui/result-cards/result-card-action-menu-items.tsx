@@ -28,7 +28,7 @@ import {
   SquarePenIcon,
   Trash2Icon,
   UsersIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 type ResultCardMenuItem = {
   id: string;

@@ -1,8 +1,8 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchResultMerges } from "./search-result-merges";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { isFetchTransportError } from "@/utils/is-fetch-transport-error";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import { isFetchTransportError } from "@/features/core/utils/is-fetch-transport-error";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import { DomHost } from "@/features/core/logic/dom-host";
 

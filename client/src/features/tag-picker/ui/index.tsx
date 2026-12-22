@@ -19,12 +19,12 @@ import {
   shouldEnableListModeToggle,
 } from "./tree-model";
 import { getFlatFilterTagNodes } from "./visible-nodes";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { buildLoadedContentEntityCacheEntries } from "@/ui-scripts/content-entity-cache";
-import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
-import { ContextualActionHeader } from "@/features/contextual-actions/ui";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { buildLoadedContentEntityCacheEntries } from "@/features/core/utils/content-entity-cache";
+import { shouldIncludeBottomSystemSafeArea } from "@/features/core/utils/device-info";
+import { ContextualActionHeader } from "@/features/core/ui/components/contextual-actions/contextual-action-header";
 import { TagPickerItemConfirmation } from "./tag-picker-item-confirmation";
-import { useFeatureFlag } from "@/features/feature-flags/ui";
+import { useFeatureFlag } from "@/features/core/ui/components/feature-flag";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { TagPickerProps } from "./tag-picker-props";
 import { TagPickerDragPreview } from "./tag-picker-drag-preview";

@@ -1,11 +1,11 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import type { KindleImportSettings } from "@app/common/features/books/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/core/utils/settings/feature-flag-access";
 import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { EnrichKindleClippingsBooksOutput } from "@app/common/features/kindle-clippings/types";
 import type {
@@ -15,7 +15,7 @@ import type {
   KindleImportSyncInput,
   KindleNotebookDomPayload,
 } from "./types";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   KindleImportBrowserServiceInterface,
   KindleImportHttpServiceInterface,

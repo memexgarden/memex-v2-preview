@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { resolveOnboardingState } from "@app/common/features/onboarding/flow";
+import { resolveOnboardingState } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import {
   DEFAULT_ACTION_RIBBON_ORDER,

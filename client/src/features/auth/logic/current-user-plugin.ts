@@ -1,7 +1,7 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { AuthCurrentUserCacheStorage } from "../storage/current-user-cache";
+import type { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 import { isCacheableUser } from "../utils/current-user-profile";
 
 type Deps = {

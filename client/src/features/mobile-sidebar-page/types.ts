@@ -1,7 +1,7 @@
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
-import type { OptionsContextType } from "@/options-script/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { WebContentType } from "@app/common/features/page-interactions/types";
 
 /** `overlay` on a phone, `side` next to the page on tablets and desktops. */

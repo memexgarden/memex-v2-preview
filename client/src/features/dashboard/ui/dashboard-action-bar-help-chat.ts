@@ -1,5 +1,5 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 /**
  * Opens or closes the support chat at `anchor`. A failure is reported and

@@ -12,14 +12,14 @@ import {
   type SaveContentUrlOutput,
 } from "../utils/save-content-entity-shared";
 
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
-import { getReturnedContentEntityId } from "../utils/get-returned-content-entity-id";
+import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-content-entity-id";
 import { getUserLibraryEntryForContentId } from "../utils/get-user-library-entry-for-content-id";
 import { isForcedRetryProcessingPayload } from "../utils/is-forced-retry-processing-payload";
 import { isImageUrl } from "../utils/is-image-url";
 import { resolveSaveContentUrlInputRedirects } from "../utils/resolve-save-content-url-input-redirects";
-import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
+import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
 
 const getFetchedImageMimeType = (

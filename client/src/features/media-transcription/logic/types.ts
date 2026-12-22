@@ -1,4 +1,4 @@
-import { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";

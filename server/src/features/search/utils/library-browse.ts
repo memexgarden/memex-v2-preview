@@ -1,22 +1,22 @@
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   mapHybridSearchRowsToContentEntities,
   mapSearchReferenceRows,
-} from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
-import { mapTagRowToEntity } from "@app/common/features/page-interactions/utils/tag-row-mapping";
+} from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
+import { mapTagRowToEntity } from "@app/common/features/core/utils/content/tag-row-mapping";
 import type {
   SearchResultNotePresence,
   SearchResultNotePresenceByContentEntityId,
 } from "@app/common/features/page-interactions/types";
-import { serializeCompactTagEntity } from "@app/common/features/page-interactions/utils/compact-tag";
-import { buildSearchMeta } from "@app/common/features/search/logic";
+import { serializeCompactTagEntity } from "@app/common/features/core/utils/content/compact-tag";
+import { buildSearchMeta } from "@app/common/features/search/utils/stream-search";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import {
   buildSearchRetrievalRpcPayload,
   canonicalizeSearchFilters,
-} from "@app/common/features/search/utils/retrieval-rpc-payload";
+} from "@app/common/features/core/utils/search/search-retrieval-rpc-payload";
 import type { PreparedSearchRequestBase } from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {

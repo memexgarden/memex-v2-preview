@@ -1,5 +1,5 @@
 import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
-import { subscriptionCredentialExpiresAt } from "../../provider-state/utils/native-home-bundle";
+import { subscriptionCredentialExpiresAt } from "../../core/utils/native-home-bundle";
 
 /** Whether a stored subscription credential is due for a token refresh. */
 export function needsSubscriptionRefresh(

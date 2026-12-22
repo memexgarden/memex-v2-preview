@@ -1,4 +1,4 @@
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import type { ProviderAdapterRegistryInterface } from "../../provider-adapters/types";
 import type { AiRuntimeEncryptedConnectionCredential } from "../../provider-state/types";

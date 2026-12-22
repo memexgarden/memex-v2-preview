@@ -10,14 +10,14 @@ import {
   completeOnboardingStep,
   getNextOnboardingStepId,
   syncOnboardingExtensionState,
-} from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { Location, NavigateFunction } from "react-router-dom";
-import { buildLandingDemoPricingPath } from "@app/common/features/demo-mode/landing-demo-routing";
-import { API_DOCS_URL } from "@/features/help/docs-url";
+import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
+import { API_DOCS_URL } from "@/features/help/utils/docs-url";
 import {
   ANDROID_PLAY_STORE_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding";
+} from "@/features/onboarding/types";
 import {
   GetStartedView,
   MOBILE_FEATURE_INTRODUCTION_PAGE_COUNT,

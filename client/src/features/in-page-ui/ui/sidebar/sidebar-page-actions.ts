@@ -1,5 +1,5 @@
-import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { SidebarLogicDependencies } from "./logic-state";
 
 type Services = SidebarLogicDependencies["services"];

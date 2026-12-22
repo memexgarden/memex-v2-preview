@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import type { Services } from "~/services/types";
+import type { Services } from "~/features/core/types";
 import {
   canonicalMobileBackendOrigin,
   nativeAuthIssuerMatchesBackend,
-} from "~/utils/backend-origin";
-import { getJwtIssuer, getJwtSubject } from "~/utils/jwt";
+} from "~/features/core/utils/backend-origin";
+import { getJwtIssuer, getJwtSubject } from "~/features/core/utils/jwt";
 import type { QueuedLinkSave, WelcomeStorageInterface } from "../storage/types";
 import type {
   LinkSaveQueueAuth,

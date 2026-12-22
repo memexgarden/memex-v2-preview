@@ -10,13 +10,13 @@ import {
   getNextOnboardingStepId,
   hideOnboardingOverlay,
   resumeOnboarding,
-} from "@app/common/features/onboarding/flow";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import {
   isOnboardingYoutubeUrl,
   ONBOARDING_DASHBOARD_SEARCH_URL,
-} from "@app/common/features/onboarding/constants";
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   areSameCardAnchors,
   getOverlayCardAnchors,

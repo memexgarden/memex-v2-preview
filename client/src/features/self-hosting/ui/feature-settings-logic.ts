@@ -6,8 +6,8 @@ import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/
 import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,
-} from "@app/common/features/self-hosting/feature-settings";
-import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
+} from "@app/common/features/self-hosting/utils/feature-settings";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type {
   AdminUpdateCredentials,

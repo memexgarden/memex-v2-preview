@@ -1,4 +1,4 @@
-import type { HybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
+import type { HybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 
 export interface SearchRankingExperimentEnvironment {
   ftsParentAggregation?: string;

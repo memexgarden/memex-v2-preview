@@ -8,7 +8,7 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { Button } from "@/features/core/ui/coss/button";
 import { TooltipProvider } from "@/features/core/ui/coss/tooltip";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { LazyTooltip } from "../lazy-tooltip";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ResponsiveListMenuLogic } from "./logic";

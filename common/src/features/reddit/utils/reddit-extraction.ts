@@ -2,9 +2,9 @@ import type {
   RedditComment,
   RedditContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeRedditMediaEntries } from "./media";
-import { parseRedditUrl } from "./reddit-url";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
+import { parseRedditUrl } from "@app/common/features/social-media/utils/reddit-url";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 
 export interface RedditPost {
   id: string;

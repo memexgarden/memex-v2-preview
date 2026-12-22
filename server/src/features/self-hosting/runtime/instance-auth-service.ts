@@ -1,4 +1,4 @@
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { z } from "zod";
 import type { SelfHostedServerConfig } from "./config";
 

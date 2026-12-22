@@ -1,11 +1,11 @@
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import { sanitizeUserSettingsForProfileCache } from "@app/common/features/users/settings-storage";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import { sanitizeUserSettingsForProfileCache } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   getTwitterHandleFromPublicProfileMetadata,
   getTwitterUserIdFromPublicProfileMetadata,
   mapUserPublicProfileSocialLinks,
   normalizeUserTwitterProfileMetadata,
-} from "@app/common/features/users/storage/public-profile-metadata";
+} from "@app/common/features/core/utils/settings/public-profile-metadata";
 import type {
   PageUserProfile,
   UserDoc,
@@ -14,7 +14,7 @@ import type { UsageEntitlement } from "@app/common/features/entitlements/types";
 import { resolveStoredBillingPlanId } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import { normalizeUsageMicros } from "@app/common/features/usage-pricing/types";
-import { mapTimestamps } from "@app/common/storage/database-helpers";
+import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
 
 export type PageUserProfileRpcRow = {
   user_id: string | null;

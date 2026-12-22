@@ -1,19 +1,19 @@
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type {
   ContentEntity,
   PageEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { TagFolder } from "@/features/tag-picker/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   addDemoContentEntities,
   addDemoReferences,
   createDemoAnnotationEntity,
   createDemoTagEntity,
   toDemoSelectorSaveResult,
-} from "../shadow-store";
+} from "./shadow-store";
 import type { DemoShadowBackgroundLogic } from "../logic/demo-shadow-background-logic";
 import type { DemoPageServiceInterface } from "../services/types";
 import {

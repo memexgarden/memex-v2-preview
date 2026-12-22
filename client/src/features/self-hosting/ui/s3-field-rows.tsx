@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { InstanceS3Fields } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceS3Fields } from "@app/common/features/self-hosting/utils/backup-settings";
 import { Input } from "@/features/core/ui/coss/input";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { AdminRow } from "./admin-section";

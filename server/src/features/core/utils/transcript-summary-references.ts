@@ -45,4 +45,4 @@ export function formatTranscriptForSummary(
     .join("\n");
 }
 
-export { stripTranscriptSummaryReferences } from "@app/common/features/youtube/utils/summary-references";
+export { stripTranscriptSummaryReferences } from "@app/common/features/social-media/utils/summary-references";

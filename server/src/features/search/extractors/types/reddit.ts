@@ -1,10 +1,13 @@
-import { extractRedditImageAnalysisDescriptions } from "@app/common/features/reddit/utils/image-analysis";
+import { extractRedditImageAnalysisDescriptions } from "~/features/search/utils/reddit-image-analysis";
 import {
   extractRedditVideoTranscriptGroups,
   flattenRedditVideoTranscriptText,
-} from "@app/common/features/reddit/utils/video-transcripts";
+} from "~/features/search/utils/reddit-video-transcripts";
 import { selectPreferredSummaryText } from "../shared/localized";
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import { packSocialTextIntoChunks } from "../shared/social-text-chunks";
 
 export function extractRedditFtsText(row: Record<string, unknown>): string {

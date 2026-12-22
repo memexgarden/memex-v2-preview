@@ -27,7 +27,7 @@ export class SavedPageBackgroundLogic extends Logic<
 
   private async storage(context: SavedPageContext) {
     const { createSavedPageStorage } =
-      await import("~/setup/saved-page-storage");
+      await import("~/features/core/live/create-saved-page-storage");
     return createSavedPageStorage(context);
   }
 

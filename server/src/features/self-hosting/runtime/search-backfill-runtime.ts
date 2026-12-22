@@ -1,10 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   InstanceFeatureSettings,
   InstanceSearchBackfill,
-} from "@app/common/features/self-hosting/feature-settings";
+} from "@app/common/features/self-hosting/utils/feature-settings";
 import type { InstanceSetupStorage } from "../storage/instance-setup-storage";
 
 const QUEUE_BATCH_SIZE = 2_000;

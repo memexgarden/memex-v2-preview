@@ -3,7 +3,7 @@ import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import type { DashboardRoute } from "@/ui-scripts/types";
+import type { DashboardRoute } from "@/features/core/live/ui/types";
 import {
   type ColumnType,
   type DashboardInitialActiveSidebarState,

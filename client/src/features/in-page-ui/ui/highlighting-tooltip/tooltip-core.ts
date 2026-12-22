@@ -6,7 +6,7 @@ import type {
 import type {
   BaseGlobalUILogicType,
   ExtUIContextType,
-} from "@/ui-scripts/types";
+} from "@/features/core/live/ui/types";
 import type { HighlightingTooltipLogicState } from "./floating-style-types";
 
 interface HighlightingTooltipLogicDependencies extends ExtUIContextType<BaseGlobalUILogicType> {

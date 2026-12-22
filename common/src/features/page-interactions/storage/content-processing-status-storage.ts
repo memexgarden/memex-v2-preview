@@ -5,13 +5,13 @@ import {
 import type {
   SaveContentBulkImportProgressItem,
   SaveContentBulkImportProgressStatus,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { ContentProcessingAiConnectionUnavailable } from "@app/common/features/page-interactions/types";
 import type {
   CommonDatabase,
   CommonDataClient,
   CommonJson,
-} from "@app/common/storage/database-client-types";
+} from "@app/common/features/core/database/database-client-types";
 import {
   type ContentProcessingRequestRow,
   getProcessingRequestErrorCode,

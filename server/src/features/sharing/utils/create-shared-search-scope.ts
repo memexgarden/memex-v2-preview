@@ -2,11 +2,11 @@ import type {
   CreateSharedSearchScopeInput,
   CreateSharedSearchScopeOutput,
 } from "@app/common/features/sharing/types";
-import type { TablesInsert } from "@app/common/storage/database.types";
+import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import {
   generateSecretToken,
   hashSecretToken,
-} from "@app/common/utils/secret-token";
+} from "@app/common/features/core/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { SharingStorageInterface } from "../storage/types";
 import { normalizeSharedSearchDefinition } from "./shared-search-definition";

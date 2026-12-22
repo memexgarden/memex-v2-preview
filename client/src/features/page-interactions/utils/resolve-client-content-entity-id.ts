@@ -5,12 +5,12 @@ import {
   mapPublicWebContentIdDeterministic,
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   ContentType,
   PublicWebScope,
 } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 
 export function ensureContentEntityUuid(id?: string): string {

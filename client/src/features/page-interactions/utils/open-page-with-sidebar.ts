@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { PageInteractionsBrowserServiceInterface } from "../services/types";
 
 export function openPageWithSidebarEffect(

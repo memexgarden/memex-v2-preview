@@ -1,4 +1,4 @@
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 
 function getSharingLinkAccessForAccessMode(

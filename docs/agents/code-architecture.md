@@ -111,7 +111,7 @@ extension, mobile, Obsidian) lives outside `src/`, in
   `GlobalLogic` and its plugin list, and global styles.
 
 The frontend's live composition roots are the factories in
-`features/app-runtime/`. With the test root, they are the only frontend
+`features/core/live/`. With the test root, they are the only frontend
 modules that construct Storage, Service, and Logic instances across features.
 
 Product code that two features need goes in a named shared feature, not in
@@ -139,12 +139,12 @@ Import these modules through their public package subpaths:
 - `LogicPlugin`: `@app/common/features/core/logic/logic-plugin`
 - `EventEmitter`, `Unsubscribe`: `@app/common/features/core/events/event-emitter`
 - the logger interface: `@app/common/features/core/services/types`
-- `LatestRequest`: `@app/common/features/cancellation/latest-request`
-- `combineSignals`: `@app/common/features/cancellation/combine-signals`
+- `LatestRequest`: `@app/common/features/cancellation/utils/latest-request`
+- `combineSignals`: `@app/common/features/core/utils/combine-signals`
 - `useLogic`: `@/features/core/logic/use-logic`
 - `useLogicState`: `@/features/core/logic/use-logic-state`
 - `FrontendLogicProps`: `@/features/core/logic/types`
-- `LogicWithRPC`: `@/features/web-extension-rpc/stateful-logic/logic`
+- `LogicWithRPC`: `@/features/core/utils/rpc/logic-with-rpc`
 
 [UI Logic in React](ui-logic.md) has the rules for a UI Logic in a component:
 deps and `inputs`, effects, render reads, memoization, and `<Activity>`.
@@ -158,7 +158,7 @@ over RPC extends `LogicWithRPC`; keep its transport and its RPC cancellation.
 
 Mount `FrontendAppProvider` from `@/features/core/ui/frontend-app-context` above
 all DOM Logic owners. Give it the Memex App that the factories in
-`client/src/features/app-runtime/` create one time. Start the App in browser
+`client/src/features/core/live/` create one time. Start the App in browser
 setup, never during SSR, and dispose it at runtime teardown. Public
 compositions expose only public capabilities. For Expo native screens, use
 `useNativeLogic`, `useNativeLogicInstance`, and `useNativeLogicValue` from

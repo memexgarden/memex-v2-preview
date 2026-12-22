@@ -1,12 +1,12 @@
 import { Suspense, type FC } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
   buildSharedAskPath,
   buildSharedExternalUrlPath,
   getViewerToolModeForSharedLinkMode,
   type SharedLinkUrlTarget,
-} from "@app/common/features/sharing/shared-link-url";
+} from "@app/common/features/core/utils/content/shared-link-url";
 import {
   getParentWindowOrigin,
   getSharedLinkTargetFromLocation,
@@ -21,7 +21,7 @@ import {
   LandingDemoToastProvider,
   getLandingDemoToastFromSearch,
 } from "./website/features/landing-demo-toast/ui";
-import { getDemoModeFromSearch } from "@/features/demo-mode/config";
+import { getDemoModeFromSearch } from "@/features/demo-mode/utils/config";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ReadRouteLogic } from "./website-entry-logic";
 import { AppSurfaceRoute } from "./app-surface-route";
@@ -31,7 +31,7 @@ import {
 } from "./content-viewer-lazy-pages";
 
 const loadImportUrlToLibrary = () =>
-  import("@/features/content-viewer/import-url-to-library");
+  import("@/features/content-viewer/utils/import-url-to-library");
 const ReadRouteContent: FC<{
   context: OptionsContextType;
   target: Extract<

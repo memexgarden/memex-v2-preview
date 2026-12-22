@@ -7,11 +7,11 @@ import type { SearchScopedContentSet } from "./search-scoped-content-set";
 import type { SearchPostInitialLoads } from "./search-post-initial-loads";
 import type { SearchStreamedSearch } from "./search-streamed-search";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
+import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
 import {
   DEFAULT_SEARCH_LIMIT,
   DEEP_SEARCH_RERANK_WINDOW,
-} from "@app/common/features/search/logic/constants";
+} from "@app/common/features/search/utils/search-constants";
 import { getSearchResultPageSize } from "@app/common/features/search/utils";
 import {
   buildPostViewFilterScopeExpression,

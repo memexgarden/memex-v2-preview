@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { AccountChangedError } from "@/features/auth/utils/require-current-account";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { setupDashboardLogicTest } from "./test-dashboard-logic";
 
 type UploadImageInput = {

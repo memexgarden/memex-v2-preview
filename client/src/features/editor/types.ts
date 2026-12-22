@@ -1,13 +1,13 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { Content, Editor, JSONContent } from "@tiptap/react";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
 } from "@/features/dashboard/types";
 import type { MemexReferenceActivation } from "./ui/contexts";
-import type { MemexContentEntityResolver } from "./content-entity-resolver";
-import type { EditorCommandActions } from "./editor-command-runner";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { EditorCommandActions } from "./utils/editor-command-runner";
 import type { MemexReferenceStorageAttrs } from "./utils/reference-storage";
 
 export type MemexEditorDependencies = Pick<
@@ -139,4 +139,4 @@ export type {
 } from "./ui/contexts";
 export type { MemexStaticContentProps } from "./ui/static-content";
 export type BuildReferenceRuntime =
-  typeof import("./reference-utils").buildReferenceRuntime;
+  typeof import("./utils/reference-utils").buildReferenceRuntime;

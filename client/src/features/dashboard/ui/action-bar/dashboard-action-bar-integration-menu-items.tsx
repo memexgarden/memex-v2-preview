@@ -1,9 +1,9 @@
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { Placement } from "@/features/core/ui/components/overlay";
 import type { McpConnectedProviders } from "@app/common/features/users/types";
-import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { DOWNLOAD_LINKS } from "../../action-bar/download-links";
-import type { DashboardActionBarLogic } from "../../action-bar/logic";
+import type { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import { DOWNLOAD_LINKS } from "../../utils/download-links";
+import type { DashboardActionBarLogic } from "../dashboard-action-bar-logic";
 import type { ListMenuItem } from "./dashboard-action-bar-types";
 
 export function getDashboardActionBarIntegrationMenuItems(params: {

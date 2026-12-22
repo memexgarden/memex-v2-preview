@@ -1,4 +1,4 @@
-import { invokeEnrichContentAndEnsureSuccess } from "../../cloud-functions/utils/internal-invoke";
+import { invokeEnrichContentAndEnsureSuccess } from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SaveContentEnrichmentInput } from "../types";
 

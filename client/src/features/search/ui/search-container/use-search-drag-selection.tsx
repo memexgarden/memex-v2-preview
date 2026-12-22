@@ -1,4 +1,4 @@
-import { SearchDragSelectionLogic } from "./drag-selection-logic";
+import { SearchDragSelectionLogic } from "./search-drag-selection-logic";
 import { isLoadMoreSentinelNearVisibleArea } from "./load-more-sentinel";
 import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";

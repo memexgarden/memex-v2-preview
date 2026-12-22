@@ -22,7 +22,7 @@ import type { SearchShareModalProps } from "../types";
 import { SearchShareModalLogic } from "./search-share-modal-logic";
 import { SearchShareLinkRow } from "./search-share-link-row";
 import { buildSearchShareSummary } from "./search-share-summary";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 export const SearchShareModal: FC<SearchShareModalProps> = ({
   isOpen,

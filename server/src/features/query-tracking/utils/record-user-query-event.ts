@@ -1,5 +1,5 @@
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { UserQueryEventStorageInput } from "../storage/types";
 import type { UserQueryEventInput } from "../types";

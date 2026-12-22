@@ -1,11 +1,11 @@
 import { Effect } from "effect";
-import { OpenRouterCredentialStore } from "@app/common/features/entitlements/open-router-credentials";
+import { OpenRouterCredentialStore } from "@app/common/features/entitlements/utils/open-router-credentials";
 import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
 import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";
-import { resolveMemexServicesOrigin } from "@app/common/features/self-hosting/endpoints";
-import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
-import { UsersStorage } from "@app/common/features/users/storage";
+import { resolveMemexServicesOrigin } from "@app/common/features/core/utils/public-endpoints";
+import { maskOpenRouterApiKey } from "@app/common/features/core/utils/settings/open-router-key-status";
+import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import { createDirectOpenRouterBillingGateway } from "../../ai-billing/utils/direct-open-router-billing";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 import { MemexServicesCredentialLogic } from "../../memex-services/logic/memex-services-credential-logic";

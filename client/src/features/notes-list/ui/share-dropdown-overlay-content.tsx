@@ -19,11 +19,11 @@ import {
   SHARE_GRANT_SEPARATOR_TITLE_HEIGHT,
   SHARE_GRANT_USER_ROW_HEIGHT,
   SHARE_GRANT_SECTION_GAP,
-} from "../layout";
-import { formatGrantRole } from "../shared-source-format";
+} from "../utils/layout";
+import { formatGrantRole } from "../utils/shared-source-format";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { NotesSharePlugin } from "./notes-share-plugin";
-import { DashboardSelectOverlay1OpenPresentationLogic } from "../dashboard-select-overlay1-open-presentation-logic";
+import { DashboardSelectOverlay1OpenPresentationLogic } from "./dashboard-select-overlay1-open-presentation-logic";
 import {
   Menu,
   MenuPopup,
@@ -34,7 +34,7 @@ import type {
   SharedLibraryEntryLinkPermission,
   SharedResourceGrantListItem,
 } from "@app/common/features/sharing/types";
-import { ChevronDownIcon, XIcon } from "@/features/icons";
+import { ChevronDownIcon, XIcon } from "@/features/icons/ui";
 import { ShareGrantCachedAvatar } from "./cached-user-avatars";
 const SHARE_ERROR_HEIGHT = 56;
 

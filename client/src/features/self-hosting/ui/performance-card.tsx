@@ -1,9 +1,9 @@
-import { CircleAlertIcon, CircleCheckIcon } from "@/features/icons";
+import { CircleAlertIcon, CircleCheckIcon } from "@/features/icons/ui";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type {
   MemexPerformanceSettingDefinition,
   MemexPerformanceSettingValue,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import {
@@ -43,7 +43,7 @@ import { RadioGroup } from "@/features/core/ui/coss/radio-group";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Switch } from "@/features/core/ui/coss/switch";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { AdminSection } from "./admin-section";
 import { ChoiceRow } from "./choice-row";
 import {

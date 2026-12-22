@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   getBillingPlanIncludedUsageBalanceMicros,
   resolveBillingPlanCatalogEntry,
-} from "@app/common/features/entitlements/plan-catalog";
+} from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { expect } from "vitest";
 import type { TestBackend, TestUser } from "../../core/tests/api";
 

@@ -2,13 +2,16 @@ import { type RefObject } from "react";
 import { ComposerActionGroup } from "@/features/core/ui/coss/composer";
 import { Button } from "@/features/core/ui/coss/button";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { NotesListLogic } from "../notes-list-logic";
-import { NoteEditorFooterLogic } from "../note-editor-footer-logic";
+import { NotesListLogic } from "./notes-list-logic";
+import { NoteEditorFooterLogic } from "./note-editor-footer-logic";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
-import { EditorVoiceInput, TagPicker } from "@/ui-scripts/ui-capabilities";
-import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
+import {
+  EditorVoiceInput,
+  TagPicker,
+} from "@/features/core/live/ui/ui-capabilities";
+import { ReferenceActionTooltip } from "@/features/core/ui/components/shared-composer/reference-action-tooltip";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   AtSignIcon,
@@ -16,7 +19,7 @@ import {
   ClockIcon,
   Trash2Icon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export const NoteEditorFooter = ({
   id,

@@ -138,4 +138,4 @@ export type MemexV1DryRunReport = {
   structuralErrors: string[];
 };
 import type { ContentType } from "@app/common/features/page-interactions/types";
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";

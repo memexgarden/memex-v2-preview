@@ -1,4 +1,4 @@
-import type { SocialAvatarNetwork } from "@app/common/features/social/utils/profile-assets";
+import type { SocialAvatarNetwork } from "@app/common/features/social-media/utils/profile-assets";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 export type SocialRemoteImageAsset = {

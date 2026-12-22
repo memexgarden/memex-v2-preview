@@ -3,12 +3,12 @@ import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type {
   ExtUIEvent,
   FeedSaveNotificationRequest,
-} from "@/ui-scripts/types";
+} from "@/features/core/live/ui/types";
 import {
   getTotalUsageBalanceMicros as getEntitlementTotalUsageBalanceMicros,
   usageMicrosToCredits,
-} from "@app/common/features/entitlements/utils/usage-balance";
-import { LOW_CREDIT_REMINDER_THRESHOLDS_MICROS } from "@app/common/features/entitlements/constants";
+} from "@app/common/features/core/utils/billing/usage-balance";
+import { LOW_CREDIT_REMINDER_THRESHOLDS_MICROS } from "@app/common/features/core/utils/billing/content-save-prices";
 import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,

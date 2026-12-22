@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://memex.garden/dashboard" }
 import { describe, expect, it, vi } from "vitest";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { RedditButtonLogic } from "./reddit-button-logic";
 
 const PERMALINK = "/r/books/comments/1abcde/what_are_you_reading/";

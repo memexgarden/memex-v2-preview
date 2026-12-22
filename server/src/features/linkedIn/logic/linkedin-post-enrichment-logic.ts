@@ -4,12 +4,12 @@ import type {
   SocialPostMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { mapLinkedInMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapLinkedInMediaAssetIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   FunctionHandlerDeps,
   LinkedInTranscribeMedia,

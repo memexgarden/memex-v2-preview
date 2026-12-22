@@ -1,14 +1,14 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/types";
 import type {
   OpenSearchResult,
   OpenSearchResultContext,
 } from "@/features/search/ui/search-container/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import type { ReferencePopoutEvents } from "../reference-popout-events";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { ReferencePopoutEvents } from "../utils/reference-popout-events";
 import type { ReferenceMouseEvent } from "./contexts";
 import {
   emitScrollToReference,

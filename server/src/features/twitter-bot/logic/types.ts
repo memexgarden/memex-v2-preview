@@ -2,7 +2,7 @@ import type {
   StructuredVideoChapters,
   StructuredVideoSummary,
 } from "@app/common/features/page-interactions/types";
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import type { McpRuntimeWorkflow } from "../../core/handlers/mcp-runtime-workflow-types";

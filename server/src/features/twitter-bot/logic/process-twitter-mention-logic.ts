@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
-import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
+import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import {
   detectMentionIntent,
   isBareAnnotateMention,

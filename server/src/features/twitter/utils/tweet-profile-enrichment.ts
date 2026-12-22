@@ -4,12 +4,12 @@ import type {
   TweetContentEntity,
   TwitterProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import { extractMentionedTwitterHandles } from "./extract-mentioned-twitter-handles";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
+import { extractMentionedTwitterHandles } from "~/features/core/utils/extract-mentioned-twitter-handles";
 import type { TwitterSpeakerContext } from "./enrich-tweet-videos-with-transcripts";
 import { getTwitterAvatarAssetPath } from "./image-assets";
 import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 
 export type MentionedTwitterProfilesResult = {
   profiles: NonNullable<TwitterSpeakerContext["mentionedProfiles"]>;

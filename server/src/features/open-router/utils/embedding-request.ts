@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { MemexServicesEmbeddingInput } from "@app/common/features/memex-services/types";
 import {
   EMBED_DIMENSIONS,

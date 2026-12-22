@@ -1,4 +1,4 @@
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { GlobalReader } from "@/features/core/logic/global-reader";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
 import type {
@@ -6,7 +6,7 @@ import type {
   TaskState,
 } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type {
   ListViewsOutput,
   ViewExpressionOperator,

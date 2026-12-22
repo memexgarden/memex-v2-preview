@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPageScope } from "../page-bridge/page-scope";
+import { createPageScope } from "../utils/page-bridge/page-scope";
 import {
   settlePageScopeWaiters,
   waitForPageScope,

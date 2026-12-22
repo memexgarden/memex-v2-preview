@@ -3,7 +3,7 @@ import type {
   TweetContentEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 
 // Seeded fixtures: the YouTube video row in
 // server/database/seed/landing-demo-diverse-library.sql. The tests import the

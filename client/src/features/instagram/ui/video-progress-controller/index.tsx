@@ -1,6 +1,6 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { useEffect } from "react";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { InstagramVideoProgressControllerManager } from "./video-progress-controller-manager";
 
 export const InstagramVideoProgressController = () => {

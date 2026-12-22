@@ -3,14 +3,14 @@ import type {
   AiExecutionApprovalDecision,
   AiRuntimeCapabilitySnapshot,
 } from "../../core/types";
-import type { AiRuntimeJsonValue } from "@app/common/features/ai-runtime";
+import type { AiRuntimeJsonValue } from "@app/common/features/ai-runtime/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
 import {
   museCommandId,
   museEnvironment,
   museInitialize,
   museRequest,
-} from "../../provider-execution/utils/muse-host";
+} from "../../core/utils/muse-host";
 import { buildCurrentTurn } from "./prompt";
 import { toHttpMcpServers } from "./mcp";
 import {

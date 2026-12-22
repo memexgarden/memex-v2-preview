@@ -3,7 +3,7 @@ import {
   insertOrderedItemBeforeIndex,
   DEFAULT_SPACE_BETWEEN,
   DEFAULT_KEY,
-} from "../utils";
+} from "./item-order";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
 import type {
   ViewExpression,
@@ -25,7 +25,7 @@ import {
   shouldEnableListModeToggle,
 } from "../ui/tree-model";
 import { getVisibleNodes } from "../ui/visible-nodes";
-import { BotIcon, SquarePenIcon } from "@/features/icons";
+import { BotIcon, SquarePenIcon } from "@/features/icons/ui";
 import type { TagPickerOperationContext } from "./tag-picker-operation-context";
 import type { TagPickerTreeNode } from "../ui/tag-picker-logic-types";
 

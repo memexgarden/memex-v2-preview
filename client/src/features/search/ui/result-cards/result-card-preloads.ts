@@ -1,4 +1,4 @@
-import { preloadResultCardInteractiveModules } from "@/ui-scripts/lazy-ui-modules";
+import { preloadResultCardInteractiveModules } from "@/features/core/live/ui/lazy-ui-modules";
 import type { ResultCardCore } from "./result-card-core";
 
 export type ResultCardPreloadsContext = Pick<ResultCardCore, "getInputs">;

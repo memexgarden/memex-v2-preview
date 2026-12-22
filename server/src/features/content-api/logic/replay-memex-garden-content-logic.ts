@@ -1,12 +1,12 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Cause, Effect, Exit } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import {
   isContentApiContentType,
   type FetchedSocialContent,
 } from "@app/common/features/content-api/types";
 import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
-import { detectContentType } from "@app/common/utils/url-utils/detect-content-type";
+import { detectContentType } from "@app/common/features/core/utils/url-utils/detect-content-type";
 import type {
   MemexSocialSource,
   ProviderResponseTape,

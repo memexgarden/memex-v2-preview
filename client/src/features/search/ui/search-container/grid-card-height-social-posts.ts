@@ -37,9 +37,9 @@ import {
   SHRUNK_TEXT_LINES_WITH_MEDIA,
 } from "../result-cards/constants";
 import { describeMarkdownBody } from "./grid-card-height-helpers";
-import { normalizeInstagramMediaEntries } from "@/features/instagram/utils/media";
-import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
+import { normalizeInstagramMediaEntries } from "@/features/core/utils/social-media/instagram-media";
+import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
+import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
 
 /** Height models of the social post cards: tweets, Reddit, Facebook, Instagram and LinkedIn posts. */
 

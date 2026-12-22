@@ -2,17 +2,17 @@ import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import {
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/model-selection";
+} from "@app/common/features/ai-runtime/types";
 import type {
   AIThinkingLevel,
   PromptTemplate,
 } from "@app/common/features/prompt-templates/storage/types";
-import { getPromptTemplateTextFromContent } from "@app/common/features/prompt-templates/utils";
+import { getPromptTemplateTextFromContent } from "@app/common/features/core/utils/settings/prompt-template-content";
 import {
   SETTINGS_CONFIG,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 
 export interface PromptTemplateGroup {
   title: string;

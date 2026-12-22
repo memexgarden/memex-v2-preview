@@ -1,8 +1,8 @@
-import type { ContentScriptServicesDeps } from "@/services/content-script/types";
+import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { ShortcutBindingOptions, ShortcutTriggerEvent } from "../types";
 import { SorensenKeyboardShortcutsService } from "./sorensen-keyboard-shortcuts-service";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 
 function buildKeyboardShortcutsTestServiceDeps(): ContentScriptServicesDeps {
   return {

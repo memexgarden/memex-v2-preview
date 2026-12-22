@@ -3,7 +3,7 @@ import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
+import type { AIChatModelPickerSource } from "@/features/ai-chat/types";
 import type { PromptTemplateDefaults } from "./ui/prompt-templates-logic-types";
 
 /** The text of the first default prompt, for a question without its own text. */

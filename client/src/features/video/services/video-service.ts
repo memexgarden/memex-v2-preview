@@ -1,4 +1,4 @@
-import { collectOrderedNativeVideos } from "./ordered-native-videos";
+import { collectOrderedNativeVideos } from "../utils/ordered-native-videos";
 import { NativeVideoPlayer } from "../utils/native-video-player";
 import { YoutubeIframePlayer } from "../utils/youtube-iframe-player";
 import type {

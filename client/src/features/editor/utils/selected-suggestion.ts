@@ -7,7 +7,7 @@ import type { SearchChunkContext } from "@app/common/features/cloud-functions/se
 import {
   mentionSuggestionPluginKey,
   tagPickerSuggestionPluginKey,
-} from "../suggestion-extensions";
+} from "./suggestion-extensions";
 import {
   insertMentionFromEntity,
   insertTagReference,

@@ -3,7 +3,7 @@ import type {
   ContentEntity,
   FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
-import { isAccountChangedError } from "@/features/auth/utils/require-current-account";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import {
   doesEntityMatchPendingUrl,
   mergeSaveReplyWithCachedEntity,

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { VideoMediaEntry } from "@app/common/features/page-interactions/types";
-import { getTwitterBroadcastId } from "@app/common/features/twitter/utils/broadcasts";
+import { getTwitterBroadcastId } from "@app/common/features/core/utils/social-media/twitter-broadcasts";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import { hasTwitterVideoTranscript } from "../utils/has-twitter-video-transcript";
 

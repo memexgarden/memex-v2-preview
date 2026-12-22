@@ -1,5 +1,5 @@
 import classnames from "classnames";
-import type { HighlightElement } from "../highlighter";
+import type { HighlightElement } from "./highlighter";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 

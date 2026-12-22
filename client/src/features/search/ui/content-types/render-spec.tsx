@@ -2,9 +2,9 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import type React from "react";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type {
   ResultCardChildren,
   ResultCardDataProps,

@@ -1,4 +1,4 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 
 /** Rows that one page of a paged read gives, and that one insert takes. */
 export const BACKFILL_PAGE_SIZE = 1000;

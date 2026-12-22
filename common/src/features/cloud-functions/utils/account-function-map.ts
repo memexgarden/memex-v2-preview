@@ -19,7 +19,7 @@ import type {
 import type {
   ResolveTwitterBotDashboardViewerInput,
   ResolveTwitterBotDashboardViewerOutput,
-} from "@app/common/features/twitter-bot/dashboard-viewer-types";
+} from "@app/common/features/twitter-bot/types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
   GetSavedCardOutput,
@@ -52,12 +52,12 @@ import type {
   UploadUserAvatarOutput,
   UploadUserBannerInput,
   UploadUserBannerOutput,
-} from "@app/common/features/users/cloud-functions/types";
+} from "@app/common/features/users/handlers/types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type {
   CompleteOnboardingInput,
   CompleteOnboardingOutput,
-} from "@app/common/features/onboarding/cloud-functions/types";
+} from "@app/common/features/onboarding/handlers/types";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 
 /** The cloud functions of an account: profile, billing, credentials and migration. */

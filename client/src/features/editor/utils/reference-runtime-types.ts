@@ -2,9 +2,9 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import type { MemexReferenceStorageAttrs } from "./reference-storage";
 
 type ReferenceSettings =

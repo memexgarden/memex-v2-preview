@@ -1,5 +1,5 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import {
   getPublicAssetUrl,
   type ImageRenderProfileId,

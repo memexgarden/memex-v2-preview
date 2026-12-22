@@ -20,9 +20,10 @@ file in `services/`, `storage/` or `logic/` holds one class and is named for it.
 - `features/core/tests/`: the test composition roots and shared fixtures. The
   files that build Services, Storage and workflows for tests are listed in
   `compositionFiles`.
-- `features/cloud-functions/utils/`: the registry of cloud functions, the
-  generated options (`scripts/build-tools/generate-self-hosted-function-options.mjs`
-  writes `generated-options.ts`) and the direct and internal invoke helpers.
+- `features/cloud-functions/utils/`: the registry of cloud functions and the
+  internal invoke helper. The generated options
+  (`scripts/build-tools/generate-self-hosted-function-options.mjs` writes
+  `generated-options.ts`) and the direct invoke helper are in `features/core/live/`.
 - `features/background-workers/workers/`: the background worker runtime, its
   registry and `runners/`. `dependencies.ts` and `runners/` build per-worker
   dependencies and are listed in `compositionFiles`.

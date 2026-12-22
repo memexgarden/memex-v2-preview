@@ -1,6 +1,6 @@
 import { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import { type DashboardViewType } from "./get-dashboard-view-state";
-import { type DashboardRouteStateCache } from "../state-cache";
+import { type DashboardRouteStateCache } from "./state-cache";
 import {
   type DashboardInitialActiveSidebarState,
   type PersistedDashboardSurfaceLayoutState,
@@ -13,7 +13,10 @@ import {
   resolvePersistedDashboardActiveSidebarState,
   resolvePersistedDashboardSurfaceLayoutState,
 } from "./dashboard-persisted-layout";
-import type { ExtUIContextType, DashboardRoute } from "@/ui-scripts/types";
+import type {
+  ExtUIContextType,
+  DashboardRoute,
+} from "@/features/core/live/ui/types";
 import {
   DASHBOARD_ACTION_BAR_WIDTH,
   DASHBOARD_SIDE_COLUMN_MIN_WIDTH,

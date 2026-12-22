@@ -5,9 +5,9 @@ import type {
   ShareViewOutput,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import { buildSharedViewPath } from "@app/common/features/sharing/shared-link-url";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import { buildSharedViewPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { buildView, setupViewsRouteLogicTest } from "./test-views-route-logic";
 
 const viewUrl = (viewId: string, inviteToken?: string) =>

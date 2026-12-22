@@ -1,6 +1,6 @@
 import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type {
@@ -14,15 +14,15 @@ import type {
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
-import type { ResolveTwitterBotDashboardViewerOutput } from "@app/common/features/twitter-bot/dashboard-viewer-types";
+import type { ResolveTwitterBotDashboardViewerOutput } from "@app/common/features/twitter-bot/types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import type { TwitterClaimDashboardNotice } from "../types";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
-} from "@/background-worker/common";
+} from "@/features/core/live/background-worker/common";
 import type { AuthExtensionSessionLinkStorage } from "../storage/auth-extension-session-link-storage";
-import type { AuthCurrentUserCacheStorage } from "../storage/current-user-cache";
+import type { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 import type { AuthExtensionBrowserServiceInterface } from "../services/types";
 export type AuthBackgroundEvent =
   | {

@@ -1,7 +1,7 @@
 import type {
   FetchTweetInput,
   FetchTweetOutput,
-} from "@app/common/features/twitter/backend/types";
+} from "@app/common/features/twitter/handlers/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,

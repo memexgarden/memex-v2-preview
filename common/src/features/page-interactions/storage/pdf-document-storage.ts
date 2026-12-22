@@ -3,12 +3,12 @@ import type {
   PdfDocumentPage,
   PdfDocumentSource,
 } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import {
   mapPdfContentIdDeterministic,
   normalizePdfFingerprint,
-} from "@app/common/features/page-interactions/id-policy";
-import { toCommonJson } from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/utils/content/content-id-policy";
+import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 import { getContentEntitiesByIds } from "./content-entity-query-storage";
 

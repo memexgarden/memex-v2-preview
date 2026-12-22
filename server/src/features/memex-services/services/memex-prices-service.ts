@@ -1,11 +1,11 @@
 import { Effect, Exit } from "effect";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import {
   MEMEX_PRICES_FUNCTION,
   parseMemexPrices,
-} from "@app/common/features/memex-services/prices";
+} from "@app/common/features/core/utils/billing/memex-services-prices";
 import type { MemexPrices } from "@app/common/features/memex-services/types";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import type { MemexPricesServiceInterface } from "../types";
 
 const toError = (error: unknown): Error =>

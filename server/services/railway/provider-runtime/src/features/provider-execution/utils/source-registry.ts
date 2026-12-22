@@ -3,10 +3,10 @@ import {
   getAiRuntimeSourceReferenceToken,
   mergeAiRuntimeSourcePackets,
   parseAiRuntimeSourceRegistrationEnvelope,
-  type AiExecutionStateChanges,
-  type AiRuntimeSourcePacket,
   type AiRuntimeSourceRegistry,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/core/utils/ai/ai-runtime-source-registry";
+import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime/services/types";
+import { type AiRuntimeSourcePacket } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeSourceRegistrationEnvelope } from "@app/common/features/ai-runtime/types";
 
 export interface RegisteredSourceDelta {

@@ -9,7 +9,7 @@ import { SettingsPageProps } from "./types";
 import { Textarea } from "@/features/core/ui/coss/textarea";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
+import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { AiModelChoicesSection } from "./ai-model-choices-section";
 import { AiProviderAccountsSection } from "./ai-provider-accounts-section";

@@ -1,8 +1,8 @@
-import { getMemexUrl } from "@/utils/memex-url-utils";
-import { getContentEntityUrl } from "@/utils/page-interactions";
-import { sleep } from "@/utils/sleep";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { sleep } from "@/features/core/utils/sleep";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
-import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
+import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import type { OperationContext } from "./operation-context";
 
 export async function openPageAndScrollToSelector(

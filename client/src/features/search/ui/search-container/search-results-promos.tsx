@@ -12,10 +12,10 @@ import {
   CardPanel,
   CardTitle,
 } from "@/features/core/ui/coss/card";
-import { XIcon } from "@/features/icons";
-import Icon from "@/features/icons/icon";
+import { XIcon } from "@/features/icons/ui";
+import Icon from "@/features/core/ui/components/icon";
 import googlePlayIcon from "@/files/icons/googlePlayIcon.svg";
-import { ResolvedImage } from "@/ui-scripts/ui-capabilities";
+import { ResolvedImage } from "@/features/core/live/ui/ui-capabilities";
 
 export const TWITTER_INSTALL_PROMO_RENDER_KEY = "twitter-install-promo";
 export const CLAIM_TWITTER_ACCOUNT_RENDER_KEY = "claim-twitter-account";

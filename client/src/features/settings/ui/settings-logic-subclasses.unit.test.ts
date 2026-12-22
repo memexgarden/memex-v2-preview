@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RetainReaderNotesProfileLogic } from "../../../../touchpoints/web/auth/retain-reader-notes-profile-logic";
-import { ShareDisplayNameGateLogic } from "@/features/user-profile/ui/share-display-name-gate/share-display-name-gate-logic";
+import { ShareDisplayNameGateLogic } from "@/features/app-runtime/ui/share-display-name-gate/share-display-name-gate-logic";
 import { createSettingsLogic, savedUser } from "./test-settings-logic";
 
 describe("SettingsLogic subclasses", () => {

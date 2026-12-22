@@ -1,7 +1,7 @@
 import {
   isOpenRouterKeyStatusConnection,
   sanitizeUserSettingsForProfileCache,
-} from "@app/common/features/users/settings-storage";
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { UserSettings } from "@app/common/features/users/types";
 import {
   applyAiProviderConnectionSummaries,

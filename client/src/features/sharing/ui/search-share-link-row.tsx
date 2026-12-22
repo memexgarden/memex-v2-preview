@@ -5,7 +5,7 @@ import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { focusOnMount } from "@/features/core/ui/focus-on-mount";
-import { CheckIcon, PenIcon, XIcon } from "@/features/icons";
+import { CheckIcon, PenIcon, XIcon } from "@/features/icons/ui";
 import { buildExistingLinkSummary } from "./search-share-summary";
 
 interface SharedLinkFieldEditing {

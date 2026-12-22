@@ -7,13 +7,13 @@ import {
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
   subscribeToBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/utils/device-info";
 import {
   GripVerticalIcon,
   HeartIcon,
   SquarePenIcon,
   Trash2Icon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import type { PromptTemplateRowProps } from "./prompt-template-row-props";
 
 export const PromptTemplateRow: FC<PromptTemplateRowProps> = ({

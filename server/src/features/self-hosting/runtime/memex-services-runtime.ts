@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Effect } from "effect";
 import { z } from "zod";
-import { buildConnectInstanceUrl } from "@app/common/features/memex-services/contracts";
+import { buildConnectInstanceUrl } from "@app/common/features/core/utils/instance/memex-services-contracts";
 import type {
   MemexServicesAccount,
   MemexServicesCredential,
 } from "@app/common/features/memex-services/types";
-import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
+import type { InstanceMemexServices } from "@app/common/features/self-hosting/utils/feature-settings";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import {
   MemexServicesError,

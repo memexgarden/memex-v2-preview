@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SearchContentMeta } from "@app/common/features/cloud-functions/services/types";
-import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/logic/constants";
+import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/utils/search-constants";
 
 export function buildFallbackSearchMeta(params: {
   offset?: number;

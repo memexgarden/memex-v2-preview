@@ -8,7 +8,7 @@ import {
   memexExtensionCommandResponseSchema,
   type MemexExtensionCommand,
   type MemexExtensionCommandResponse,
-} from "@app/common/features/web-extension-api/command-bridge-protocol";
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import type {
   RuntimeMessageListener,
   WebExtensionServiceInterface,

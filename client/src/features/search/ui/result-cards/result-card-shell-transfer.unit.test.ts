@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import xPostFixture from "@/features/testing/fixtures/content-types/x-post-image.json";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { lazyResultCardTransfer } from "@/ui-scripts/lazy-ui-modules";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
 import type { ResultCardCopyActionContext } from "./logic-state";
 import { mountResultCard, video } from "./test-result-card-shell";
 

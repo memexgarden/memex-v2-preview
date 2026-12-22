@@ -1,4 +1,4 @@
-import type { SearchRemainingUsageBalance } from "@app/common/features/search/logic";
+import type { SearchRemainingUsageBalance } from "@app/common/features/search/utils/stream-search";
 
 export const EMPTY_SEARCH_REMAINING_USAGE_BALANCE: SearchRemainingUsageBalance =
   {

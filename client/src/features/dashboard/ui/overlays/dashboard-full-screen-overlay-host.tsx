@@ -1,9 +1,9 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
-import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-screen-overlay/frame";
-import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { FullScreenOverlayFrame } from "@/features/core/ui/components/full-screen-overlay/frame";
+import { useFullScreenOverlayState } from "@/features/core/ui/components/full-screen-overlay/state";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import DashboardMobileSheet from "../dashboard-mobile-sheet";
 
 /** Also hosts the overlays of the mobile sidebar view, which has no dashboard page. */

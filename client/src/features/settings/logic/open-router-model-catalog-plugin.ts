@@ -1,4 +1,4 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 

@@ -2,8 +2,8 @@ import type {
   PrefetchedXPost,
   PrefetchedXProfile,
   SaveContentItemInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+} from "@app/common/features/page-interactions/handlers/types";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import type { XAuth, XPostPage, XRawRecord } from "../types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { UserXApiAccess } from "../../twitter/types";

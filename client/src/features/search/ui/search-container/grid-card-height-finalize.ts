@@ -12,7 +12,7 @@ import { SM_BREAKPOINT_PX } from "./grid-card-height-layout";
 import {
   SPECIAL_TAG_TYPE_TO_NAME,
   getSpecialTagTypeFromTag,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import type { SearchResultEntity } from "../../types";
 import {
   formatSearchResultDate,

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { InstanceBackupSettings } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import { parseEnvFile } from "../../../../launcher/storage-environment.mjs";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { startBackupRun } from "./backup-activity";

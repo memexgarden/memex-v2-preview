@@ -16,7 +16,7 @@ const webFeaturePattern = new RegExp(
   `^${escapedRoot}/client/touchpoints/web/(?:website/)?features/`,
 );
 const sharedRolePattern = new RegExp(
-  `^(${escapedRoot}/(?:client|common))/src/(services|storage)/`,
+  `^(${escapedRoot}/(?:client|common))/src/features/core/live/(services|storage)/`,
 );
 const clientFeatureComponentPattern = new RegExp(
   `^(${escapedRoot}/client/src/features/[^/]+)/((?!ui/|logic/|services/|storage/|tests/|testing/|__tests__/)[^/].*\\.[jt]sx)$`,
@@ -43,8 +43,8 @@ function adaptNoEffectRunnerFilename(filename) {
     .replace(webFeaturePattern, root + "/client/src/features/")
     .replace(sharedRolePattern, "$1/src/features/_shared/$2/")
     .replace(
-      root + "/client/src/content-script/services/",
-      root + "/client/src/features/_shared/services/",
+      root + "/client/src/features/core/database/",
+      root + "/client/src/features/_shared/storage/",
     )
     .replace(
       root + "/client/touchpoints/obsidian/storage/",

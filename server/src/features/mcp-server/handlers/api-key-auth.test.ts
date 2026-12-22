@@ -11,7 +11,10 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 import { MemexApiError, MemexClient } from "memex-sdk";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
-import { createTestTag, generateTestApiKey } from "../../core/tests/app-paths";
+import {
+  createTestTag,
+  generateTestApiKey,
+} from "../../core/tests/test-app-paths";
 
 async function setUpKeyedUsers(backend: TestBackend) {
   const alice = await backend.createUser();

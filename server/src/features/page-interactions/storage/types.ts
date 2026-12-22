@@ -1,4 +1,4 @@
-import type { PageInteractionsStorage as CommonPageInteractionsStorage } from "@app/common/features/page-interactions/storage";
+import type { PageInteractionsStorage as CommonPageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type {
   ContentEntityRow,
   StoredEntityWithStatus,
@@ -9,7 +9,7 @@ import type {
   TweetContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 
 export interface PageInteractionsObjectStorageInterface {
   createSignedUploadUrl(params: {

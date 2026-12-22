@@ -1,4 +1,4 @@
 export {
   getFeaturebaseFeedbackUrl,
   getFeaturebaseHelpUrl,
-} from "@/utils/featurebase-url";
+} from "@/features/core/utils/featurebase-url";

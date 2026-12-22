@@ -1,7 +1,7 @@
 import { useIcons } from "@/features/icons/ui/provider";
 import type { IconKeys } from "@/features/icons/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 
 export type IconProps = {
   size?: number | string;

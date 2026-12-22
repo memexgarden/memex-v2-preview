@@ -2,7 +2,7 @@ import { isSeededLandingDemoOrigin } from "@app/common/features/demo-mode/types"
 import {
   LOCAL_ONBOARDING_YOUTUBE_SUMMARY_THREAD_ID,
   PRODUCTION_ONBOARDING_YOUTUBE_SUMMARY_THREAD_ID,
-} from "@app/common/features/onboarding/constants";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 
 export type LandingDemoContentConfig = {
   pdfContentId: string;

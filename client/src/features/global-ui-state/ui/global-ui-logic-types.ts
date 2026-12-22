@@ -2,8 +2,8 @@ import type {
   LogicPluginLifecycle,
   TaskState,
 } from "@app/common/features/core/logic/logic";
-import type { ExtDependencies } from "@/types";
-import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
+import type { ExtDependencies } from "@/features/core/live/types";
+import type { RemotelyCallableInterface } from "@/features/core/utils/rpc/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
 
 import type { SettingsGlobalPluginInterface } from "@/features/settings/types";
@@ -13,7 +13,7 @@ import type { AutoTaggingGlobalPluginInterface } from "@/features/auto-tagging/t
 import type { HighlightAnchoringGlobalPluginInterface } from "@/features/annotations/types";
 import type { OnboardingGlobalPluginInterface } from "@/features/onboarding/types";
 import type { UpgradeFlowResult } from "@/features/entitlements/types";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import type { CreateGlobalUIPluginFactories } from "./global-ui-plugin-host";
 
 /** The types that BaseGlobalUILogic and its parts share. */

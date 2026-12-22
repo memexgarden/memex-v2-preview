@@ -1,5 +1,5 @@
 import type { FetchRasterImage } from "../../images/services/types";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import type {
   RemoteImageAsset,
   ContentEnrichmentServiceInterface,

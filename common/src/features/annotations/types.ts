@@ -1,4 +1,4 @@
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 
 export const VIEW_REFERENCE_PREFIX = "view:";
 export const TAG_REFERENCE_PREFIX = "tag:";

@@ -8,7 +8,7 @@ import type {
   MediaEntry,
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityUrl } from "~/features/core/utils/page-interactions";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { extractChatThreadEmbeddingTexts } from "../extractors/shared/chat";
 import { stripTranscriptSummaryReferences } from "../utils/transcript-summary-references";
 

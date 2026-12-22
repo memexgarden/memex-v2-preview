@@ -2,7 +2,7 @@ import type {
   NamedEntityKind,
   NamedEntityExtractionCertainty,
 } from "@app/common/features/named-entities/types";
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type {
   QdrantAliasPointPayload,
   QdrantNamedEntityMentionInput,

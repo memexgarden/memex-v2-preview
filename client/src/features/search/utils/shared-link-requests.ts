@@ -1,5 +1,5 @@
-import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
-import type { CommonAppDependencies } from "@/setup/types";
+import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
+import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchBackgroundRemoteInterface } from "../logic/types";
 
 type SharedLinkRequests = Pick<

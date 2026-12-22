@@ -5,7 +5,7 @@ import type {
   AiRuntimeTaskKind,
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
-} from "./executions";
+} from "./services/types";
 
 export const AI_RUNTIME_PROVIDERS = [
   "codex",
@@ -402,4 +402,7 @@ export interface ProviderRuntimeServiceInterface {
   }): Promise<AiRuntimeTaskPreference>;
 }
 
-export type { AiExecutionEvent, AiExecutionStartRequest } from "./executions";
+export type {
+  AiExecutionEvent,
+  AiExecutionStartRequest,
+} from "./services/types";

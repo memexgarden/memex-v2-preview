@@ -3,7 +3,7 @@ import {
   assertNoUnexpectedConsoleCalls,
   installGlobalConsoleSuppression,
   resetExpectedConsoleTestState,
-} from "@app/common/features/testing/expected-console";
+} from "@app/common/features/core/utils/expected-console";
 import {
   assertRegisteredBackgroundTaskTrackersIdle,
   resetRegisteredBackgroundTaskTrackers,

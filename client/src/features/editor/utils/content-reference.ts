@@ -13,13 +13,13 @@ import {
   VIEW_REFERENCE_PREFIX,
   parsePrefixedReferenceId,
 } from "@app/common/features/annotations/types";
-import { getAnnotationReferenceContentIds } from "@app/common/utils/reference-content-ids";
-import { getPublicImageUrl } from "@/utils/image-url";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+import { getAnnotationReferenceContentIds } from "@app/common/features/core/utils/content/reference-content-ids";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   getReferenceContentTitle,
   pickFirstNonEmptyString,
-} from "../reference-display-title";
+} from "./reference-display-title";
 import {
   getCanonicalEntityId,
   resolveYoutubeVideoId,

@@ -5,15 +5,15 @@ import type {
   ContentEntity,
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { UserDoc, UserSettings } from "@app/common/features/users/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
-import type { ClientBuildFlags } from "@/services/shared/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { HighlightElement } from "../highlighter";
+import type { ClientBuildFlags } from "@/features/core/live/services/shared/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type { HighlightElement } from "../utils/highlighter";
 import type {
   AnnotationBrowserServiceInterface,
   AnnotationHighlightingServiceInterface,

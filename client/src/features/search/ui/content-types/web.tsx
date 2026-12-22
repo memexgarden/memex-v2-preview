@@ -2,14 +2,17 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
+import Icon from "@/features/core/ui/components/icon";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
 import {
   FAVICON_IMAGE_CACHE_TTL_MS,
   getFaviconCandidateSources,
-} from "../../utils";
+} from "../../utils/search-snippets";
 import { SearchResultEntity } from "../search-container/logic";
 import { HighlightedText } from "../result-cards/utils";
 import { formatSearchResultDate } from "../result-cards/utils/format-search-result-date";
@@ -23,7 +26,7 @@ import { ImageWithLoading } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { ResultCardMediaSkeleton } from "./result-card-skeletons";
 import { describePlainTextBodyForView } from "./list-text-body-layouts";
-import { GlobeIcon } from "@/features/icons";
+import { GlobeIcon } from "@/features/icons/ui";
 import { WebContent, type WebLikeEntity } from "./web-content";
 import {
   WebFaviconLoadingFallback,

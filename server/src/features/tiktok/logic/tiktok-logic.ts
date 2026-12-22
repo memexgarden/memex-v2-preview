@@ -8,7 +8,7 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
-} from "@app/common/features/tiktok/utils/media";
+} from "@app/common/features/core/utils/social-media/tiktok-media";
 import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/types";
 import {
   getTiktokAvatarAssetPath,
@@ -19,7 +19,7 @@ import type {
   GetTiktokVideoCoreDataOptions,
   TiktokEnrichmentWorkflow,
 } from "../types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,

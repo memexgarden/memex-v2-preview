@@ -1,4 +1,4 @@
-import { chunkArray } from "@app/common/utils/chunk-array";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type {
   TypeSafeQuestion,
   TypeSafeServiceInterface,

@@ -1,5 +1,5 @@
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
-import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
+import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { UserSettings } from "@app/common/features/users/types";
 import { getAiRuntimeConnectionSummaries } from "./ai-provider-connection-summaries";
 

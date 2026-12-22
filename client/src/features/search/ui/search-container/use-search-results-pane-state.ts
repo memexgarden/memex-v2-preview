@@ -3,7 +3,7 @@ import {
   getLoadedSearchResultCardsModule,
   loadSearchResultCardsModule,
 } from "./prepaint-text-height";
-import { SearchResultCacheResourcesLogic } from "./result-cache-resources-logic";
+import { SearchResultCacheResourcesLogic } from "./search-result-cache-resources-logic";
 import { getSearchResultCacheRelevance } from "./search-result-scoped-cache";
 import type { SearchResultsListItem } from "./search-result-types";
 import type { SearchResultsPaneProps } from "./search-results-pane-props";

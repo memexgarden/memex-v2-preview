@@ -1,4 +1,4 @@
-import type { DashboardStateCachePatch } from "../state-cache";
+import type { DashboardStateCachePatch } from "../utils/state-cache";
 import type { DashboardColumnsInputs } from "./dashboard-columns-plugin";
 import type { DashboardProps } from "./dashboard-logic";
 import {

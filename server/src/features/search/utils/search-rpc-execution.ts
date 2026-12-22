@@ -1,10 +1,10 @@
-import { mapHybridSearchRowsToContentEntities } from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
+import { mapHybridSearchRowsToContentEntities } from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
 import type { HybridSearchRow } from "@app/common/features/page-interactions/utils/types";
-import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import { buildSearchQueryText } from "@app/common/features/search/utils/search-query-text";
-import { getSearchPrePaginationCoverageConfig } from "@app/common/features/search/utils/search-lexical-coverage";
+import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
+import { buildSearchQueryText } from "@app/common/features/core/utils/search/search-query-text";
+import { getSearchPrePaginationCoverageConfig } from "@app/common/features/core/utils/search/search-lexical-coverage";
 import { buildLexicalCandidateConceptGroups } from "@app/common/features/search/utils/strict-search-query";
-import { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
+import { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {

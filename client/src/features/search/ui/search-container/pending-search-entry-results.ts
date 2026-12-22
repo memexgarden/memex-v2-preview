@@ -3,13 +3,13 @@ import type {
   ContentEntity,
   ContentType,
 } from "@app/common/features/page-interactions/types";
-import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { PendingSearchEntry } from "@/features/global-ui-state/types";
 import {
   getContentEntityIdentityIds,
   type CachedContentEntity,
-} from "@/ui-scripts/content-entity-cache";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+} from "@/features/core/utils/content-entity-cache";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import type { SearchResultEntity } from "../../types";
 

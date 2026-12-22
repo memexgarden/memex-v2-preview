@@ -5,22 +5,22 @@ import type {
   AgentSourceAnnotation,
   GetAgentReferenceContextInput,
   GetAgentReferenceContextOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
   ContentReferences,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import {
   getContentEntityUrl,
   getReferencedContentEntityUrl,
-} from "@app/common/features/page-interactions/utils";
+} from "@app/common/features/core/utils/content/content-entity-utils";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { getContentEntities } from "../utils/get-content-entities";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,

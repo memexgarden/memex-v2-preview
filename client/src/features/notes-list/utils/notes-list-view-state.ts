@@ -7,7 +7,7 @@ import type {
 } from "@app/common/features/sharing/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { NotesSidebarSection } from "../types";
 
 type NamedEntityAssociationsSearch = Pick<

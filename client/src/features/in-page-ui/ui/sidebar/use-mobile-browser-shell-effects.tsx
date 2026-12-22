@@ -7,7 +7,7 @@ import type { SidebarLogicDependencies } from "./logic-state";
 import {
   snapshotInlineStyle,
   restoreInlineStyle,
-} from "./sidebar-inline-style";
+} from "../../utils/sidebar-inline-style";
 
 const MOBILE_DASHBOARD_ACTION_BAR_WIDTH =
   MOBILE_BROWSER_ACTION_SIDEBAR_WIDTH_PX;

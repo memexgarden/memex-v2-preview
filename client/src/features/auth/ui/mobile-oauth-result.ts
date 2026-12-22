@@ -2,8 +2,8 @@ import type {
   AuthSessionPayload,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
-import type { MobileOAuthBridgeResult } from "@/features/auth/ui/mobile-oauth-bridge";
-import { OAuthTwoFactorRequired } from "@app/common/features/auth/oauth-callback";
+import type { MobileOAuthBridgeResult } from "@app/common/features/auth/types";
+import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
 type AuthResult = {
   isNewUser?: boolean;
 };

@@ -9,12 +9,12 @@ import type {
 import type { App } from "@/features/core/types";
 import type { MemexEditorProps } from "@/features/editor/types";
 import type { JSONContent } from "@tiptap/core";
-import type { ExtUIContextProviderProps } from "@/ui-scripts/context-provider";
+import type { ExtUIContextProviderProps } from "@/features/core/live/ui/context-provider";
 
-import type { HighlightElement } from "./highlighter";
+import type { HighlightElement } from "./utils/highlighter";
 
-export type { HighlightElement } from "./highlighter";
-export type { ShapeAnchor } from "./types/annotator";
+export type { HighlightElement } from "./utils/highlighter";
+export type { ShapeAnchor } from "./utils/annotator-types";
 export type {
   InkSelector,
   PageObjectSelector,
@@ -26,8 +26,8 @@ export type {
   ShapeSelector,
   TextQuoteSelector,
   TextRegionSelector,
-} from "./types/api";
-export type { PDFPageView } from "./types/pdfjs";
+} from "./utils/selector-types";
+export type { PDFPageView } from "./utils/pdfjs-types";
 
 export type HighlightHoverUser = {
   id: string;

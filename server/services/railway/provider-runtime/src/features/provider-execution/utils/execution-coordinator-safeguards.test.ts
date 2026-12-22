@@ -5,7 +5,7 @@ import {
   setupCoordinator,
   toolFreeRequest,
   type ScriptedProcess,
-} from "./execution-coordinator-scenario-test-helpers";
+} from "./test-execution-coordinator-scenario";
 
 const { request, validAnswer } = chatCapture;
 const answer = (process: ScriptedProcess) => process.answer(validAnswer);

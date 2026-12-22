@@ -1,7 +1,7 @@
 import type {
   XCredentialSetupEnvelope,
   XCredentialSetupSaveInput,
-} from "@app/common/features/twitter/credential-setup";
+} from "@app/common/features/twitter/utils/credential-setup";
 
 export type {
   TwitterServiceInterface,

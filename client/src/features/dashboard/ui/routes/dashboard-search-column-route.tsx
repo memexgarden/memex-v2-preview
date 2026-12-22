@@ -2,8 +2,8 @@ import { type DragEvent } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardLogic } from "../dashboard-logic";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
-import type { DashboardNotesRequest } from "../../event-router";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
+import type { DashboardNotesRequest } from "../../utils/event-router";
 import { FrozenDashboardSurface } from "../frozen-dashboard-surface";
 import {
   DashboardSearchSurface,

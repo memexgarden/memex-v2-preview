@@ -1,5 +1,5 @@
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { combinePageNotes, loadPageNoteSources } from "./page-note-load";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
@@ -12,7 +12,7 @@ import {
   mergeContentEntityReferences,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { emitErrorToContentScript } from "@/content-script/events";
+import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import {
   getReferenceCacheKeysForEntity,

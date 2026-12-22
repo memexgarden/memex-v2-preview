@@ -3,7 +3,7 @@ import type {
   AddNoteToContentOutput,
   GetAgentReferenceContextInput,
   GetAgentReferenceContextOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   TypeSafeEvaluateOptions,
   TypeSafeEvaluation,
@@ -14,7 +14,7 @@ import type {
   EnrichContentInput,
   EnrichContentOutput,
 } from "@app/common/features/cloud-functions/services/types";
-import type { Database } from "@app/common/storage/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type {
   YoutubeVideoLikeContentEntity,

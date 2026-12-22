@@ -6,11 +6,11 @@ import type { SettingsReader } from "@/features/settings/types";
 import {
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
-} from "@/ui-scripts/content-entity-cache";
-import type { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/utils/content-entity-cache";
+import type { useUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { DashboardActionModeSelectionOptions } from "./action-bar/dashboard-action-bar-types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
-import type { DashboardRouteRequest } from "../event-router";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
+import type { DashboardRouteRequest } from "../utils/event-router";
 import type {
   DashboardColumnActions,
   DashboardInnerProps,

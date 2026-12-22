@@ -2,7 +2,7 @@ import { ignoreSearchFiltersToggle } from "./dashboard-route-layout";
 import { DashboardSearchColumnRouteSurface } from "./dashboard-search-column-route";
 import { KeepAliveActivity } from "@/features/core/ui/components/keep-alive-activity";
 import { ColumnType } from "../../utils/dashboard-persisted-layout";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
 import type { DashboardInnerProps } from "../../types";
 import { DASHBOARD_COLUMN_RESIZE_HANDLE_WIDTH } from "../../utils/dashboard-layout-constants";
 import {

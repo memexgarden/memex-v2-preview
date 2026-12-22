@@ -1,11 +1,11 @@
 import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "@/features/prompt-templates/types";
-import type { DashboardDisplayContext } from "./action-bar/layout";
+import type { DashboardDisplayContext } from "./utils/action-bar-layout";
 import type {
   DashboardNotesRequest,
   DashboardRouteRequest,
   DashboardSelectorNotesRequest,
-} from "./event-router";
-import type { DashboardImportProgressModel } from "./import-progress-model";
+} from "./utils/event-router";
+import type { DashboardImportProgressModel } from "./utils/import-progress-model";
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { ViewEntity } from "@app/common/features/views/types";
 import type { DashboardActionMode } from "./utils/dashboard-overlay-meta";
@@ -24,8 +24,8 @@ import type {
   ExtUIContextType,
   DashboardRoute,
   ExtUIEvent,
-} from "@/ui-scripts/types";
-import { type ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
+} from "@/features/core/live/ui/types";
+import { type ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { WebMcpToolRegistrationServiceInterface } from "@/features/webmcp/services/types";
 import type {
@@ -95,7 +95,7 @@ export type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
   EditorOperation,
-} from "./editor-command-types";
+} from "./utils/editor-command-types";
 
 export interface DashboardRouteActions {
   hideActiveSidebar: () => void;
@@ -168,7 +168,7 @@ export interface DashboardServices {
 export type {
   DashboardOrientation,
   DashboardViewType,
-} from "@/utils/dashboard-view-state";
+} from "@/features/core/utils/dashboard-view-state";
 
 export type DashboardSearchMode = "lexical" | "hybrid";
 type DashboardSearchDepthMode = "fast" | "thorough";

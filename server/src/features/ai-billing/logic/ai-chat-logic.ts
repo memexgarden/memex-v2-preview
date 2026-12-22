@@ -1,10 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { AIProviderConnectionRequiredError } from "@app/common/features/ai-runtime";
+import { AIProviderConnectionRequiredError } from "@app/common/features/core/errors/ai-connection-errors";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import {
   hasActiveAiChatSubscription,
   hasSufficientAiChatUsageBalance,
-} from "@app/common/features/entitlements/ai-chat-access";
+} from "@app/common/features/core/utils/billing/ai-chat-access";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type {
   FunctionHandlerDeps,

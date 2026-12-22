@@ -1,6 +1,6 @@
 import { isExtensionCommandBridgeSender } from "@/features/web-extension-api/utils/command-bridge";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
-import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
+import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 
 /** Commands from a Memex web app page, relayed by the content script. */

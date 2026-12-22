@@ -1,5 +1,5 @@
-import { createPublicFrontendApp } from "@/features/app-runtime/create-public-frontend-app";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { createPublicFrontendApp } from "@/features/core/live/create-public-frontend-app";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 
 export function createPublicWebRuntime(

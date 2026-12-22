@@ -1,9 +1,9 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
   type UIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 /** The stored theme of the user, or the default when none can be read. */
 export async function loadStoredThemePreference(deps: {

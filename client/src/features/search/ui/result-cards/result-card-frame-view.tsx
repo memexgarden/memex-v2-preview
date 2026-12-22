@@ -1,7 +1,7 @@
 import { ResultCardFrameChildren } from "./result-card-frame-children";
 import { QuotedTweetExpansionContext } from "./utils/top-level-helpers";
 import { isResultCardSelectionViewActive } from "./selection-mode";
-import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
+import { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 import { type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 

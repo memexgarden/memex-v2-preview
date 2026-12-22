@@ -1,15 +1,15 @@
 import {
   getAIProviderConnectionRequiredErrorProvider,
   isAIProviderConnectionRequiredError,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/core/errors/ai-connection-errors";
 import {
   extractYoutubeIdFromUrl,
   isUrlYTVideo,
-} from "@app/common/utils/url-utils/youtube-url";
+} from "@app/common/features/social-media/utils/youtube-url";
 import {
   isMemexLandingYoutubeDemoPage,
   isMemexUrl,
-} from "@/utils/memex-url-utils";
+} from "@/features/core/utils/memex-url-utils";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
   MOBILE_DASHBOARD_BACK_REQUEST_MESSAGE_TYPE,
@@ -21,7 +21,7 @@ import {
   type MobileOverlayBackRequestMessage,
   type MobileOverlayBackStateMessage,
 } from "@/features/mobile-browser/types";
-import { getOverlayStackZIndex } from "..";
+import { getOverlayStackZIndex } from "@/features/core/utils/overlay-stack";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type OverlayDeps = Pick<

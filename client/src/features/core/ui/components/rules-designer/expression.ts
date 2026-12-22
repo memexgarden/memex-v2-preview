@@ -1,7 +1,7 @@
 import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
-} from "@app/common/features/page-interactions/content-entity-types";
+} from "@app/common/features/content-entity-types/types";
 
 /**
  * The rule tree that the rules designer edits, modelled on the when-clause

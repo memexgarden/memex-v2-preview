@@ -1,15 +1,15 @@
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
   getRedditPermalinkFromUrl,
   isRedditPost,
 } from "@app/common/features/reddit/utils/reddit-extraction";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
 
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 
 const REDDIT_POST_HYDRATION_EVENT = "memex:reddit-posts-hydrated";
 const REDDIT_ACTION_ROW_SELECTOR =

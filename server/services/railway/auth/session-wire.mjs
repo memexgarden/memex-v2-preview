@@ -15,7 +15,7 @@ export function authError(status, code, message) {
   return authJson({ code, message }, status);
 }
 
-// This standalone service mirrors common/src/features/demo-mode/read-only-error.ts.
+// This standalone service mirrors common/src/features/core/errors/read-only-demo-error.ts.
 export function readOnlyDemoError() {
   return authError(
     403,

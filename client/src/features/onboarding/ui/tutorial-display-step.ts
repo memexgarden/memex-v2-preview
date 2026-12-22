@@ -1,4 +1,4 @@
-import { resolveGenericOnboardingContentTypeFromUrl } from "@app/common/features/onboarding/content-types";
+import { resolveGenericOnboardingContentTypeFromUrl } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
 import type {
   OnboardingResolvedStep,
   OnboardingStepId,

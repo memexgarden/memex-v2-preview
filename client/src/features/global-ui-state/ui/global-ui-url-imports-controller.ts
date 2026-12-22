@@ -1,6 +1,6 @@
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
-import { detectContentType } from "@app/common/features/page-interactions/utils";
+import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
 import type {
   PendingSearchEntry,
   SaveContentBulkImportProgressTrigger,

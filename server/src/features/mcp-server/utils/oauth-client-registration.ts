@@ -1,4 +1,4 @@
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { MCP_DEFAULT_SCOPES } from "./constants";
 import { generateOpaqueToken } from "./oauth-crypto";

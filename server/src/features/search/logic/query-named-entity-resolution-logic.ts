@@ -1,4 +1,4 @@
-import { normalizeNamedEntityQueryMentions } from "@app/common/features/named-entities/query";
+import { normalizeNamedEntityQueryMentions } from "@app/common/features/core/utils/search/named-entity-query-mentions";
 import {
   NAMED_ENTITY_QUERY_POLICY_VERSION,
   type NamedEntityRetrievalPlan,

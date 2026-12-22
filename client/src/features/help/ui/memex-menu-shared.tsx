@@ -2,7 +2,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import {
   formatCredits,
   getTotalUsageBalanceMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/usage-balance";
 import type { ReactElement, ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
@@ -10,11 +10,11 @@ import {
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
 } from "@/features/onboarding/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import { memexGithubUrl } from "@app/common/features/memex-services/github";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
+import { memexGithubUrl } from "@app/common/features/core/utils/instance/memex-github";
 // Inline, so the menu loads no file when it opens.
 import appleIcon from "@/files/icons/apple_logo.svg?inline";
 import chromeIcon from "@/files/icons/chrome-monochrome.svg?inline";
@@ -22,7 +22,7 @@ import claudeIcon from "@/files/icons/claude.svg?inline";
 import obsidianIcon from "@/files/icons/obsidian-monochrome.svg?inline";
 import openAiIcon from "@/files/icons/openAIicon.svg?inline";
 import playStoreIcon from "@/files/icons/play-store-monochrome.svg?inline";
-import { CoinsIcon } from "@/features/icons";
+import { CoinsIcon } from "@/features/icons/ui";
 
 // What the desktop popup (`memex-menu-overlay.tsx`) and the phone sheet
 // (`memex-menu-content.tsx`) both use. Each of them loads on its own, so

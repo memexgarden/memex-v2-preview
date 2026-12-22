@@ -1,4 +1,4 @@
-import type { KindleImportAnnotation } from "@app/common/features/books/kindle-import";
+import type { KindleImportAnnotation } from "@app/common/features/books/types";
 import type { ExtractedKindlePayload } from "./kindle-library-parsing";
 
 function parseKindleTimestampMs(value?: string | null): number | null {

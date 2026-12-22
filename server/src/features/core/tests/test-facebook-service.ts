@@ -3,7 +3,7 @@ import {
   loadFacebookPostFixture,
   loadFacebookReelFixture,
   loadFacebookTomBilyeuPostFixture,
-} from "@app/common/features/testing/facebook-fixtures";
+} from "@app/common/features/testing/utils/facebook-fixtures";
 import { ONE_PIXEL_PNG_BYTES } from "./test-service-images";
 
 export type TestFacebookServiceOptions = {

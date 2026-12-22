@@ -4,8 +4,8 @@ import { join } from "node:path";
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
-} from "@app/common/features/ai-runtime";
-import { restoreNativeHomeBundle } from "../../provider-state/utils/native-home-bundle";
+} from "@app/common/features/ai-runtime/types";
+import { restoreNativeHomeBundle } from "../../core/utils/native-home-bundle";
 import {
   listClaudeApiModels,
   listClaudeSubscriptionModels,

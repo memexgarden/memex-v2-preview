@@ -1,7 +1,10 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
-import { resolveSidebarMode } from "./sidebar-mode";
-import type { SidebarDisplayMode, SidebarLayout } from "./sidebar-mode";
+import { resolveSidebarMode } from "../../utils/sidebar-mode";
+import type {
+  SidebarDisplayMode,
+  SidebarLayout,
+} from "../../utils/sidebar-mode";
 import { shouldShowActivationIntro } from "./sidebar-onboarding-state";
 import type {
   SidebarViewActions,

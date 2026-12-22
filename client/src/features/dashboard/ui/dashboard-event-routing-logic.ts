@@ -1,9 +1,9 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   routeDashboardEventCommands,
   type DashboardEventRouterHandlers,
-} from "../event-router";
+} from "../utils/event-router";
 import type { DashboardInnerProps } from "../types";
 import { withDefaultInstantExecutePrompt } from "../utils/dashboard-instant-execute-prompt";
 import { normalizeDashboardEventWithDiagnostics } from "./dashboard-event-diagnostics";

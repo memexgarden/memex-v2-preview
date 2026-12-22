@@ -3,7 +3,7 @@ import type { ModelCreditTopUpUsd } from "@app/common/features/entitlements/type
 import {
   MODEL_CREDIT_TOP_UP_PRESET_MICROS,
   USD_MICROS_PER_USD,
-} from "@app/common/features/entitlements/ai-billing";
+} from "@app/common/features/core/utils/billing/ai-billing";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { StripeModelCreditPaymentContext } from "../services/types";

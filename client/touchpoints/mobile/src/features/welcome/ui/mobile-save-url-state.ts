@@ -1,6 +1,6 @@
 import type { MobileBrowserNavigationStateMessage } from "@app/common/features/mobile-browser/types";
-import { getInstagramKindFromUrl } from "@app/common/utils/url-utils/instagram-url";
-import { isTikTokVideoUrl } from "@app/common/utils/url-utils/tiktok-url";
+import { getInstagramKindFromUrl } from "@app/common/features/social-media/utils/instagram-url";
+import { isTikTokVideoUrl } from "@app/common/features/social-media/utils/tiktok-url";
 
 const SAVE_CONTENT_INSUFFICIENT_CREDITS_ERROR_CODE =
   "SAVE_CONTENT_INSUFFICIENT_CREDITS";

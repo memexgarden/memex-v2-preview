@@ -1,11 +1,11 @@
-import { MEMEX_MIN_SERVER_VERSION } from "@app/common/features/self-hosting/min-server-version";
-import { compareMemexVersions } from "@app/common/features/self-hosting/version";
+import { MEMEX_MIN_SERVER_VERSION } from "@app/common/features/self-hosting/utils/min-server-version";
+import { compareMemexVersions } from "@app/common/features/self-hosting/utils/version";
 import {
   MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,
   type MemexBackendProfileStore,
   type MemexStoredCompatibility,
-} from "../profiles";
+} from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
 import {
   readExtensionStorage,

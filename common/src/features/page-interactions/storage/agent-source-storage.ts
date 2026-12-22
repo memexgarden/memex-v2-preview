@@ -1,5 +1,5 @@
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import { type SearchChunkAnchorRow } from "./search-chunk-window-storage";
 
 type AgentSourceSearchChunkRow = {

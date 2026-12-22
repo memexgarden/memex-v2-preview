@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { GetContentEntitiesDeps } from "../utils/get-content-entities";
 import { getContentEntities } from "../utils/get-content-entities";
-import type { GetContentEntitiesInput } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { GetContentEntitiesInput } from "@app/common/features/page-interactions/handlers/types";
 
 export class GetContentEntitiesLogic extends Logic<
   GetContentEntitiesDeps,

@@ -10,7 +10,7 @@ import {
 import path from "node:path";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { InstanceBackupUpdate } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupUpdate } from "@app/common/features/self-hosting/utils/backup-settings";
 import {
   parseEnvFile,
   updateEnvironment,

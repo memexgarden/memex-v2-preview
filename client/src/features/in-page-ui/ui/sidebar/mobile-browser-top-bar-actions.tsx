@@ -1,6 +1,6 @@
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { ChevronLeftIcon, PanelLeftIcon, XIcon } from "@/features/icons";
+import { ChevronLeftIcon, PanelLeftIcon, XIcon } from "@/features/icons/ui";
 import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const MobileBrowserTopBarLeftAction = ({

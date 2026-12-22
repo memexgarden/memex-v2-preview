@@ -5,7 +5,7 @@ import type {
   GetSharedResourceOutput,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { dispatchOptimisticSharedNavigation } from "./optimistic-shared-navigation";
 import { buildInvitePath } from "../types";
 

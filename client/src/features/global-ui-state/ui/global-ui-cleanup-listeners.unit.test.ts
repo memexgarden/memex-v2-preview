@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/mobile-browser-messages";
+import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
 import { MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT } from "@app/common/features/mobile-browser/types";
 import { setupLoadedGlobalUILogicTest } from "./test-fixtures/global-ui-harness";
 

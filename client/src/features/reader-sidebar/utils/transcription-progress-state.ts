@@ -1,4 +1,4 @@
-import { getInOrderTranscriptSegments } from "@app/common/features/media-transcription/transcription-progress";
+import { getInOrderTranscriptSegments } from "@/features/reader-sidebar/utils/in-order-transcript-segments";
 import type { ContentProcessingTranscriptionProgress } from "@app/common/features/media-transcription/types";
 import type { ReaderSidebarLogicState } from "../ui/reader-sidebar-types";
 

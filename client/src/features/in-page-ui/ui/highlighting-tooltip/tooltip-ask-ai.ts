@@ -1,4 +1,4 @@
-import { getSelectorEntitiesFromContentEntities } from "@/utils/page-interactions";
+import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import type { AskAISource, HighlightingTooltipCore } from "./tooltip-core";
 import {

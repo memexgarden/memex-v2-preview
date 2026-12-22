@@ -1,8 +1,11 @@
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { getNowIso, mapTimestamps } from "@app/common/storage/database-helpers";
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
-import { toCommonJson } from "../utils/content-entity-row-normalization";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import {
+  getNowIso,
+  mapTimestamps,
+} from "@app/common/features/core/database/database-helpers";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 
 export async function upsertSelectorRecord(
   db: CommonDataClient,

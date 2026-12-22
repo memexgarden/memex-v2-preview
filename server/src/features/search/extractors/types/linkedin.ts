@@ -5,7 +5,7 @@ import {
   extractScalarFields,
   joinNonEmptyParts,
   toTrimmedString,
-} from "../shared/scalar";
+} from "~/features/core/utils/scalar-text";
 
 export type LinkedInVideoTranscriptGroup = {
   language: string;

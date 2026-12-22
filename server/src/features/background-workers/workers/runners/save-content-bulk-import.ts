@@ -7,7 +7,7 @@ import {
 import { SaveContentBulkImportWorkerService } from "../../../save-content-bulk-import/services/save-content-bulk-import-worker-service";
 import { SaveContentBulkImportStorage } from "../../../save-content-bulk-import/storage/save-content-bulk-import-storage";
 import type { BackendDatabaseClient } from "../../../core/database/database";
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint";
+import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
 import { createWorkerDatabaseClient, getRequiredEnv } from "../dependencies";
 import {
   getWorkerPayload,

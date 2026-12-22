@@ -1,7 +1,7 @@
 import {
   ONBOARDING_OFFER_STARTED_AT_STORAGE_KEY,
   ONBOARDING_OFFER_STICKY_TAB_STORAGE_KEY,
-} from "../onboarding-offer-types";
+} from "../utils/onboarding-offer";
 
 export class OnboardingOfferStorage {
   constructor(

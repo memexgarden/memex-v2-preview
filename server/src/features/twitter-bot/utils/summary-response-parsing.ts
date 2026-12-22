@@ -5,7 +5,7 @@ import type {
 import {
   normalizeStructuredVideoSummary,
   normalizeStructuredVideoSummaryPoint,
-} from "@app/common/features/page-interactions/utils/video-summary-data";
+} from "@app/common/features/core/utils/content/video-summary-data";
 import { jsonrepair } from "jsonrepair";
 import { normalizeWhitespace } from "./summary-transcript-windows";
 

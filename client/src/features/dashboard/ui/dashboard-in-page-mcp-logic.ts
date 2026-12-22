@@ -1,11 +1,11 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { parsePersistedContentEntityTypes } from "@app/common/features/page-interactions/content-entity-types";
+import { parsePersistedContentEntityTypes } from "@app/common/features/content-entity-types/types";
 import { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import type { TagsReader } from "@/features/tag-picker/types";
 import type { ViewsReader } from "@/features/views/types";
 import type { WebMcpToolRegistrationServiceInterface } from "@/features/webmcp/services/types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import type {
   DashboardInPageMcpHandlers,
   InPageMcpServiceInterface,

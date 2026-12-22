@@ -1,4 +1,4 @@
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 import { Fragment } from "react";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -14,7 +14,7 @@ import { Form } from "@/features/core/ui/coss/form";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
 import { Input } from "@/features/core/ui/coss/input";
 import { Separator } from "@/features/core/ui/coss/separator";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AiSearchSetupDialog } from "./ai-search-setup/dialog";
 import { AiSearchSetupLogic } from "./ai-search-setup/logic";

@@ -14,17 +14,17 @@ import {
   AudiobookContentEntity,
   BookContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import {
   getMemexPublicAssetPathFromUrl,
   getPublicAssetUrl,
-} from "@/utils/image-url";
-import { extractSnippetsFromChunkMatches } from "../../utils";
+} from "@app/common/features/image-support/utils/image-url";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
-import { BookOpenIcon } from "@/features/icons";
+import { BookOpenIcon } from "@/features/icons/ui";
 
 const MAX_VISIBLE_MATCH_SNIPPETS = 3;
 const mergeSnippetTimestampsFromChunkMatches = (params: {

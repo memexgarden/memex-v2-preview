@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { createSidebar } from "./test-sidebar";
 
 vi.mock("./dashboard-surface", () => ({

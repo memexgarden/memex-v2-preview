@@ -14,15 +14,15 @@ import type {
   AgentSource,
   AgentSourceAnnotation,
   SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   ChatThreadHistoryItem,
   ChatThreadQueryOptions,
 } from "@app/common/features/ai-chat/storage/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 
 export type ChatMessageJsonValue =
   | string

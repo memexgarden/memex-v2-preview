@@ -1,4 +1,4 @@
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -6,9 +6,9 @@ import { createOverlayEnvironmentPortal } from "@/features/core/ui/components/ov
 
 import { useLogic } from "@/features/core/logic/use-logic";
 
-import type { KindleImportStatus } from "@app/common/features/books/kindle-import";
+import type { KindleImportStatus } from "@app/common/features/books/types";
 
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { KindleImportBridgeServiceInterface } from "../../services/types";
 import { formatSyncTooltip } from "../sync-tooltip";
 import {

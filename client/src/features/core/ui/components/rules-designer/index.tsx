@@ -19,7 +19,7 @@ import { Toggle } from "@/features/core/ui/coss/toggle";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CONTENT_TYPE_FILTER_PILL_OPTIONS } from "@/features/core/ui/components/supported-content-pills";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   formatRuleDateTimeLocal,
   getRuleConditionParts,
@@ -37,7 +37,7 @@ import {
   type RulesDesignerInputs,
   type RulesDesignerState,
 } from "./logic";
-import { CircleXIcon, MinusIcon, PlusIcon } from "@/features/icons";
+import { CircleXIcon, MinusIcon, PlusIcon } from "@/features/icons/ui";
 
 export * from "./expression";
 export type { RulesDesignerInputs } from "./logic";

@@ -5,7 +5,7 @@ import type { IconKeys } from "@/features/icons/types";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { Alert } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { Button } from "@/features/core/ui/coss/button";
 
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -15,7 +15,7 @@ import { AuthPageLogic } from "./logic";
 import { AuthPageLogicDependencies } from "./logic-types";
 import { LoginSignupText } from "./login-signup-text";
 import { PairingPanel } from "./pairing-panel";
-import { CircleHelpIcon, MailIcon } from "@/features/icons";
+import { CircleHelpIcon, MailIcon } from "@/features/icons/ui";
 import {
   DEFAULT_OAUTH_PROVIDERS,
   OAUTH_PROVIDER_CONFIG,

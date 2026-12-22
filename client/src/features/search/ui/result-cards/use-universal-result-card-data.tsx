@@ -16,8 +16,8 @@ import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
 import {
   useUICapabilities,
   useMemexEditorContext,
-} from "@/ui-scripts/ui-capabilities";
-import { ExtUIContextType } from "@/ui-scripts/types";
+} from "@/features/core/live/ui/ui-capabilities";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { resolveEntityFromCache } from "./logic";
 import { UniversalResultCardViewLogic } from "./universal-result-card-view-logic";
 import { useScopedResultEditorRuntime } from "./utils/scoped-result-editor-runtime";

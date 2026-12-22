@@ -1,12 +1,12 @@
-import { MEMEX_ACTION_CATALOG } from "@app/common/features/agent-actions";
-import { createMemexSourcePackets } from "@app/common/features/ai-runtime/memex-source-packets";
-import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/ai-runtime/source-prompt";
-import { parseAiRuntimeSourceRegistrationEnvelope } from "@app/common/features/ai-runtime/sources";
+import { MEMEX_ACTION_CATALOG } from "@app/common/features/core/utils/agent-actions/agent-action-catalog";
+import { createMemexSourcePackets } from "@app/common/features/core/utils/ai/memex-source-packets";
+import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/core/utils/ai/ai-runtime-source-prompt";
+import { parseAiRuntimeSourceRegistrationEnvelope } from "@app/common/features/core/utils/ai/ai-runtime-source-registry";
 import { AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY } from "@app/common/features/ai-runtime/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   ProviderExecutionSourceRegistry,
   RegisteredSourceDelta,

@@ -1,20 +1,20 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
+import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   getMemexAction,
   getMemexActionByBinding,
-  MEMEX_MCP_SERVER_INSTRUCTIONS,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
+import { MEMEX_MCP_SERVER_INSTRUCTIONS } from "@app/common/features/core/utils/agent-actions/agent-action-mcp-runtime-tools";
 import { MEMEX_MCP_SERVER_INFO } from "@app/common/features/agent-actions/types";
 import {
   AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
 } from "@app/common/features/ai-runtime/types";
 import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
-import { BILLING_PLAN_CATALOG } from "@app/common/features/entitlements/plan-catalog";
+import { BILLING_PLAN_CATALOG } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {

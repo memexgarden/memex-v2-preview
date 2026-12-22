@@ -2,7 +2,7 @@ import {
   invokeIndexContentAndEnsureSuccess,
   triggerAutoTagContentBestEffort,
   triggerIndexContentBestEffort,
-} from "../../cloud-functions/utils/internal-invoke";
+} from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichableContentType } from "./enrichable-content-types";
 

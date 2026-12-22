@@ -1,8 +1,8 @@
-import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
+import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
-} from "@/background-worker/common";
+} from "@/features/core/live/background-worker/common";
 import type { GlobalUIStorageInterface } from "../storage/types";
 import type {
   GlobalUIBackgroundEvent,

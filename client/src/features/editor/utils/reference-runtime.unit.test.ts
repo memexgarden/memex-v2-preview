@@ -1,18 +1,18 @@
 import type { JSONContent } from "@tiptap/react";
 import { describe, expect, it } from "vitest";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   ContentEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import steveJobsVideo from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import {
   getPublicImageUrl,
   getPublicPdfImageSelectorImageUrl,
-} from "@/utils/image-url";
-import { resolveContentEntityByAnyIdFromCache } from "../content-entity-resolver";
-import { buildReferenceRuntimeFromDisplayData } from "../reference-utils";
+} from "@app/common/features/image-support/utils/image-url";
+import { resolveContentEntityByAnyIdFromCache } from "@/features/core/utils/content-entity-resolver";
+import { buildReferenceRuntimeFromDisplayData } from "./reference-utils";
 import {
   normalizeDocForStorage,
   toStorageReference,

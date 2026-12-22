@@ -1,12 +1,12 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { isOnboardingRedditUrl } from "@app/common/features/onboarding/constants";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isOnboardingRedditUrl } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
-import { getContentIdForUrl } from "@/utils/page-interactions";
-import { hasSiteContentScriptServices } from "@/services/content-script/site-services";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { hasSiteContentScriptServices } from "@/features/core/live/services/content-script/site-services";
 
 const REDDIT_ORIGIN = "https://www.reddit.com";
 

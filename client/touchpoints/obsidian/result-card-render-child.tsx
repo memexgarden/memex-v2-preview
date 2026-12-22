@@ -1,6 +1,6 @@
 import { MarkdownRenderChild } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
-import { attachUiStylesToShadowRoot } from "@/features/ui-theme/shadow-root-styles";
+import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { ObsidianResultCardBlock } from "./result-card-block";
 import type { ObsidianRuntime } from "./runtime";

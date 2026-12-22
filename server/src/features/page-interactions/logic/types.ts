@@ -42,7 +42,7 @@ import type {
   SaveUserLibraryEntryOutput,
   SetAnnotationPrivateInput,
   SetAnnotationPrivateOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   TagEntity,
   ContentEntity,

@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { AppDependencies } from "~/setup/types";
+import type { AppDependencies } from "~/features/core/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
   globalPluginFactories,

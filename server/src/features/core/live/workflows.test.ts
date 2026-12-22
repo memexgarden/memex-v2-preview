@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { bindSearchHandlerWorkflows } from "./workflows";
-import { createFakeBackend } from "./workflows-test-deps";
+import { createFakeBackend } from "./test-fake-backend";
 import { createTestBackendWorkflows } from "../tests/test-workflows";
 
 const sharedStateSlots = [

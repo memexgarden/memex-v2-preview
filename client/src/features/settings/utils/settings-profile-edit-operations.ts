@@ -2,8 +2,8 @@ import type { SettingsOperationContext } from "./settings-operation-context";
 import {
   getMemexHandleProfileEditIssue,
   type MemexHandleValidationResult,
-} from "@/utils/memex-handle-profile-edit";
-import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
+} from "@/features/core/utils/memex-handle-profile-edit";
+import { isLifetimeBillingPlan } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import {
   getEditableSocialLinks,
   getProfileEditSnapshotValues,

@@ -1,6 +1,6 @@
 import { Card, CardPanel, CardTitle } from "@/features/core/ui/coss/card";
 import { Tile } from "@/features/core/ui/project-registry/tile/tile";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import {
   Tabs,
   TabsList,
@@ -13,7 +13,7 @@ import {
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
 } from "@/features/onboarding/types";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 export { Capabilities } from "./capabilities";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 

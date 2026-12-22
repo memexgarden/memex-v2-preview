@@ -15,7 +15,7 @@ import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 import type { DashboardViewType } from "@/features/dashboard/types";
-import { TagPicker } from "@/ui-scripts/ui-capabilities";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
 import {
   BotIcon,
   CircleCheckIcon,
@@ -23,8 +23,8 @@ import {
   HashIcon,
   Trash2Icon,
   XIcon,
-} from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
+} from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { IconSource } from "@/features/icons/types";
 import type {
   AriaRole,

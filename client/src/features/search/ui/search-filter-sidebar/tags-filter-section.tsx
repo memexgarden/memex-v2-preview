@@ -1,6 +1,6 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { TagPicker } from "@/ui-scripts/ui-capabilities";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
 import type { SearchFilterSidebarContentProps } from "./search-filter-sidebar-types";
 import { TagsFilterSectionLogic } from "./tags-filter-section-logic";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseKindleClippingsText } from "@/features/kindle-clippings";
-import type { StoredKindleClippingsImportState } from "../storage/import-state";
+import { parseKindleClippingsText } from "@/features/kindle-clippings/utils/kindle-clippings";
+import type { StoredKindleClippingsImportState } from "../storage/types";
 import { createKindleClippingBookEnricher } from "./kindle-clippings-tool-landing-logic";
 import {
   ATOMIC_KEY,

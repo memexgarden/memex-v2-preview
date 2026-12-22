@@ -7,8 +7,8 @@
  *
  * Keep this chunk small: no React, UI runtime, zod, app storage or Sentry.
  */
-import { buildCurrentUserBootBundleRpcArgs } from "@app/common/features/users";
-import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/logic/constants";
+import { buildCurrentUserBootBundleRpcArgs } from "@app/common/features/users/utils/current-user-boot-bundle";
+import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/utils/search-constants";
 import { EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY } from "@app/common/features/search/utils";
 import {
   buildPreparedSearchRequestBase,
@@ -32,13 +32,13 @@ import {
   buildSearchRetrievalRpcPayload,
   canonicalizeSearchFilters,
   type SearchRetrievalRpcName,
-} from "@app/common/features/search/utils/retrieval-rpc-payload";
+} from "@app/common/features/core/utils/search/search-retrieval-rpc-payload";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,
-} from "@/features/cloud-functions/services/function-request";
+} from "@/features/cloud-functions/utils/function-request";
 import { getMcpAppConnection } from "@/features/auth/services/mcp-app-session-service";
-import { getDashboardHistoryRouteState } from "@/features/dashboard/history-state";
+import { getDashboardHistoryRouteState } from "@/features/dashboard/utils/history-state";
 import {
   getDashboardRouteFromUrlPathname,
   getDashboardThreadRouteRequestFromCurrentUrl,
@@ -47,20 +47,20 @@ import {
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
   getDefaultDashboardStateCache,
-} from "@/features/dashboard/state-cache";
-import { DashboardStorage } from "@/features/dashboard/storage";
+} from "@/features/dashboard/utils/state-cache";
+import { DashboardStorage } from "@/features/dashboard/storage/dashboard-storage";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
-import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage";
-import { getRuntimeIndexedDBFactory } from "@/features/app-runtime/indexed-db";
-import { DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID } from "@app/common/features/prompt-templates/storage";
+import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage/prompt-templates-indexed-db-storage";
+import { getRuntimeIndexedDBFactory } from "@/features/core/live/indexed-db";
+import { DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID } from "@app/common/features/prompt-templates/storage/prompt-templates-storage";
 import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/types";
-import { WebChromeLocalStorageAdapter } from "@/features/local-storage/storage/chrome-local";
-import { bootPrefetch } from "@/setup/boot-prefetch";
-import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";
-import { getWebFunctionRequestHeaders } from "@/setup/function-request-headers";
-import { readStoredWebSessionHint } from "@/setup/web-session-hint";
-import { getPublishableKey } from "@/setup/api-url";
+import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
+import { bootPrefetch } from "@/features/core/live/setup/boot-prefetch";
+import { MEMEX_API_KEY_HEADER } from "@app/common/features/core/utils/public-endpoints";
+import { getWebFunctionRequestHeaders } from "@/features/cloud-functions/utils/function-request-headers";
+import { readStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
+import { getPublishableKey } from "@/features/core/utils/api-url";
 import { isPlainDashboardBootSearch } from "./dashboard-boot-route";
 
 type DashboardBootUrls = Record<SearchRetrievalRpcName, string> & {
@@ -83,7 +83,7 @@ const SESSION_REFRESH_MARGIN_MS = 90_000;
 function getWebStorageArea(): BrowserStorageArea {
   return (
     (globalThis as { chrome?: typeof chrome }).chrome?.storage?.local ??
-    new WebChromeLocalStorageAdapter({ storage: window.localStorage })
+    new WebChromeLocalStorage({ storage: window.localStorage })
   );
 }
 
@@ -327,7 +327,8 @@ async function prefetchAskData(
 
 async function getDashboardBootSession(): Promise<DashboardBootSession | null> {
   // The shared auth client refreshes an expired token for the whole app.
-  const { getMemexAuthClient } = await import("@/setup/database-client");
+  const { getMemexAuthClient } =
+    await import("@/features/core/live/setup/database-client");
   const session = await getMemexAuthClient().getSession();
   return session == null
     ? null

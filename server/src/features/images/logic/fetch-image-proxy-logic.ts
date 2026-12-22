@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import type {
   ImagesFetchedBase64Asset,
   ImagesServiceInterface,

@@ -6,9 +6,9 @@ import type {
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import type { NotesListProps } from "../logic-types";
-import { NotesListLogic } from "../notes-list-logic";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import type { NotesListProps } from "../utils/logic-types";
+import { NotesListLogic } from "./notes-list-logic";
 
 export const CONTENT_ID = "content-1";
 

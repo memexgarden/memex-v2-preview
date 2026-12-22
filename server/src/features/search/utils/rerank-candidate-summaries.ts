@@ -3,7 +3,7 @@ import type {
   SearchChunkMatchContext,
   SearchChunkMatchContextsByResultId,
 } from "@app/common/features/cloud-functions/services/types";
-import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
+import { normalizeWebContentEntities } from "@app/common/features/core/utils/content/normalize-web-content-entity";
 import { extractContentText } from "../extractors/registry";
 import type {
   SearchRerankCandidateSummary,

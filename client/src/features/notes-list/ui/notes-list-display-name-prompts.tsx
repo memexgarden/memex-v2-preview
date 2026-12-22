@@ -1,11 +1,11 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { AvatarFallback } from "@/features/core/ui/coss/avatar";
 import { Avatar } from "@/features/core/ui/coss/avatar";
-import { NotesListViewLogic } from "../notes-list-view-logic";
+import { NotesListViewLogic } from "./notes-list-view-logic";
 import type { NotesSharePlugin } from "./notes-share-plugin";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { SquarePenIcon } from "@/features/icons";
+import { SquarePenIcon } from "@/features/icons/ui";
 export const NotesListDisplayNameGates = (props: {
   context: ReturnType<typeof useUIContext>;
   shareLogic: NotesSharePlugin;

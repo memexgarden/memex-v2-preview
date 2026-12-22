@@ -1,4 +1,4 @@
-import { parseAiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
+import { parseAiIqCatalog } from "@app/common/features/core/utils/ai/ai-iq-catalog";
 import {
   AI_IQ_MODELS_URL,
   type AiIqCatalog,

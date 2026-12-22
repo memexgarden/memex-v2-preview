@@ -16,7 +16,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   formatCredits,
   getTotalUsageBalanceMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/usage-balance";
 import {
   formatNextRenewal,
   getBillingRenewalLabel,

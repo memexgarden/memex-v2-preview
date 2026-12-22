@@ -1,8 +1,8 @@
-import { composePageInteractionsStorage } from "@app/common/features/page-interactions/logic";
+import { composePageInteractionsStorage } from "@app/common/features/core/live/compose-page-interactions-storage";
 import {
   PageInteractionsStorage as CommonPageInteractionsStorage,
   type SearchRetrievalExecutor,
-} from "@app/common/features/page-interactions/storage";
+} from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type { BackendDatabaseClient } from "../database/database";
 import type { BackendStorageModules } from "../types";
 import { createContentEntityMetadataWrites } from "../../page-interactions/storage/content-entity-metadata-write-storage";

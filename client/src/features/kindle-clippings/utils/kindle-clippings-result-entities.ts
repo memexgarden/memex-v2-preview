@@ -9,13 +9,13 @@ import type {
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
-import { normalizeContentEntityOriginDate } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import { normalizeContentEntityOriginDate } from "@app/common/features/core/utils/content/content-entity-origin-date";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { normalizeDateFromFreeText } from "@app/common/utils/normalize-date-from-free-text";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/logic/types";
+import { normalizeDateFromFreeText } from "@app/common/features/core/utils/normalize-date-from-free-text";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
+import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
 import type { KindleResultEntities } from "../ui/kindle-clippings-tool-landing-types";
 
 const CARD_TIMESTAMP = 0;

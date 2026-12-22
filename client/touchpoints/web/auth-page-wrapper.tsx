@@ -1,17 +1,17 @@
 import { lazy, type ComponentProps, type ComponentType, type FC } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { parseConnectInstanceSearch } from "@app/common/features/memex-services/contracts";
+import { parseConnectInstanceSearch } from "@app/common/features/core/utils/instance/memex-services-contracts";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { OptionsContextType } from "@/options-script/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import {
   extractTwitterPreviewHandleFromPostAuthPath,
   buildPostAuthFallbackPath,
   getPostAuthPath,
 } from "@/features/auth/utils/post-auth-path";
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/ui/mobile-oauth-bridge";
-import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/onboarding/extension-progress";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
+import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/extension-onboarding-progress";
 import {
   getOAuthAuthorizeRouteState,
   OAuthConnectorConsent,
@@ -25,11 +25,11 @@ import {
 import {
   isObsidianAuthFlow,
   isObsidianHostedDashboard,
-} from "@/features/obsidian/sidebar-iframe-bridge";
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import {
   buildLandingDemoQuestionnairePath,
   isLandingDemoSignupConversionSearch,
-} from "@/features/demo-mode/config";
+} from "@/features/demo-mode/utils/config";
 import { OAuthRelayService } from "./features/auth/services/oauth-relay-service";
 import { SignInLinkService } from "./features/auth/services/sign-in-link-service";
 import { useLogic } from "@/features/core/logic/use-logic";

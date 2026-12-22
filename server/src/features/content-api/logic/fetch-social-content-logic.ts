@@ -7,12 +7,12 @@ import {
   type FetchedSocialContent,
 } from "@app/common/features/content-api/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { detectContentType } from "@app/common/utils/url-utils/detect-content-type";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { detectContentType } from "@app/common/features/core/utils/url-utils/detect-content-type";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import { buildLinkedInProfileSaveEntity } from "../../core/utils/linkedin-author-profile";
-import { toRumbleChannelEntity } from "../../rumble/utils/to-rumble-channel-entity";
-import { extractMentionedTwitterHandles } from "../../twitter/utils/extract-mentioned-twitter-handles";
+import { toRumbleChannelEntity } from "../../core/utils/to-rumble-channel-entity";
+import { extractMentionedTwitterHandles } from "../../core/utils/extract-mentioned-twitter-handles";
 import type { FetchSocialContentDependencies } from "../types";
 
 import { ContentApiError } from "../utils/content-api-error";

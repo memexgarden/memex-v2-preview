@@ -1,6 +1,6 @@
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { requireUserId } from "@app/common/storage/database-helpers";
-import { isMissingMemexHandleAvailabilityRpcError } from "./users-storage-errors";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import { requireUserId } from "@app/common/features/core/database/database-helpers";
+import { isMissingMemexHandleAvailabilityRpcError } from "../utils/users-storage-errors";
 
 type UserProfileVersionRpcRow = {
   user_id: string | null;

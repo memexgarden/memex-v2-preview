@@ -10,7 +10,7 @@ import {
 import { SidebarTrigger } from "./sidebar-trigger";
 import { ConfirmationDialogView } from "@/features/core/ui/components/confirmation-dialog";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
-import { PanelLeftIcon } from "@/features/icons";
+import { PanelLeftIcon } from "@/features/icons/ui";
 
 export const createSidebarOverlayRenderers = (
   props: Props,

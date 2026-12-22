@@ -1,4 +1,4 @@
-import type { BackgroundModuleDeps } from "@/background-worker/common";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   PageInteractionsBrowserServiceInterface,
   RemoteMediaServiceInterface,

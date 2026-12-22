@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { ExtDependencies } from "@/types";
+import type { ExtDependencies } from "@/features/core/live/types";
 import {
   getLoadedGridCardHeightModel,
   loadGridCardHeightModel,

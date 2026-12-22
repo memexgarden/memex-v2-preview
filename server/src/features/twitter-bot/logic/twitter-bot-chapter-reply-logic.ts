@@ -2,8 +2,8 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { BuildChapterRepliesResult, ChapterReplyInput } from "./types";
 import { mapWithConcurrency } from "../utils/twitter-bot-map-with-concurrency";
 import type { StructuredVideoChapters } from "@app/common/features/page-interactions/types";
-import { normalizeStructuredVideoChapters } from "@app/common/features/page-interactions/utils/video-summary-data";
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
+import { normalizeStructuredVideoChapters } from "@app/common/features/core/utils/content/video-summary-data";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type {
   OpenRouterBillingContext,

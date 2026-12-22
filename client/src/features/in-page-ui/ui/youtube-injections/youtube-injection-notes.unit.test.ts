@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   mapSharedContentIdDeterministicSync,
   mapUserTimedSelectorContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 import {
   addDesktopPlayer,
   clearDocument,

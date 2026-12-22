@@ -6,7 +6,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import { getReferencedContentEntityUrl } from "~/features/core/utils/page-interactions";
 import type { ReferencesByResultId } from "@app/common/features/cloud-functions/services/types";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { type MaybeContentEntity, toTrimmedString } from "./llm-output-fields";
 
 function normalizeContentEntityReferences(

@@ -9,8 +9,8 @@ import {
   installGlobalConsoleSuppression,
   resetExpectedConsoleTestState,
   type ExpectedConsoleCallTracker,
-} from "@app/common/features/testing/expected-console";
-import { setupMobileAppTest } from "~/features/testing/setup";
+} from "@app/common/features/core/utils/expected-console";
+import { setupMobileAppTest } from "~/features/core/tests/setup";
 import { setupWelcomeScreenTest } from "./test-welcome-screen-setup";
 
 type WelcomeTest = Awaited<ReturnType<typeof setupWelcomeScreenTest>>;

@@ -1,11 +1,11 @@
-import type { CommonClientServiceDeps } from "@/services/types";
-import { isRealtimeEnabled } from "@/setup/api-url";
+import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
+import { isRealtimeEnabled } from "@/features/core/utils/api-url";
 import {
   getRealtimeSession,
   loadRealtime,
-} from "@/setup/realtime-subscription";
+} from "@/features/core/live/setup/realtime-subscription";
 import type { RealtimeChannel } from "@supabase/realtime-js";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type {
   ContentProcessingOverallStatus,
   ContentProcessingRealtimeChange,

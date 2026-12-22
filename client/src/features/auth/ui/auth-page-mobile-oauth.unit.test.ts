@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MOBILE_OAUTH_RESULT_EVENT_TYPE,
   type MobileOAuthBridgeResult,
-} from "@/features/auth/ui/mobile-oauth-bridge";
+} from "@app/common/features/auth/types";
 import { deferred } from "./test-auth-form-logic";
 import {
   closeAuthPages,
@@ -13,7 +13,7 @@ import {
   stubLocationReplace,
 } from "./test-auth-page-logic";
 
-vi.mock("@/setup/api-url", async (importActual) => ({
+vi.mock("@/features/core/utils/api-url", async (importActual) => ({
   ...(await importActual<object>()),
   getClientPublicEndpoints: () => ({
     publicOrigin: "https://app.example.com",

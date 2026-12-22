@@ -1,12 +1,12 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
   resolveUIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
-import { buildSharedExternalUrlPath } from "@app/common/features/sharing/shared-link-url";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
 
 export type PermissionReason = "auto-update" | "video-transcription";
 

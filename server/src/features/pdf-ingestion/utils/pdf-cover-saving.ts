@@ -1,4 +1,4 @@
-import { getGlobalImageAssetPath } from "@app/common/utils/image-url";
+import { getGlobalImageAssetPath } from "@app/common/features/image-support/utils/image-url";
 import { patchContentEntityMetadata } from "./pdf-content-entity-operations";
 import type { PdfSavedCover } from "./pdf-ingestion-helpers";
 import type {

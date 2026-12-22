@@ -183,4 +183,4 @@ export type ExecuteMemexActionOutput =
       approval: unknown;
     };
 
-export { MEMEX_MCP_SERVER_INFO } from "./mcp-server-info";
+export { MEMEX_MCP_SERVER_INFO } from "./utils/mcp-server-info";

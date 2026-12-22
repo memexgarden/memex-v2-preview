@@ -5,7 +5,7 @@ import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import {
   buildPageEntity,
   buildTestUser,

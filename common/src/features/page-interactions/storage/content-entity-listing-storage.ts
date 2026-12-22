@@ -2,13 +2,16 @@ import type {
   ContentEntity,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
-import { getNowIso, mapTimestamps } from "@app/common/storage/database-helpers";
+import {
+  getNowIso,
+  mapTimestamps,
+} from "@app/common/features/core/database/database-helpers";
 import {
   NormalizeContentEntityOptions,
   normalizeContentEntityForUi,
-} from "../utils/content-entity-row-normalization";
+} from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { resolveNamedEntityScopedContentEntityIds } from "./named-entity-storage";
 import {
   getContentEntitiesByRpc,

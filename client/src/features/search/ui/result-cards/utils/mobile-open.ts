@@ -1,5 +1,5 @@
 import type { IconSource } from "@/features/icons/types";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import {
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
@@ -12,22 +12,22 @@ import type {
   SubstackPublicationContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { resolveAnnotationReferenceEntityFromCache } from "@/utils/annotation-export";
-import { getPublicImageUrl } from "@/utils/image-url";
-import { getContentEntityUrl } from "@/utils/page-interactions";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { resolveAnnotationReferenceEntityFromCache } from "@/features/core/utils/annotation-export";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { resolveEntityFromCache } from "../logic";
 import {
   getPreservedMobileViewerSearch,
   getViewerUrlForContentEntity,
-} from "@/utils/open-in-viewer";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+} from "@/features/core/utils/open-in-viewer";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { SearchResultEntity } from "../../search-container/logic";
 import {
   buildSharedAskPath,
   buildSharedReadPath,
-} from "@app/common/features/sharing/shared-link-url";
-import { GlobeIcon, PlayIcon } from "@/features/icons";
+} from "@app/common/features/core/utils/content/shared-link-url";
+import { GlobeIcon, PlayIcon } from "@/features/icons/ui";
 
 export function shouldForceMobileActionSheetForCurrentWindow(): boolean {
   if (typeof window === "undefined") {

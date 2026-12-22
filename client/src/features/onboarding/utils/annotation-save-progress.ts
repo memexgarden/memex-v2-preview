@@ -1,7 +1,7 @@
-import type { StorageModules } from "@/storage/types";
-import { applyOnboardingAnnotationEvent } from "@app/common/features/onboarding/flow";
+import type { StorageModules } from "@/features/core/live/storage/types";
+import { applyOnboardingAnnotationEvent } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { resolveOnboardingFlowTargetFromUrl } from "../flow-definitions";
+import { resolveOnboardingFlowTargetFromUrl } from "@app/common/features/core/utils/onboarding/onboarding-flow-definitions";
 
 /** Applies the progress of each new annotation selector, in order. */
 export async function applyAnnotationSaveProgress({

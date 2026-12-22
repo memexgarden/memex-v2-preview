@@ -1,6 +1,6 @@
 import { Client as PgClient } from "pg";
 import { PostgresNamedEntityIndexingService } from "../../../named-entities/services/postgres-named-entity-indexing-service";
-import { createChatThreadIndexingQueueLogic } from "../../../core/live/create-indexing-runner-logic";
+import { createChatThreadIndexingQueueLogic } from "../../../core/live/create-indexing-runners";
 import {
   createWorkerDatabaseClient,
   createWorkerFunctionDeps,

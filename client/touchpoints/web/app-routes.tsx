@@ -2,8 +2,8 @@ import {
   AUTH_PATH,
   CHECKOUT_PATH,
   DASHBOARD_PATH,
-} from "@/features/app-entry-points/paths";
-import { MEMEX_ADMIN_SETTINGS_PATH } from "@app/common/features/self-hosting/endpoints";
+} from "@/features/app-entry-points/utils/paths";
+import { MEMEX_ADMIN_SETTINGS_PATH } from "@app/common/features/core/utils/public-endpoints";
 import { getPublicWebApp } from "./public-frontend-app";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import type { App } from "@/features/core/types";
@@ -16,9 +16,9 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
-import { ThemeProvider } from "@/features/ui-theme/provider";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import { ScrollToTop } from "./features/navigation/ui/scroll-to-top";
 import { getInitialWebsiteTheme } from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
@@ -28,11 +28,11 @@ import {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
 } from "./website/features/landing-demo-toast/ui";
-import { initializeBrowserDeviceInfoTracking } from "@/features/ui-environment/device-info";
+import { initializeBrowserDeviceInfoTracking } from "@/features/core/utils/device-info";
 import {
   OBSIDIAN_SIDEBAR_HOST_QUERY_PARAM,
   OBSIDIAN_SIDEBAR_HOST_QUERY_VALUE,
-} from "@/features/obsidian/hosted-dashboard";
+} from "@/features/obsidian/utils/hosted-dashboard";
 import {
   ANONYMOUS_LANDING_DEMO_QUERY_PARAM,
   ANONYMOUS_LANDING_DEMO_QUERY_VALUE,
@@ -77,7 +77,7 @@ const ComponentLibraryPage = lazy(() =>
   })),
 );
 const ExtensionPairingPage = lazy(() =>
-  import("@/features/self-hosting/web/extension-pairing-page").then((m) => ({
+  import("@/features/self-hosting/ui/extension-pairing-page").then((m) => ({
     default: m.ExtensionPairingPage,
   })),
 );

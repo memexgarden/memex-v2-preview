@@ -2,4 +2,4 @@ export type {
   BrowserDeviceInfo,
   BrowserOrientation,
   PointerInputType,
-} from "./device-info";
+} from "../utils/device-info";

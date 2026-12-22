@@ -10,9 +10,9 @@ import {
 import {
   buildContentBodyObjectPath,
   CONTENT_BODY_CONTENT_TYPES,
-} from "@app/common/features/content-bodies/utils";
+} from "@app/common/features/content-bodies/utils/content-body-metadata";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-import { chunkArray } from "@app/common/utils/chunk-array";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { ContentBodyStorageInterface } from "../types";
 
 type MetadataRecord = Record<string, unknown>;

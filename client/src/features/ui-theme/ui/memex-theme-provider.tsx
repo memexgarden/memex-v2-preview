@@ -1,5 +1,5 @@
 import type { FC, ReactNode } from "react";
-import { ThemeProvider } from "@/features/ui-theme/provider";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import type { ThemeProviderProps } from "@/features/ui-theme/types";
 import type { IconUrls } from "@/features/core/ui/icons-context";
 

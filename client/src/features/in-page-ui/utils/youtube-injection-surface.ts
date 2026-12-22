@@ -1,6 +1,6 @@
 import type { YoutubeVideoContentType } from "@app/common/features/page-interactions/types";
-import { getCurrentViewerYoutubeInjectionIntegration } from "@/features/content-viewer";
-import { isMemexLandingYoutubeDemoPage } from "@/utils/memex-url-utils";
+import { getCurrentViewerYoutubeInjectionIntegration } from "@/features/core/utils/youtube-injection-integration";
+import { isMemexLandingYoutubeDemoPage } from "@/features/core/utils/memex-url-utils";
 import {
   MAX_PLAYBACK_SPEED,
   MIN_PLAYBACK_SPEED,

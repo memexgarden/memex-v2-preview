@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { isDurationPricedVideo } from "@app/common/features/entitlements/constants";
+import { isDurationPricedVideo } from "@app/common/features/core/utils/billing/content-save-prices";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { TranscribeSavedContentMedia } from "../../core/handlers/page-interactions-workflow-types";
 import { mediaEntryHasStoredTranscript } from "../utils/has-stored-transcript";

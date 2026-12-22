@@ -11,7 +11,7 @@ import type {
   XDeveloperCredentialInput,
   XDeveloperCredentialStatus,
 } from "@app/common/features/twitter/types";
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 export type SettingsBackgroundEvent =
   | {
       type: "uninstall";

@@ -8,7 +8,7 @@ import type {
   CardPointerEvent as PointerEvent,
 } from "./shell-event-types";
 import { showImageInMobileNativeFullscreen } from "./utils/mobile-open";
-import { requestMobileNativeVibration } from "@/features/mobile-browser/mobile-native-vibration";
+import { requestMobileNativeVibration } from "@/features/search/ui/result-cards/utils/mobile-native-vibration";
 import type { ResultCardElements } from "./result-card-elements";
 import type { ResultCardOverlays } from "./result-card-overlays";
 import type { ResultCardClickSuppression } from "./result-card-click-suppression";

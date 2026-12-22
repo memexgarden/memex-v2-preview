@@ -1,6 +1,9 @@
-import type { Database, Json } from "@app/common/storage/database.types";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
 import { isRecord } from "@app/common/features/page-interactions/utils/is-record";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import {
   offloadContentBodies,

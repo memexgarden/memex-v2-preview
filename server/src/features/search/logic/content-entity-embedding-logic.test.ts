@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { createFakeBackend } from "../../core/live/workflows-test-deps";
+import { createFakeBackend } from "../../core/live/test-fake-backend";
 import { syncAndEmbedContentEntity } from "./content-entity-embedding-logic";
 
 type Chunk = {

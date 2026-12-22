@@ -4,8 +4,8 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import {
   getContentEntityIdentityIds,
   resolveContentEntityByAnyId,
-} from "@/ui-scripts/content-entity-cache";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+} from "@/features/core/utils/content-entity-cache";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 interface RetainedEditorDocumentInputs {
   editorId: string;

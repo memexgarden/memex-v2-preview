@@ -1,4 +1,4 @@
-import type { PageHelperBrowserServiceInterface } from "../page-helper/types";
+import type { PageHelperBrowserServiceInterface } from "../ui/page-helper/types";
 
 export class PageHelperBrowserService implements PageHelperBrowserServiceInterface {
   constructor(private readonly deps: { pageWindow: Window }) {}

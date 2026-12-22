@@ -1,5 +1,5 @@
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
-import { extractTwitterYoutubeMediaEntries } from "@app/common/features/twitter/utils/media";
+import { extractTwitterYoutubeMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
 
 export function hasReadyYoutubeMediaReference(
   media: TweetContentEntity["media"],

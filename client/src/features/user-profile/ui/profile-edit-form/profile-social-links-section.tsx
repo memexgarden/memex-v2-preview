@@ -1,5 +1,5 @@
-import Icon from "@/features/icons/icon";
-import { SourceIcon } from "@/features/icons/source-icon";
+import Icon from "@/features/core/ui/components/icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { Input } from "@/features/core/ui/coss/input";
 import { Button } from "@/features/core/ui/coss/button";
 import { Accordion } from "@/features/core/ui/coss/accordion";
@@ -15,7 +15,7 @@ import {
   LinkIcon,
   PlusIcon,
   Trash2Icon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 const PROFILE_SOCIAL_LINK_FIELDS = [
   {

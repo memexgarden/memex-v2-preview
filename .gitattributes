@@ -10,8 +10,8 @@ docs/agents/ui-style-guide.md linguist-generated
 template-version.json linguist-generated
 # pnpm run gen:agent-action-catalog writes it from the action catalog.
 docs/for-agents/action-catalog.mdx linguist-generated
-common/src/storage/database.types.ts linguist-generated
-server/src/features/cloud-functions/utils/generated-options.ts linguist-generated
+common/src/features/core/database/database.types.ts linguist-generated
+server/src/features/core/live/generated-options.ts linguist-generated
 # pg_dump output of the schema the earlier migrations built.
 server/database/migrations/20261217120000_baseline.sql linguist-generated
 client/src/features/help/featurebase-sdk.js linguist-generated

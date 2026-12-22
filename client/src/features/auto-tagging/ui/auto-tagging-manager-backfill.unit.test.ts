@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
+import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import {
   group,
   preference,

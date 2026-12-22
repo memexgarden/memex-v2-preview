@@ -1,9 +1,9 @@
 import type { AuthOAuthMode } from "@/features/auth/ui/logic-types";
 import type { HostEnvironment } from "@/features/ui-environment/types";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/ui/mobile-oauth-bridge";
-import { parseConnectInstanceSearch } from "@app/common/features/memex-services/contracts";
-import { getClientPublicEndpoints } from "@/setup/api-url";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
+import { parseConnectInstanceSearch } from "@app/common/features/core/utils/instance/memex-services-contracts";
+import { getClientPublicEndpoints } from "@/features/core/utils/api-url";
 import type { SubscriptionOAuthProvider } from "../services/types";
 export interface AuthPageRuntimeConfigParams {
   search: string;

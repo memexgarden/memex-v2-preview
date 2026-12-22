@@ -5,7 +5,7 @@ import type {
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
 import type { EnrichTiktokContentInput } from "../types";
-import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 
 export async function enrichTiktokContent(
   payload: EnrichTiktokContentInput & { waitForEnrichment: true },

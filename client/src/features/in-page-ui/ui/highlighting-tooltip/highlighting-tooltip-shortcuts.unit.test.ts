@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
+import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/core/ui/components/shared-composer/types";
 import { hasShortcutSelection } from "./shortcut-consumers";
 import {
   clearDocument,

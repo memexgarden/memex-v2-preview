@@ -1,8 +1,8 @@
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { ContentScriptGlobalUIState } from "./content-script-logic-types";
 import { PageEntity } from "@app/common/features/page-interactions/types";
-import { base64ToDataUrl } from "@app/common/utils/blob-utils";
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/types";
+import { base64ToDataUrl } from "@app/common/features/core/utils/blob-utils";
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/utils/types";
 import { getImageFileName } from "./content-script-save-helpers";
 import type { ContentScriptPartDeps } from "./content-script-parts";
 

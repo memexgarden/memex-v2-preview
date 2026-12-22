@@ -1,5 +1,5 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 
 export const getCanonicalEntityId = (
   entity: ContentEntity | null,

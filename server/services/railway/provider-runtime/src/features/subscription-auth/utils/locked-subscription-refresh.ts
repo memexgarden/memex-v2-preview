@@ -6,12 +6,12 @@ import type {
 import {
   readSubscriptionRefreshToken,
   subscriptionCredentialExpiresAt,
-} from "../../provider-state/utils/native-home-bundle";
+} from "../../core/utils/native-home-bundle";
 import type {
   RefreshSubscriptionConnectionResult,
   SubscriptionTokenRefreshServiceInterface,
 } from "../types";
-import { subscriptionAuthenticationFailure } from "./subscription-auth-failure";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import { sleepWithSignal } from "./subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "./subscription-refresh-policy";
 

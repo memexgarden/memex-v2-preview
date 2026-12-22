@@ -9,12 +9,12 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { Fragment, lazy, Suspense, type ReactNode } from "react";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SupportedContentIcons } from "@/features/core/ui/components/supported-content-pills";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { McpSetupStep } from "./mcp-setup";
@@ -25,7 +25,7 @@ import {
   type QuestionnairePageId,
 } from "./get-started-view";
 import { GetStartedPageLogic } from "./logic";
-import { ArrowLeftIcon, ArrowRightIcon } from "@/features/icons";
+import { ArrowLeftIcon, ArrowRightIcon } from "@/features/icons/ui";
 import {
   ENTRANCE_CLASS_NAME,
   PreviousButton,

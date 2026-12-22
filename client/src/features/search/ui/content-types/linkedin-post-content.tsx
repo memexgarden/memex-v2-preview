@@ -1,14 +1,14 @@
 import { type ContentTypeRenderParams } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { LinkedInContentEntity } from "@app/common/features/page-interactions/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
 import { useContext } from "react";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { extractSnippetsFromChunkMatches } from "../../utils";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
 import { SearchResultEntity } from "../search-container/logic";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";

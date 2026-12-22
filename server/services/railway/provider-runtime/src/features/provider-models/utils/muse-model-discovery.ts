@@ -1,8 +1,8 @@
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
-} from "@app/common/features/ai-runtime";
-import { MuseHost } from "../../provider-execution/utils/muse-host";
+} from "@app/common/features/ai-runtime/types";
+import { MuseHost } from "../../core/utils/muse-host";
 import { asString } from "./model-discovery-process";
 import { asRecord } from "./provider-model-catalog-helpers";
 import type { ProcessExecutor } from "../../provider-execution/types";

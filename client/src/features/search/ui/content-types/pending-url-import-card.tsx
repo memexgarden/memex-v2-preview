@@ -8,7 +8,7 @@ import {
   FileTextIcon,
   RotateCwIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 import { HighlightedText } from "../result-cards/utils";
 import {
   getDisplayHost,

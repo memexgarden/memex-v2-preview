@@ -11,9 +11,9 @@ import {
   MenuPopup,
   MenuItem,
 } from "@/features/core/ui/components/responsive-menu";
-import type { ResourcePickerRow } from "@/features/resource-picker/types";
+import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
 import type { IconSource } from "@/features/icons/types";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { TagPickerLogic } from "./tag-picker-logic";
 import type { TagPickerLogicState } from "./tag-picker-logic-types";

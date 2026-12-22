@@ -5,7 +5,7 @@ import {
   LazyResultCardTagPicker,
   LazyResultCardTagPickerOverlay,
 } from "./lazy-overlays";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getEntityShareTitle } from "./logic";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 

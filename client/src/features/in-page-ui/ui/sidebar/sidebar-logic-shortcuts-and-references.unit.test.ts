@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DetachedWindowAPI } from "happy-dom";
-import { ONBOARDING_MEMEX_WIKIPEDIA_URL } from "@app/common/features/onboarding/constants";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import { ONBOARDING_MEMEX_WIKIPEDIA_URL } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   ANNOTATION_ID,
   OTHER_ANNOTATION_ID,

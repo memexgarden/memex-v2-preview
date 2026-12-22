@@ -1,12 +1,12 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { HighlightingTooltipLogicState } from "./floating-style-types";
 export type { HighlightingTooltipLogicState } from "./floating-style-types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   createMobileHotkeyDiagnosticRuntimeId,
   postMobileHotkeyDiagnostic,
-} from "@/features/mobile-browser/ui/hotkey-diagnostics";
+} from "@/features/core/utils/mobile-hotkey-diagnostics";
 import {
   registerHighlightingTooltipShortcutConsumer,
   unregisterHighlightingTooltipShortcutConsumer,

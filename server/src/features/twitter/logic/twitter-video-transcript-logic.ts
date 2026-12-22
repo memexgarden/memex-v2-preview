@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   TweetYoutubeMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { hasResolvedTwitterVideoTranscript } from "@app/common/features/twitter/utils/media";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
+import { hasResolvedTwitterVideoTranscript } from "@app/common/features/core/utils/social-media/twitter-media";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type {
   BackendLogicProps,
   SharingRuntimeWorkflow,

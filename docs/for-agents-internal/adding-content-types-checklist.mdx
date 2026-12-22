@@ -38,9 +38,9 @@ Code anchors:
 - [ ] Add or update the entity shape in `common/src/features/page-interactions/types.ts`.
 - [ ] Include the type in `ContentEntity` and `ContentType` unions where appropriate.
 - [ ] If the type can be detected from URL input, update:
-  - `common/src/features/page-interactions/utils.ts` (`detectContentType`, `getContentIdForUrl`, `getContentEntityUrl`)
+  - `common/src/features/core/utils/content/content-entity-utils.ts` (`detectContentType`, `getContentIdForUrl`, `getContentEntityUrl`)
 - [ ] Decide whether the type is shared or user-owned and update ID policy lists in:
-  - `common/src/features/page-interactions/id-policy.ts`
+  - `common/src/features/core/utils/content/content-id-policy.ts`
 
 Important: `client/src/features/page-interactions/types.ts` is not the canonical content-entity type definition file. Core entity metadata types are in `common/src/features/page-interactions/types.ts`.
 
@@ -116,8 +116,8 @@ When a type contains media, normalize metadata into the existing media entry sha
 
 Normalization examples:
 
-- Twitter: `common/src/features/twitter/utils/media.ts` (`normalizeTwitterMediaEntries`)
-- Reddit: `common/src/features/reddit/utils/media.ts` (`normalizeRedditMediaEntries`)
+- Twitter: `common/src/features/core/utils/social-media/twitter-media.ts` (`normalizeTwitterMediaEntries`)
+- Reddit: `common/src/features/core/utils/social-media/reddit-media.ts` (`normalizeRedditMediaEntries`)
 
 Enrichment patch examples:
 

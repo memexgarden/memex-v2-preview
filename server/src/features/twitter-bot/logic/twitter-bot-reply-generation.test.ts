@@ -2,8 +2,8 @@
 // 2033205282717741395. The model answers are scripted, because no answer of
 // the summary or chapter model was captured.
 import transcription from "../../twitter/testing/tweet-2033205282717741395.groq-transcription.json";
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
-import { withExpectedConsoleCalls } from "@app/common/features/testing/expected-console";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TwitterBotChapterReplyLogic } from "./twitter-bot-chapter-reply-logic";
 import { TwitterBotSummaryReplyLogic } from "./twitter-bot-summary-reply-logic";

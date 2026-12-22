@@ -8,7 +8,7 @@ import { Card as SharedCard } from "@/features/core/ui/coss/card";
 import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { MemexEditor } from "@/ui-scripts/ui-capabilities";
+import { MemexEditor } from "@/features/core/live/ui/ui-capabilities";
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type { JSONContent } from "@tiptap/react";
 import {

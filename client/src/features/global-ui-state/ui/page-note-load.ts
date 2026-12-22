@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/core/utils/settings/feature-flag-access";
 import {
   SHARING_VIEWS_FEATURE_FLAG_ID,
   type FeatureFlagSettingsConfig,

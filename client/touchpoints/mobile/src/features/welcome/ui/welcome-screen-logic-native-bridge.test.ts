@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebViewNavigation } from "react-native-webview";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { createMobileShellColorThemeChangedMessage } from "@app/common/features/mobile-browser/mobile-browser-messages";
+import { createMobileShellColorThemeChangedMessage } from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
 import { MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-browser/services/types";
 import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
@@ -12,8 +12,8 @@ import {
   MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
 } from "@app/common/features/mobile-browser/types";
-import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-session-bridge";
-import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-state-bridge";
+import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/utils/mobile-auth-session-bridge";
+import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@app/common/features/auth/utils/mobile-auth-state-bridge";
 import { buildMobileNativeBridgeDispatchScript } from "../utils/native-dispatch-scripts";
 import {
   emptyShareIntent,

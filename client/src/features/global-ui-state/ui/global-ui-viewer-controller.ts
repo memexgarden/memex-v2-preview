@@ -1,8 +1,8 @@
-import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
+import type { ReaderDocumentPagePart } from "@/features/in-page-ui/ui/phone-shell/types";
 import type { ContentEntityTags } from "@/features/page-interactions/logic/types";
 import type { ExtGlobalUIState } from "../types";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { SettingsGlobalLogicPluginState } from "@/features/settings/types";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import type { ViewsGlobalLogicPluginState } from "@/features/views/types";
@@ -10,7 +10,7 @@ import type { AutoTaggingGlobalLogicPluginState } from "@/features/auto-tagging/
 import { HighlightAnchoringGlobalLogicPluginState } from "@/features/annotations/types";
 import type { OnboardingGlobalLogicPluginState } from "@/features/onboarding/types";
 import { keepUnchangedCacheEntries } from "./cache-equality";
-import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIViewerControllerDeps = Pick<

@@ -24,7 +24,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { useFeatureFlag } from "@/features/feature-flags/ui";
+import { useFeatureFlag } from "@/features/core/ui/components/feature-flag";
 import { getEntityShareUrl } from "./result-card-references";
 import {
   getMobilePlatformFromCurrentWindow,
@@ -34,7 +34,7 @@ import {
   getViewerUrlForResultCardContentId,
   resolveAnnotationMobileMemexOpenTarget,
 } from "./utils/mobile-open";
-import { getYoutubeVideoId } from "./youtube-utils";
+import { getYoutubeVideoId } from "@/features/core/utils/social-media/youtube-media-urls";
 import { ResultCardNotesActionIcon } from "./note-presence";
 import type { resolveResultCardContentProps } from "./result-card-content-props";
 import type { useResultCardShellState } from "./use-result-card-shell-state";

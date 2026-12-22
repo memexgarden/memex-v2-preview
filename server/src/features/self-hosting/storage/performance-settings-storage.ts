@@ -15,7 +15,7 @@ import {
   type MemexPerformancePendingRequest,
   type MemexPerformanceSettingsDocument,
   type MemexPerformanceSettingValue,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 
 const PERFORMANCE_REQUEST_PREFIX = "performance-request-";
 

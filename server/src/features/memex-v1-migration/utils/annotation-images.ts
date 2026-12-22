@@ -1,6 +1,6 @@
 import { parseHTML } from "linkedom";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { mapExternalAnnotationContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import { mapExternalAnnotationContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { MemexV1AnnotationImage } from "./contracts";
 
 function youtubeId(url: URL): string | null {

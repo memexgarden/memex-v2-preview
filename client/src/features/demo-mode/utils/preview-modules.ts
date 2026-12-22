@@ -1,8 +1,8 @@
-import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
-import { getGlobalImageAssetPath } from "@app/common/utils/image-url";
-import { getFaviconAssetPathForUrl } from "@app/common/features/favicons/asset-path";
+import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
+import { getGlobalImageAssetPath } from "@app/common/features/image-support/utils/image-url";
+import { getFaviconAssetPathForUrl } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { PreviewLibrary } from "./preview-search";
 import type { DemoShadowBackgroundLogic } from "../logic/demo-shadow-background-logic";
 

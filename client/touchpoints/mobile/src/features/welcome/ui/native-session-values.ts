@@ -1,8 +1,8 @@
-import type { HostEnvironment } from "@app/common/features/ui-environment/host-environment";
+import type { HostEnvironment } from "@app/common/features/ui-environment/utils/host-environment";
 import {
   isTabletSizedViewport,
   type NativeMobileDeviceType,
-} from "@app/common/features/ui-environment/viewport-size";
+} from "@app/common/features/ui-environment/utils/viewport-size";
 import { extractOAuthCallbackUrl } from "../utils/auth-callback-routing";
 import { doesAuthSessionMatchApiUrl } from "../utils/mobile-auth-urls";
 import { getFirstParamValue } from "../utils/web-view-urls";

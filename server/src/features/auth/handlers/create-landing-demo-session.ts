@@ -3,7 +3,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { resolveLandingDemoOwnerUserId } from "../../demo-mode/utils/landing-demo";
+import { resolveLandingDemoOwnerUserId } from "../utils/landing-demo";
 import { signInToLandingDemo } from "../utils/user-sessions";
 import { getMemexCorsAllowedOrigins } from "../../core/utils/web-app-origin";
 

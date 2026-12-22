@@ -5,10 +5,10 @@ import type {
 } from "@app/common/features/agent-actions/types";
 import {
   compileMemexMcpTarget,
-  MEMEX_ACTION_CATALOG,
   type MemexActionExecutor,
   type MemexActionExecutorRegistry,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/core/utils/agent-actions/agent-action-compiler";
+import { MEMEX_ACTION_CATALOG } from "@app/common/features/core/utils/agent-actions/agent-action-catalog";
 import type {
   CloudFunctionMap,
   CloudFunctionName,

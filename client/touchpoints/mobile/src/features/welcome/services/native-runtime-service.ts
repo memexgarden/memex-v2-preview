@@ -1,17 +1,17 @@
 import ExpoConstants from "expo-constants";
 import * as ExpoLinking from "expo-linking";
 import { getShareExtensionKey } from "expo-share-intent";
-import { canonicalMobileBackendOrigin } from "~/utils/backend-origin";
+import { canonicalMobileBackendOrigin } from "~/features/core/utils/backend-origin";
 import {
   buildMobileWebAppRuntimeUrl,
   normalizeLocalUrlForPlatform,
-} from "../ui/mobile-web-app-url";
+} from "../utils/mobile-web-app-url";
 import type {
   MobilePlatform,
   MobileWebAppPathname,
   NativeRuntimeServiceInterface,
 } from "./types";
-import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import {
   DEFAULT_LOCAL_MEMEX_GATEWAY_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,

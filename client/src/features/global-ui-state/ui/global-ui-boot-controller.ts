@@ -1,7 +1,7 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   TagsGlobalLogicPluginState,
   TagFolder,

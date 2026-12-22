@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { AiRuntimeJsonObject } from "@app/common/features/ai-runtime";
+import type { AiRuntimeJsonObject } from "@app/common/features/ai-runtime/types";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
 import {
   type AutoTagClassificationInput,

@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { GlobeIcon } from "@/features/icons";
+import { GlobeIcon } from "@/features/icons/ui";
 import {
   FAVICON_IMAGE_CACHE_TTL_MS,
   getFaviconCandidateSources,
-} from "../../utils";
+} from "../../utils/search-snippets";
 import { trimNonEmptyString } from "../result-cards/utils/top-level-helpers";
 import { CachedImage } from "@/features/image-support/ui/cached-image";
 

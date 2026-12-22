@@ -4,11 +4,11 @@ import {
   buildBookIdentityAliasKeys,
   buildIsbnBookExternalId,
   normalizeBookIsbns,
-} from "@app/common/features/books/identity";
+} from "@app/common/features/core/utils/content/book-identity";
 import {
   isAmazonKindleCoverUrl,
   normalizeKindleCoverUrl,
-} from "@app/common/features/books/kindle-cover";
+} from "@app/common/features/core/utils/content/kindle-cover-url";
 import {
   getGlobalImageAssetPath,
   getPublicAssetUrl,

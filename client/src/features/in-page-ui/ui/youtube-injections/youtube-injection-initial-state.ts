@@ -1,4 +1,4 @@
-import { getCurrentViewerYoutubeInjectionIntegration } from "@/features/content-viewer";
+import { getCurrentViewerYoutubeInjectionIntegration } from "@/features/core/utils/youtube-injection-integration";
 import { isYoutubeInjectionPage } from "../../utils/youtube-injection-surface";
 import { DEFAULT_PLAYBACK_SPEED } from "./constants";
 import type {

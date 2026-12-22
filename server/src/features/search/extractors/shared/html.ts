@@ -8,7 +8,7 @@ export async function extractHtmlChunks(html: string): Promise<HtmlChunk[]> {
 
   const { parseHTML } = await import("linkedom");
   const { parseHtmlIntoChunks } =
-    await import("@app/common/features/page-interactions/html-parsing.js");
+    await import("@app/common/features/core/utils/content/html-parsing.js");
   const { document } = parseHTML(html);
   return parseHtmlIntoChunks(document);
 }

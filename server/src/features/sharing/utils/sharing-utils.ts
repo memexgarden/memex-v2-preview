@@ -5,7 +5,7 @@ import type {
   SharedResourceGrantRole,
   SharedResourceType,
 } from "@app/common/features/sharing/types";
-import { hashSecretToken } from "@app/common/utils/secret-token";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { normalizeSharedLibraryEntryContentType } from "./sharing-utils-helpers";
 import {

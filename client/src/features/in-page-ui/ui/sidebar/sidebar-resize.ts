@@ -2,7 +2,7 @@ import type {
   SidebarLogicDependencies,
   SidebarLogicState,
 } from "./logic-state";
-import { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
+import { SIDEBAR_MIN_WIDTH } from "../../utils/sidebar-constants";
 
 /** The resize by pointer in progress. The sidebar Logic owns the record. */
 export type SidebarResizeFrame = {

@@ -4,7 +4,7 @@ import {
   type ViewListItem,
   type ViewScopeV1,
 } from "@app/common/features/views/types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 
 const DEFAULT_SCOPE: ViewScopeV1 = {

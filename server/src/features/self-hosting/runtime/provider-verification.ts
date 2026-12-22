@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { InstanceSignInProvider } from "@app/common/features/self-hosting/feature-settings";
+import type { InstanceSignInProvider } from "@app/common/features/self-hosting/utils/feature-settings";
 import { RequestBodyError } from "./http";
 import type { createInstanceAuthAdminService } from "./instance-auth-service";
 

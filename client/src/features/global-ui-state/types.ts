@@ -1,22 +1,22 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/handlers/types";
 import type {
   ContentEntity,
   ContentEntityReference,
   ContentType,
 } from "@app/common/features/page-interactions/types";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { FeedSaveNotificationRequest } from "@/ui-scripts/types";
+import type { FeedSaveNotificationRequest } from "@/features/core/live/ui/types";
 import type { GlobalUIOptimisticAnnotationEntity as OptimisticAnnotationEntity } from "./storage/types";
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { PageContent } from "@/features/page-interactions/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
-import type { BrowserDeviceInfo } from "@/features/core/ui/device-info";
+import type { BrowserDeviceInfo } from "@/features/core/utils/device-info";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
@@ -157,7 +157,7 @@ export interface ExternalCurrentPage {
   saveCurrentPage(): Promise<void>;
 }
 
-export type { BaseGlobalUILogic } from "./ui/base-logic";
+export type { BaseGlobalUILogic } from "./ui/base-global-ui-logic";
 export type {
   ExtUIDependencies,
   ExtUIRemoteInterface,
@@ -166,7 +166,7 @@ export type {
 export type { FullScreenOverlayGlobalLogic } from "./ui/full-screen-overlay/logic";
 
 export type GlobalUIReader =
-  import("@/ui-scripts/types").BaseGlobalUILogicType["reader"];
+  import("@/features/core/live/ui/types").BaseGlobalUILogicType["reader"];
 
 export type SaveContentBulkImportProgressListItem = {
   processingRequestId: string;
@@ -235,4 +235,4 @@ export interface FullScreenOverlayStoreContract {
   subscribe(listener: () => void): () => void;
 }
 
-export type { ContentScriptGlobalUILogic } from "./ui/content-script-logic";
+export type { ContentScriptGlobalUILogic } from "./ui/content-script-global-ui-logic";

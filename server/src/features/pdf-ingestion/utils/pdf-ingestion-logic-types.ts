@@ -1,7 +1,7 @@
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { OpenRouterServiceInterface } from "~/features/open-router/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendLogicProps } from "../../core/logic/types";

@@ -3,9 +3,9 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
   AiRuntimeProvider,
-  AiRuntimeTaskKind,
-} from "@app/common/features/ai-runtime";
-import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
+} from "@app/common/features/ai-runtime/types";
+import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
+import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,

@@ -4,12 +4,12 @@ import {
   type ContentEntity,
   type SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import {
   compareNewestFirst,
   isOwnAnnotation,
-} from "./selector-annotation-order";
+} from "../../utils/selector-annotation-order";
 import {
   emitSidebarDashboardEvents,
   type SidebarDashboardEventDeps,

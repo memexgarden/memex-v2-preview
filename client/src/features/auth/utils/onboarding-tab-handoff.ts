@@ -1,4 +1,7 @@
-import { isMemexGetStartedPage, isMemexPage } from "@/utils/memex-url-utils";
+import {
+  isMemexGetStartedPage,
+  isMemexPage,
+} from "@/features/core/utils/memex-url-utils";
 import type { HydrationContext } from "./hydrate-current-user";
 import {
   isExtensionOnboardingEntryUrl,

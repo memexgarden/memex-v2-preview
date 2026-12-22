@@ -4,7 +4,7 @@ import {
   InputGroupInput,
 } from "@/features/core/ui/coss/input-group";
 import { Button } from "@/features/core/ui/coss/button";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { Alert } from "@/features/core/ui/coss/alert";
 import {
   Card,
@@ -16,9 +16,9 @@ import {
 import type { FC } from "react";
 import { YoutubeRssFeedToolLandingLogic } from "./youtube-rss-feed-tool-landing-logic";
 import { YoutubeFeedResolverService } from "../../services/youtube-feed-resolver";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { CheckIcon, CopyIcon, RssIcon } from "@/features/icons";
+import { CheckIcon, CopyIcon, RssIcon } from "@/features/icons/ui";
 
 const MEMEX_NOTE_TITLE =
   "Find the needle in the haystack of everything you save";

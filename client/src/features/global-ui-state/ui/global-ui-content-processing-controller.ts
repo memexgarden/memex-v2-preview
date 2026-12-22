@@ -10,7 +10,7 @@ import { AI_RUNTIME_PROVIDER_LABELS } from "@/features/settings/types";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import type { ContentProcessingJobStatus } from "../types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { getCanonicalContentEntityId } from "./content-entity-cache";
 import { areCacheValuesEqual } from "./cache-equality";
 import type { GlobalUIPartDeps } from "./global-ui-host";

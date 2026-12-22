@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { Json } from "@app/common/storage/database.types";
+import type { Json } from "@app/common/features/core/database/database.types";
 import type { BackendLogicProps } from "~/features/core/handlers/types";
 import type { McpOAuthAgentKind, McpOAuthClientSource } from "../types";
 

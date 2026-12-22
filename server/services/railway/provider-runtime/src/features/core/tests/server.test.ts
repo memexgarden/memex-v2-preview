@@ -9,7 +9,7 @@ import {
   connectionRow,
   eventRow,
   executionRow,
-} from "../../provider-state/utils/recorded-database-test-helpers";
+} from "../../provider-state/utils/test-recorded-database";
 
 type Rows = Record<string, unknown>[];
 
@@ -19,7 +19,7 @@ type SendArguments =
 const captured = vi.hoisted(() => ({ server: undefined as unknown }));
 // The service must not listen or start its background work in a test.
 vi.mock(
-  "@app/common/utils/runtime-idle-sleep",
+  "@app/common/features/core/utils/runtime-idle-sleep",
   async (importOriginal: () => Promise<object>) => ({
     ...(await importOriginal()),
     listenServerWithSocketActivation: (server: Server) => {

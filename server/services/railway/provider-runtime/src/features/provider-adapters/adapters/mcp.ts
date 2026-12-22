@@ -1,4 +1,4 @@
-import type { AiRuntimeMcpServerConfig } from "@app/common/features/ai-runtime";
+import type { AiRuntimeMcpServerConfig } from "@app/common/features/ai-runtime/services/types";
 
 function getHeaders(server: AiRuntimeMcpServerConfig): Record<string, string> {
   const raw = server.metadata?.headers;

@@ -1,9 +1,9 @@
-import { parseAIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import { parseAIModelSelection } from "@app/common/features/core/utils/billing/ai-billing";
 import {
   type AIModelSelection,
   AI_PROVIDER_GATEWAY_HEADERS,
 } from "@app/common/features/entitlements/types";
-import { resolveBillingPlanTierIdFromPlanId } from "@app/common/features/entitlements/utils/usage-balance";
+import { resolveBillingPlanTierIdFromPlanId } from "@app/common/features/core/utils/billing/usage-balance";
 import type {
   OpenRouterBillingContext,
   OpenRouterBillingDispatch,

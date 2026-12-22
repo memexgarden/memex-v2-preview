@@ -1,4 +1,4 @@
-import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
+import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type {
   SearchContentInput,
   SearchContentRawOutput,
@@ -64,7 +64,7 @@ import type {
   NamedEntityFilterOption,
   NamedEntityFilterOptionsPage,
 } from "@app/common/features/named-entities/types";
-import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
+import type { RemotelyCallableInterface } from "@/features/core/utils/rpc/types";
 import type {
   CreateViewInput,
   CreateViewOutput,

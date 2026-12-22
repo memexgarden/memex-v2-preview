@@ -2,7 +2,7 @@ import {
   MEMEX_EXTENSION_COMMANDS,
   type MemexExtensionCommand,
   type MemexExtensionCommandResponse,
-} from "@app/common/features/web-extension-api/command-bridge-protocol";
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import type { SubstackImportInput } from "../logic/types";
 import type { SubstackImportBridgeServiceInterface } from "./types";
 

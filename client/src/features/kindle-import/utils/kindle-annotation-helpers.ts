@@ -1,12 +1,12 @@
 import type {
   KindleImportAnnotation,
   KindleImportBook,
-} from "@app/common/features/books/kindle-import";
+} from "@app/common/features/books/types";
 import {
   normalizeBookIsbns,
   normalizeKindleBookId,
-} from "@app/common/features/books/identity";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+} from "@app/common/features/core/utils/content/book-identity";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 
 export function getBookKindleId(book: KindleImportBook): string | null {
   return book.asin?.trim() || book.kindleBookId?.trim() || null;

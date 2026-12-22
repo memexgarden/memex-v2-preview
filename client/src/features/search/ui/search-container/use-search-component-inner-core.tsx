@@ -1,4 +1,4 @@
-import { SearchFilterSelectionLogic } from "./filter-selection-logic";
+import { SearchFilterSelectionLogic } from "./search-filter-selection-logic";
 import { DASHBOARD_SEARCH_COMPOSER_OVERLAY_HEIGHT_PX } from "./layout";
 import { SearchLogic } from "./logic";
 import { type SearchLogicProps } from "./search-logic-types";
@@ -11,7 +11,7 @@ import { useDomHost } from "@/features/core/logic/dom-host";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { AiSearchSetupRequestLogic } from "./ai-search-setup-request-logic";
-import { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
+import { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useRef } from "react";
 

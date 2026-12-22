@@ -12,7 +12,7 @@ import {
   MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH,
   PHONE_SHELL_BOTTOM_BAR_INSET,
   PHONE_SHELL_TOP_BAR_INSET,
-} from "@/features/in-page-ui/phone-shell/types";
+} from "@/features/in-page-ui/ui/phone-shell/types";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -24,20 +24,23 @@ import { getContentEntityReferenceIds } from "@app/common/features/page-interact
 import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
 
 import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ViewerYoutubeToolMode } from "../types";
 import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
-} from "@/ui-scripts/content-entity-cache";
+} from "@/features/core/utils/content-entity-cache";
 
-import { PDF_EDIT_SHAPE_TOOLS, PDF_EDIT_TEXT_TOOLS } from "../backends/pdf";
-import { getDashboardViewState } from "@/utils/dashboard-view-state";
-import { type SharedLinkUrlMode } from "@app/common/features/sharing/shared-link-url";
+import {
+  PDF_EDIT_SHAPE_TOOLS,
+  PDF_EDIT_TEXT_TOOLS,
+} from "../utils/pdf-backend";
+import { getDashboardViewState } from "@/features/core/utils/dashboard-view-state";
+import { type SharedLinkUrlMode } from "@app/common/features/core/utils/content/shared-link-url";
 import { getViewerRouteState } from "./viewer-route-state";
 import { ViewerSidebarHost } from "./viewer-sidebar-host";
-import { PdfDesktopToolbar } from "../backends/pdf/ui/desktop-toolbar";
-import { ChevronLeftIcon } from "@/features/icons";
+import { PdfDesktopToolbar } from "./desktop-toolbar";
+import { ChevronLeftIcon } from "@/features/icons/ui";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";
 import { getDocumentRendererKey } from "./document-renderer-key";
 import { buildViewerPhoneShellAdapter } from "./viewer-phone-shell-adapter";

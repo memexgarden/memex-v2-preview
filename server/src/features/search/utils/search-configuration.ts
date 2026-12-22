@@ -1,5 +1,5 @@
 import { SEARCH_INTENT_HEURISTICS_VERSION } from "@app/common/features/search/utils/search-intent-heuristics";
-import type { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
+import type { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 import {
   resolveQueryRewriteModel,
   SEARCH_REWRITE_SEED,

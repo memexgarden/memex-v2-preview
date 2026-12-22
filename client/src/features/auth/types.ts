@@ -1,5 +1,5 @@
-import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/query-params";
-import type { MemexAuthTokens } from "@app/common/features/auth";
+import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/utils/query-params";
+import type { MemexAuthTokens } from "@app/common/features/core/utils/instance/memex-auth-payload";
 
 export type McpAppConnection = {
   parentOrigin: string;
@@ -21,7 +21,7 @@ export interface MemexAuthUser {
   };
 }
 
-export type { MemexAuthTokens } from "@app/common/features/auth";
+export type { MemexAuthTokens } from "@app/common/features/core/utils/instance/memex-auth-payload";
 export { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
 
 export interface MemexAuthSession extends MemexAuthTokens {

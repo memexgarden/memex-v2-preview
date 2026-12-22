@@ -1,5 +1,5 @@
 import { getEnv, isEmulator } from "../utils/env";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 
 const DEFAULT_LOCAL_MEDIA_TRANSCRIPTION_SERVICE_URL =

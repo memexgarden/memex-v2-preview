@@ -8,7 +8,7 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
-import type { PublicUserProfile } from "../users/cloud-functions/types";
+import type { PublicUserProfile } from "../users/handlers/types";
 
 export type SharedResourceType = "search_scope" | "library_entry" | "view";
 export type SharedResourceAccessMode =

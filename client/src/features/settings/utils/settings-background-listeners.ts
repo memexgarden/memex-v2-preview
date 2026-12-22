@@ -1,4 +1,4 @@
-import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";

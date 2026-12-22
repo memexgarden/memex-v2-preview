@@ -23,9 +23,9 @@ import {
   ListFilterIcon,
   MenuIcon,
   XIcon,
-} from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { getNativeTitle } from "@/utils/native-title";
+} from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
+import { getNativeTitle } from "@/features/core/utils/native-title";
 import type { ReactNode } from "react";
 
 type DashboardSearchToolbarProps = { props: SearchComponentInnerProps } & Pick<

@@ -5,25 +5,25 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import type { Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
-import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
-import type { MemexContentEntityResolver } from "../content-entity-resolver";
-import { MEMEX_KATEX_OPTIONS, MemexImage } from "../document-extensions";
-import { InlineChipKeysExtension } from "../extensions/inline-chip-keys-extension";
-import { Mathematics } from "../extensions/offscreen-mathematics-extension";
-import { ParagraphTextAlignExtension } from "../extensions/paragraph-text-align-extension";
-import { SearchHighlightExtension } from "../extensions/search-highlight-extension";
-import { StreamAnimationExtension } from "../extensions/stream-animation-extension";
-import { VoiceProcessingPlaceholderExtension } from "../extensions/voice-processing-placeholder-extension";
+import { hasFocusElsewhere } from "@/features/core/utils/has-focus-elsewhere";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import { MEMEX_KATEX_OPTIONS, MemexImage } from "./document-extensions";
+import { InlineChipKeysExtension } from "./extensions/inline-chip-keys-extension";
+import { Mathematics } from "./extensions/offscreen-mathematics-extension";
+import { ParagraphTextAlignExtension } from "./extensions/paragraph-text-align-extension";
+import { SearchHighlightExtension } from "./extensions/search-highlight-extension";
+import { StreamAnimationExtension } from "./extensions/stream-animation-extension";
+import { VoiceProcessingPlaceholderExtension } from "./extensions/voice-processing-placeholder-extension";
 import {
   createMentionSuggestionExtension,
   createTagPickerSuggestionExtension,
-} from "../suggestion-extensions";
-import { serializeComposerClipboardText } from "../t3-composer-content";
-import { isComposerComposing } from "../t3-composer-keyboard";
+} from "./suggestion-extensions";
+import { serializeComposerClipboardText } from "./t3-composer-content";
+import { isComposerComposing } from "./t3-composer-keyboard";
 import {
   COMPOSER_UNDO_GROUP_DELAY,
   ComposerUndoGroupingExtension,
-} from "../t3-composer-undo-grouping";
+} from "./t3-composer-undo-grouping";
 import type { MemexEditorLogicProps } from "../types";
 import { BlockMention, InlineMention, InlineUser } from "../ui/nodes";
 import { handleEditorDrop } from "./editor-drop";

@@ -3,7 +3,7 @@ import type { RuntimeEncryption } from "../../core/utils/encryption";
 import {
   isCompatibleApiProvider,
   parseCompatibleApiKeyCredential,
-} from "../../subscription-auth/utils/api-key-credential";
+} from "../../core/utils/api-key-credential";
 import {
   CONNECTION_METADATA,
   mapConnection,

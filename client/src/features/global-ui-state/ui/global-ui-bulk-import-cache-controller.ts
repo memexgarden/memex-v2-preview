@@ -13,7 +13,7 @@ import type {
   ExtGlobalUIState,
   SaveContentBulkImportProgressJob,
 } from "../types";
-import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/cloud-functions/types";
+import type { SaveContentBulkImportProgressItem } from "@app/common/features/page-interactions/handlers/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIBulkImportCacheControllerDeps = Pick<
