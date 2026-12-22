@@ -10,7 +10,7 @@ import {
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { useContext } from "react";
 import { SearchResultEntity } from "../search-container/logic";
 import {

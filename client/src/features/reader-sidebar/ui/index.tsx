@@ -8,7 +8,7 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import type { FC } from "react";
 import { TranscriptDisplay } from "@/features/transcript-display/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {

@@ -1,5 +1,5 @@
 import { Children, type ReactNode } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useMediaQuery } from "@/features/core/ui/coss/use-media-query";

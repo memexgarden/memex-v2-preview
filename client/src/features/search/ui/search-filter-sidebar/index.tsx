@@ -114,7 +114,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/logic/use-logic-state";
+} from "@/features/core/use-logic-state";
 import type { SearchFilterFoldingState } from "../search-container/filter-folding-logic";
 
 import {

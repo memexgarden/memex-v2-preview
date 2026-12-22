@@ -18,7 +18,7 @@ import { buildAuthRedirectPath } from "@/features/auth";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { MobileOnboardingLogic } from "./logic";
 import { GlobeIcon } from "@/features/icons";
 

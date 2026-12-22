@@ -1,6 +1,6 @@
 import { Suspense, type ComponentType } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { FontLoader } from "@/features/ui-theme/font-loader";
 import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
 import type { OptionsContextType } from "@/options-script/types";

@@ -53,7 +53,7 @@ import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { MemexEditor, MemexEditorRef } from "@/features/editor/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import {
   AIChatLogic,
   getAgentChatState,

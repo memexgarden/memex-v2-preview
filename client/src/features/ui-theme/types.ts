@@ -1,4 +1,4 @@
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
+import type { LogicStateStore } from "@/features/core/use-logic-state";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import type { IconKeys } from "../icons/types";
 

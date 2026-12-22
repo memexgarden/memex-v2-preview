@@ -64,6 +64,19 @@ async function projectRules() {
 }
 
 /**
+ * The template's options for the rules that Memex turns off or sets differently.
+ * The template's tests of those rules expect them.
+ */
+async function templateRules() {
+  return JSON.parse(
+    await readFile(
+      path.join(repoRoot, "scripts/fixtures/template-lint-rules.json"),
+      "utf8",
+    ),
+  ) as Record<string, unknown>;
+}
+
+/**
  * Lint fixture files with the project's architecture, stack, and testing rules.
  * Returns "<file>: <rule>" for every problem found.
  */
@@ -98,7 +111,7 @@ export async function lint(
       ],
       ...project,
       // A rule that `.oxlintrc.json` leaves off, such as one that a check runs.
-      rules: { ...project.rules, ...rules },
+      rules: { ...project.rules, ...(await templateRules()), ...rules },
     }),
   );
 

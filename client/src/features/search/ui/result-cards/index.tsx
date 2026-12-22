@@ -121,7 +121,7 @@ import { TagPillGroup } from "@/features/core/ui/components/tag-picker-pill-list
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 
 import {
   getResultTemplateSetting,

@@ -15,7 +15,7 @@ import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-d
 import { Fragment, type ComponentType, type MouseEvent } from "react";
 import EmojiPicker, { type EmojiClickData } from "@/features/emoji-picker/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { Textarea as TextArea } from "@/features/core/ui/coss/textarea";
 import {
   RulesDesigner,

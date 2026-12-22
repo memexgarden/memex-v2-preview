@@ -1,0 +1,182 @@
+{
+  "architecture/feature-boundaries": [
+    "error",
+    {
+      "sharedFeatures": ["core", "api"],
+      "compositionFiles": [
+        "features/core/live/index.ts",
+        "features/core/tests/index.ts",
+        "features/core/tests/full-application.ts",
+        "features/core/evals/index.ts",
+        "features/core/compose-app.ts",
+        "features/core/types.ts",
+        "features/core/server/http-app.ts",
+        "features/core/ui/routes.tsx",
+        "features/core/ui/global-plugins.ts"
+      ]
+    }
+  ],
+  "architecture/layer-imports": [
+    "error",
+    {
+      "collectionTypeFiles": ["features/core/types.ts"],
+      "coreServiceFeatures": ["core"]
+    }
+  ],
+  "architecture/service-implementations": [
+    "error",
+    {
+      "compositionFiles": [
+        "features/core/live/index.ts",
+        "features/core/tests/index.ts",
+        "features/core/tests/full-application.ts",
+        "features/core/evals/index.ts",
+        "features/core/compose-app.ts",
+        "features/core/types.ts",
+        "features/core/server/http-app.ts",
+        "features/core/ui/routes.tsx",
+        "features/core/ui/global-plugins.ts"
+      ]
+    }
+  ],
+  "architecture/no-construction": [
+    "error",
+    {
+      "compositionFiles": [
+        "features/core/live/index.ts",
+        "features/core/tests/index.ts",
+        "features/core/tests/full-application.ts",
+        "features/core/evals/index.ts",
+        "features/core/compose-app.ts",
+        "features/core/types.ts",
+        "features/core/server/http-app.ts",
+        "features/core/ui/routes.tsx",
+        "features/core/ui/global-plugins.ts"
+      ]
+    }
+  ],
+  "architecture/own-storage": [
+    "error",
+    {
+      "propsTypes": ["BackendLogicProps", "FrontendLogicProps"],
+      "storageCollections": [
+        "BackendStorage",
+        "FrontendStorage",
+        "App.storage"
+      ],
+      "exemptFeatures": ["core"]
+    }
+  ],
+  "architecture/role-naming": [
+    "error",
+    {
+      "exemptFeatures": ["core"]
+    }
+  ],
+  "architecture/constructor-deps": [
+    "error",
+    {
+      "exemptFeatures": ["core"]
+    }
+  ],
+  "architecture/file-layout": [
+    "error",
+    {
+      "srcRootFiles": ["main.tsx"],
+      "featureRootFiles": ["types"],
+      "featureRootFilesByFeature": {
+        "core": ["compose-app"]
+      },
+      "roles": [
+        "services",
+        "logic",
+        "storage",
+        "ui",
+        "handlers",
+        "utils",
+        "scripts",
+        "workers",
+        "screens"
+      ],
+      "rolesByFeature": {
+        "core": [
+          "live",
+          "tests",
+          "server",
+          "database",
+          "errors",
+          "events",
+          "evals",
+          "types"
+        ],
+        "api": ["client"]
+      }
+    }
+  ],
+  "stack/vendor-imports": [
+    "error",
+    {
+      "vendors": [
+        {
+          "packages": ["better-auth"],
+          "allowedIn": ["^features/[^/]+/services/"],
+          "where": "a Service implementation"
+        },
+        {
+          "packages": ["kysely", "pg", "@electric-sql/pglite"],
+          "allowedIn": ["^features/[^/]+/storage/", "^features/core/database/"],
+          "where": "Storage classes and core/database"
+        },
+        {
+          "workspace": "server",
+          "packages": ["hono", "@hono/node-server"],
+          "allowedIn": [
+            "^features/[^/]+/handlers/",
+            "^features/core/server/",
+            "^features/core/tests/"
+          ],
+          "where": "handlers and core/server"
+        },
+        {
+          "workspace": "server",
+          "packages": ["@hono/zod-validator"],
+          "allowedIn": ["^features/core/handlers/"],
+          "where": "core/handlers, in the shared validator() helper"
+        },
+        {
+          "workspace": "client",
+          "packages": ["hono"],
+          "allowedIn": ["^features/api/"],
+          "where": "the API client"
+        },
+        {
+          "packages": ["react", "react-dom", "react-router"],
+          "allowedIn": [
+            "^features/[^/]+/ui/.*\\.(tsx|d\\.ts)$",
+            "^features/core/logic/",
+            "^main\\.tsx$"
+          ],
+          "where": "UI components and declarations, core/logic hooks, and main.tsx"
+        }
+      ]
+    }
+  ],
+  "stack/no-component-state": [
+    "error",
+    {
+      "hooks": ["useState", "useReducer", "useActionState", "useOptimistic"],
+      "memoHooks": ["useMemo"]
+    }
+  ],
+  "stack/no-effect-runner": "error",
+  "stack/logic-render-reads": "error",
+  "stack/page-imports": "error",
+  "stack/responsive-dialog": "error",
+  "stack/coss-typography": "error",
+  "stack/page-classes": [
+    "error",
+    {
+      "spacing": ["0", "0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4", "6", "8"]
+    }
+  ]
+}

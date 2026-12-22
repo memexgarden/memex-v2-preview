@@ -90,7 +90,7 @@ import {
   type DemoModeConfig,
 } from "@app/common/features/demo-mode/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import {
   DashboardPageLogic,
   NoteCardRouteLogic,

@@ -3,7 +3,7 @@ import { createContext, useContext, useImperativeHandle, useRef } from "react";
 import * as Coss from "@/features/core/ui/coss/select";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { ResponsivePopupLogic } from "../responsive-menu/logic";
 import {
   dataAttributes,

@@ -22,7 +22,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import type { BaseGlobalUILogicType } from "@/ui-scripts/types";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import {
   DEFAULT_HIGHLIGHT_COLORS,
   SETTINGS_CONFIG,

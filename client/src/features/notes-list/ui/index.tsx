@@ -65,7 +65,7 @@ import {
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
 } from "@/utils/user-avatar-url";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { NotesListLogic } from "../notes-list-logic";
 import type {
   AnnotationRelatedAnnotationsFilter,

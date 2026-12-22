@@ -199,7 +199,7 @@ type ListMenuItem = {
 };
 
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import googlePlayIcon from "@/files/icons/googlePlayIcon.svg";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type { JSONContent } from "@tiptap/react";

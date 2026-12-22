@@ -1,5 +1,5 @@
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { ObsidianResultCardContextLogic } from "@/features/obsidian/ui/obsidian-result-card-context-logic";
 import { ObsidianResultCardPayloadLogic } from "@/features/obsidian/ui/obsidian-result-card-payload-logic";
 import type { FC, PropsWithChildren } from "react";

@@ -32,7 +32,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/logic/use-logic-state";
+} from "@/features/core/use-logic-state";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {
   LANDING_PAGE_FEATURE_DROPDOWN_ITEMS,

@@ -20,7 +20,7 @@ import { RulesDesigner } from "@/features/core/ui/components/rules-designer";
 
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import {
   Menu,

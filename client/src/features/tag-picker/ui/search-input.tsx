@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { InputGroupInput } from "@/features/core/ui/coss/input-group";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import type { TagPickerLogic } from "./tag-picker-logic";
 
 /**

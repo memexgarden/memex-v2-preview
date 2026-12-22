@@ -8,7 +8,7 @@ import { useLayoutEffect, type ReactNode } from "react";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/logic/use-logic-state";
+} from "@/features/core/use-logic-state";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { HashIcon } from "@/features/icons";

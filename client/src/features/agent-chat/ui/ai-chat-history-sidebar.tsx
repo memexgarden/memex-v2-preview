@@ -4,7 +4,7 @@ import { Empty } from "@/features/core/ui/coss/empty";
 import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { ContextSidebarShell } from "@/features/context-sidebar/ui";
 import { ResponsiveListMenu } from "@/features/core/ui/components/responsive-list-menu";
 import { PlusIcon, Trash2Icon } from "@/features/icons";

@@ -16,7 +16,7 @@ import {
   X_SYNC_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import {
   forwardRef,
   lazy,

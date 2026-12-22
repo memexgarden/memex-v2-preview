@@ -42,7 +42,7 @@ import {
 } from "@app/common/features/entitlements/utils/usage-balance";
 import { AlertAction as AlertActions } from "@/features/core/ui/coss/alert";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { ThemePreferenceSwitch } from "@/features/ui-theme/ui/theme-preference-switch";
 import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";

@@ -1,4 +1,4 @@
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import {
   Alert,
   AlertAction,

@@ -1,4 +1,4 @@
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
+import type { LogicStateStore } from "@/features/core/use-logic-state";
 import {
   getSpecialTagTypeFromTag,
   type SpecialTagType,

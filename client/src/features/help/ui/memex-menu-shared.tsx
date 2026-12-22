@@ -12,7 +12,7 @@ import {
 } from "@/features/onboarding/download-target";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { memexGithubUrl } from "@app/common/features/memex-services/github";
 // Inline, so the menu loads no file when it opens.

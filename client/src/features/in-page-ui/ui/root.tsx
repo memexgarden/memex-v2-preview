@@ -22,7 +22,7 @@ import {
   getSystemUITheme,
   subscribeToSystemUIThemeChange,
 } from "@/utils/ui-theme-bootstrap";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { FontLoader } from "@/features/ui-theme/font-loader";
 import { ErrorBox } from "./error-box";
 import { HighlightingTooltip } from "./highlighting-tooltip";

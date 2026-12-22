@@ -45,7 +45,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { DashboardActionBar } from "./action-bar";
 import { DashboardMobileActionFooter } from "./dashboard-mobile-action-footer";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 
 import {
   DashboardLogic,

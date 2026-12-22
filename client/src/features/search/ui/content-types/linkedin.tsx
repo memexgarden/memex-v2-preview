@@ -24,7 +24,7 @@ import {
   getPublicImageUrl,
 } from "@/utils/image-url";
 import { useContext } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { extractSnippetsFromChunkMatches } from "../../utils";
 import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";

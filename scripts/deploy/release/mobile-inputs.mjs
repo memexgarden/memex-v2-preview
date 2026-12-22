@@ -19,7 +19,6 @@ export const MOBILE_APP_BUNDLE_PATHSPECS = [
   "client/touchpoints/mobile/babel.config.js",
   "client/touchpoints/mobile/package.json",
   "client/src/features/auth/ui/mobile-oauth-bridge.ts",
-  "client/src/features/core/logic/use-logic-state.ts",
   "client/src/features/error-handling/services/diagnostic-logger-service.ts",
   "client/src/features/error-handling/services/in-memory.ts",
   "common/src/**",

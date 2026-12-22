@@ -86,7 +86,7 @@ export {
   seekTranscriptReferenceOnCurrentPage,
 } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { EverythingMemexPillLogic } from "./everything-memex-pill-logic";
 import {
   ImageReferencePillLogic,

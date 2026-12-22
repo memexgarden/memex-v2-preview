@@ -1,4 +1,4 @@
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { EditorVoiceInputFooter } from "@/features/voice-input/ui/editor-voice-input";
 import type { EditorVoiceInputLogic } from "@/features/voice-input/ui/editor-voice-input/logic";
 

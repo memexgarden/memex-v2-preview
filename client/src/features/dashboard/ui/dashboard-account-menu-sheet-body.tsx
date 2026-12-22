@@ -1,5 +1,5 @@
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { getHostedMemexUrl } from "@/utils/memex-url-utils";
 export const DashboardAccountMenuSheetBody = (props: {

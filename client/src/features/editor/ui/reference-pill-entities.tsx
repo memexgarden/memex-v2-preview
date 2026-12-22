@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {
   MemexContentEntityResolverContext,

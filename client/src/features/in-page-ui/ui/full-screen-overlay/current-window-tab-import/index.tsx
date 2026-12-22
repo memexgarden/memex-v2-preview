@@ -19,7 +19,7 @@ import type {
 import type { TagPickerProps } from "@/features/tag-picker/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { CurrentWindowTabImportOverlayLogic } from "./current-window-tab-import-overlay-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";

@@ -11,7 +11,7 @@ import {
 import { type KeyboardShortcut } from "@app/common/features/users/types";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { useUIContext } from "@/ui-scripts/context-provider";

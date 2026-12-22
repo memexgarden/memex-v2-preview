@@ -50,7 +50,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 
 import { getMemexUrl, isMemexGetStartedPage } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { DraggableOverlayLogic } from "./draggable-overlay-logic";
 import { OnboardingOverlayCardLogic } from "./onboarding-overlay-card-logic";
 import {

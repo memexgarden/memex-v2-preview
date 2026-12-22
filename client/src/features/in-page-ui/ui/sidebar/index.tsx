@@ -56,7 +56,7 @@ import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import Icon from "@/features/icons/icon";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { IconSource } from "@/features/icons/types";

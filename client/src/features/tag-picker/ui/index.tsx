@@ -55,7 +55,7 @@ import { buildTagNodeResourceRow } from "./resource-row-mapper";
 
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import { TagPickerLogic, TagPickerLogicProps } from "./tag-picker-logic";
 import { TagPickerSearchInput } from "./search-input";
 import { getUntracked } from "proxy-compare";

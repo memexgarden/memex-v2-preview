@@ -21,7 +21,7 @@ import {
   SelectItem,
 } from "@/features/core/ui/components/responsive-select";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@/features/core/use-logic-state";
 import type {
   SidebarModeLocalConfig,
   SidebarTriggerLocalConfig,
