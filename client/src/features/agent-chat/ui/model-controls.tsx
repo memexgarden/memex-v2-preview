@@ -1,4 +1,4 @@
-import { CHAT_FONT_FAMILY } from "@/features/shared-composer/ui/composer-surface";
+import { CHAT_FONT_FAMILY } from "@/features/shared-composer/types";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Button } from "@/features/core/ui/coss/button";
 import {

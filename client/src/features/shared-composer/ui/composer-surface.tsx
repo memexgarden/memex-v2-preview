@@ -1,13 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-
-export const CHAT_FONT_FAMILY =
-  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
-
-export const CHAT_TYPOGRAPHY_STYLE = {
-  fontFamily: CHAT_FONT_FAMILY,
-  "--font-composer": CHAT_FONT_FAMILY,
-};
+import { CHAT_TYPOGRAPHY_STYLE } from "../types";
 
 export function ComposerSurface({
   className,

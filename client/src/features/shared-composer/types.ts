@@ -10,6 +10,14 @@ export const DEFAULT_AI_CHAT_EDITOR_NAMESPACE =
   DEFAULT_AGENT_CHAT_EDITOR_NAMESPACE;
 export const DEFAULT_AI_CHAT_EDITOR_ID = DEFAULT_AGENT_CHAT_EDITOR_ID;
 
+export const CHAT_FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+
+export const CHAT_TYPOGRAPHY_STYLE = {
+  fontFamily: CHAT_FONT_FAMILY,
+  "--font-composer": CHAT_FONT_FAMILY,
+};
+
 export function getAgentChatEditorId(params: {
   id: string;
   namespace?: string;

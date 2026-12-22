@@ -8,7 +8,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { AIChatLogic } from "./ai-chat-logic";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
 import { AIChatReferenceCountersLogic } from "./ai-chat-reference-counters-logic";
-import { CHAT_TYPOGRAPHY_STYLE } from "@/features/shared-composer/ui/composer-surface";
+import { CHAT_TYPOGRAPHY_STYLE } from "@/features/shared-composer/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import {
