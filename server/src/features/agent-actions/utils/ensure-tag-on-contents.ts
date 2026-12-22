@@ -1,11 +1,12 @@
 import { ActionInputError } from "./action-input-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { EnsureTagOnContentsResult } from "../types";
 
 export async function ensureTagOnContents(params: {
   contentIds: string[];
   tagName: string;
   deps: FunctionHandlerDeps;
-}) {
+}): Promise<EnsureTagOnContentsResult> {
   const { deps, tagName } = params;
   const contentIds = [...new Set(params.contentIds.filter(Boolean))];
   const { userId } = deps;
@@ -79,8 +80,8 @@ export async function ensureTagOnContents(params: {
       : "already_satisfied";
 
   return {
-    operation: "ensure_flat_tag_membership" as const,
-    status: "completed" as const,
+    operation: "ensure_flat_tag_membership",
+    status: "completed",
     outcome,
     changed,
     contentIds,
@@ -88,14 +89,14 @@ export async function ensureTagOnContents(params: {
       id: tag.id,
       name: tag.name,
       created: tagCreated,
-      kind: "ordinary_flat_tag" as const,
+      kind: "ordinary_flat_tag",
     },
     membership: {
       newlyAttachedContentIds,
       alreadyAttachedContentIds,
     },
     verifiedPostcondition: {
-      type: "flat_tag_attached_to_all" as const,
+      type: "flat_tag_attached_to_all",
       verified: true,
       hierarchyChanged: false,
     },
