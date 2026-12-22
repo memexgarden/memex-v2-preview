@@ -27,10 +27,6 @@ import type {
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
 import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
-import {
-  getClientTimeZone,
-  isRecentlyCreatedAuthUser,
-} from "../utils/auth-user-checks";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 import {
   consumeXSyncConnectProviderToken,
@@ -51,20 +47,24 @@ import {
   ensureLandingDemoUser,
   startLandingDemoConversionOnboarding,
 } from "../utils/landing-demo-sign-in";
+import { authenticationAction } from "../utils/authentication-action";
+import {
+  authWithEmailAndPassword,
+  convertAnonymousUserWithEmailAndPassword,
+  signInWithPasswordOrChallenge,
+  signInWithSecondFactor,
+} from "../utils/email-password-sign-in";
 import { CurrentUserPlugin } from "./current-user-plugin";
-import { commitCurrentUser } from "../utils/commit-current-user";
 import { getCurrentUser, refreshCurrentUser } from "../utils/get-current-user";
 import { hydrateCurrentUserBootBundle } from "../utils/hydrate-boot-bundle";
 import { hydrateCurrentUser } from "../utils/hydrate-current-user";
 import type { AuthOperationContext } from "../utils/operation-context";
-import { readUserDoc, waitForUserDoc } from "../utils/read-user-doc";
+import { readUserDoc } from "../utils/read-user-doc";
 import {
   claimTwitterBotAccount,
   completeOAuthFromCallbackUrl,
-  finishProviderSignIn,
   loginWithToken,
 } from "../utils/provider-sign-in";
-import { redirectNewUser } from "../utils/redirect-new-user";
 import {
   updateStoredUserOnboardingPath,
   updateStoredUserSettings,
@@ -587,113 +587,56 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     password: string,
     method: "login" | "signup",
   ) {
-    const clientTimeZone = getClientTimeZone();
-    const authUser = await this.deps.services.auth.authWithEmailAndPassword(
+    return authWithEmailAndPassword(
+      this.operationContext(),
       email,
       password,
       method,
-      {
-        clientTimeZone,
-      },
     );
-    return this.finishEmailPasswordSignIn(authUser, method, clientTimeZone);
-  }
-  private async finishEmailPasswordSignIn(
-    authUser: AuthUser & { accessToken?: string },
-    method: "login" | "signup",
-    clientTimeZone = getClientTimeZone(),
-  ) {
-    const isNewUser =
-      method === "signup" || isRecentlyCreatedAuthUser(authUser);
-    await this.plugins.userInitialization.initializeOnce({
-      userId: authUser.uid,
-      accessToken: authUser.accessToken ?? undefined,
-      clientTimeZone,
-    });
-    const user = await this.deps.storage.user.getUser(authUser.uid);
-    if (!user) {
-      throw new Error("Failed to get user");
-    }
-    await redirectNewUser(this.operationContext(), {
-      isNewUser,
-      tabId: this.rpcContext?.callingTabId,
-      user,
-    });
-    this.currentAuthUser = authUser;
-    await commitCurrentUser(this.operationContext(), {
-      user,
-      authUserId: authUser.uid,
-    });
-    return {
-      ...user,
-      isNewUser,
-    };
-  }
-  private async authenticationAction<T>(
-    context: string,
-    operation: () => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await operation();
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context,
-        errorClass: "red",
-      });
-      throw error;
-    }
   }
   signInWithPasswordOrChallenge(email: string, password: string) {
-    return this.authenticationAction("Email sign-in", async () => {
-      const first = await this.deps.services.auth.signInWithPasswordOrChallenge(
-        email,
-        password,
-      );
-      if ("challenge" in first) return first;
-      return {
-        user: await this.finishEmailPasswordSignIn(first.user, "login"),
-      };
-    });
+    return signInWithPasswordOrChallenge(
+      this.operationContext(),
+      email,
+      password,
+    );
   }
   signInWithSecondFactor(verification: AuthSecondFactorVerification) {
-    return this.authenticationAction("Two-factor sign-in", async () => {
-      const { user, session } =
-        await this.deps.services.auth.signInWithSecondFactor(verification);
-      if (!session.providerId)
-        return this.finishEmailPasswordSignIn(user, "login");
-      const profile = await finishProviderSignIn(
-        this.operationContext(),
-        session,
-        user,
-      );
-      if (!profile.user)
-        throw new Error("The signed-in profile could not be loaded.");
-      return { ...profile.user, isNewUser: profile.isNewUser };
-    });
+    return signInWithSecondFactor(this.operationContext(), verification);
   }
   getTwoFactorStatus() {
-    return this.authenticationAction("Read two-factor settings", () =>
-      this.deps.services.auth.getTwoFactorStatus(),
+    return authenticationAction(
+      this.deps.services,
+      "Read two-factor settings",
+      () => this.deps.services.auth.getTwoFactorStatus(),
     );
   }
   enableTwoFactor(password?: string) {
-    return this.authenticationAction("Enable two-factor authentication", () =>
-      this.deps.services.auth.enableTwoFactor(password),
+    return authenticationAction(
+      this.deps.services,
+      "Enable two-factor authentication",
+      () => this.deps.services.auth.enableTwoFactor(password),
     );
   }
   verifyTwoFactorEnrollment(code: string) {
-    return this.authenticationAction("Verify two-factor enrollment", () =>
-      this.deps.services.auth.verifyTwoFactorEnrollment(code),
+    return authenticationAction(
+      this.deps.services,
+      "Verify two-factor enrollment",
+      () => this.deps.services.auth.verifyTwoFactorEnrollment(code),
     );
   }
   disableTwoFactor(password?: string) {
-    return this.authenticationAction("Disable two-factor authentication", () =>
-      this.deps.services.auth.disableTwoFactor(password),
+    return authenticationAction(
+      this.deps.services,
+      "Disable two-factor authentication",
+      () => this.deps.services.auth.disableTwoFactor(password),
     );
   }
   resetPasswordWithToken(token: string, password: string) {
-    return this.authenticationAction("Reset account password", () =>
-      this.deps.services.auth.resetPasswordWithToken(token, password),
+    return authenticationAction(
+      this.deps.services,
+      "Reset account password",
+      () => this.deps.services.auth.resetPasswordWithToken(token, password),
     );
   }
   async fetchSignInMethodsForEmail(email: string) {
@@ -720,54 +663,11 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       isNewUser?: boolean;
     }
   > {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser?.isAnonymous) {
-      throw new Error("Current user is not anonymous");
-    }
-    const clientTimeZone = getClientTimeZone();
-    const convertedAuthUser =
-      await this.deps.services.auth.convertAnonymousUserWithEmailAndPassword(
-        email,
-        password,
-        {
-          clientTimeZone,
-        },
-      );
-    if (convertedAuthUser.uid !== authUser.uid) {
-      throw new Error("Anonymous conversion changed user id");
-    }
-    const accessToken =
-      convertedAuthUser.accessToken ??
-      (await this.deps.services.auth.refreshIdToken()).accessToken;
-    await this.plugins.userInitialization.initializeOnce({
-      userId: authUser.uid,
-      accessToken,
-      clientTimeZone,
-    });
-    await this.deps.storage.user.updateUser(authUser.uid, {
+    return convertAnonymousUserWithEmailAndPassword(
+      this.operationContext(),
       email,
-    });
-    this.plugins.currentUser.setHydratedAuthUserId(undefined);
-    const hydratedAuthUser = {
-      ...convertedAuthUser,
-      email,
-      isAnonymous: false,
-    };
-    this.currentAuthUser = hydratedAuthUser;
-    const user =
-      (await readUserDoc(this.operationContext(), hydratedAuthUser)) ??
-      (await waitForUserDoc(this.operationContext(), hydratedAuthUser));
-    if (!user) {
-      throw new Error("Failed to refresh converted anonymous user");
-    }
-    await commitCurrentUser(this.operationContext(), {
-      user,
-      authUserId: hydratedAuthUser.uid,
-    });
-    return {
-      ...user,
-      isNewUser: false,
-    };
+      password,
+    );
   }
   async setCurrentUserEntitlements(
     entitlements: UsageEntitlement | null,
