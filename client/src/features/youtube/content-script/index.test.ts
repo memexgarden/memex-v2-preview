@@ -520,11 +520,16 @@ describe("YouTube Shorts content script", () => {
   it("listens to clicks again only after a restart", async () => {
     renderCapturedShortsDom();
     const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
+    // YouTube can stop the click before it reaches the document.
+    const stopClick = (event: Event) => event.stopPropagation();
+    document.body.addEventListener("click", stopClick);
+    onTestFinished(() => document.body.removeEventListener("click", stopClick));
     const stopped = page.youtubeShorts.cleanup();
 
     click("shorts-like-btn");
 
     await stopped;
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(page.postgrest.requests).toEqual([]);
     expect(page.notifications).toEqual([]);
 
