@@ -17,6 +17,7 @@ import type { GlobalUIContentProcessingController } from "./global-ui-content-pr
 import type { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
 import type { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 import type { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
+import type { GlobalUIEditorsController } from "./global-ui-editors-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -39,7 +40,6 @@ export type GlobalUIHost = {
   getSignal: () => AbortSignal;
   setSharedState: (updates: Partial<ExtGlobalUIState>) => void;
   emitSharedEvent: (event: ExtUIEvent) => void;
-  getActiveEditor: HostLogic["getActiveEditor"];
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
   annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
   ensureValidContext: HostLogic["ensureValidContext"];
@@ -56,6 +56,7 @@ export type GlobalUIHost = {
   refreshGlobalState: HostLogic["refreshGlobalState"];
   setUserState: HostLogic["setUserState"];
   getInputs: () => ExtUIProps;
+  isAskAiDebugEnabled: HostLogic["isAskAiDebugEnabled"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -66,6 +67,7 @@ export type GlobalUILinks = {
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
+  getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];

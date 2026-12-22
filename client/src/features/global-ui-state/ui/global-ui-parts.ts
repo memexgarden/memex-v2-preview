@@ -11,6 +11,7 @@ import { GlobalUIPageSaveController } from "./global-ui-page-save-controller";
 import { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 import { GlobalUIBootController } from "./global-ui-boot-controller";
 import { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
+import { GlobalUIEditorsController } from "./global-ui-editors-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -26,6 +27,7 @@ export type GlobalUIParts = {
   currentUserLoad: GlobalUICurrentUserLoadController;
   boot: GlobalUIBootController;
   entitlements: GlobalUIEntitlementsController;
+  editors: GlobalUIEditorsController;
 };
 
 /**
@@ -47,6 +49,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.currentUserLoad.confirmCachedUserSession(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
+    getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
     hideFullScreenOverlay: (...args) =>
       parts.overlays.hideFullScreenOverlay(...args),
     loadCurrentUserState: (...args) =>
@@ -96,6 +99,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     currentUserLoad: new GlobalUICurrentUserLoadController(deps),
     boot: new GlobalUIBootController(deps),
     entitlements: new GlobalUIEntitlementsController(deps),
+    editors: new GlobalUIEditorsController(deps),
   };
   return parts;
 }
