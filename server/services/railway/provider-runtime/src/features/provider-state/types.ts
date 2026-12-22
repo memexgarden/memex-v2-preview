@@ -11,6 +11,8 @@ import type {
   AiExecutionEventPayload,
   AiExecutionSessionBinding,
   AiExecutionStatus,
+  AiExecutionResult,
+  AiExecutionStateChanges,
 } from "../core/types";
 
 export interface AiRuntimeConnectionCredential {
@@ -266,4 +268,47 @@ export interface CreateArtifactParams {
     AiExecutionEventPayload,
     { type: "artifact_created" }
   >["artifact"];
+}
+
+export type ConversationTurn = NonNullable<
+  AiExecutionRequest["conversationHistory"]
+>[number];
+
+export interface ConversationTurnsParams {
+  userId: string;
+  memexThreadId: string;
+  beforeMessageId?: string;
+}
+
+export interface PersistChatExecutionParams {
+  execution: AiExecution;
+  session: AiExecutionSessionBinding;
+  assistantText: string;
+  /** Reasoning the provider exposed while answering, stored with the answer. */
+  reasoningText?: string;
+  result?: AiExecutionResult;
+  committedStateGeneration: number;
+  nativeSessionId?: string;
+  persistencePhase: "initial" | "final";
+  sourceEffects?: AiExecutionStateChanges;
+}
+
+export interface ChatExecutionMessagesParams {
+  execution: AiExecution;
+  session: AiExecutionSessionBinding;
+  threadId: string;
+  assistantText: string;
+  reasoningText?: string;
+  result?: AiExecutionResult;
+}
+
+export interface ChatRelationshipsParams {
+  userId: string;
+  threadId: string;
+  candidateRootIds: string[];
+}
+
+export interface ChatSelectorCandidates {
+  userId: string;
+  candidateIds: string[];
 }
