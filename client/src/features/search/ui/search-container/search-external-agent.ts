@@ -6,7 +6,7 @@ import {
   buildExternalAgentLaunchUrl,
   buildMemexContentHandoffPrompt,
   buildMemexAskHandoffPrompt,
-} from "@/features/external-agent-handoff/logic";
+} from "@/features/external-agent-handoff/types";
 import type {
   ExternalAgentLaunchTarget,
   AgentPluginId,

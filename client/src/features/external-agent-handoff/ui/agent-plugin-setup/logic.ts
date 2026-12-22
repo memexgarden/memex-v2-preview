@@ -10,7 +10,7 @@ import {
 } from "./agent-plugin-prompts";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
-import { buildExternalAgentLaunchUrl } from "../../logic";
+import { buildExternalAgentLaunchUrl } from "../../types";
 import type {
   AgentPluginId,
   AgentPluginLaunchContext,
