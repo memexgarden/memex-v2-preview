@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { persistSelectedEmbedPdfAnnotationAppearance } from "../ui/renderer";
+import { persistSelectedEmbedPdfAnnotationAppearance } from "./embedpdf-annotation-appearance-save";
 import {
   createAnnotationScope,
   createReaderContext,
