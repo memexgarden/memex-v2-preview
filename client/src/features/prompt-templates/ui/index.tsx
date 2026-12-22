@@ -19,10 +19,8 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
-import {
-  PromptTemplatesLogic,
-  type PromptTemplateDefaults,
-} from "./prompt-templates-logic";
+import { PromptTemplatesLogic } from "./prompt-templates-logic";
+import type { PromptTemplateDefaults } from "./prompt-templates-logic-types";
 import type {
   PromptTemplate,
   PromptTemplateCollectionId,

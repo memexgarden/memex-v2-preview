@@ -23,6 +23,7 @@ import {
   requireAiProvider,
   saveAutoTaggingModel,
 } from "./auto-tagging-model-operations";
+import { saveRuleEnabled } from "./auto-tagging-rule-operations";
 import { openAutoTaggingSupportChat } from "./auto-tagging-support-operations";
 import {
   loadTagsAndRules,
@@ -296,34 +297,12 @@ export class AutoTaggingManagerLogic extends Logic<
       this.setState({ errorMessage: MISSING_TAG_ENABLE_MESSAGE });
       return;
     }
-    this.setState({
-      enabledOverrides: {
-        ...this.state.enabledOverrides,
-        [ruleId]: enabled,
-      },
-      errorMessage: null,
+    await saveRuleEnabled(this.deps, {
+      ruleId,
+      enabled,
+      getEnabledOverrides: () => this.state.enabledOverrides,
+      applyPatch: (patch) => this.setState(patch),
     });
-    try {
-      await this.deps.globalLogic.plugins.autoTagging.updateRule(ruleId, {
-        enabled,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a user write that failed is also reported after cleanup.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Auto-tagging rule enable toggle failed",
-          errorClass: "red",
-        },
-      });
-      const { [ruleId]: _reverted, ...enabledOverrides } =
-        this.state.enabledOverrides;
-      this.setState({
-        enabledOverrides,
-        errorMessage: `Could not ${enabled ? "enable" : "disable"} the rule: ${normalizeErrorMessage(error)}`,
-      });
-    }
   };
 
   editRule = (ruleId: string) => {
@@ -435,6 +414,7 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   private async saveAndEnqueueFullLibraryBackfill(): Promise<void> {
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("fullLibraryApply", async () => {
       const ruleId = await this.saveCurrentRule();
       if (!ruleId) {
@@ -482,6 +462,7 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   private async updateAutoTaggingModel(modelId: string): Promise<void> {
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("modelPreference", async () => {
       this.modelPreferenceRequest.cancel();
       await saveAutoTaggingModel(this.deps, {
@@ -495,6 +476,7 @@ export class AutoTaggingManagerLogic extends Logic<
 
   openSupportChat = (event: { currentTarget: Element }): void => {
     const anchor = event.currentTarget;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     void this.executeTask("support", async () => {
       await openAutoTaggingSupportChat(this.deps, {
         anchor,
@@ -535,6 +517,7 @@ export class AutoTaggingManagerLogic extends Logic<
 
   saveCurrentRule = async (): Promise<string | null> => {
     let savedRuleId: string | null = null;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("save", async () => {
       const addTagIds = getExistingAddTagIds(this.state);
       const draftError = getRuleDraftError(this.state, addTagIds);

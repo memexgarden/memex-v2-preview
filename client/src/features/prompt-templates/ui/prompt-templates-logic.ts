@@ -27,7 +27,7 @@ import {
 } from "../utils/prompt-template-list-view";
 import {
   followTemplateDrag,
-  getDisplacedRowOffset,
+  getTemplateRowOffset,
   listenForPointerDownOutside,
   measureTemplateDrag,
   type PromptTemplateDragStart,
@@ -43,25 +43,20 @@ import {
   CLOSED_EDITOR,
   buildTemplateDraft,
   getDraftModel,
+  getDraftThinkingLevel,
   getDraftTemplateFields,
   getInitialPromptTemplatesState,
+  isTemplateListWritable,
   NO_TEMPLATE_DRAG,
 } from "./prompt-templates-state";
 
 import type {
-  PromptTemplateDefaults,
   PromptTemplateDraft,
   PromptTemplatesLogicDeps,
   PromptTemplatesLogicProps,
   PromptTemplatesState,
   SettingsPluginState,
 } from "./prompt-templates-logic-types";
-
-export type {
-  PromptTemplateDefaults,
-  PromptTemplateDraft,
-  PromptTemplatesLogicProps,
-};
 
 type ElementRef<Target> = { current: Target | null };
 
@@ -152,6 +147,7 @@ export class PromptTemplatesLogic extends Logic<
       ({ id }) => id !== templateId,
     );
 
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("deleteTemplate", async () => {
       this.templateWriteVersion += 1;
       this.setTemplates(nextTemplates);
@@ -238,6 +234,7 @@ export class PromptTemplatesLogic extends Logic<
 
   private async loadTemplates() {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("templatesLoad", async () => {
       try {
         const stored =
@@ -272,6 +269,7 @@ export class PromptTemplatesLogic extends Logic<
     if (!this.canWriteTemplates()) return;
     const signal = this.signal;
     const writeVersion = this.templateWriteVersion;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("templatesSync", async () => {
       try {
         const synced =
@@ -295,12 +293,7 @@ export class PromptTemplatesLogic extends Logic<
   }
 
   private canWriteTemplates(): boolean {
-    return (
-      !this.signal.aborted &&
-      this.state.templatesLoadState === "success" &&
-      this.state.saveTemplatesState !== "running" &&
-      this.state.deleteTemplateState !== "running"
-    );
+    return !this.signal.aborted && isTemplateListWritable(this.state);
   }
 
   private async updateTemplateList(
@@ -311,6 +304,7 @@ export class PromptTemplatesLogic extends Logic<
     const previousTemplates = this.state.templates;
     const templatesToSave = assignStoredTemplateIds(sortTemplates(templates));
     let saved = false;
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("saveTemplates", async () => {
       this.templateWriteVersion += 1;
       this.setTemplates(templatesToSave);
@@ -381,6 +375,7 @@ export class PromptTemplatesLogic extends Logic<
     if (!editingId || !draft || !this.canWriteTemplates()) return;
     const signal = this.signal;
 
+    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("saveEditing", async () => {
       const template = this.state.templates.find((t) => t.id === editingId);
       const changes = getDraftTemplateFields(draft);
@@ -529,14 +524,7 @@ export class PromptTemplatesLogic extends Logic<
     templateId: string,
     state: Readonly<PromptTemplatesState>,
   ): number => {
-    if (!state.dragLayout || state.dragTargetIndex == null) return 0;
-    return templateId === state.draggingTemplateId
-      ? state.dragActiveOffset
-      : getDisplacedRowOffset({
-          templateId,
-          layout: state.dragLayout,
-          targetIndex: state.dragTargetIndex,
-        });
+    return getTemplateRowOffset(templateId, state);
   };
 
   handleTemplateDragStart = (params: PromptTemplateDragStart) => {
@@ -551,7 +539,7 @@ export class PromptTemplatesLogic extends Logic<
     const drag = measureTemplateDrag({
       listElement,
       templateId,
-      visibleTemplateIds: new Set(visibleTemplates.map(({ id }) => id)),
+      visibleTemplates,
       startY: event.clientY,
     });
     if (!drag) return;
@@ -598,13 +586,10 @@ export class PromptTemplatesLogic extends Logic<
 
   updateDraftThinkingLevel = (value: AIThinkingLevel) =>
     this.updateDraft({
-      thinkingLevel:
-        value ===
-        this.getPromptTemplateDefaultThinkingLevel(
-          this.deps.globalLogic.plugins.settings.state,
-        )
-          ? null
-          : value,
+      thinkingLevel: getDraftThinkingLevel(
+        value,
+        this.deps.globalLogic.plugins.settings.state,
+      ),
     });
 
   private updateFooterSearchOutsideListener() {

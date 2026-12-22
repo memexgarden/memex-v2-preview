@@ -116,6 +116,28 @@ describe("PromptTemplatesLogic load", () => {
 });
 
 describe("PromptTemplatesLogic writes", () => {
+  it("starts no second write while a save or a delete runs", async () => {
+    const { logic, promptTemplates } = await setupTemplates();
+    const pending = Promise.withResolvers<"saved">();
+    promptTemplates.savePromptTemplate.mockReturnValue(pending.promise);
+
+    const save = logic.toggleTemplateFavorite("a");
+    await logic.deleteTemplate("b");
+    expect(promptTemplates.deletePromptTemplate).not.toHaveBeenCalled();
+    pending.resolve("saved");
+    await save;
+    promptTemplates.savePromptTemplate.mockClear();
+
+    const secondPending = Promise.withResolvers<"saved">();
+    promptTemplates.deletePromptTemplate.mockReturnValue(secondPending.promise);
+    const deletion = logic.deleteTemplate("b");
+    await logic.toggleTemplateFavorite("c");
+    expect(promptTemplates.savePromptTemplate).not.toHaveBeenCalled();
+    secondPending.resolve("saved");
+    await deletion;
+    expect(ids(logic.state.templates)).toEqual(["a", "c"]);
+  });
+
   it("creates a template after the last one", async () => {
     const { logic, promptTemplates } = await setupTemplates();
     const created = await logic.createTemplate({

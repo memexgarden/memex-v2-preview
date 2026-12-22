@@ -20,10 +20,13 @@ export interface PromptTemplateDragStart {
 export function measureTemplateDrag(params: {
   listElement: HTMLElement;
   templateId: string;
-  visibleTemplateIds: ReadonlySet<string>;
+  visibleTemplates: PromptTemplate[];
   startY: number;
 }): { session: PromptTemplateDragSession; layout: DragLayout } | null {
-  const { listElement, templateId, visibleTemplateIds, startY } = params;
+  const { listElement, templateId, startY } = params;
+  const visibleTemplateIds = new Set(
+    params.visibleTemplates.map(({ id }) => id),
+  );
   const rows = Array.from(
     listElement.querySelectorAll<HTMLElement>("[data-template-id]"),
   ).flatMap((rowElement) => {
@@ -70,7 +73,7 @@ function getDragTargetIndex(
 }
 
 /** How far a row that is not dragged moves to make room. */
-export function getDisplacedRowOffset(params: {
+function getDisplacedRowOffset(params: {
   templateId: string;
   layout: DragLayout;
   targetIndex: number;
@@ -94,6 +97,29 @@ export function getDisplacedRowOffset(params: {
     return rowDisplacement;
   }
   return 0;
+}
+
+/** How far a row is from its place in the list during a drag. */
+export function getTemplateRowOffset(
+  templateId: string,
+  state: Readonly<
+    Pick<
+      PromptTemplatesState,
+      | "dragActiveOffset"
+      | "dragLayout"
+      | "dragTargetIndex"
+      | "draggingTemplateId"
+    >
+  >,
+): number {
+  if (!state.dragLayout || state.dragTargetIndex == null) return 0;
+  return templateId === state.draggingTemplateId
+    ? state.dragActiveOffset
+    : getDisplacedRowOffset({
+        templateId,
+        layout: state.dragLayout,
+        targetIndex: state.dragTargetIndex,
+      });
 }
 
 /** The dragged template and the template at the place where it goes. */

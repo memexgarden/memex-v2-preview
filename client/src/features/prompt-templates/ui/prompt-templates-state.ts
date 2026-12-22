@@ -5,11 +5,16 @@ import {
   getPromptTemplateContent,
   getPromptTemplateTextFromContent,
 } from "@app/common/features/prompt-templates/utils";
-import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
+import type {
+  AIThinkingLevel,
+  PromptTemplate,
+} from "@app/common/features/prompt-templates/storage/types";
+import { getDefaultThinkingLevel } from "../utils/prompt-template-list-view";
 import type {
   PromptTemplateDraft,
   PromptTemplatesLogicProps,
   PromptTemplatesState,
+  SettingsPluginState,
 } from "./prompt-templates-logic-types";
 
 export const CLOSED_EDITOR = {
@@ -53,6 +58,22 @@ export function getInitialPromptTemplatesState(
   };
 }
 
+/** The list accepts a write after its load, and one write at a time. */
+export function isTemplateListWritable(
+  state: Readonly<
+    Pick<
+      PromptTemplatesState,
+      "templatesLoadState" | "saveTemplatesState" | "deleteTemplateState"
+    >
+  >,
+): boolean {
+  return (
+    state.templatesLoadState === "success" &&
+    state.saveTemplatesState !== "running" &&
+    state.deleteTemplateState !== "running"
+  );
+}
+
 export function buildTemplateDraft(
   template: PromptTemplate,
 ): PromptTemplateDraft {
@@ -94,4 +115,12 @@ export function getDraftModel(
   return value === AI_CHAT_AUTO_MODEL_ID
     ? null
     : { id: value, name: model?.name?.trim() || value };
+}
+
+/** The default level is stored as no level, so it follows the setting. */
+export function getDraftThinkingLevel(
+  value: AIThinkingLevel,
+  settingsState: Readonly<SettingsPluginState>,
+): PromptTemplateDraft["thinkingLevel"] {
+  return value === getDefaultThinkingLevel(settingsState) ? null : value;
 }
