@@ -1,8 +1,6 @@
 import type { PageInteractionsStorage } from "../storage";
 import { PageInteractionsLogic } from "./page-interactions-logic";
 
-export { PageInteractionsLogic } from "./page-interactions-logic";
-
 export function composePageInteractionsStorage<
   T extends PageInteractionsStorage,
 >(storage: T): T {

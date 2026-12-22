@@ -1,12 +1,11 @@
 import { mapDeterministicContentUuid as uuidV5Sync } from "@app/common/utils/deterministic-content-uuid";
-import { mapPdfImageSelectorContentIdDeterministicSync } from "@app/common/utils/pdf-image-identity";
 
 export {
   buildPdfImageIdentity,
   mapPdfImageSelectorContentIdDeterministicSync,
 } from "@app/common/utils/pdf-image-identity";
 
-export const SHARED_CONTENT_TYPES = [
+const SHARED_CONTENT_TYPES = [
   "twitter",
   "twitterProfile",
   "substackPublication",
@@ -27,32 +26,7 @@ export const SHARED_CONTENT_TYPES = [
   "book",
   "audiobook",
 ] as const;
-export const DETERMINISTIC_USER_OWNED_CONTENT_TYPES = [
-  "web",
-  "substack",
-] as const;
-export const DETERMINISTIC_USER_LIBRARY_ID_CONTENT_TYPES = [
-  "twitter",
-  "twitterProfile",
-  "substackPublication",
-  "youtubeChannel",
-  "youtube",
-  "youtubeShorts",
-  "instagram",
-  "instagramProfile",
-  "tiktok",
-  "rumble",
-  "rumbleChannel",
-  "reddit",
-  "subreddit",
-  "facebook",
-  "linkedin",
-  "linkedinProfile",
-  "linkedinCompany",
-  "pdf",
-  "book",
-  "audiobook",
-] as const;
+const DETERMINISTIC_USER_OWNED_CONTENT_TYPES = ["web", "substack"] as const;
 
 const PDF_CONTENT_ID_PREFIX = "pdf";
 const PDF_TEMPORARY_UPLOAD_ID_PREFIX = "pdf-upload";
@@ -61,20 +35,11 @@ const SHARED_CONTENT_TYPE_SET = new Set<string>(SHARED_CONTENT_TYPES);
 const DETERMINISTIC_USER_OWNED_CONTENT_TYPE_SET = new Set<string>(
   DETERMINISTIC_USER_OWNED_CONTENT_TYPES,
 );
-const DETERMINISTIC_USER_LIBRARY_ID_CONTENT_TYPE_SET = new Set<string>(
-  DETERMINISTIC_USER_LIBRARY_ID_CONTENT_TYPES,
-);
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isSharedContentType(type: string | undefined | null): boolean {
   return typeof type === "string" && SHARED_CONTENT_TYPE_SET.has(type);
-}
-
-export function isUserOwnedContentType(
-  type: string | undefined | null,
-): boolean {
-  return typeof type === "string" && !SHARED_CONTENT_TYPE_SET.has(type);
 }
 
 export function isDeterministicUserOwnedContentType(
@@ -118,7 +83,7 @@ export async function mapPdfContentIdDeterministic(params: {
   return mapPdfContentIdDeterministicSync(params);
 }
 
-export function mapPdfTemporaryUploadIdDeterministicSync(params: {
+function mapPdfTemporaryUploadIdDeterministicSync(params: {
   userId: string;
   sourceFileName: string;
 }): string {
@@ -141,14 +106,6 @@ export async function mapPdfTemporaryUploadIdDeterministic(params: {
   sourceFileName: string;
 }): Promise<string> {
   return mapPdfTemporaryUploadIdDeterministicSync(params);
-}
-
-export async function mapPdfImageSelectorContentIdDeterministic(params: {
-  pdfContentEntityId: string;
-  pageNumber: number;
-  imageIndex: number;
-}): Promise<string> {
-  return mapPdfImageSelectorContentIdDeterministicSync(params);
 }
 
 export async function mapSharedContentIdDeterministic(params: {
@@ -699,71 +656,6 @@ export async function mapUserTimedSelectorContentIdDeterministic(params: {
   return uuidV5(keyParts.join(":"));
 }
 
-export async function mapLegacyReferenceSelectorContentIdDeterministic(params: {
-  userId: string;
-  externalId: string;
-  selectorType:
-    "text-selector" | "youtube-range-selector" | "youtube-screenshot";
-  createdAtTimestamp: string | number;
-  text: string;
-  startAtSecond?: number;
-}): Promise<string> {
-  const userId = params.userId?.trim();
-  if (!userId) {
-    throw new Error(
-      "userId is required for legacy reference selector ID mapping",
-    );
-  }
-
-  const externalId = params.externalId?.trim();
-  if (!externalId) {
-    throw new Error(
-      "externalId is required for legacy reference selector ID mapping",
-    );
-  }
-
-  const createdAtTimestamp =
-    typeof params.createdAtTimestamp === "number"
-      ? String(params.createdAtTimestamp)
-      : params.createdAtTimestamp?.trim();
-  if (!createdAtTimestamp) {
-    throw new Error(
-      "createdAtTimestamp is required for legacy reference selector ID mapping",
-    );
-  }
-
-  const text = params.text?.trim();
-  if (!text) {
-    throw new Error(
-      "text is required for legacy reference selector ID mapping",
-    );
-  }
-
-  if (params.selectorType === "text-selector") {
-    return uuidV5(`${userId}:${externalId}:${createdAtTimestamp}:${text}`);
-  }
-
-  if (!Number.isFinite(params.startAtSecond) || params.startAtSecond == null) {
-    throw new Error(
-      `startAtSecond is required for ${params.selectorType} selector ID mapping`,
-    );
-  }
-
-  const baseName = [
-    userId,
-    externalId,
-    String(params.startAtSecond),
-    createdAtTimestamp,
-    text,
-  ].join(":");
-
-  return uuidV5(
-    params.selectorType === "youtube-screenshot"
-      ? `${baseName}:screenshot`
-      : baseName,
-  );
-}
-
 export async function mapUserLibraryIdDeterministic(params: {
   userId: string;
   contentId: string;
@@ -783,38 +675,6 @@ export function mapUserLibraryIdDeterministicSync(params: {
     throw new Error("contentId is required for user library ID mapping");
   }
   return uuidV5Sync(`${userId}:${contentId}`);
-}
-
-export function resolveFallbackUserLibraryIdForContentEntity(params: {
-  contentType: string | undefined | null;
-  contentId: string;
-  userId?: string | null;
-}): string | undefined {
-  const contentId = params.contentId?.trim();
-  if (!contentId) {
-    throw new Error(
-      "contentId is required for fallback user library ID resolution",
-    );
-  }
-
-  // Keep this aligned with the client-visible library ID rules.
-  // The listed types, including PDF, use a deterministic user-library ID
-  // when a user ID is available. Other types use the canonical content ID.
-  if (
-    typeof params.contentType === "string" &&
-    DETERMINISTIC_USER_LIBRARY_ID_CONTENT_TYPE_SET.has(params.contentType)
-  ) {
-    const userId = params.userId?.trim();
-    if (!userId) {
-      return undefined;
-    }
-    return mapUserLibraryIdDeterministicSync({
-      userId,
-      contentId,
-    });
-  }
-
-  return contentId;
 }
 
 export async function mapImageContentIdDeterministic(params: {
@@ -900,28 +760,4 @@ export async function mapLinkedInMediaAssetIdDeterministic(params: {
   }
 
   return uuidV5(`linkedin:${contentEntityId}:${params.type}:${params.index}`);
-}
-
-export function mapYoutubeMediaAssetIdDeterministicSync(params: {
-  externalId: string;
-  mediaIndex: number;
-}): string {
-  const externalId = params.externalId?.trim();
-  if (!externalId) {
-    throw new Error(
-      "externalId is required for YouTube media asset ID mapping",
-    );
-  }
-  if (!Number.isInteger(params.mediaIndex) || params.mediaIndex < 0) {
-    throw new Error("mediaIndex must be a non-negative integer");
-  }
-
-  return uuidV5Sync(`${externalId}:media:${params.mediaIndex}`);
-}
-
-export async function mapYoutubeMediaAssetIdDeterministic(params: {
-  externalId: string;
-  mediaIndex: number;
-}): Promise<string> {
-  return mapYoutubeMediaAssetIdDeterministicSync(params);
 }

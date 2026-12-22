@@ -27,7 +27,7 @@ export interface PublicWebDetectionResult {
   evidence: PublicWebDetectionEvidence[];
 }
 
-export const PUBLIC_WEB_FEED_PATHS = [
+const PUBLIC_WEB_FEED_PATHS = [
   "/feed",
   "/feed/",
   "/rss",
@@ -87,7 +87,7 @@ function classifyRobotsValue(
   return null;
 }
 
-export function extractRobotsMetaContent(html: string): string[] {
+function extractRobotsMetaContent(html: string): string[] {
   const metaTags = html.match(/<meta\b[^>]*>/gi) ?? [];
   return metaTags.flatMap((tag) => {
     const name = extractAttribute(tag, "name")?.toLowerCase();
@@ -100,7 +100,7 @@ export function extractRobotsMetaContent(html: string): string[] {
   });
 }
 
-export function extractOpenGraphMetaContent(
+function extractOpenGraphMetaContent(
   html: string,
 ): { property: string; value?: string }[] {
   const metaTags = html.match(/<meta\b[^>]*>/gi) ?? [];
@@ -119,7 +119,7 @@ export function extractOpenGraphMetaContent(
   });
 }
 
-export function extractCanonicalHref(html: string): string | undefined {
+function extractCanonicalHref(html: string): string | undefined {
   const linkTags = html.match(/<link\b[^>]*>/gi) ?? [];
   for (const tag of linkTags) {
     const rel = extractAttribute(tag, "rel");
@@ -155,7 +155,7 @@ function normalizeComparableUrl(url: string): string | null {
   }
 }
 
-export function isSelfReferencingCanonical(params: {
+function isSelfReferencingCanonical(params: {
   pageUrl: string;
   canonicalUrl?: string;
 }): boolean {

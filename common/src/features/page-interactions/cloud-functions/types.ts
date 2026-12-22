@@ -37,7 +37,7 @@ export type GetAgentReferenceContextInput = {
   contentIds: string[];
 };
 
-export type AgentSourceChunk = {
+type AgentSourceChunk = {
   contentEntityId: string;
   text: string;
   url: string;
@@ -176,7 +176,7 @@ export interface SaveContentOutput {
   isNew: boolean;
   jobId?: string;
 }
-export type SaveContentFetchedImage = {
+type SaveContentFetchedImage = {
   bytesBase64: string;
   mimeType: string;
   fileName?: string;

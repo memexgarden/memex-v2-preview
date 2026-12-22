@@ -83,7 +83,6 @@ export { detectContentType } from "@app/common/utils/url-utils/detect-content-ty
 export {
   getLinkedInPostIdFromUrl,
   getLinkedInProfileIdFromUrl,
-  getLinkedInCompanyIdFromUrl,
   getCanonicalLinkedInCompanyUrl,
   getAbsoluteLinkedInPostUrlFromRelativeUrl,
 } from "@app/common/utils/url-utils/linkedin-url";
@@ -110,7 +109,7 @@ export interface GetContentEntityUrlOptions {
   getRelatedContentIds?: (id: string) => string[] | undefined;
 }
 
-export function getClaudeChatThreadIdFromUrl(url: string): string | undefined {
+function getClaudeChatThreadIdFromUrl(url: string): string | undefined {
   try {
     const parsedUrl = new URL(url);
     const hostname = parsedUrl.hostname.toLowerCase();

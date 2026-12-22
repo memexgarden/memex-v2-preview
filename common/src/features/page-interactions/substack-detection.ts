@@ -4,12 +4,6 @@ import {
   parseHttpUrl,
 } from "@app/common/utils/url-utils/substack-url";
 
-export {
-  isSubstackPublicationHost,
-  isSubstackPostPath,
-  isSubstackPublicationPostUrl,
-} from "@app/common/utils/url-utils/substack-url";
-
 function getTagAttribute(tag: string, attributeName: string): string | null {
   const attributeMatch = tag.match(
     new RegExp(`${attributeName}\\s*=\\s*["']([^"']+)["']`, "i"),
@@ -85,7 +79,7 @@ function isSubstackCdnUrl(value: string | null | undefined): boolean {
   return parsedUrl.hostname.toLowerCase() === "substackcdn.com";
 }
 
-export function hasSubstackHtmlEvidence(html: string | null | undefined) {
+function hasSubstackHtmlEvidence(html: string | null | undefined) {
   if (!html) {
     return false;
   }

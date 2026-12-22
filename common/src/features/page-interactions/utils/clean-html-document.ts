@@ -24,7 +24,7 @@ type HtmlCleanerNode = {
   remove(): void;
 };
 
-export type HtmlCleanerElement = HtmlCleanerNode & {
+type HtmlCleanerElement = HtmlCleanerNode & {
   tagName: string;
   attributes: HtmlCleanerAttributeList;
   getAttribute(name: string): string | null;
