@@ -82,6 +82,12 @@ export interface ImportExpression extends Node {
   source: { type: string; value: string };
 }
 
+/** `import("./types.js").Note` in a type. */
+export interface ImportType extends Node {
+  source: { value: string };
+  qualifier?: AstNode | null;
+}
+
 export interface CallExpression extends Node {
   callee: AstNode;
   arguments: AstNode[];
@@ -169,7 +175,7 @@ export interface Visitors {
   TSTypeReference?(node: TypeReference): void;
   TSInterfaceDeclaration?(node: AstNode & { body: { body: AstNode[] } }): void;
   TSTypeAliasDeclaration?(node: AstNode & { typeAnnotation: AstNode }): void;
-  TSImportType?(node: AstNode & { source?: AstNode }): void;
+  TSImportType?(node: ImportType): void;
   Literal?(node: Literal): void;
   TemplateElement?(node: Template): void;
   JSXAttribute?(node: JsxAttribute): void;
