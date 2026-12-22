@@ -4,6 +4,7 @@ import type {
   WebViewOpenWindowEvent,
   WebViewRenderProcessGoneEvent,
 } from "react-native-webview/lib/WebViewTypes";
+import { MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-browser/services/types";
 import {
   MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
@@ -14,8 +15,7 @@ import {
   MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
   MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
   MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
-  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,

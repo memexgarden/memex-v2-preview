@@ -9,7 +9,7 @@ import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import { MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE } from "./mobile-webview-bridge";
 import { MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE } from "./welcome-screen-helpers";
 import {

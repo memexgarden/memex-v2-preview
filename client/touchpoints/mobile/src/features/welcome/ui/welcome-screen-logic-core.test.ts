@@ -3,7 +3,7 @@ import {
   MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
   MOBILE_SHELL_COLOR_THEME_SYNC_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-messages";
+} from "@app/common/features/mobile-browser/types";
 import {
   assertNoUnexpectedConsoleCalls,
   installExpectedConsoleCallTracker,

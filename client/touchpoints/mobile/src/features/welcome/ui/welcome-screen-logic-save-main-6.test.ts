@@ -6,7 +6,7 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import {
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
   MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   emptyShareIntent,
   setupWelcomeScreenTest,

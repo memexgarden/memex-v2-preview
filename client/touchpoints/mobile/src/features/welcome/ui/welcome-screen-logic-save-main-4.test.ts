@@ -10,7 +10,7 @@ import {
   MOBILE_DASHBOARD_BACK_STATE_MESSAGE_TYPE,
   MOBILE_OVERLAY_BACK_REQUEST_MESSAGE_TYPE,
   MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   setupWelcomeScreenTest,
   webViewMessage,

@@ -1,5 +1,8 @@
-import * as bridge from "../../../../common/src/features/mobile-browser/mobile-browser-bridge";
-import * as page from "../../../../common/src/features/mobile-browser/page-bridge-protocol";
+import {
+  parseMobileBrowserBridgeMessage,
+  parseMobilePageBridgeMessage,
+} from "../../../../common/src/features/mobile-browser/mobile-browser-bridge";
+import * as contract from "../../../../common/src/features/mobile-browser/types";
 
 interface ScriptAsset {
   scriptUrl: string;
@@ -53,53 +56,52 @@ export async function open(
   let articlePort: MessagePort;
   function dispatch(port: MessagePort, detail: object) {
     port.postMessage({
-      event: bridge.MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
+      event: contract.MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
       detail,
     });
   }
   function relay(raw: string, fromPage: boolean) {
     if (
       typeof raw !== "string" ||
-      raw.length > page.MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH
+      raw.length > contract.MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH
     )
       return;
     const msg =
-      bridge.parseMobilePageBridgeMessage(raw) ??
-      bridge.parseMobileBrowserBridgeMessage(raw);
+      parseMobilePageBridgeMessage(raw) ?? parseMobileBrowserBridgeMessage(raw);
     if (!msg) return;
     switch (msg.type) {
-      case page.MOBILE_SIDEBAR_READY_MESSAGE_TYPE:
+      case contract.MOBILE_SIDEBAR_READY_MESSAGE_TYPE:
         if (!fromPage) article.src = saved.url;
         break;
-      case bridge.MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE:
+      case contract.MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE:
         if (fromPage)
           dispatch(sidebarPort, {
-            type: page.MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
+            type: contract.MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
             documentKey,
           });
         break;
-      case page.MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE:
+      case contract.MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE:
         if (!fromPage) return;
         sidebar.hidden = false;
         dispatch(sidebarPort, {
           ...msg,
-          type: page.MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE,
+          type: contract.MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE,
         });
         break;
-      case page.MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE:
+      case contract.MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE:
         if (!fromPage) sidebar.hidden = msg.request !== "open";
         break;
-      case bridge.MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE:
-      case bridge.MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE:
-      case bridge.MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE:
+      case contract.MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE:
+      case contract.MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE:
+      case contract.MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE:
         if (fromPage) dispatch(sidebarPort, { ...msg, documentKey });
         else if (
           articlePort &&
-          bridge.getMobilePageBridgeDocumentKey(msg) === documentKey
+          contract.getMobilePageBridgeDocumentKey(msg) === documentKey
         )
           dispatch(articlePort, msg);
         break;
-      case bridge.MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE: {
+      case contract.MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE: {
         if (!fromPage || msg.runtimeVersion !== manifest.version) return;
         const port = articlePort;
         void Promise.all(
@@ -119,12 +121,12 @@ export async function open(
           );
         break;
       }
-      case bridge.MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE:
+      case contract.MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE:
         console.error(msg.context, msg.message);
         if (msg.context?.startsWith("mobile-page-helper:page-tools-"))
           fail(new Error(msg.message));
         break;
-      case bridge.MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE:
+      case contract.MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE:
         throw new Error(msg.error);
     }
   }
@@ -147,7 +149,7 @@ export async function open(
       articlePort = port;
       documentKey = crypto.randomUUID();
       dispatch(sidebarPort, {
-        type: page.MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
+        type: contract.MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
         context: {
           url,
           title: url === saved.url ? saved.title : null,
@@ -165,7 +167,7 @@ export async function open(
       port.postMessage({ source: core, runtimeVersion: manifest.version });
     }
   });
-  sidebar.src = page.MOBILE_SIDEBAR_PAGE_PATH;
+  sidebar.src = contract.MOBILE_SIDEBAR_PAGE_PATH;
   document.body.append(article, sidebar);
   await loaded;
 }

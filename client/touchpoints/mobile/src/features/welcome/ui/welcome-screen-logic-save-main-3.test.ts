@@ -7,7 +7,7 @@ import type {
   WebViewRenderProcessGoneEvent,
 } from "react-native-webview/lib/WebViewTypes";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { MOBILE_WEBVIEW_READY_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { MOBILE_WEBVIEW_READY_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
 import {
   setupWelcomeScreenTest,
   webViewMessage,

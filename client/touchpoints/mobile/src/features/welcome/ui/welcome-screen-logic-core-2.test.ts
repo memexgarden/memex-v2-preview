@@ -2,7 +2,7 @@ import type { WebViewNavigationEvent } from "react-native-webview/lib/WebViewTyp
 import {
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
   MOBILE_SHELL_COLOR_THEME_SYNC_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-messages";
+} from "@app/common/features/mobile-browser/types";
 import {
   assertNoUnexpectedConsoleCalls,
   installExpectedConsoleCallTracker,

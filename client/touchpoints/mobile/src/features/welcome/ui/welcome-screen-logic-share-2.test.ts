@@ -1,5 +1,5 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 import {
   emptyShareIntent,

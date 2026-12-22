@@ -47,8 +47,6 @@ import {
   type MobilePageBridgeMessage,
 } from "./types";
 
-export * from "./mobile-browser-messages";
-
 function withDocumentKey<T extends object>(
   message: T,
   documentKey: unknown,

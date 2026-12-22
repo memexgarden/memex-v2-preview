@@ -6,7 +6,7 @@ import {
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_SHELL_COLOR_THEME_CHANGED_EVENT,
   MOBILE_SHELL_RPC_MODULE_NAME,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,

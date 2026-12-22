@@ -8,7 +8,7 @@ import {
   MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
   MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
   MOBILE_WEBVIEW_READY_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   emptyShareIntent,
   setupWelcomeScreenTest,

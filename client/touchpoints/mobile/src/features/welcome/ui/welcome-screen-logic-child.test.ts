@@ -8,7 +8,7 @@ import type {
 import {
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   setupWelcomeScreenTest,
   webViewMessage,
