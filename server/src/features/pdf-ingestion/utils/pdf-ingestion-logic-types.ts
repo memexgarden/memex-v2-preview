@@ -119,16 +119,6 @@ export type PdfFinalizeJobOptions = PdfStageDependencies & {
   jobId: string;
   usageDelta?: PdfLlmUsage;
 };
-export type PdfLaneOptions = {
-  lane: PdfPageLane;
-  claimPageJobs(input: {
-    lane: PdfPageLane;
-    limit: number;
-  }): Promise<PdfClaimedPageRow[]>;
-  processPageJob(row: PdfClaimedPageRow): Promise<PdfLlmUsage>;
-  applyPageOutcomes(input: PdfPageOutcomes): Promise<void>;
-  pageJobMaxAttempts: number;
-};
 export type PdfInitializeSourceOptions = PdfStageDependencies & {
   payload: PdfIngestionInitializeInput;
   pageJobMaxAttempts?: number;
