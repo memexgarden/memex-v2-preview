@@ -48,6 +48,7 @@ export function createAutoTaggingLogicKit(options: {
   entity?: Partial<AutoTaggingContentEntityRow> | null;
   contentTagIds?: string[];
   answers?: Record<string, AiAnswer | null>;
+  repeatAnswers?: boolean;
   aiService?: "none" | "per-user";
 }) {
   const calls: Array<[name: string, input: unknown]> = [];
@@ -91,21 +92,24 @@ export function createAutoTaggingLogicKit(options: {
   const aiService: AutoTaggingAiServiceInterface = {
     classifyTags: async (input) => {
       classifyInputs.push(input);
-      return input.tags.flatMap<AutoTagClassificationResult[number]>((tag) => {
-        const answer = options.answers?.[tag.prompt];
-        return answer === null
-          ? []
-          : [
-              {
-                taskId: tag.taskId,
-                ruleId: tag.ruleId,
-                shouldApply: false,
-                confidence: -1,
-                reason: "",
-                ...answer,
-              },
-            ];
-      });
+      const results = input.tags.flatMap<AutoTagClassificationResult[number]>(
+        (tag) => {
+          const answer = options.answers?.[tag.prompt];
+          return answer === null
+            ? []
+            : [
+                {
+                  taskId: tag.taskId,
+                  ruleId: tag.ruleId,
+                  shouldApply: false,
+                  confidence: -1,
+                  reason: "",
+                  ...answer,
+                },
+              ];
+        },
+      );
+      return options.repeatAnswers ? [...results, ...results] : results;
     },
   };
   const serviceUserIds: string[] = [];

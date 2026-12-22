@@ -17,10 +17,12 @@ import {
 } from "../storage/auto-tagging-storage";
 import {
   buildAiContext,
-  collectAiPromptTasks,
   estimateFullContentUsageMicros,
+} from "./ai-prompt-context";
+import {
+  collectAiPromptTasks,
   legacyRuleToConditionExpression,
-} from "../logic/auto-tagging-logic";
+} from "./rule-conditions";
 import { runAutoTaggingForContentEntity } from "./run-auto-tagging";
 import {
   listBackfillCandidates,

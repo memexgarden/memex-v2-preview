@@ -61,7 +61,7 @@ describe("AutoTaggingLogic conditions", () => {
     const kit = createAutoTaggingLogicKit({
       rules: [
         rule("open", {
-          condition_expression: group("AND", tag("present"), ai("systems")),
+          condition_expression: group("AND", tag("present"), ai(" systems ")),
         }),
         rule("closed", {
           condition_expression: group("AND", tag("missing"), ai("closed")),
@@ -161,7 +161,7 @@ describe("AutoTaggingLogic writes", () => {
     const kit = createAutoTaggingLogicKit({
       rules: [
         rule("low", {
-          add_tag_ids: ["shared"],
+          add_tag_ids: ["shared", "low"],
           condition_expression: group("OR", ai("one"), ai("two")),
         }),
         rule("high", {
@@ -201,7 +201,12 @@ describe("AutoTaggingLogic writes", () => {
 
     const result = await kit.apply();
 
-    expect(result.appliedTagIds).toEqual(["shared", "extra", "tag-view-hit"]);
+    expect(result.appliedTagIds).toEqual([
+      "shared",
+      "low",
+      "extra",
+      "tag-view-hit",
+    ]);
     const target = { userId: USER_ID, contentEntityId: CONTENT_ID };
     expect(kit.calls).toEqual([
       ["removeTags", { ...target, tagIds: ["tag-view-miss"] }],
@@ -233,10 +238,11 @@ describe("AutoTaggingLogic writes", () => {
         "addTags",
         {
           ...target,
-          tagIds: ["shared", "extra", "tag-view-hit"],
-          tagConfidences: { shared: 5, extra: 5, "tag-view-hit": 4 },
+          tagIds: ["shared", "low", "extra", "tag-view-hit"],
+          tagConfidences: { shared: 5, low: 3, extra: 5, "tag-view-hit": 4 },
           tagReasons: {
             shared: "three",
+            low: "two",
             extra: "three",
             "tag-view-hit": "four",
           },
@@ -292,6 +298,11 @@ describe("AutoTaggingLogic failures", () => {
     [
       "a rule that AI did not evaluate",
       { rules: aiRules, answers: { systems: null } },
+      "Auto-tagging did not evaluate every applicable AI rule",
+    ],
+    [
+      "a rule that AI evaluated twice",
+      { rules: aiRules, repeatAnswers: true },
       "Auto-tagging did not evaluate every applicable AI rule",
     ],
   ])("fails for %s and writes nothing", async (_name, options, message) => {
