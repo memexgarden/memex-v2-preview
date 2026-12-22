@@ -158,8 +158,15 @@ describe("the content of a result", () => {
               type: "video",
               original_url: "https://example.com/2.mp4",
               transcript: {
-                en: [segment("The second video.", 0, "Ada")],
-                speakers: undefined,
+                en: [
+                  segment("Do you like rye?", 0, "0"),
+                  segment("I do.", 10, "1"),
+                  segment("Very much.", 12, "1"),
+                ],
+                speakerIds: {
+                  "0": { candidates: [{ name: " " }, { name: "Ada" }] },
+                  "1": { candidates: [] },
+                },
               },
             },
             { type: "video", original_url: "https://example.com/3.mp4" },
@@ -180,7 +187,9 @@ describe("the content of a result", () => {
         },
         {
           "transcriptChunks": [
-            "The second video.",
+            "Ada: Do you like rye?",
+            "I do.",
+            "Very much.",
           ],
           "type": "video",
         },
@@ -329,7 +338,7 @@ describe("the notes of a result", () => {
     text: "Try this",
     content: doc(
       paragraph(text("Try this"), { type: "hardBreak" }, text("today")),
-      { type: "memex-reference", attrs: { selectorId: " selector " } },
+      { type: "memex-reference", attrs: { selectorId: "selector" } },
       paragraph(text("Then compare with")),
       { type: "memex-reference", attrs: { contentId: "post" } },
     ),
@@ -344,21 +353,30 @@ describe("the notes of a result", () => {
   const reply: Entity = {
     id: "reply",
     type: "annotation",
-    text: "It worked",
+    // The reply lost the address of its reference, so its own post is shown.
+    content: doc(
+      paragraph(text("It worked")),
+      { type: "memex-reference" },
+      {
+        type: "memex-reference",
+        attrs: { contentId: "removed" },
+      },
+    ),
   };
-  const library = [selector, video, sourcePost, reply];
+  const otherNote: Entity = { id: "other", type: "annotation", text: "Other" };
+  const library = [selector, video, sourcePost, reply, otherNote];
 
   test("a note keeps the order of its words and its references", async () => {
     const [result] = await build({
       results: [note],
       library,
       references: {
-        note: ["selector", "post", { id: "reply", type: "reply" }],
-        reply: [{ id: "note", type: "reply" }],
+        note: ["selector", "post", "other", { id: "reply", type: "reply" }],
+        reply: ["post"],
       },
     });
 
-    expect(result.url).toBe("https://www.youtube.com/watch?v=abc");
+    expect(result.url).toBe("https://youtube.com/watch?v=abc");
     expect(result.text).toMatchInlineSnapshot(`
       "annotation:
         blocks:
@@ -390,18 +408,28 @@ describe("the notes of a result", () => {
               blocks:
                 - kind: commentary
                   text: |
-                    It worked"
+                    It worked
+                - kind: reference
+                  type: "linkedin"
+                  url: "https://linkedin.com/posts/1"
+                  title: "A post"
+                  content: "Rye & wheat""
     `);
-    expect(Object.keys(result.references ?? {})).toEqual([
-      "https://www.youtube.com/watch?v=abc&t=65",
-      "https://linkedin.com/posts/1",
+    expect(
+      Object.entries(result.references ?? {}).map(([url, { type }]) => [
+        type,
+        url,
+      ]),
+    ).toEqual([
+      ["selector", "https://www.youtube.com/watch?v=abc&t=65"],
+      ["linkedin", "https://linkedin.com/posts/1"],
     ]);
   });
 
   test("a page has its notes and the posts that share it", async () => {
     const [result] = await build({
       results: [page],
-      library: [{ ...reply, id: "note" }, sourcePost],
+      library: [{ ...otherNote, id: "note" }, sourcePost],
       references: { page: ["note", "post", "missing"] },
     });
 
@@ -414,7 +442,7 @@ describe("the notes of a result", () => {
   blocks:
     - kind: commentary
       text: |
-        It worked`,
+        Other`,
       },
     ]);
     expect(result.references).toEqual({
@@ -430,7 +458,7 @@ describe("the notes of a result", () => {
 
   test("a matching note goes to the result of its page", async () => {
     const results = await build({
-      results: [{ ...reply, id: "note" }, page],
+      results: [{ ...otherNote, id: "note" }, page],
       references: { note: ["page"] },
     });
 
