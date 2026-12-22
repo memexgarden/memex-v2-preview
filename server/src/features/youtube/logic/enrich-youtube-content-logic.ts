@@ -6,18 +6,13 @@ import type {
 } from "../../core/handlers/types";
 import type { EnrichYoutubeContentInput } from "../types";
 import type {
-  VideoMediaEntry,
   YoutubeContentEntity,
   YoutubeVideoContentType,
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment as StorageTranscriptSegment } from "@app/common/features/transcript-display/types";
-import type {
-  TranscriptSegment,
-  YoutubeVideoInfo,
-} from "@app/common/features/youtube/types";
+import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import {
-  extractPrimaryYoutubeVideoEntry,
   getYoutubePrimarySummaryMap,
   getYoutubePrimaryTranscriptMap,
   updatePrimaryYoutubeVideoEntry,
@@ -25,7 +20,6 @@ import {
 import {
   normalizeLocalizedSummaryMap,
   normalizeLocalizedTranscriptMap,
-  selectPreferredLocalizedValue,
   selectPreferredLocalizedTranscriptValue,
 } from "@app/common/features/youtube/utils/localized-metadata";
 import {
@@ -39,12 +33,21 @@ import { ensureYoutubeChannelSaved } from "../utils/ensure-youtube-channel-saved
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
 import {
   createDeferredEnrichContentResult,
-  type EnrichContentResult,
   type RecoverableEnrichContentOutput,
+  type EnrichContentResult,
 } from "../../core/utils/deferred-enrichment";
+import {
+  analyzeYoutubeThumbnail,
+  hasMissingYoutubeThumbnailDescription,
+} from "../utils/youtube-thumbnail-description";
+import {
+  ENRICHMENT_DONE_STATUS,
+  mergeYoutubeCompletionMetadata,
+  persistYoutubeMetadataUpdates,
+  updateYoutubeEntityMetadata,
+} from "../utils/youtube-metadata-updates";
 
 type EnrichYoutubeContentOutput = RecoverableEnrichContentOutput;
-const ENRICHMENT_DONE_STATUS = "enrichment-done";
 
 function toNumber(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -65,67 +68,6 @@ function toYoutubeMetadata(metadata: unknown): Partial<YoutubeContentEntity> {
   }
 
   return metadata as Partial<YoutubeContentEntity>;
-}
-
-async function updateYoutubeEntityMetadata(params: {
-  deps: FunctionHandlerDeps;
-  entityId: string;
-  youtubeId: string;
-  contentType?: YoutubeVideoContentType;
-  baseMetadata: Partial<YoutubeVideoLikeContentEntity>;
-  updates: Partial<YoutubeVideoLikeContentEntity>;
-  markDone?: boolean;
-}): Promise<void> {
-  const metadataPatch: Partial<YoutubeVideoLikeContentEntity> = {
-    ...params.updates,
-  };
-
-  if (Object.keys(metadataPatch).length === 0 && params.markDone === false) {
-    return;
-  }
-
-  try {
-    if (Object.keys(metadataPatch).length > 0) {
-      await params.deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: params.entityId,
-        patch: metadataPatch as Record<string, unknown>,
-      });
-    }
-    if (params.markDone !== false) {
-      await params.deps.storage.pageInteractions.setContentEntityMetadataStatus(
-        {
-          contentEntityId: params.entityId,
-          status: ENRICHMENT_DONE_STATUS,
-        },
-      );
-    }
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !error.message.includes(
-        `Content entity not found for id ${params.entityId}`,
-      )
-    ) {
-      throw error;
-    }
-
-    const baseMetadata = { ...params.baseMetadata };
-    delete (baseMetadata as Record<string, unknown>).status;
-    const restoredMetadata = {
-      ...baseMetadata,
-      ...params.updates,
-    };
-
-    await params.deps.storage.youtube.upsertVideoContentEntity({
-      id: params.entityId,
-      type: params.contentType ?? "youtube",
-      externalId: params.youtubeId,
-      metadata: restoredMetadata as Record<string, unknown>,
-      ...(params.markDone !== false
-        ? { lifecycleStatus: ENRICHMENT_DONE_STATUS }
-        : {}),
-    });
-  }
 }
 
 function toRuntimeTranscript(
@@ -161,157 +103,6 @@ function hasAnySummaryText(
   });
 
   return Object.values(summaryMap).some((value) => value.trim().length > 0);
-}
-
-async function persistYoutubeMetadataUpdates(params: {
-  deps: FunctionHandlerDeps;
-  entityId: string;
-  youtubeId: string;
-  contentType?: YoutubeVideoContentType;
-  baseMetadata: Partial<YoutubeVideoLikeContentEntity>;
-  pendingUpdates: Partial<YoutubeVideoLikeContentEntity>;
-  markDone?: boolean;
-}): Promise<boolean> {
-  if (Object.keys(params.pendingUpdates).length === 0) {
-    return false;
-  }
-
-  await updateYoutubeEntityMetadata({
-    deps: params.deps,
-    entityId: params.entityId,
-    youtubeId: params.youtubeId,
-    contentType: params.contentType,
-    baseMetadata: params.baseMetadata,
-    updates: params.pendingUpdates,
-    markDone: params.markDone,
-  });
-
-  return true;
-}
-
-function hasMissingYoutubeThumbnailDescription(
-  metadata: Partial<YoutubeContentEntity>,
-): boolean {
-  const thumbnail = extractPrimaryYoutubeVideoEntry(metadata)?.thumbnail;
-  return Boolean(
-    thumbnail?.original_url?.trim() &&
-    thumbnail.asset_id?.trim() &&
-    !thumbnail.description?.trim().length,
-  );
-}
-
-async function analyzeYoutubeThumbnail(params: {
-  deps: FunctionHandlerDeps;
-  entityId: string;
-  youtubeId: string;
-  metadata: Partial<YoutubeContentEntity>;
-}): Promise<{
-  media: YoutubeContentEntity["media"] | undefined;
-  updated: boolean;
-  error?: string;
-}> {
-  const thumbnail = extractPrimaryYoutubeVideoEntry(params.metadata)?.thumbnail;
-  if (
-    !params.deps.services.openRouter ||
-    !thumbnail?.original_url?.trim() ||
-    thumbnail.description?.trim().length
-  ) {
-    return {
-      media: params.metadata.media,
-      updated: false,
-    };
-  }
-
-  try {
-    const description =
-      await params.deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({
-        sourceUrl: thumbnail.original_url,
-      });
-    if (!description) {
-      return {
-        media: params.metadata.media,
-        updated: false,
-      };
-    }
-
-    return {
-      media: updatePrimaryYoutubeVideoEntry(
-        params.metadata,
-        (currentVideo) => ({
-          type: "video",
-          ...currentVideo,
-          thumbnail: {
-            type: "image",
-            ...currentVideo?.thumbnail,
-            description,
-          },
-        }),
-      ),
-      updated: true,
-    };
-  } catch (error) {
-    reportYoutubeEnrichmentIssue({
-      backendSentry: params.deps.services.backendSentry,
-      error,
-      stage: "analyze-thumbnail",
-      entityId: params.entityId,
-      youtubeId: params.youtubeId,
-      userId: params.deps.userId,
-    });
-    return {
-      media: params.metadata.media,
-      updated: false,
-      error: `Failed to analyze YouTube thumbnail: ${await getErrorMessage(error)}`,
-    };
-  }
-}
-
-function mergeYoutubeCompletionMetadata(params: {
-  baseMetadata: Partial<YoutubeContentEntity>;
-  overlayMetadata: Partial<YoutubeContentEntity>;
-}): Partial<YoutubeContentEntity> {
-  const mergedMetadata: Partial<YoutubeContentEntity> = {
-    ...params.baseMetadata,
-    ...params.overlayMetadata,
-  };
-  const baseVideo = extractPrimaryYoutubeVideoEntry(params.baseMetadata);
-  const overlayVideo = extractPrimaryYoutubeVideoEntry(params.overlayMetadata);
-
-  if (!baseVideo && !overlayVideo) {
-    return mergedMetadata;
-  }
-
-  return {
-    ...mergedMetadata,
-    media: updatePrimaryYoutubeVideoEntry(
-      {
-        ...params.baseMetadata,
-        media: params.baseMetadata.media ?? params.overlayMetadata.media,
-      },
-      (currentVideo) => ({
-        type: "video",
-        ...currentVideo,
-        ...overlayVideo,
-        thumbnail:
-          currentVideo?.thumbnail != null || overlayVideo?.thumbnail != null
-            ? {
-                type: "image",
-                ...(currentVideo?.thumbnail ?? {}),
-                ...(overlayVideo?.thumbnail ?? {}),
-              }
-            : undefined,
-        transcript:
-          currentVideo?.transcript || overlayVideo?.transcript
-            ? {
-                ...(currentVideo?.transcript ?? {}),
-                ...(overlayVideo?.transcript ?? {}),
-              }
-            : undefined,
-        summary: currentVideo?.summary ?? overlayVideo?.summary,
-        summary_data: currentVideo?.summary_data ?? overlayVideo?.summary_data,
-      }),
-    ),
-  };
 }
 
 async function executeEnrichYoutubeContent({
