@@ -132,7 +132,7 @@ export function resolveStripeConfig(): {
   };
 }
 
-export async function createStripeService(config?: {
+async function createStripeService(config?: {
   secretKey: string;
   logger: BackendServicesModules["logger"];
 }) {

@@ -124,9 +124,6 @@ const getContentEnrichmentTiming = memoizeSyncFactory(
   readContentEnrichmentTiming,
 );
 
-export const getMediaTranscriptionTimingLogs = (): boolean =>
-  getContentEnrichmentTiming().transcription;
-
 export function createBackendWorkflows(
   deps: BackendLogicDeps & {
     imageUploadStorage?: ImagesStorageInterface;
@@ -353,7 +350,7 @@ export function createBackendWorkflows(
       searchContentApi,
     }),
     contentEnrichmentTiming: getContentEnrichmentTiming(),
-    mediaTranscriptionTimingLogs: getMediaTranscriptionTimingLogs(),
+    mediaTranscriptionTimingLogs: getContentEnrichmentTiming().transcription,
     onboardingWorkflow: new OnboardingLogic({
       storage: {},
       services: {},
@@ -510,7 +507,3 @@ export function bindSearchHandlerWorkflows(
 }
 
 export { createNamedEntityIndexingWorkflow } from "./create-named-entity-indexing-workflow";
-export {
-  createTwitterMediaBackfillWorkflow,
-  createV1SubscriberBackfillWorkflow,
-} from "./create-backfill-workflows";
