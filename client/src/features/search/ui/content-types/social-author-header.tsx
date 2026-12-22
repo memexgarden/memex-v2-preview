@@ -11,7 +11,7 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { HighlightedText } from "../result-cards/utils";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ResultCardTitleSkeleton } from "./result-card-skeletons";
 const trimNonEmptyString = (value?: string | null): string | undefined => {
   if (typeof value !== "string") {

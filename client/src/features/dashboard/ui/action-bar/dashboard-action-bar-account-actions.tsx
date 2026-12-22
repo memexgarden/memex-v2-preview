@@ -14,7 +14,6 @@ import {
   getTotalUsageBalanceMicros,
 } from "@app/common/features/entitlements/utils/usage-balance";
 import { MessagesSquareIcon, SettingsIcon, XIcon } from "@/features/icons";
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import { useResolvedImageCandidateWithBgModules } from "@/features/image-support/ui/use-resolved-image-candidate";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { useUIContext } from "@/ui-scripts/context-provider";
@@ -113,9 +112,15 @@ export const DashboardActionBarAccountActions = ({
             <Button
               onClick={onOpenSettings}
               onMouseEnter={() =>
-                preloadSettingsUI(context.bgModules.errorHandling)
+                context.uiCapabilities.dashboard.preloadSettings(
+                  context.bgModules.errorHandling,
+                )
               }
-              onFocus={() => preloadSettingsUI(context.bgModules.errorHandling)}
+              onFocus={() =>
+                context.uiCapabilities.dashboard.preloadSettings(
+                  context.bgModules.errorHandling,
+                )
+              }
               variant={"ghost"}
               size="icon-xl"
               aria-label="Settings"

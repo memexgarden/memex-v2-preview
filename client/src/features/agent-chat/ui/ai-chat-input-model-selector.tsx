@@ -3,7 +3,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { ChevronDownIcon } from "@/features/icons";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { formatAIChatModelNameWithoutProviderPrefix } from "../utils/model-provider-display";
+import { formatAIChatModelNameWithoutProviderPrefix } from "../types";
 import type {
   AIChatComposerLogic,
   AIChatComposerState,

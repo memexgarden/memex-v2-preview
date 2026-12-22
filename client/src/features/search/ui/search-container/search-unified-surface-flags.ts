@@ -7,7 +7,7 @@ import type { SearchComponentInnerProps } from "./search-component-props";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import type { getSearchFilterAndShareFlags } from "./search-filter-and-share-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
-import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 
 type GetUnifiedSurfaceAndPromoFlagsInputs = {

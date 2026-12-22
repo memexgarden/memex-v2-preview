@@ -17,14 +17,3 @@ export function normalizeAIChatModelProviderId(provider: string): string {
     provider.startsWith("~") ? provider.slice(1) : provider
   ).toLowerCase();
 }
-
-export function formatAIChatModelNameWithoutProviderPrefix(
-  name: string,
-): string {
-  const trimmedName = name.trim();
-  const separatorIndex = trimmedName.indexOf(": ");
-
-  return separatorIndex >= 0
-    ? trimmedName.slice(separatorIndex + 2)
-    : trimmedName;
-}

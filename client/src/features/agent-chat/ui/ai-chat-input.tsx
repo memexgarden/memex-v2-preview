@@ -2,7 +2,7 @@ import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/dev
 import { Suspense, forwardRef, type CSSProperties } from "react";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { MemexEditor, MemexEditorRef } from "@/features/editor/ui";
+import type { MemexEditorRef } from "@/features/editor/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -18,9 +18,10 @@ import { EditorVoiceInputTrigger } from "@/features/voice-input/ui/editor-voice-
 import { AIChatComposerVoiceFooter } from "./composer-voice-footer";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
-  InlineReferenceSearchComponent,
-  InlineTagPickerComponent,
-} from "./inline-composer-pickers";
+  MemexEditor,
+  SearchComponent,
+  TagPicker,
+} from "@/ui-scripts/ui-capabilities";
 import { AtSignIcon, GlobeIcon, HashIcon } from "@/features/icons";
 import { AIChatInputModelSelector } from "./ai-chat-input-model-selector";
 import { AIChatInputPrimaryAction } from "./ai-chat-input-primary-action";
@@ -120,7 +121,7 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
         </LazyTooltip>
         {!props.readOnly && props.isSearchOpen && (
           <Suspense fallback={null}>
-            <InlineReferenceSearchComponent
+            <SearchComponent
               displayContext={"overlay-select"}
               editorInstanceId={props.editorId}
               maxExpandedResultCardHeight={"80vh"}
@@ -185,7 +186,7 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
         </LazyTooltip>
         {!props.readOnly && props.isTagPickerOpen && (
           <Suspense fallback={null}>
-            <InlineTagPickerComponent
+            <TagPicker
               targetRef={composerState.addTagButtonElement}
               onSelect={(tag) => {
                 props.onTagPickerToggle?.(false);

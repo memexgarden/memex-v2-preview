@@ -121,18 +121,6 @@ export const INSTAGRAM_INTEGRATION_DESCRIPTIONS: Record<
   share: "Save Instagram posts and reels you share.",
   save: "Save Instagram posts and reels you save.",
 };
-export const AI_RUNTIME_PROVIDER_LABELS: Record<
-  AiProviderConnectionSummary["provider"],
-  string
-> = {
-  codex: "ChatGPT",
-  claude: "Claude",
-  grok: "Grok",
-  muse: "Muse Code",
-  kimi: "Kimi",
-  qwen: "Qwen",
-  openrouter: "OpenRouter",
-};
 export const AI_RUNTIME_PROVIDER_ICONS: Record<
   AiRuntimeProvider | "openrouter",
   IconKeys

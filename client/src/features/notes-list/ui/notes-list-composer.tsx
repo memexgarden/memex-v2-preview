@@ -15,7 +15,7 @@ import { NotesListLogic } from "../notes-list-logic";
 import type { AnnotationRelatedAnnotationsFilter } from "../types";
 import { NotesListViewLogic } from "../notes-list-view-logic";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { AnnotationEditor } from "@/features/annotations/ui/annotation-editor";
+import { AnnotationEditor } from "@/ui-scripts/ui-capabilities";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import type { IconSource } from "@/features/icons/types";
 import { SourceIcon } from "@/features/icons/source-icon";

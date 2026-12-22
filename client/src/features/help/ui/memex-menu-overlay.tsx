@@ -14,9 +14,9 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { getHostedMemexUrl } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { MemexMenuOverlayLogic } from "./memex-menu-overlay-logic";
 import {
-  AddCreditsView,
   CreditsLine,
   DOWNLOAD_LINKS,
   MemexHelpView,
@@ -61,6 +61,7 @@ export const MemexMenuOverlay: FC<MemexMenuOverlayProps> = ({
     openChatWithUsInHelpView = false,
     onLogout,
   } = contentProps;
+  const { entitlements } = useUICapabilities();
   const { logic, state } = useLogic({
     LogicClass: MemexMenuOverlayLogic,
     deps: {
@@ -101,7 +102,7 @@ export const MemexMenuOverlay: FC<MemexMenuOverlayProps> = ({
           initialFocus={false}
           className={"w-80"}
         >
-          <AddCreditsView onBack={logic.showMenu} />
+          <entitlements.AddCreditsView onBack={logic.showMenu} />
         </PopoverPopup>
       </Popover>
     );

@@ -5,8 +5,8 @@ import {
 } from "@/features/core/ui/coss/dialog";
 import { OverlayDialog } from "@/features/core/ui/components/overlay-dialog";
 import type { useOverlay } from "@/features/core/ui/components/overlay";
-import type { FullScreenOverlayRegistry } from ".";
-import type { FullScreenOverlayState } from "./state";
+import type { FullScreenOverlayRegistry } from "@/features/core/ui/full-screen-overlay-context";
+import type { FullScreenOverlayState } from "../../types";
 
 export interface FullScreenOverlayFrameProps {
   overlay: NonNullable<FullScreenOverlayState>;

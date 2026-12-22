@@ -6,14 +6,17 @@ import {
 } from "@/features/ui-environment/device-info";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { PromptTemplateComposerLogic } from "./prompt-template-composer-logic";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
+import {
+  MemexEditor,
+  SearchComponent,
+  TagPicker,
+} from "@/ui-scripts/ui-capabilities";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { MemexEditor } from "@/features/editor/ui";
 import {
   type AIChatSelectedModel,
   AI_CHAT_AUTO_MODEL_ID,
@@ -24,10 +27,9 @@ import {
 } from "@/features/shared-composer/ui/composer";
 import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
 import {
-  AIChatModelSelectorDropdown,
-  formatModelSelectorLabel,
+  formatAIChatModelNameWithoutProviderPrefix,
   type AIChatModelPickerSource,
-} from "@/features/agent-chat/ui/model-controls";
+} from "@/features/agent-chat/types";
 import type {
   ContentEntity,
   TagEntity,
@@ -35,42 +37,6 @@ import type {
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { AtSignIcon, HashIcon } from "@/features/icons";
-
-type InlineReferenceSearchComponentModule = {
-  default: (typeof import("@/features/search/ui/search-container"))["SearchComponent"];
-};
-type InlineTagPickerComponentModule = {
-  default: (typeof import("@/features/tag-picker/ui"))["TagPicker"];
-};
-let inlineReferenceSearchComponentPromise: Promise<InlineReferenceSearchComponentModule> | null =
-  null;
-let inlineTagPickerComponentPromise: Promise<InlineTagPickerComponentModule> | null =
-  null;
-const loadInlineReferenceSearchComponent =
-  (): Promise<InlineReferenceSearchComponentModule> => {
-    inlineReferenceSearchComponentPromise ??=
-      import("@/features/search/ui/search-container").then((module) => ({
-        default: module.SearchComponent,
-      }));
-
-    return inlineReferenceSearchComponentPromise;
-  };
-const loadInlineTagPickerComponent =
-  (): Promise<InlineTagPickerComponentModule> => {
-    inlineTagPickerComponentPromise ??= import("@/features/tag-picker/ui").then(
-      (module) => ({
-        default: module.TagPicker,
-      }),
-    );
-
-    return inlineTagPickerComponentPromise;
-  };
-const InlineReferenceSearchComponent = lazySurface(
-  async () => (await loadInlineReferenceSearchComponent()).default,
-);
-const InlineTagPickerComponent = lazySurface(
-  async () => (await loadInlineTagPickerComponent()).default,
-);
 
 /** The picker row that clears the template's model: it uses the chat's. */
 const PROMPT_TEMPLATE_CHAT_MODEL_OPTION: AIChatSelectedModel = {
@@ -119,6 +85,7 @@ export const PromptTemplateComposer = forwardRef<
   );
 
   const context = useUIContext();
+  const { AIChatModelSelectorDropdown } = context.uiCapabilities.agentChat;
   const globalState = useLogicState(context.globalLogic);
   const isMobile = globalState.isMobile;
   const logicInputs2 = {
@@ -161,7 +128,7 @@ export const PromptTemplateComposer = forwardRef<
   const selectedModelName =
     selectedModel?.name?.trim() || props.selectedModelName?.trim();
   const selectedModelLabel = selectedModelName
-    ? formatModelSelectorLabel(selectedModelName)
+    ? formatAIChatModelNameWithoutProviderPrefix(selectedModelName)
     : "Chat model";
 
   const mentionAction = (
@@ -187,7 +154,7 @@ export const PromptTemplateComposer = forwardRef<
       </LazyTooltip>
       {props.editable !== false && props.isSearchOpen ? (
         <Suspense fallback={null}>
-          <InlineReferenceSearchComponent
+          <SearchComponent
             displayContext="overlay-select"
             editorInstanceId={props.editorId}
             maxExpandedResultCardHeight="80vh"
@@ -225,7 +192,7 @@ export const PromptTemplateComposer = forwardRef<
       </LazyTooltip>
       {props.editable !== false && props.isTagPickerOpen ? (
         <Suspense fallback={null}>
-          <InlineTagPickerComponent
+          <TagPicker
             targetRef={addTagButtonElement}
             onSelect={(tag) => {
               props.onTagPickerToggle?.(false);

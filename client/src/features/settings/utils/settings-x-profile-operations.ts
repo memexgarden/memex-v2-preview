@@ -5,9 +5,8 @@ import { generateUUID } from "@app/common/utils/generate-uuid";
 import {
   buildXLinkAuthRelayUrl,
   X_LINK_START_QUERY_PARAM,
-} from "@/features/auth/ui/hosted-oauth-popup";
+} from "@/features/auth/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
-import { consumeOAuthRelayProviderTokenFromWindow } from "@/features/auth/utils/oauth-relay-provider-token";
 import {
   getProfileFromXErrorMessage,
   isMissingLinkedXProfileMetadataError,
@@ -20,7 +19,7 @@ import { getCurrentProfileEditSnapshot } from "./settings-profile-edit-operation
 const HOSTED_X_LINK_POPUP_POLL_INTERVAL_MS = 250;
 
 async function requestLinkedXSession(
-  ctx: Pick<SettingsOperationContext, "deps">,
+  ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
 ): Promise<AuthSessionPayload | null> {
   const requestId = generateUUID();
   const popupUrl = buildXLinkAuthRelayUrl(getMemexUrl("/dashboard"), requestId);
@@ -40,6 +39,11 @@ async function requestLinkedXSession(
     throw new Error("Failed to open X account linking window");
   }
   const relayOrigin = new URL(popupUrl).origin;
+  const relayTokensLoad = ctx
+    .getInputs()
+    .uiCapabilities.auth.loadRelayProviderTokens();
+  // The return of the popup reports a failed load.
+  relayTokensLoad.catch(() => {});
   return new Promise<AuthSessionPayload>((resolve, reject) => {
     let pollId: number | null = null;
     const cleanup = () => {
@@ -94,13 +98,16 @@ async function requestLinkedXSession(
         }
         cleanup();
         popup.close();
-        void ctx.deps.bgModules.auth
-          .refreshIdToken()
-          .then((session) => {
-            const providerTokens = consumeOAuthRelayProviderTokenFromWindow({
-              requestId,
-              windowObject: popup,
-            });
+        void Promise.all([
+          ctx.deps.bgModules.auth.refreshIdToken(),
+          relayTokensLoad,
+        ])
+          .then(([session, relayTokens]) => {
+            const providerTokens =
+              relayTokens.consumeOAuthRelayProviderTokenFromWindow({
+                requestId,
+                windowObject: popup,
+              });
             resolve(
               providerTokens?.providerToken
                 ? {
@@ -134,7 +141,7 @@ async function getCurrentXProviderToken(
 }
 
 async function resolveLinkedXProviderToken(
-  ctx: Pick<SettingsOperationContext, "deps">,
+  ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
 ): Promise<string | null> {
   const linkedSession = await requestLinkedXSession(ctx);
   if (linkedSession?.providerToken) {
@@ -156,6 +163,7 @@ export async function fetchProfileFromX(
     | "getSignal"
     | "getState"
     | "setState"
+    | "getInputs"
     | "runSettingsTask"
   >,
 ) {
@@ -272,6 +280,7 @@ export async function unlinkProfileFromX(
     | "getSignal"
     | "getState"
     | "setState"
+    | "getInputs"
     | "runSettingsTask"
   >,
 ) {

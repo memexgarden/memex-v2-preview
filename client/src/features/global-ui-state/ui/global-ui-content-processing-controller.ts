@@ -6,7 +6,7 @@ import {
 import { AI_RUNTIME_PROVIDERS } from "@app/common/features/ai-runtime/types";
 import type { ContentProcessingAiConnectionUnavailable } from "@app/common/features/page-interactions/types";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import { AI_RUNTIME_PROVIDER_LABELS } from "@/features/settings/ui/constants";
+import { AI_RUNTIME_PROVIDER_LABELS } from "@/features/settings/types";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import type { ContentProcessingJobStatus } from "../types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";

@@ -6,7 +6,7 @@ import type {
 import {
   CHAT_THREAD_MESSAGE_SCHEMA_VERSION,
   createChatThreadAgentState,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "../types";
 import {
   isContentEntityLike,
   isYoutubeSelectorType,

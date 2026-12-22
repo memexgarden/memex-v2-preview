@@ -31,6 +31,7 @@ import type { RpcContext } from "@/features/web-extension-rpc/rpc-context";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
 import { setupContentScriptTestServices } from "@/services/content-script/tests";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import type { AgentChatBackgroundEvent } from "../../logic/types";
 import { AIChatLogic } from "../ai-chat-logic";
@@ -399,6 +400,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     initialInputs: {
       events: globalLogic.events,
       uiCapabilities: createAppUICapabilities(),
+      buildReferenceRuntime,
       displayContext: "dashboard",
       hasUser: true,
       hasAuthSession: true,

@@ -17,7 +17,7 @@ import {
   getYoutubeChannelStoredAvatarUrl,
   getYoutubeChannelStoredBannerUrl,
 } from "../result-cards/youtube-utils";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ProfileCardContent } from "./profile-card";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";

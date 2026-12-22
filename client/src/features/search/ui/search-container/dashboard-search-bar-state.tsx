@@ -3,11 +3,7 @@ import type { SearchComponentInnerProps } from "./search-component-props";
 import { stopSearchInputReactPropagation } from "./search-composer-input";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
-import {
-  buildDashboardImportProgress,
-  filterSaveContentBulkImportProgressByTrigger,
-  isDashboardImportProgressFinished,
-} from "@/features/dashboard/import-progress-model";
+import { isBulkImportRunning } from "@/features/global-ui-state/types";
 import type {
   FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -73,17 +69,10 @@ export const getDashboardSearchBarState = ({
       logic.openDashboardMobileSearch();
     }
   };
-  const searchBarBulkImportProgress =
-    filterSaveContentBulkImportProgressByTrigger(
-      saveContentBulkImportProgress,
-      "search-bar",
-    );
-  const searchBarImportProgress = buildDashboardImportProgress({
-    bulkProgress: searchBarBulkImportProgress,
-  });
-  const isSearchBarImportRunning =
-    searchBarImportProgress != null &&
-    !isDashboardImportProgressFinished(searchBarImportProgress);
+  const isSearchBarImportRunning = isBulkImportRunning(
+    saveContentBulkImportProgress,
+    "search-bar",
+  );
   // The expanded and vanilla phone search states use the open layout.
   // The collapsed state makes the field read-only and hides the mode toggle.
   const isDashboardMobileSearchOpenLayout =
@@ -100,7 +89,6 @@ export const getDashboardSearchBarState = ({
     isSearchBarImportRunning,
     isCollapsedMobileSearchFrame,
     isDashboardMobileSearchOpenLayout,
-    searchBarImportProgress,
     isMobileGlassToolbar,
     handleDashboardTopBarSearchInputFocus,
     handleDashboardTopBarSearchInputKeyDown,

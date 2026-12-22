@@ -8,7 +8,7 @@ import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { getVideoMediaDurationSeconds } from "../../content-types/video-duration";
-import { CachedImage } from "../../content-types/image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { VideoPlayIndicator } from "../../content-types/video-thumbnail-preview";
 import { trimNonEmptyString } from "./top-level-helpers";
 

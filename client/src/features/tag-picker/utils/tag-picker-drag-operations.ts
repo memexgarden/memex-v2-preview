@@ -4,7 +4,7 @@ import {
   type FolderMemberDragPayload,
   parseFolderMemberDragPayload,
   parseSearchResultDragPayload,
-} from "@/features/tag-picker/drag-drop";
+} from "../types";
 import {
   getRootFolderId,
   getViewTagIds,

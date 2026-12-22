@@ -31,13 +31,6 @@ const VIEWER_CONTENT_BRIDGE_READY_MESSAGE_TYPE =
  */
 const VIEWER_CONTENT_BRIDGE_LEAVING_MESSAGE_TYPE =
   "memex:viewer-content-bridge-leaving";
-export const VIEWER_CONTENT_BRIDGE_SYNC_MODULE = "viewer-content-bridge-sync";
-export const VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT =
-  "frameStateUpdate";
-export const VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT =
-  "parentStateUpdate";
-export const VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD =
-  "applyParentStateUpdate";
 /** Frame -> parent: an error report of the frame's runtime (untrusted). */
 export const VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT = "frameError";
 

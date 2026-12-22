@@ -11,7 +11,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { FC } from "react";
 
 import type { YoutubeVideoLikeContentEntity } from "@app/common/features/page-interactions/types";
-import { CachedImage } from "@/features/search/ui/content-types/image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { YouTubeInjection } from "@/ui-scripts/ui-capabilities";
 import type { ViewerBackendRenderProps } from "../../../types";
 import type { YoutubeViewerDocument } from "../resolve";

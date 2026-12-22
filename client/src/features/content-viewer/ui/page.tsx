@@ -28,7 +28,7 @@ import type { ViewerYoutubeToolMode } from "../types";
 import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
-} from "@/features/global-ui-state/ui/base-logic";
+} from "@/ui-scripts/content-entity-cache";
 
 import { PDF_EDIT_SHAPE_TOOLS, PDF_EDIT_TEXT_TOOLS } from "../backends/pdf";
 import { getDashboardViewState } from "@/utils/dashboard-view-state";

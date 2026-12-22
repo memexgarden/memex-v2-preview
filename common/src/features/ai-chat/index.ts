@@ -1,2 +1,2 @@
-export { getChatMessageText } from "./utils/chat-thread-messages";
+export { getChatMessageText } from "./types";
 export { stripAnyStoredOrPromptReferenceMarkers } from "./utils/reference-tokens";

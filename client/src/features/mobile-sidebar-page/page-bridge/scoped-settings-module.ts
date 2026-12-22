@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import { STORAGE_KEYS as YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/ui/youtube-injections/constants";
+import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc";
 import type { OptionsContextType } from "@/options-script/types";
 import {

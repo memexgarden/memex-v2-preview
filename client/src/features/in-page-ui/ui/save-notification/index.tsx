@@ -14,13 +14,8 @@ import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { Button } from "@/features/core/ui/coss/button";
 import { SourceIcon } from "@/features/icons/source-icon";
 import type { IconSource } from "@/features/icons/types";
-import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { KeyboardShortcut } from "@app/common/features/users/types";
-
-import type {
-  SaveNotificationState,
-  SaveNotificationTagPickerState,
-} from "@/features/global-ui-state/types";
+import type { SaveNotificationState } from "@/features/global-ui-state/types";
+import type { SaveNotificationProps } from "../../types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
@@ -29,18 +24,6 @@ import {
 } from "./save-notification-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CheckIcon, CircleAlertIcon, TagIcon, XIcon } from "@/features/icons";
-
-export interface SaveNotificationProps {
-  notification?: SaveNotificationState;
-  onClose?: () => void;
-  onAddCredits?: () => void;
-  tagPicker?: SaveNotificationTagPickerState;
-  onAddTag?: () => void;
-  onTagSelected?: (tag: TagEntity) => void;
-  onCloseTagPicker?: () => void;
-  onInteractionChange?: (kind: "hover" | "focus", active: boolean) => void;
-  tagShortcut?: KeyboardShortcut;
-}
 
 type NotificationCopy = {
   icon: IconSource;

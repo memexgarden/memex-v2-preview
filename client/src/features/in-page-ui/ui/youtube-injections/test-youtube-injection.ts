@@ -4,7 +4,7 @@ import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { VideoPlayer } from "@/features/video/types";
 import { YouTubeInjectionLogic } from "./youtube-injection-logic";
-import { STORAGE_KEYS } from "./constants";
+import { YOUTUBE_STORAGE_KEYS } from "../../types";
 
 export const VIDEO_ID = "abcdefghijk";
 export const WATCH_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
@@ -302,8 +302,8 @@ export function installMutationObserverFake() {
   };
 }
 
-export const PLAYBACK_SPEED_KEY = STORAGE_KEYS.playbackSpeed;
-export const INTERFACE_VISIBLE_KEY = STORAGE_KEYS.isInterfaceVisible;
+export const PLAYBACK_SPEED_KEY = YOUTUBE_STORAGE_KEYS.playbackSpeed;
+export const INTERFACE_VISIBLE_KEY = YOUTUBE_STORAGE_KEYS.isInterfaceVisible;
 
 export function clearDocument() {
   document.body.replaceChildren();

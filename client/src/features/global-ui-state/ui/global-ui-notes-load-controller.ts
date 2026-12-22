@@ -13,7 +13,7 @@ import {
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import { emitErrorToContentScript } from "@/content-script/events";
-import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
+import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import {
   getReferenceCacheKeysForEntity,
   resolveCachedContentEntityByAnyId,

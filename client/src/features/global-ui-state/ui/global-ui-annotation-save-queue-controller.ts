@@ -16,7 +16,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
 import type { JSONContent } from "@tiptap/core";
-import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/logic-plugin/registry";
+import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/logic-plugin/types";
 import {
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,

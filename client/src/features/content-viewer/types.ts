@@ -219,3 +219,12 @@ export type ViewerBridgePluginStates = {
 export type ViewerContentBridgeStateUpdate = Partial<ExtGlobalUIState> & {
   pluginStates?: ViewerBridgePluginStates;
 } & Record<string, unknown>;
+
+/** The module and message names of the bridge between the web viewer and its content frame. */
+export const VIEWER_CONTENT_BRIDGE_SYNC_MODULE = "viewer-content-bridge-sync";
+export const VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT =
+  "frameStateUpdate";
+export const VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT =
+  "parentStateUpdate";
+export const VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD =
+  "applyParentStateUpdate";

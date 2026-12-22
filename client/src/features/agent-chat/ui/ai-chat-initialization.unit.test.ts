@@ -4,6 +4,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import { getTextContent } from "./chat-message-helpers";
+import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import type { AIChatLogicProps, AIChatState } from "./ai-chat-logic-types";
 import {
@@ -54,6 +55,7 @@ function inputs(
   return {
     events: test.globalLogic.events,
     uiCapabilities: createAppUICapabilities(),
+    buildReferenceRuntime,
     displayContext: "dashboard",
     hasUser: true,
     hasAuthSession: true,

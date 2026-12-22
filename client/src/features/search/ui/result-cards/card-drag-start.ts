@@ -12,7 +12,7 @@ import { getEntityShareTitle } from "@/utils/content-entity";
 import {
   SEARCH_RESULT_DRAG_MIME_TYPE,
   serializeSearchResultDragPayload,
-} from "@/features/tag-picker/drag-drop";
+} from "@/features/tag-picker/types";
 import { createResultCardDragImage } from "./card-event-targets";
 import { getEntityShareUrl } from "./result-card-references";
 import type { CardDragEvent } from "./shell-event-types";

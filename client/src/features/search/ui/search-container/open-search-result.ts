@@ -30,10 +30,7 @@ import type {
   OpenSearchResultNavigationContext,
 } from "./types";
 
-export {
-  OpenSearchResultSurfaceContext,
-  type OpenSearchResultContext,
-} from "./types";
+export type { OpenSearchResultContext } from "./types";
 
 export const getSearchResultEntityUrl = (
   entity: ContentEntity,

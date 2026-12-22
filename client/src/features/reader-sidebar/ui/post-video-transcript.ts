@@ -11,7 +11,7 @@ import type { SavedContentEntityWithJob } from "@/features/page-interactions/log
 import type { ReaderSidebarContent } from "../types";
 import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
 import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
-import { getTweetIdFromUrl } from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 import {
   getFirstVideoTranscript,
   hasUnloadedVideoTranscript,

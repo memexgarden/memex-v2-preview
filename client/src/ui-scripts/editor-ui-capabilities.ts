@@ -1,4 +1,7 @@
-import { MemexEditorContext } from "@/features/editor/ui/contexts";
+import {
+  MemexEditorContext,
+  MemexReferenceEmbedModeContext,
+} from "@/features/editor/ui/contexts";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import {
   getBrowserDeviceInfoSnapshot,
@@ -6,14 +9,16 @@ import {
   subscribeToBrowserDeviceInfo,
 } from "@/features/ui-environment/device-info";
 import { resolveSelectorHighlightColorValue } from "@/features/annotation-colors/highlight-colors";
+import { lazyTagPicker } from "./lazy-ui-modules";
 import type { ExtUICapabilities } from "./ui-capabilities";
 
-const TagPicker = lazySurface(() =>
-  import("@/features/tag-picker/ui").then((module) => module.TagPicker),
+const TagPicker = lazySurface(
+  async () => (await lazyTagPicker.load()).TagPicker,
 );
 
 export const editorUICapabilities: ExtUICapabilities["editor"] = {
   MemexEditorContext,
+  MemexReferenceEmbedModeContext,
   TagPicker,
   browserDeviceInfo: {
     subscribe: subscribeToBrowserDeviceInfo,

@@ -1,10 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type {
-  KindleClippingsToolModule,
-  KindleDashboardImportModule,
-} from "@/ui-scripts/ui-capabilities";
+import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
+import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
 
 type LandingLogic = InstanceType<KindleClippingsToolModule["LandingLogic"]>;
 

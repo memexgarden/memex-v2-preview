@@ -19,10 +19,8 @@ import type {
 } from "./types";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
-import {
-  normalizeTwitterClaimDashboardNotice,
-  type TwitterClaimDashboardNotice,
-} from "../utils/twitter-claim-mismatch-notice";
+import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "../types";
 import {
   consumeXSyncConnectProviderToken,
   startXSyncConnect,

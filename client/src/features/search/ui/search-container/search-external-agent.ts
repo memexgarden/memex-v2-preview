@@ -3,16 +3,18 @@ import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
 import {
-  type ExternalAgentLaunchTarget,
   buildExternalAgentLaunchUrl,
   buildMemexContentHandoffPrompt,
   buildMemexAskHandoffPrompt,
-} from "@/features/external-agent-handoff/logic";
+} from "@/features/external-agent-handoff/types";
+import type {
+  ExternalAgentLaunchTarget,
+  AgentPluginId,
+  AgentPluginLaunchContext,
+} from "@/features/external-agent-handoff/types";
 import { buildPostViewFilterScopeExpression } from "./filter-scope-expression";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
-import type { AgentPluginLaunchContext } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
-import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 
 /** What the external agent handoff reads and changes in the SearchLogic. */
 export interface SearchExternalAgentContext extends Pick<

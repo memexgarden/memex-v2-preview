@@ -1,6 +1,8 @@
-import { resolveOnboardingFlowTargetFromUrl } from "@/features/onboarding/flow-definitions";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import { resolveOnboardingState } from "@app/common/features/onboarding/flow";
+import {
+  resolveOnboardingFlowTargetFromUrl,
+  resolveOnboardingState,
+} from "@app/common/features/onboarding/flow";
 import { normalizeOnboardingPath } from "@app/common/features/onboarding/utils";
 import type { SidebarLogicDependencies } from "./logic-state";
 

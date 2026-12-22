@@ -9,7 +9,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { JSONContent } from "@tiptap/react";
-import { getSearchHighlightPattern } from "@/features/editor/ui";
+import { getSearchHighlightPattern } from "@/features/core/utils/search-highlight-pattern";
 import { getMarkdownSearchSegments } from "../markdown/chat-markdown";
 import { getEditorSearchSegments } from "./message-text";
 

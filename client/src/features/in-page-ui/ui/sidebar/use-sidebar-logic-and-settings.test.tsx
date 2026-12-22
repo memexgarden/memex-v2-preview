@@ -14,9 +14,6 @@ import { createSidebar } from "./test-sidebar";
 import { useSidebarLogicAndSettings } from "./use-sidebar-logic-and-settings";
 import type { SidebarPageContext } from "./use-sidebar-page-context";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));
@@ -59,7 +56,7 @@ function renderSidebar() {
   const marker = document.createElement("div");
   marker.id = "memex-installed";
   document.body.append(marker);
-  const { events, globalLogic, bgModules, services, settings } =
+  const { events, globalLogic, bgModules, services, settings, uiCapabilities } =
     createSidebar();
   const setTriggerEnabled = (
     enabled: boolean,
@@ -85,6 +82,7 @@ function renderSidebar() {
     bgModules,
     storage: {},
     events,
+    uiCapabilities,
   } as unknown as Props;
   const page = {
     globalLogic: pageGlobalLogic,

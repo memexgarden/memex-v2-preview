@@ -3,6 +3,7 @@ import type {
   UIServicesDeps,
 } from "@/services/content-script/types";
 import { buildSharedUIServices } from "@/services/content-script/shared-ui-services";
+import { getImportBridgeDeps } from "@/services/content-script/import-bridge-deps";
 import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";
 import type { VoiceCaptureServiceInterface } from "@/features/voice-input/types";
 
@@ -27,7 +28,7 @@ export function setupWebUIServices(
 ): UIServices {
   const deps: UIServicesDeps = { ...input, getServices: () => services };
   const shared = buildSharedUIServices(deps);
-  const bridgeDeps = { webExtension: shared.webExtension };
+  const bridgeDeps = getImportBridgeDeps(shared.webExtension);
   const video = loadOnce(async () => {
     const { VideoService } =
       await import("@/features/video/services/video-service");

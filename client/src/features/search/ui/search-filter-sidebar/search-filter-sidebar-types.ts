@@ -8,7 +8,7 @@ import type { LibraryResourceSnapshot } from "@app/common/features/library-resou
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
-import type { ContextSidebarSurface } from "@/features/context-sidebar/ui";
+import type { ContextSidebarSurface } from "@/features/context-sidebar/types";
 import type { DashboardFilterSidebarMode } from "../search-container/search-logic-types";
 import type {
   DashboardContentScope,

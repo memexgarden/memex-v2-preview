@@ -13,7 +13,7 @@ import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/an
 import {
   getChatMessageEditorContent,
   getChatMessageMemexMetadata,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 import Icon from "@/features/icons/icon";
 import { IconSource } from "@/features/icons/types";
 import { SPECIAL_TAG_TYPE_TO_NAME } from "@app/common/features/page-interactions/constants";
@@ -28,7 +28,7 @@ import {
 } from "../../../utils";
 import { SearchResultEntity } from "../../search-container/logic";
 import { SearchSnippet } from "../../search-container/search-logic-types";
-import { CachedImage } from "../../content-types/image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { isCollectionReferenceId } from "./annotation-reference-helpers";
 import {
   BookmarkIcon,

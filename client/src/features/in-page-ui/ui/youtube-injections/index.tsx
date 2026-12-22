@@ -32,9 +32,8 @@ import {
 } from "@/features/core/ui/coss/collapsible";
 import { createOverlayEnvironmentPortal } from "@/features/core/ui/components/overlay";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import { OnboardingStepHighlight } from "@/features/onboarding/ui/step-highlight";
 
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -370,10 +369,7 @@ const YouTubeInjectionContent = (
                       </div>
 
                       <div className={"flex min-w-0"}>
-                        <OnboardingStepHighlight
-                          substepIds={["summarize-youtube"]}
-                          className={cn("w-full", undefined)}
-                        >
+                        <div className="contents w-full">
                           <LazyTooltip
                             render={
                               <ButtonComponent
@@ -409,7 +405,7 @@ const YouTubeInjectionContent = (
                             sideOffset={4}
                             content={summarizeTooltip}
                           />
-                        </OnboardingStepHighlight>
+                        </div>
                       </div>
 
                       <div className={"flex min-w-0"}>{transcriptButton}</div>

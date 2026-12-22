@@ -2,11 +2,11 @@ import type {
   AnnotationEntity,
   ChatThreadEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import {
   getChatMessageText,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 
 const EMPTY_DOC: JSONContent = { type: "doc", content: [] };

@@ -16,7 +16,7 @@ import type {
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
 import type { ResolveTwitterBotDashboardViewerOutput } from "@app/common/features/twitter-bot/dashboard-viewer-types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
-import type { TwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "../types";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,

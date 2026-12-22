@@ -34,13 +34,12 @@ import { useSearchResultsKeyboardNavigation } from "./use-search-results-keyboar
 import { useSearchResultsListModel } from "./use-search-results-list-model";
 import { useSearchResultsScrollReset } from "./use-search-results-scroll-reset";
 import { useSearchToolbarPopovers } from "./use-search-toolbar-popovers";
-import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/context-sidebar/ui";
+import { CONTEXT_SIDEBAR_WIDTH as SEARCH_FILTER_SIDEBAR_WIDTH } from "@/features/context-sidebar/types";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -57,15 +56,6 @@ import { useEffect, type ReactNode } from "react";
 
 export { buildSharedSearchDefinitionFromState } from "../../utils/search-shared-definition";
 export { type SearchNotesViewState } from "./search-logic-types";
-const SearchShareModal = lazySurface(
-  async () =>
-    (await import("@/features/sharing/ui/search-share-modal")).SearchShareModal,
-);
-const AiSearchSetupDialog = lazySurface(
-  async () =>
-    (await import("@/features/self-hosting/ui/ai-search-setup/dialog"))
-      .AiSearchSetupDialog,
-);
 export { SEARCH_CENTER_COLUMN_MAX_WIDTH } from "./constants";
 export const FILTER_WIDTH = SEARCH_FILTER_SIDEBAR_WIDTH;
 const EMPTY_GLOBAL_VIEWS: ViewListItem[] = [];
@@ -352,7 +342,8 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
   );
   const { isOverlaySelect, isMobilePhoneDashboard } = layout;
   const { isUnifiedComposerActive } = surfaceFlags;
-  const { state, aiSearchSetupState, aiSearchSetup } = core;
+  const { state, aiSearchSetupState, aiSearchSetupWarning } = core;
+  const { selfHosting, sharing } = props.uiCapabilities;
   const {
     currentSharedDefinition,
     canShareCurrentSearch,
@@ -446,7 +437,7 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
         />
       ) : null}
       {state.isShareModalOpen && (
-        <SearchShareModal
+        <sharing.SearchShareModal
           isOpen={state.isShareModalOpen}
           onClose={logic.closeShareModal}
           onCreateLink={logic.createSharedSearchLink}
@@ -479,7 +470,15 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
           errorMessage={state.shareCreationError}
         />
       )}
-      {aiSearchSetupState.open && <AiSearchSetupDialog logic={aiSearchSetup} />}
+      {aiSearchSetupState.isNeeded && (
+        <selfHosting.AiSearchSetup
+          services={props.services}
+          bgModules={props.bgModules}
+          warning={aiSearchSetupWarning}
+          openRequest={aiSearchSetupState.openRequest}
+          onReady={logic.refreshContentFromPullGesture}
+        />
+      )}
       <ConfirmationDialog logic={logic.plugins.confirmation} />
     </>
   );

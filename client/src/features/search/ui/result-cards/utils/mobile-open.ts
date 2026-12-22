@@ -4,7 +4,7 @@ import {
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
+} from "@/features/mobile-browser/types";
 import type {
   AnnotationEntity,
   ContentEntity,

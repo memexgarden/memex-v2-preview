@@ -7,13 +7,9 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { ChevronLeftIcon } from "@/features/icons";
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 
-const NotesList = lazy(() =>
-  import("@/features/notes-list/ui").then((m) => ({
-    default: m.NotesList,
-  })),
-);
 type SearchInlineNotesViewProps = { props: SearchComponentInnerProps } & Pick<
   ReturnType<typeof useSearchComponentInnerCore>,
   "logic" | "contentEntities" | "state"
@@ -32,6 +28,7 @@ export const SearchInlineNotesView = ({
   inlineNotesSourceContext,
   inlineNotesContentViewId,
 }: SearchInlineNotesViewProps) => {
+  const { NotesList } = useUICapabilities().dashboard;
   return (
     <>
       <Button

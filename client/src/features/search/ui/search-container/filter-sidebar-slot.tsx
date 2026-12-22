@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { getContextSidebarSurface } from "@/features/context-sidebar/ui";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazyTagPicker } from "@/ui-scripts/lazy-ui-modules";
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import type { SearchFilterSidebarProps } from "../search-filter-sidebar/search-filter-sidebar-types";
 
@@ -12,7 +13,12 @@ export function preloadFilterSidebarModule(): Promise<
   typeof import("../search-filter-sidebar")
 > {
   if (filterSidebarModulePromise == null) {
-    filterSidebarModulePromise = import("../search-filter-sidebar").catch(
+    // The sidebar shows tag pickers at once, so both load together.
+    filterSidebarModulePromise = Promise.all([
+      import("../search-filter-sidebar"),
+      lazyTagPicker.load(),
+    ]).then(
+      ([module]) => module,
       (error) => {
         filterSidebarModulePromise = null;
         throw error;

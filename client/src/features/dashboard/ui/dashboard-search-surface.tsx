@@ -5,24 +5,23 @@ import type {
   DashboardViewType,
 } from "../utils/get-dashboard-view-state";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
-import type {
-  FilterSectionKey,
-  DashboardSearchStateCache,
-  DashboardFilterSidebarStateCache,
-} from "../state-cache";
 import type { DashboardContentScope } from "@/features/search/types";
 import { ViewEntity, ViewListItem } from "@app/common/features/views/types";
 import { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import type { DashboardNotesRequest } from "../event-router";
 import type { ViewsRouteOpenRequest } from "@/features/views/types";
 import type { ReactNode } from "react";
-import type { SearchSelectionController } from "../types";
+import type {
+  SearchSelectionController,
+  FilterSectionKey,
+  DashboardSearchStateCache,
+  DashboardFilterSidebarStateCache,
+} from "../types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { DashboardActionBarLogic } from "../action-bar/logic";
 import { useDashboardActionBarLogicInputs } from "../action-bar/global-subscriptions";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { AnnotationEditorReferenceSearchProvider } from "@/features/annotations/ui/annotation-editor";
 import { UnifiedAskSearchSurfaceFrame } from "@/features/shared-composer/ui/unified-ask-search-surface-frame";
 import { buildAgentChatDraftTextCommand } from "../utils/dashboard-initial-editor-command";
 import { DashboardAddContentOverlay } from "../action-bar/lazy-overlays";
@@ -156,6 +155,7 @@ export const DashboardSearchSurface = ({
     hasMobileTopBar && isSurfaceActive,
   );
   const capabilities = useUICapabilities();
+  const { AnnotationEditorReferenceSearchProvider } = capabilities.annotations;
   const { SearchComponent } = capabilities.search;
   const { DashboardInitialEmptyStateContent } = capabilities.dashboard;
   const ownedLogicInputs2 = useDashboardActionBarLogicInputs(context);

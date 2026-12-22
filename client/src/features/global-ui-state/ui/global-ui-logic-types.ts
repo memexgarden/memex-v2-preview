@@ -5,7 +5,7 @@ import type {
 import type { ExtDependencies } from "@/types";
 import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
-import type { ContentType } from "@app/common/features/page-interactions/types";
+
 import type { SettingsGlobalLogicPlugin } from "@/features/settings/logic-plugin";
 import type { TagsGlobalLogicPlugin } from "@/features/tag-picker/logic-plugin";
 import type { ViewsGlobalLogicPlugin } from "@/features/views/logic-plugin";
@@ -16,16 +16,6 @@ import type { UpgradeFlowResult } from "@/features/entitlements/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 
 /** The types that BaseGlobalUILogic and its parts share. */
-
-export interface PendingSearchEntry {
-  url: string;
-  loadState: TaskState;
-  errorMessage?: string;
-  contentType?: ContentType;
-  tagIds?: string[];
-  createdAt?: number;
-  failedUrlInboxEntryId?: string;
-}
 
 export interface ExtUIDependencies extends ExtDependencies {
   rpcTransport: RpcTransport;

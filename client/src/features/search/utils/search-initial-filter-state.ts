@@ -5,7 +5,7 @@ import type {
   SearchLogicState,
   DashboardFilterSidebarMode,
 } from "../ui/search-container/search-logic-types";
-import type { DashboardSearchStateCache } from "@/features/dashboard/state-cache";
+import type { DashboardSearchStateCache } from "@/features/dashboard/types";
 
 export function getDefaultDashboardExcludedContentTypes(): ContentType[] {
   return [...DEFAULT_DASHBOARD_EXCLUDED_CONTENT_TYPES];

@@ -2,7 +2,7 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import { type CachedImageSourceMode } from "./image";
+import { type CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { type BookTitleSectionVisibility } from "../result-cards/constants";
 import { SearchResultEntity } from "../search-container/logic";
@@ -22,7 +22,7 @@ import {
 import { extractSnippetsFromChunkMatches } from "../../utils";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { BookOpenIcon } from "@/features/icons";
 

@@ -18,44 +18,13 @@ import {
 } from "@/features/core/ui/coss/dialog";
 import type { FC } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type {
-  SharedSearchLinkListItem,
-  SharedSearchScopeDefinition,
-} from "@app/common/features/sharing/types";
+import type { SearchShareModalProps } from "../types";
 import { SearchShareModalLogic } from "./search-share-modal-logic";
 import { SearchShareLinkRow } from "./search-share-link-row";
 import { buildSearchShareSummary } from "./search-share-summary";
 import { XIcon } from "@/features/icons";
 
-export type ShareCreationState = "idle" | "running" | "success" | "error";
-export const SearchShareModal: FC<{
-  isOpen: boolean;
-  onClose: () => void;
-  onCreateLink: () => void;
-  onCopyLink: () => void;
-  title: string;
-  description: string;
-  onTitleChange: (value: string) => void;
-  onDescriptionChange: (value: string) => void;
-  definition: SharedSearchScopeDefinition;
-  canCreateLink: boolean;
-  hasEquivalentPublicLink: boolean;
-  shareUrl?: string;
-  creationState: ShareCreationState;
-  errorMessage?: string | null;
-  existingLinks: SharedSearchLinkListItem[];
-  existingLinksLoadState: "running" | "success" | "error";
-  existingLinksError?: string | null;
-  deletingSharedResourceId?: string | null;
-  buildExistingLinkUrl: (link: SharedSearchLinkListItem) => string;
-  onCopyExistingLink: (link: SharedSearchLinkListItem) => void;
-  onDeleteExistingLink: (link: SharedSearchLinkListItem) => void;
-  onUpdateExistingLink: (params: {
-    link: SharedSearchLinkListItem;
-    title?: string;
-    description?: string;
-  }) => Promise<void> | void;
-}> = ({
+export const SearchShareModal: FC<SearchShareModalProps> = ({
   isOpen,
   onClose,
   onCreateLink,

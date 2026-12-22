@@ -19,6 +19,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
+import type { PromptTemplatesProps } from "../types";
 import { PromptTemplatesLogic } from "./prompt-templates-logic";
 import type { PromptTemplateDefaults } from "./prompt-templates-logic-types";
 import type {
@@ -27,38 +28,10 @@ import type {
 } from "@app/common/features/prompt-templates/storage/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import type { AIChatModelPickerSource } from "@/features/agent-chat/ui/model-controls";
+import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
 import { Tree } from "@/features/core/ui/project-registry/tree/tree";
 import { PlusIcon } from "@/features/icons";
 
-interface PromptTemplatesProps {
-  onTemplateSelect?: (template: PromptTemplate) => void;
-  onDefaultTemplateChange?: (template: PromptTemplate | null) => void;
-  collectionId?: PromptTemplateCollectionId;
-  selectedTemplateId?: string | null;
-  defaultTemplates?: PromptTemplateDefaults;
-  hideTemplateActions?: boolean;
-  heading?: string;
-  hideHeader?: boolean;
-  pickerMode?: boolean;
-  showTemplateSearch?: boolean;
-  showPickerFooter?: boolean;
-  pickerFooterAction?: ReactNode;
-  showPickerToolbar?: boolean;
-  pickerToolbarLeading?: ReactNode;
-  pickerToolbarTitle?: ReactNode;
-  pickerToolbarAction?: ReactNode;
-  pickerToolbarBelow?:
-    | ReactNode
-    | ((actions: {
-        createTemplate: (
-          partial?: Partial<PromptTemplate>,
-        ) => Promise<PromptTemplate>;
-      }) => ReactNode);
-  onPickerClose?: () => void;
-  /** The chat's model list and favourites, which templates pick from. */
-  modelPicker?: AIChatModelPickerSource;
-}
 // The emoji picker loads when a template's icon is first changed.
 const EmojiPicker = lazySurface(() =>
   import("@/features/emoji-picker/ui").then((module) => module.default),

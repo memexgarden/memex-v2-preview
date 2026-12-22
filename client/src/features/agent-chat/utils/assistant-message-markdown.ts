@@ -1,13 +1,13 @@
 import type {
-  OpenRouterContentPart,
   ChatMessageEntity,
   LegacyChatMessageEntity,
 } from "@app/common/features/ai-chat/types";
 import {
+  type OpenRouterContentPart,
   getChatMessageOpenRouterText,
   isChatMessageEntity,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 
 type AssistantMessageLike =
   ChatMessageEntity | Pick<LegacyChatMessageEntity, "llmMessage">;

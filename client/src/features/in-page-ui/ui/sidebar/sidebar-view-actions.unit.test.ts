@@ -4,9 +4,6 @@ import { getMemexUrl } from "@/utils/memex-url-utils";
 import { PAGE_ID } from "./test-sidebar";
 import { createSidebarView } from "./test-sidebar-view";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));

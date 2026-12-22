@@ -10,7 +10,7 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import { CircleXIcon } from "@/features/icons";
 import {
-  lazyContentEntityTagPickerOverlay,
+  lazyContentEntityOverlays,
   lazyResultCardActionMenu,
   lazyResultCardMobileActionSheet,
   lazyResultCardTemplateEditor,
@@ -77,7 +77,7 @@ export function LazyResultCardTagPickerOverlay({
   errorHandling?: ErrorHandlingBackgroundRemoteInterface;
 }) {
   const { module, loadError } = useLazyUIModule(
-    lazyContentEntityTagPickerOverlay,
+    lazyContentEntityOverlays,
     "Failed to load the tag picker",
     errorHandling,
   );

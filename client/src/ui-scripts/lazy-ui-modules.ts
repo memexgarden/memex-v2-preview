@@ -3,13 +3,30 @@ import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
 import { waitForNextPaint } from "@/utils/wait-for-next-paint";
 
 type MemexEditorModule = typeof import("@/features/editor/ui");
+type AnnotationEditorModule =
+  typeof import("@/features/annotations/ui/annotation-editor");
+type ShareDisplayNameGateModule =
+  typeof import("@/features/user-profile/ui/share-display-name-gate");
 type MemexStaticContentModule =
   typeof import("@/features/editor/ui/static-content");
 type SearchResultCardsModule =
   typeof import("@/features/search/ui/result-cards");
+type MarkdownContentModule =
+  typeof import("@/features/search/ui/result-cards/utils");
+type SearchContainerModule =
+  typeof import("@/features/search/ui/search-container");
 type TagPickerModule = typeof import("@/features/tag-picker/ui");
-type ContentEntityTagPickerOverlayModule =
+type NotesListModule = typeof import("@/features/notes-list/ui");
+type ContentEntityOverlaysModule =
   typeof import("@/features/content-entity-actions/overlays");
+type AgentPluginSetupModule =
+  typeof import("@/features/app-runtime/ui/agent-plugin-setup");
+type CreditPricesModule =
+  typeof import("@/features/entitlements/ui/credit-price-table");
+type SelfHostingAdminPageModule =
+  typeof import("@/features/self-hosting/web/admin-page");
+type ServerUpdateNoticeModule =
+  typeof import("@/features/self-hosting/ui/server-update-notice");
 type ResultCardActionMenuModule =
   typeof import("@/features/search/ui/result-cards/action-menu-overlays");
 type ResultCardTemplateEditorModule =
@@ -79,12 +96,40 @@ export const lazyMemexStaticContent =
     () => import("@/features/editor/ui/static-content"),
   );
 
+/** The composer around the note editor. It loads the editor itself on mount. */
+export const lazyAnnotationEditor = createLazyUIModule<AnnotationEditorModule>(
+  "annotations/ui/annotation-editor/index.tsx",
+  () => import("@/features/annotations/ui/annotation-editor"),
+);
+
 /** The result cards render note and highlight content statically until editing. */
 export const lazySearchResultCards =
   createLazyUIModule<SearchResultCardsModule>(
     "search/ui/result-cards/index.tsx",
-    () => import("@/features/search/ui/result-cards"),
+    () =>
+      // An annotation card opens the annotation editor, so both load together.
+      Promise.all([
+        import("@/features/search/ui/result-cards"),
+        lazyAnnotationEditor.load(),
+      ]).then(([module]) => module),
   );
+
+/** Markdown text in the style of the result cards, also shown in the chat. */
+export const lazyMarkdownContent = createLazyUIModule<MarkdownContentModule>(
+  "search/ui/result-cards/utils.tsx",
+  () => import("@/features/search/ui/result-cards/utils"),
+);
+
+/** The full search surface, also shown as a reference picker in a composer. */
+export const lazySearchContainer = createLazyUIModule<SearchContainerModule>(
+  "search/ui/search-container/index.tsx",
+  () =>
+    // Its annotation cards open the annotation editor, so both load together.
+    Promise.all([
+      import("@/features/search/ui/search-container"),
+      lazyAnnotationEditor.load(),
+    ]).then(([module]) => module),
+);
 
 /** The desktop tag picker popup opened from a result card. */
 export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
@@ -92,11 +137,68 @@ export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
   () => import("@/features/tag-picker/ui"),
 );
 
-/** The touch/fullscreen tag picker overlay opened from a result card. */
-export const lazyContentEntityTagPickerOverlay =
-  createLazyUIModule<ContentEntityTagPickerOverlayModule>(
+/** The dialog that asks for a display name before a share. */
+export const lazyShareDisplayNameGate =
+  createLazyUIModule<ShareDisplayNameGateModule>(
+    "user-profile/ui/share-display-name-gate/index.tsx",
+    () => import("@/features/user-profile/ui/share-display-name-gate"),
+  );
+
+/** The notes of a content entity. */
+export const lazyNotesList = createLazyUIModule<NotesListModule>(
+  "notes-list/ui/index.tsx",
+  () =>
+    // The list shows these with its first frame or on a click, so all load
+    // together.
+    Promise.all([
+      import("@/features/notes-list/ui"),
+      lazyTagPicker.load(),
+      lazyAnnotationEditor.load(),
+      lazyShareDisplayNameGate.load(),
+    ]).then(([module]) => module),
+);
+
+/** The touch and fullscreen overlays with the tags or notes of a content entity. */
+export const lazyContentEntityOverlays =
+  createLazyUIModule<ContentEntityOverlaysModule>(
     "content-entity-actions/overlays.tsx",
-    () => import("@/features/content-entity-actions/overlays"),
+    () =>
+      // The overlay shows the tag picker at once, so both load together.
+      Promise.all([
+        import("@/features/content-entity-actions/overlays"),
+        lazyTagPicker.load(),
+      ]).then(([module]) => module),
+  );
+
+/** The setup of an AI agent plugin. */
+export const lazyAgentPluginSetup = createLazyUIModule<AgentPluginSetupModule>(
+  "app-runtime/ui/agent-plugin-setup.tsx",
+  () => import("@/features/app-runtime/ui/agent-plugin-setup"),
+);
+
+/** The credit price of each kind of item. */
+export const lazyCreditPrices = createLazyUIModule<CreditPricesModule>(
+  "entitlements/ui/credit-price-table.tsx",
+  () => import("@/features/entitlements/ui/credit-price-table"),
+);
+
+/** The admin page of a self-hosted server, shown in the settings. */
+export const lazySelfHostingAdminPage =
+  createLazyUIModule<SelfHostingAdminPageModule>(
+    "self-hosting/web/admin-page.tsx",
+    () =>
+      // The page shows the credit prices, so both load together.
+      Promise.all([
+        import("@/features/self-hosting/web/admin-page"),
+        lazyCreditPrices.load(),
+      ]).then(([module]) => module),
+  );
+
+/** The notice of the in-page sidebar about a server that is too old. */
+export const lazyServerUpdateNotice =
+  createLazyUIModule<ServerUpdateNoticeModule>(
+    "self-hosting/ui/server-update-notice.tsx",
+    () => import("@/features/self-hosting/ui/server-update-notice"),
   );
 
 /** The desktop action menu opened from a result card. */
@@ -146,7 +248,7 @@ function getResultCardPreloads(options?: ResultCardPreloadOptions) {
   ];
   if (options?.usesTouchOverlays) {
     modules.push(
-      [lazyContentEntityTagPickerOverlay, "tag-picker-overlay"],
+      [lazyContentEntityOverlays, "tag-picker-overlay"],
       [lazyResultCardMobileActionSheet, "mobile-action-sheet"],
     );
   } else {

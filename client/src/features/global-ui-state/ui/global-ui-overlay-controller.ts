@@ -20,7 +20,7 @@ import {
   type MobileDashboardBackStateMessage,
   type MobileOverlayBackRequestMessage,
   type MobileOverlayBackStateMessage,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
+} from "@/features/mobile-browser/types";
 import { getOverlayStackZIndex } from "..";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

@@ -2,7 +2,7 @@ import { Suspense, lazy, type FC } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
-import { createChatThreadAgentState } from "@app/common/features/ai-chat/utils/chat-thread-messages";
+import { createChatThreadAgentState } from "@app/common/features/ai-chat/types";
 import type {
   ContentEntity,
   PageEntity,
@@ -13,6 +13,7 @@ import type {
 import { toContentEntityReferences } from "@app/common/features/page-interactions/types";
 import { AgentChatComposerPreview } from "@/features/agent-chat/ui/agent-chat-composer-preview";
 import { MemexEditor } from "@/features/editor/ui";
+import { buildReferenceRuntime } from "@/features/editor/reference-utils";
 import {
   ExtUIContext,
   createContextValue,
@@ -305,6 +306,7 @@ export const LandingAskAIChatView: FC<{
         >
           <div className={cn("relative z-2", undefined)}>
             <AgentChatComposerPreview
+              buildReferenceRuntime={buildReferenceRuntime}
               ref={setComposerEditor}
               editorId="landing-page-ask-composer"
               onConfirm={() => undefined}

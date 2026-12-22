@@ -15,8 +15,10 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import type React from "react";
 import { useLayoutEffect } from "react";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { AnnotationEditor } from "@/features/annotations/ui/annotation-editor";
-import { MemexStaticContent } from "@/ui-scripts/ui-capabilities";
+import {
+  AnnotationEditor,
+  MemexStaticContent,
+} from "@/ui-scripts/ui-capabilities";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { getSafeJsonContent } from "../utils/safe-content";
 import { resolveEntityFromCache } from "../result-cards/logic";

@@ -30,6 +30,7 @@ import {
   getSiteLogics,
   type SiteLogicLifecycle,
 } from "./site-logic-lifecycle";
+import { getImportBridgeDeps } from "./import-bridge-deps";
 import { VoiceCaptureService } from "@/features/voice-input/services/voice-capture";
 
 /** A test that needs the listeners of the site logic calls `siteLogics`. */
@@ -42,6 +43,7 @@ export function setupContentScriptTestServices(
   };
 
   const sharedServices = setupSharedServices(deps);
+  const importBridgeDeps = getImportBridgeDeps(sharedServices.webExtension);
   const fetchImpl = globalThis.fetch.bind(globalThis);
   const services: ContentScriptServices = {
     ...sharedServices,
@@ -73,12 +75,8 @@ export function setupContentScriptTestServices(
     keyboardShortcuts: new KeyboardShortcutsTestService(deps),
     annotations: new AnnotationHighlightingTestService(),
     audioExtraction: new TestAudioExtractionService(),
-    kindleImportBridge: new KindleImportBridgeService({
-      webExtension: sharedServices.webExtension,
-    }),
-    substackImportBridge: new SubstackImportBridgeService({
-      webExtension: sharedServices.webExtension,
-    }),
+    kindleImportBridge: new KindleImportBridgeService(importBridgeDeps),
+    substackImportBridge: new SubstackImportBridgeService(importBridgeDeps),
     extensionUninstallBridge: new ExtensionUninstallBridgeService({
       window: deps.window,
     }),

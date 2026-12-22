@@ -15,7 +15,7 @@ import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 import type { DashboardViewType } from "@/features/dashboard/types";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import {
   BotIcon,
   CircleCheckIcon,
@@ -56,9 +56,6 @@ type ListMenuItem = {
   };
   onClick: (event: ReactMouseEvent<HTMLElement>) => void;
 };
-const TagPicker = lazySurface(
-  async () => (await import("@/features/tag-picker/ui")).TagPicker,
-);
 type SearchSelectionPrimaryActionProps = {
   selectionController: SearchSelectionController;
   isSharedSearchMode: boolean;

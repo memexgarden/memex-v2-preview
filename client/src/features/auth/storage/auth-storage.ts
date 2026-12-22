@@ -1,4 +1,4 @@
-import type { TwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "../types";
 
 type BrowserKeyValueStorage = Pick<
   Storage,

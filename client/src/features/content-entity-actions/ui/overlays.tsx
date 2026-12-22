@@ -13,89 +13,25 @@ import {
   DialogTitle,
   DialogPanel,
 } from "@/features/core/ui/coss/dialog";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import {
   cloneElement,
   type HTMLAttributes,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { TagPicker } from "@/features/tag-picker/ui";
+import { TagPicker, useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import type {
-  NotesListSourceContext,
-  NotesSidebarSection,
-} from "@/features/notes-list/types";
-import type { DashboardViewType } from "@/features/dashboard/types";
+  ContentEntityNotesOverlayProps,
+  ContentEntityOverlayFrameProps,
+  ContentEntityTagPickerOverlayProps,
+} from "../types";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import {
-  SmallScreenSidebarShell,
-  type SmallScreenSidebarShellProps,
-} from "@/features/contextual-actions/ui";
+import { SmallScreenSidebarShell } from "@/features/contextual-actions/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ContentEntityNotesOverlayLogic } from "./content-entity-notes-overlay-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 
-const NotesSidebarSurface = lazySurface(
-  async () => (await import("@/features/notes-list/ui")).NotesSidebarSurface,
-);
-
-export interface ContentEntityOverlayFrameProps {
-  isMobile: boolean;
-  isOpen: boolean;
-  title: string;
-  mobilePlacement?: "viewport" | "container";
-  mobileCloseButtonPlacement?: SmallScreenSidebarShellProps["closeButtonPlacement"];
-  mobileTitle?: ReactNode;
-  mobileRightAction?: ReactNode;
-  mobileBackAriaLabel?: string;
-  mobileBottomInset?: string;
-  includeBottomSafeArea?: boolean;
-  hideDesktopHeader?: boolean;
-  desktopLayout?: "side-panel" | "centered";
-  contentOwnsScroll?: boolean;
-  ariaLabel: string;
-  zIndex?: number;
-  onClose: () => void;
-  shouldClose?: () => boolean;
-  children: ReactNode;
-}
-export interface ContentEntityNotesOverlayProps {
-  isMobile: boolean;
-  isOpen: boolean;
-  contentEntityId: string;
-  title?: string;
-  mobilePlacement?: ContentEntityOverlayFrameProps["mobilePlacement"];
-  mobileCloseButtonPlacement?: ContentEntityOverlayFrameProps["mobileCloseButtonPlacement"];
-  initialEditNoteId?: string;
-  initialSidebarSection?: NotesSidebarSection;
-  forceLoadRequestKey?: number;
-  mobileBottomInset?: string;
-  includeBottomSafeArea?: boolean;
-  dashboardViewType?: DashboardViewType;
-  canNavigateBack?: boolean;
-  onNavigateBack?: () => void;
-  sourceContext?: NotesListSourceContext;
-  onSourceContextChange?: (sourceContext?: NotesListSourceContext) => void;
-  onOpenNestedNotes?: (
-    contentEntityId: string,
-    sourceContext?: NotesListSourceContext,
-  ) => void;
-  onClose: () => void;
-  shouldClose?: () => boolean;
-}
-export interface ContentEntityTagPickerOverlayProps {
-  contentId: string;
-  isOpen?: boolean;
-  title?: string;
-  fullscreen?: boolean;
-  renderAsBottomSheet?: boolean;
-  portalContainer?: "shadow-root" | "document-body";
-  bottomSheetPortalContainer?: Element | DocumentFragment | null;
-  mobileBottomInset?: string;
-  includeBottomSafeArea?: boolean;
-  onClose: () => void;
-}
 export const ContentEntityOverlayFrame = (
   props: ContentEntityOverlayFrameProps,
 ) => {
@@ -202,6 +138,7 @@ export const ContentEntityOverlayFrame = (
 export const ContentEntityNotesOverlay = (
   props: ContentEntityNotesOverlayProps,
 ) => {
+  const { NotesSidebarSurface } = useUICapabilities().dashboard;
   const logicInputs1 = {
     contentEntityId: props.contentEntityId,
     onNavigateBack: props.onNavigateBack,

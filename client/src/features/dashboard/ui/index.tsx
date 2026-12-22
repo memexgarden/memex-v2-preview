@@ -17,11 +17,7 @@ import {
 import { getDefaultDashboardStateCache } from "../state-cache";
 import { normalizeDashboardEvent } from "../event-router";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import {
-  buildLandingDemoSignupPath,
-  isAnonymousLandingDemoSearch,
-  setLandingDemoConversionUserId,
-} from "@/features/demo-mode/config";
+import { isAnonymousLandingDemoSearch } from "@app/common/features/demo-mode/landing-demo-routing";
 import { getDashboardViewState } from "../utils/get-dashboard-view-state";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import type { Props } from "../types";
@@ -162,10 +158,7 @@ export const Dashboard = (props: Props) => {
     isLandingDemoRoute,
     isSidebarDashboard,
     getCurrentAuthUser: () => props.bgModules.auth.getCurrentAuthUser(),
-    startLandingDemoSignup: (userId) => {
-      setLandingDemoConversionUserId(userId);
-      window.location.assign(buildLandingDemoSignupPath(userId));
-    },
+    startLandingDemoSignup: dashboard.startLandingDemoSignup,
   };
   const { logic: bootstrapLogic, state: bootstrapState } = useLogic({
     LogicClass: DashboardBootstrapLogic<typeof initialBootstrap>,

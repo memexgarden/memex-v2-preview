@@ -22,7 +22,7 @@ import type {
   ResultCardActions,
   ResultCardViewMode,
 } from "../result-cards/logic";
-import type { CachedImageSourceMode } from "./image";
+import type { CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 import type {
   ResultCardAnnotationHydrationState,
   SearchResultPreviewMode,

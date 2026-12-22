@@ -8,7 +8,7 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
-import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
+import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import type { AnnotationExportFormat } from "@/utils/annotation-export";
 import type {
   NotesListDependencies,

@@ -8,11 +8,8 @@ function setUp() {
   const messages: string[] = [];
   const logger = new DiagnosticLoggerService({
     consoleLogger,
-    errorHandling: {
-      captureError: (error, options) => void errors.push({ error, options }),
-      captureMessage: (message) => void messages.push(message),
-      setUser: () => {},
-    },
+    captureError: (error, options) => void errors.push({ error, options }),
+    captureMessage: (message) => void messages.push(message),
   });
   return { logger, consoleLogger, errors, messages };
 }

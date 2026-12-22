@@ -1,11 +1,13 @@
 import type { FC } from "react";
 import { AgentPluginSetup } from "./agent-plugin-setup";
+import type { ConnectProviderSubscription } from "@/features/ai-runtime/logic/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 
 export const AISubscriptionSetupOverlay: FC<{
   /** Shown in the phone dashboard's bottom sheet. */
   isMobile?: boolean;
-}> = ({ isMobile }) => {
+  connectProviderSubscription: ConnectProviderSubscription;
+}> = ({ isMobile, connectProviderSubscription }) => {
   const { globalLogic } = useUIContext();
   const closeOverlay = () => globalLogic.hideFullScreenOverlay();
 
@@ -15,6 +17,7 @@ export const AISubscriptionSetupOverlay: FC<{
       initialTitle="Connect your AI to ask questions"
       initialSubtitle="Use your existing subscription"
       isMobile={isMobile}
+      connectProviderSubscription={connectProviderSubscription}
       subscriptionOnly
       onConnected={closeOverlay}
       onClose={closeOverlay}

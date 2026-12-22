@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { buildAnnotationEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
+import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import {
   buildSharedSource,
   CONTENT_ID,

@@ -50,16 +50,6 @@ export const PROVIDER_RUNTIME_LABELS: Record<
 
 export const AI_CHAT_MODEL_PICKER_FAVORITES_ID = "favorites";
 
-/** A provider entry of the model picker's rail. */
-export interface AIChatModelPickerProvider {
-  id: string;
-  label: string;
-  /** The model provider id whose icon the rail shows. */
-  modelProvider?: AIChatSelectedModel["provider"];
-  /** Why an account of this provider needs reconnecting, if one does. */
-  warning?: string | null;
-}
-
 export const DISCONNECTED_CONNECTION_STATUSES: ReadonlySet<
   AiRuntimeConnection["status"]
 > = new Set(["reauthentication_required", "invalid", "revoked"]);

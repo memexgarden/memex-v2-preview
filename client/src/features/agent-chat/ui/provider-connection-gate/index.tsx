@@ -6,7 +6,7 @@ import {
   DialogDescription,
   DialogPanel,
 } from "@/features/core/ui/coss/dialog";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import {
   Menu,
   MenuPopup,
@@ -26,7 +26,7 @@ import type { FC } from "react";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 
-import { SubscriptionLogin } from "@/features/ai-runtime/ui/subscription-login";
+import { SubscriptionLogin } from "@/features/core/ui/subscription-login";
 import type { OpenRouterApiKeyStatus } from "@app/common/features/ai-chat/types";
 import {
   AI_RUNTIME_PROVIDERS,
@@ -35,7 +35,10 @@ import {
 } from "@app/common/features/ai-runtime";
 import Icon from "@/features/icons/icon";
 import type { IconKeys } from "@/features/icons/types";
-import type { AIChatDependencies } from "../ai-chat-logic-types";
+import type {
+  ProviderConnectionGateProps,
+  ProviderConnectionOverlayProps,
+} from "../../types";
 import {
   ProviderConnectionGateLogic,
   type ConnectionProvider,
@@ -91,23 +94,6 @@ const PROVIDERS: Record<
   },
 };
 const CONNECTION_PROVIDERS: ConnectionProvider[] = [...AI_RUNTIME_PROVIDERS];
-
-export interface ProviderConnectionGateProps extends Pick<
-  AIChatDependencies,
-  "bgModules" | "services"
-> {
-  isDashboard: boolean;
-  /** `dialog` drops the header block (the dialog supplies it) and the page's vertical centring. */
-  layout?: "page" | "dialog";
-  title?: string;
-  subtitle?: string;
-  mode?: "connection-required" | "connection-failed";
-  defaultProvider?: AiRuntimeProvider;
-  onAddCredits?: () => void;
-  onConnected: (
-    openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
-  ) => Promise<void>;
-}
 
 export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
   props,
@@ -463,7 +449,7 @@ export function ProviderConnectionOverlay({
   title,
   subtitle,
   ...props
-}: ProviderConnectionGateProps & { onClose: () => void }) {
+}: ProviderConnectionOverlayProps) {
   const dialogOverlay1Context = useFullScreenOverlayContext();
   const dialogOverlay1 = useOverlay({
     kind: "dialog",

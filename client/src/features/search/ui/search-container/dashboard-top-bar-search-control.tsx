@@ -9,7 +9,7 @@ import type { useSearchComponentInnerCore } from "./use-search-component-inner-c
 import { GroupSeparator } from "@/features/core/ui/coss/group";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { GlassGroup } from "@/features/core/ui/project-registry/overlay-button/glass";
-import { DashboardImportProgressButton } from "@/features/dashboard/ui/import-progress-button";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 
 type DashboardTopBarSearchControlProps = {
   props: SearchComponentInnerProps;
@@ -19,7 +19,6 @@ type DashboardTopBarSearchControlProps = {
   | "isSearchBarImportRunning"
   | "isCollapsedMobileSearchFrame"
   | "isDashboardMobileSearchOpenLayout"
-  | "searchBarImportProgress"
   | "isMobileGlassToolbar"
   | "handleDashboardTopBarSearchInputFocus"
   | "handleDashboardTopBarSearchInputKeyDown"
@@ -54,7 +53,6 @@ export const DashboardTopBarSearchControl = ({
   isSearchBarImportRunning,
   isCollapsedMobileSearchFrame,
   isDashboardMobileSearchOpenLayout,
-  searchBarImportProgress,
   isMobileGlassToolbar,
   handleDashboardTopBarSearchInputFocus,
   handleDashboardTopBarSearchInputKeyDown,
@@ -75,6 +73,7 @@ export const DashboardTopBarSearchControl = ({
   canSearchCurrentPage,
   isPageScopeSelected,
 }: DashboardTopBarSearchControlProps) => {
+  const { ImportProgressButton } = useUICapabilities().dashboard;
   return (
     <div
       data-search-input-frame="true"
@@ -111,8 +110,9 @@ export const DashboardTopBarSearchControl = ({
         )}
       >
         {isSearchBarImportRunning ? (
-          <DashboardImportProgressButton
-            progress={searchBarImportProgress}
+          <ImportProgressButton
+            progress={null}
+            isImportActive
             ariaLabel="Importing URL"
             showPrimaryChrome
           />

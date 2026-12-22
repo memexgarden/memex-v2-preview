@@ -12,8 +12,8 @@ import {
   createChatThreadAgentState,
   type AIChatRelationshipRow,
   type AIChatThreadSaveInput,
+  CHAT_THREAD_MESSAGE_SCHEMA_VERSION,
 } from "@app/common/features/ai-chat/types";
-import { CHAT_THREAD_MESSAGE_SCHEMA_VERSION } from "@app/common/features/ai-chat/utils/chat-thread-messages";
 import {
   LANDING_DEMO_ACCOUNT_EMAIL,
   LOCAL_LANDING_DEMO_OWNER_USER_ID,

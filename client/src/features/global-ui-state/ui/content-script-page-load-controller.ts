@@ -3,7 +3,7 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/core/logic/latest-request";
 import type { ContentScriptGlobalUIState } from "./content-script-logic-types";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-import { isInsideEditor } from "@/features/keyboard-shortcuts/utils/editor-detection";
+import { isInsideEditor } from "@/utils/editor-detection";
 import { canReadSharedPageNotes, type PageNoteLoad } from "./page-note-load";
 import type { ContentScriptPartDeps } from "./content-script-parts";
 

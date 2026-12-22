@@ -10,21 +10,19 @@ import {
 } from "./agent-plugin-prompts";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
-import {
-  buildExternalAgentLaunchUrl,
-  type ExternalAgentLaunchTarget,
-} from "../../logic";
-import {
-  connectProviderSubscription,
-  type ProviderSubscriptionConnectionOperation,
-} from "@/features/ai-runtime/logic/connect-provider-subscription";
-import type { AgentPluginId } from "../../types";
+import { buildExternalAgentLaunchUrl } from "../../types";
+import type {
+  AgentPluginId,
+  AgentPluginLaunchContext,
+  ExternalAgentLaunchTarget,
+} from "../../types";
+import type {
+  ConnectProviderSubscription,
+  ProviderSubscriptionConnectionOperation,
+} from "@/features/ai-runtime/logic/types";
 
 const PLUGIN_CONNECTION_POLL_INTERVAL_MS = 1_500;
-export interface AgentPluginLaunchContext {
-  target: ExternalAgentLaunchTarget;
-  window: Window | null;
-}
+
 type AgentPluginSetupStep =
   | "select-provider"
   | "oauth-code"
@@ -61,7 +59,9 @@ export interface AgentPluginSetupLogicState {
 
 type CurrentUser = NonNullable<ExtUIContextType["globalState"]["user"]>;
 
-export type AgentPluginSetupLogicIdentityDependencies = Record<never, never>;
+export type AgentPluginSetupLogicIdentityDependencies = {
+  connectProviderSubscription: ConnectProviderSubscription;
+};
 export type AgentPluginSetupLogicProps = AgentPluginSetupLogicDependencies;
 
 export class AgentPluginSetupLogic extends Logic<
@@ -416,7 +416,7 @@ export class AgentPluginSetupLogic extends Logic<
     }
 
     try {
-      const operation = connectProviderSubscription({
+      const operation = this.deps.connectProviderSubscription({
         aiExecutions: this.currentInputs.context.bgModules.aiExecutions,
         provider,
         onCeremonyUpdate: (ceremony) => {

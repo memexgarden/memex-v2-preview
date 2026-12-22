@@ -3,7 +3,7 @@ import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-i
 import { toastManager } from "@/features/core/ui/coss/toast";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import {
-  lazyContentEntityTagPickerOverlay,
+  lazyContentEntityOverlays,
   lazyMobileShareFlow,
   lazyResultCardActionMenu,
   lazyResultCardMobileActionSheet,
@@ -42,7 +42,7 @@ const stubOverlayModules = () =>
   Object.fromEntries(
     Object.entries({
       tagPicker: lazyTagPicker,
-      touchTagPicker: lazyContentEntityTagPickerOverlay,
+      touchTagPicker: lazyContentEntityOverlays,
       actionMenu: lazyResultCardActionMenu,
       templateEditor: lazyResultCardTemplateEditor,
       actionSheet: lazyResultCardMobileActionSheet,

@@ -1,19 +1,8 @@
 import { useSyncExternalStore } from "react";
-
-export type FullScreenOverlayState = {
-  type: string;
-  props?: Record<string, unknown>;
-  portalContainer?: "shadow-root" | "document-body";
-  isClickThrough?: boolean;
-  dismissible?: boolean;
-  closing?: boolean;
-  lockScroll?: boolean;
-} | null;
-
-export interface FullScreenOverlayStoreContract {
-  getSnapshot(): FullScreenOverlayState;
-  subscribe(listener: () => void): () => void;
-}
+import type {
+  FullScreenOverlayState,
+  FullScreenOverlayStoreContract,
+} from "../../types";
 
 export function useFullScreenOverlayState(
   store: FullScreenOverlayStoreContract,

@@ -3,8 +3,8 @@ import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-
 import {
   MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
   MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
-  type MobileRestorePurchaseBridgeResult,
 } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
+import type { MobileRestorePurchaseBridgeResult } from "../types";
 
 interface ReactNativeWebViewBridge {
   postMessage(message: string): void;

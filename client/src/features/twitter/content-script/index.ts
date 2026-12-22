@@ -1,8 +1,6 @@
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
-import {
-  getTweetIdFromUrl,
-  getTweetUrlFromElement,
-} from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { getTweetUrlFromElement } from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 import { isMemexTutorialPage, isMemexUrl } from "@/utils/memex-url-utils";
 import type { TwitterSaveType } from "@app/common/features/content-tags/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";

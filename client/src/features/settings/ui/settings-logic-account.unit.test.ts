@@ -7,24 +7,6 @@ import {
   settled,
 } from "./test-settings-logic";
 
-const flows = vi.hoisted(() => ({
-  forceKindleImportSync: vi.fn(async (_params: unknown) => undefined),
-  startKindleImportLoginFlow: vi.fn(async (_params: unknown) => undefined),
-  requestRestorePurchaseFlow: vi.fn(async (_params: unknown) => ({
-    requestId: "restore-1",
-    source: "settings-credits-restore",
-    outcome: "restored",
-  })),
-}));
-
-vi.mock("@/features/kindle-import/ui/start-login-flow", () => ({
-  forceKindleImportSync: flows.forceKindleImportSync,
-  startKindleImportLoginFlow: flows.startKindleImportLoginFlow,
-}));
-vi.mock("@/features/entitlements/ui/restore-purchase-flow", () => ({
-  requestRestorePurchaseFlow: flows.requestRestorePurchaseFlow,
-}));
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -268,18 +250,19 @@ describe("SettingsLogic account actions", () => {
   });
 
   it("syncs or sets up the Kindle import", async () => {
-    const { logic, bgModules, services } = createSettingsLogic();
+    const { logic, bgModules, services, uiCapabilities } =
+      createSettingsLogic();
     await logic.initialize();
     logic.syncOrSetUpKindleImport(true);
     await vi.waitFor(() =>
-      expect(flows.forceKindleImportSync).toHaveBeenCalledWith({
+      expect(uiCapabilities.kindleImport.forceSync).toHaveBeenCalledWith({
         bgModules,
         bridgeService: services.kindleImportBridge,
       }),
     );
     logic.syncOrSetUpKindleImport(false);
     await vi.waitFor(() =>
-      expect(flows.startKindleImportLoginFlow).toHaveBeenCalledWith({
+      expect(uiCapabilities.kindleImport.startLoginFlow).toHaveBeenCalledWith({
         bgModules,
         bridgeService: services.kindleImportBridge,
         marketplaceDomain:
@@ -287,12 +270,12 @@ describe("SettingsLogic account actions", () => {
         syncsPerDay: defaultSettings().kindleImport.config.syncsPerDay,
       }),
     );
-    flows.forceKindleImportSync.mockRejectedValueOnce("odd");
+    uiCapabilities.kindleImport.forceSync.mockRejectedValueOnce("odd");
     await logic.manualSyncKindleImport();
     expect(logic.state.kindleManualSyncError).toBe(
       "Failed to sync Kindle highlights",
     );
-    flows.startKindleImportLoginFlow.mockRejectedValueOnce(
+    uiCapabilities.kindleImport.startLoginFlow.mockRejectedValueOnce(
       new Error("login failed"),
     );
     await logic.setUpKindleImport();
@@ -300,10 +283,12 @@ describe("SettingsLogic account actions", () => {
   });
 
   it("restores a purchase and shows a failed restore", async () => {
-    const { logic, bgModules } = createSettingsLogic();
+    const { logic, bgModules, uiCapabilities } = createSettingsLogic();
     await logic.initialize();
     await logic.restorePurchase();
-    expect(flows.requestRestorePurchaseFlow).toHaveBeenCalledWith({
+    expect(
+      uiCapabilities.entitlements.requestRestorePurchase,
+    ).toHaveBeenCalledWith({
       source: "settings-credits-restore",
     });
     expect(logic.state.restorePurchaseResult).toEqual({
@@ -319,7 +304,9 @@ describe("SettingsLogic account actions", () => {
     await logic.restorePurchase();
     expect(logic.state.restorePurchaseState).toBe("error");
     expect(logic.state.restorePurchaseError).toBe("No purchase");
-    flows.requestRestorePurchaseFlow.mockRejectedValueOnce(new Error("bridge"));
+    uiCapabilities.entitlements.requestRestorePurchase.mockRejectedValueOnce(
+      new Error("bridge"),
+    );
     await logic.restorePurchase();
     expect(logic.state.restorePurchaseResult).toEqual({
       requestId: "restore-purchase-error",

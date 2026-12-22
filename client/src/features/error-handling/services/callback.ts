@@ -21,22 +21,37 @@ export type ErrorHandlingReport =
  * for runtimes whose host already reports errors (for example the sidebar
  * runtime in the mobile WebView, which forwards to the app's native Sentry).
  */
-export function createCallbackErrorHandlingService(
-  report: (report: ErrorHandlingReport) => void,
-): ErrorHandlingServiceInterface {
-  let user: Pick<UserDoc, "id" | "email"> | null = null;
-  return {
-    captureError: (error, { context, errorClass }) =>
-      report({ type: "error", error, context, errorClass, user }),
-    captureMessage: (message, options) =>
-      report({
-        type: "message",
-        message,
-        context: options?.context,
-        user,
-      }),
-    setUser: (nextUser) => {
-      user = nextUser ? { id: nextUser.id, email: nextUser.email } : null;
-    },
+export class CallbackErrorHandlingService implements ErrorHandlingServiceInterface {
+  private user: Pick<UserDoc, "id" | "email"> | null = null;
+
+  constructor(
+    private readonly deps: { report: (report: ErrorHandlingReport) => void },
+  ) {}
+
+  captureError: ErrorHandlingServiceInterface["captureError"] = (
+    error,
+    { context, errorClass },
+  ) =>
+    this.deps.report({
+      type: "error",
+      error,
+      context,
+      errorClass,
+      user: this.user,
+    });
+
+  captureMessage: ErrorHandlingServiceInterface["captureMessage"] = (
+    message,
+    options,
+  ) =>
+    this.deps.report({
+      type: "message",
+      message,
+      context: options?.context,
+      user: this.user,
+    });
+
+  setUser: ErrorHandlingServiceInterface["setUser"] = (user) => {
+    this.user = user ? { id: user.id, email: user.email } : null;
   };
 }

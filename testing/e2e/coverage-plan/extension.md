@@ -123,7 +123,7 @@ Stability: stable for the desktop extension workflows below; the phone layout (`
 - Starting state: signed in, unsaved page.
 - Steps: open article → press Alt+S.
 - Acceptance: as save-page-from-ribbon (Saved state + action-scoped row).
-- Cases: main path; hotkey while focus is in a page text input does not save (editor detection, `keyboard-shortcuts/utils/editor-detection.ts`); disabled shortcut (settings) does nothing.
+- Cases: main path; hotkey while focus is in a page text input does not save (editor detection, `utils/editor-detection.ts`); disabled shortcut (settings) does nothing.
 - Layer: black-box E2E (extension)
 - Real data needed: Wikipedia `As_We_May_Think`.
 - Blockers: none.

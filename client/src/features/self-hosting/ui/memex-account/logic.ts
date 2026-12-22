@@ -9,10 +9,6 @@ import type { MemexPrices } from "@app/common/features/memex-services/types";
 import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
-import {
-  getSelfHostedCreditPriceItems,
-  type CreditPriceItem,
-} from "@/features/entitlements/ui/credit-price-rows";
 import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
 import type {
   AdminUpdateCredentials,
@@ -36,7 +32,7 @@ export type MemexAccountState = {
   loadError: string | null;
   /** memex.garden's prices, as this server reads them there. Null until they have loaded. */
   prices: {
-    items: readonly CreditPriceItem[];
+    list: MemexPrices;
     /** What a credit pack buys in AI search. */
     estimate: string;
     embeddingPrice: string;
@@ -368,7 +364,7 @@ function cachedPrices(
   let shown = shownPrices.get(prices);
   if (!shown) {
     shown = {
-      items: getSelfHostedCreditPriceItems(prices),
+      list: prices,
       estimate: formatAiSearchEstimate(prices),
       embeddingPrice: formatEmbeddingPrice(prices),
     };

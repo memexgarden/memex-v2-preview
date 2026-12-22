@@ -4,9 +4,6 @@ import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import { createSidebar } from "./test-sidebar";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));

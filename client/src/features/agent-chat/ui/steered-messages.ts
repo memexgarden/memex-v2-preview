@@ -5,7 +5,7 @@ import type {
 import {
   getChatMessageMemexMetadata,
   getChatMessageText,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 
 /**
  * A message the user sent into a running reply (a steer). The provider runtime

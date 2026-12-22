@@ -22,7 +22,7 @@ import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/constants";
 import { ScrollToTop } from "./features/navigation/ui/scroll-to-top";
 import { getInitialWebsiteTheme } from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
-import { buildAuthRedirectPath } from "@/features/auth/utils/post-auth-path";
+import { buildAuthRedirectPath } from "@/features/auth/types";
 import { getLandingDemoContentConfigForOrigin } from "./website/features/landing-page/demo-content";
 import {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,

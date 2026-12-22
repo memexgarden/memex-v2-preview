@@ -24,7 +24,6 @@ import { buildLoadedContentEntityCacheEntries } from "@/ui-scripts/content-entit
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
 import { ContextualActionHeader } from "@/features/contextual-actions/ui";
 import { TagPickerItemConfirmation } from "./tag-picker-item-confirmation";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { useFeatureFlag } from "@/features/feature-flags/ui";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { TagPickerProps } from "./tag-picker-props";
@@ -39,13 +38,10 @@ import { buildTagPickerResourceRows } from "./tag-picker-resource-rows";
 import { TagPickerSearchContainer } from "./tag-picker-search-container";
 import { renderStandaloneViewRow } from "./tag-picker-view-rows";
 
-const AutoTaggingManagerOverlay = lazySurface(
-  async () =>
-    (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
-);
-
 export const TagPicker = (props: TagPickerProps) => {
   const context = useUIContext();
+  const { ManagerOverlay: AutoTaggingManagerOverlay } =
+    context.uiCapabilities.autoTagging;
   const tagsState = useLogicState(context.globalLogic.plugins.tags);
   const viewsState = useLogicState(context.globalLogic.plugins.views);
   const autoTaggingState = useLogicState(

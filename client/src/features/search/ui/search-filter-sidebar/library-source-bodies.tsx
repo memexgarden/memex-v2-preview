@@ -6,7 +6,7 @@ import {
 } from "@/features/core/ui/coss/segmented-control";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { SmileIcon, UsersIcon } from "@/features/icons";
-import { TagPicker } from "@/features/tag-picker/ui";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import { ViewOptionsList } from "@/features/views";
 import type { SearchFilterSidebarDerivedValues } from "./search-filter-sidebar-derived-values";
 import type { SearchFilterSidebarLogic } from "./search-filter-sidebar-logic";

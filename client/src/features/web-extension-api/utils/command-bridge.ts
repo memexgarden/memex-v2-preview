@@ -2,7 +2,6 @@ import {
   MEMEX_EXTENSION_COMMAND_ORIGIN_CHECK_MESSAGE,
   type MemexExtensionCommandOriginCheckResponse,
 } from "@app/common/features/web-extension-api/command-bridge-protocol";
-import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 
 type RuntimeMessageListener = Parameters<
   typeof chrome.runtime.onMessage.addListener
@@ -28,10 +27,13 @@ export function isExtensionCommandBridgeSender(
   );
 }
 
-type CommandBridgeErrorHandling = Pick<
-  ErrorHandlingServiceInterface,
-  "captureError"
->;
+/** The part of the error system that the origin check needs. */
+interface CommandBridgeErrorHandling {
+  captureError(
+    error: unknown,
+    options: { context: string; errorClass: "red" },
+  ): void;
+}
 
 let errorHandling: CommandBridgeErrorHandling | null = null;
 const pendingErrors: unknown[] = [];

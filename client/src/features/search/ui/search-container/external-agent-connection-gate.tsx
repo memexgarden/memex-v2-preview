@@ -1,15 +1,12 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
-import type { AgentPluginLaunchContext } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import type {
+  AgentPluginId,
+  AgentPluginLaunchContext,
+} from "@/features/external-agent-handoff/types";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/lazy";
-import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 
-const AgentPluginSetup = lazySurface(
-  async () =>
-    (await import("@/features/external-agent-handoff/ui/agent-plugin-setup"))
-      .AgentPluginSetup,
-);
 export const ExternalAgentConnectionGate = (props: {
   isMobilePhone: boolean;
   shadowRoot?: ShadowRoot | null;
@@ -21,6 +18,7 @@ export const ExternalAgentConnectionGate = (props: {
   ) => void;
   onClose: () => void;
 }) => {
+  const { AgentPluginSetup } = useUICapabilities().externalAgents;
   const searchOverlay12 = useOverlay({
     kind: "dialog",
     deferClose: true,

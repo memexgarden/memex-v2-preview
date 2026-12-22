@@ -1,24 +1,25 @@
+import { DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT } from "@/features/prompt-templates/types";
 import type { DashboardDisplayContext } from "./action-bar/layout";
 import type {
   DashboardNotesRequest,
   DashboardRouteRequest,
   DashboardSelectorNotesRequest,
 } from "./event-router";
+import type { DashboardImportProgressModel } from "./import-progress-model";
+import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { ViewEntity } from "@app/common/features/views/types";
 import type { DashboardActionMode } from "./utils/dashboard-overlay-meta";
 import type { DashboardStackRoute } from "./utils/dashboard-route-url";
-import {
-  type FilterSectionKey,
-  type DashboardSearchStateCache,
-  type DashboardFilterSidebarStateCache,
-} from "./state-cache";
 import {
   type ColumnType,
   type DashboardInitialActiveSidebarState,
   type PersistedDashboardSurfaceLayoutState,
 } from "./utils/dashboard-persisted-layout";
 import { type DashboardSidebarShellState } from "./ui/action-bar/dashboard-action-bar-types";
-import type { ReactNode } from "@/features/core/logic/react-types";
+import type {
+  MouseEventHandler,
+  ReactNode,
+} from "@/features/core/logic/react-types";
 import type {
   ExtUIContextType,
   DashboardRoute,
@@ -168,3 +169,84 @@ export type {
   DashboardOrientation,
   DashboardViewType,
 } from "@/utils/dashboard-view-state";
+
+export type DashboardSearchMode = "lexical" | "hybrid";
+type DashboardSearchDepthMode = "fast" | "thorough";
+export type DashboardSearchViewMode = "list" | "grid";
+export type FilterSectionKey =
+  | "relevance"
+  | "sort"
+  | "favorites"
+  | "views"
+  | "viewMode"
+  | "searchTerms"
+  | "timeRange"
+  | "contentTypes"
+  | "domains"
+  | "namedEntities"
+  | "tags";
+export type FilterSidebarGroupKey = "library" | "filters";
+export type SearchFilterRelativeTimeRange =
+  | "all-time"
+  | "today"
+  | "last-48h"
+  | "last-30d"
+  | "last-week"
+  | "last-month"
+  | "last-year"
+  | `last-${number}-${"days" | "weeks" | "months"}`;
+export type TagFilterMatchMode = "all" | "any" | "notAll" | "notAny";
+export type DashboardContentScope = "library" | "views" | "all";
+export type DashboardFilterSidebarMode = "locked" | "overlay";
+
+export type DashboardSearchFiltersCache = {
+  startDate?: number;
+  endDate?: number;
+  relativeTimeRange: SearchFilterRelativeTimeRange;
+  contentTypes: ContentType[];
+  excludedContentTypes: ContentType[];
+  selectedTagIds: string[];
+  tagFilterMode: TagFilterMatchMode;
+};
+
+export type DashboardSearchStateCache = {
+  query: string;
+  searchMode: DashboardSearchMode;
+  searchDepthMode: DashboardSearchDepthMode;
+  viewMode: DashboardSearchViewMode;
+  /** The grid column limit, so the first render lays out the grid with it; null for automatic. */
+  gridMaxColumnCount: number | null;
+  selectedViewId?: string;
+  contentScope: DashboardContentScope;
+  filters: DashboardSearchFiltersCache;
+};
+
+export type DashboardFilterSidebarStateCache = {
+  isOpen: boolean;
+  mode: DashboardFilterSidebarMode;
+  collapsedGroups: Record<FilterSidebarGroupKey, boolean> | null;
+  collapsedSections: Record<FilterSectionKey, boolean> | null;
+};
+
+export const ASK_INSTANT_EXECUTE_FALLBACK_PROMPT =
+  DEFAULT_PROMPT_TEMPLATE_FALLBACK_TEXT;
+
+export interface DashboardImportProgressButtonProps {
+  progress: DashboardImportProgressModel | null | undefined;
+  isImportActive?: boolean;
+  label?: ReactNode;
+  ariaLabel: string;
+  /**
+   * Accessible description while a finished import shows, for a button
+   * whose press then only hides that import's summary.
+   */
+  finishedAriaDescription?: string;
+  actionId?: string;
+  tooltip?: string;
+  tooltipPlacement?: "top" | "bottom" | "left" | "right";
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  showPrimaryChrome?: boolean;
+  fullWidth?: boolean;
+  /** The round glass button of the mobile top bar. */
+  isGlass?: boolean;
+}

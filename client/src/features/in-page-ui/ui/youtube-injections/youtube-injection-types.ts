@@ -4,7 +4,7 @@ import type {
   TaskState,
 } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/types";
 import type { getCurrentViewerYoutubeInjectionIntegration } from "@/features/content-viewer";
 
 export interface DisplayTranscriptSegment {

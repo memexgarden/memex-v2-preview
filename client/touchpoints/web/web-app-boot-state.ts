@@ -5,16 +5,11 @@ import {
   isDashboardRootTarget,
 } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
-import {
-  buildAuthPath,
-  buildAuthRedirectPath,
-} from "@/features/auth/utils/post-auth-path";
+import { buildAuthPath, buildAuthRedirectPath } from "@/features/auth/types";
 import { isKindleImportAuthIntent } from "@/features/kindle-import/auth-intent";
-import {
-  getInactiveTwitterBotDashboardViewerState,
-  normalizeTwitterBotDashboardTid,
-  type TwitterBotDashboardViewerState,
-} from "@/features/twitter-bot/utils/dashboard-viewer";
+import { normalizeTwitterBotDashboardTid } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
+import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { isAnonymousLandingDemoSearch } from "@/features/demo-mode/config";
 import { parseOAuthCallbackUrl } from "@/features/auth/services/oauth-callback";
 import { getMcpAppConnection } from "@/features/auth/services/mcp-app-session-service";

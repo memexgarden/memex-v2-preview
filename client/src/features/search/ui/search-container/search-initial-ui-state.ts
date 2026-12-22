@@ -6,7 +6,7 @@ import type { SearchResultMerges } from "./search-result-merges";
 import type { SearchResultMutations } from "./search-result-mutations";
 import type { SearchContainerWidth } from "./search-container-width";
 import type { SearchEventStreams } from "./search-event-streams";
-import type { DashboardSearchStateCache } from "@/features/dashboard/state-cache";
+import type { DashboardSearchStateCache } from "@/features/dashboard/types";
 import type { SearchFilterSearchMode } from "./search-logic-types";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import {

@@ -1,25 +1,13 @@
-import { lazy, Suspense, type ComponentProps } from "react";
-import {
-  ContentEntityNotesOverlay,
-  ContentEntityOverlayFrame,
-} from "@/features/content-entity-actions/overlays";
+import { Suspense } from "react";
+import type { ContentEntityNotesOverlayProps } from "@/features/content-entity-actions/types";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
 import { getOverlayMeta } from "../../utils/dashboard-overlay-meta";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardOverlayType } from "../../utils/dashboard-overlay-meta";
 import DashboardMobileSheet from "../dashboard-mobile-sheet";
-
-const ReaderSidebar = lazy(() =>
-  import("@/features/reader-sidebar/ui").then((module) => ({
-    default: module.ReaderSidebar,
-  })),
-);
-
-type ContentEntityNotesOverlayProps = ComponentProps<
-  typeof ContentEntityNotesOverlay
->;
 
 /**
  * Notes and transcript shown as an overlay: a mobile notes overlay or sheet on
@@ -40,6 +28,11 @@ export function DashboardRouteOverlays(props: {
 }) {
   const { logic, activeOverlayType, selectedNotesContentId } = props;
   const state = useLogicState(logic);
+  const {
+    ContentEntityNotesOverlay,
+    ContentEntityOverlayFrame,
+    ReaderSidebar,
+  } = useUICapabilities().dashboard;
   const renderTranscriptBody = () => {
     if (activeOverlayType !== "transcript") {
       return null;

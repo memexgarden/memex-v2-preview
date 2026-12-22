@@ -1,12 +1,17 @@
-import type { FullScreenOverlayRegistry } from "@/features/global-ui-state/ui/full-screen-overlay";
+import type { FullScreenOverlayRegistry } from "@/features/core/ui/full-screen-overlay-context";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazyCreditPrices } from "@/ui-scripts/lazy-ui-modules";
 import { getSelfHostedPublicOrigin } from "@/features/self-hosting/self-hosted-public-origin";
 
 // A self-hosted server sells no credits of its own: memex.garden's credits pay
 // for what it fetches there, so both credit overlays show memex.garden instead.
-const loadMemexGardenCreditsPrompt = async () =>
-  (await import("@/features/self-hosting/ui/memex-account/credits-prompt"))
-    .MemexGardenCreditsPrompt;
+const loadMemexGardenCreditsPrompt = async () => {
+  const [module] = await Promise.all([
+    import("@/features/self-hosting/ui/memex-account/credits-prompt"),
+    lazyCreditPrices.load(),
+  ]);
+  return module.MemexGardenCreditsPrompt;
+};
 
 const AddCreditsOverlay = lazySurface(async () =>
   getSelfHostedPublicOrigin()
@@ -49,8 +54,7 @@ const AIProviderConnectionRequiredOverlay = lazySurface(
 );
 const AISubscriptionSetupOverlay = lazySurface(
   async () =>
-    (await import("@/features/external-agent-handoff/ui/ai-subscription-setup"))
-      .AISubscriptionSetupOverlay,
+    (await import("./ui/agent-plugin-setup")).AppAISubscriptionSetupOverlay,
 );
 const ReadOnlyDemoAccountOverlay = lazySurface(
   async () =>

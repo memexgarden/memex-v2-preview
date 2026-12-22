@@ -6,6 +6,7 @@ import { KindleImportBridgeService } from "@/features/kindle-import/services/kin
 import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { VoiceCaptureService } from "@/features/voice-input/services";
 import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";
+import { getImportBridgeDeps } from "./import-bridge-deps";
 import { buildSharedUIServices } from "./shared-ui-services";
 
 export function setupUIServices(
@@ -21,6 +22,7 @@ export function setupUIServices(
 
 export function buildUIServices(deps: UIServicesDeps): UIServices {
   const sharedServices = buildSharedUIServices(deps);
+  const importBridgeDeps = getImportBridgeDeps(sharedServices.webExtension);
   const fetchImpl = globalThis.fetch.bind(globalThis);
   return {
     ...sharedServices,
@@ -34,12 +36,8 @@ export function buildUIServices(deps: UIServicesDeps): UIServices {
       bgModules: deps.bgModules,
       logger: sharedServices.logger,
     }),
-    kindleImportBridge: new KindleImportBridgeService({
-      webExtension: sharedServices.webExtension,
-    }),
-    substackImportBridge: new SubstackImportBridgeService({
-      webExtension: sharedServices.webExtension,
-    }),
+    kindleImportBridge: new KindleImportBridgeService(importBridgeDeps),
+    substackImportBridge: new SubstackImportBridgeService(importBridgeDeps),
     voiceCapture: new VoiceCaptureService(),
   };
 }

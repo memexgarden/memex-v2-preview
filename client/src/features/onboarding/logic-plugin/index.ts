@@ -24,13 +24,7 @@ import type {
   OnboardingBackgroundEvent,
   OnboardingBackgroundRemoteInterface,
 } from "../logic/types";
-
-export interface OnboardingGlobalLogicPluginState {
-  refreshPathState: TaskState;
-  refreshPathError: string | null;
-  isActiveOnboardingPage: boolean;
-  currentUrl: string | null;
-}
+import type { OnboardingGlobalLogicPluginState } from "../types";
 
 type OnboardingPluginEvent = Extract<
   ExtUIEvent,

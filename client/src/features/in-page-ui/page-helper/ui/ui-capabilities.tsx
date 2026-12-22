@@ -5,6 +5,8 @@ import {
   parseRgb,
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
+import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazyCreditPrices } from "@/ui-scripts/lazy-ui-modules";
 import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
 
 const HighlightingTooltip = lazy(() =>
@@ -16,6 +18,16 @@ const YouTubeInjection = lazy(() =>
   import("@/features/in-page-ui/ui/youtube-injections").then((module) => ({
     default: module.YouTubeInjection,
   })),
+);
+// The tag picker opens it from a tag's menu.
+const AutoTaggingManagerOverlay = lazySurface(
+  async () =>
+    (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
+);
+
+// The credits overlay of a self-hosted server shows them.
+const SelfHostedCreditPrices = lazySurface(
+  async () => (await lazyCreditPrices.load()).SelfHostedCreditPrices,
 );
 
 /**
@@ -31,9 +43,17 @@ export function createPageHelperUICapabilities(
     "fullScreenOverlayRegistry" | "TagPicker"
   >,
 ): ExtUICapabilities {
-  const capabilities: Pick<ExtUICapabilities, "annotations"> & {
+  const capabilities: Pick<ExtUICapabilities, "autoTagging"> & {
+    annotations: Pick<ExtUICapabilities["annotations"], "colorUtils">;
     editor: Pick<ExtUICapabilities["editor"], "MemexEditorContext">;
-    inPageUi: Omit<ExtUICapabilities["inPageUi"], "Sidebar">;
+    entitlements: Pick<
+      ExtUICapabilities["entitlements"],
+      "SelfHostedCreditPrices"
+    >;
+    inPageUi: Omit<
+      ExtUICapabilities["inPageUi"],
+      "Sidebar" | "SaveNotification"
+    >;
   } = {
     editor: { MemexEditorContext },
     inPageUi: {
@@ -41,6 +61,8 @@ export function createPageHelperUICapabilities(
       YouTubeInjection,
       ...overlays,
     },
+    entitlements: { SelfHostedCreditPrices },
+    autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
     annotations: { colorUtils: { hslToRgb, parseRgb, rgbToHsl } },
   };
   return capabilities as ExtUICapabilities;

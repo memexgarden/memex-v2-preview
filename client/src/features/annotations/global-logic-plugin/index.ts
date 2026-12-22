@@ -20,6 +20,7 @@ import {
   getSelectorsForViewerDocument,
 } from "../utils/renderable-selectors";
 import type { HighlightElement } from "@/features/annotations/highlighter";
+import type { HighlightAnchoringGlobalLogicPluginState } from "../types";
 import type { JSONContent } from "@tiptap/core";
 import type {
   AnnotationEntity,
@@ -34,11 +35,6 @@ import {
   resolveHighlightColorValue,
   resolveSelectorHighlightColorValue,
 } from "@/features/annotation-colors/highlight-colors";
-
-export interface HighlightAnchoringGlobalLogicPluginState {
-  renderedHighlights: Map<string, HighlightElement[]>;
-  showOnlyMyNotes?: boolean;
-}
 
 type RenderHighlightsOptions = {
   allowTextChunkSelectors?: boolean;

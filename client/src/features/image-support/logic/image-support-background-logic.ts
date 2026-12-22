@@ -9,7 +9,6 @@ import type {
   UploadImageOutput,
 } from "@app/common/features/images/functions/types";
 import type { SaveContentOutput } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { ImageContentEntity } from "@app/common/features/page-interactions/types";
 import type { BackgroundModuleDeps } from "@/background-worker/common";
 import type {
   ImageSupportBackgroundRemoteInterface,
@@ -215,7 +214,10 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
   private toUploadImageEntity(
     result: SaveContentOutput,
   ): UploadImageOutput["entity"] {
-    const entity = result.entity as ImageContentEntity & {
+    const entity = result.entity as Omit<
+      UploadImageOutput["entity"],
+      "contentEntityId" | "isNew" | "isUpdate"
+    > & {
       contentEntityId?: string;
     };
 

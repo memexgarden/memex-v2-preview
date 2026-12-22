@@ -1,5 +1,5 @@
 import { getEntityLookupIds } from "../utils/reference-counters";
-import { resolveOnboardingSummarizeSubstepId } from "@/features/onboarding/logic-plugin/registry";
+import { resolveOnboardingSummarizeSubstepId } from "@/features/onboarding/logic-plugin/types";
 import { MarkdownStreamBuffer } from "../utils/markdown-stream-buffer";
 import {
   applyStreamFailureReply,

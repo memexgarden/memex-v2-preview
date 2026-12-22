@@ -76,6 +76,12 @@ export function setLandingDemoConversionUserId(userId: string | null): void {
   setSessionStorageValue(LANDING_DEMO_CONVERSION_USER_ID_SESSION_KEY, userId);
 }
 
+/** Keeps the anonymous demo user for the conversion and opens the sign-up. */
+export function startLandingDemoSignup(userId: string): void {
+  setLandingDemoConversionUserId(userId);
+  window.location.assign(buildLandingDemoSignupPath(userId));
+}
+
 function getLandingDemoConversionUserId(): string | null {
   return getSessionStorageValue(LANDING_DEMO_CONVERSION_USER_ID_SESSION_KEY);
 }

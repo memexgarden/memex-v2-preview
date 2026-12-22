@@ -4,11 +4,11 @@ import { mountPageHelperTools } from "../page-helper/mount-page-tools";
 import {
   createViewerContentFrameBridgeTransport,
   VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
-  VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
   type ViewerContentBridgeConfig,
   type ViewerContentBridgeFrameErrorReport,
 } from "@/features/content-viewer/live-web-bridge";
-import { createCallbackErrorHandlingService } from "@/features/error-handling/services/callback";
+import { VIEWER_CONTENT_BRIDGE_SYNC_MODULE } from "@/features/content-viewer/types";
+import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback";
 import { installMobilePageHelperHost } from "../page-helper/bridge";
 import { LinkedInPostTagPickerBridge } from "@/features/linkedin/ui/post-tag-picker-bridge";
 
@@ -80,21 +80,23 @@ async function bootViewerContentRuntime(): Promise<void> {
   });
   const { transport } = frameBridge;
   // Errors go to the viewer, which captures them rate-limited.
-  const errorHandling = createCallbackErrorHandlingService((report) => {
-    const frameReport: ViewerContentBridgeFrameErrorReport = {
-      message:
-        report.type === "message"
-          ? report.message
-          : report.error instanceof Error
-            ? report.error.message
-            : String(report.error),
-      ...(report.context ? { context: report.context } : {}),
-    };
-    void transport.emit(
-      VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
-      VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
-      [frameReport],
-    );
+  const errorHandling = new CallbackErrorHandlingService({
+    report: (report) => {
+      const frameReport: ViewerContentBridgeFrameErrorReport = {
+        message:
+          report.type === "message"
+            ? report.message
+            : report.error instanceof Error
+              ? report.error.message
+              : String(report.error),
+        ...(report.context ? { context: report.context } : {}),
+      };
+      void transport.emit(
+        VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
+        VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
+        [frameReport],
+      );
+    },
   });
   const cleanups: (() => void | Promise<void>)[] = [];
   const cleanup = async () => {
@@ -158,7 +160,7 @@ async function bootViewerContentRuntime(): Promise<void> {
 async function mountViewerContentRuntime(params: {
   bridgeConfig: ViewerContentBridgeConfig;
   frameBridge: ReturnType<typeof createViewerContentFrameBridgeTransport>;
-  errorHandling: ReturnType<typeof createCallbackErrorHandlingService>;
+  errorHandling: CallbackErrorHandlingService;
   cleanups: (() => void | Promise<void>)[];
 }): Promise<void> {
   const global = globalThis as ViewerContentRuntimeGlobal;

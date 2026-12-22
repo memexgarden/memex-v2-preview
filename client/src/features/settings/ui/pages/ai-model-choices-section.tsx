@@ -25,10 +25,10 @@ import {
 } from "@/features/core/ui/components/responsive-select";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import {
-  AI_RUNTIME_PROVIDER_LABELS,
   AI_RUNTIME_TASK_LABELS,
   SETTINGS_AI_RUNTIME_TASK_KINDS,
 } from "../constants";
+import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
 import { RotateCwIcon } from "@/features/icons";
 import { ProviderModelLabel } from "./provider-model-label";
 import type { SettingsPageProps } from "./types";

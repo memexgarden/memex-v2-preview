@@ -3,7 +3,7 @@ import {
   type ResultCardAnnotationHydrationState,
   type SearchResultPreviewMode,
 } from "./utils/top-level-helpers";
-import { type CachedImageSourceMode } from "../content-types/image";
+import { type CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 import type { ResultCardActions, ResultCardViewMode } from "./logic-state";
 import { type BookTitleSectionVisibility } from "./constants";
 import { SearchResultEntity } from "../search-container/logic";

@@ -12,7 +12,7 @@ import * as ReactDOMClient from "react-dom/client";
 import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
 import { createPublicFrontendApp } from "@/features/app-runtime/create-public-frontend-app";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
-import { createCallbackErrorHandlingService } from "@/features/error-handling/services/callback";
+import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import {
@@ -118,7 +118,9 @@ async function mountSidebarRuntimeCore(params: {
     postMessage: postMobileBridgeMessage,
   });
   cleanups.push(() => chunkRegistry.reset());
-  const errorHandling = createCallbackErrorHandlingService(postErrorReport);
+  const errorHandling = new CallbackErrorHandlingService({
+    report: postErrorReport,
+  });
   const transport = new MobileNativeRpcTransport(window, {
     defaultContext: { callingTabId: SIDEBAR_RUNTIME_TAB_ID },
   });
@@ -196,7 +198,8 @@ async function mountSidebarRuntimeCore(params: {
     runtimeConfig: createAppRuntimeConfig(),
     logger: new DiagnosticLoggerService({
       consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
-      errorHandling,
+      captureError: errorHandling.captureError,
+      captureMessage: errorHandling.captureMessage,
     }),
   });
   cleanups.push(() => frontendApp.dispose());

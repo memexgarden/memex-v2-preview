@@ -1,6 +1,9 @@
-import type { IconKeys, IconsServiceInterface } from "../types";
+import type {
+  IconKeys,
+  IconsServiceInterface,
+  MobileAssetProxy,
+} from "../types";
 import type { UIServicesDeps } from "@/services/content-script/types";
-import type { MobileAssetProxy } from "@/features/mobile-browser/types";
 import { ICON_EXT_PATH_REGISTRY } from "../constants";
 import { LAZY_ICON_SOURCES, type LazyIconSources } from "../lazy-icon-sources";
 

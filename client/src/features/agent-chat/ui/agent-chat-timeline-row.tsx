@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MemexEditor } from "@/features/editor/ui";
+import { MemexEditor } from "@/ui-scripts/ui-capabilities";
 import {
   Alert,
   AlertAction,

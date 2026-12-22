@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { TagPicker } from "@/features/tag-picker/ui";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { Mode, SidebarLogic } from "./sidebar-logic";

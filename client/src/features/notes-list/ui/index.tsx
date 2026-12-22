@@ -6,8 +6,6 @@ import type { NotesSidebarSection } from "../types";
 import { NotesListSyncLogic } from "../notes-list-sync-logic";
 import { hidesNotesTitle } from "../sidebar-header";
 import { NotesSidebarHeader } from "./sidebar-header";
-import { MemexReferenceEmbedModeContext } from "../../editor/ui/contexts";
-import { AnnotationEditorReferenceSearchProvider } from "@/features/annotations/ui/annotation-editor";
 import { type SearchResultEntity } from "@/ui-scripts/ui-capabilities";
 import { useNotesListLogics } from "./use-notes-list-logics";
 import { useNotesListOverlays } from "./use-notes-list-overlays";
@@ -81,6 +79,9 @@ export const NotesList = (props: Props) => {
   } = useNotesListLogics(props);
   const { SearchComponent, ReferenceSearchOverlaySurface } =
     context.uiCapabilities.search;
+  const { AnnotationEditorReferenceSearchProvider } =
+    context.uiCapabilities.annotations;
+  const { MemexReferenceEmbedModeContext } = context.uiCapabilities.editor;
   const {
     isShareDropdownOpen,
     isShareDisplayNameGateOpen,

@@ -1,21 +1,10 @@
-import type {
-  AiRuntimeConnection,
-  AiRuntimeProvider,
-} from "@app/common/features/ai-runtime";
-import type { AiExecutionsBackgroundRemoteInterface } from "./types";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
+import type { ConnectProviderSubscription } from "./types";
 import type { AiRuntimeSubscriptionCeremony } from "../services/types";
 
-export interface ProviderSubscriptionConnectionOperation {
-  result: Promise<AiRuntimeConnection | null>;
-  cancel: () => void;
-}
-
-export function connectProviderSubscription(params: {
-  aiExecutions: AiExecutionsBackgroundRemoteInterface;
-  provider: AiRuntimeProvider;
-  onSubscriptionRequired?: () => void;
-  onCeremonyUpdate?: (ceremony: AiRuntimeSubscriptionCeremony) => void;
-}): ProviderSubscriptionConnectionOperation {
+export const connectProviderSubscription: ConnectProviderSubscription = (
+  params,
+) => {
   let isCancelled = false;
   let activeCeremonyId: string | null = null;
 
@@ -128,4 +117,4 @@ export function connectProviderSubscription(params: {
   })();
 
   return { result, cancel };
-}
+};

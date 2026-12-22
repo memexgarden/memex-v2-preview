@@ -16,9 +16,6 @@ import {
 
 declare const happyDOM: DetachedWindowAPI;
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));

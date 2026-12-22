@@ -1,3 +1,4 @@
+import type { BuildReferenceRuntime } from "@/features/editor/types";
 import type { JSONContent } from "@tiptap/core";
 import type {
   AIChatModelSpeed,
@@ -198,6 +199,8 @@ export type AIChatLogicProps = Omit<
 > & {
   hasUser: boolean;
   hasAuthSession: AIChatGlobalState["hasAuthSession"];
+  /** The editor's resolver of a reference in an answer. */
+  buildReferenceRuntime: BuildReferenceRuntime;
 };
 
 type AIChatStoredSettings = NonNullable<

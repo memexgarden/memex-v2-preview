@@ -2,7 +2,7 @@ import type {
   SearchLogicDependencies,
   SearchLogicState,
 } from "../ui/search-container/search-logic-types";
-import type { DashboardSearchStateCache } from "@/features/dashboard/state-cache";
+import type { DashboardSearchStateCache } from "@/features/dashboard/types";
 import {
   getInitialSharedSearchState,
   getSharedLockState,

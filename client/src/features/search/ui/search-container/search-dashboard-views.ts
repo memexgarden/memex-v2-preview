@@ -3,7 +3,7 @@ import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
 import type { SearchPerformanceTrigger } from "@app/common/features/search/performance-types";
 import type { SearchResultSelection } from "./search-result-selection";
-import type { DashboardSearchStateCache } from "@/features/dashboard/state-cache";
+import type { DashboardSearchStateCache } from "@/features/dashboard/types";
 import type { SearchFilterSearchMode } from "./search-logic-types";
 import type { SearchFilterUpdates } from "./search-filter-updates";
 import type {

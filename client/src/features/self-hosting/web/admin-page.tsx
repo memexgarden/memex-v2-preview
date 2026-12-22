@@ -1,11 +1,9 @@
-import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
+import type { SelfHostingAdminPageProps } from "../types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { useGlobalReader } from "@/features/core/ui/global-logic-provider";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminRow, AdminSection } from "../ui/admin-section";
 import { BackupsCard } from "../ui/backups-card";
 import { FeatureSettingsCards } from "../ui/feature-settings-cards";
@@ -40,11 +38,7 @@ function formatIdentifier(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function SelfHostingAdminPage(props: {
-  auth: Pick<AuthServiceInterface, "refreshIdToken">;
-  runtime: MemexWebRuntimeConfig;
-  errorHandling: ErrorHandlingBackgroundRemoteInterface;
-}) {
+export function SelfHostingAdminPage(props: SelfHostingAdminPageProps) {
   const features = useGlobalReader("selfHostingFeatures");
   const { logic, state: viewState } = useLogic({
     LogicClass: SelfHostingAdminLogic,

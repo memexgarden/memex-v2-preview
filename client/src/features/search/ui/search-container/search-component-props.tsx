@@ -9,11 +9,11 @@ import type {
   SearchContentEntitySet,
   SearchResultCardOverrides,
 } from "./search-result-types";
-import type { TwitterClaimDashboardNotice } from "@/features/auth/utils/twitter-claim-mismatch-notice";
+import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type {
   DashboardFilterSidebarStateCache,
   DashboardSearchStateCache,
-} from "@/features/dashboard/state-cache";
+} from "@/features/dashboard/types";
 import type {
   DashboardOrientation,
   DashboardViewType,

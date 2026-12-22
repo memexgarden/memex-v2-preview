@@ -169,6 +169,27 @@ export function createSettingsLogic(
     ),
     readFileAsBase64: vi.fn(async (file: File) => `base64:${file.name}`),
   };
+  const uiCapabilities = {
+    auth: {
+      loadRelayProviderTokens: vi.fn(async () => ({
+        consumeOAuthRelayProviderTokenFromWindow: vi.fn(() => ({
+          providerToken: "relay-token",
+          providerRefreshToken: null,
+        })),
+      })),
+    },
+    kindleImport: {
+      forceSync: vi.fn(async (_params: unknown) => undefined),
+      startLoginFlow: vi.fn(async (_params: unknown) => undefined),
+    },
+    entitlements: {
+      requestRestorePurchase: vi.fn(async (_params: unknown) => ({
+        requestId: "restore-1",
+        source: "settings-credits-restore",
+        outcome: "restored",
+      })),
+    },
+  };
   const deps = {
     services,
     storage: {},
@@ -177,6 +198,7 @@ export function createSettingsLogic(
     initialInputs: {
       events,
       userProfileImageService,
+      uiCapabilities,
       ...options.inputs,
     },
   };
@@ -189,6 +211,7 @@ export function createSettingsLogic(
     services,
     events,
     userProfileImageService,
+    uiCapabilities,
     runtimeConfig,
   };
 }

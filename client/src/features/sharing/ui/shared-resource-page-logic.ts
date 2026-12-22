@@ -7,7 +7,7 @@ import type {
 } from "@app/common/features/sharing/types";
 import type { OptionsContextType } from "@/options-script/types";
 import { dispatchOptimisticSharedNavigation } from "./optimistic-shared-navigation";
-import { buildInvitePath } from "../utils/invite-url";
+import { buildInvitePath } from "../types";
 
 const SHARED_SEARCH_TAG_ROOT_ID = "shared-search-root";
 

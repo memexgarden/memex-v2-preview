@@ -6,6 +6,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { SaveAnywherePrompt } from "../../save-anywhere-prompt";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazyContentEntityOverlays } from "@/ui-scripts/lazy-ui-modules";
 import type { DashboardInnerProps } from "../../types";
 import { getDashboardColumnActionMode } from "../../utils/dashboard-initial-layout";
 import { DashboardFullScreenOverlayHost } from "./dashboard-full-screen-overlay-host";
@@ -32,30 +33,24 @@ const DashboardReferenceSearchMobileSheet = lazySurface(
     (await import("./dashboard-reference-search-sheet"))
       .DashboardReferenceSearchMobileSheet,
 );
-const DashboardRouteOverlays = lazySurface(
-  async () =>
-    (await import("./dashboard-route-overlays")).DashboardRouteOverlays,
-);
+const DashboardRouteOverlays = lazySurface(async () => {
+  // The route overlays show a notes overlay or frame at once, so both load together.
+  const [module] = await Promise.all([
+    import("./dashboard-route-overlays"),
+    lazyContentEntityOverlays.load(),
+  ]);
+  return module.DashboardRouteOverlays;
+});
 const DashboardViewsEditorHost = lazySurface(
   async () =>
     (await import("../routes/dashboard-views-editor-host"))
       .DashboardViewsEditorHost,
 );
-const OnboardingResumeOverlay = lazySurface(
-  async () =>
-    (await import("@/features/onboarding/ui/resume-overlay"))
-      .OnboardingResumeOverlay,
-);
-
-const SaveNotification = lazySurface(
-  async () =>
-    (await import("@/features/in-page-ui/ui/save-notification"))
-      .SaveNotification,
-);
 const DashboardSaveNotificationHost = () => {
   const uiContext = useUIContext();
   const globalState = useLogicState(uiContext.globalLogic);
   const saveNotification = globalState.saveNotification;
+  const { SaveNotification } = uiContext.uiCapabilities.inPageUi;
   if (!saveNotification) return null;
   return (
     <SaveNotification
@@ -213,7 +208,9 @@ export const DashboardInnerOverlays = ({
           onClose={fileDropLogic.closeDroppedKindleImport}
         />
       )}
-      {shouldShowOnboardingResumeOverlay ? <OnboardingResumeOverlay /> : null}
+      {shouldShowOnboardingResumeOverlay ? (
+        <uiContext.uiCapabilities.onboarding.ResumeOverlay />
+      ) : null}
       {dashboardContext !== "sidebar" ? (
         <SaveAnywherePrompt
           hasInstalledExtension={hasInstalledExtension}

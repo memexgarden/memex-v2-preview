@@ -24,6 +24,7 @@ import {
 import { createWebsiteKindleClippingsToolLandingLogicDependencies } from "./components/kindle-clippings-tool-landing-dependencies";
 import { useOptionsContext } from "@/options-script/context-provider";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
 import { GlobeIcon } from "@/features/icons";
 
 type ToolOverviewContentType = "pdf" | "web" | "youtube" | "kindle" | "x-posts";
@@ -49,11 +50,11 @@ const YoutubeRssFeedToolLanding = lazy(() =>
   })),
 );
 const KindleClippingsToolLanding = lazy(() =>
-  import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing").then(
-    (m) => ({
-      default: m.KindleClippingsToolLanding,
-    }),
-  ),
+  // The tool shows the books as result cards, so both load together.
+  Promise.all([
+    import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing"),
+    lazySearchResultCards.load(),
+  ]).then(([m]) => ({ default: m.KindleClippingsToolLanding })),
 );
 const XPostsExportToolLanding = lazy(() =>
   import("./components/x-posts-export-tool-landing").then((m) => ({

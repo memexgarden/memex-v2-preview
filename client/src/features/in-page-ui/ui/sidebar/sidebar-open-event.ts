@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
-import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/event-router";
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
+import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
@@ -70,7 +69,9 @@ export async function openSidebarForRequest(
     deps.getInputs(),
   );
   if (route === "settings") {
-    preloadSettingsUI(deps.bgModules.errorHandling);
+    deps
+      .getInputs()
+      .uiCapabilities.dashboard.preloadSettings(deps.bgModules.errorHandling);
     return emitSidebarDashboardEvents(deps, {
       dashboardEvents: [
         {
@@ -91,6 +92,7 @@ export async function openSidebarForRequest(
           globalLogic: deps.globalLogic,
           bgModules: deps.bgModules,
           events: deps.getInputs().events,
+          uiCapabilities: deps.getInputs().uiCapabilities,
         },
         deps.agentChatProviderGate.start(),
       ),

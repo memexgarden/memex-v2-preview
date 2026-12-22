@@ -1,9 +1,8 @@
+import { notifyHostedOAuthOpener } from "@/features/auth/ui/hosted-oauth-popup";
 import {
   buildXLinkAuthRelayUrl,
-  notifyHostedOAuthOpener,
   X_LINK_START_QUERY_PARAM,
-  type HostedOAuthTokenMessage,
-} from "@/features/auth/ui/hosted-oauth-popup";
+} from "@/features/auth/types";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/options-script/types";
@@ -12,7 +11,7 @@ import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobi
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
 import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/utils/open-in-viewer";
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
-import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/config";
@@ -481,12 +480,11 @@ export class WebAppInnerLogic extends Logic<
     const requestId = authSyncConfig.requestId!;
     const handleAuthRelay = async () => {
       const session = await auth.refreshIdToken();
-      const message: HostedOAuthTokenMessage = {
+      notifyHostedOAuthOpener(window, {
         type: "MEMEX_AUTH_TOKEN",
         requestId,
         session: applyOAuthRelayProviderToken(session, requestId),
-      };
-      notifyHostedOAuthOpener(window, message);
+      });
       setTimeout(() => {
         window.close();
       }, 1000);

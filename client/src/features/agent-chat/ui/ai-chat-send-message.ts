@@ -1,9 +1,6 @@
 import type { Effect } from "effect";
 import { resolveContentEntityByAnyId } from "../utils/reference-counters";
-import {
-  checkAISubscriptionSetupIfMissing,
-  hasCachedConnectedAIProvider,
-} from "@/features/ai-runtime/ui/provider-connection-required";
+import { hasCachedConnectedAIProvider } from "@/features/ai-runtime/types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
@@ -184,9 +181,12 @@ async function executeSendMessage(
   // connected one sends at once; a failed request still shows its error.
   const providerCheck = hasCachedConnectedAIProvider(ctx.deps.globalLogic)
     ? { status: "connected" as const }
-    : await checkAISubscriptionSetupIfMissing(ctx.deps.globalLogic, {
-        signal,
-      });
+    : await ctx
+        .getInputs()
+        .uiCapabilities.aiRuntime.checkAISubscriptionSetupIfMissing(
+          ctx.deps.globalLogic,
+          { signal },
+        );
   if (signal.aborted) return;
   if (providerCheck.status === "setup-shown") {
     return;

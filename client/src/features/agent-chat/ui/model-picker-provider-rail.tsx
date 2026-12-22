@@ -2,10 +2,8 @@ import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Tabs, TabsList, TabsTab } from "@/features/core/ui/coss/tabs";
 import { StarIcon, TriangleAlertIcon } from "@/features/icons";
 import { ProviderIcon } from "./model-provider-icon";
-import {
-  AI_CHAT_MODEL_PICKER_FAVORITES_ID,
-  type AIChatModelPickerProvider,
-} from "./model-selection";
+import { AI_CHAT_MODEL_PICKER_FAVORITES_ID } from "./model-selection";
+import type { AIChatModelPickerProvider } from "../types";
 
 /** The rail of the picker: favourites first, then one tab for each provider. */
 export const ModelPickerProviderRail = ({

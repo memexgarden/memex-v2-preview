@@ -17,7 +17,11 @@ import { getDashboardRouteFromUrlPathname } from "@/features/dashboard/utils/das
 import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
 import { applyStoredReaderNotesWidth } from "@/features/content-viewer/storage/reader-notes-width";
-import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
+import {
+  lazyMarkdownContent,
+  lazyMobileShareFlow,
+  lazySearchResultCards,
+} from "@/ui-scripts/lazy-ui-modules";
 import {
   isSignUpProvider,
   SETUP_SIGN_IN_CHECK_PARAM,
@@ -62,7 +66,11 @@ async function startDashboardBoot(href: string): Promise<void> {
 function preloadAskCode(): void {
   void Promise.all([
     import("@/features/dashboard/ui/routes/dashboard-ai-chat-route"),
-    import("@/features/agent-chat/ui"),
+    import("@/features/app-runtime/ui/agent-chat-view"),
+    import("@/features/editor/ui"),
+    import("@/features/prompt-templates/ui"),
+    lazyMobileShareFlow.load(),
+    lazyMarkdownContent.load(),
   ]).catch((error) => bootPrefetch.reportFailure(error, "ask-preload"));
 }
 

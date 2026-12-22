@@ -12,13 +12,19 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import Icon from "@/features/core/ui/components/icon";
 import type { IconKeys } from "@/features/icons/types";
 import type React from "react";
-import type { AiRuntimeSubscriptionCeremony } from "../services/types";
 
-export interface SubscriptionLoginProps {
+/** What the login shows of a running sign-in. */
+interface SubscriptionLoginCeremony {
+  provider: string;
+  verificationUrl?: string;
+  userCode?: string;
+}
+
+interface SubscriptionLoginProps {
   providerLabel: string;
   /** Shown above the title when no spinner is. */
   providerIcon?: IconKeys;
-  ceremony?: AiRuntimeSubscriptionCeremony | null;
+  ceremony?: SubscriptionLoginCeremony | null;
   isWaiting: boolean;
   authorizationCode: string;
   codeSubmissionState: "idle" | "submitting" | "submitted";

@@ -21,8 +21,8 @@ import type {
 } from "@app/common/features/ai-chat/storage/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { CommonJson } from "@app/common/storage/database-client-types";
 
 export type ChatMessageJsonValue =
   | string
@@ -443,3 +443,98 @@ export const DEFAULT_AI_CHAT_MODEL = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
 export const AGENT_CHAT_DEFAULT_MODEL_ID = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
 
 export const THREAD_TITLE_AI_CHAT_MODEL = "meta-llama/llama-3.1-8b-instruct";
+
+export const CHAT_THREAD_MESSAGE_SCHEMA_VERSION = 2 as const;
+
+const TOOL_RESULT_STATES = new Set([
+  "result",
+  "output-available",
+  "output-error",
+  "output-denied",
+]);
+const CHAT_MESSAGE_ROLES = new Set<ChatMessageRole>([
+  "user",
+  "assistant",
+  "system",
+  "signal",
+]);
+const CHAT_MESSAGE_TYPES = new Set<ChatMessageType>([
+  "text",
+  "tool-call",
+  "tool-result",
+  "reasoning",
+  "source",
+  "signal",
+]);
+
+export const isChatMessageRecord = (
+  value: unknown,
+): value is Record<string, unknown> =>
+  value != null && typeof value === "object" && !Array.isArray(value);
+
+export const isChatMessageToolResultState = (value: unknown): boolean =>
+  typeof value === "string" && TOOL_RESULT_STATES.has(value);
+
+function getOpenRouterText(content: OpenRouterMessage["content"]): string {
+  if (typeof content === "string") {
+    return content;
+  }
+
+  return content
+    .filter(
+      (part): part is Extract<(typeof content)[number], { type: "text" }> =>
+        part.type === "text",
+    )
+    .map((part) => part.text)
+    .join("\n\n");
+}
+
+export function isChatMessageEntity(
+  value: unknown,
+): value is ChatMessageEntity {
+  if (!isChatMessageRecord(value) || !isChatMessageRecord(value.content)) {
+    return false;
+  }
+
+  return (
+    typeof value.id === "string" &&
+    CHAT_MESSAGE_ROLES.has(value.role as ChatMessageRole) &&
+    CHAT_MESSAGE_TYPES.has(value.type as ChatMessageType) &&
+    typeof value.createdAt === "string" &&
+    value.content.format === CHAT_THREAD_MESSAGE_SCHEMA_VERSION &&
+    Array.isArray(value.content.parts)
+  );
+}
+
+export function getChatMessageText(message: ChatMessageEntity): string {
+  return message.content.parts
+    .map((part) => {
+      if (part.type === "text" && typeof part.text === "string") {
+        return part.text;
+      }
+      return "";
+    })
+    .filter((text) => text.length > 0)
+    .join("\n\n");
+}
+
+export function getChatMessageEditorContent(
+  message: ChatMessageEntity,
+): JSONContent | undefined {
+  return getChatMessageMemexMetadata(message)?.editor_content;
+}
+
+export function getChatMessageOpenRouterMessage(
+  message: ChatMessageEntity,
+): OpenRouterMessage | undefined {
+  return getChatMessageMemexMetadata(message)?.llm_message;
+}
+
+export function getChatMessageOpenRouterText(
+  message: ChatMessageEntity,
+): string {
+  const openRouterMessage = getChatMessageOpenRouterMessage(message);
+  return openRouterMessage
+    ? getOpenRouterText(openRouterMessage.content)
+    : getChatMessageText(message);
+}

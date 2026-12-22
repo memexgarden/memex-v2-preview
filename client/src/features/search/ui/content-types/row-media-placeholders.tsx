@@ -10,7 +10,7 @@ import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/
 import { getPublicAssetUrl } from "@/utils/image-url";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ContentTypeRenderParams } from "./render-spec";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 
 const getTwitterAvatarUrl = (
   authorHandle: string,

@@ -9,10 +9,11 @@ import type {
 } from "./types";
 import type { AgentChatPreferencesStorage } from "../storage/agent-chat-preferences-storage";
 import { ThreadPersistencePlugin } from "./thread-persistence-plugin";
-import type {
-  AIChatThreadSaveInput,
-  ProviderOwnedChatSourcePreparationInput,
-  ProviderOwnedChatSourcePreparationOutput,
+import {
+  type AIChatThreadSaveInput,
+  type ProviderOwnedChatSourcePreparationInput,
+  type ProviderOwnedChatSourcePreparationOutput,
+  getChatMessageText,
 } from "@app/common/features/ai-chat/types";
 import type {
   ChatThreadHistoryItem,
@@ -24,7 +25,6 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { getChatMessageText } from "@app/common/features/ai-chat/utils/chat-thread-messages";
 import { extractStoredReferenceIds } from "@app/common/features/ai-chat/utils/reference-tokens";
 import { getSelectedUnsavedReferences } from "../utils/unsaved-references";
 import {

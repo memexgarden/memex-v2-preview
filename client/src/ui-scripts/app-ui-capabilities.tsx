@@ -7,11 +7,15 @@ import { createElement, lazy } from "react";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { MemexEditorContext } from "@/features/editor/ui/contexts";
 import { DashboardSettingsOverlayLoadingFallback } from "@/features/dashboard/ui/dashboard-settings-overlay-loading-fallback";
-import { preloadSettingsUIModule } from "@/features/settings/preload-ui";
 import {
-  hasConnectedAIProvider,
+  preloadSettingsUI,
+  preloadSettingsUIModule,
+} from "@/features/settings/preload-ui";
+import {
+  checkAISubscriptionSetupIfMissing,
   showAISubscriptionSetupIfMissing,
 } from "@/features/ai-runtime/ui/provider-connection-required";
+import { hasConnectedAIProvider } from "@/features/ai-runtime/types";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "@/features/search/storage";
 import {
   SearchSelectionController,
@@ -45,15 +49,94 @@ import {
   parseRgb,
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
+import { AnnotationEditorReferenceSearchProvider } from "@/features/annotations/ui/annotation-editor/reference-search-context";
+import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
-import { lazyMemexEditor } from "./lazy-ui-modules";
+import {
+  lazyAgentPluginSetup,
+  lazyContentEntityOverlays,
+  lazyCreditPrices,
+  lazyMarkdownContent,
+  lazyMemexEditor,
+  lazyMobileShareFlow,
+  lazyNotesList,
+  lazySearchContainer,
+  lazySearchResultCards,
+  lazySelfHostingAdminPage,
+  lazyServerUpdateNotice,
+  lazyShareDisplayNameGate,
+} from "./lazy-ui-modules";
 import { editorUICapabilities } from "./editor-ui-capabilities";
 
 const ReferenceSearchOverlaySurface = lazySurface(
   async () =>
     (await import("@/features/app-runtime/ui/reference-search-overlay"))
       .AppReferenceSearchOverlaySurface,
+);
+
+const AutoTaggingManagerOverlay = lazySurface(
+  async () =>
+    (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
+);
+
+const OnboardingResumeOverlay = lazySurface(
+  async () =>
+    (await import("@/features/onboarding/ui/resume-overlay"))
+      .OnboardingResumeOverlay,
+);
+const SaveNotification = lazySurface(
+  async () =>
+    (await import("@/features/in-page-ui/ui/save-notification"))
+      .SaveNotification,
+);
+
+const SearchShareModal = lazySurface(
+  async () =>
+    (await import("@/features/sharing/ui/search-share-modal")).SearchShareModal,
+);
+const ChatThreadShareDropdownContent = lazySurface(
+  async () =>
+    (await import("@/features/sharing/ui/chat-thread-share-modal"))
+      .ChatThreadShareDropdownContent,
+);
+
+const ShareDisplayNameGateOverlay = lazySurface(
+  async () =>
+    (await lazyShareDisplayNameGate.load()).ShareDisplayNameGateOverlay,
+);
+const AgentPluginSetup = lazySurface(
+  async () => (await lazyAgentPluginSetup.load()).AppAgentPluginSetup,
+);
+
+const AiSearchSetup = lazySurface(
+  async () =>
+    (await import("@/features/self-hosting/ui/ai-search-setup")).AiSearchSetup,
+);
+
+const SelfHostingAdminPage = lazy(() =>
+  lazySelfHostingAdminPage
+    .load()
+    .then((module) => ({ default: module.SelfHostingAdminPage })),
+);
+const ServerUpdateNotice = lazySurface(
+  async () => (await lazyServerUpdateNotice.load()).ServerUpdateNotice,
+);
+const ProviderConnectionOverlay = lazySurface(
+  async () =>
+    (await import("@/features/agent-chat/ui/provider-connection-gate"))
+      .ProviderConnectionOverlay,
+);
+
+const AddCreditsView = lazySurface(
+  async () =>
+    (await import("@/features/entitlements/ui/add-credits")).AddCreditsView,
+);
+const SelfHostedCreditPrices = lazySurface(
+  async () => (await lazyCreditPrices.load()).SelfHostedCreditPrices,
+);
+const BillingCreditPrices = lazySurface(
+  async () => (await lazyCreditPrices.load()).BillingCreditPrices,
 );
 
 const ViewsRoute = lazy(() =>
@@ -81,9 +164,11 @@ export const preloadAccountMenu = (
 // The dashboard does not render the in-page UI, the Obsidian template editor
 // or the Kindle viewer on load, so they load when first rendered.
 const Sidebar = lazy(() =>
-  import("@/features/in-page-ui/ui/sidebar").then((module) => ({
-    default: module.Sidebar,
-  })),
+  // The sidebar shows the notice of an old server, so both load together.
+  Promise.all([
+    import("@/features/in-page-ui/ui/sidebar"),
+    lazyServerUpdateNotice.load(),
+  ]).then(([module]) => ({ default: module.Sidebar })),
 );
 const HighlightingTooltip = lazy(() =>
   import("@/features/in-page-ui/ui/highlighting-tooltip").then((module) => ({
@@ -95,12 +180,21 @@ const YouTubeInjection = lazy(() =>
     default: module.YouTubeInjection,
   })),
 );
+const ImportProgressButton = lazySurface(
+  async () =>
+    (await import("@/features/dashboard/ui/import-progress-button"))
+      .DashboardImportProgressButton,
+);
 // Not suspending, so the dashboard's initial search surface renders at once
 // instead of tripping React's 300 ms Suspense fallback throttle.
-const SearchComponent = lazySurface(
-  async () =>
-    (await import("@/features/search/ui/search-container")).SearchComponent,
-);
+const SearchComponent = lazySurface(async () => {
+  // The dashboard's search field shows the import button, so both load together.
+  const [module] = await Promise.all([
+    lazySearchContainer.load(),
+    ImportProgressButton.preload(),
+  ]);
+  return module.SearchComponent;
+});
 export const preloadSearchComponent = (): Promise<void> =>
   SearchComponent.preload();
 const ResultTemplateEditor = lazy(() =>
@@ -109,11 +203,11 @@ const ResultTemplateEditor = lazy(() =>
   })),
 );
 const KindleResultsViewer = lazy(() =>
-  import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing").then(
-    (module) => ({
-      default: module.KindleResultsViewer,
-    }),
-  ),
+  // The viewer shows the books as result cards, so both load together.
+  Promise.all([
+    import("@/features/kindle-clippings/ui/kindle-clippings-tool-landing"),
+    lazySearchResultCards.load(),
+  ]).then(([module]) => ({ default: module.KindleResultsViewer })),
 );
 const KindleResultsSkeleton = lazy(() =>
   import("@/features/kindle-clippings/ui/kindle-results-toolbar").then(
@@ -124,11 +218,23 @@ const KindleResultsSkeleton = lazy(() =>
 );
 // Not suspending, so a view whose code is already loaded (warmed at boot)
 // renders at once instead of after React's Suspense reveal throttle.
-const AgentChatView = lazySurface(
-  async () => (await import("@/features/agent-chat/ui")).AgentChatView,
-);
+const AgentChatView = lazySurface(async () => {
+  // The chat shows these from its first frame, so all load together.
+  const [module] = await Promise.all([
+    import("@/features/app-runtime/ui/agent-chat-view"),
+    lazyMemexEditor.load(),
+    lazyMobileShareFlow.load(),
+    lazyMarkdownContent.load(),
+    PromptTemplates.preload(),
+    AIChatModelSelectorDropdown.preload(),
+  ]);
+  return module.AppAgentChatView;
+});
 export const preloadAgentChatView = (): Promise<void> =>
   AgentChatView.preload();
+const PromptTemplates = lazySurface(
+  async () => (await import("@/features/prompt-templates/ui")).PromptTemplates,
+);
 const AIChatModelPickerOverlay = lazySurface(
   async () =>
     (await import("@/features/agent-chat/ui/model-controls"))
@@ -152,7 +258,18 @@ const SettingsComponent = lazySurface(
   { fallback: createElement(DashboardSettingsOverlayLoadingFallback) },
 );
 const NotesSidebarSurface = lazySurface(
-  async () => (await import("@/features/notes-list/ui")).NotesSidebarSurface,
+  async () => (await lazyNotesList.load()).NotesSidebarSurface,
+);
+const NotesList = lazy(() =>
+  lazyNotesList.load().then((module) => ({ default: module.NotesList })),
+);
+const ContentEntityNotesOverlay = lazySurface(
+  async () =>
+    (await lazyContentEntityOverlays.load()).ContentEntityNotesOverlay,
+);
+const ContentEntityOverlayFrame = lazySurface(
+  async () =>
+    (await lazyContentEntityOverlays.load()).ContentEntityOverlayFrame,
 );
 const ReaderSidebar = lazy(() =>
   import("@/features/reader-sidebar/ui").then((module) => ({
@@ -164,6 +281,8 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
   auth: {
     getNativeHostEnvironment,
     postAuthWebViewReady: () => postMobileWebViewReady("auth"),
+    loadRelayProviderTokens: () =>
+      import("@/features/auth/utils/oauth-relay-provider-token"),
     MobileInstanceSelection,
     ThemePreferenceSwitch,
   },
@@ -179,6 +298,29 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultCardFrame,
   },
   icons: { SourceIcon },
+  userProfile: { ShareDisplayNameGateOverlay },
+  sharing: {
+    SearchShareModal,
+    ChatThreadShareDropdownContent,
+    dispatchOptimisticNavigation: dispatchOptimisticSharedNavigation,
+  },
+  externalAgents: { AgentPluginSetup },
+  entitlements: {
+    AddCreditsView,
+    SelfHostedCreditPrices,
+    BillingCreditPrices,
+    requestRestorePurchase: async (request) =>
+      (
+        await import("@/features/entitlements/ui/restore-purchase-flow")
+      ).requestRestorePurchaseFlow(request),
+  },
+  selfHosting: {
+    AiSearchSetup,
+    AdminPage: SelfHostingAdminPage,
+    ServerUpdateNotice,
+  },
+  onboarding: { ResumeOverlay: OnboardingResumeOverlay },
+  autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,
   inPageUi: {
     Sidebar,
@@ -186,6 +328,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     YouTubeInjection,
     fullScreenOverlayRegistry,
     TagPicker: LazyTagPicker,
+    SaveNotification,
   },
   imageSupport: {
     ResolvedImage,
@@ -200,20 +343,33 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
   dashboard: {
     DashboardInitialEmptyStateContent,
     NotesSidebarSurface,
+    NotesList,
+    ContentEntityNotesOverlay,
+    ContentEntityOverlayFrame,
     ReaderSidebar,
     SettingsComponent,
+    preloadSettings: preloadSettingsUI,
     ViewsRoute,
+    ImportProgressButton,
+    startLandingDemoSignup: async (userId) =>
+      (await import("@/features/demo-mode/config")).startLandingDemoSignup(
+        userId,
+      ),
+    postWebViewReady: () => postMobileWebViewReady("dashboard"),
     services: dashboardServices,
     getPageLocalStorage: getDashboardPageLocalStorage,
   },
   aiRuntime: {
     hasConnectedAIProvider,
+    checkAISubscriptionSetupIfMissing,
     showAISubscriptionSetupIfMissing,
   },
+  promptTemplates: { PromptTemplates },
   agentChat: {
     AgentChatView,
     AIChatModelPickerOverlay,
     AIChatModelSelectorDropdown,
+    ProviderConnectionOverlay,
   },
   accountMenu: {
     MemexMenuOverlay,
@@ -266,6 +422,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultsViewer: KindleResultsViewer,
   },
   annotations: {
+    AnnotationEditorReferenceSearchProvider,
     colorUtils: {
       hslToRgb,
       parseRgb,

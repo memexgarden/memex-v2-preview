@@ -8,13 +8,15 @@ import {
 } from "./dashboard-persisted-layout";
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
-  type DashboardFilterSidebarStateCache,
-  type DashboardSearchStateCache,
-  type FilterSectionKey,
   getDefaultDashboardStateCache,
   parseDashboardSearchViewMode,
   parseDashboardStateCache,
 } from "../state-cache";
+import type {
+  DashboardFilterSidebarStateCache,
+  DashboardSearchStateCache,
+  FilterSectionKey,
+} from "../types";
 import type { Props } from "../types";
 import type { PageLocalStorageInterface } from "../storage/types";
 import {

@@ -7,7 +7,7 @@ import {
   getOnboardingYoutubeSummaryThreadId,
   isOnboardingYoutubeVideoId,
 } from "@app/common/features/onboarding/constants";
-import { hasConnectedAIProvider } from "@/features/ai-runtime/ui/provider-connection-required";
+import { hasConnectedAIProvider } from "@/features/ai-runtime/types";
 import { getApiUrl } from "@/setup/api-url";
 import type { VideoPlayer } from "@/features/video/types";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";

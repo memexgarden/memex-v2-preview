@@ -5,8 +5,7 @@ import type {
   SharedSearchLinkListItem,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import { buildInvitePath } from "@/features/sharing/utils/invite-url";
-import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
+import { buildInvitePath } from "@/features/sharing/types";
 import { getEffectiveContentTypes } from "./filter-scope-expression";
 import { copyTextToClipboard } from "@/utils/clipboard";
 import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
@@ -88,7 +87,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
       ? "/dashboard"
       : buildInvitePath(link.publicToken);
 
-    dispatchOptimisticSharedNavigation({
+    ctx.getInputs().uiCapabilities.sharing.dispatchOptimisticNavigation({
       token: isActiveSharedLink ? undefined : link.publicToken,
       optimisticVisitedLink: isActiveSharedLink ? null : link,
     });

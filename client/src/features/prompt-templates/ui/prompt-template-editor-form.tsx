@@ -7,7 +7,7 @@ import {
 import { Label } from "@/features/core/ui/coss/label";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import type { AIChatModelPickerSource } from "@/features/agent-chat/ui/model-controls";
+import type { AIChatModelPickerSource } from "@/features/agent-chat/types";
 import { PromptTemplateComposer } from "./prompt-template-composer";
 import type { PromptTemplatesLogic } from "./prompt-templates-logic";
 import type {

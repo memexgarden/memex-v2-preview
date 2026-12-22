@@ -3,7 +3,7 @@ import type { SidebarPageContext } from "./use-sidebar-page-context";
 import type { SidebarLogicAndSettings } from "./use-sidebar-logic-and-settings";
 import { SIDEBAR_MIN_WIDTH } from "./sidebar-constants";
 import { resolveSidebarMode } from "./sidebar-mode";
-import { isTwitterTimelineHost } from "@/features/twitter/utils.ts/timeline-scroll-anchor";
+import { isTwitterTimelineHost } from "@/features/core/utils/twitter-timeline-url";
 
 export const resolveSidebarDisplayState = (
   props: Props,

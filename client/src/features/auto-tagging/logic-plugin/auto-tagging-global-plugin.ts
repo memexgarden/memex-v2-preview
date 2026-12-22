@@ -3,13 +3,8 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { LatestRequest } from "@/features/cancellation";
+import type { AutoTaggingGlobalLogicPluginState } from "../types";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
-
-export interface AutoTaggingGlobalLogicPluginState {
-  loadState: TaskState;
-  loadError: string | null;
-  rulesById: Record<string, AutoTaggingRuleEntity>;
-}
 
 type AutoTaggingPageInteractions = Pick<
   PageInteractionsBackgroundRemoteInterface,

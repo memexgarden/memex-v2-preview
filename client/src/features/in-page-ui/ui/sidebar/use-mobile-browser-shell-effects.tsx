@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import {
   MOBILE_BROWSER_ACTION_SIDEBAR_WIDTH_PX,
   MOBILE_BROWSER_HEADER_HEIGHT_PX,
-} from "@/features/mobile-browser/ui/mobile-browser-bridge";
+} from "@/features/mobile-browser/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import {
   snapshotInlineStyle,

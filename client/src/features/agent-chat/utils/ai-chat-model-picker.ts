@@ -13,7 +13,6 @@ import {
   type AiRuntimeProvider,
 } from "@app/common/features/ai-runtime";
 import {
-  type AIChatModelPickerProvider,
   DISCONNECTED_CONNECTION_STATUS_TEXT,
   DISCONNECTED_CONNECTION_STATUSES,
   PROVIDER_RUNTIME_MODEL_PROVIDERS,
@@ -24,6 +23,7 @@ import {
   mapProviderRuntimeModel,
   PROVIDER_RUNTIME_LABELS,
 } from "../ui/model-selection";
+import type { AIChatModelPickerProvider } from "../types";
 import type { AIChatViewSourceSnapshot } from "../ui/ai-chat-logic-types";
 import {
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,

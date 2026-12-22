@@ -4,9 +4,6 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { createSidebarView } from "./test-sidebar-view";
 
-vi.mock("@/features/settings/preload-ui", () => ({
-  preloadSettingsUI: vi.fn(),
-}));
 vi.mock("./dashboard-surface", () => ({
   preloadSidebarDashboard: vi.fn(),
 }));
