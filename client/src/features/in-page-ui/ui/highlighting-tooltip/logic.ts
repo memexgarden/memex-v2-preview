@@ -11,22 +11,10 @@ import {
   postMobileHotkeyDiagnostic,
 } from "@/features/mobile-browser/ui/hotkey-diagnostics";
 import {
-  createPdfTooltipSelectionRange,
-  type PdfTooltipRectResolver,
-} from "./positioning";
-import {
   registerHighlightingTooltipShortcutConsumer,
   unregisterHighlightingTooltipShortcutConsumer,
   getHighlightingTooltipShortcutConsumer,
 } from "./shortcut-consumers";
-import {
-  isEventInsidePdfImageSelectionSurface,
-  isEventInsidePdfTooltipContext,
-  isEventInsideTooltip,
-  isPendingPdfImageSelectionCreationGesture,
-  isSelectionEventInsideEditor,
-} from "../../utils/tooltip-event-targets";
-import { isSelectorOwnedByCurrentUser } from "../../utils/highlight-ownership";
 import type {
   AskAISource,
   HighlightingTooltipCore,
@@ -44,6 +32,10 @@ import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings
 import { bindTooltipDocumentListeners } from "./tooltip-document-listeners";
 import { createInitialTooltipState } from "./tooltip-initial-state";
 import { createTooltipShortcuts } from "./tooltip-shortcuts";
+import {
+  createTooltipSelectionEvents,
+  type PdfImageSelectionEvent,
+} from "./tooltip-selection-events";
 import { openSidebarSearch } from "./tooltip-requests";
 import {
   createTooltipVisibility,
@@ -51,7 +43,6 @@ import {
 } from "./tooltip-visibility";
 import {
   addCurrentPageToTooltipBlocklist,
-  isTooltipBlockedForCurrentPage,
   toggleHighlightTooltipSetting,
   turnOnHighlightTooltip,
 } from "./tooltip-settings-actions";
@@ -78,6 +69,18 @@ export class HighlightingTooltipLogic extends Logic<
   private readonly positioning = createTooltipPositioning(this.core);
   private readonly undo = createTooltipUndo(this.core);
   private readonly visibility = createTooltipVisibility(this.core);
+  private readonly selectionEvents = createTooltipSelectionEvents({
+    ...this.core,
+    getTooltipContainer: this.positioning.getTooltipContainer,
+    setTooltipState: this.positioning.setTooltipState,
+    dismissTooltip: () => this.dismissTooltip(),
+    takeClosedByEscape: this.visibility.takeClosedByEscape,
+    clearClickedHighlightSelection:
+      this.visibility.clearClickedHighlightSelection,
+    clearPendingPdfImageSelection:
+      this.visibility.clearPendingPdfImageSelection,
+    createHighlight: (props) => this.createHighlight(props),
+  });
   private readonly shortcuts = createTooltipShortcuts({
     ...this.core,
     getDiagnosticRuntimeId: () => this.diagnosticRuntimeId,
@@ -107,10 +110,7 @@ export class HighlightingTooltipLogic extends Logic<
   private requestOwnerSignal = this.signal;
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
-  private highlightClickRequest = new LatestRequest(this.signal);
   private removeOwnerDocumentListeners: (() => void) | null = null;
-  private pendingPdfImageSelectionStartedAt = 0;
-  private isPendingPdfImageSelectionPointerActive = false;
 
   private getOwnerDocument(): Document {
     return this.currentInputs.ownerDocument ?? document;
@@ -153,7 +153,7 @@ export class HighlightingTooltipLogic extends Logic<
       this.requestOwnerSignal = signal;
       this.connectionRequest = new LatestRequest(signal);
       this.positioning.renewRequests(signal);
-      this.highlightClickRequest = new LatestRequest(signal);
+      this.selectionEvents.renewRequest(signal);
     }
 
     this.connect();
@@ -204,7 +204,7 @@ export class HighlightingTooltipLogic extends Logic<
     this.isInitialized = false;
     this.connectionRequest.cancel();
     this.positioning.cancelRequests();
-    this.highlightClickRequest.cancel();
+    this.selectionEvents.cancelRequest();
 
     this.unsubscribe?.();
     this.unsubscribe = null;
@@ -259,7 +259,7 @@ export class HighlightingTooltipLogic extends Logic<
         this.shortcuts.handleKeyboardShortcut(event),
       handleModifierKeyUp: (event) => this.shortcuts.handleModifierKeyUp(event),
       handlePendingPdfImagePointerDown: (event) =>
-        this.handlePendingPdfImagePointerDown(event),
+        this.selectionEvents.handlePendingPdfImagePointerDown(event),
     });
   }
 
@@ -306,183 +306,8 @@ export class HighlightingTooltipLogic extends Logic<
       resetTooltipState: () => this.visibility.resetTooltipState(),
     });
 
-  private handlePendingPdfImagePointerDown = (event: PointerEvent) => {
-    if (!this.state.pendingPdfImageSelectionId) {
-      return;
-    }
-    if (
-      isEventInsideTooltip({
-        event,
-        ownerWindow: this.getOwnerWindow(),
-        tooltipContainer: this.positioning.getTooltipContainer(),
-      })
-    ) {
-      return;
-    }
-    if (
-      isPendingPdfImageSelectionCreationGesture(
-        this.pendingPdfImageSelectionStartedAt,
-      )
-    ) {
-      return;
-    }
-    if (isEventInsidePdfTooltipContext(event, this.state.selectionRange)) {
-      return;
-    }
-    if (
-      isEventInsidePdfImageSelectionSurface(event, this.state.selectionRange)
-    ) {
-      this.isPendingPdfImageSelectionPointerActive = true;
-      return;
-    }
-
-    this.dismissTooltip();
-  };
-
-  private isPendingPdfImageSelectionInteractionEnd(event: Event): boolean {
-    if (!this.isPendingPdfImageSelectionPointerActive) {
-      return false;
-    }
-
-    if (event.type === "mouseup" || event.type === "touchend") {
-      this.isPendingPdfImageSelectionPointerActive = false;
-      return true;
-    }
-
-    return false;
-  }
-
-  handleSelection = (
-    event?: MouseEvent | KeyboardEvent | TouchEvent | Event,
-  ) => {
-    if (isTooltipBlockedForCurrentPage(this.core)) {
-      if (
-        this.state.isOpen ||
-        this.state.selectionRange ||
-        this.state.clickedSelectorId
-      ) {
-        this.setState({
-          isOpen: false,
-          selectionRange: null,
-          clickedSelectorId: null,
-        });
-      }
-      return;
-    }
-
-    if (
-      isSelectionEventInsideEditor({
-        event,
-        ownerDocument: this.getOwnerDocument(),
-        ownerWindow: this.getOwnerWindow(),
-      })
-    ) {
-      this.setState({
-        isOpen: false,
-        selectionRange: null,
-        clickedSelectorId: null,
-      });
-      return;
-    }
-
-    if (
-      event &&
-      isEventInsideTooltip({
-        event,
-        ownerWindow: this.getOwnerWindow(),
-        tooltipContainer: this.positioning.getTooltipContainer(),
-      })
-    ) {
-      return;
-    }
-
-    if (
-      event &&
-      (event.type === "mouseup" ||
-        event.type === "touchstart" ||
-        event.type === "touchend")
-    ) {
-      if (this.state.pendingPdfImageSelectionId) {
-        if (
-          event.type === "touchstart" &&
-          isEventInsidePdfImageSelectionSurface(
-            event,
-            this.state.selectionRange,
-          )
-        ) {
-          this.isPendingPdfImageSelectionPointerActive = true;
-          return;
-        }
-        if (this.isPendingPdfImageSelectionInteractionEnd(event)) {
-          return;
-        }
-        if (
-          isPendingPdfImageSelectionCreationGesture(
-            this.pendingPdfImageSelectionStartedAt,
-          )
-        ) {
-          return;
-        }
-        if (isEventInsidePdfTooltipContext(event, this.state.selectionRange)) {
-          return;
-        }
-        if (
-          isEventInsidePdfImageSelectionSurface(
-            event,
-            this.state.selectionRange,
-          )
-        ) {
-          return;
-        }
-        this.dismissTooltip();
-        return;
-      }
-    }
-
-    // Don't reopen tooltip on keyup if it was just closed by Escape
-    if (event?.type === "keyup" && this.visibility.takeClosedByEscape()) {
-      return;
-    }
-
-    const selection = this.getOwnerDocument().getSelection();
-
-    if (
-      event?.type === "selectionchange" &&
-      this.shouldDismissForEmptyTextSelection() &&
-      getLiveTextSelectionRange(this.getOwnerWindow()) == null
-    ) {
-      this.dismissTooltip();
-      return;
-    }
-
-    // On mobile, selectionchange fires frequently. We only want to update if there's an actual selection.
-    // If it's collapsed (e.g., during a tap), we let mouseup/touchstart handle closing the tooltip
-    // to avoid race conditions when clicking buttons inside the tooltip.
-    if (
-      event?.type === "selectionchange" &&
-      (!selection || selection.isCollapsed)
-    ) {
-      return;
-    }
-
-    this.updateSelection(selection, {
-      commitAutoHighlight:
-        event?.type === "mouseup" ||
-        event?.type === "touchend" ||
-        event?.type === "keyup",
-    });
-  };
-
-  private shouldDismissForEmptyTextSelection(): boolean {
-    return (
-      this.state.isOpen &&
-      this.state.selectionRange != null &&
-      !this.state.isAutoHighlightActive &&
-      !this.state.clickedSelectorId &&
-      !this.state.pendingPdfImageSelectionId &&
-      !isTooltipBlockedForCurrentPage(this.core)
-    );
-  }
+  handleSelection = (event?: MouseEvent | KeyboardEvent | TouchEvent | Event) =>
+    this.selectionEvents.handleSelection(event);
 
   handleUndo = () => this.undo.handleUndo();
 
@@ -532,109 +357,17 @@ export class HighlightingTooltipLogic extends Logic<
     }
   };
 
-  handlePdfImageSelectionStarted = (event: {
-    selectionId: string;
-    rect: DOMRectInit;
-    getLiveRect?: PdfTooltipRectResolver;
-    contextElement?: Element | null;
-  }) => {
-    if (isTooltipBlockedForCurrentPage(this.core)) {
-      return;
-    }
-    this.visibility.clearClickedHighlightSelection();
-    this.visibility.clearPendingPdfImageSelection();
-    this.pendingPdfImageSelectionStartedAt = Date.now();
+  handlePdfImageSelectionStarted = (event: PdfImageSelectionEvent) =>
+    this.selectionEvents.handlePdfImageSelectionStarted(event);
 
-    const fakeRange = createPdfTooltipSelectionRange(event);
+  handlePdfImageSelectionMoved = (event: PdfImageSelectionEvent) =>
+    this.selectionEvents.handlePdfImageSelectionMoved(event);
 
-    this.positioning.setTooltipState({
-      isOpen: true,
-      selectionRange: fakeRange,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: event.selectionId,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
-    });
-  };
+  handlePdfImageSelectionDismissed = (event: { selectionId: string }) =>
+    this.selectionEvents.handlePdfImageSelectionDismissed(event);
 
-  handlePdfImageSelectionMoved = (event: {
-    selectionId: string;
-    rect: DOMRectInit;
-    getLiveRect?: PdfTooltipRectResolver;
-    contextElement?: Element | null;
-  }) => {
-    if (this.state.pendingPdfImageSelectionId !== event.selectionId) {
-      return;
-    }
-
-    const fakeRange = createPdfTooltipSelectionRange(event);
-
-    this.positioning.setTooltipState({
-      selectionRange: fakeRange,
-    });
-  };
-
-  handlePdfImageSelectionDismissed = (event: { selectionId: string }) => {
-    if (this.state.pendingPdfImageSelectionId !== event.selectionId) {
-      return;
-    }
-
-    this.positioning.setTooltipState({
-      isOpen: false,
-      selectionRange: null,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
-      isMoreMenuOpen: false,
-    });
-  };
-
-  handleHighlightClick = async (event: { contentId: string }) => {
-    const signal = this.highlightClickRequest.start();
-    if (isTooltipBlockedForCurrentPage(this.core)) {
-      return;
-    }
-    const { contentId } = event;
-    const highlightRange =
-      this.deps.globalLogic.plugins.highlightAnchoring.selectHighlight(
-        contentId,
-        this.getOwnerDocument(),
-      );
-
-    if (highlightRange) {
-      await this.currentInputs.events.emit({
-        type: "dashboardSelectorNoteViewRequested",
-        selectorId: contentId,
-      });
-      if (signal.aborted) {
-        return;
-      }
-      await new Promise<void>((resolve) => {
-        this.getOwnerWindow().requestAnimationFrame(() => resolve());
-      });
-      if (signal.aborted) {
-        return;
-      }
-      const currentHighlightRange =
-        this.deps.globalLogic.plugins.highlightAnchoring.selectHighlight(
-          contentId,
-          this.getOwnerDocument(),
-        ) ?? highlightRange;
-      this.positioning.setTooltipState({
-        isOpen: true,
-        selectionRange: currentHighlightRange,
-        clickedSelectorId: contentId,
-        canDeleteClickedSelector: isSelectorOwnedByCurrentUser(
-          this.deps.globalLogic.state,
-          contentId,
-        ),
-        pendingPdfImageSelectionId: null,
-        pendingPdfImageSelectionColor: null,
-        isColorPickerOpen: false,
-      });
-    }
-  };
+  handleHighlightClick = (event: { contentId: string }) =>
+    this.selectionEvents.handleHighlightClick(event);
 
   setMessage = (message: string) => {
     this.setState({ message });
@@ -643,47 +376,7 @@ export class HighlightingTooltipLogic extends Logic<
   updateSelection = (
     selection: Selection | null,
     options: { commitAutoHighlight?: boolean } = {},
-  ) => {
-    if (
-      !selection ||
-      selection.rangeCount === 0 ||
-      selection.isCollapsed ||
-      selection.toString().trim().length === 0
-    ) {
-      if (this.state.isAutoHighlightActive) {
-        this.positioning.setTooltipState({
-          isOpen: true,
-          clickedSelectorId: null,
-        });
-        return;
-      }
-      this.positioning.setTooltipState({
-        isOpen: false,
-        selectionRange: null,
-        clickedSelectorId: null,
-      });
-      return;
-    }
-
-    const range = selection.getRangeAt(0).cloneRange();
-    if (this.state.isAutoHighlightActive) {
-      this.positioning.setTooltipState({
-        isOpen: true,
-        selectionRange: range,
-        clickedSelectorId: null,
-      });
-      if (options.commitAutoHighlight === true) {
-        void this.createAutoHighlight(range);
-      }
-      return;
-    }
-
-    this.positioning.setTooltipState({
-      isOpen: true,
-      selectionRange: range,
-      clickedSelectorId: null,
-    });
-  };
+  ) => this.selectionEvents.updateSelection(selection, options);
 
   getDefaultColor = (): number =>
     getDefaultHighlightColor(
@@ -760,28 +453,6 @@ export class HighlightingTooltipLogic extends Logic<
     shortcutId: string;
     diagnosticTraceId?: string;
   }) => this.shortcuts.handleShortcutTriggered(event);
-
-  private createAutoHighlight = async (range: Range): Promise<void> => {
-    const signal = this.connectionSignal;
-    const creationRange = range.cloneRange();
-    await this.createHighlight({
-      range: creationRange,
-      renderImmediately: true,
-    });
-
-    if (signal.aborted || !this.state.isAutoHighlightActive) {
-      return;
-    }
-
-    this.setState({
-      isOpen: true,
-      selectionRange: range,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
-    });
-  };
 
   openSearchWithSelection = async () => openSidebarSearch(this.core);
 }
