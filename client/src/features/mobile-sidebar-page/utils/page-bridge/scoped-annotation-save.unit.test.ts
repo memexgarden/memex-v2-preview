@@ -72,6 +72,7 @@ async function openPage(
     isUnsaved?: boolean;
     credits?: number;
     save?: (request: Record<string, unknown>) => Promise<unknown>;
+    trackingError?: Error;
   } = {},
 ) {
   const saves: Record<string, unknown>[] = [];
@@ -83,6 +84,7 @@ async function openPage(
       onboarding: {
         trackAnnotationSave: async (params: unknown) => {
           tracked.push(params);
+          if (options.trackingError) throw options.trackingError;
           return null;
         },
       },
@@ -250,6 +252,50 @@ describe("the note save of a page", () => {
     });
   });
 
+  it("does not answer a note that the page did not send", async () => {
+    const page = await openPage({
+      save: async () => ({
+        entity: { id: "other-note", type: "annotation" },
+        entities: [],
+        isNew: true,
+      }),
+    });
+    await expect(
+      page.save({ annotationId: await page.newId() }),
+    ).resolves.toEqual({ entity: null, entities: [], isNew: true });
+  });
+
+  it("keeps the save when the onboarding progress fails", async () => {
+    const page = await openPage({ trackingError: new Error("Offline") });
+    await expect(page.saveReference(await newHighlight())).resolves.toEqual({
+      processingRequestId: "job-1",
+    });
+    await settle();
+    expect(page.reports()).toContain(
+      "mobile-sidebar:track-annotation-save: Offline",
+    );
+  });
+
+  it("looks the page up again after a save that adds it", async () => {
+    const options = { isUnsaved: true };
+    const page = await openPage(options);
+    options.isUnsaved = false;
+    await page.saveReference({ id: page.pageId, type: "web" });
+    await settle();
+    expect(page.globalLogic.state.currentContentEntity).toBe("saved-page");
+  });
+
+  it("sends the public token that opened the page", async () => {
+    const page = await openPage();
+    page.globalLogic.state.publicTokenByContentEntityId["saved-page"] =
+      "token-1";
+    await page.save({
+      annotationId: await page.newId(),
+      publicToken: "token-2",
+    });
+    expect(page.saves[0]).toMatchObject({ publicToken: "token-1" });
+  });
+
   it("updates only the person's own note and keeps its tags", async () => {
     const page = await openPage();
     await page.save({
@@ -262,6 +308,8 @@ describe("the note save of a page", () => {
       isUpdate: true,
       tag_ids: ["tag-1"],
     });
+    await settle();
+    expect(page.tracked).toEqual([]);
     await expect(
       page.save({ annotationId: "shared-note", isUpdate: true }),
     ).rejects.toThrow(`${NOT_ALLOWED}this note`);
@@ -317,6 +365,24 @@ describe("the note save of a page", () => {
     await expect(
       page.saveReference({ ...selector, id: "own-note" }),
     ).rejects.toThrow(`${NOT_ALLOWED}this highlight`);
+    await expect(
+      page.save({
+        annotationId: await page.newId(),
+        unsavedReferences: [
+          {
+            clientReferenceId: "loaded-highlight",
+            entity: { ...loadedHighlight, id: "other-highlight" },
+          },
+        ],
+      }),
+    ).rejects.toThrow(`${NOT_ALLOWED}this highlight`);
+    // The library already has this highlight on another page.
+    page.globalLogic.addContentEntitiesToCache([
+      selector as unknown as ContentEntity,
+    ]);
+    await expect(
+      page.saveReference({ ...selector, target_id: "saved-page" }),
+    ).rejects.toThrow(`${NOT_ALLOWED}this highlight`);
     expect(page.saves).toEqual([]);
   });
 
@@ -339,7 +405,11 @@ describe("the note save of a page", () => {
       mimeType: "image/png",
     });
     await page.saveReference(await newHighlight({ image_id: imageId }));
-    expect(page.saves).toHaveLength(2);
+    await page.save({
+      annotationId: await page.newId(),
+      annotationMetadata: { content: contentWithReference(imageId) },
+    });
+    expect(page.saves).toHaveLength(3);
   });
 
   it("refuses references that carry other items", async () => {
@@ -355,12 +425,20 @@ describe("the note save of a page", () => {
     await expect(
       page.saveReference({ id: "saved-page", type: "book" }),
     ).rejects.toThrow(refusal);
-    await expect(
-      page.save({
-        annotationId: await page.newId(),
-        unsavedReferences: [{ ...reference(selector), pdfSource: {} }],
-      }),
-    ).rejects.toThrow(refusal);
+    const savedPageReference = reference({ id: "saved-page", type: "web" });
+    for (const unsavedReference of [
+      { ...reference(selector), pdfSource: {} },
+      { ...reference(selector), pdfSourceStorage: {} },
+      { ...savedPageReference, clientReferenceId: "other-page" },
+      { ...savedPageReference, entity: { id: "other-page", type: "web" } },
+    ]) {
+      await expect(
+        page.save({
+          annotationId: await page.newId(),
+          unsavedReferences: [unsavedReference],
+        }),
+      ).rejects.toThrow(refusal);
+    }
     await expect(
       page.save({
         annotationId: await page.newId(),
@@ -412,6 +490,18 @@ describe("the note save of a page", () => {
     await expect(
       page.save({ annotationId: await page.newId() }),
     ).rejects.toThrow();
+    expect(page.saves).toEqual([]);
+  });
+
+  it("does not save for a page that left during the checks", async () => {
+    const page = await openPage();
+    const annotationId = await page.newId();
+    const unsavedReferences = [reference(await newHighlight())];
+    const save = expect(
+      page.save({ annotationId, unsavedReferences }),
+    ).rejects.toThrow(`${NOT_ALLOWED}the page changed`);
+    page.app.openPage({ url: `${PAGE_URL}/2`, documentKey: "document-1" });
+    await save;
     expect(page.saves).toEqual([]);
   });
 

@@ -225,8 +225,10 @@ describe("MobileSidebarPageLogic commands", () => {
     const { app, events, mountSidebar } = await openMobileSidebar();
     app.runCommand("search");
     app.runCommand("open");
+    const mounted = mountSidebar();
+    // The sidebar's own listeners start after its first report.
     expect(events).toEqual([]);
-    await mountSidebar();
+    await mounted;
     expect(events).toEqual([sidebarOpen]);
   });
 
@@ -278,6 +280,49 @@ describe("MobileSidebarPageLogic commands", () => {
 });
 
 describe("MobileSidebarPageLogic view", () => {
+  it("counts the wait for a surface from the last command", async () => {
+    const { app, logic, panelRequests } = await openMobileSidebar();
+    vi.useFakeTimers();
+    app.runCommand("open");
+    vi.advanceTimersByTime(9_000);
+    app.runCommand("search");
+    vi.advanceTimersByTime(9_999);
+    expect(panelRequests()).toEqual(["close"]);
+    vi.advanceTimersByTime(1);
+    expect(panelRequests()).toEqual(["close", "close"]);
+
+    app.runCommand("open");
+    await logic.cleanup();
+    vi.advanceTimersByTime(10_000);
+    expect(panelRequests()).toEqual(["close", "close"]);
+  });
+
+  it("sends no side panel request before the width is known", async () => {
+    const { app, panelRequests } = await openMobileSidebar({ layout: "side" });
+    vi.useFakeTimers();
+    app.runCommand("open");
+    vi.advanceTimersByTime(10_000);
+    expect(panelRequests()).toEqual([]);
+  });
+
+  it("reads the page content again only when the sidebar opens", async () => {
+    const sidebar = await openMobileSidebar();
+    const { app, logic } = sidebar;
+    await openResolvedPage(sidebar);
+    app.startPageHelper();
+    await settle();
+    const contentReads = () =>
+      app.pageHelperCalls.filter(
+        ({ method }) => method === "extractPageContent",
+      ).length;
+    const before = contentReads();
+    await sidebar.mountSidebar(true);
+    expect(contentReads()).toBe(before + 1);
+    logic.handleSidebarPanelChange({ isVisible: true, widthPx: 400 });
+    await settle();
+    expect(contentReads()).toBe(before + 1);
+  });
+
   it("tells the app that it listens, and the side width once it is known", async () => {
     const { app, logic } = await openMobileSidebar({ layout: "side" });
     expect(app.messages).toEqual([{ type: "MEMEX_MOBILE_SIDEBAR_READY" }]);
