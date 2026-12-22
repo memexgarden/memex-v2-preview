@@ -4,6 +4,10 @@ import type { SearchStreamEvent } from "@app/common/features/cloud-functions/ser
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  hasPendingLoadMoreRequest: boolean;
+  isPullRefreshLoadPending: boolean;
+  inputsReady: boolean;
+  pendingScopeRefresh: boolean;
   hasUserChangedContentScope: boolean;
   lastNonPageContentScope: PersistedDashboardContentScope;
   pendingNamedEntityFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
@@ -41,6 +45,10 @@ export function createSearchLogicRuntime(
   signal: AbortSignal,
 ): SearchLogicRuntime {
   return {
+    hasPendingLoadMoreRequest: false,
+    isPullRefreshLoadPending: false,
+    inputsReady: false,
+    pendingScopeRefresh: false,
     hasUserChangedContentScope: false,
     lastNonPageContentScope: "library",
     pendingNamedEntityFilterSearchTimeout: null,

@@ -142,6 +142,7 @@ import { createSearchResultKeyboard } from "./search-result-keyboard";
 import { createSearchFilterOptions } from "./search-filter-options";
 import { createSearchPostInitialLoads } from "./search-post-initial-loads";
 import { createSearchTopBar } from "./search-top-bar";
+import { createSearchLoadTriggers } from "./search-load-triggers";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -334,8 +335,19 @@ export class SearchLogic extends Logic<
     loadContent: (...args) => this.loadContent(...args),
     postInitial: () => this.postInitial,
   });
-  private inputsReady = false;
-  private pendingScopeRefresh = false;
+  private readonly loadTriggers = createSearchLoadTriggers({
+    ...this.core,
+    runtime: this.runtime,
+    loadMore: (...args) => this.loadMore(...args),
+    loadContent: (...args) => this.loadContent(...args),
+    syncStateToCurrentSharedScope: (...args) =>
+      this.syncStateToCurrentSharedScope(...args),
+    getPendingDashboardViewDeepLinkId: (...args) =>
+      this.getPendingDashboardViewDeepLinkId(...args),
+    resolveInitialDashboardView: (...args) =>
+      this.resolveInitialDashboardView(...args),
+    postInitial: () => this.postInitial,
+  });
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
   private unresolvedDashboardViewDeepLinkId: string | undefined;
   getContainerElementRef(
@@ -380,9 +392,9 @@ export class SearchLogic extends Logic<
 
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
     if (shouldRefreshSearchInputs(previous, this.currentInputs)) {
-      this.pendingScopeRefresh = true;
+      this.runtime.pendingScopeRefresh = true;
     }
-    this.refreshChangedSearchScope();
+    this.loadTriggers.refreshChangedSearchScope();
     this.reactToChangedInputs(previous);
   }
 
@@ -403,8 +415,6 @@ export class SearchLogic extends Logic<
     key: string;
   } | null = null;
   private lastNotesViewContentEntity: unknown = undefined;
-  private hasPendingLoadMoreRequest = false;
-  private isPullRefreshLoadPending = false;
   private lastObservedLoadMoreState: Pick<
     SearchLogicState,
     "canLoadMore" | "loadMoreState"
@@ -734,7 +744,7 @@ export class SearchLogic extends Logic<
         loadMoreState: state.loadMoreState,
       };
       if (state.loadMoreState !== "running") {
-        this.hasPendingLoadMoreRequest = false;
+        this.runtime.hasPendingLoadMoreRequest = false;
       }
     }
     if (
@@ -788,79 +798,10 @@ export class SearchLogic extends Logic<
     }
   }
   consumeMobileSharedUrls = this.mobileShare.consumeMobileSharedUrls;
-
-  /**
-   * Loads the next page when the load-more sentinel is near the visible area
-   * and no load is running. The results view measures the sentinel.
-   */
-  tryTriggerLoadMore = (isNearLoadMoreThreshold: boolean): void => {
-    if (!isNearLoadMoreThreshold) {
-      this.hasPendingLoadMoreRequest = false;
-      return;
-    }
-    if (
-      this.hasPendingLoadMoreRequest ||
-      this.state.loadState === "running" ||
-      this.state.loadMoreState === "running" ||
-      !this.state.canLoadMore
-    ) {
-      return;
-    }
-    this.hasPendingLoadMoreRequest = true;
-    void this.loadMore();
-  };
-
-  clearPendingLoadMoreRequest = (): void => {
-    this.hasPendingLoadMoreRequest = false;
-  };
-
-  /** Reloads the results after the mobile pull-to-refresh gesture. */
-  refreshContentFromPullGesture = (): void => {
-    if (this.state.loadState === "running" || this.isPullRefreshLoadPending) {
-      return;
-    }
-    this.isPullRefreshLoadPending = true;
-    void this.loadContent({
-      reuseSearchSession: false,
-      performance: "refresh",
-    })
-      .catch(() => undefined)
-      .finally(() => {
-        this.isPullRefreshLoadPending = false;
-      });
-  };
-
-  private refreshChangedSearchScope(): void {
-    if (!this.inputsReady || !this.pendingScopeRefresh) {
-      return;
-    }
-    this.pendingScopeRefresh = false;
-    this.syncStateToCurrentSharedScope();
-    const pendingDashboardViewId = this.getPendingDashboardViewDeepLinkId();
-    if (pendingDashboardViewId != null) {
-      this.setState({ loadState: "running" });
-      const signal = this.signal;
-      void (async () => {
-        await this.resolveInitialDashboardView(pendingDashboardViewId);
-        if (signal.aborted) {
-          return;
-        }
-        await this.loadContent({ performance: "page-load" });
-      })();
-    } else {
-      void this.loadContent({ performance: "page-load" });
-    }
-    if (this.runtime.initialSearchSettled) {
-      this.postInitial.runPostSearchSecondaryLoads({
-        includeDashboardViews: pendingDashboardViewId == null,
-        forceDomainsReload: true,
-      });
-    } else {
-      this.postInitial.schedulePostInitialSearchLoads({
-        includeDashboardViews: pendingDashboardViewId == null,
-      });
-    }
-  }
+  tryTriggerLoadMore = this.loadTriggers.tryTriggerLoadMore;
+  clearPendingLoadMoreRequest = this.loadTriggers.clearPendingLoadMoreRequest;
+  refreshContentFromPullGesture =
+    this.loadTriggers.refreshContentFromPullGesture;
 
   syncAvailableViews = (availableViews: ViewListItem[]) => {
     if (this.state.availableViews === availableViews) {
@@ -1337,7 +1278,7 @@ export class SearchLogic extends Logic<
       },
     );
 
-    this.pendingScopeRefresh = false;
+    this.runtime.pendingScopeRefresh = false;
     this.syncStateToCurrentSharedScope();
 
     // Results can remain visible when UI preference initialization fails.
@@ -1366,7 +1307,7 @@ export class SearchLogic extends Logic<
       this.pendingEntityEvents?.push(event);
       this.applyEntityEvent(event);
     });
-    this.inputsReady = true;
+    this.runtime.inputsReady = true;
 
     const pendingDashboardViewId = this.getPendingDashboardViewDeepLinkId();
     if (pendingDashboardViewId != null) {
@@ -1826,7 +1767,7 @@ export class SearchLogic extends Logic<
   setObservedContainerElement = this.container.setObservedContainerElement;
 
   protected async onCleanup(): Promise<void> {
-    this.inputsReady = false;
+    this.runtime.inputsReady = false;
     this.deps.globalLogic.releaseDeferredBootBundle?.();
     this.runtime.pendingExternalAgentRequest?.window?.close();
     this.runtime.pendingExternalAgentRequest = null;
