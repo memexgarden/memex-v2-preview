@@ -167,6 +167,8 @@ export interface Visitors {
   Property?(node: Property): void;
   VariableDeclarator?(node: VariableDeclarator): void;
   TSTypeReference?(node: TypeReference): void;
+  TSInterfaceDeclaration?(node: AstNode & { body: { body: AstNode[] } }): void;
+  TSTypeAliasDeclaration?(node: AstNode & { typeAnnotation: AstNode }): void;
   TSImportType?(node: AstNode & { source?: AstNode }): void;
   Literal?(node: Literal): void;
   TemplateElement?(node: Template): void;

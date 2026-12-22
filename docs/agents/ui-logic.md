@@ -160,6 +160,31 @@ setting. In other folders, such as `logic/`, it does not follow the base class,
 because a background Logic has no page that closes. It cannot follow a base
 class from an outside package or a call such as `extends withRpc(Logic)`.
 
+A UI Logic can delegate async work to an operation function in another file.
+Keep that file in `ui/` or `utils/`, where the rule checks such functions in the
+same way as the class. The function must take the signal explicitly, as a
+`signal` parameter, a `signal` property or `getSignal()`. The rule finds outside
+calls by the names `deps`, `inputs`, `currentInputs`, `getInputs()` and
+`events`, so keep these names. It also reports a function that takes `setState`,
+`getState`, `currentInputs` or `getInputs()` without the signal, when that
+function calls outside the Logic after a wait. A function that takes only `deps`
+is not checked.
+
+```ts
+export async function searchTags(
+  ctx: Pick<TagPickerContext, "deps" | "setState" | "getSignal">,
+  query: string,
+): Promise<void> {
+  const signal = ctx.getSignal();
+  const results = await ctx.deps.tags.search({ query });
+  if (signal.aborted) {
+    return;
+  }
+  ctx.deps.recentSearches.add(query);
+  ctx.setState({ results });
+}
+```
+
 ## Global UI state
 
 `GlobalLogicProvider` in `main.tsx` owns `GlobalLogic` from

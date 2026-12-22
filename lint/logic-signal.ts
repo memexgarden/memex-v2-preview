@@ -3,9 +3,16 @@
 // ends. When it then writes outside the Logic, the write happens for a page
 // that is closed: a cache write, a new request, an event, a call of an input
 // callback, or a navigation. So after an `await` or `yield*`, such a call must come after
-// a check of the signal, or take the signal itself.
+// a check of the signal, or take the signal itself. The same holds for an
+// operation function, which runs a part of the Logic outside its class.
 import { currentFile } from "./architecture-shared.ts";
 import { isLogicClassName, isLogicName } from "./logic-classes.ts";
+import {
+  definitionOf,
+  operationFunctions,
+  signalNames,
+  type SourceCode,
+} from "./logic-operations.ts";
 import type { AstNode, CallExpression, Node, Rule } from "./plugin-types.ts";
 import {
   enclosingFunction,
@@ -15,6 +22,8 @@ import {
   type FunctionNode,
 } from "./react-render.ts";
 
+// A UI Logic keeps its operation functions beside it or in `utils/`.
+const operationRoles = new Set(["ui", "utils"]);
 const loops = new Set([
   "ForStatement",
   "ForInStatement",
@@ -28,14 +37,10 @@ const navigation: Record<string, Set<string>> = {
   history: new Set(["back", "forward", "go", "pushState", "replaceState"]),
 };
 
-interface Scope {
-  set: Map<string, { defs: { node: { init?: AstNode | null } }[] }>;
-  upper: Scope | null;
-}
-
-interface ScopeContext {
-  sourceCode: { text: string; getScope(node: AstNode): Scope };
-}
+const navigates = ([root, first, second]: string[]) =>
+  root === "window"
+    ? first === "open" || (navigation[first ?? ""]?.has(second ?? "") ?? false)
+    : (navigation[root ?? ""]?.has(first ?? "") ?? false);
 
 interface ClassNode extends AstNode {
   superClass?: AstNode | null;
@@ -85,15 +90,12 @@ const isGuard = (node: AstNode) =>
     node.callee?.type === "MemberExpression" &&
     node.callee.property?.name === "throwIfAborted");
 
-const holdsSignal = (expression: AstNode) => {
+const classSignal = new Set(["signal"]);
+
+const holdsSignal = (expression: AstNode, names: Set<string>) => {
   let found = false;
   walk(expression, (node) => {
-    if (
-      (node.type === "Identifier" && node.name === "signal") ||
-      (node.type === "MemberExpression" &&
-        node.object?.type === "ThisExpression" &&
-        node.property?.name === "signal")
-    ) {
+    if (node.type === "Identifier" && names.has(node.name ?? "")) {
       found = true;
     }
     return !found;
@@ -197,6 +199,10 @@ export const logicSignal: Rule = {
     messages: {
       signal:
         "This call writes outside the Logic after an `await` or `yield*`, and nothing checks `this.signal` between them. When the Logic is cleaned up during the wait, setState does nothing, but this call still runs for a closed page. Keep `this.signal` in a constant before the wait, because a restart replaces it, and check `if (signal.aborted) return;` or call `signal.throwIfAborted()` after the wait, or pass the signal to this call. When the call must run also after cleanup, disable the rule on this line and give the reason. See docs/agents/ui-logic.md.",
+      operationSignal:
+        "This call writes outside the Logic after an `await` or `yield*`, and nothing checks the signal of the Logic between them. When the Logic is cleaned up during the wait, setState does nothing, but this call still runs for a closed page. Read the signal from the parameters into a constant before the wait, and check `if (signal.aborted) return;` or call `signal.throwIfAborted()` after the wait, or pass the signal to this call. When the call must run also after cleanup, disable the rule on this line and give the reason. See docs/agents/ui-logic.md.",
+      operationWithoutSignal:
+        "This function runs for a Logic, but it does not receive the signal of the Logic. This call writes outside the Logic after an `await` or `yield*`, so it still runs for a closed page. Give the function `signal` or `getSignal`, and check `if (signal.aborted) return;` after the wait, or pass the signal to this call. When the call must run also after cleanup, disable the rule on this line and give the reason. See docs/agents/ui-logic.md.",
     },
   },
   create(context) {
@@ -204,11 +210,12 @@ export const logicSignal: Rule = {
     if (!file || file.isTest || !file.workspace.endsWith("/client")) {
       return {};
     }
-    const { sourceCode } = context as unknown as ScopeContext;
+    const { sourceCode } = context as unknown as { sourceCode: SourceCode };
     const source = {
       filename: context.filename ?? context.getFilename(),
       text: sourceCode.text,
     };
+    const operations = operationFunctions(sourceCode);
     const logicNames = new Map<string, boolean>();
     const calls: CallExpression[] = [];
     // `const { onSaved } = this.currentInputs`.
@@ -252,46 +259,48 @@ export const logicSignal: Rule = {
             (second === "emit" || second === "emitDetached"))
         );
       }
-      if (root === "window") {
-        return (
-          first === "open" ||
-          (navigation[first ?? ""]?.has(second ?? "") ?? false)
-        );
-      }
-      if (chain.length === 1) {
-        return inputCallbacks.has(root ?? "");
-      }
-      return navigation[root ?? ""]?.has(first ?? "") ?? false;
+      return chain.length === 1
+        ? inputCallbacks.has(root ?? "")
+        : navigates(chain);
     };
 
     // `const options = { init: { signal: this.signal } }; api.get(options)`.
-    const passesSignal = (call: CallExpression) =>
+    const passesSignal = (call: CallExpression, names: Set<string>) =>
       call.arguments.some((argument) => {
-        if (holdsSignal(argument)) {
+        if (holdsSignal(argument, names)) {
           return true;
         }
         if (argument.type !== "Identifier") {
           return false;
         }
-        for (
-          let scope: Scope | null = sourceCode.getScope(argument);
-          scope;
-          scope = scope.upper
-        ) {
-          const variable = scope.set.get(argument.name ?? "");
-          if (variable) {
-            // Only an options object, not a value that a call with the
-            // signal gave.
-            const init = unwrap(variable.defs[0]?.node.init);
-            return (
-              variable.defs.length === 1 &&
-              init?.type === "ObjectExpression" &&
-              holdsSignal(init)
-            );
-          }
-        }
-        return false;
+        // Only an options object, not a value that a call with the signal gave.
+        const init = unwrap(definitionOf(sourceCode, argument)?.node.init);
+        return init?.type === "ObjectExpression" && holdsSignal(init, names);
       });
+
+    const problemOf = (call: CallExpression) => {
+      if (inLogicClass(call)) {
+        return writesOutside(call) && !passesSignal(call, classSignal)
+          ? "signal"
+          : undefined;
+      }
+      if (!operationRoles.has(file.role ?? "")) {
+        return undefined;
+      }
+      const received = operations.received(call);
+      if (
+        !received.size ||
+        !(
+          operations.leavesLogic(call.callee) || navigates(chainOf(call.callee))
+        ) ||
+        passesSignal(call, signalNames)
+      ) {
+        return undefined;
+      }
+      return received.isDisjointFrom(signalNames)
+        ? "operationWithoutSignal"
+        : "operationSignal";
+    };
 
     return {
       ClassDeclaration(node) {
@@ -299,7 +308,20 @@ export const logicSignal: Rule = {
           logicNames.set(node.id.name, true);
         }
       },
+      TSInterfaceDeclaration(node) {
+        operations.declareType(node.id?.name, {
+          type: "TSTypeLiteral",
+          members: node.body.body,
+        } as AstNode);
+      },
+      TSTypeAliasDeclaration(node) {
+        operations.declareType(node.id?.name, node.typeAnnotation);
+      },
+      MemberExpression(node) {
+        operations.readMember(node);
+      },
       VariableDeclarator(node) {
+        operations.readPattern(node);
         const init = unwrap(node.init);
         if (
           node.id.type === "ObjectPattern" &&
@@ -319,14 +341,11 @@ export const logicSignal: Rule = {
         calls.push(node);
       },
       "Program:exit"() {
+        operations.resolveReads();
         for (const call of calls) {
-          if (
-            inLogicClass(call) &&
-            writesOutside(call) &&
-            !passesSignal(call) &&
-            unguarded(call)
-          ) {
-            context.report({ node: call, messageId: "signal" });
+          const messageId = problemOf(call);
+          if (messageId && unguarded(call)) {
+            context.report({ node: call, messageId });
           }
         }
       },
