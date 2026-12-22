@@ -187,8 +187,7 @@
     },
     "client/src/features/agent-chat/ui/test-fixtures/ai-chat-stream-lifecycle-fixtures.ts": {
       "exports": {
-        "CAPTURED_SESSION_BINDING_ID": {},
-        "PROVIDER_CONNECTION_ID": {}
+        "CAPTURED_SESSION_BINDING_ID": {}
       }
     },
     "client/src/features/agent-chat/ui/test-fixtures/steve-jobs-d-conference-localhost-copy.ts": {
@@ -207,8 +206,7 @@
         "isAgentChatAcceptingPrompt": {}
       },
       "types": {
-        "AgentChatConnectionStatus": {},
-        "AgentChatResolvedReference": {}
+        "AgentChatConnectionStatus": {}
       }
     },
     "client/src/features/agent-chat/utils/convert-html-to-selectors.ts": {
