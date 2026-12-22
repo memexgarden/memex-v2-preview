@@ -5,9 +5,9 @@ export type AIChatThreadHistorySidebarContext = Pick<
   AIChatOperationContext,
   | "deps"
   | "getInputs"
-  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "setState"

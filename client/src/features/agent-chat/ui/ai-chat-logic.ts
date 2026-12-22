@@ -21,7 +21,6 @@ import {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { AIChatModelSource } from "@app/common/features/users/types";
 import type {
   AIThinkingLevel,
   PromptTemplate,
@@ -32,7 +31,6 @@ import { replaceStoredTokensWithPromptReferences } from "@app/common/features/ai
 import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
 import type { AIChatStreamRequest } from "../logic/types";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
-import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import { hasActiveAiChatSubscription } from "@app/common/features/entitlements/ai-chat-access";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
@@ -54,7 +52,6 @@ import type {
 } from "./ai-chat-composer-types";
 import type {
   AIChatComposerUiState,
-  AIChatGlobalState,
   AIChatLogicIdentityDependencies,
   AIChatLogicProps,
   AIChatPlugins,
@@ -229,17 +226,18 @@ import {
   restoreUserMessageFromStoredContent,
 } from "./ai-chat-thread-loading";
 import {
+  getLiveGlobalState,
+  liveViewSource,
+  selectedSpeed,
+} from "./ai-chat-view-source";
+import {
   AI_CHAT_CAN_CHANGE_SELECTED_MODEL,
   AI_CHAT_CAN_USE_CUSTOM_AI_MODELS,
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
   getDefaultChatModelFor,
-  getHasExplicitChatModelSelectionFor,
   getSelectedChatModelIdFor,
   getSelectedModelIdFor,
-  getSelectedModelSourceFor,
-  getSelectedOpenRouterModelIdFor,
   getSendModelErrorFor,
-  getUnavailableChatModelMessageFor,
 } from "../utils/ai-chat-model-source";
 import {
   getHasActiveAiChatSubscriptionFor,
@@ -258,7 +256,6 @@ import {
   getModelPickerModelsFor,
   getModelPickerProvidersFor,
   getOpenRouterSelectedModelIdsFor,
-  getOpenRouterSelectedModelsFor,
   getSelectedModelPickerValueFor,
   getSelectedModelSectionsFor,
   getSelectedModelsFor,
@@ -333,33 +330,25 @@ export class AIChatLogic extends Logic<
     defaultChatModel: () => this.defaultChatModel,
     generateThreadId: (...args) => this.generateThreadId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
-    getLiveGlobalState: (...args) => this.getLiveGlobalState(...args),
-    getSendableChatModelId: (...args) => this.getSendableChatModelId(...args),
+    getViewSource: (...args) => this.getViewSource(...args),
     handleSendMessageError: (...args) =>
       handleSendMessageError(this.ctx, ...args),
-    hasExplicitChatModelSelection: () => this.hasExplicitChatModelSelection,
     hasValidOpenRouterApiKey: () => this.hasValidOpenRouterApiKey,
     insufficientCreditsDisplayMessage: () =>
       this.insufficientCreditsDisplayMessage,
-    isDebugAskAIEnabled: () => this.isDebugAskAIEnabled,
-    liveViewSource: (...args) => this.liveViewSource(...args),
     loadOpenRouterFavoriteModelDetails: (...args) =>
       loadOpenRouterFavoriteModelDetails(this.ctx, ...args),
     loadSelectedModelMetadata: (...args) =>
       loadSelectedModelMetadata(this.ctx, ...args),
     openRouterApiKey: () => this.openRouterApiKey,
     openRouterSelectedModelIds: () => this.openRouterSelectedModelIds,
-    openRouterSelectedModels: () => this.openRouterSelectedModels,
     resolveContentEntityByAnyId: (...args) =>
       this.resolveContentEntityByAnyId(...args),
     selectedModelSelection: () => this.selectedModelSelection,
-    selectedModelSource: () => this.selectedModelSource,
     selectedModels: () => this.selectedModels,
-    selectedSpeed: () => this.selectedSpeed,
     selectedThinkingLevel: () => this.selectedThinkingLevel,
     sendNextQueuedFollowUpMessage: (...args) =>
       sendNextQueuedFollowUpMessage(this.ctx, ...args),
-    unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) =>
       waitForInitialization(this.ctx, ...args),
   };
@@ -580,18 +569,10 @@ export class AIChatLogic extends Logic<
     return syncMainViewAfterRender(this.ctx);
   }
 
-  private get isDebugAskAIEnabled(): boolean {
-    return this.state.debugAskAIEnabled || isAskAIGlobalDebugOverrideEnabled();
-  }
-
   toggleAgentActivityHistory = (): void => toggleAgentActivityHistory(this.ctx);
 
   toggleAgentActivitySection = (sectionId: string): void =>
     toggleAgentActivitySection(this.ctx, sectionId);
-
-  private getLiveGlobalState(): AIChatGlobalState {
-    return this.deps.globalLogic.state;
-  }
 
   /**
    * The snapshot the chat's model, credit, draft and reference values derive
@@ -604,16 +585,6 @@ export class AIChatLogic extends Logic<
       aiChatSettings: getAiChatSettingsFor(source.storedAiChatSettings),
       userEntitlements: source.userEntitlements,
     };
-  }
-
-  private liveViewSource(): AIChatViewSourceSnapshot {
-    const globalState = this.getLiveGlobalState();
-    return this.getViewSource({
-      state: this.state,
-      storedAiChatSettings:
-        this.deps.globalLogic.plugins.settings.state.settings?.aiChat,
-      userEntitlements: globalState.user?.entitlements,
-    });
   }
 
   getEditorCacheId(id: string): string {
@@ -631,26 +602,6 @@ export class AIChatLogic extends Logic<
     actionId: string;
     isSelected: boolean;
   }): void => toggleAgentApprovalAction(this.ctx, params);
-
-  private get hasExplicitChatModelSelection(): boolean {
-    return getHasExplicitChatModelSelectionFor(this.liveViewSource());
-  }
-
-  private get unavailableChatModelMessage(): string {
-    return getUnavailableChatModelMessageFor(this.liveViewSource());
-  }
-
-  /**
-   * The model a send uses. Throws when none is usable; an unusable provider
-   * connection carries the authentication error code, so the reply offers
-   * Reconnect.
-   */
-  private getSendableChatModelId(): string {
-    const src = this.liveViewSource();
-    const sendError = getSendModelErrorFor(src);
-    if (sendError) throw sendError;
-    return getSelectedChatModelIdFor(src);
-  }
 
   readonly getSendModelErrorFor = getSendModelErrorFor;
 
@@ -690,7 +641,7 @@ export class AIChatLogic extends Logic<
   syncAuthGateFromGlobalState(
     globalState: Parameters<
       typeof deriveAIChatAuthGateState
-    >[0] = this.getLiveGlobalState(),
+    >[0] = getLiveGlobalState(this.ctx),
   ): void {
     return syncAuthGateFromGlobalState(this.ctx, globalState);
   }
@@ -869,34 +820,26 @@ export class AIChatLogic extends Logic<
     );
   }
 
-  private get selectedModelSource(): AIChatModelSource | null {
-    return getSelectedModelSourceFor(this.liveViewSource());
-  }
-
-  private get selectedOpenRouterModelId(): string | null {
-    return getSelectedOpenRouterModelIdFor(this.liveViewSource());
-  }
-
   get selectedModelId(): string | null {
-    return getSelectedModelIdFor(this.liveViewSource());
+    return getSelectedModelIdFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedModelIdFor = getSelectedModelIdFor;
 
   get defaultChatModel(): PromptTemplateModel | null {
-    return getDefaultChatModelFor(this.liveViewSource());
+    return getDefaultChatModelFor(liveViewSource(this.ctx));
   }
 
   readonly getDefaultChatModelFor = getDefaultChatModelFor;
 
   get defaultChatThinkingLevel(): AIThinkingLevel {
-    return getDefaultChatThinkingLevelFor(this.liveViewSource());
+    return getDefaultChatThinkingLevelFor(liveViewSource(this.ctx));
   }
 
   readonly getDefaultChatThinkingLevelFor = getDefaultChatThinkingLevelFor;
 
   get selectedThinkingLevel(): AIThinkingLevel {
-    return getSelectedThinkingLevelFor(this.liveViewSource());
+    return getSelectedThinkingLevelFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedThinkingLevelFor = getSelectedThinkingLevelFor;
@@ -904,7 +847,7 @@ export class AIChatLogic extends Logic<
   readonly canUseCustomAiModels: boolean = AI_CHAT_CAN_USE_CUSTOM_AI_MODELS;
 
   get selectedChatModelId(): string {
-    return getSelectedChatModelIdFor(this.liveViewSource());
+    return getSelectedChatModelIdFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedChatModelIdFor = getSelectedChatModelIdFor;
@@ -912,20 +855,16 @@ export class AIChatLogic extends Logic<
   readonly isChatModelLoadingFor = isChatModelLoadingFor;
 
   get selectedModelPickerValue(): string {
-    return getSelectedModelPickerValueFor(this.liveViewSource());
+    return getSelectedModelPickerValueFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedModelPickerValueFor = getSelectedModelPickerValueFor;
 
   get openRouterSelectedModelIds(): string[] {
-    return getOpenRouterSelectedModelIdsFor(this.liveViewSource());
+    return getOpenRouterSelectedModelIdsFor(liveViewSource(this.ctx));
   }
 
   readonly getOpenRouterSelectedModelIdsFor = getOpenRouterSelectedModelIdsFor;
-
-  private get openRouterSelectedModels(): AIChatSelectedModel[] {
-    return getOpenRouterSelectedModelsFor(this.liveViewSource());
-  }
 
   get selectedModelSections():
     | Array<{
@@ -934,13 +873,13 @@ export class AIChatLogic extends Logic<
         models: AIChatSelectedModel[];
       }>
     | undefined {
-    return getSelectedModelSectionsFor(this.liveViewSource());
+    return getSelectedModelSectionsFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedModelSectionsFor = getSelectedModelSectionsFor;
 
   get selectedModels(): AIChatSelectedModel[] {
-    return getSelectedModelsFor(this.liveViewSource());
+    return getSelectedModelsFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedModelsFor = getSelectedModelsFor;
@@ -950,33 +889,35 @@ export class AIChatLogic extends Logic<
   }
 
   get openRouterApiKeyStatus() {
-    return getOpenRouterApiKeyStatusFor(this.liveViewSource());
+    return getOpenRouterApiKeyStatusFor(liveViewSource(this.ctx));
   }
 
   readonly getOpenRouterApiKeyStatusFor = getOpenRouterApiKeyStatusFor;
 
   get hasValidOpenRouterApiKey(): boolean {
-    return getHasValidOpenRouterApiKeyFor(this.liveViewSource());
+    return getHasValidOpenRouterApiKeyFor(liveViewSource(this.ctx));
   }
 
   readonly getHasValidOpenRouterApiKeyFor = getHasValidOpenRouterApiKeyFor;
 
   get hasActiveAiChatSubscription(): boolean {
-    return getHasActiveAiChatSubscriptionFor(this.liveViewSource());
+    return getHasActiveAiChatSubscriptionFor(liveViewSource(this.ctx));
   }
 
   readonly getHasActiveAiChatSubscriptionFor =
     getHasActiveAiChatSubscriptionFor;
 
   get insufficientCreditsDisplayMessage(): string {
-    return getInsufficientCreditsDisplayMessageFor(this.liveViewSource());
+    return getInsufficientCreditsDisplayMessageFor(liveViewSource(this.ctx));
   }
 
   readonly getInsufficientCreditsDisplayMessageFor =
     getInsufficientCreditsDisplayMessageFor;
 
   get shouldDisplayInsufficientCreditsMessage(): boolean {
-    return getShouldDisplayInsufficientCreditsMessageFor(this.liveViewSource());
+    return getShouldDisplayInsufficientCreditsMessageFor(
+      liveViewSource(this.ctx),
+    );
   }
 
   readonly getShouldDisplayInsufficientCreditsMessageFor =
@@ -984,7 +925,7 @@ export class AIChatLogic extends Logic<
 
   get shouldOfferUpgradeForInsufficientCredits(): boolean {
     return getShouldOfferUpgradeForInsufficientCreditsFor(
-      this.liveViewSource(),
+      liveViewSource(this.ctx),
     );
   }
 
@@ -996,7 +937,7 @@ export class AIChatLogic extends Logic<
   }
 
   get selectedModelSelection(): AIModelSelection {
-    return getSelectedModelSelectionFor(this.liveViewSource());
+    return getSelectedModelSelectionFor(liveViewSource(this.ctx));
   }
 
   readonly getSelectedModelSelectionFor = getSelectedModelSelectionFor;
@@ -1085,7 +1026,7 @@ export class AIChatLogic extends Logic<
   }
 
   get filteredAvailableModels(): OpenRouterModelSummary[] {
-    return getFilteredAvailableModelsFor(this.liveViewSource());
+    return getFilteredAvailableModelsFor(liveViewSource(this.ctx));
   }
 
   readonly getFilteredAvailableModelsFor = getFilteredAvailableModelsFor;
@@ -1145,15 +1086,6 @@ export class AIChatLogic extends Logic<
   readonly getFavoriteModelIdsFor = getFavoriteModelIdsFor;
 
   readonly getSelectedSpeedFor = getSelectedSpeedFor;
-
-  private get selectedSpeed(): AIChatModelSpeed {
-    const src = this.liveViewSource();
-    const selectedValue = getSelectedModelPickerValueFor(src);
-    const supportsFastMode =
-      getSelectedModelsFor(src).find((model) => model.id === selectedValue)
-        ?.supportsFastMode === true;
-    return supportsFastMode ? getSelectedSpeedFor(src) : "standard";
-  }
 
   /** Optimistic: shows the speed at once and restores it on failure. */
   setSelectedSpeed = (selectedSpeed: AIChatModelSpeed) =>
@@ -1375,7 +1307,7 @@ export class AIChatLogic extends Logic<
 
   private resolveContentEntityByAnyId(
     id: string,
-    contentEntities = this.getLiveGlobalState().contentEntities,
+    contentEntities = getLiveGlobalState(this.ctx).contentEntities,
   ): ContentEntity | undefined {
     return resolveContentEntityByAnyId({ id, contentEntities });
   }

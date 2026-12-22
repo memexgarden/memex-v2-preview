@@ -18,6 +18,11 @@ import {
   applyLoadedThreadEntities,
   loadThread,
 } from "./ai-chat-thread-loading";
+import {
+  getLiveGlobalState,
+  isDebugAskAIEnabled,
+  selectedModelSource,
+} from "./ai-chat-view-source";
 
 export type AIChatInitializationContext = Pick<
   AIChatOperationContext,
@@ -30,29 +35,22 @@ export type AIChatInitializationContext = Pick<
   | "generateThreadId"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
-  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "handleSendMessageError"
-  | "hasExplicitChatModelSelection"
   | "hasValidOpenRouterApiKey"
   | "insufficientCreditsDisplayMessage"
-  | "isDebugAskAIEnabled"
   | "listen"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "openRouterSelectedModels"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
   | "selectedModels"
-  | "selectedSpeed"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -86,7 +84,7 @@ export function syncAuthGateFromGlobalState(
   ctx: AIChatInitializationContext,
   globalState: Parameters<
     typeof deriveAIChatAuthGateState
-  >[0] = ctx.getLiveGlobalState(),
+  >[0] = getLiveGlobalState(ctx),
 ): void {
   const authGateState = deriveAIChatAuthGateState(globalState);
   if (ctx.getState().authGateState === authGateState) {
@@ -174,7 +172,7 @@ async function initializeAIChat(ctx: AIChatInitializationContext) {
         debugAskAIEnabled:
           persistedDebugAskAIEnabled || isAskAIGlobalDebugOverrideEnabled(),
       });
-      if (ctx.isDebugAskAIEnabled()) {
+      if (isDebugAskAIEnabled(ctx)) {
         ctx.deps.services.logger.debug(
           "[AskAI][ai-chat-logic] initialize:start",
           {

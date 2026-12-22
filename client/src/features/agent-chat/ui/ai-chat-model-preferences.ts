@@ -29,6 +29,12 @@ import {
   refreshProviderRuntimeConnection,
   updateAIChatConfig,
 } from "./ai-chat-provider-models";
+import {
+  liveViewSource,
+  openRouterSelectedModels,
+  selectedModelSource,
+  selectedSpeed,
+} from "./ai-chat-view-source";
 
 export type AIChatModelPreferencesContext = Pick<
   AIChatOperationContext,
@@ -37,15 +43,12 @@ export type AIChatModelPreferencesContext = Pick<
   | "fields"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "openRouterSelectedModels"
   | "selectedModels"
   | "setState"
-  | "unavailableChatModelMessage"
 >;
 
 export type AIChatModelConfigUpdates = Partial<
@@ -75,7 +78,7 @@ export async function toggleIncludeWebResults(
   await updateModelPreference(
     ctx,
     {
-      includeWebResults: !getIncludeWebResultsFor(ctx.liveViewSource()),
+      includeWebResults: !getIncludeWebResultsFor(liveViewSource(ctx)),
     },
     "agent-chat-include-web-results-update-failed",
     "Could not save the web results setting",
@@ -87,7 +90,7 @@ export async function toggleFavoriteModel(
   ctx: AIChatModelPreferencesContext,
   modelValue: string,
 ) {
-  const favoriteModelIds = getFavoriteModelIdsFor(ctx.liveViewSource());
+  const favoriteModelIds = getFavoriteModelIdsFor(liveViewSource(ctx));
   await updateModelPreference(
     ctx,
     {
@@ -105,7 +108,7 @@ export function selectFavoriteModel(
   ctx: AIChatModelPreferencesContext,
   index: number,
 ): boolean {
-  const modelValue = getFavoriteModelIdsFor(ctx.liveViewSource())[index];
+  const modelValue = getFavoriteModelIdsFor(liveViewSource(ctx))[index];
   if (!modelValue || !AI_CHAT_CAN_CHANGE_SELECTED_MODEL) return false;
   void selectModel(ctx, modelValue);
   return true;
@@ -276,9 +279,9 @@ export async function setSelectedModelId(
 
     if (selection.source.type === "openrouter") {
       if (
-        !ctx
-          .openRouterSelectedModels()
-          .some((model) => model.id === selection.modelId) &&
+        !openRouterSelectedModels(ctx).some(
+          (model) => model.id === selection.modelId,
+        ) &&
         !modelConfig.selectedModels?.some(
           (model) => model.id === selection.modelId,
         )
@@ -305,7 +308,7 @@ export async function setSelectedModelId(
             : candidate.id === selectedSource.connectionId) &&
           getProviderRuntimeConnectionModels(
             candidate,
-            ctx.liveViewSource(),
+            liveViewSource(ctx),
           ).some((model) => model.id === selection.modelId),
       );
     if (!connection) {
@@ -315,7 +318,7 @@ export async function setSelectedModelId(
     const connectionId = connection.id;
     const availableModels = getProviderRuntimeConnectionModels(
       connection,
-      ctx.liveViewSource(),
+      liveViewSource(ctx),
     );
     const selectedProviderModel = availableModels.find(
       (model) => model.id === selection.modelId,

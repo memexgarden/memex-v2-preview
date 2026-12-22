@@ -20,15 +20,12 @@ export type AIChatProviderAccessContext = Pick<
   | "getInputs"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "openRouterSelectedModels"
   | "selectedModels"
   | "setState"
-  | "unavailableChatModelMessage"
 >;
 
 function resolveProviderForReauthentication(

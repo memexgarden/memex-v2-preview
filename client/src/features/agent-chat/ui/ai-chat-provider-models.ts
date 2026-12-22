@@ -28,6 +28,13 @@ import {
   resolveConfiguredModelSource,
 } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import {
+  hasExplicitChatModelSelection,
+  liveViewSource,
+  selectedModelSource,
+  selectedSpeed,
+  unavailableChatModelMessage,
+} from "./ai-chat-view-source";
 
 export type AIChatProviderModelsContext = Pick<
   AIChatOperationContext,
@@ -35,13 +42,11 @@ export type AIChatProviderModelsContext = Pick<
   | "deps"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "setState"
-  | "unavailableChatModelMessage"
 >;
 
 async function listConnectedProviderRuntimeConnections(
@@ -114,7 +119,7 @@ export async function loadProviderRuntimeModels(
       (options.connectionsFromSettings &&
         ctx.deps.globalLogic.plugins.settings.state
           .aiProviderConnectionsLoadState === "success")
-        ? getConnectedProviderRuntimeConnections(ctx.liveViewSource())
+        ? getConnectedProviderRuntimeConnections(liveViewSource(ctx))
         : await listConnectedProviderRuntimeConnections(ctx);
   } catch (error) {
     ctx.setState({
@@ -168,7 +173,7 @@ export async function loadProviderRuntimeModels(
       // Each account keeps its own model list: the cached one, the
       // server's list on first use, a rediscovered one on Refresh.
       const models = isOpenRouter
-        ? getProviderRuntimeConnectionModels(connection, ctx.liveViewSource())
+        ? getProviderRuntimeConnectionModels(connection, liveViewSource(ctx))
         : options.refresh === true || options.refresh === connection.provider
           ? await ctx.deps.bgModules.aiExecutions.refreshConnectionModels(
               connection.id,
@@ -263,7 +268,7 @@ export async function loadProviderRuntimeModels(
 
   const selectedSource = resolveConfiguredModelSource(
     targetConnections,
-    ctx.liveViewSource(),
+    liveViewSource(ctx),
   );
   const preferredConnectionId =
     connectionId ??
@@ -393,7 +398,7 @@ export async function loadModelsForCurrentRuntime(
         : undefined;
       if (
         ctx.getState().threadRuntime == null &&
-        !ctx.hasExplicitChatModelSelection()
+        !hasExplicitChatModelSelection(ctx)
       ) {
         await Promise.all([
           !options.cachedOnly ||
@@ -424,7 +429,7 @@ export async function loadModelsForCurrentRuntime(
       );
       const selectedSource = resolveConfiguredModelSource(
         undefined,
-        ctx.liveViewSource(),
+        liveViewSource(ctx),
       );
       ctx.setState({
         providerRuntimeConnectionState: selectedSource
@@ -434,7 +439,7 @@ export async function loadModelsForCurrentRuntime(
           ? {
               providerRuntimeModelsLoadError:
                 ctx.getState().providerRuntimeModelsLoadError ??
-                ctx.unavailableChatModelMessage(),
+                unavailableChatModelMessage(ctx),
             }
           : {}),
       });

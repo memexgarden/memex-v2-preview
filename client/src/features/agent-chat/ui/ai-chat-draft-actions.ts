@@ -19,6 +19,7 @@ import {
   createNewThread,
   getDraftInputMessage,
 } from "./ai-chat-thread-creation";
+import { selectedModelSource } from "./ai-chat-view-source";
 
 export type AIChatDraftActionsContext = Pick<
   AIChatOperationContext,
@@ -32,31 +33,23 @@ export type AIChatDraftActionsContext = Pick<
   | "generateThreadId"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
-  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "handleSendMessageError"
-  | "hasExplicitChatModelSelection"
   | "hasValidOpenRouterApiKey"
   | "insufficientCreditsDisplayMessage"
-  | "isDebugAskAIEnabled"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "openRouterApiKey"
   | "openRouterSelectedModelIds"
-  | "openRouterSelectedModels"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
-  | "selectedModelSource"
   | "selectedModels"
-  | "selectedSpeed"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -117,7 +110,7 @@ export async function applyPromptTemplate(
     ctx,
     resolvedModel != null ? [resolvedModel.id] : [],
   );
-  const source = ctx.selectedModelSource();
+  const source = selectedModelSource(ctx);
   const providerConnection =
     source?.type === "provider_runtime"
       ? ctx

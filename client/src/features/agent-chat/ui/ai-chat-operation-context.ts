@@ -4,7 +4,6 @@ import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import type { MemexEditorRef } from "@/features/editor/ui";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { LatestRequest } from "@/features/cancellation/latest-request";
-import type { AIChatModelSource } from "@app/common/features/users/types";
 import type {
   AIThinkingLevel,
   PromptTemplateModel,
@@ -12,11 +11,11 @@ import type {
 import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import type { AIChatComposerProps } from "./ai-chat-composer-types";
 import type {
-  AIChatGlobalState,
   AIChatLogicIdentityDependencies,
   AIChatLogicProps,
   AIChatPlugins,
   AIChatState,
+  AIChatViewSource,
   AIChatViewSourceSnapshot,
 } from "./ai-chat-logic-types";
 import type { CachedContentEntity } from "@/features/global-ui-state/types";
@@ -109,29 +108,21 @@ export interface AIChatOperationContext {
   defaultChatModel: () => PromptTemplateModel | null;
   generateThreadId: () => string;
   getEditorCacheId: (id: string) => string;
-  getLiveGlobalState: () => AIChatGlobalState;
-  getSendableChatModelId: () => string;
+  getViewSource: (source: AIChatViewSource) => AIChatViewSourceSnapshot;
   handleSendMessageError: (error: unknown, context?: string) => void;
-  hasExplicitChatModelSelection: () => boolean;
   hasValidOpenRouterApiKey: () => boolean;
   insufficientCreditsDisplayMessage: () => string;
-  isDebugAskAIEnabled: () => boolean;
-  liveViewSource: () => AIChatViewSourceSnapshot;
   loadOpenRouterFavoriteModelDetails: () => Promise<void>;
   loadSelectedModelMetadata: (additionalModelIds?: string[]) => Promise<void>;
   openRouterApiKey: () => string;
   openRouterSelectedModelIds: () => string[];
-  openRouterSelectedModels: () => AIChatSelectedModel[];
   resolveContentEntityByAnyId: (
     id: string,
     contentEntities?: { [contentId: string]: CachedContentEntity },
   ) => ContentEntity | undefined;
   selectedModelSelection: () => AIModelSelection;
-  selectedModelSource: () => AIChatModelSource | null;
   selectedModels: () => AIChatSelectedModel[];
-  selectedSpeed: () => "fast" | "standard";
   selectedThinkingLevel: () => AIThinkingLevel;
   sendNextQueuedFollowUpMessage: () => Promise<void>;
-  unavailableChatModelMessage: () => string;
   waitForInitialization: () => Promise<void>;
 }

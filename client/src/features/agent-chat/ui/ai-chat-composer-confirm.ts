@@ -9,6 +9,7 @@ import {
 import { setActiveEditorId, setEditMode } from "./ai-chat-message-editing";
 import { handleSendMessageError } from "./ai-chat-send-errors";
 import { sendMessage } from "./ai-chat-send-message";
+import { liveViewSource } from "./ai-chat-view-source";
 
 export type AIChatComposerConfirmContext = Pick<
   AIChatOperationContext,
@@ -21,30 +22,23 @@ export type AIChatComposerConfirmContext = Pick<
   | "generateThreadId"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
-  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "handleSendMessageError"
-  | "hasExplicitChatModelSelection"
   | "hasValidOpenRouterApiKey"
   | "insufficientCreditsDisplayMessage"
-  | "isDebugAskAIEnabled"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "openRouterSelectedModels"
   | "plugins"
   | "registerCleanup"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
   | "selectedModels"
-  | "selectedSpeed"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
   | "subscribe"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -86,7 +80,7 @@ export function confirmMessage(
   }
   // The message waits until the provider's model has loaded; the model
   // picker shows "Loading model..." meanwhile.
-  if (isChatModelLoadingFor(ctx.liveViewSource())) {
+  if (isChatModelLoadingFor(liveViewSource(ctx))) {
     confirmOnceModelLoaded(ctx, () => confirmMessage(ctx, msg, params));
     return;
   }
@@ -131,7 +125,7 @@ function confirmOnceModelLoaded(
       stop();
       return;
     }
-    if (isChatModelLoadingFor(ctx.liveViewSource())) return;
+    if (isChatModelLoadingFor(liveViewSource(ctx))) return;
     stop();
     confirm();
   });

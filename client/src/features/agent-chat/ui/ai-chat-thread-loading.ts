@@ -50,6 +50,7 @@ import {
 } from "./ai-chat-references";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
+import { getLiveGlobalState, selectedModelSource } from "./ai-chat-view-source";
 
 export type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,
@@ -59,18 +60,15 @@ export type AIChatThreadLoadingContext = Pick<
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -171,7 +169,7 @@ export async function loadThread(
     );
     const ownerUserId =
       typeof thread?.user_id === "string" ? thread.user_id : null;
-    const currentUserId = ctx.getLiveGlobalState().user?.id;
+    const currentUserId = getLiveGlobalState(ctx).user?.id;
     const readOnly =
       ownerUserId != null &&
       typeof currentUserId === "string" &&

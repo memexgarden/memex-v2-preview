@@ -51,6 +51,10 @@ import {
   isActiveStreamSession,
   setActiveProviderExecution,
 } from "./ai-chat-stream-sessions";
+import {
+  getLiveGlobalState,
+  getSendableChatModelId,
+} from "./ai-chat-view-source";
 
 export type AIChatProviderRuntimeChatContext = Pick<
   AIChatOperationContext,
@@ -58,18 +62,14 @@ export type AIChatProviderRuntimeChatContext = Pick<
   | "deps"
   | "fields"
   | "getInputs"
-  | "getLiveGlobalState"
-  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "resolveContentEntityByAnyId"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -83,7 +83,7 @@ export async function runAgentChat(
   },
 ): Promise<void> {
   // Read here, inside performStream, so a missing model shows on the reply.
-  const model = ctx.getSendableChatModelId();
+  const model = getSendableChatModelId(ctx);
   const connectionWait = await runViewerTask({
     name: "aiChatResolveProviderConnection",
     signal: session.viewSignal,
@@ -117,7 +117,7 @@ async function runProviderRuntimeChat(
 ): Promise<void> {
   const startedAt = performance.now();
   const isCurrentRequest = () => isActiveStreamSession(ctx, session);
-  const userId = ctx.getLiveGlobalState().user?.id;
+  const userId = getLiveGlobalState(ctx).user?.id;
   if (!userId) throw new Error("Provider runtime requires a signed-in user");
   const model = ctx.getState().providerRuntimeModelId;
   if (!model) {

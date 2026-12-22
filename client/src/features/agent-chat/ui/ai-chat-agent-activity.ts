@@ -18,9 +18,9 @@ export type AIChatAgentActivityContext = Pick<
   AIChatOperationContext,
   | "deps"
   | "fields"
-  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "waitForInitialization"

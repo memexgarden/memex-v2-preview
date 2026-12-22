@@ -15,6 +15,7 @@ import { convertPromptTextToHtml } from "./chat-message-helpers";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { resolveReference, waitForEditorReady } from "./ai-chat-references";
 import { getDraftInputMessage } from "./ai-chat-thread-creation";
+import { isDebugAskAIEnabled } from "./ai-chat-view-source";
 
 export type AIChatMessageEditingContext = Pick<
   AIChatOperationContext,
@@ -25,19 +26,15 @@ export type AIChatMessageEditingContext = Pick<
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "isDebugAskAIEnabled"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -215,7 +212,7 @@ export function handleMessageContentChanged(
         String(message.id) === messageId &&
         JSON.stringify(message.content) !== JSON.stringify(content),
     );
-  if (ctx.isDebugAskAIEnabled()) {
+  if (isDebugAskAIEnabled(ctx)) {
     ctx.deps.services.logger.debug(
       "[AskAI][ai-chat-logic] handleMessageContentChanged",
       {

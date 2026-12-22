@@ -24,15 +24,13 @@ export type AIChatOpenRouterModelsContext = Pick<
   | "fields"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "openRouterApiKey"
   | "openRouterSelectedModelIds"
   | "setState"
-  | "unavailableChatModelMessage"
 >;
 
 export async function setModelPickerOpen(

@@ -44,6 +44,12 @@ import {
   disposeSession,
   isActiveStreamSession,
 } from "./ai-chat-stream-sessions";
+import {
+  getLiveGlobalState,
+  isDebugAskAIEnabled,
+  liveViewSource,
+  selectedSpeed,
+} from "./ai-chat-view-source";
 
 export type AIChatSendMessageContext = Pick<
   AIChatOperationContext,
@@ -56,28 +62,21 @@ export type AIChatSendMessageContext = Pick<
   | "generateThreadId"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
-  | "getSendableChatModelId"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "handleSendMessageError"
-  | "hasExplicitChatModelSelection"
   | "hasValidOpenRouterApiKey"
   | "insufficientCreditsDisplayMessage"
-  | "isDebugAskAIEnabled"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "openRouterSelectedModels"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
   | "selectedModels"
-  | "selectedSpeed"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -112,7 +111,7 @@ async function executeSendMessage(
   },
 ) {
   if (ctx.getState().isHistoryOnlyThread) return;
-  if (ctx.isDebugAskAIEnabled()) {
+  if (isDebugAskAIEnabled(ctx)) {
     ctx.deps.services.logger.debug("[AskAI][ai-chat-logic] sendMessage:start", {
       messageId,
       threadId: ctx.getState().threadId,
@@ -126,7 +125,7 @@ async function executeSendMessage(
     });
   }
   if (ctx.getState().isStreaming) {
-    if (ctx.isDebugAskAIEnabled()) {
+    if (isDebugAskAIEnabled(ctx)) {
       ctx.deps.services.logger.debug(
         "[AskAI][ai-chat-logic] sendMessage:blockedStreaming",
         {
@@ -149,7 +148,7 @@ async function executeSendMessage(
     ctx.getState().authGateState === "blocked" &&
     options?.bypassAuthGate !== true
   ) {
-    if (ctx.isDebugAskAIEnabled()) {
+    if (isDebugAskAIEnabled(ctx)) {
       ctx.deps.services.logger.debug(
         "[AskAI][ai-chat-logic] sendMessage:blockedAuthGate",
         {
@@ -167,7 +166,7 @@ async function executeSendMessage(
       requiresCredits: false,
     });
     if (!isAllowed) {
-      if (ctx.isDebugAskAIEnabled()) {
+      if (isDebugAskAIEnabled(ctx)) {
         ctx.deps.services.logger.debug(
           "[AskAI][ai-chat-logic] sendMessage:blockedClientActionGate",
           {
@@ -295,7 +294,7 @@ async function executeSendMessage(
     : (getEditor?.(ctx.getEditorCacheId(messageId.toString())) ??
       ctx.deps.globalLogic.getActiveEditor());
   const activeEditor = targetEditor;
-  if (ctx.isDebugAskAIEnabled()) {
+  if (isDebugAskAIEnabled(ctx)) {
     ctx.deps.services.logger.debug(
       "[AskAI][ai-chat-logic] sendMessage:resolvedEditor",
       {
@@ -377,7 +376,7 @@ async function executeSendMessage(
   // at once, without a working run.
   const sendModelError = conversationRestart
     ? null
-    : getSendModelErrorFor(ctx.liveViewSource());
+    : getSendModelErrorFor(liveViewSource(ctx));
   if (sendModelError) {
     if (sendModelError.errorCode !== AUTHENTICATION_REQUIRED_ERROR_CODE) {
       ctx.deps.bgModules.errorHandling.events.emitDetached({
@@ -548,8 +547,8 @@ async function executeSendMessage(
     messageId,
     mode,
     thinkingLevel: ctx.selectedThinkingLevel(),
-    speed: ctx.selectedSpeed(),
-    includeWebResults: getIncludeWebResultsFor(ctx.liveViewSource()),
+    speed: selectedSpeed(ctx),
+    includeWebResults: getIncludeWebResultsFor(liveViewSource(ctx)),
     editorContentJson: preparedReferenceContext.editorContentJson,
     additionalSelectedContentIds:
       preparedReferenceContext.additionalSelectedContentIds,
@@ -588,7 +587,7 @@ function prepareAgentReferenceContext(
   return prepareAgentReferenceContextEffect({
     editorContentJson: params.editorContentJson,
     globalLogic: ctx.deps.globalLogic,
-    liveGlobalState: ctx.getLiveGlobalState(),
+    liveGlobalState: getLiveGlobalState(ctx),
     services: ctx.deps.services,
     signal: ctx.getSignal(),
     resolveContentEntityByAnyId: (id) => ctx.resolveContentEntityByAnyId(id),

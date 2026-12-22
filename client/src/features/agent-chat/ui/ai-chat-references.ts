@@ -16,13 +16,14 @@ import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-displa
 import { getRuntimeReferenceIdForEntity } from "./chat-message-helpers";
 import type { AIChatReferenceRequest } from "./ai-chat-composer-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { getLiveGlobalState } from "./ai-chat-view-source";
 
 export type AIChatReferencesContext = Pick<
   AIChatOperationContext,
   | "deps"
-  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
+  | "getViewSource"
   | "resolveContentEntityByAnyId"
   | "setState"
   | "waitForInitialization"
@@ -33,11 +34,11 @@ export function getCurrentPageContentId(
 ): string | undefined {
   const rawCurrentContentEntity =
     (ctx.deps.globalLogic.state.currentContentEntity as unknown) ??
-    (ctx.getLiveGlobalState().currentContentEntity as unknown);
+    (getLiveGlobalState(ctx).currentContentEntity as unknown);
 
   return (
     resolveCurrentContentEntity(ctx.deps.globalLogic.state)?.id ??
-    resolveCurrentContentEntity(ctx.getLiveGlobalState())?.id ??
+    resolveCurrentContentEntity(getLiveGlobalState(ctx))?.id ??
     (typeof rawCurrentContentEntity === "string"
       ? rawCurrentContentEntity
       : typeof rawCurrentContentEntity === "object" &&
@@ -52,10 +53,7 @@ export function getCurrentPageContentId(
 export function getCurrentPageThreadHistoryContentId(
   ctx: AIChatReferencesContext,
 ): string | undefined {
-  const candidateStates = [
-    ctx.deps.globalLogic.state,
-    ctx.getLiveGlobalState(),
-  ];
+  const candidateStates = [ctx.deps.globalLogic.state, getLiveGlobalState(ctx)];
 
   for (const state of candidateStates) {
     const currentContentEntity = resolveCurrentContentEntityWithFallback(state);
@@ -115,7 +113,7 @@ export function ensureCurrentPageReferenceTitleInCache(
 
   const currentContentEntity =
     resolveCurrentContentEntity(sharedState) ??
-    resolveCurrentContentEntity(ctx.getLiveGlobalState());
+    resolveCurrentContentEntity(getLiveGlobalState(ctx));
   if (
     currentContentEntity != null &&
     getEntityLookupIds(currentContentEntity).includes(contentId)
@@ -160,7 +158,7 @@ export function cacheContentEntities(
   }
 
   ctx.deps.globalLogic.addContentEntitiesToCache(entities);
-  const contentEntities = { ...ctx.getLiveGlobalState().contentEntities };
+  const contentEntities = { ...getLiveGlobalState(ctx).contentEntities };
   for (const entity of entities) {
     for (const lookupId of getEntityLookupIds(entity)) {
       contentEntities[lookupId] = entity;
@@ -224,11 +222,11 @@ function resolveContentUrl(
 
   return (
     getReferencedContentEntityUrl(entity, ctx.deps.services.runtimeConfig, {
-      userId: ctx.getLiveGlobalState().user?.id,
+      userId: getLiveGlobalState(ctx).user?.id,
       getParentEntity: (id) => ctx.resolveContentEntityByAnyId(id),
       getRelatedContentIds: (id) =>
         getContentEntityReferenceIds(
-          ctx.getLiveGlobalState().referencesByContentEntityId[id]
+          getLiveGlobalState(ctx).referencesByContentEntityId[id]
             ?.contentEntityIds,
         ),
     }) ?? null
@@ -310,7 +308,7 @@ export function externalReferenceCounters(
 ): Record<string, number> {
   return getExternalReferenceCounters({
     referenceMap: ctx.getState().referenceMap,
-    contentEntities: ctx.getLiveGlobalState().contentEntities,
+    contentEntities: getLiveGlobalState(ctx).contentEntities,
   });
 }
 

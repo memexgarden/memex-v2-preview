@@ -19,6 +19,12 @@ import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
+import {
+  getLiveGlobalState,
+  isDebugAskAIEnabled,
+  liveViewSource,
+  selectedModelSource,
+} from "./ai-chat-view-source";
 
 export type AIChatThreadCreationContext = Pick<
   AIChatOperationContext,
@@ -29,19 +35,15 @@ export type AIChatThreadCreationContext = Pick<
   | "fields"
   | "getEditorCacheId"
   | "getInputs"
-  | "getLiveGlobalState"
   | "getSignal"
   | "getState"
-  | "hasExplicitChatModelSelection"
+  | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "isDebugAskAIEnabled"
-  | "liveViewSource"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "setState"
-  | "unavailableChatModelMessage"
   | "waitForInitialization"
 >;
 
@@ -75,7 +77,7 @@ export async function createNewThread(ctx: AIChatThreadCreationContext) {
     return;
   }
 
-  if (ctx.isDebugAskAIEnabled()) {
+  if (isDebugAskAIEnabled(ctx)) {
     ctx.deps.services.logger.debug(
       "[AskAI][ai-chat-logic] createNewThread:start",
       {
@@ -100,12 +102,12 @@ export async function createNewThread(ctx: AIChatThreadCreationContext) {
   };
 
   const draftEditorId = ctx.getEditorCacheId("1");
-  if (ctx.getLiveGlobalState().activeEditorId === draftEditorId) {
+  if (getLiveGlobalState(ctx).activeEditorId === draftEditorId) {
     ctx.deps.globalLogic.setActiveEditorId(null);
   }
 
   ctx.getInputs().onAgentSessionChange?.(undefined);
-  if (ctx.isDebugAskAIEnabled()) {
+  if (isDebugAskAIEnabled(ctx)) {
     ctx.deps.services.logger.debug(
       "[AskAI][ai-chat-logic] createNewThread:setState",
       {
@@ -238,7 +240,7 @@ async function deleteAgentChatThread(
 
 function isBlankFreshDraftThread(
   ctx: AIChatThreadCreationContext,
-  src: AIChatViewSourceSnapshot = ctx.liveViewSource(),
+  src: AIChatViewSourceSnapshot = liveViewSource(ctx),
 ): boolean {
   if (src.state.threadId != null) {
     return false;
@@ -257,7 +259,7 @@ function isBlankFreshDraftThread(
 
 function hasNonEmptyDraftInput(
   ctx: AIChatThreadCreationContext,
-  src: AIChatViewSourceSnapshot = ctx.liveViewSource(),
+  src: AIChatViewSourceSnapshot = liveViewSource(ctx),
 ): boolean {
   const draftMessage = getDraftInputMessage(ctx, src);
   if (!draftMessage) {
@@ -269,7 +271,7 @@ function hasNonEmptyDraftInput(
 
 export function getDraftInputMessage(
   ctx: AIChatThreadCreationContext,
-  src: AIChatViewSourceSnapshot = ctx.liveViewSource(),
+  src: AIChatViewSourceSnapshot = liveViewSource(ctx),
 ): ChatMessageEntity | null {
   for (let index = src.state.messages.length - 1; index >= 0; index--) {
     const message = src.state.messages[index];
@@ -307,7 +309,7 @@ export function shouldConfirmNewThreadCreation(
 }
 
 export function isNewThreadDisabled(ctx: AIChatThreadCreationContext): boolean {
-  return getIsNewThreadDisabledFor(ctx, ctx.liveViewSource());
+  return getIsNewThreadDisabledFor(ctx, liveViewSource(ctx));
 }
 
 export function getIsNewThreadDisabledFor(
