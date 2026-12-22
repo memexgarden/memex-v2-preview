@@ -7,6 +7,7 @@ import type {
   ChatThreadQueryOptions,
 } from "@app/common/features/ai-chat/storage/types";
 import type { ClientStorageModuleDeps } from "@app/common/storage/types";
+import type { AIChatRelationshipRow, AIChatStorageInterface } from "../types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
 import {
@@ -16,7 +17,6 @@ import {
   isSummarySelectorMetadata,
   toCommonJson,
   toEpochMillis,
-  type AIChatRelationshipRow,
   type GetContentEntitiesRow,
   type ThreadSummarySelectorRow,
   type ThreadReferencesPassResult,
@@ -27,7 +27,7 @@ import {
   toThreadHistoryListItem,
 } from "./ai-chat-storage-entity-transforms";
 
-export class AIChatStorage {
+export class AIChatStorage implements AIChatStorageInterface {
   constructor(private readonly deps: ClientStorageModuleDeps) {}
 
   async persistThreadState(params: {

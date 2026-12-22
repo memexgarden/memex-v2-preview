@@ -36,12 +36,6 @@ const YOUTUBE_SELECTOR_TYPES = new Set<YoutubeSelectorType>([
 ]);
 const NON_CONTENT_ENTITY_REFERENCE_PREFIXES = ["tag:", "view:", "feed:"];
 
-export type AIChatRelationshipRow = {
-  source_id: string;
-  target_id: string;
-  relationship_type: "reference" | "selector" | "chunks";
-};
-
 export const isContentEntityLike = (value: unknown): value is ContentEntity => {
   if (!value || typeof value !== "object") {
     return false;

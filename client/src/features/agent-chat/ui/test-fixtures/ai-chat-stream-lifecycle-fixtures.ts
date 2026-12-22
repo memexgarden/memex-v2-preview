@@ -7,12 +7,10 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime";
-import {
-  AIChatStorage,
-  type AIChatRelationshipRow,
-} from "@app/common/features/ai-chat/storage";
+import { AIChatStorage } from "@app/common/features/ai-chat/storage";
 import {
   createChatThreadAgentState,
+  type AIChatRelationshipRow,
   type AIChatThreadSaveInput,
 } from "@app/common/features/ai-chat/types";
 import { CHAT_THREAD_MESSAGE_SCHEMA_VERSION } from "@app/common/features/ai-chat/utils/chat-thread-messages";

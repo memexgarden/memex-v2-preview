@@ -13,6 +13,7 @@ import type {
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
+import type { CommonJson } from "@app/common/storage/database-client-types";
 
 export { getChatMessageMemexMetadata };
 
@@ -133,6 +134,49 @@ export interface AIChatNonStreamingOptions {
 export type AIChatThreadSaveInput = ChatThreadEntity & {
   referenceContentIds?: string[];
 };
+
+export type AIChatRelationshipRow = {
+  source_id: string;
+  target_id: string;
+  relationship_type: "reference" | "selector" | "chunks";
+};
+
+/** The chat Storage methods that other features may select. */
+export interface AIChatStorageInterface {
+  persistThreadState(params: {
+    userId: string;
+    threadId: string;
+    metadata: CommonJson;
+    expectedRevision: number;
+    createdAt: string;
+    idempotencyKey: string;
+  }): Promise<void>;
+  persistThreadMessages(params: {
+    userId: string;
+    threadId: string;
+    messages: CommonJson;
+  }): Promise<void>;
+  clearThreadRelationships(threadId: string): Promise<void>;
+  upsertSummarySelector(params: {
+    id: string;
+    userId: string;
+    externalId: string;
+    quote: string;
+    createdAt: string;
+    updatedAt: string;
+  }): Promise<void>;
+  upsertUserContentEntityLink(params: {
+    id: string;
+    userId: string;
+    createdAt: string;
+  }): Promise<void>;
+  upsertRelationships(rows: AIChatRelationshipRow[]): Promise<void>;
+  getContentEntitiesByAnyIds(
+    userId: string,
+    ids: string[],
+  ): Promise<ContentEntity[]>;
+  resolveContentEntityId(id: string): Promise<string | null>;
+}
 
 export interface ProviderOwnedChatSourcePreparationInput {
   preparationId: string;

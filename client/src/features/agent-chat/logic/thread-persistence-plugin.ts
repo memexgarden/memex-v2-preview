@@ -3,11 +3,11 @@ import type {
   ChatThreadEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import type { AIChatThreadSaveInput } from "@app/common/features/ai-chat/types";
 import type {
   AIChatRelationshipRow,
-  AIChatStorage,
-} from "@app/common/features/ai-chat/storage";
+  AIChatStorageInterface,
+  AIChatThreadSaveInput,
+} from "@app/common/features/ai-chat/types";
 import type { CloudFunctionsServiceInterface } from "@app/common/features/cloud-functions/services/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
@@ -97,7 +97,17 @@ function extractStoredThreadReferenceIds(thread: ChatThreadEntity): string[] {
 }
 
 interface ThreadPersistenceDeps {
-  storage: AIChatStorage;
+  storage: Pick<
+    AIChatStorageInterface,
+    | "clearThreadRelationships"
+    | "getContentEntitiesByAnyIds"
+    | "persistThreadMessages"
+    | "persistThreadState"
+    | "resolveContentEntityId"
+    | "upsertRelationships"
+    | "upsertSummarySelector"
+    | "upsertUserContentEntityLink"
+  >;
   getCurrentUserId: () => Promise<string>;
   cloudFunctions: Pick<CloudFunctionsServiceInterface, "callFunction">;
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
