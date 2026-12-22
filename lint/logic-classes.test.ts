@@ -42,6 +42,10 @@ test("finds a UI Logic class through base classes of other files", async (contex
       "LogicWithRpc",
       'import { LogicWithRpc } from "@/features/rpc/logic";',
     ),
+    "exported-alias": extending(
+      "Exposed",
+      'import { Exposed } from "@/features/rpc/logic/exposed";',
+    ),
     // A rule that fails on the cycle reports nothing.
     "re-export-cycle": extending(
       "BackgroundService",
@@ -98,6 +102,8 @@ test("finds a UI Logic class through base classes of other files", async (contex
       'import { LogicWithRpc } from "./logic-with-rpc.js";\nexport default class Named extends LogicWithRpc<any, any> {}\nexport class BackgroundService extends LogicWithRpc<any, any> {}\n',
     [`${rpc}/index.ts`]:
       'export { BackgroundService as Remote } from "./background-service.js";\nexport * from "./store.js";\nexport * from "./logic-with-rpc.js";\n',
+    [`${rpc}/exposed.ts`]:
+      'import { LogicWithRpc } from "./logic-with-rpc.js";\nclass Internal extends LogicWithRpc<any, any> {}\nexport { Internal as Exposed };\n',
     [`${rpc}/loop-a.ts`]: 'export * from "./loop-b.js";\n',
     [`${rpc}/loop-b.ts`]:
       'export * from "./loop-a.js";\nexport * from "./background-service.js";\n',
