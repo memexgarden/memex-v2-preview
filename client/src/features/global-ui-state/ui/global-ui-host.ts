@@ -21,6 +21,8 @@ import type { GlobalUIEditorsController } from "./global-ui-editors-controller";
 import type { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
 import type { GlobalUINoteReferencesController } from "./global-ui-note-references-controller";
 import type { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
+import type { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
+import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -63,10 +65,9 @@ export type GlobalUIHost = {
   buildSourceContentUnsavedReferenceForNoteSave: HostLogic["buildSourceContentUnsavedReferenceForNoteSave"];
   clearSourceContentUnsavedReferenceForNoteSave: HostLogic["clearSourceContentUnsavedReferenceForNoteSave"];
   generateContentId: HostLogic["generateContentId"];
-  removeUnsavedAnnotationSaveEntries: HostLogic["removeUnsavedAnnotationSaveEntries"];
-  resolveOnboardingSubstepIdsForNoteSave: HostLogic["resolveOnboardingSubstepIdsForNoteSave"];
-  upsertUnsavedAnnotationSaveEntry: HostLogic["upsertUnsavedAnnotationSaveEntry"];
   withTabBlocking: HostLogic["withTabBlocking"];
+  beginTabBlocking: HostLogic["beginTabBlocking"];
+  endTabBlocking: HostLogic["endTabBlocking"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -74,6 +75,7 @@ export type GlobalUILinks = {
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
   applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
   applyOptimisticNoteToCache: GlobalUIOptimisticNotesController["applyOptimisticNoteToCache"];
+  applyQueuedAnnotationSaveOptimisticState: GlobalUIOptimisticNotesController["applyQueuedAnnotationSaveOptimisticState"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   applySavedUnsavedReferenceEntities: GlobalUINoteReferencesController["applySavedUnsavedReferenceEntities"];
   buildOptimisticNoteEntity: GlobalUIOptimisticNotesController["buildOptimisticNoteEntity"];
@@ -85,6 +87,7 @@ export type GlobalUILinks = {
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
+  executeSaveNoteToPageRequest: GlobalUINoteSaveRequestController["executeSaveNoteToPageRequest"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
   getRootReferencesFromContentReferences: GlobalUINotesLoadController["getRootReferencesFromContentReferences"];
   getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
@@ -96,7 +99,9 @@ export type GlobalUILinks = {
   markOptimisticNotePersisted: GlobalUIOptimisticNotesController["markOptimisticNotePersisted"];
   mergeContentReferencesIntoCache: GlobalUIContentCacheController["mergeContentReferencesIntoCache"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
+  removeUnsavedAnnotationSaveEntries: GlobalUIAnnotationSaveQueueController["removeUnsavedAnnotationSaveEntries"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
+  resolveOnboardingSubstepIdsForNoteSave: GlobalUIAnnotationSaveQueueController["resolveOnboardingSubstepIdsForNoteSave"];
   rollbackOptimisticNoteCache: GlobalUIOptimisticNotesController["rollbackOptimisticNoteCache"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
@@ -111,6 +116,7 @@ export type GlobalUILinks = {
   takeLibraryBootBundle: GlobalUICurrentUserLoadController["takeLibraryBootBundle"];
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
+  upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */

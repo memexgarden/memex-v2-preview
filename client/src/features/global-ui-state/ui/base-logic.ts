@@ -1,15 +1,5 @@
 import { type PageNoteLoad } from "./page-note-load";
-import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
-import type {
-  QueuedAnnotationSave,
-  ReferencedAnnotationSelector,
-  SaveNoteToPageOptions,
-  SaveNoteToPageRequest,
-  SaveNoteToPageResult,
-  UnsavedAnnotationSaveEntry,
-  UnsavedAnnotationSavesStorage,
-} from "./annotation-save-types";
 import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
 import { createReader } from "@/features/core/logic/global-reader";
@@ -45,10 +35,7 @@ import type {
   SaveContentBulkImportProgressItem,
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/cloud-functions/types";
-import type {
-  OnboardingPathDoc,
-  OnboardingSubstepId,
-} from "@app/common/features/onboarding/types";
+import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import { fileToBase64 } from "@/features/images/utils/file-to-base64";
 import type {
   AnnotationEntity,
@@ -83,8 +70,6 @@ import {
   detectContentType,
   getContentIdForUrl,
 } from "@app/common/features/page-interactions/utils";
-import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
-import type { JSONContent } from "@tiptap/core";
 import type { IconKeys, IconSource } from "@/features/icons/types";
 import {
   HighlightAnchoringGlobalLogicPlugin,
@@ -112,7 +97,6 @@ import {
   subscribeToBrowserDeviceInfo,
 } from "@/features/ui-environment/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
-import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/logic-plugin/registry";
 import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
@@ -143,7 +127,6 @@ export type {
 } from "../types";
 import {
   resolveCachedContentEntityByAnyId,
-  annotationReferencesSelectorTargetingContent,
   getAnnotationReferenceIds,
   isSelectorReferencedByAnotherCachedEntity,
 } from "../utils/content-reference-cache";
@@ -383,13 +366,9 @@ export abstract class BaseGlobalUILogic<
     clearSourceContentUnsavedReferenceForNoteSave: (...args) =>
       this.clearSourceContentUnsavedReferenceForNoteSave(...args),
     generateContentId: (...args) => this.generateContentId(...args),
-    removeUnsavedAnnotationSaveEntries: (...args) =>
-      this.removeUnsavedAnnotationSaveEntries(...args),
-    resolveOnboardingSubstepIdsForNoteSave: (...args) =>
-      this.resolveOnboardingSubstepIdsForNoteSave(...args),
-    upsertUnsavedAnnotationSaveEntry: (...args) =>
-      this.upsertUnsavedAnnotationSaveEntry(...args),
     withTabBlocking: (...args) => this.withTabBlocking(...args),
+    beginTabBlocking: (...args) => this.beginTabBlocking(...args),
+    endTabBlocking: (...args) => this.endTabBlocking(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -438,6 +417,11 @@ export abstract class BaseGlobalUILogic<
   readonly registerEditor = this.parts.editors.registerEditor;
   readonly waitForEditor = this.parts.editors.waitForEditor;
   readonly loadNotesForContentId = this.parts.notesLoad.loadNotesForContentId;
+  readonly saveNoteToPage = this.parts.annotationSaveQueue.saveNoteToPage;
+  readonly loadUnsavedAnnotationSavesFromLocalStorage =
+    this.parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage;
+  readonly retryUnsavedAnnotationSaves =
+    this.parts.annotationSaveQueue.retryUnsavedAnnotationSaves;
   readonly loadAnnotationRepliesForContentIds =
     this.parts.notesLoad.loadAnnotationRepliesForContentIds;
   readonly releaseDeferredBootBundle =
@@ -511,11 +495,6 @@ export abstract class BaseGlobalUILogic<
   private activeBlockingProcesses = 0;
   private processedAgentStateChangeEventIds = new Set<string>();
   protected transientState: Record<string, unknown> = {};
-  private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
-  private queuedAnnotationSaves: Record<
-    AnnotationEntity["id"],
-    QueuedAnnotationSave | undefined
-  > = {};
   private dashboardUrlImportControllerInstance: DashboardUrlImportController | null =
     null;
 
@@ -2317,317 +2296,6 @@ export abstract class BaseGlobalUILogic<
   protected clearSourceContentUnsavedReferenceForNoteSave(
     _targetContentId: ContentEntity["id"],
   ): void {}
-
-  private async resolveOnboardingSubstepIdsForNoteSave(params: {
-    newSelectors: ReferencedAnnotationSelector[];
-    newReferenceContentIds: ContentEntity["id"][];
-    targetContentId: ContentEntity["id"];
-  }): Promise<OnboardingSubstepId[]> {
-    const substepIds = resolveOnboardingSubstepIdsForPendingSelectors({
-      newSelectors: params.newSelectors,
-      getTargetUrl: (targetContentId) => {
-        return this.state.contentEntities[targetContentId]?.url ?? null;
-      },
-    });
-
-    if (substepIds.length > 0) {
-      return substepIds;
-    }
-
-    const { currentUrl, isActiveOnboardingPage } =
-      this.plugins.onboarding.state;
-    if (!currentUrl || !isActiveOnboardingPage) return [];
-    const { resolveOnboardingFlowTargetFromUrl } =
-      await import("@app/common/features/onboarding/flow");
-    if (resolveOnboardingFlowTargetFromUrl(currentUrl) !== "web") return [];
-
-    const hasReferencedWebHighlight = params.newReferenceContentIds.some(
-      (referenceId) => {
-        const entity = this.state.contentEntities[referenceId];
-
-        return (
-          entity?.type === "selector" &&
-          entity.selector_type === "text_selector" &&
-          entity.target_id === params.targetContentId
-        );
-      },
-    );
-
-    return hasReferencedWebHighlight ? ["annotation-web-highlight"] : [];
-  }
-
-  private async getUnsavedAnnotationSaveEntries(): Promise<
-    UnsavedAnnotationSaveEntry[]
-  > {
-    const stored =
-      (await this.deps.bgModules.globalUI.getUnsavedAnnotationSaves()) as UnsavedAnnotationSavesStorage | null;
-
-    return Array.isArray(stored?.entries) ? stored.entries : [];
-  }
-
-  private async setUnsavedAnnotationSaveEntries(
-    entries: UnsavedAnnotationSaveEntry[],
-  ): Promise<void> {
-    if (entries.length === 0) {
-      await this.deps.bgModules.globalUI.clearUnsavedAnnotationSaves();
-    } else {
-      await this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
-        entries,
-      });
-    }
-  }
-
-  private async upsertUnsavedAnnotationSaveEntry(
-    entry: UnsavedAnnotationSaveEntry,
-  ): Promise<void> {
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    const nextEntries = [
-      entry,
-      ...entries.filter(
-        (existing) => existing.annotationId !== entry.annotationId,
-      ),
-    ];
-    await this.setUnsavedAnnotationSaveEntries(nextEntries);
-  }
-
-  private async removeUnsavedAnnotationSaveEntries(
-    annotationIds: AnnotationEntity["id"][],
-  ): Promise<void> {
-    if (annotationIds.length === 0) {
-      return;
-    }
-
-    const annotationIdSet = new Set(annotationIds);
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    await this.setUnsavedAnnotationSaveEntries(
-      entries.filter((entry) => !annotationIdSet.has(entry.annotationId)),
-    );
-  }
-
-  private applyUnsavedAnnotationSaveEntryToCache(
-    entry: UnsavedAnnotationSaveEntry,
-  ): void {
-    const referenceCacheKey = entry.referenceCacheKey ?? entry.targetContentId;
-    const cachedEntities: ExtGlobalUIState["contentEntities"] = {
-      ...this.state.contentEntities,
-    };
-
-    for (const reference of entry.unsavedReferences) {
-      if (!reference.entity || reference.entity.type === "selector") {
-        continue;
-      }
-      cachedEntities[reference.clientReferenceId] = {
-        ...reference.entity,
-        unsaved: true,
-      } as CachedContentEntity;
-    }
-
-    this.setSharedState({
-      contentEntities: cachedEntities,
-    });
-
-    this.parts.optimisticNotes.applyOptimisticNoteToCache({
-      noteEntity: entry.noteEntity,
-      targetContentId: referenceCacheKey,
-      sourceContentId: entry.targetContentId,
-      referenceIds:
-        entry.relatedContentIds ??
-        extractReferencesAndTagsFromTiptapJSON({
-          content: entry.noteEntity.content,
-        }).referenceContentIds,
-      tagIds: entry.tag_ids,
-    });
-  }
-
-  loadUnsavedAnnotationSavesFromLocalStorage = async (): Promise<void> => {
-    const signal = this.signal;
-    try {
-      const entries = await this.getUnsavedAnnotationSaveEntries();
-      for (const entry of entries) {
-        this.applyUnsavedAnnotationSaveEntryToCache(entry);
-      }
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error(
-        "Failed to load unsaved annotation saves",
-        { error },
-      );
-    }
-  };
-
-  retryUnsavedAnnotationSaves = async (
-    annotationIds?: AnnotationEntity["id"][],
-  ): Promise<{
-    succeeded: AnnotationEntity["id"][];
-    failed: AnnotationEntity["id"][];
-  }> => {
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    const requestedAnnotationIds =
-      annotationIds != null ? new Set(annotationIds) : null;
-    const retryEntries =
-      requestedAnnotationIds == null
-        ? entries
-        : entries.filter((entry) =>
-            requestedAnnotationIds.has(entry.annotationId),
-          );
-    const succeeded: AnnotationEntity["id"][] = [];
-    const failed: AnnotationEntity["id"][] = [];
-
-    for (const entry of retryEntries) {
-      try {
-        const saveResult =
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to retry these unsaved notes, so the saves must finish after cleanup.
-          await this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
-            {
-              annotationId: entry.annotationId,
-              annotationMetadata: {
-                content: entry.noteEntity.content,
-                ...(entry.noteEntity.private === true ? { private: true } : {}),
-              },
-              unsavedReferences: entry.unsavedReferences,
-              relatedContentIds: entry.relatedContentIds,
-              publicToken: entry.publicToken,
-              sharedResourceId: entry.sharedResourceId,
-              tag_ids: entry.tag_ids,
-              isUpdate: entry.isUpdate,
-              waitForPersistence: true,
-            },
-          );
-
-        if (saveResult && "processingRequestId" in saveResult) {
-          throw new Error("The note save has not finished processing.");
-        }
-        if (!this.signal.aborted) {
-          this.parts.noteReferences.applySavedUnsavedReferenceEntities({
-            saveResult,
-            unsavedReferences: entry.unsavedReferences,
-          });
-          this.parts.optimisticNotes.markOptimisticNotePersisted(
-            entry.annotationId,
-          );
-        }
-        succeeded.push(entry.annotationId);
-      } catch (error) {
-        failed.push(entry.annotationId);
-        this.deps.services.logger.error(
-          "Failed to retry unsaved annotation save",
-          { error },
-        );
-      }
-    }
-
-    await this.removeUnsavedAnnotationSaveEntries(succeeded);
-    return { succeeded, failed };
-  };
-
-  private enqueueLatestAnnotationSave(
-    noteId: AnnotationEntity["id"],
-    request: SaveNoteToPageRequest,
-  ): Promise<SaveNoteToPageResult> {
-    const previousQueuedSave = this.queuedAnnotationSaves[noteId];
-    if (previousQueuedSave) {
-      previousQueuedSave.resolve(noteId);
-    } else {
-      this.beginTabBlocking();
-    }
-
-    return new Promise((resolve, reject) => {
-      this.queuedAnnotationSaves[noteId] = {
-        request,
-        resolve,
-        reject,
-      };
-    });
-  }
-
-  private drainQueuedAnnotationSave = async (
-    noteId: AnnotationEntity["id"],
-  ): Promise<void> => {
-    const queuedSave = this.queuedAnnotationSaves[noteId];
-    if (!queuedSave) {
-      return;
-    }
-
-    delete this.queuedAnnotationSaves[noteId];
-    this.endTabBlocking();
-
-    try {
-      const savedNoteId = await this.runAnnotationSaveRequest(
-        queuedSave.request,
-      );
-      queuedSave.resolve(savedNoteId);
-    } catch (error) {
-      queuedSave.reject(error);
-    }
-  };
-
-  saveNoteToPage = async (
-    note: JSONContent,
-    targetContentId: ContentEntity["id"],
-    pregeneratedId?: AnnotationEntity["id"],
-    isUpdate?: boolean,
-    options?: SaveNoteToPageOptions,
-  ): Promise<SaveNoteToPageResult> => {
-    if (!this.ensureValidContext()) {
-      return;
-    }
-    const normalizedNote =
-      options?.skipAutoSourceReference === true ||
-      annotationReferencesSelectorTargetingContent(this.state, {
-        note,
-        targetContentId,
-      })
-        ? note
-        : ensureLeadingAnnotationSourceReference({
-            note,
-            targetContentId,
-            targetEntity: resolveCachedContentEntityByAnyId(
-              this.state,
-              targetContentId,
-            ),
-          });
-
-    const request: SaveNoteToPageRequest = {
-      note: normalizedNote,
-      targetContentId,
-      pregeneratedId,
-      isUpdate,
-      options,
-    };
-
-    if (
-      pregeneratedId != null &&
-      this.activeAnnotationSaveIds.has(pregeneratedId)
-    ) {
-      this.parts.optimisticNotes.applyQueuedAnnotationSaveOptimisticState(
-        request,
-        pregeneratedId,
-      );
-      return this.enqueueLatestAnnotationSave(pregeneratedId, request);
-    }
-
-    return this.runAnnotationSaveRequest(request);
-  };
-
-  private runAnnotationSaveRequest = async (
-    request: SaveNoteToPageRequest,
-  ): Promise<SaveNoteToPageResult> => {
-    const activeSaveId = request.pregeneratedId;
-    if (activeSaveId != null) {
-      this.activeAnnotationSaveIds.add(activeSaveId);
-    }
-
-    try {
-      return await this.parts.noteSaveRequest.executeSaveNoteToPageRequest(
-        request,
-      );
-    } finally {
-      if (activeSaveId != null) {
-        this.activeAnnotationSaveIds.delete(activeSaveId);
-        await this.drainQueuedAnnotationSave(activeSaveId);
-      }
-    }
-  };
 
   setNotePrivate = async (
     noteId: AnnotationEntity["id"],

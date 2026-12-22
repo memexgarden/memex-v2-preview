@@ -16,6 +16,7 @@ import { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
 import { GlobalUINoteReferencesController } from "./global-ui-note-references-controller";
 import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
+import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -36,6 +37,7 @@ export type GlobalUIParts = {
   noteReferences: GlobalUINoteReferencesController;
   optimisticNotes: GlobalUIOptimisticNotesController;
   noteSaveRequest: GlobalUINoteSaveRequestController;
+  annotationSaveQueue: GlobalUIAnnotationSaveQueueController;
 };
 
 /**
@@ -51,6 +53,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.publicProfiles.applyCurrentUserPublicProfile(...args),
     applyOptimisticNoteToCache: (...args) =>
       parts.optimisticNotes.applyOptimisticNoteToCache(...args),
+    applyQueuedAnnotationSaveOptimisticState: (...args) =>
+      parts.optimisticNotes.applyQueuedAnnotationSaveOptimisticState(...args),
     applySaveContentBulkImportProgressItems: (...args) =>
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     applySavedUnsavedReferenceEntities: (...args) =>
@@ -73,6 +77,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.noteReferences.decrementInFlightSourceContentSave(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
+    executeSaveNoteToPageRequest: (...args) =>
+      parts.noteSaveRequest.executeSaveNoteToPageRequest(...args),
     getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
     getRootReferencesFromContentReferences: (...args) =>
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
@@ -94,8 +100,12 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentCache.mergeContentReferencesIntoCache(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
+    removeUnsavedAnnotationSaveEntries: (...args) =>
+      parts.annotationSaveQueue.removeUnsavedAnnotationSaveEntries(...args),
     requestUpgradeFlow: (...args) =>
       parts.entitlements.requestUpgradeFlow(...args),
+    resolveOnboardingSubstepIdsForNoteSave: (...args) =>
+      parts.annotationSaveQueue.resolveOnboardingSubstepIdsForNoteSave(...args),
     rollbackOptimisticNoteCache: (...args) =>
       parts.optimisticNotes.rollbackOptimisticNoteCache(...args),
     setCurrentUserPublicProfileHydratedUserId: (...args) =>
@@ -124,6 +134,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentProcessing.trackContentProcessing(...args),
     trackSavedContentProcessing: (...args) =>
       parts.contentProcessing.trackSavedContentProcessing(...args),
+    upsertUnsavedAnnotationSaveEntry: (...args) =>
+      parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
   };
   const deps = { ...host, ...links };
   const parts: GlobalUIParts = {
@@ -144,6 +156,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     noteReferences: new GlobalUINoteReferencesController(deps),
     optimisticNotes: new GlobalUIOptimisticNotesController(deps),
     noteSaveRequest: new GlobalUINoteSaveRequestController(deps),
+    annotationSaveQueue: new GlobalUIAnnotationSaveQueueController(deps),
   };
   return parts;
 }
