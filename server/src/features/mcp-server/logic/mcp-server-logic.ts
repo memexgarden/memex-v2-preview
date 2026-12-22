@@ -25,14 +25,16 @@ import {
   handleAuthorizationClientLookup,
   handleAuthorizationComplete,
   handleAuthorizationRequest,
-  handleAuthorizationServerMetadata,
   handleDynamicClientRegistration,
-  handleProtectedResourceMetadata,
   handleTokenExchange,
   handleTokenRevocation,
+} from "../utils/oauth";
+import {
+  handleAuthorizationServerMetadata,
+  handleProtectedResourceMetadata,
   isProtectedResourceMetadataRequest,
   resolveProtectedResourceMetadataContext,
-} from "../utils/oauth";
+} from "../utils/oauth-discovery";
 import {
   isAuthorizationServerMetadataRequest,
   isAuthorizeClientRequest,
