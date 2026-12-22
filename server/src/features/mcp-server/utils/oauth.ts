@@ -1,7 +1,5 @@
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import type { Json } from "@app/common/storage/database.types";
-import { getEnv } from "~/features/core/utils/env";
-import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { McpServerStorageInterface } from "../storage/mcp-server-storage";
 import {
@@ -17,6 +15,10 @@ import {
   sha256,
   verifyPkceCodeVerifier,
 } from "./oauth-crypto";
+import {
+  buildBaseAuthContext,
+  type OAuthResourceContext,
+} from "./oauth-endpoints";
 import { isLocalHost } from "./oauth-helpers";
 import {
   isAllowedRedirectUri,
@@ -34,18 +36,19 @@ import {
   type TokenRequestPayload,
 } from "./oauth-request-parsing";
 import {
-  AUTHORIZATION_SERVER_METADATA_PATH,
   getEffectiveRequestPath,
-  OAUTH_AUTHORIZE_COMPLETE_PATH,
-  OAUTH_AUTHORIZE_PATH,
-  OAUTH_REGISTRATION_PATH,
-  OAUTH_REVOKE_PATH,
-  OAUTH_TOKEN_PATH,
   PROTECTED_RESOURCE_METADATA_PREFIX,
   resolveDefaultResourceKind,
   resolveMcpResourcePath,
   stripKnownMcpPrefixes,
 } from "./oauth-request-paths";
+import {
+  normalizeResource,
+  requestedResourceMatchesGrant,
+  resourcesMatch,
+  tokenResourceMatchesContext,
+  trimTrailingSlash,
+} from "./oauth-resource-matching";
 import {
   createOAuthErrorResponse,
   htmlResponse,
@@ -60,21 +63,6 @@ import {
 } from "./oauth-scopes";
 
 type WrapperDeps = FunctionHandlerDeps;
-
-export type OAuthResourceContext = {
-  origin: string;
-  authorizationServerUrl: string;
-  resourcePath: string;
-  resourceUrl: string;
-  protectedResourceMetadataUrl: string;
-  authorizationServerMetadataUrl: string;
-  authorizationEndpoint: string;
-  authorizationCompleteEndpoint: string;
-  tokenEndpoint: string;
-  revocationEndpoint: string;
-  registrationEndpoint: string;
-  memexAuthUrl: string;
-};
 
 type McpAuthContext = OAuthResourceContext;
 
@@ -110,81 +98,6 @@ const OAUTH_AUTHORIZE_QUERY_PARAMS = {
   codeChallengeMethod: "oauthCodeChallengeMethod",
   resource: "oauthResource",
 } as const;
-
-function trimTrailingSlash(value: string): string {
-  return value.endsWith("/") ? value.slice(0, -1) : value;
-}
-
-function firstHeaderValue(value: string | null): string | null {
-  if (!value) return null;
-  const first = value.split(",")[0]?.trim();
-  return first && first.length > 0 ? first : null;
-}
-
-function resolvePublicOrigin(request: Request): string {
-  const configuredOrigin = getEnv("MEMEX_PUBLIC_ORIGIN").trim();
-  if (configuredOrigin) return new URL(configuredOrigin).origin;
-  const url = new URL(request.url);
-  let forwardedHost = firstHeaderValue(
-    request.headers.get("x-memex-forwarded-host") ??
-      request.headers.get("x-forwarded-host"),
-  );
-  const forwardedProto = firstHeaderValue(
-    request.headers.get("x-memex-forwarded-proto") ??
-      request.headers.get("x-forwarded-proto"),
-  );
-
-  if (
-    forwardedHost &&
-    isLocalHost(forwardedHost) &&
-    isLocalHost(url.hostname) &&
-    !forwardedHost.includes(":") &&
-    url.port
-  ) {
-    forwardedHost = url.host;
-  }
-
-  return forwardedHost
-    ? `${forwardedProto || url.protocol.replace(":", "")}://${forwardedHost}`
-    : `${url.protocol}//${url.host}`;
-}
-
-function buildBaseAuthContext(request: Request) {
-  const url = new URL(request.url);
-  const origin = resolvePublicOrigin(request);
-  const originHostname = new URL(origin).hostname;
-  const effectiveRequestPath = getEffectiveRequestPath(request);
-  const isDirectFunctionsPath =
-    effectiveRequestPath === "/api/v1/functions/mcp-server" ||
-    effectiveRequestPath.startsWith("/api/v1/functions/mcp-server/");
-  const authorizationServerUrl =
-    isLocalHost(url.hostname) && isDirectFunctionsPath
-      ? `${origin}/api/v1/functions/mcp-server`
-      : effectiveRequestPath === "/api" ||
-          effectiveRequestPath.startsWith("/api/")
-        ? `${origin}/api`
-        : origin;
-  const configuredAuthUrl = getEnv("MEMEX_PUBLIC_ORIGIN").trim()
-    ? `${origin}/auth`
-    : getEnv("MEMEX_MCP_AUTH_URL").trim();
-  const memexAuthUrl = configuredAuthUrl
-    ? configuredAuthUrl.replace(/\/+$/, "")
-    : isLocalHost(originHostname)
-      ? `${getMemexWebAppOrigin()}/auth`
-      : `${origin}/auth`;
-
-  return {
-    origin,
-    authorizationServerUrl,
-    authorizationServerMetadataUrl: `${authorizationServerUrl}${AUTHORIZATION_SERVER_METADATA_PATH}`,
-    authorizationEndpoint: `${authorizationServerUrl}${OAUTH_AUTHORIZE_PATH}`,
-    authorizationCompleteEndpoint: `${authorizationServerUrl}${OAUTH_AUTHORIZE_COMPLETE_PATH}`,
-    tokenEndpoint: `${authorizationServerUrl}${OAUTH_TOKEN_PATH}`,
-    revocationEndpoint: `${authorizationServerUrl}${OAUTH_REVOKE_PATH}`,
-    registrationEndpoint: `${authorizationServerUrl}${OAUTH_REGISTRATION_PATH}`,
-    memexAuthUrl,
-  };
-}
 
 export function buildApiAuthContext(request: Request): OAuthResourceContext {
   const baseContext = buildBaseAuthContext(request);
@@ -232,76 +145,6 @@ export function resolveOAuthResourceContext(
   }
 
   return null;
-}
-
-function normalizeResource(
-  resource: string | null | undefined,
-  context: OAuthResourceContext,
-): string | null {
-  if (!resource || resource.trim().length === 0) {
-    return context.resourceUrl;
-  }
-
-  const trimmed = trimTrailingSlash(resource.trim());
-  return resourcesMatch(trimmed, context.resourceUrl)
-    ? context.resourceUrl
-    : null;
-}
-
-function resourcesMatch(left: string, right: string): boolean {
-  const normalizedLeft = trimTrailingSlash(left);
-  const normalizedRight = trimTrailingSlash(right);
-  if (normalizedLeft === normalizedRight) {
-    return true;
-  }
-
-  try {
-    const leftUrl = new URL(normalizedLeft);
-    const rightUrl = new URL(normalizedRight);
-    return (
-      isLocalHost(leftUrl.hostname) &&
-      isLocalHost(rightUrl.hostname) &&
-      leftUrl.pathname.replace(/\/$/, "") ===
-        rightUrl.pathname.replace(/\/$/, "")
-    );
-  } catch {
-    return false;
-  }
-}
-
-function tokenResourceMatchesContext(
-  tokenResource: string,
-  context: OAuthResourceContext,
-): boolean {
-  if (resourcesMatch(tokenResource, context.resourceUrl)) {
-    return true;
-  }
-
-  // Earlier Codex OAuth clients did not send `resource` on the authorize
-  // request, so we issued root API tokens. Those tokens have the same Memex
-  // API scope model and should keep working for MCP calls.
-  return (
-    context.resourcePath.length > 0 &&
-    resourcesMatch(tokenResource, context.origin)
-  );
-}
-
-function requestedResourceMatchesGrant(
-  requestedResource: string,
-  grantResource: string,
-  context: OAuthResourceContext,
-): boolean {
-  if (resourcesMatch(requestedResource, grantResource)) {
-    return true;
-  }
-
-  // A grant for the root origin also accepts a token request for this
-  // instance's MCP resource.
-  const grantIsRoot = resourcesMatch(grantResource, context.origin);
-  const requestIsMcp =
-    context.resourcePath.length > 0 &&
-    resourcesMatch(requestedResource, context.resourceUrl);
-  return grantIsRoot && requestIsMcp;
 }
 
 export function deriveRequiredScopeFromMethod(method: string): string {
