@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
-import { getPdfImageSelectorStoragePath } from "@app/common/utils/image-url";
 import {
-  buildPdfImageIdentity,
   mapPdfContentIdDeterministicSync,
-  mapPdfImageSelectorContentIdDeterministicSync,
   mapUserLibraryIdDeterministicSync,
 } from "@app/common/features/page-interactions/id-policy";
 import type { Json } from "@app/common/storage/database.types";
@@ -16,29 +13,16 @@ import type {
 } from "../services/pdf-ingestion-runner-service";
 import type {
   PdfLlmUsage,
-  PdfRect,
-  PdfMatrix,
   PdfFileMetadata,
-  PdfRasterImage,
-  PdfPositionCandidates,
-  PdfCoverCrop,
   PdfMetadata,
   PdfStoredContentEntity,
   PdfClaimedPageRow,
 } from "../types";
-import {
-  PDF_COVER_ASPECT_RATIO,
-  PDF_COVER_WHITE_PIXEL_THRESHOLD,
-  PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_RATIO,
-  PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_PIXELS,
-  PDF_COVER_TOP_WHITESPACE_MIN_RATIO,
-  PDF_COVER_TOP_WHITESPACE_PADDING_PX,
-} from "./pdf-cover-constants";
-
-export { buildPdfImageIdentity };
 
 export const DEFAULT_PDF_VISION_MODEL = "qwen/qwen3.5-flash-02-23";
+
 export const DEFAULT_PDF_VISION_MODEL_FALLBACK = "qwen/qwen3.6-35b-a3b";
+
 export const DEFAULT_PDF_VISION_PROMPT = [
   "Transcribe this PDF page verbatim in markdown. Preserve equations, tables, and structure.",
   "For each non-text visual element such as a figure, diagram, chart, photo, or extracted raster image, insert a standalone image marker block exactly where the visual appears in reading order.",
@@ -50,25 +34,33 @@ export const DEFAULT_PDF_VISION_PROMPT = [
   "</memex_pdf_image>",
   'Replace the sample index and type with the correct values. If an extracted image reference ID is provided for the visual, replace source_ref with that exact [ImageRef:<id>] including the square brackets and prefix; otherwise keep source_ref="none". Do not use markdown image syntax. If a page has no visual elements, do not include any image marker blocks.',
 ].join("\n");
-export const PDF_RENDER_DPI = 150;
-export const MAX_EXTRACTED_RASTER_IMAGES_PER_PAGE = 3;
-export const MIN_RASTER_WIDTH = 24;
-export const MIN_RASTER_HEIGHT = 24;
-export const MIN_RASTER_AREA = 1600;
+
 export const DEFAULT_PDF_SOURCE_STORAGE_BUCKET = "pdf-assets";
+
 export const LEGACY_PDF_SOURCE_STORAGE_BUCKET = "images";
+
 export const DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET = "pdf-assets";
+
 export const DEFAULT_PDF_COVER_STORAGE_BUCKET = "images";
-export const MAX_POSITION_VECTOR_METADATA_ENTRIES = 20;
+
 export const PDF_PAGE_LANE_ACTIVE_LIMIT = 20;
+
 export const LARGE_PDF_LANE_CHUNK_SIZE = 40;
+
 export const DEFAULT_PAGE_JOB_MAX_ATTEMPTS = 5;
+
 export const DEFAULT_PAGE_JOB_RETRY_BASE_DELAY_MS = 30_000;
+
 export const MAX_PAGE_JOB_RETRY_DELAY_MS = 30 * 60 * 1000;
+
 export const PDF_METADATA_EXTRACTION_PAGE_LIMIT = 2;
+
 export const PDF_METADATA_EXTRACTION_MAX_CHARS = 12000;
+
 export const PDF_GENERATED_ABSTRACT_TARGET_WORDS = 200;
+
 export const MAX_PAGE_JOB_ERROR_MESSAGE_LENGTH = 4000;
+
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -228,444 +220,6 @@ export function throwIfDatabaseError(error: unknown, context: string) {
   if (error) {
     throw normalizeError(error, context);
   }
-}
-
-export function toBase64(bytes: Uint8Array) {
-  return Buffer.from(bytes).toString("base64");
-}
-
-export function crc32(bytes: Uint8Array) {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let i = 0; i < 8; i += 1) {
-      const mask = -(crc & 1);
-      crc = (crc >>> 1) ^ (0xedb88320 & mask);
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-export function pngChunk(type: string, data: Uint8Array) {
-  const chunkType = new TextEncoder().encode(type);
-  const chunk = new Uint8Array(8 + data.byteLength + 4);
-  const view = new DataView(chunk.buffer);
-
-  view.setUint32(0, data.byteLength);
-  chunk.set(chunkType, 4);
-  chunk.set(data, 8);
-
-  const crcInput = new Uint8Array(chunkType.byteLength + data.byteLength);
-  crcInput.set(chunkType, 0);
-  crcInput.set(data, chunkType.byteLength);
-  view.setUint32(8 + data.byteLength, crc32(crcInput));
-
-  return chunk;
-}
-
-export async function deflate(bytes: Uint8Array) {
-  const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  });
-  const compressed = stream.pipeThrough(new CompressionStream("deflate"));
-  const buffer = await new Response(compressed).arrayBuffer();
-  return new Uint8Array(buffer);
-}
-
-export async function encodeRawImageToPng({
-  data,
-  width,
-  height,
-  channels,
-}: {
-  data: Uint8ClampedArray;
-  width: number;
-  height: number;
-  channels: number;
-}) {
-  const bytesPerPixel = channels;
-  const rowStride = width * bytesPerPixel;
-  const raw = new Uint8Array((rowStride + 1) * height);
-
-  for (let y = 0; y < height; y += 1) {
-    const sourceOffset = y * rowStride;
-    const targetOffset = y * (rowStride + 1);
-    raw[targetOffset] = 0;
-    raw.set(
-      data.subarray(sourceOffset, sourceOffset + rowStride),
-      targetOffset + 1,
-    );
-  }
-
-  const colorType = channels === 1 ? 0 : channels === 3 ? 2 : 6;
-  const ihdr = new Uint8Array(13);
-  const view = new DataView(ihdr.buffer);
-  view.setUint32(0, width);
-  view.setUint32(4, height);
-  ihdr[8] = 8;
-  ihdr[9] = colorType;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const idat = await deflate(raw);
-  const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdrChunk = pngChunk("IHDR", ihdr);
-  const idatChunk = pngChunk("IDAT", idat);
-  const iendChunk = pngChunk("IEND", new Uint8Array());
-
-  const png = new Uint8Array(
-    signature.byteLength +
-      ihdrChunk.byteLength +
-      idatChunk.byteLength +
-      iendChunk.byteLength,
-  );
-  let offset = 0;
-  png.set(signature, offset);
-  offset += signature.byteLength;
-  png.set(ihdrChunk, offset);
-  offset += ihdrChunk.byteLength;
-  png.set(idatChunk, offset);
-  offset += idatChunk.byteLength;
-  png.set(iendChunk, offset);
-  return png;
-}
-
-export function shouldKeepExtractedRasterImage(image: PdfRasterImage) {
-  if (image.width < MIN_RASTER_WIDTH || image.height < MIN_RASTER_HEIGHT) {
-    return false;
-  }
-  if (image.width * image.height < MIN_RASTER_AREA) {
-    return false;
-  }
-  return true;
-}
-
-export function rectToArray(rect: unknown): PdfRect | null {
-  if (Array.isArray(rect) && rect.length >= 4) {
-    return rect.slice(0, 4).map((value) => Number(value)) as PdfRect;
-  }
-  if (!rect || typeof rect !== "object") {
-    return null;
-  }
-
-  const candidates = [
-    ["x0", "y0", "x1", "y1"],
-    ["x", "y", "width", "height"],
-    [0, 1, 2, 3],
-  ];
-  for (const keys of candidates) {
-    const values = keys.map((key) => Reflect.get(rect, key));
-    if (values.every((value) => Number.isFinite(Number(value)))) {
-      if (keys[2] === "width") {
-        const [x, y, width, height] = values.map((value) => Number(value));
-        return [x, y, x + width, y + height];
-      }
-      return values.map((value) => Number(value)) as PdfRect;
-    }
-  }
-
-  return null;
-}
-
-export function matrixToArray(matrix: unknown): PdfMatrix | null {
-  if (Array.isArray(matrix) && matrix.length >= 6) {
-    return matrix.slice(0, 6).map((value) => Number(value)) as PdfMatrix;
-  }
-  if (!matrix || typeof matrix !== "object") {
-    return null;
-  }
-  const values = ["a", "b", "c", "d", "e", "f"].map((key) =>
-    Reflect.get(matrix, key),
-  );
-  if (values.every((value) => Number.isFinite(Number(value)))) {
-    return values.map((value) => Number(value)) as PdfMatrix;
-  }
-  return null;
-}
-
-export function normalizeBBox({
-  bbox,
-  pageBounds,
-}: {
-  bbox: PdfRect | null;
-  pageBounds: PdfRect | null;
-}) {
-  if (!bbox || !pageBounds) {
-    return null;
-  }
-  const [pageX0, pageY0, pageX1, pageY1] = pageBounds;
-  const [x0, y0, x1, y1] = bbox;
-  const pageWidth = pageX1 - pageX0;
-  const pageHeight = pageY1 - pageY0;
-  if (pageWidth === 0 || pageHeight === 0) {
-    return null;
-  }
-  return {
-    x: (x0 - pageX0) / pageWidth,
-    y: (y0 - pageY0) / pageHeight,
-    width: (x1 - x0) / pageWidth,
-    height: (y1 - y0) / pageHeight,
-  };
-}
-
-export function rectsIntersect(left: PdfRect | null, right: PdfRect | null) {
-  if (!left || !right) {
-    return false;
-  }
-  return !(
-    left[2] < right[0] ||
-    right[2] < left[0] ||
-    left[3] < right[1] ||
-    right[3] < left[1]
-  );
-}
-
-export function buildPdfImagePositionMetadata({
-  positionCandidates,
-  image,
-  imageIndex,
-}: {
-  positionCandidates: PdfPositionCandidates;
-  image: PdfRasterImage;
-  imageIndex: number;
-}) {
-  const matchingDimensions = positionCandidates.imageBlocks.filter(
-    (candidate) =>
-      candidate.image_dimensions.width === image.width &&
-      candidate.image_dimensions.height === image.height,
-  );
-  const matchedBlock =
-    matchingDimensions[imageIndex - 1] ??
-    positionCandidates.imageBlocks[imageIndex - 1] ??
-    null;
-
-  if (!matchedBlock) {
-    return {
-      source: "unmatched",
-      page_bounds: positionCandidates.pageBounds,
-      image_dimensions: {
-        width: image.width,
-        height: image.height,
-      },
-      match_strategy: "none",
-      match_confidence: "none",
-    };
-  }
-
-  const nearbyVectors = positionCandidates.vectors
-    .filter((vector) => rectsIntersect(vector.bbox, matchedBlock.bbox))
-    .slice(0, MAX_POSITION_VECTOR_METADATA_ENTRIES);
-
-  return {
-    source: "mupdf_structured_text",
-    page_bounds: positionCandidates.pageBounds,
-    bbox: matchedBlock.bbox,
-    normalized_bbox: normalizeBBox({
-      bbox: matchedBlock.bbox,
-      pageBounds: positionCandidates.pageBounds,
-    }),
-    transform: matchedBlock.transform,
-    image_dimensions: matchedBlock.image_dimensions,
-    match_strategy:
-      matchingDimensions.length > 0 ? "dimensions_and_order" : "order",
-    match_confidence: matchingDimensions.length > 0 ? "high" : "medium",
-    ...(nearbyVectors.length > 0 ? { nearby_vectors: nearbyVectors } : {}),
-  };
-}
-
-export function buildPdfImageSelectorContentId({
-  pdfContentEntityId,
-  pageNumber,
-  imageIndex,
-}: {
-  pdfContentEntityId: string;
-  pageNumber: number;
-  imageIndex: number;
-}) {
-  return mapPdfImageSelectorContentIdDeterministicSync({
-    pdfContentEntityId,
-    pageNumber,
-    imageIndex,
-  });
-}
-
-export function buildPdfImageStorageObjectPath({
-  pdfContentEntityId,
-  imageSelectorContentEntityId,
-}: {
-  pdfContentEntityId: string;
-  imageSelectorContentEntityId: string;
-}) {
-  return getPdfImageSelectorStoragePath({
-    pdfContentEntityId,
-    imageSelectorContentEntityId,
-  });
-}
-
-export function buildPdfCoverTopCrop(params: {
-  width: number;
-  height: number;
-  aspectRatio?: number;
-  topOffset?: number;
-}): PdfCoverCrop {
-  const sourceWidth = Math.max(1, Math.floor(params.width));
-  const sourceHeight = Math.max(1, Math.floor(params.height));
-  const aspectRatio = params.aspectRatio ?? PDF_COVER_ASPECT_RATIO;
-  const sourceAspectRatio = sourceWidth / sourceHeight;
-
-  if (sourceAspectRatio >= aspectRatio) {
-    const cropWidth = Math.max(1, Math.floor(sourceHeight * aspectRatio));
-    const x = Math.floor((sourceWidth - cropWidth) / 2);
-    return {
-      x,
-      y: 0,
-      width: cropWidth,
-      height: sourceHeight,
-      points: [
-        [x, 0],
-        [x + cropWidth, 0],
-        [x + cropWidth, sourceHeight],
-        [x, sourceHeight],
-      ],
-    };
-  }
-
-  const cropHeight = Math.max(1, Math.floor(sourceWidth / aspectRatio));
-  const maxY = Math.max(0, sourceHeight - cropHeight);
-  const y = Math.min(maxY, Math.max(0, Math.floor(params.topOffset ?? 0)));
-  return {
-    x: 0,
-    y,
-    width: sourceWidth,
-    height: cropHeight,
-    points: [
-      [0, y],
-      [sourceWidth, y],
-      [sourceWidth, y + cropHeight],
-      [0, y + cropHeight],
-    ],
-  };
-}
-
-export function isPdfCoverWhitePixel(
-  pixels: Uint8Array | Uint8ClampedArray,
-  index: number,
-  components: number,
-) {
-  return (
-    pixels[index] >= PDF_COVER_WHITE_PIXEL_THRESHOLD &&
-    pixels[index + 1] >= PDF_COVER_WHITE_PIXEL_THRESHOLD &&
-    pixels[index + 2] >= PDF_COVER_WHITE_PIXEL_THRESHOLD &&
-    (components < 4 || pixels[index + 3] >= PDF_COVER_WHITE_PIXEL_THRESHOLD)
-  );
-}
-
-export function detectPdfCoverContentTopOffset(params: {
-  width: number;
-  height: number;
-  components?: number;
-  stride?: number;
-  pixels?: Uint8Array | Uint8ClampedArray;
-}) {
-  const width = Math.max(1, Math.floor(params.width));
-  const height = Math.max(1, Math.floor(params.height));
-  const components = Math.max(1, Math.floor(params.components ?? 3));
-  if (components < 3 || params.pixels == null) {
-    return 0;
-  }
-  const providedStride = Math.floor(params.stride ?? 0);
-  const stride =
-    Number.isFinite(providedStride) && providedStride > 0
-      ? Math.max(width * components, providedStride)
-      : width * components;
-  const pixels = params.pixels;
-  const columnStep = Math.max(1, Math.floor(width / 600));
-  const sampledColumns = Math.ceil(width / columnStep);
-  const minNonWhitePixels = Math.max(
-    PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_PIXELS,
-    Math.ceil(sampledColumns * PDF_COVER_CONTENT_ROW_MIN_NON_WHITE_RATIO),
-  );
-  const minWhitespaceHeight = Math.max(
-    PDF_COVER_TOP_WHITESPACE_PADDING_PX * 2,
-    Math.floor(height * PDF_COVER_TOP_WHITESPACE_MIN_RATIO),
-  );
-
-  for (let y = 0; y < height; y += 1) {
-    const rowStart = y * stride;
-    let nonWhitePixels = 0;
-
-    for (let x = 0; x < width; x += columnStep) {
-      const index = rowStart + x * components;
-      if (!isPdfCoverWhitePixel(pixels, index, components)) {
-        nonWhitePixels += 1;
-        if (nonWhitePixels >= minNonWhitePixels) {
-          if (y < minWhitespaceHeight) {
-            return 0;
-          }
-
-          return Math.max(0, y - PDF_COVER_TOP_WHITESPACE_PADDING_PX);
-        }
-      }
-    }
-  }
-
-  return 0;
-}
-
-export function buildPdfImageSelectorPayload({
-  pdfContentEntityId,
-  pageNumber,
-  imageIndex,
-  image,
-  imagePng,
-  position,
-}: {
-  pdfContentEntityId: string;
-  pageNumber: number;
-  imageIndex: number;
-  image: PdfRasterImage;
-  imagePng: Uint8Array;
-  position: PdfMetadata;
-}) {
-  const imageIdentity = buildPdfImageIdentity({
-    pdfContentEntityId,
-    pageNumber,
-    imageIndex,
-  });
-  const imageSelectorContentEntityId = buildPdfImageSelectorContentId({
-    pdfContentEntityId,
-    pageNumber,
-    imageIndex,
-  });
-  return {
-    data: {
-      id: imageSelectorContentEntityId,
-      type: "selector" as const,
-      selector_type: "image" as const,
-      target_id: pdfContentEntityId,
-      external_id: imageIdentity,
-      color: 1,
-      asset_type: "extracted_raster",
-      mime_type: "image/png",
-      width: image.width,
-      height: image.height,
-      byte_length: imagePng.byteLength,
-      pageStart: pageNumber,
-      pageEnd: pageNumber,
-      media_index: imageIndex,
-      unpdf_image_key: image.key,
-      position,
-    },
-    sourceContentId: pdfContentEntityId,
-    skipUserLibrary: true,
-    skipBilling: true,
-    waitForEnrichment: false,
-    waitForIndexing: false,
-  };
 }
 
 export function extractPageMarkdown(content: string) {

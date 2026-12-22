@@ -34,6 +34,17 @@ import type {
   PdfIngestionRunner,
 } from "../types";
 import {
+  DEFAULT_PDF_VISION_MODEL,
+  DEFAULT_PDF_VISION_PROMPT,
+  DEFAULT_PDF_SOURCE_STORAGE_BUCKET,
+  LEGACY_PDF_SOURCE_STORAGE_BUCKET,
+  DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET,
+  DEFAULT_PDF_COVER_STORAGE_BUCKET,
+  PDF_PAGE_LANE_ACTIVE_LIMIT,
+  DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
+  PDF_METADATA_EXTRACTION_PAGE_LIMIT,
+  PDF_METADATA_EXTRACTION_MAX_CHARS,
+  PDF_GENERATED_ABSTRACT_TARGET_WORDS,
   emptyPdfLlmUsage,
   createPdfOpenRouterChatModelConfig,
   mapPdfContentIdDeterministicForWorker,
@@ -42,10 +53,6 @@ import {
   getPageJobErrorMessage,
   normalizeError,
   throwIfDatabaseError,
-  toBase64,
-  buildPdfImagePositionMetadata,
-  buildPdfImageStorageObjectPath,
-  buildPdfImageSelectorPayload,
   extractPageMarkdown,
   normalizeOpenRouterMessageContent,
   normalizeMetadataString,
@@ -72,37 +79,24 @@ import {
   addPdfUsage,
   addUsageToMap,
   normalizeClaimedPageRow,
-  DEFAULT_PDF_VISION_MODEL,
-  DEFAULT_PDF_VISION_PROMPT,
-  PDF_RENDER_DPI,
-  DEFAULT_PDF_SOURCE_STORAGE_BUCKET,
-  LEGACY_PDF_SOURCE_STORAGE_BUCKET,
-  DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET,
-  DEFAULT_PDF_COVER_STORAGE_BUCKET,
-  PDF_PAGE_LANE_ACTIVE_LIMIT,
-  DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
-  PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-  PDF_METADATA_EXTRACTION_MAX_CHARS,
-  PDF_GENERATED_ABSTRACT_TARGET_WORDS,
   pdfMetadataObject,
 } from "../utils";
+import { buildPdfImagePositionMetadata } from "../utils/pdf-image-position";
+import {
+  buildPdfImageStorageObjectPath,
+  buildPdfImageSelectorPayload,
+} from "../utils/pdf-image-selector";
+import { PDF_RENDER_DPI, toBase64 } from "../utils/pdf-raster-images";
 import { getGlobalImageAssetPath } from "@app/common/utils/image-url";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
 
 import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
 export {
-  buildPdfImagePositionMetadata,
-  buildPdfImageSelectorContentId,
-  buildPdfImageStorageObjectPath,
-  buildPdfCoverTopCrop,
-  detectPdfCoverContentTopOffset,
-  buildPdfImageSelectorPayload,
   parsePdfMetadataExtractionResponse,
   splitEvenly,
   buildPdfPageProcessingPlan,
   getCanonicalPdfContentEntityIdFromSourcePath,
 } from "../utils";
-export { buildPdfImageIdentity } from "@app/common/utils/pdf-image-identity";
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 const PDF_SOURCE_MAX_BYTES = 150 * 1024 * 1024;

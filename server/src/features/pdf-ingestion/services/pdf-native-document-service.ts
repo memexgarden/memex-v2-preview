@@ -8,15 +8,16 @@ import type {
   PdfPositionCandidates,
 } from "../types";
 import {
+  buildPdfCoverTopCrop,
+  detectPdfCoverContentTopOffset,
+} from "../utils/pdf-cover-crop";
+import { rectToArray, matrixToArray } from "../utils/pdf-image-position";
+import {
   PDF_RENDER_DPI,
   MAX_EXTRACTED_RASTER_IMAGES_PER_PAGE,
   shouldKeepExtractedRasterImage,
   encodeRawImageToPng,
-  rectToArray,
-  matrixToArray,
-  buildPdfCoverTopCrop,
-  detectPdfCoverContentTopOffset,
-} from "../utils";
+} from "../utils/pdf-raster-images";
 import { PDF_COVER_MAX_TOP_OFFSET_RATIO } from "../utils/pdf-cover-constants";
 
 export interface PdfNativeDocumentServiceInterface {
