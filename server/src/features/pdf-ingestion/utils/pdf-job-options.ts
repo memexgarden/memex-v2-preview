@@ -43,15 +43,3 @@ function normalizePdfSourceFileName(sourceFileName: unknown) {
   const sanitized = printable.replaceAll(/[^\w .()+,=@[\]{}~-]/g, "_").trim();
   return sanitized || fallback;
 }
-
-export function getPdfIngestionSourceFileName(jobRow: {
-  options?: Json;
-  source_storage_path: string;
-}) {
-  const options = getPdfIngestionJobOptions(jobRow);
-  if (typeof options.source_file_name === "string") {
-    return normalizePdfSourceFileName(options.source_file_name);
-  }
-
-  return normalizePdfSourceFileName(jobRow.source_storage_path);
-}
