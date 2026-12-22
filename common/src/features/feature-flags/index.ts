@@ -17,18 +17,12 @@ import {
 
 export {
   type FeatureFlagId,
-  type FeatureFlagChannel,
   type FeatureFlagDefinition,
   type FeatureFlagSettingsConfig,
-  FEATURE_FLAGS_SETTINGS_ID,
   KINDLE_IMPORT_FEATURE_FLAG_ID,
   SHARING_VIEWS_FEATURE_FLAG_ID,
   NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
   X_SYNC_FEATURE_FLAG_ID,
-  FEATURE_FLAG_ADMIN_CHANNEL,
-  FEATURE_FLAG_PRIVATE_BETA_CHANNEL,
-  FEATURE_FLAG_PUBLIC_BETA_CHANNEL,
-  FEATURE_FLAG_DEFINITIONS,
   normalizeFeatureFlagSettingsConfig,
   serializeFeatureFlagSettingsConfig,
 } from "./types";
@@ -74,7 +68,7 @@ export function isFeatureFlagAdmin(params: {
   return params.isDevMode === true || params.isAdmin === true;
 }
 
-export function resolveFeatureFlagChannel(
+function resolveFeatureFlagChannel(
   definition: FeatureFlagDefinition,
 ): FeatureFlagChannel {
   if (definition.channel) {
@@ -86,7 +80,7 @@ export function resolveFeatureFlagChannel(
     : FEATURE_FLAG_PUBLIC_BETA_CHANNEL;
 }
 
-export function canAccessFeatureFlagChannel(params: {
+function canAccessFeatureFlagChannel(params: {
   channel: FeatureFlagChannel;
   context: FeatureFlagAccessContext;
 }): boolean {
@@ -103,22 +97,14 @@ export function canAccessFeatureFlagChannel(params: {
   }
 }
 
-export function createDefaultFeatureFlagSettingsConfig(
-  definitions: readonly FeatureFlagDefinition[] = FEATURE_FLAG_DEFINITIONS,
-): FeatureFlagSettingsConfig {
-  return Object.fromEntries(
-    definitions.map((definition) => [definition.id, false]),
-  );
-}
-
-export function resolveFeatureFlagDefinition(
+function resolveFeatureFlagDefinition(
   flagId: FeatureFlagId,
   definitions: readonly FeatureFlagDefinition[] = FEATURE_FLAG_DEFINITIONS,
 ): FeatureFlagDefinition | null {
   return definitions.find((definition) => definition.id === flagId) ?? null;
 }
 
-export function isFeatureFlagVisibleInSettings(params: {
+function isFeatureFlagVisibleInSettings(params: {
   definition: FeatureFlagDefinition;
   context: FeatureFlagAccessContext;
 }): boolean {
@@ -128,7 +114,7 @@ export function isFeatureFlagVisibleInSettings(params: {
   });
 }
 
-export function isFeatureFlagPlanEligible(params: {
+function isFeatureFlagPlanEligible(params: {
   definition: FeatureFlagDefinition;
   context: FeatureFlagAccessContext;
 }): boolean {
@@ -141,7 +127,7 @@ export function isFeatureFlagPlanEligible(params: {
   return currentPlanId ? allowedPlanIds.includes(currentPlanId) : false;
 }
 
-export function resolveFeatureFlagState(params: {
+function resolveFeatureFlagState(params: {
   flagId: FeatureFlagId;
   config?: FeatureFlagSettingsConfig | null;
   context: FeatureFlagAccessContext;

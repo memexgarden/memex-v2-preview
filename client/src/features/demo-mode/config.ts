@@ -16,7 +16,6 @@ import { DemoShadowStorage } from "./storage/demo-shadow-storage";
 
 export const HERO_PREVIEW_SLUG = "hero-preview";
 
-const LEGACY_DEMO_MODE_SESSION_QUERY_PARAM = "demoSession";
 const DEMO_SHADOW_SESSION_STORAGE_PREFIX = "memex-demo-mode-shadow-session";
 const LANDING_DEMO_CONVERSION_USER_ID_SESSION_KEY =
   "memex-landing-demo-conversion-user-id";
@@ -75,7 +74,7 @@ export function setLandingDemoConversionUserId(userId: string | null): void {
   setSessionStorageValue(LANDING_DEMO_CONVERSION_USER_ID_SESSION_KEY, userId);
 }
 
-export function getLandingDemoConversionUserId(): string | null {
+function getLandingDemoConversionUserId(): string | null {
   return getSessionStorageValue(LANDING_DEMO_CONVERSION_USER_ID_SESSION_KEY);
 }
 
@@ -136,18 +135,7 @@ export function getDemoModeFromSearch(
   };
 }
 
-export function appendDemoModeParams(
-  url: string,
-  demoMode: DemoModeConfig,
-): string {
-  const parsed = new URL(url, window.location.origin);
-  parsed.searchParams.set(DEMO_MODE_QUERY_PARAM, demoMode.slug);
-  parsed.searchParams.delete(LEGACY_DEMO_MODE_SESSION_QUERY_PARAM);
-  return parsed.toString();
-}
-
 export {
-  buildLandingDemoPricingPath,
   isAnonymousLandingDemoSearch,
   isLandingDemoPricingHandoffSearch,
   isLandingDemoSignupConversionSearch,

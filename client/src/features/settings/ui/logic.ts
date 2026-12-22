@@ -125,11 +125,6 @@ export type {
   SettingsLogicDeps,
   SettingsLogicProps,
 } from "./logic-types";
-export {
-  getMemexHandleProfileEditError,
-  getMemexHandleProfileEditIssue,
-  type MemexHandleProfileEditIssue,
-} from "@/utils/memex-handle-profile-edit";
 export class SettingsLogic<
   Props extends SettingsLogicProps = SettingsLogicProps,
   Plugins extends Record<string, LogicPluginLifecycle> = Record<string, never>,

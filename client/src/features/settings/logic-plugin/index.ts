@@ -45,10 +45,7 @@ import {
   unbindSettingsShortcuts,
 } from "../utils/settings-shortcut-bindings";
 
-export type {
-  SettingsGlobalLogicPluginState,
-  XSyncSettingsStatus,
-} from "../types";
+export type { SettingsGlobalLogicPluginState } from "../types";
 
 export class SettingsGlobalLogicPlugin extends LogicPlugin<
   SettingsGlobalLogicPluginDependencies,

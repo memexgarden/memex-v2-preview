@@ -7,10 +7,7 @@ import type { UsersStorage } from "@app/common/features/users/storage";
 import { isEmulator } from "../../core/utils/env";
 import { FeatureFlagAccessError } from "../types";
 
-export {
-  FEATURE_FLAG_ACCESS_ERROR_CODE,
-  FeatureFlagAccessError,
-} from "../types";
+export { FeatureFlagAccessError } from "../types";
 
 export interface FeatureFlagsLogicDeps {
   storage: {

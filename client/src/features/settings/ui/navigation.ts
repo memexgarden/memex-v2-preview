@@ -13,7 +13,7 @@ import {
   UserRoundIcon,
 } from "@/features/icons";
 
-export const SETTINGS_PAGE_IDS = [
+const SETTINGS_PAGE_IDS = [
   "general",
   "appearance",
   "shortcuts",

@@ -1,9 +1,8 @@
 import { isDemoUserId } from "./types";
 
-export const READ_ONLY_DEMO_ACCOUNT_ERROR_CODE =
-  "READ_ONLY_DEMO_ACCOUNT" as const;
+const READ_ONLY_DEMO_ACCOUNT_ERROR_CODE = "READ_ONLY_DEMO_ACCOUNT" as const;
 
-export const READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE =
+const READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE =
   "This is a read-only demo account. Sign up with your own account to make changes.";
 
 export class ReadOnlyDemoAccountError extends Error {

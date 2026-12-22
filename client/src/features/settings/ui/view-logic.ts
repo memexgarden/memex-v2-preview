@@ -43,7 +43,7 @@ export interface SettingsViewLogicState {
   isCompactSearchOpen: boolean;
 }
 /** The SettingsLogic actions that the view's handlers call. */
-export type SettingsViewSettingsActions = Pick<
+type SettingsViewSettingsActions = Pick<
   SettingsLogic,
   | "setSearchResultDateFormat"
   | "removeAIChatOpenRouterApiKey"
