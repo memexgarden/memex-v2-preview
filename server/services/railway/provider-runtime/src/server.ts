@@ -1,4 +1,3 @@
-import { validateApiKey } from "./features/subscription-auth/utils/validate-api-key";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
@@ -9,240 +8,43 @@ import { handleConnectionRequest } from "./features/subscription-auth/handlers/c
 import { handleExecutionRequest } from "./features/provider-execution/handlers/execution-routes";
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { answerWithActivity } from "./features/core/utils/request-activity";
-import { createLoginBridges } from "./features/subscription-auth/adapters/login-bridges";
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
-import { createClient } from "@supabase/supabase-js";
-import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import {
   ReadOnlyDemoAccountError,
   isDemoUserId,
 } from "@app/common/features/demo-mode/types";
-import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
 import {
   createIdleSleepController,
   listenServerWithSocketActivation,
 } from "@app/common/utils/runtime-idle-sleep";
-import { ObjectStorageService } from "@app/common/features/object-storage/service";
 import {
   AuthServiceUnavailableError,
   authenticateRuntimeRequest,
 } from "./features/core/utils/request-auth";
-import { ProviderConnectionsLogic } from "./features/subscription-auth/logic/provider-connections-logic";
-import { SubscriptionAuthCoordinator } from "./features/subscription-auth/utils/subscription-auth-coordinator";
-import { SubscriptionCredentialLogic } from "./features/subscription-auth/logic/subscription-credential-logic";
-import { SubscriptionTokenRefreshService } from "./features/subscription-auth/services/subscription-token-refresh-service";
-import { SubscriptionKeepAliveLogic } from "./features/subscription-auth/logic/subscription-keep-alive-logic";
-import { ConnectionValidationLogic } from "./features/subscription-auth/logic/connection-validation-logic";
-import { NativeSubscriptionValidationService } from "./features/subscription-auth/services/native-subscription-validation-service";
-import { KimiSubscriptionValidationService } from "./features/subscription-auth/services/kimi-subscription-validation-service";
-import { SubscriptionCredentialFiles } from "./features/provider-state/utils/subscription-credential-files";
-import { ChatgptIdentityService } from "./features/subscription-auth/services/chatgpt-identity-service";
-import { ClaudeIdentityService } from "./features/subscription-auth/services/claude-identity-service";
-import { GrokIdentityService } from "./features/subscription-auth/services/grok-identity-service";
-import { ProviderAdapterRegistry } from "./features/provider-adapters/adapters/adapter-registry";
-import { ClaudeCodeAdapter } from "./features/provider-adapters/adapters/claude-code-adapter";
-import { CodexAppServerAdapter } from "./features/provider-adapters/adapters/codex-app-server-adapter";
-import { GrokAcpAdapter } from "./features/provider-adapters/adapters/grok-acp-adapter";
-import { KimiAcpAdapter } from "./features/provider-adapters/adapters/kimi-acp-adapter";
-import { QwenAcpAdapter } from "./features/provider-adapters/adapters/qwen-acp-adapter";
-import { OpenRouterCodexAdapter } from "./features/provider-adapters/adapters/openrouter-codex-adapter";
-import { MuseSessionAdapter } from "./features/provider-adapters/adapters/muse-session-adapter";
-import { DurableEventPublisher } from "./features/provider-state/utils/append-only-event-publisher";
-import { TaskSelectionLogic } from "./features/provider-execution/logic/task-selection-logic";
-import { ExecutionCoordinator } from "./features/provider-execution/utils/execution-coordinator";
-import { TaskPreferenceLogic } from "./features/provider-execution/logic/task-preference-logic";
-import { ExecutionRequestLogic } from "./features/provider-execution/logic/execution-request-logic";
-import { ExecutionCapacity } from "./features/provider-execution/utils/execution-capacity";
-import { NodeProcessExecutor } from "./features/provider-execution/utils/process-executor";
-import { RailwayProviderProcessRunner } from "./features/provider-execution/utils/provider-process-runner";
-import { ExecutionWorkspaceManager } from "./features/provider-execution/utils/workspace-manager";
-import {
-  loadEnv,
-  readProviderProcessEnvironment,
-} from "./features/core/utils/env";
+import { loadEnv } from "./features/core/utils/env";
 import { getBearerToken, writeJson } from "./features/core/utils/http";
-import { ProviderModelCatalog } from "./features/provider-models/utils/provider-model-catalog";
-import { ProviderModelCatalogStorage } from "./features/provider-models/storage/provider-model-catalog-storage";
-import { ModelCatalogRefreshLogic } from "./features/provider-models/logic/model-catalog-refresh-logic";
 import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
-import { RuntimeEncryption } from "./features/core/utils/encryption";
-import { NativeStateHomeManager } from "./features/provider-state/utils/native-state-home";
-import { ObjectStorageNativeStateCheckpointStore } from "./features/provider-state/utils/object-storage-state-checkpoint-store";
-import { streamExecution } from "./features/provider-execution/utils/stream-execution";
-import { AiRuntimeStorage } from "./features/provider-state/storage/ai-runtime-storage";
-import { CodexSessionStateStorage } from "./features/provider-state/storage/codex-session-state-storage";
 import { applyBackendNetworkDefaults } from "../../../../launcher/network-defaults.mjs";
+import { createProviderRuntime } from "./features/core/live/create-provider-runtime";
 
 applyBackendNetworkDefaults();
 const env = loadEnv();
-const db = createClient(env.apiUrl, env.serviceRoleKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-  global: { fetch: withMemexApiRequests(fetch, [env.apiUrl]) },
-});
-// memex-auth does not accept the database key. This key can only read an account
-// and update its user metadata.
-const { admin: authAdmin } = createClient(env.apiUrl, env.authKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-  global: { fetch: withMemexApiRequests(fetch, [env.apiUrl]) },
-}).auth;
-const encryption = new RuntimeEncryption(env.encryptionKey);
-const storage = new AiRuntimeStorage({ db, encryption });
-const processes = new NodeProcessExecutor(
-  readProviderProcessEnvironment(process.env),
-);
-const credentials = new SubscriptionCredentialLogic({
-  storage,
-  files: new SubscriptionCredentialFiles(env.authRoot, encryption),
-  refresher: new SubscriptionTokenRefreshService({
-    processes,
-    codexCommand: env.codexCommand,
-  }),
-});
-const subscriptionKeepAlive = new SubscriptionKeepAliveLogic({
-  storage,
-  credentials,
-});
-const modelCatalog = new ProviderModelCatalog(processes, {
-  codex: env.codexCommand,
-  claude: env.claudeCommand,
-  grok: env.grokCommand,
-  muse: env.museCommand,
-  kimi: env.kimiCommand,
-  qwen: env.qwenCommand,
-});
-const modelCatalogRefresh = new ModelCatalogRefreshLogic({
-  storage: {
-    aiRuntime: storage,
-    providerModelCatalog: new ProviderModelCatalogStorage({ db }),
-  },
-  discover: (account) => connections.discoverModels(account),
-});
-const codexSessionState = new CodexSessionStateStorage();
-const adapters = new ProviderAdapterRegistry([
-  new CodexAppServerAdapter(env.codexCommand, codexSessionState),
-  new ClaudeCodeAdapter(env.claudeCommand),
-  new GrokAcpAdapter(env.grokCommand),
-  new MuseSessionAdapter(env.museCommand),
-  new KimiAcpAdapter(env.kimiCommand),
-  new QwenAcpAdapter(env.qwenCommand),
-  new OpenRouterCodexAdapter(env.codexCommand, codexSessionState),
-]);
-const eventPublisher = new DurableEventPublisher(storage);
-const executionCapacity = new ExecutionCapacity({
-  maxConcurrentSummariesPerUser: env.maxConcurrentSummariesPerUser,
-  maxConcurrentExecutionsPerUser: env.maxConcurrentExecutionsPerUser,
-  maxConcurrentExecutions: env.maxConcurrentExecutions,
-});
-const executionCoordinator = new ExecutionCoordinator(
-  storage,
-  adapters,
-  new RailwayProviderProcessRunner(processes),
-  new NativeStateHomeManager(
-    new ObjectStorageNativeStateCheckpointStore(
-      new ObjectStorageService({
-        fetch: globalThis.fetch,
-        publicOrigin: env.apiUrl,
-        serviceKey: env.storageKey,
-      }),
-      encryption,
-    ),
-  ),
-  new ExecutionWorkspaceManager(env.workspaceRoot),
-  eventPublisher,
-  env.memexMcpUrl,
-  credentials,
+const {
   executionCapacity,
-);
-const taskPreferences = new TaskPreferenceLogic({ storage });
-const taskSelection = new TaskSelectionLogic({
-  storage,
-  listConnectionModels: listConnectionModelsForUser,
-  listCachedConnectionModels: (connection) =>
-    modelCatalogRefresh.listCached(connection),
-});
-const executionRequests = new ExecutionRequestLogic({
-  storage,
-  createForTask: (userId, taskKind, prepareRequest) =>
-    executionCoordinator.createForTask(userId, taskKind, prepareRequest),
-  resolveForExecution: (params) => taskSelection.resolveForExecution(params),
-});
-const subscriptionAuth = new SubscriptionAuthCoordinator(
-  processes,
-  storage,
-  {
-    codex: env.codexCommand,
-    claude: env.claudeCommand,
-    grok: env.grokCommand,
-    muse: env.museCommand,
-    kimi: env.kimiCommand,
-    qwen: env.qwenCommand,
-    openrouter: env.codexCommand,
-  },
-  {
-    codex: adapters.get("codex").capabilities,
-    claude: adapters.get("claude").capabilities,
-    grok: adapters.get("grok").capabilities,
-    muse: adapters.get("muse").capabilities,
-    kimi: adapters.get("kimi").capabilities,
-    qwen: adapters.get("qwen").capabilities,
-    openrouter: adapters.get("openrouter").capabilities,
-  },
-);
-
-const connections = new ProviderConnectionsLogic({
-  storage,
-  validateApiKey,
-  capabilities: (provider) => adapters.get(provider).capabilities,
-  initializeModels: initializeConnectionModels,
-  cancelConnection: (userId, connectionId) =>
-    executionCoordinator.cancelConnection(userId, connectionId),
-  acquireCredentials: (params) => credentials.acquire(params),
-  listModels: (params) => modelCatalog.list(params),
-});
-
-const grokIdentity = new GrokIdentityService();
-const nativeValidation = new NativeSubscriptionValidationService({
-  processes,
-  commands: {
-    codex: env.codexCommand,
-    claude: env.claudeCommand,
-    muse: env.museCommand,
-  },
-});
-const kimiValidation = new KimiSubscriptionValidationService();
-const connectionValidation = new ConnectionValidationLogic({
-  storage,
-  credentials,
-  subscriptions: {
-    async validate(params) {
-      if (params.provider === "grok") {
-        await grokIdentity.verifyFreshLogin(params.credential);
-      } else if (params.provider === "kimi") {
-        await kimiValidation.validate(params);
-      } else {
-        await nativeValidation.validate(params);
-      }
-    },
-  },
-  validateApiKey,
-});
-const logins = createLoginBridges({
-  env,
+  executionCoordinator,
   subscriptionAuth,
-  encryption,
-  identities: {
-    chatgpt: new ChatgptIdentityService(),
-    claude: new ClaudeIdentityService(),
-    grok: grokIdentity,
-  },
-  accounts: {
-    storage,
-    authAdmin,
-    capabilities: (provider) => adapters.get(provider).capabilities,
-    onConnected: initializeConnectionModels,
-  },
-});
+  subscriptionKeepAlive,
+  modelCatalogRefresh,
+  connections,
+  credentials,
+  processes,
+  adapters,
+  logins,
+  connectionRoutes,
+  preferenceRoutes,
+  executionRoutes,
+} = createProviderRuntime(env);
 
 function resolveAllowedOrigin(origin: string | undefined): string {
   if (env.allowedOrigins.length === 0) return "*";
@@ -250,48 +52,6 @@ function resolveAllowedOrigin(origin: string | undefined): string {
     ? origin
     : env.allowedOrigins[0];
 }
-
-async function listConnectionModelsForUser(params: {
-  userId: string;
-  connectionId: string;
-  connection?: AiRuntimeConnection;
-  modelIds?: string[];
-}): Promise<Awaited<ReturnType<typeof modelCatalog.list>>> {
-  return modelCatalogRefresh.list(params);
-}
-
-function initializeConnectionModels(connection?: AiRuntimeConnection): void {
-  if (!connection) return;
-  void modelCatalogRefresh
-    .initializeConnection({
-      userId: connection.userId,
-      connectionId: connection.id,
-    })
-    .catch((error) => {
-      console.error("Initial account model catalog discovery failed", {
-        connectionId: connection.id,
-        error,
-      });
-    });
-}
-const connectionRoutes = {
-  connections,
-  subscriptionAuth,
-  connectionValidation,
-  models: {
-    list: listConnectionModelsForUser,
-    refresh: (params: { userId: string; connectionId: string }) =>
-      modelCatalogRefresh.refresh(params),
-  },
-  initializeModels: initializeConnectionModels,
-};
-const preferenceRoutes = { taskSelection, taskPreferences };
-const executionRoutes: Parameters<typeof handleExecutionRequest>[0] = {
-  executionRequests,
-  executionCoordinator,
-  streamExecution: (params) =>
-    streamExecution({ ...params, executionRequests, eventPublisher, storage }),
-};
 
 let stopping = false;
 const pendingRequests = new Set<Promise<void>>();
