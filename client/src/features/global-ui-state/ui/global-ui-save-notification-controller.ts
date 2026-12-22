@@ -13,10 +13,10 @@ import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
-import type { GlobalUIHost } from "./global-ui-host";
+import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUISaveNotificationControllerDeps = Pick<
-  GlobalUIHost,
+  GlobalUIPartDeps,
   | "addContentEntitiesToCache"
   | "bgModules"
   | "emitSharedEvent"

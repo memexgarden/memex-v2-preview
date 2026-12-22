@@ -6,6 +6,7 @@ import type {
   ExtUIPlugins,
 } from "./base-logic";
 import type { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
+import type { GlobalUIContentCacheController } from "./global-ui-content-cache-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -13,25 +14,35 @@ type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
 /**
  * What BaseGlobalUILogic gives to the parts that it delegates to. The Logic
  * keeps the one state: a part reads it through the Logic and changes it with
- * `setSharedState`. Each part names the fields that it uses in its own deps
- * type.
+ * `setSharedState`.
  */
 export type GlobalUIHost = {
   services: ExtUIDependencies["services"];
+  bgModules: ExtUIDependencies["bgModules"];
+  plugins: ExtUIPlugins;
   events: {
     emitDetached(event: ExtUIEvent): void;
     listen(listener: (event: ExtUIEvent) => void): () => void;
   };
   fullScreenOverlayStore: FullScreenOverlayStore;
-  setSharedState(updates: Partial<ExtGlobalUIState>): void;
-  emitSharedEvent(event: ExtUIEvent): void;
-  getActiveEditor: HostLogic["getActiveEditor"];
-  addContentEntitiesToCache: HostLogic["addContentEntitiesToCache"];
-  bgModules: ExtUIDependencies["bgModules"];
-  getSignal: () => AbortSignal;
   getState: () => ExtGlobalUIState;
-  plugins: ExtUIPlugins;
+  getSignal: () => AbortSignal;
+  setSharedState: (updates: Partial<ExtGlobalUIState>) => void;
+  emitSharedEvent: (event: ExtUIEvent) => void;
+  getActiveEditor: HostLogic["getActiveEditor"];
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
   requestUpgradeFlow: HostLogic["requestUpgradeFlow"];
   trackContentProcessing: HostLogic["trackContentProcessing"];
+  annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
+  cachePublicUserProfiles: HostLogic["cachePublicUserProfiles"];
+  ensureValidContext: HostLogic["ensureValidContext"];
+  getRootReferencesFromContentReferences: HostLogic["getRootReferencesFromContentReferences"];
 };
+
+/** What one part calls on another part. createGlobalUIParts links them. */
+export type GlobalUILinks = {
+  addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
+};
+
+/** Each part names the fields that it uses with a Pick of this type. */
+export type GlobalUIPartDeps = GlobalUIHost & GlobalUILinks;

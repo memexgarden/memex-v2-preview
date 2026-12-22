@@ -208,15 +208,9 @@ import {
   getCachedReferencesForEntity,
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,
-  normalizeReferenceIdsForCache,
   getAnnotationReferenceIds,
   isSelectorReferencedByAnotherCachedEntity,
   getPublicNoteReferenceCacheKeys,
-  mergeFetchedReferencesWithOptimisticLocalState,
-  mergeFetchedReferenceObjectsWithOptimisticLocalState,
-  normalizeContentEntityReferencesForCache,
-  buildContentEntityCacheEntries,
-  mergeFetchedContentEntityForCache,
 } from "../utils/content-reference-cache";
 
 const SAVE_CONTENT_BULK_IMPORT_POLL_INTERVAL_MS = 10_000;
@@ -527,23 +521,30 @@ export abstract class BaseGlobalUILogic<
     (progress) => (progress?.jobs.length ? progress : null),
   );
   readonly fullScreenOverlayStore = new FullScreenOverlayStore();
+  private annotationIdsAwaitingReadConfirmation = new Set<
+    AnnotationEntity["id"]
+  >();
   private readonly parts = createGlobalUIParts({
     services: this.deps.services,
+    bgModules: this.deps.bgModules,
+    plugins: this.plugins,
     events: this.events,
     fullScreenOverlayStore: this.fullScreenOverlayStore,
+    getState: () => this.state,
+    getSignal: () => this.signal,
     setSharedState: (updates) => this.setSharedState(updates),
     emitSharedEvent: (event) => this.emitSharedEvent(event),
-    getActiveEditor: () => this.getActiveEditor(),
-    addContentEntitiesToCache: (...args) =>
-      this.addContentEntitiesToCache(...args),
-    bgModules: this.deps.bgModules,
-    getSignal: () => this.signal,
-    getState: () => this.state,
-    plugins: this.plugins,
+    getActiveEditor: (...args) => this.getActiveEditor(...args),
     reportContentProcessingError: (...args) =>
       this.reportContentProcessingError(...args),
     requestUpgradeFlow: (...args) => this.requestUpgradeFlow(...args),
     trackContentProcessing: (...args) => this.trackContentProcessing(...args),
+    annotationIdsAwaitingReadConfirmation:
+      this.annotationIdsAwaitingReadConfirmation,
+    cachePublicUserProfiles: (...args) => this.cachePublicUserProfiles(...args),
+    ensureValidContext: (...args) => this.ensureValidContext(...args),
+    getRootReferencesFromContentReferences: (...args) =>
+      this.getRootReferencesFromContentReferences(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -556,6 +557,18 @@ export abstract class BaseGlobalUILogic<
   readonly unregisterOverlay = this.parts.overlays.unregisterOverlay;
   readonly getOverlayZIndex = this.parts.overlays.getOverlayZIndex;
   readonly shouldHandleEscape = this.parts.overlays.shouldHandleEscape;
+  readonly addContentEntitiesToCache =
+    this.parts.contentCache.addContentEntitiesToCache;
+  readonly addContentEntitiesAndReferencesToCache =
+    this.parts.contentCache.addContentEntitiesAndReferencesToCache;
+  readonly replaceContentEntityCache =
+    this.parts.contentCache.replaceContentEntityCache;
+  readonly addTempImageContentToCache =
+    this.parts.contentCache.addTempImageContentToCache;
+  readonly mergeReferencesByContentEntityId =
+    this.parts.contentCache.mergeReferencesByContentEntityId;
+  readonly hydrateAnnotationReferencesIntoCache =
+    this.parts.contentCache.hydrateAnnotationReferencesIntoCache;
   readonly showSaveNotification =
     this.parts.saveNotification.showSaveNotification;
   readonly setSaveNotificationInteraction =
@@ -602,9 +615,6 @@ export abstract class BaseGlobalUILogic<
     {};
   private pendingEditorCommandRequestId = 0;
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
-  private annotationIdsAwaitingReadConfirmation = new Set<
-    AnnotationEntity["id"]
-  >();
   private queuedAnnotationSaves: Record<
     AnnotationEntity["id"],
     QueuedAnnotationSave | undefined
@@ -1824,156 +1834,10 @@ export abstract class BaseGlobalUILogic<
         : {}),
     });
   }
-
-  private pendingAnnotationReferenceHydrations = new Map<
-    AnnotationEntity["id"],
-    Promise<void>
-  >();
   private pendingPublicUserProfileRequests = new Map<
     string,
     Promise<Record<string, PublicUserProfile>>
   >();
-
-  async hydrateAnnotationReferencesIntoCache(
-    annotationIds: AnnotationEntity["id"][],
-  ): Promise<void> {
-    if (!this.ensureValidContext()) {
-      return;
-    }
-
-    const uniqueAnnotationIds = [...new Set(annotationIds)].filter(
-      (annotationId) => annotationId?.length > 0,
-    );
-    if (uniqueAnnotationIds.length === 0) {
-      return;
-    }
-
-    await Promise.allSettled(
-      uniqueAnnotationIds.map((annotationId) =>
-        this.hydrateAnnotationReferenceIntoCache(annotationId),
-      ),
-    );
-  }
-
-  private async hydrateAnnotationReferenceIntoCache(
-    annotationId: AnnotationEntity["id"],
-  ): Promise<void> {
-    const existingHydration =
-      this.pendingAnnotationReferenceHydrations.get(annotationId);
-    if (existingHydration) {
-      return existingHydration;
-    }
-
-    const cachedAnnotation = this.state.contentEntities[annotationId];
-    if (cachedAnnotation?.type === "annotation") {
-      const cachedReferenceIds = getAnnotationReferenceIds(
-        this.state,
-        cachedAnnotation,
-      ).filter((referenceId) => referenceId !== annotationId);
-
-      if (
-        cachedReferenceIds.length > 0 &&
-        cachedReferenceIds.every(
-          (referenceId) => this.state.contentEntities[referenceId],
-        )
-      ) {
-        const mergedContentEntityIds =
-          mergeFetchedReferencesWithOptimisticLocalState(
-            this.state,
-            annotationId,
-            cachedReferenceIds,
-          );
-        const annotationTagIds =
-          getCachedReferencesForEntity(this.state, annotationId)?.tagIds ??
-          cachedAnnotation.tag_ids ??
-          [];
-
-        this.setSharedState({
-          referencesByContentEntityId: {
-            ...this.state.referencesByContentEntityId,
-            [annotationId]: {
-              contentEntityIds: mergedContentEntityIds,
-              tagIds: annotationTagIds,
-            },
-          },
-        });
-        return;
-      }
-    }
-
-    const hydrationPromise = (async () => {
-      const signal = this.signal;
-      try {
-        const references =
-          await this.deps.bgModules.pageInteractions.getReferencedContentForContentId(
-            {
-              contentId: annotationId,
-              publicToken:
-                this.state.publicTokenByContentEntityId[annotationId],
-            },
-          );
-
-        const contentEntities: ExtGlobalUIState["contentEntities"] = {
-          ...this.state.contentEntities,
-          ...Object.fromEntries(
-            buildContentEntityCacheEntries(references.contentEntities),
-          ),
-        };
-
-        const nextTagEntities: TagsGlobalLogicPluginState["tagEntities"] = {
-          ...(this.plugins.tags.state.tagEntities ?? {}),
-          ...Object.fromEntries(
-            references.tagEntities.map((tag) => [tag.id, tag]),
-          ),
-        };
-
-        const fetchedContentEntityIds = normalizeReferenceIdsForCache(
-          this.state,
-          references.contentEntities.map((entity) => entity.id),
-          references.contentEntities,
-        );
-        const mergedContentEntityIds =
-          mergeFetchedReferencesWithOptimisticLocalState(
-            this.state,
-            annotationId,
-            fetchedContentEntityIds,
-          );
-        const nextCachedAnnotation = this.state.contentEntities[annotationId];
-        const annotationTagIds =
-          nextCachedAnnotation?.type === "annotation"
-            ? (nextCachedAnnotation.tag_ids ?? [])
-            : (getCachedReferencesForEntity(this.state, annotationId)?.tagIds ??
-              []);
-
-        this.plugins.tags.cacheTagEntities(Object.values(nextTagEntities));
-        this.setSharedState({
-          contentEntities,
-          referencesByContentEntityId: {
-            ...this.state.referencesByContentEntityId,
-            [annotationId]: {
-              contentEntityIds: mergedContentEntityIds,
-              tagIds: annotationTagIds,
-            },
-          },
-        });
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.services.logger.error(
-            "Failed to hydrate annotation references",
-            { annotationId, error },
-          );
-        }
-      } finally {
-        this.pendingAnnotationReferenceHydrations.delete(annotationId);
-      }
-    })();
-
-    this.pendingAnnotationReferenceHydrations.set(
-      annotationId,
-      hydrationPromise,
-    );
-    return hydrationPromise;
-  }
 
   private shouldDeferInitialBootBundle(): boolean {
     return (
@@ -4458,16 +4322,6 @@ export abstract class BaseGlobalUILogic<
     this.setSharedState({ kindleImportLoginCompleteOverlay: null });
   }
 
-  replaceContentEntityCache(
-    contentEntities: ExtGlobalUIState["contentEntities"],
-    referencesByContentEntityId?: ExtGlobalUIState["referencesByContentEntityId"],
-  ): void {
-    this.setSharedState({
-      contentEntities,
-      ...(referencesByContentEntityId ? { referencesByContentEntityId } : {}),
-    });
-  }
-
   reconcileContentEntityTagCache(
     tagsByContentId: Record<string, ContentEntityTags>,
   ): void {
@@ -5128,28 +4982,6 @@ export abstract class BaseGlobalUILogic<
     });
   }
 
-  addTempImageContentToCache = (params: {
-    imageId: string;
-    dataUrl: string;
-    description?: string;
-  }) => {
-    this.setSharedState({
-      contentEntities: {
-        ...this.state.contentEntities,
-        [params.imageId]: {
-          id: params.imageId,
-          type: "image",
-          userId: this.state.user?.id || "",
-          originalUrl: params.dataUrl,
-          description: params.description ?? "",
-          tag_ids: [],
-          created_at: Date.now(),
-          updated_at: Date.now(),
-        } as ImageContentEntity,
-      },
-    });
-  };
-
   handleBeforeUnload = (e: BeforeUnloadEvent) => {
     if (this.activeBlockingProcesses > 0) {
       e.preventDefault();
@@ -5231,238 +5063,6 @@ export abstract class BaseGlobalUILogic<
     return true;
   }
 
-  mergeReferencesByContentEntityId(
-    referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"],
-  ) {
-    if (!this.ensureValidContext()) {
-      return;
-    }
-
-    const nextReferencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
-      {
-        ...this.state.referencesByContentEntityId,
-      };
-
-    for (const [contentEntityId, references] of Object.entries(
-      referencesByContentEntityId,
-    )) {
-      const previousReferences =
-        nextReferencesByContentEntityId[contentEntityId];
-
-      nextReferencesByContentEntityId[contentEntityId] = {
-        contentEntityIds: mergeContentEntityReferences(
-          previousReferences?.contentEntityIds,
-          references.contentEntityIds,
-        ),
-        tagIds: Array.from(
-          new Set([
-            ...(previousReferences?.tagIds ?? []),
-            ...references.tagIds,
-          ]),
-        ),
-      };
-    }
-
-    this.setSharedState({
-      referencesByContentEntityId: keepUnchangedCacheEntries(
-        this.state.referencesByContentEntityId,
-        nextReferencesByContentEntityId,
-      ).entries,
-    });
-  }
-
-  private mergeContentReferencesIntoCache(params: {
-    references: ContentReferences;
-    referenceCacheKey?: string;
-    rootReferenceIds?: string[];
-    rootReferences?: ContentEntityReference[];
-    loadStateKeys?: string[];
-    mergeRootReferences?: boolean;
-    preserveRootReferenceIds?: ReadonlySet<string>;
-  }): AnnotationEntity["id"][] {
-    const { references } = params;
-    const contentEntities: ExtGlobalUIState["contentEntities"] = {
-      ...this.state.contentEntities,
-    };
-    let hasContentEntityChanges = false;
-    for (const [cacheKey, entity] of buildContentEntityCacheEntries(
-      references.contentEntities,
-    )) {
-      // A peer's copy of the page cannot determine our save status or tags.
-      if (
-        params.mergeRootReferences &&
-        cacheKey === params.referenceCacheKey &&
-        contentEntities[cacheKey]
-      )
-        continue;
-      const mergedEntity = mergeFetchedContentEntityForCache({
-        existing: contentEntities[cacheKey],
-        fetched: entity as CachedContentEntity,
-      });
-      if (contentEntities[cacheKey] !== mergedEntity) {
-        contentEntities[cacheKey] = mergedEntity;
-        hasContentEntityChanges = true;
-      }
-    }
-
-    const nextTagEntities: TagsGlobalLogicPluginState["tagEntities"] = {
-      ...(this.plugins.tags.state.tagEntities ?? {}),
-      ...Object.fromEntries(references.tagEntities.map((t) => [t.id, t])),
-    };
-    const nextReferencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"] =
-      {
-        ...this.state.referencesByContentEntityId,
-      };
-
-    if (params.referenceCacheKey) {
-      const referenceCacheKeys = getReferenceCacheKeysForEntity(
-        this.state,
-        params.referenceCacheKey,
-        contentEntities,
-      );
-      const fetchedRootReferences = normalizeContentEntityReferencesForCache(
-        this.state,
-        params.rootReferences ??
-          references.referencesByContentEntityId?.[params.referenceCacheKey]
-            ?.contentEntityIds ??
-          toContentEntityReferences(
-            normalizeReferenceIdsForCache(
-              this.state,
-              params.rootReferenceIds ??
-                references.rootReferenceIds ??
-                references.contentEntities.map((entity) => entity.id),
-              references.contentEntities,
-            ),
-          ),
-        references.contentEntities,
-      );
-      for (const referenceCacheKey of referenceCacheKeys) {
-        const previousRootReferences =
-          nextReferencesByContentEntityId[referenceCacheKey];
-        nextReferencesByContentEntityId[referenceCacheKey] = {
-          contentEntityIds: params.mergeRootReferences
-            ? mergeContentEntityReferences(
-                previousRootReferences?.contentEntityIds,
-                fetchedRootReferences,
-              )
-            : mergeFetchedReferenceObjectsWithOptimisticLocalState(
-                this.state,
-                referenceCacheKey,
-                fetchedRootReferences,
-                params.preserveRootReferenceIds,
-              ),
-          tagIds: params.mergeRootReferences
-            ? Array.from(
-                new Set([
-                  ...(previousRootReferences?.tagIds ?? []),
-                  ...references.tagEntities.map((tag) => tag.id),
-                ]),
-              )
-            : references.tagEntities.map((tag) => tag.id),
-          relationshipCounts: previousRootReferences?.relationshipCounts,
-        };
-      }
-    }
-
-    for (const [contentEntityId, contentReferences] of Object.entries(
-      references.referencesByContentEntityId ?? {},
-    )) {
-      // The root was already merged above. Replacing it here drops personal notes.
-      if (
-        params.mergeRootReferences &&
-        contentEntityId === params.referenceCacheKey
-      )
-        continue;
-      const matchingAnnotation = references.contentEntities.find(
-        (entity) =>
-          entity.type === "annotation" && entity.id === contentEntityId,
-      ) as AnnotationEntity | undefined;
-
-      const entryKeys = new Set<string>([
-        matchingAnnotation?.id ?? contentEntityId,
-      ]);
-
-      const normalizedReferences = normalizeContentEntityReferencesForCache(
-        this.state,
-        contentReferences.contentEntityIds,
-        references.contentEntities,
-      );
-
-      for (const entryKey of entryKeys) {
-        nextReferencesByContentEntityId[entryKey] = {
-          contentEntityIds:
-            mergeFetchedReferenceObjectsWithOptimisticLocalState(
-              this.state,
-              entryKey,
-              normalizedReferences,
-            ),
-          tagIds:
-            getCachedReferencesForEntity(this.state, entryKey)?.tagIds ??
-            contentReferences.tagIds,
-          relationshipCounts:
-            references.relationshipCountsByContentEntityId?.[entryKey] ??
-            getCachedReferencesForEntity(this.state, entryKey)
-              ?.relationshipCounts,
-        };
-      }
-    }
-
-    for (const [contentEntityId, relationshipCounts] of Object.entries(
-      references.relationshipCountsByContentEntityId ?? {},
-    )) {
-      const existingReferences =
-        nextReferencesByContentEntityId[contentEntityId];
-      nextReferencesByContentEntityId[contentEntityId] = {
-        contentEntityIds: existingReferences?.contentEntityIds ?? [],
-        tagIds: existingReferences?.tagIds ?? [],
-        relationshipCounts,
-      };
-    }
-
-    this.cachePublicUserProfiles(references.userProfiles ?? []);
-
-    this.plugins.tags.cacheTagEntities(Object.values(nextTagEntities));
-    const nextReferences = keepUnchangedCacheEntries(
-      this.state.referencesByContentEntityId,
-      nextReferencesByContentEntityId,
-    );
-    const hasLoadStateChanges =
-      params.loadStateKeys?.some(
-        (key) => this.state.notesLoadStateByContentEntityId[key] !== "success",
-      ) === true;
-    if (
-      hasContentEntityChanges ||
-      nextReferences.changed ||
-      hasLoadStateChanges
-    ) {
-      this.setSharedState({
-        ...(hasContentEntityChanges ? { contentEntities } : {}),
-        ...(nextReferences.changed
-          ? { referencesByContentEntityId: nextReferences.entries }
-          : {}),
-        ...(hasLoadStateChanges && params.loadStateKeys
-          ? {
-              notesLoadStateByContentEntityId: {
-                ...this.state.notesLoadStateByContentEntityId,
-                ...Object.fromEntries(
-                  params.loadStateKeys.map((key) => [
-                    key,
-                    "success" as TaskState,
-                  ]),
-                ),
-              },
-            }
-          : {}),
-      });
-    }
-
-    return references.contentEntities
-      .filter(
-        (entity): entity is AnnotationEntity => entity.type === "annotation",
-      )
-      .map((entity) => entity.id);
-  }
-
   private getRootReferencesFromContentReferences(params: {
     references: ContentReferences;
     contentId: string;
@@ -5475,17 +5075,6 @@ export abstract class BaseGlobalUILogic<
           params.references.contentEntities.map((entity) => entity.id),
       )
     );
-  }
-
-  private clearAnnotationsConfirmedByOwnReferences(params: {
-    references: ContentReferences;
-    contentId: ContentEntity["id"];
-  }): void {
-    for (const reference of this.getRootReferencesFromContentReferences(
-      params,
-    )) {
-      this.annotationIdsAwaitingReadConfirmation.delete(reference.id);
-    }
   }
 
   private filterReferencesForSharedResource(
@@ -5687,7 +5276,7 @@ export abstract class BaseGlobalUILogic<
             sharedResourceId,
             mode: "annotation-relationships",
           });
-        this.mergeContentReferencesIntoCache({
+        this.parts.contentCache.mergeContentReferencesIntoCache({
           references,
           loadStateKeys: [referenceCacheKey],
         });
@@ -5717,7 +5306,7 @@ export abstract class BaseGlobalUILogic<
             )
           : rootReferences;
 
-        this.mergeContentReferencesIntoCache({
+        this.parts.contentCache.mergeContentReferencesIntoCache({
           references,
           referenceCacheKey: contentId,
           rootReferences: scopedRootReferences,
@@ -5725,7 +5314,7 @@ export abstract class BaseGlobalUILogic<
         });
 
         if (sharedResourceId && !isAnnotationTarget) {
-          this.mergeContentReferencesIntoCache({
+          this.parts.contentCache.mergeContentReferencesIntoCache({
             references,
             referenceCacheKey,
             rootReferences: scopedRootReferences,
@@ -5755,18 +5344,18 @@ export abstract class BaseGlobalUILogic<
             includeRelationships: true,
           }),
         (references) => {
-          this.clearAnnotationsConfirmedByOwnReferences({
+          this.parts.contentCache.clearAnnotationsConfirmedByOwnReferences({
             references,
             contentId,
           });
-          this.mergeContentReferencesIntoCache({
+          this.parts.contentCache.mergeContentReferencesIntoCache({
             references,
             referenceCacheKey: contentId,
             preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
           });
         },
         (references) =>
-          this.mergeContentReferencesIntoCache({
+          this.parts.contentCache.mergeContentReferencesIntoCache({
             references,
             referenceCacheKey: contentId,
             mergeRootReferences: true,
@@ -5784,7 +5373,7 @@ export abstract class BaseGlobalUILogic<
             contentId,
             sharedResourceId,
           });
-        this.mergeContentReferencesIntoCache({
+        this.parts.contentCache.mergeContentReferencesIntoCache({
           references: sharedReferences,
           referenceCacheKey,
           rootReferences: selectedSharedRootReferences,
@@ -5893,7 +5482,7 @@ export abstract class BaseGlobalUILogic<
         for (let index = 0; index < relationshipReferences.length; index += 1) {
           const annotationId = idsToLoad[index];
           const references = relationshipReferences[index];
-          this.mergeContentReferencesIntoCache({
+          this.parts.contentCache.mergeContentReferencesIntoCache({
             references,
             loadStateKeys: [annotationId],
           });
@@ -5913,7 +5502,7 @@ export abstract class BaseGlobalUILogic<
           mode: "annotation-relationships",
         });
 
-      this.mergeContentReferencesIntoCache({
+      this.parts.contentCache.mergeContentReferencesIntoCache({
         references,
         loadStateKeys: idsToLoad,
       });
@@ -6612,74 +6201,6 @@ export abstract class BaseGlobalUILogic<
       throw error;
     }
   };
-
-  addContentEntitiesToCache(entities: ContentEntity[]) {
-    const existingContentEntities = this.state.contentEntities;
-    const updatedContentEntities = { ...existingContentEntities } as Record<
-      string,
-      CachedContentEntity
-    >;
-    let hasChanges = false;
-
-    buildContentEntityCacheEntries(entities).forEach(([cacheKey, entity]) => {
-      const mergedEntity = mergeFetchedContentEntityForCache({
-        existing: updatedContentEntities[cacheKey],
-        fetched: entity,
-      });
-      if (updatedContentEntities[cacheKey] !== mergedEntity) {
-        updatedContentEntities[cacheKey] = mergedEntity;
-        hasChanges = true;
-      }
-    });
-
-    if (hasChanges) {
-      this.setSharedState({ contentEntities: updatedContentEntities });
-    }
-  }
-
-  addContentEntitiesAndReferencesToCache(params: {
-    entities: ContentEntity[];
-    referencesByContentEntityId: ExtGlobalUIState["referencesByContentEntityId"];
-  }) {
-    const existingContentEntities = this.state.contentEntities;
-    const updatedContentEntities = { ...existingContentEntities } as Record<
-      string,
-      CachedContentEntity
-    >;
-    let hasContentEntityChanges = false;
-
-    buildContentEntityCacheEntries(params.entities).forEach(
-      ([cacheKey, entity]) => {
-        const mergedEntity = mergeFetchedContentEntityForCache({
-          existing: updatedContentEntities[cacheKey],
-          fetched: entity,
-        });
-        if (updatedContentEntities[cacheKey] !== mergedEntity) {
-          updatedContentEntities[cacheKey] = mergedEntity;
-          hasContentEntityChanges = true;
-        }
-      },
-    );
-
-    const references = keepUnchangedCacheEntries(
-      this.state.referencesByContentEntityId,
-      {
-        ...this.state.referencesByContentEntityId,
-        ...params.referencesByContentEntityId,
-      },
-    );
-    if (!references.changed && !hasContentEntityChanges) {
-      return;
-    }
-    this.setSharedState({
-      ...(references.changed
-        ? { referencesByContentEntityId: references.entries }
-        : {}),
-      ...(hasContentEntityChanges
-        ? { contentEntities: updatedContentEntities }
-        : {}),
-    });
-  }
 
   protected resolveCurrentContentEntity(): CachedContentEntity | undefined {
     return resolveCurrentContentEntity(this.state);

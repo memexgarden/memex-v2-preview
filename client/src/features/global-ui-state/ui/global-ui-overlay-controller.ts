@@ -22,10 +22,10 @@ import {
   type MobileOverlayBackStateMessage,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import { getOverlayStackZIndex } from "..";
-import type { GlobalUIHost } from "./global-ui-host";
+import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type OverlayDeps = Pick<
-  GlobalUIHost,
+  GlobalUIPartDeps,
   | "services"
   | "events"
   | "fullScreenOverlayStore"
