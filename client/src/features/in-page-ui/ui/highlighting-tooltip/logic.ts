@@ -1,29 +1,14 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type {
-  HighlightHistoryItem,
-  HighlightingTooltipLogicState,
-} from "./floating-style-types";
+import type { HighlightingTooltipLogicState } from "./floating-style-types";
 export type {
   HighlightHistoryItem,
   HighlightingTooltipLogicState,
 } from "./floating-style-types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { isInsideEditor } from "@/utils/editor-detection";
-import type {
-  AnnotationEntity,
-  SelectorEntity,
-  TextSelectorEntity,
-} from "@app/common/features/page-interactions/types";
-import {
-  filterContentEntityReferences,
-  getContentEntityReferenceIds,
-} from "@app/common/features/page-interactions/types";
+import type { TextSelectorEntity } from "@app/common/features/page-interactions/types";
 import { getSelectorEntitiesFromContentEntities } from "@/utils/page-interactions";
-import {
-  extractMemexReferenceIdsFromJSONContent,
-  getAnnotationReferenceContentIds,
-} from "@app/common/features/annotations/util/reference-content-ids";
 import { type JSONContent } from "@tiptap/core";
 import {
   DEFAULT_HIGHLIGHT_COLORS,
@@ -53,13 +38,16 @@ import {
   isPendingPdfImageSelectionCreationGesture,
   isSelectionEventInsideEditor,
 } from "../../utils/tooltip-event-targets";
-import { getClickedSelector } from "../../utils/highlight-ownership";
+import { isSelectorOwnedByCurrentUser } from "../../utils/highlight-ownership";
 import type {
   AskAISource,
   HighlightingTooltipCore,
   HighlightingTooltipDeps,
 } from "./tooltip-core";
 import { createTooltipPositioning } from "./tooltip-positioning";
+import { createTooltipUndo } from "./tooltip-undo";
+import { deleteClickedHighlight } from "./highlight-deletion";
+import { reportHighlightError } from "./tooltip-error-report";
 import { bindTooltipDocumentListeners } from "./tooltip-document-listeners";
 import { createInitialTooltipState } from "./tooltip-initial-state";
 
@@ -79,6 +67,7 @@ export class HighlightingTooltipLogic extends Logic<
     getOwnerWindow: () => this.getOwnerWindow(),
   };
   private readonly positioning = createTooltipPositioning(this.core);
+  private readonly undo = createTooltipUndo(this.core);
   private diagnosticRuntimeId = "";
   private unsubscribe: (() => void) | null = null;
   private isInitialized = false;
@@ -86,11 +75,7 @@ export class HighlightingTooltipLogic extends Logic<
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private highlightClickRequest = new LatestRequest(this.signal);
-  private highlightHistory: HighlightHistoryItem[] = [];
-  private undoDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private countdownInterval: ReturnType<typeof setInterval> | null = null;
   private removeOwnerDocumentListeners: (() => void) | null = null;
-  private highlightsToDelete: HighlightHistoryItem[] = [];
   private wasJustClosedByEscape: boolean = false;
   private pendingPdfImageSelectionStartedAt = 0;
   private isPendingPdfImageSelectionPointerActive = false;
@@ -169,13 +154,6 @@ export class HighlightingTooltipLogic extends Logic<
 
   private isAiEditorId(editorId?: string | null): editorId is string {
     return editorId?.startsWith("agent-chat-") ?? false;
-  }
-
-  private getClickedSelector(): SelectorEntity | null {
-    return getClickedSelector({
-      clickedSelectorId: this.state.clickedSelectorId,
-      contentEntities: this.deps.globalLogic.state.contentEntities,
-    });
   }
 
   private clearClickedHighlightSelection(): void {
@@ -303,7 +281,7 @@ export class HighlightingTooltipLogic extends Logic<
     );
 
     if (this.state.pendingDeletes.length > 0) {
-      this.executePendingDeletesDirectly();
+      this.undo.flushPendingDeletes();
     }
 
     postMobileHotkeyDiagnostic({
@@ -312,7 +290,7 @@ export class HighlightingTooltipLogic extends Logic<
     });
     this.removeOwnerDocumentListeners?.();
     this.removeOwnerDocumentListeners = null;
-    this.clearUndoTimers();
+    this.undo.clearUndoTimers();
     this.positioning.stop();
   };
 
@@ -838,210 +816,11 @@ export class HighlightingTooltipLogic extends Logic<
     );
   }
 
-  private clearUndoTimers = () => {
-    if (this.undoDebounceTimer) {
-      clearTimeout(this.undoDebounceTimer);
-      this.undoDebounceTimer = null;
-    }
-    if (this.countdownInterval) {
-      clearInterval(this.countdownInterval);
-      this.countdownInterval = null;
-    }
-  };
+  handleUndo = () => this.undo.handleUndo();
 
-  private startCountdown = () => {
-    this.clearUndoTimers();
+  handleRedo = () => this.undo.handleRedo();
 
-    this.setState({
-      undoCountdown: 10,
-    });
-
-    this.countdownInterval = setInterval(() => {
-      const newCountdown = this.state.undoCountdown - 1;
-      if (newCountdown <= 0) {
-        this.executePendingDeletes();
-      } else {
-        this.setState({
-          undoCountdown: newCountdown,
-        });
-      }
-    }, 1000);
-
-    this.undoDebounceTimer = setTimeout(() => {
-      this.executePendingDeletes();
-    }, 10000);
-  };
-
-  private executePendingDeletes = async () => {
-    const { pendingDeletes } = this.state;
-    this.clearUndoTimers();
-    if (pendingDeletes.length === 0) {
-      return;
-    }
-
-    this.highlightsToDelete.push(...pendingDeletes);
-    this.setState({
-      isUndoTooltipVisible: false,
-      pendingDeletes: [],
-      undoCountdown: 0,
-    });
-
-    const signal = this.signal;
-    await this.executeTask("deletePendingHighlights", async () => {
-      const failures: unknown[] = [];
-      for (
-        let item = this.highlightsToDelete.shift();
-        item;
-        item = this.highlightsToDelete.shift()
-      ) {
-        try {
-          await this.deleteHighlightPermanently(item);
-        } catch (error) {
-          failures.push(error);
-          if (!signal.aborted) {
-            this.restoreHighlight(item);
-          }
-        }
-      }
-
-      if (failures.length > 0) {
-        const error = new AggregateError(
-          failures,
-          "Could not delete highlights.",
-        );
-        this.reportHighlightError({
-          error,
-          context: "highlighting-tooltip:delete-pending-highlights",
-          message: "Could not delete highlights.",
-        });
-        throw error;
-      }
-    });
-  };
-
-  private deleteHighlightPermanently = async (item: HighlightHistoryItem) => {
-    const { noteId } = item;
-    await this.deps.bgModules.pageInteractions.deleteAnnotation({
-      annotationContentId: noteId,
-    });
-
-    const contentEntities = {
-      ...(this.deps.globalLogic.state.contentEntities ?? {}),
-    };
-    delete contentEntities[noteId];
-
-    const referencesByContentEntityId = {
-      ...this.deps.globalLogic.state.referencesByContentEntityId,
-    };
-    for (const contentId of Object.keys(referencesByContentEntityId)) {
-      const refs = referencesByContentEntityId[contentId];
-      referencesByContentEntityId[contentId] = {
-        contentEntityIds: filterContentEntityReferences(
-          refs.contentEntityIds,
-          (reference) => reference.id !== noteId,
-        ),
-        tagIds: refs.tagIds,
-      };
-    }
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted note leaves the global cache also after the tooltip closes
-    this.deps.globalLogic.replaceContentEntityCache(
-      contentEntities,
-      referencesByContentEntityId,
-    );
-  };
-
-  private executePendingDeletesDirectly = async () => {
-    const flushPendingHighlights = (async () => {
-      const { pendingDeletes } = this.state;
-
-      if (pendingDeletes.length === 0) {
-        return;
-      }
-
-      for (const item of pendingDeletes) {
-        await this.deps.bgModules.pageInteractions.deleteAnnotation({
-          annotationContentId: item.noteId,
-        });
-      }
-    })();
-    await this.executeTask("flushPendingHighlights", async () => {
-      await flushPendingHighlights;
-    });
-    await flushPendingHighlights;
-  };
-
-  handleUndo = () => {
-    if (this.highlightHistory.length === 0) {
-      return;
-    }
-
-    const item = this.highlightHistory.pop();
-    if (!item) {
-      return;
-    }
-
-    this.deps.globalLogic.plugins.highlightAnchoring.removeHighlight(
-      item.selectorId,
-    );
-
-    const pendingDeletes = [...this.state.pendingDeletes, item];
-
-    this.setState({
-      isUndoTooltipVisible: true,
-      pendingDeletes,
-      undoCountdown: 10,
-    });
-
-    this.startCountdown();
-  };
-
-  handleRedo = () => {
-    const { pendingDeletes } = this.state;
-
-    if (pendingDeletes.length === 0) {
-      return;
-    }
-
-    const item = pendingDeletes[pendingDeletes.length - 1];
-    const remainingDeletes = pendingDeletes.slice(0, -1);
-
-    this.restoreHighlight(item);
-
-    if (remainingDeletes.length === 0) {
-      this.clearUndoTimers();
-      this.setState({
-        isUndoTooltipVisible: false,
-        pendingDeletes: [],
-        undoCountdown: 0,
-      });
-    } else {
-      this.setState({
-        pendingDeletes: remainingDeletes,
-        undoCountdown: 10,
-      });
-      this.startCountdown();
-    }
-  };
-
-  private restoreHighlight(item: HighlightHistoryItem): void {
-    const selectorEntities = getSelectorEntitiesFromContentEntities(
-      this.deps.globalLogic.state.contentEntities ?? {},
-    );
-    const selector = selectorEntities[item.selectorId];
-
-    if (selector) {
-      this.deps.globalLogic.plugins.highlightAnchoring.renderHighlights([
-        selector,
-      ]);
-    }
-
-    this.highlightHistory.push(item);
-  }
-
-  executeImmediateDelete = () => {
-    this.executePendingDeletes();
-  };
+  executeImmediateDelete = () => this.undo.executeImmediateDelete();
 
   private resetTooltipState(options: { clearBrowserSelection?: boolean } = {}) {
     this.clearClickedHighlightSelection();
@@ -1206,7 +985,10 @@ export class HighlightingTooltipLogic extends Logic<
         isOpen: true,
         selectionRange: currentHighlightRange,
         clickedSelectorId: contentId,
-        canDeleteClickedSelector: this.isSelectorOwnedByCurrentUser(contentId),
+        canDeleteClickedSelector: isSelectorOwnedByCurrentUser(
+          this.deps.globalLogic.state,
+          contentId,
+        ),
         pendingPdfImageSelectionId: null,
         pendingPdfImageSelectionColor: null,
         isColorPickerOpen: false,
@@ -1427,183 +1209,7 @@ export class HighlightingTooltipLogic extends Logic<
     }
   };
 
-  private getAnnotationReferenceIds(annotation: AnnotationEntity): string[] {
-    const referenceEntry =
-      this.deps.globalLogic.state.referencesByContentEntityId[annotation.id];
-    const directReferenceIds = getContentEntityReferenceIds(
-      referenceEntry?.contentEntityIds,
-    );
-
-    return getAnnotationReferenceContentIds({
-      annotationContent: annotation.content,
-      relatedContentIds:
-        directReferenceIds.length > 0
-          ? directReferenceIds
-          : annotation.reference_content_ids,
-    });
-  }
-
-  private findAnnotationsForSelector(selectorId: string): AnnotationEntity[] {
-    const contentEntities = this.deps.globalLogic.state.contentEntities ?? {};
-
-    return Object.values(contentEntities).filter(
-      (entity): entity is AnnotationEntity =>
-        entity?.type === "annotation" &&
-        this.getAnnotationReferenceIds(entity).includes(selectorId),
-    );
-  }
-
-  private isSelectorOwnedByCurrentUser(selectorId: string): boolean {
-    const currentUserId = this.deps.globalLogic.state.user?.id?.trim();
-    if (!currentUserId) {
-      return false;
-    }
-
-    const selector = this.deps.globalLogic.state.contentEntities?.[selectorId];
-    if (!selector || selector.type !== "selector") {
-      return false;
-    }
-
-    if (selector.user_id?.trim() === currentUserId) {
-      return true;
-    }
-
-    return this.findAnnotationsForSelector(selectorId).some(
-      (annotation) => annotation.user_id?.trim() === currentUserId,
-    );
-  }
-
-  private annotationOnlyReferencesSelector(params: {
-    annotation: AnnotationEntity;
-    selector: SelectorEntity;
-  }): boolean {
-    const contentReferenceIds = extractMemexReferenceIdsFromJSONContent(
-      params.annotation.content,
-    );
-    const referenceIds =
-      contentReferenceIds.length > 0
-        ? contentReferenceIds
-        : this.getAnnotationReferenceIds(params.annotation).filter(
-            (referenceId) => referenceId !== params.selector.target_id,
-          );
-
-    return referenceIds.length === 1 && referenceIds[0] === params.selector.id;
-  }
-
-  private removeDeletedSelectorState(params: {
-    selectorId: string;
-    annotationId?: string;
-  }): void {
-    const deletedIds = new Set([
-      params.selectorId,
-      ...(params.annotationId ? [params.annotationId] : []),
-    ]);
-    const contentEntities = {
-      ...(this.deps.globalLogic.state.contentEntities ?? {}),
-    };
-    for (const deletedId of deletedIds) {
-      delete contentEntities[deletedId];
-    }
-
-    const referencesByContentEntityId = {
-      ...this.deps.globalLogic.state.referencesByContentEntityId,
-    };
-    for (const deletedId of deletedIds) {
-      delete referencesByContentEntityId[deletedId];
-    }
-    for (const [contentId, references] of Object.entries(
-      referencesByContentEntityId,
-    )) {
-      referencesByContentEntityId[contentId] = {
-        contentEntityIds: filterContentEntityReferences(
-          references.contentEntityIds,
-          (reference) => !deletedIds.has(reference.id),
-        ),
-        tagIds: references.tagIds,
-      };
-    }
-
-    this.deps.globalLogic.replaceContentEntityCache(
-      contentEntities,
-      referencesByContentEntityId,
-    );
-  }
-
-  deleteHighlight = async () => {
-    await this.executeTask("deleteHighlight", async () => {
-      if (!this.state.clickedSelectorId) {
-        return;
-      }
-
-      const clickedSelectorId = this.state.clickedSelectorId;
-      if (!this.isSelectorOwnedByCurrentUser(clickedSelectorId)) {
-        return;
-      }
-      const clickedSelector = this.getClickedSelector();
-      const currentUserId = this.deps.globalLogic.state.user?.id?.trim();
-      const relatedAnnotations = this.findAnnotationsForSelector(
-        clickedSelectorId,
-      ).filter(
-        (annotation) =>
-          !currentUserId || annotation.user_id?.trim() === currentUserId,
-      );
-      const annotationToDelete =
-        clickedSelector &&
-        relatedAnnotations.length === 1 &&
-        this.annotationOnlyReferencesSelector({
-          annotation: relatedAnnotations[0],
-          selector: clickedSelector,
-        })
-          ? relatedAnnotations[0]
-          : null;
-
-      try {
-        await this.deps.bgModules.pageInteractions.deleteSelector({
-          selectorContentId: clickedSelectorId,
-        });
-        if (annotationToDelete) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete of the highlight's only note finishes after the tooltip closes
-          await this.deps.bgModules.pageInteractions.deleteAnnotation({
-            annotationContentId: annotationToDelete.id,
-          });
-        }
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed delete is reported also after the tooltip closes
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "highlighting-tooltip:delete-highlight",
-            errorClass: "red",
-          },
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sees the failed delete also after the tooltip closes
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Error deleting highlight: " + (error as Error).message,
-        });
-        throw error;
-      }
-
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted highlight leaves the page also after the tooltip closes
-      this.deps.globalLogic.plugins.highlightAnchoring.removeHighlight(
-        clickedSelectorId,
-      );
-      this.removeDeletedSelectorState({
-        selectorId: clickedSelectorId,
-        annotationId: annotationToDelete?.id,
-      });
-
-      this.setState({
-        isOpen: false,
-        selectionRange: null,
-        clickedSelectorId: null,
-        canDeleteClickedSelector: false,
-        isColorPickerOpen: false,
-      });
-    });
-  };
+  deleteHighlight = () => deleteClickedHighlight(this.core);
 
   openSettings = () => {
     this.closeColorPicker();
@@ -1656,7 +1262,7 @@ export class HighlightingTooltipLogic extends Logic<
             "Failed to process image in highlight",
             { error },
           );
-          this.reportHighlightError({
+          reportHighlightError(this.core, {
             error,
             context: "highlighting-tooltip:upload-formatted-image",
             message: "Could not save an image in the highlight.",
@@ -1920,7 +1526,7 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
 
-    this.highlightHistory.push({
+    this.undo.recordHighlight({
       noteId,
       selectorId,
       timestamp: Date.now(),
@@ -1944,27 +1550,6 @@ export class HighlightingTooltipLogic extends Logic<
       traceId: props.diagnosticTraceId,
     });
   };
-
-  private reportHighlightError({
-    error,
-    context,
-    message,
-  }: {
-    error: unknown;
-    context: string;
-    message: string;
-  }): void {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: { context, errorClass: "red" },
-    });
-    this.currentInputs.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message,
-    });
-  }
 
   private createAndRenderImmediateHighlight = async ({
     range,
@@ -2197,7 +1782,7 @@ export class HighlightingTooltipLogic extends Logic<
       isMeta &&
       (event.key === "z" || event.code === "KeyZ") &&
       !isShift &&
-      this.highlightHistory.length > 0
+      this.undo.hasHistory()
     ) {
       event.preventDefault();
       event.stopPropagation();
