@@ -75,7 +75,9 @@ export async function setupGlobalUILogicTest(options?: {
     baseUrl: runtimeConfig.publicOrigin,
   });
   // The Logic treats a runtime without an id as an invalidated extension.
-  webExtAPIs.runtime.id ||= "memex-test-extension";
+  Object.assign(webExtAPIs.runtime, {
+    id: webExtAPIs.runtime.id || "memex-test-extension",
+  });
   const webExtension = new WebExtensionService(webExtAPIs.runtime);
   const services = {
     ...setupContentScriptTestServices({
