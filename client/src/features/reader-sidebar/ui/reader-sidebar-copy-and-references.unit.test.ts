@@ -50,6 +50,21 @@ describe("ReaderSidebarLogic copy", () => {
     expect(sidebar.logic.state.copyState).toBe("success");
   });
 
+  it("links a section to its whole second", async () => {
+    const sidebar = await loadedYoutubeSidebar();
+    // The second seeded caption starts at 15.964 seconds.
+    const caption = {
+      ...YOUTUBE_TRANSCRIPT[1],
+      start: YOUTUBE_TRANSCRIPT[1].offset,
+    };
+
+    await sidebar.logic.copyReaderContent("markdown", [caption]);
+
+    expect(sidebar.copiedTexts).toEqual([
+      `- [${caption.offset}](${YOUTUBE_URL}&t=15s) ${caption.text}`,
+    ]);
+  });
+
   it("copies the whole transcript as escaped HTML", async () => {
     const sidebar = await loadedYoutubeSidebar();
     const transcript = sidebar.logic.state.transcript ?? [];

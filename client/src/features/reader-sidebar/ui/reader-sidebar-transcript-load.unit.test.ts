@@ -112,6 +112,58 @@ describe("ReaderSidebarLogic YouTube transcript", () => {
   });
 });
 
+describe("ReaderSidebarLogic reader content changes", () => {
+  it("loads the transcript of another video when the reader content switches to it", async () => {
+    // Another seeded YouTube video: landing-demo-diverse-library.sql.
+    const otherVideoId = "K_i1TUp0xrM";
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
+    });
+    sidebar.youtubeTranscripts.fetchTranscript.mockImplementation(
+      async (videoId) =>
+        videoId === YOUTUBE_VIDEO_ID ? youtubeResult(YOUTUBE_TRANSCRIPT) : null,
+    );
+    await sidebar.logic.initialize();
+    expect(sidebar.logic.state.showTranscript).toBe("success");
+
+    await sidebar.events.emit({
+      type: "updateReaderSidebarContent",
+      readerContent: { type: "youtube-transcript", videoId: otherVideoId },
+    });
+
+    expect(sidebar.youtubeTranscripts.fetchTranscript).toHaveBeenLastCalledWith(
+      otherVideoId,
+      "en",
+    );
+    expect(sidebar.logic.state.content).toEqual({
+      type: "youtube-transcript",
+      videoId: otherVideoId,
+    });
+    expect(sidebar.logic.state.transcript).toBeNull();
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+  });
+
+  it("keeps the loaded transcript when the same video is announced again", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
+    });
+    sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue(
+      youtubeResult(YOUTUBE_TRANSCRIPT),
+    );
+    await sidebar.logic.initialize();
+    sidebar.logic.setSearchTerm("grocery");
+
+    await sidebar.events.emit({
+      type: "updateReaderSidebarContent",
+      readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
+    });
+
+    expect(sidebar.youtubeTranscripts.fetchTranscript).toHaveBeenCalledTimes(1);
+    expect(sidebar.logic.state.searchTerm).toBe("grocery");
+    expect(sidebar.logic.state.showTranscript).toBe("success");
+  });
+});
+
 describe("ReaderSidebarLogic post video transcript", () => {
   it("follows the transcription job of a saved tweet and shows the transcript so far, then the stored transcript", async () => {
     const sidebar = createReaderSidebar({
