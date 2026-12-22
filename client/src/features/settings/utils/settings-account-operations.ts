@@ -1,10 +1,5 @@
 import type { SettingsOperationContext } from "./settings-operation-context";
-import { requestRestorePurchaseFlow } from "@/features/entitlements/ui/restore-purchase-flow";
 import { getMemexUrl } from "@/utils/memex-url-utils";
-import {
-  forceKindleImportSync,
-  startKindleImportLoginFlow,
-} from "@/features/kindle-import/ui/start-login-flow";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
   getCurrentRouteSettings,
@@ -292,7 +287,7 @@ export async function generateMcpApiKey(
 export function syncOrSetUpKindleImport(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsTask" | "getInputs"
   >,
   hasKindleImportActivated: boolean,
 ): void {
@@ -302,7 +297,10 @@ export function syncOrSetUpKindleImport(
 }
 
 export async function manualSyncKindleImport(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "setState" | "runSettingsTask" | "getInputs"
+  >,
 ) {
   try {
     let taskFailure:
@@ -313,7 +311,7 @@ export async function manualSyncKindleImport(
     await ctx
       .runSettingsTask("kindleManualSync", async () => {
         try {
-          await forceKindleImportSync({
+          await ctx.getInputs().uiCapabilities.kindleImport.forceSync({
             bgModules: ctx.deps.bgModules,
             bridgeService: ctx.deps.services.kindleImportBridge,
           });
@@ -340,7 +338,7 @@ export async function manualSyncKindleImport(
 export async function setUpKindleImport(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsTask" | "getInputs"
   >,
 ) {
   try {
@@ -354,7 +352,7 @@ export async function setUpKindleImport(
         try {
           const settings = getCurrentRouteSettings(ctx);
           const config = settings.kindleImport.config;
-          await startKindleImportLoginFlow({
+          await ctx.getInputs().uiCapabilities.kindleImport.startLoginFlow({
             bgModules: ctx.deps.bgModules,
             bridgeService: ctx.deps.services.kindleImportBridge,
             marketplaceDomain: config.marketplaceDomain ?? undefined,
@@ -379,7 +377,10 @@ export async function setUpKindleImport(
 }
 
 export async function restorePurchase(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "executeTask">,
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "setState" | "executeTask" | "getInputs"
+  >,
 ) {
   await ctx.executeTask("restorePurchase", async () => {
     ctx.setState({
@@ -387,9 +388,11 @@ export async function restorePurchase(
     });
     let restoreFailure: string | null = null;
     try {
-      const nativeResult = await requestRestorePurchaseFlow({
-        source: RESTORE_PURCHASE_SOURCE,
-      });
+      const nativeResult = await ctx
+        .getInputs()
+        .uiCapabilities.entitlements.requestRestorePurchase({
+          source: RESTORE_PURCHASE_SOURCE,
+        });
       const result =
         nativeResult.outcome === "error"
           ? nativeResult

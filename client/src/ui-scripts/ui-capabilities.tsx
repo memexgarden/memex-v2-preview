@@ -54,6 +54,7 @@ import type {
 } from "@/features/self-hosting/types";
 import type {
   AddCreditsViewProps,
+  MobileRestorePurchaseBridgeResult,
   SelfHostedCreditPricesProps,
 } from "@/features/entitlements/types";
 import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
@@ -145,6 +146,10 @@ export type ExtUICapabilities = {
   auth: {
     getNativeHostEnvironment(windowObject: Window): HostEnvironment | undefined;
     postAuthWebViewReady(): void;
+    /** Loads the reader of the token that a sign-in popup leaves. */
+    loadRelayProviderTokens(): Promise<
+      typeof import("@/features/auth/utils/oauth-relay-provider-token")
+    >;
     MobileInstanceSelection: typeof MobileInstanceSelection;
     ThemePreferenceSwitch: typeof ThemePreferenceSwitch;
   };
@@ -172,6 +177,9 @@ export type ExtUICapabilities = {
     AddCreditsView: ComponentType<AddCreditsViewProps>;
     SelfHostedCreditPrices: ComponentType<SelfHostedCreditPricesProps>;
     BillingCreditPrices: ComponentType;
+    requestRestorePurchase(request: {
+      source: string;
+    }): Promise<MobileRestorePurchaseBridgeResult>;
   };
   selfHosting: {
     AiSearchSetup: ComponentType<AiSearchSetupProps>;

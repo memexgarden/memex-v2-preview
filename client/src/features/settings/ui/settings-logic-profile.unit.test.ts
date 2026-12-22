@@ -426,6 +426,28 @@ describe("SettingsLogic X profile", () => {
     expect(logic.state.editBio).toBe("");
   });
 
+  it("reads the provider token that the relay page left in the popup", async () => {
+    const link = installLinkWindow();
+    const { logic, bgModules, uiCapabilities } = createSettingsLogic();
+    bgModules.userProfile.syncXProfile.mockRejectedValueOnce(
+      new Error("Missing linked X profile metadata"),
+    );
+    await logic.initialize();
+    const fetch = logic.fetchProfileFromX();
+    await vi.waitFor(() => expect(link.open).toHaveBeenCalled());
+    const start = new URL(link.open.mock.calls[0][0]);
+    const requestId = [...start.searchParams.values()][0];
+    link.popup.location.href = `${start.origin}/auth?requestId=${requestId}`;
+    link.tick();
+    await fetch;
+    expect(uiCapabilities.auth.loadRelayProviderTokens).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(bgModules.userProfile.syncXProfile).toHaveBeenLastCalledWith({
+      providerToken: "relay-token",
+    });
+  });
+
   it("reports a closed link popup and a disabled link", async () => {
     const link = installLinkWindow();
     const { logic, bgModules } = createSettingsLogic();

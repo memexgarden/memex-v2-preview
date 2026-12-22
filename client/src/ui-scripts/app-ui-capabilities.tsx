@@ -246,6 +246,8 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
   auth: {
     getNativeHostEnvironment,
     postAuthWebViewReady: () => postMobileWebViewReady("auth"),
+    loadRelayProviderTokens: () =>
+      import("@/features/auth/utils/oauth-relay-provider-token"),
     MobileInstanceSelection,
     ThemePreferenceSwitch,
   },
@@ -271,6 +273,10 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     AddCreditsView,
     SelfHostedCreditPrices,
     BillingCreditPrices,
+    requestRestorePurchase: async (request) =>
+      (
+        await import("@/features/entitlements/ui/restore-purchase-flow")
+      ).requestRestorePurchaseFlow(request),
   },
   selfHosting: {
     AiSearchSetup,

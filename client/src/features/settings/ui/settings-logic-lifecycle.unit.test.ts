@@ -1,18 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSettingsLogic, savedUser } from "./test-settings-logic";
 
-const flows = vi.hoisted(() => ({
-  requestRestorePurchaseFlow: vi.fn(async (_params: unknown) => ({
-    requestId: "restore-1",
-    source: "settings-credits-restore",
-    outcome: "restored",
-  })),
-}));
-
-vi.mock("@/features/entitlements/ui/restore-purchase-flow", () => ({
-  requestRestorePurchaseFlow: flows.requestRestorePurchaseFlow,
-}));
-
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -75,7 +63,8 @@ describe("SettingsLogic lifecycle", () => {
   });
 
   it("finishes an avatar upload, an X unlink and a purchase restore after the close", async () => {
-    const { logic, bgModules, globalLogic } = createSettingsLogic();
+    const { logic, bgModules, globalLogic, uiCapabilities } =
+      createSettingsLogic();
     await logic.initialize();
     const upload = Promise.withResolvers<undefined>();
     bgModules.userProfile.uploadUserAvatar.mockReturnValueOnce(upload.promise);
@@ -88,7 +77,9 @@ describe("SettingsLogic lifecycle", () => {
       source: string;
       outcome: string;
     }>();
-    flows.requestRestorePurchaseFlow.mockReturnValueOnce(restore.promise);
+    uiCapabilities.entitlements.requestRestorePurchase.mockReturnValueOnce(
+      restore.promise,
+    );
 
     const uploading = logic.uploadUserAvatarFile(new File(["a"], "a.png"));
     const unlinking = logic.unlinkProfileFromX();
@@ -96,7 +87,9 @@ describe("SettingsLogic lifecycle", () => {
     await vi.waitFor(() => {
       expect(bgModules.userProfile.uploadUserAvatar).toHaveBeenCalled();
       expect(bgModules.userProfile.unlinkXProfile).toHaveBeenCalled();
-      expect(flows.requestRestorePurchaseFlow).toHaveBeenCalled();
+      expect(
+        uiCapabilities.entitlements.requestRestorePurchase,
+      ).toHaveBeenCalled();
     });
     await logic.cleanup();
     upload.resolve(undefined);
