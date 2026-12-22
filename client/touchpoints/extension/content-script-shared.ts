@@ -32,10 +32,10 @@ import {
   formatRpcErrorContext,
   serializeErrorEvent,
 } from "./content-script-error-reports";
-import { highlightPassages } from "./content-script-highlight-passages";
 import { mountMemexPageBridges } from "./content-script-page-bridges";
 import { checkAndShowPermissionRequest } from "./content-script-permission-request";
 import { addSideBySideStyles } from "./content-script-side-by-side-styles";
+import { createSiteTools } from "./content-script-site-tools";
 import {
   setupInstagramInteractions,
   setupTwitterInteractions,
@@ -50,12 +50,6 @@ import { isDefaultBlockedContentScriptUrl } from "./content-script-url-policy";
 import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
 import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/extension/pairing-content-bridge";
 import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/content-script/command-bridge";
-import {
-  extractVideoMetadata,
-  getVideoTranscriptionLookupKeys,
-} from "@/features/media-transcription/utils/video-metadata";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/current-tweet-video";
-import { ContentPageSiteToolsLogic } from "@/features/webmcp/content-script";
 import { bindScrollbarPreference } from "@/features/ui-scrollbars/preference";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
@@ -421,29 +415,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     },
   });
   cleanups.push(() => globalLogic.cleanup());
-  const siteTools = new ContentPageSiteToolsLogic({
-    document,
-    registration: services.webMcpToolRegistration,
-    window,
-    services,
-    bgModules,
-    videoMetadata: {
-      extractVideoMetadata,
-      findCurrentTweetVideoElement,
-      getVideoTranscriptionLookupKeys,
-    },
-    highlightPassages: (params) =>
-      highlightPassages({
-        ...params,
-        addHighlight: (range) =>
-          globalLogic.plugins.highlightAnchoring.addHighlight(
-            range,
-            true,
-            params.color,
-          ),
-        globalLogic,
-      }),
-  });
+  const siteTools = createSiteTools({ bgModules, globalLogic, services });
   const socialInteractions = {
     bgModules,
     globalLogic,
