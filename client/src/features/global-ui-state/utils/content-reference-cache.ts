@@ -168,7 +168,7 @@ export function buildContentEntityCacheEntries(
   );
 }
 
-export function getPreferredCachedReferenceId(
+function getPreferredCachedReferenceId(
   state: ReferenceCacheState,
   id: string,
   entities: ContentEntity[] = [],
@@ -230,7 +230,7 @@ export function mergeFetchedContentEntityForCache(params: {
     : merged;
 }
 
-export function mergeFetchedContentEntityFields(params: {
+function mergeFetchedContentEntityFields(params: {
   existing?: CachedContentEntity;
   fetched: CachedContentEntity;
 }): CachedContentEntity {

@@ -46,7 +46,7 @@ export type ContentScriptHost = {
 };
 
 /** What one part calls on another part. createContentScriptParts links them. */
-export type ContentScriptLinks = {
+type ContentScriptLinks = {
   applySavedCurrentPageEntity: ContentScriptPageSaveController["applySavedCurrentPageEntity"];
   getPageKey: ContentScriptPageLoadController["getPageKey"];
   loadPageInfoEffect: ContentScriptPageInfoController["loadPageInfoEffect"];

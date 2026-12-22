@@ -58,7 +58,7 @@ const BACKGROUND_MODULE_NAMES = [
   "kindleClippingsTool",
 ] as const;
 
-export const SOURCE_URL_META_NAME = "memex-source-url";
+const SOURCE_URL_META_NAME = "memex-source-url";
 
 /** Points the page URL that the Logic reads to `url`. */
 export function setCurrentPageUrl(url: string | null): void {
@@ -81,7 +81,7 @@ export function buildTestEntitlements(): UsageEntitlement {
   };
 }
 
-export type RecordedCall = { module: string; name: string; args: unknown[] };
+type RecordedCall = { module: string; name: string; args: unknown[] };
 
 /** Records each call of each function in `remote`, then runs it. */
 function recordCalls(

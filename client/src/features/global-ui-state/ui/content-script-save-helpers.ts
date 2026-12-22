@@ -7,12 +7,7 @@ import { isMemexUrl } from "@/utils/memex-url-utils";
 import { getContentEntityUrl } from "@/utils/page-interactions";
 import type { ExtUIDependencies } from "./global-ui-logic-types";
 
-export const YOUTUBE_SAVE_CURRENT_PAGE_TIMEOUT_MS = 60_000;
-export const YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_TIMEOUT_MS = 5_000;
-export const YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_INTERVAL_MS = 500;
 export const SAVE_ENTITLEMENTS_REFRESH_DELAY_MS = 20_000;
-export const SAVE_CURRENT_PAGE_TIMEOUT_ERROR_PREFIX =
-  "RPC call timeout: pageInteractions.saveCurrentPage";
 
 export const tryAsync = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
   Effect.tryPromise({ try: run, catch: (error) => error });
