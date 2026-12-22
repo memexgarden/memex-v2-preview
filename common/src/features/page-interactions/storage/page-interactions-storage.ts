@@ -41,11 +41,6 @@ import {
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
-import type { SpecialTagType } from "@app/common/features/page-interactions/constants";
-import {
-  SPECIAL_TAG_TYPE_TO_NAME,
-  getSpecialTagTypeFromTag,
-} from "@app/common/features/page-interactions/constants";
 import type {
   CreateParams,
   CommonStorageModuleDeps,
@@ -124,10 +119,6 @@ import {
 } from "../utils/content-entity-row-normalization";
 import { isRecord } from "../utils/is-record";
 import {
-  mapTagRowToEntity,
-  isUniqueViolationError,
-} from "../utils/tag-row-mapping";
-import {
   SearchResultProjection,
   projectContentEntity,
   getRequiredSearchResultContentId,
@@ -187,8 +178,17 @@ import {
   upsertExternalTagEntity,
   deleteTagEntity,
   updateTagEntity,
-  isUserLibraryProvisioningDelayError,
 } from "./tag-storage";
+import {
+  getSpecialTagByType,
+  getOrCreateSpecialTagByType,
+  getSpecialTagTypeMapByIds,
+  getTagEntities,
+  getTagIdsByName,
+  getAllTagsSortedByLastUsed,
+  getAllTagEntities,
+  getPageTagsByLibraryId,
+} from "./tag-query-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -1181,21 +1181,7 @@ export class PageInteractionsStorage {
     );
   }
 
-  getPageTagsByLibraryId = async (
-    libraryId: string,
-    userId: string,
-  ): Promise<string[]> => {
-    const contentId = await this.resolveContentEntityIdForUser({
-      userId,
-      idOrContentId: libraryId,
-    });
-    if (!contentId) return [];
-
-    const tagsByContentId = await this.getCanonicalTagsForContentIds(userId, [
-      contentId,
-    ]);
-    return tagsByContentId.get(contentId)?.tagIds ?? [];
-  };
+  getPageTagsByLibraryId = this.withDb(getPageTagsByLibraryId);
 
   getUserLibraryEntryIdForContentId = this.withDb(
     getUserLibraryEntryIdForContentId,
@@ -4114,127 +4100,11 @@ export class PageInteractionsStorage {
     }
   };
 
-  getSpecialTagByType = async (
-    userId: string,
-    specialType: SpecialTagType,
-  ): Promise<TagEntity | undefined> => {
-    const { data: typedRows, error: typedError } = await this.deps.storage
-      .from("user_tags")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("special_type", specialType)
-      .order("updated_at", { ascending: false })
-      .limit(1);
+  getSpecialTagByType = this.withDb(getSpecialTagByType);
 
-    if (typedError) {
-      throw typedError;
-    }
+  getOrCreateSpecialTagByType = this.withDb(getOrCreateSpecialTagByType);
 
-    const typedRow = typedRows?.[0];
-    if (typedRow) {
-      return mapTagRowToEntity(typedRow);
-    }
-    return undefined;
-  };
-
-  getOrCreateSpecialTagByType = async (
-    userId: string,
-    specialType: SpecialTagType,
-  ): Promise<TagEntity> => {
-    const canonicalName = SPECIAL_TAG_TYPE_TO_NAME[specialType];
-    const existing = await this.getSpecialTagByType(userId, specialType);
-
-    if (existing) {
-      if (
-        existing.special_type !== specialType ||
-        existing.name !== canonicalName
-      ) {
-        const { data: updatedRows, error: updateError } =
-          await this.deps.storage
-            .from("user_tags")
-            .update({
-              special_type: specialType,
-              name: canonicalName,
-              updated_at: getNowIso(),
-            })
-            .eq("id", existing.id)
-            .eq("user_id", userId)
-            .select("*")
-            .limit(1);
-
-        if (updateError) {
-          throw updateError;
-        }
-
-        const updatedRow = updatedRows?.[0];
-        return updatedRow ? mapTagRowToEntity(updatedRow) : existing;
-      }
-      return existing;
-    }
-
-    const candidateId = generateUUID();
-    const insertPayload = {
-      id: candidateId,
-      user_id: userId,
-      type: "tag",
-      name: canonicalName,
-      special_type: specialType,
-      created_at: getNowIso(),
-      updated_at: getNowIso(),
-    };
-
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      const { data: insertedRows, error: insertError } = await this.deps.storage
-        .from("user_tags")
-        .insert(insertPayload)
-        .select("*")
-        .limit(1);
-
-      if (!insertError) {
-        const inserted = insertedRows?.[0];
-        if (!inserted) {
-          throw new Error(
-            `Failed to create special tag for type "${specialType}"`,
-          );
-        }
-        return mapTagRowToEntity(inserted);
-      }
-
-      if (isUniqueViolationError(insertError)) {
-        const raced = await this.getSpecialTagByType(userId, specialType);
-        if (raced) {
-          return raced;
-        }
-      }
-
-      if (!isUserLibraryProvisioningDelayError(insertError) || attempt === 49) {
-        throw insertError;
-      }
-
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 200);
-      });
-    }
-
-    throw new Error(`Failed to create special tag for type "${specialType}"`);
-  };
-
-  getSpecialTagTypeMapByIds = async (
-    userId: string,
-    tagIds: string[],
-  ): Promise<Record<string, SpecialTagType>> => {
-    if (tagIds.length === 0) {
-      return {};
-    }
-    const tags = await this.getTagEntities(tagIds, { user_id: userId });
-    return tags.reduce<Record<string, SpecialTagType>>((acc, tag) => {
-      const specialType = getSpecialTagTypeFromTag(tag);
-      if (specialType) {
-        acc[tag.id] = specialType;
-      }
-      return acc;
-    }, {});
-  };
+  getSpecialTagTypeMapByIds = this.withDb(getSpecialTagTypeMapByIds);
 
   addTagRelationship = async (
     contentEntityId: string,
@@ -7061,108 +6931,13 @@ export class PageInteractionsStorage {
       .filter((entity): entity is ContentEntity => entity != null);
   };
 
-  getTagEntities = async (
-    tag_ids: string[],
-    options: { user_id: string },
-  ): Promise<TagEntity[]> => {
-    const userId = await this.getUserId(options);
-    if (tag_ids.length === 0) {
-      return [];
-    }
-    const invalidTagIds = tag_ids.filter((tagId) => !isUuidString(tagId));
-    if (invalidTagIds.length > 0) {
-      const invalidTagIdsMessage = `getTagEntities expected UUID tag IDs, received invalid values: ${invalidTagIds.join(", ")}`;
-      const nodeEnv = (
-        globalThis as {
-          process?: { env?: { NODE_ENV?: string } };
-        }
-      ).process?.env?.NODE_ENV;
-      if (nodeEnv !== "production") {
-        throw new Error(invalidTagIdsMessage);
-      }
-      console.warn(invalidTagIdsMessage);
-    }
+  getTagEntities = this.withDb(getTagEntities);
 
-    const validTagIds = [...new Set(tag_ids.filter(isUuidString))];
-    if (validTagIds.length === 0) {
-      return [];
-    }
+  getTagIdsByName = this.withDb(getTagIdsByName);
 
-    const { data, error } = await this.deps.storage
-      .from("user_tags")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .in("id", validTagIds);
-    if (error || !data) {
-      return [];
-    }
-    return data.map((row) => mapTagRowToEntity(row));
-  };
+  getAllTagsSortedByLastUsed = this.withDb(getAllTagsSortedByLastUsed);
 
-  getTagIdsByName = async (
-    userId: string,
-    tagNames: string[],
-  ): Promise<{ id: string; name: string }[]> => {
-    if (tagNames.length === 0) return [];
-    const { data, error } = await this.deps.storage
-      .from("user_tags")
-      .select("id, name")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .is("tag_type", null)
-      .in("name", tagNames);
-    if (error) throw error;
-    return data || [];
-  };
-
-  getAllTagsSortedByLastUsed = async (
-    params: {
-      recentlyUsedTagIds: string[];
-    },
-    options: { user_id: string },
-  ): Promise<TagEntity[]> => {
-    const userId = await this.getUserId(options);
-    const { data, error } = await this.deps.storage
-      .from("user_tags")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .is("tag_type", null)
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    const tags = (data ?? []).map((row) => mapTagRowToEntity(row));
-
-    const lastUsedTags = params.recentlyUsedTagIds;
-    if (lastUsedTags.length === 0) {
-      return tags;
-    }
-
-    const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
-    const prioritizedTags: TagEntity[] = [];
-
-    for (const tagId of lastUsedTags) {
-      const tag = tagMap.get(tagId);
-      if (tag) {
-        prioritizedTags.push(tag);
-        tagMap.delete(tagId);
-      }
-    }
-
-    const remainingTags = tags.filter((tag) => tagMap.has(tag.id));
-
-    return [...prioritizedTags, ...remainingTags];
-  };
-
-  getAllTagEntities = async (options: {
-    user_id: string;
-  }): Promise<TagEntity[]> => {
-    const userId = await this.getUserId(options);
-    const { data, error } = await this.deps.storage
-      .from("user_tags")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data ?? []).map((row) => mapTagRowToEntity(row));
-  };
+  getAllTagEntities = this.withDb(getAllTagEntities);
 
   getNamedEntityFilterOptions = this.withDb(getNamedEntityFilterOptions);
 
