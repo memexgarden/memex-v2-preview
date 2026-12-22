@@ -3,35 +3,19 @@ import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
 import { getErrorMessage } from "../../core/utils/error-message";
 import type {
-  ExtractedMention,
-  ExtractionUnit,
   NamedEntityBatchLimits,
   NamedEntityResolutionWorkflow,
 } from "../types";
-import {
-  dedupeNamedEntityMentions,
-  extractNamedEntityBatch,
-  isNamedEntityExtractionTimeoutError,
-} from "../utils/extract-named-entity-batch";
+import { dedupeNamedEntityMentions } from "../utils/extract-named-entity-batch";
 import { buildNamedEntityExtractionPlan } from "../utils/extraction-plan";
-import {
-  isNamedEntityExtractionCertainty,
-  normalizeNamedEntityText,
-  type NamedEntityExtractionCertainty,
-  type NamedEntityKind,
-} from "@app/common/features/named-entities/types";
-
 import {
   calculateRetryDelayMs,
   type ContentEntityRow,
   type ExtractionBatchJobRow,
   type NamedEntityIndexingJobRow,
-  type StagedMentionRow,
 } from "../utils/named-entity-indexing-types";
-import {
-  parseBatchUnits,
-  serializeUnit,
-} from "../utils/extraction-batch-units";
+import type { ExtractionBatchLogging } from "../utils/extraction-batch-logging";
+import { serializeUnit } from "../utils/extraction-batch-units";
 import {
   buildContentRow,
   isCurrentGeneration,
@@ -46,6 +30,8 @@ import {
   loadSearchChunks,
   loadUnitsById,
 } from "../utils/indexing-job-records";
+import { processExtractionBatch } from "../utils/process-extraction-batch";
+import { loadStagedMentions } from "../utils/staged-mentions";
 
 const DEFAULT_EXTRACTION_JOB_LIMIT = 10;
 const DEFAULT_EXTRACTION_BATCH_CONCURRENCY = 20;
@@ -56,124 +42,9 @@ type NamedEntityIndexingLogicProps = BackendLogicProps<
 > & {
   contentBodies: ContentBodiesWorkflow;
   batchLimits: NamedEntityBatchLimits;
-  batchLogging: { isVitest: boolean; verbose: boolean };
+  batchLogging: ExtractionBatchLogging;
   resolution: NamedEntityResolutionWorkflow;
 };
-
-function summarizeExtractionUnitForTimeoutLog(
-  unit: ExtractionUnit,
-): Record<string, unknown> {
-  return {
-    unitId: unit.unitId,
-    searchChunkId: unit.searchChunkId,
-    selectorContentEntityId: unit.selectorContentEntityId,
-    chars: unit.text.length,
-  };
-}
-
-function logExtractionBatchTimeout(params: {
-  logger: NamedEntityIndexingLogicProps["services"]["logger"];
-  job: NamedEntityIndexingJobRow;
-  contentType: string;
-  batchJob: ExtractionBatchJobRow;
-  units: ExtractionUnit[];
-}): void {
-  params.logger.warn("Named entity extraction batch timed out", {
-    contentEntityId: params.job.entity_id,
-    parentJobId: params.job.id,
-    indexingGenerationId: params.job.indexing_generation_id,
-    batchJobId: params.batchJob.id,
-    batchIndex: params.batchJob.batch_index,
-    contentType: params.contentType,
-    attempt: params.batchJob.attempts + 1,
-    maxAttempts: params.batchJob.max_attempts,
-    unitCount: params.units.length,
-    charCount: params.units.reduce(
-      (total, unit) => total + unit.text.length,
-      0,
-    ),
-    units: params.units.map(summarizeExtractionUnitForTimeoutLog),
-  });
-}
-
-function getExtractionBatchCharCount(units: ExtractionUnit[]): number {
-  return units.reduce((total, unit) => total + unit.text.length, 0);
-}
-
-function logExtractionBatchTiming(params: {
-  logging: NamedEntityIndexingLogicProps["batchLogging"];
-  logger: NamedEntityIndexingLogicProps["services"]["logger"];
-  job: NamedEntityIndexingJobRow;
-  batchJob: ExtractionBatchJobRow;
-  units: ExtractionUnit[];
-  status: "started" | "completed" | "failed";
-  durationMs?: number;
-  mentionCount?: number;
-  errorMessage?: string;
-}): void {
-  if (
-    params.logging.isVitest ||
-    (params.status !== "failed" && !params.logging.verbose)
-  ) {
-    return;
-  }
-  params.logger.warn("Named entity extraction batch timing", {
-    status: params.status,
-    contentEntityId: params.job.entity_id,
-    parentJobId: params.job.id,
-    indexingGenerationId: params.job.indexing_generation_id,
-    batchJobId: params.batchJob.id,
-    batchIndex: params.batchJob.batch_index,
-    attempt: params.batchJob.attempts + 1,
-    maxAttempts: params.batchJob.max_attempts,
-    unitCount: params.units.length,
-    charCount: getExtractionBatchCharCount(params.units),
-    durationMs: params.durationMs,
-    mentionCount: params.mentionCount,
-    errorMessage: params.errorMessage,
-  });
-}
-
-function mapStagedMention(row: StagedMentionRow): ExtractedMention | null {
-  if (
-    typeof row.unit_id !== "string" ||
-    typeof row.mention_text !== "string" ||
-    typeof row.canonical_name_guess !== "string" ||
-    typeof row.kind !== "string" ||
-    typeof row.extraction_certainty !== "string" ||
-    !isNamedEntityExtractionCertainty(row.extraction_certainty)
-  ) {
-    return null;
-  }
-  return {
-    unitId: row.unit_id,
-    mentionText: row.mention_text,
-    canonicalNameGuess: row.canonical_name_guess,
-    kind: row.kind as NamedEntityKind,
-    extractionCertainty:
-      row.extraction_certainty as NamedEntityExtractionCertainty,
-  };
-}
-
-async function loadStagedMentions(params: {
-  deps: NamedEntityIndexingLogicProps;
-  job: NamedEntityIndexingJobRow;
-}): Promise<ExtractedMention[]> {
-  const rows =
-    await params.deps.storage.namedEntitiesIndexing.loadStagedMentions(
-      params.job.id,
-    );
-  return rows.flatMap((row) => {
-    const mention = mapStagedMention({
-      unit_id: row.unitId,
-      mention_text: row.mentionText,
-      canonical_name_guess: row.canonicalNameGuess,
-      kind: row.kind,
-      extraction_certainty: row.extractionCertainty,
-    });
-    return mention ? [mention] : [];
-  });
-}
 
 function calculateNamedEntityExtractionBatchConcurrency(params: {
   claimedJobCount: number;
@@ -370,7 +241,11 @@ export class NamedEntityIndexingLogic extends Logic<
       );
       const results = await Promise.allSettled(
         group.map((batchJob) =>
-          this.processExtractionBatch({
+          processExtractionBatch({
+            storage: deps.storage.namedEntitiesIndexing,
+            openRouter: deps.services.openRouter,
+            logger: deps.services.logger,
+            batchLogging: deps.batchLogging,
             job: params.job,
             contentType: contentEntity.type,
             batchJob,
@@ -508,7 +383,10 @@ export class NamedEntityIndexingLogic extends Logic<
       job: params.job,
     });
     const mentions = dedupeNamedEntityMentions(
-      await loadStagedMentions({ deps, job: params.job }),
+      await loadStagedMentions({
+        storage: deps.storage.namedEntitiesIndexing,
+        job: params.job,
+      }),
     );
     const resolutionResult = await deps.resolution.resolveMentions({
       userId: params.job.user_id,
@@ -718,109 +596,5 @@ export class NamedEntityIndexingLogic extends Logic<
     );
 
     return failedPermanently;
-  }
-
-  private async processExtractionBatch({
-    job,
-    contentType,
-    batchJob,
-  }: {
-    job: NamedEntityIndexingJobRow;
-    contentType: string;
-    batchJob: ExtractionBatchJobRow;
-  }): Promise<void> {
-    const storage = this.deps.storage.namedEntitiesIndexing;
-    const units = parseBatchUnits(batchJob.units);
-    const startedAt = Date.now();
-    logExtractionBatchTiming({
-      logger: this.deps.services.logger,
-      logging: this.deps.batchLogging,
-      job,
-      batchJob,
-      units,
-      status: "started",
-    });
-    await storage.updateExtractionBatchJob(batchJob.id, {
-      status: "running",
-      started_at: new Date().toISOString(),
-      finished_at: null,
-      last_error: null,
-      next_retry_at: null,
-    });
-
-    await storage.clearStagedMentions(batchJob.id);
-
-    let mentions: ExtractedMention[];
-    try {
-      mentions = await extractNamedEntityBatch({
-        openRouter: this.deps.services.openRouter,
-        contentType,
-        batch: units,
-      });
-    } catch (error) {
-      logExtractionBatchTiming({
-        logger: this.deps.services.logger,
-        logging: this.deps.batchLogging,
-        job,
-        batchJob,
-        units,
-        status: "failed",
-        durationMs: Date.now() - startedAt,
-        errorMessage: await getErrorMessage(error),
-      });
-      if (isNamedEntityExtractionTimeoutError(error)) {
-        logExtractionBatchTimeout({
-          logger: this.deps.services.logger,
-          job,
-          contentType,
-          batchJob,
-          units,
-        });
-      }
-      throw error;
-    }
-    const unitsById = new Map(units.map((unit) => [unit.unitId, unit]));
-    const rows = mentions.flatMap((mention) => {
-      const unit = unitsById.get(mention.unitId);
-      if (!unit) {
-        return [];
-      }
-      return [
-        {
-          parentJobId: job.id,
-          batchJobId: batchJob.id,
-          contentEntityId: job.entity_id,
-          searchChunkId: unit.searchChunkId ?? null,
-          selectorContentEntityId: unit.selectorContentEntityId ?? null,
-          unitId: mention.unitId,
-          mentionText: mention.mentionText,
-          normalizedMention: normalizeNamedEntityText(mention.mentionText),
-          canonicalNameGuess: mention.canonicalNameGuess,
-          kind: mention.kind,
-          extractionCertainty: mention.extractionCertainty,
-        },
-      ];
-    });
-
-    if (rows.length > 0) {
-      await storage.insertStagedMentions(rows);
-    }
-
-    await storage.updateExtractionBatchJob(batchJob.id, {
-      status: "completed",
-      finished_at: new Date().toISOString(),
-      last_error: null,
-      next_retry_at: null,
-    });
-    logExtractionBatchTiming({
-      logger: this.deps.services.logger,
-      logging: this.deps.batchLogging,
-      job,
-      batchJob,
-      units,
-      status: "completed",
-      durationMs: Date.now() - startedAt,
-      mentionCount: mentions.length,
-    });
   }
 }
