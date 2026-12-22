@@ -153,7 +153,7 @@ describe("native OAuth from a web view request", () => {
     s.browser.mockResolvedValue({ status: "success", url: NATIVE_CALLBACK });
     s.complete.mockResolvedValue(session);
     await auth(t).setWebAuthState({ hasAuthSession: false });
-    t.logic.operations.openAuthWebView("x");
+    t.requireAuth("x");
     t.viewModel().handleAuthWebViewMessage(
       webViewMessage(`${ORIGIN}/auth`, oauthRequest()),
     );
@@ -401,7 +401,7 @@ describe("OAuth overlay", () => {
     const s = await openOverlay(t);
     const capture = vi.spyOn(t.app.services.errorHandling, "captureError");
     s.complete.mockRejectedValueOnce(new Error("bad code"));
-    t.logic.operations.handleOAuthOverlayCallback(`${CALLBACK}?a=1`);
+    t.viewModel().handleOAuthOverlayShouldStartLoad(load(`${CALLBACK}?a=1`));
     await drain(t);
     expect(capture.mock.calls).toEqual([
       [
@@ -412,7 +412,7 @@ describe("OAuth overlay", () => {
     mainMessage(t, oauthRequest("apple"));
     await drain(t);
     s.complete.mockRejectedValueOnce(new OAuthTwoFactorRequired("c-2"));
-    t.logic.operations.handleOAuthOverlayCallback(`${CALLBACK}?a=2`);
+    t.viewModel().handleOAuthOverlayShouldStartLoad(load(`${CALLBACK}?a=2`));
     await drain(t);
     expect(capture).toHaveBeenCalledTimes(1);
     expect(results(t)).toEqual([
@@ -427,7 +427,7 @@ describe("OAuth overlay", () => {
     const capture = vi.spyOn(t.app.services.errorHandling, "captureError");
     const completion = deferred<AuthSessionPayload>();
     s.complete.mockReturnValue(completion.promise);
-    t.logic.operations.handleOAuthOverlayCallback(`${CALLBACK}?a=1`);
+    t.viewModel().handleOAuthOverlayShouldStartLoad(load(`${CALLBACK}?a=1`));
     await t.logic.cleanup();
     completion.reject(new Error("late failure"));
     await drain(t);
@@ -452,15 +452,5 @@ describe("OAuth overlay", () => {
     t.viewModel().handleOAuthOverlayError("again");
     expect(t.logic.state.oauthOverlayState).toBeNull();
     expect(results(t)).toHaveLength(1);
-  });
-
-  it("closes without an answer when no error is given", async () => {
-    const t = await setup();
-    await openOverlay(t);
-    t.logic.operations.closeOAuthOverlay();
-    expect(t.logic.state.oauthOverlayState).toBeNull();
-    expect(results(t)).toEqual([]);
-    mainMessage(t, oauthRequest("apple", "req-2"));
-    expect(results(t)).toEqual([]);
   });
 });

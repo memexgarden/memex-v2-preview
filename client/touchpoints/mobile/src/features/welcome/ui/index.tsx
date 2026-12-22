@@ -122,7 +122,6 @@ export function WelcomeScreen({
     handleAuthWebViewMessage,
     handleAuthWebViewNavigationStateChange,
     handleAuthWebViewOpenWindow,
-    handleChildBackNavigationRequest,
     handleChildNavigationStateChange,
     handleChildOpenWindow,
     handleChildShouldStartLoad,

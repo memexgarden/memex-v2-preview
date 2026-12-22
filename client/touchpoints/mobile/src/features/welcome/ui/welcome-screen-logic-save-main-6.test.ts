@@ -3,7 +3,10 @@ import type {
   WebViewOpenWindowEvent,
 } from "react-native-webview/lib/WebViewTypes";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import {
+  MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
+  MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
+} from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
   emptyShareIntent,
   setupWelcomeScreenTest,
@@ -134,6 +137,37 @@ describe("WelcomeScreenLogic failed save actions", () => {
     expect(t.logic.state.linkSaveQueue.items).toEqual([
       expect.objectContaining({ url: ARTICLE_URL, status: "sending" }),
     ]);
+  });
+
+  /** A retry saved the link and the page tools of its page are ready. */
+  const retryWithPageTools = async () => {
+    t = await setup();
+    mockCloudSave(t);
+    await showSignedOutFailure();
+    await signIn(t);
+    t.viewModel().retryFailedSaveUrlRequest();
+    await settle(t);
+    t.viewModel().handleChildWebViewMessage(
+      webViewMessage(ARTICLE_URL, {
+        type: MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
+      }),
+    );
+    expect(t.logic.state.sharedSavePage).toBeNull();
+  };
+
+  it("hides the saved overlay a moment after the page tools are ready", async () => {
+    await retryWithPageTools();
+    await vi.advanceTimersByTimeAsync(2_399);
+    expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.logic.state.nativeShareSavePageLoadingState).toBeNull();
+  });
+
+  it("does not hide the saved overlay after cleanup", async () => {
+    await retryWithPageTools();
+    await t.logic.cleanup();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
   });
 
   it("retry keeps the failure when nobody is signed in", async () => {

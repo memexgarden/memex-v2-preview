@@ -321,28 +321,27 @@ describe("WelcomeScreenLogic shared files", () => {
   });
 });
 
-describe("WelcomeScreenLogic share operations", () => {
+describe("WelcomeScreenLogic repeated shares", () => {
   const url = "https://example.com/a";
 
   it("clears the share state when a file share opens the dashboard", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
+    vi.spyOn(t.app.storage.asyncStorage, "setItem").mockRejectedValueOnce(
+      new Error("disk full"),
+    );
     await t.receive(urlShare(url));
-    t.logic.operations.finishNativeShareSaveRequest({
-      requestId: t.logic.state.sharedSavePage?.requestId ?? "",
-      errorMessage: "failed",
-    });
     expect(t.logic.state).toMatchObject({
       saveUrlRequestFailureState: { url },
       childWebViewState: { url },
       currentWebViewUrl: null,
     });
-    t.logic.operations.openDashboardForForwardedShareFiles();
+    withReads(t);
+    await t.receive(fileShare([image("a.png")]));
     expect(t.logic.state).toMatchObject({
       currentWebViewUrl: DASHBOARD,
       pendingSharedSaveUrl: null,
       nativeShareSavePageLoadingState: null,
       saveUrlRequestFailureState: null,
-      saveUrlSentPillState: null,
       childWebViewState: null,
       mainWebViewError: null,
       // The share page of the earlier URL stays.
@@ -350,17 +349,19 @@ describe("WelcomeScreenLogic share operations", () => {
     });
     // A loaded dashboard is not reloaded.
     loadMain(t);
-    t.logic.operations.openDashboardForForwardedShareFiles();
+    await t.receive(fileShare([image("b.png")]));
+    expect(t.logic.state.forwardedShareItems).toEqual([forwarded("b.png")]);
     expect(t.logic.state.isWebViewLoaded).toBe(true);
   });
 
-  it("reuses the share page when the same URL opens again", async () => {
+  it("reuses the share page when the same URL is shared again", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
-    t.logic.operations.openSharedUrlImmediately(url);
-    await settle(t);
+    await t.receive(urlShare(url));
     const first = t.logic.state.sharedSavePage;
-    t.logic.operations.openSharedUrlImmediately(url);
-    await settle(t);
+    // The app resets the share intent before the next share arrives.
+    await t.receive({ hasShareIntent: false, shareIntent: emptyShareIntent });
+    await t.receive(urlShare(url));
+    expect(t.resetShareIntent).toHaveBeenCalledTimes(2);
     expect(t.logic.state.sharedSavePage).toEqual(first);
     expect(t.logic.state.linkSaveQueue.items).toHaveLength(1);
     expect(t.logic.state.childWebViewState).toMatchObject({ url });
@@ -369,10 +370,7 @@ describe("WelcomeScreenLogic share operations", () => {
   it("keeps a loaded dashboard when an Instagram post opens", async () => {
     const t = await setup({ inputs: { searchParams: {} } });
     loadMain(t);
-    t.logic.operations.openSharedUrlImmediately(
-      "https://www.instagram.com/p/XYZ/",
-    );
-    await settle(t);
+    await t.receive(urlShare("https://www.instagram.com/p/XYZ/"));
     expect(t.logic.state).toMatchObject({
       currentWebViewUrl: DASHBOARD,
       isWebViewLoaded: true,

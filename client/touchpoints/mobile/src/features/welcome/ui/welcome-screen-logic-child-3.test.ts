@@ -121,7 +121,7 @@ const isRuntimeReady = (t: Test) =>
   t.logic.state.childWebViewState?.isRuntimeReady;
 
 async function openWithRuntime(t: Test) {
-  t.logic.operations.openUrlInChildWebView(SITE);
+  t.openPage(SITE);
   await vi.advanceTimersByTimeAsync(50);
 }
 
@@ -137,7 +137,7 @@ describe("WelcomeScreenLogic child web view: message router", () => {
   it("ignores messages without a child, too long, not valid, or of a type only Memex pages may send", async () => {
     const t = await setup();
     send(t, uiReady);
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     const openedState = { ...t.logic.state };
     send(t, "{not json");
@@ -158,7 +158,7 @@ describe("WelcomeScreenLogic child web view: message router", () => {
   it("on Android takes page helper messages only from the page's origin, as navigation reports it", async () => {
     const t = await setup();
     Object.assign(t.app.services.nativeRuntime, { platform: "android" });
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     send(t, uiReady, "https://ads.example/frame");
     send(t, uiReady, "not a url");
@@ -178,7 +178,7 @@ describe("WelcomeScreenLogic child web view: message router", () => {
 
   it("goes back or forward on a navigation command from the page", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     t.viewModel().handleChildNavigationStateChange({
       url: `${SITE}/2`,
       canGoBack: true,
@@ -199,7 +199,7 @@ describe("WelcomeScreenLogic child web view: message router", () => {
 
   it("asks the page to close an open overlay before going back with the hardware button", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     send(t, {
       type: MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
       hasOpenOverlay: true,
@@ -219,7 +219,7 @@ describe("WelcomeScreenLogic child web view: message router", () => {
 
   it("reports page errors as yellow, adds the context, and passes at most ten a minute", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     send(
       t,
       report("boom", {
@@ -332,8 +332,8 @@ describe("WelcomeScreenLogic child web view: drawer chunks", () => {
     send(t, chunkRequest("r1"));
     t.viewModel().handleChildWebViewLoadStart(loadStart(`${SITE}/2`));
     send(t, chunkRequest("r2"));
-    t.logic.operations.closeChildWebView();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.goBack();
+    t.openPage(SITE);
     send(t, chunkRequest("r3"));
     await t.logic.cleanup();
     release();
@@ -353,10 +353,10 @@ describe("WelcomeScreenLogic child web view: runtime cache", () => {
       "runtime-1",
     );
 
-    t.logic.operations.closeChildWebView();
+    t.goBack();
     await t.settle();
     expect(t.logic.state.mobileContentScriptSource).toBeNull();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state).toMatchObject({
       mobileContentScriptSource: SOURCE,
@@ -388,7 +388,7 @@ describe("WelcomeScreenLogic child web view: runtime cache", () => {
           fail = reject;
         }),
     );
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     await t.logic.cleanup();
     const stateAfterCleanup = { ...t.logic.state };

@@ -62,7 +62,7 @@ const rpcRequest = (id: string, documentKey?: string) => ({
 
 /** Opens the website view on a new document. Its page helper is not ready. */
 const openChild = async (t: Test) => {
-  t.logic.operations.openUrlInChildWebView(PAGE_URL);
+  t.openPage(PAGE_URL);
   t.viewModel().handleChildWebViewLoadStart(navEvent(PAGE_URL));
   await t.flush();
 };

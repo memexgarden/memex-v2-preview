@@ -96,7 +96,7 @@ const runtimeScripts = (t: Test) =>
 
 /** Opens the child, loads the runtime and starts its first document. */
 async function openWithRuntime(t: Test) {
-  t.logic.operations.openUrlInChildWebView(SITE);
+  t.openPage(SITE);
   await vi.advanceTimersByTimeAsync(50);
   documentStarted(t, "doc-1");
   await t.flush();
@@ -113,7 +113,7 @@ afterEach(() => {
 describe("WelcomeScreenLogic child web view: errors", () => {
   it("records a load error, an HTTP error and a stopped process, and reports each", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     const handlers = t.viewModel();
     handlers.handleChildWebViewError(
       nativeEvent({
@@ -172,7 +172,7 @@ describe("WelcomeScreenLogic child web view: errors", () => {
     t.viewModel().openFailedPageInBrowser();
     expect(t.openLink).toHaveBeenLastCalledWith(dashboardUrl);
 
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     t.viewModel().handleChildWebViewError(
       nativeEvent({
         code: 1,
@@ -190,7 +190,7 @@ describe("WelcomeScreenLogic child web view: errors", () => {
 describe("WelcomeScreenLogic child web view: content script runtime", () => {
   it("shows an error once per page when the runtime cannot load, and reports it once", async () => {
     const t = await setup({ serve: false });
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state).toMatchObject({
       loadContentScriptState: "error",
@@ -206,7 +206,7 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
         );
     expect(reports()).toHaveLength(1);
 
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     expect(t.logic.state.childRuntimeErrorMessage).toBeNull();
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state.childRuntimeErrorMessage).toBe(
@@ -218,14 +218,14 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
 
   it("clears the runtime error when the page opens again and the runtime loads", async () => {
     const t = await setup({ serve: false });
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     t.fetch.mockImplementation(async (url) =>
       response(
         url.endsWith("manifest.json") ? manifestFor("runtime-1") : SOURCE,
       ),
     );
-    t.logic.operations.prepareChildRuntimeForUrl(SITE);
+    t.openPage(SITE);
     expect(t.logic.state.childRuntimeErrorMessage).toBeNull();
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state).toMatchObject({
@@ -236,22 +236,26 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
     await t.logic.cleanup();
   });
 
-  it("refreshes the runtime for a website only, and checks a ready runtime only when stale", async () => {
+  it("reads the runtime for a website only, and checks a ready runtime only when stale", async () => {
     const t = await setup();
-    t.logic.operations.refreshMobileContentScriptForChildUrl(
-      `${MEMEX}/settings`,
-    );
+    // The development refresh would also read the manifest.
+    vi.spyOn(
+      t.app.services.nativeRuntime,
+      "isDevelopment",
+      "get",
+    ).mockReturnValue(false);
+    t.openPage(`${MEMEX}/settings`);
     await t.settle();
     expect(t.fetch).not.toHaveBeenCalled();
 
-    t.logic.operations.refreshMobileContentScriptForChildUrl(SITE);
+    t.openPage(SITE);
     await t.settle();
     expect(t.manifestFetches()).toBe(1);
-    t.logic.operations.refreshMobileContentScriptForChildUrl(SITE);
+    t.openPage(SITE);
     await t.settle();
     expect(t.manifestFetches()).toBe(1);
     await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
-    t.logic.operations.refreshMobileContentScriptForChildUrl(SITE);
+    t.openPage(SITE);
     await t.settle();
     expect(t.manifestFetches()).toBe(2);
     await t.logic.cleanup();
@@ -259,7 +263,7 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
 
   it("injects the runtime once per document, with the dev source version, and waits for the UI", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE, {
+    t.openPage(SITE, {
       savedUrl: "https://example.com/s",
     });
     await vi.advanceTimersByTimeAsync(50);
@@ -293,7 +297,7 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
 
   it("marks a Memex page ready without injecting, and ignores a document of a non-web page", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     t.viewModel().handleChildNavigationStateChange({
       url: "ftp://files.example/a",
@@ -312,25 +316,22 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
     await t.logic.cleanup();
   });
 
-  it("retries a missing source at most once every five seconds, for websites only", async () => {
+  it("retries a missing source at most once every five seconds", async () => {
     const t = await setup({ serve: false });
-    const { injectMobileContentScriptIntoChildWebView: inject } =
-      t.logic.operations;
-    inject(`${MEMEX}/settings`, "d");
-    inject(undefined, "d");
-    inject("ftp://a.example/", "d");
+    t.openPage(SITE);
     await t.settle();
-    expect(t.fetch).not.toHaveBeenCalled();
+    const opened = t.manifestFetches();
+    expect(opened).toBeGreaterThan(0);
 
-    inject(SITE, "d");
-    inject(SITE, "d");
+    documentStarted(t, "doc-1");
     await t.settle();
-    expect(t.manifestFetches()).toBe(1);
+    expect(t.manifestFetches()).toBe(opened);
     await vi.advanceTimersByTimeAsync(5000);
-    inject(SITE, "d");
+    documentStarted(t, "doc-2");
+    documentStarted(t, "doc-3");
     await t.settle();
-    expect(t.manifestFetches()).toBe(2);
-    expect(t.child()).toEqual([]);
+    expect(t.manifestFetches()).toBe(opened + 1);
+    expect(runtimeScripts(t)).toEqual([]);
     await t.logic.cleanup();
   });
 
@@ -360,7 +361,7 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
 
   it("sends the navigation state and the selector scroll once the page helper is ready", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE, { selectorId: "sel-1" });
+    t.openPage(SITE, { selectorId: "sel-1" });
     await vi.advanceTimersByTimeAsync(50);
     send(t, { type: MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE });
     expect(t.scriptsFor("child")).toEqual([]);

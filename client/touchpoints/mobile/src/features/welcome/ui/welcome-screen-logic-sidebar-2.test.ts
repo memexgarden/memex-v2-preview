@@ -65,7 +65,7 @@ const send = (t: Test, type: string, fields: object = {}) =>
     );
 
 const openReady = async (t: Test) => {
-  t.logic.operations.openUrlInChildWebView(PAGE_URL);
+  t.openPage(PAGE_URL);
   await t.flush();
   t.viewModel().handleSidebarWebViewLoadStart(navEvent(SIDEBAR_PAGE));
   send(t, MOBILE_SIDEBAR_READY_MESSAGE_TYPE);
@@ -186,7 +186,7 @@ describe("WelcomeScreenLogic sidebar view requests and save", () => {
       layout: "overlay",
       sideWidthPx: null,
     });
-    t.logic.operations.openUrlInChildWebView(PAGE_URL);
+    t.openPage(PAGE_URL);
     await t.flush();
     expect(sidebarMessages(t)).toEqual([]);
     await t.logic.cleanup();

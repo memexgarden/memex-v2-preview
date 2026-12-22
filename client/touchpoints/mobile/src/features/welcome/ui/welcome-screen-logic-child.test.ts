@@ -146,7 +146,7 @@ describe("WelcomeScreenLogic child web view: open and close", () => {
   it("opens a Memex page in the main web view and keeps the child closed", async () => {
     const t = await setup();
     const initialState = { ...t.logic.state };
-    t.logic.operations.openUrlInChildWebView(`${MEMEX}/settings`);
+    t.openPage(`${MEMEX}/settings`);
     await t.flush();
     expect(t.logic.state).toEqual({
       ...initialState,
@@ -160,11 +160,11 @@ describe("WelcomeScreenLogic child web view: open and close", () => {
 
   it("opens a new page over an open child and unmounts the old web view", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state.shouldMountChildWebView).toBe(true);
     vi.setSystemTime(new Date("2026-01-01T00:01:00Z"));
-    t.logic.operations.openUrlInChildWebView("https://other.example/b");
+    t.openPage("https://other.example/b");
     expect(t.logic.state.shouldMountChildWebView).toBe(false);
     expect(t.logic.state.childWebViewState).toEqual({
       url: "https://other.example/b",
@@ -184,13 +184,13 @@ describe("WelcomeScreenLogic child web view: open and close", () => {
 
   it("does not mount the child when it closes or the Logic cleans up before the frame", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
-    t.logic.operations.closeChildWebView();
+    t.goBack();
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state.shouldMountChildWebView).toBe(false);
 
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     await t.logic.cleanup();
     await vi.advanceTimersByTimeAsync(50);
@@ -200,11 +200,11 @@ describe("WelcomeScreenLogic child web view: open and close", () => {
   it("closes the child, resets its state and releases the runtime source", async () => {
     const t = await setup();
     const initialState = { ...t.logic.state };
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await vi.advanceTimersByTimeAsync(50);
     expect(t.logic.state.mobileContentScriptSource).toBe(SOURCE);
 
-    t.logic.operations.closeChildWebView();
+    t.goBack();
     await t.settle();
     expect(t.logic.state).toEqual({
       ...initialState,
@@ -216,14 +216,14 @@ describe("WelcomeScreenLogic child web view: open and close", () => {
 
   it("shows the page after its first load ends, or when the runtime is ready first", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     expect(t.logic.state.childWebViewState?.isPageRevealed).toBeUndefined();
     t.viewModel().handleChildWebViewLoadEnd(loadEvent(SITE));
     await t.flush();
     expect(t.logic.state.childWebViewState?.isPageRevealed).toBe(true);
 
-    t.logic.operations.openUrlInChildWebView("https://other.example/b");
+    t.openPage("https://other.example/b");
     await t.flush();
     expect(t.logic.state.childWebViewState?.isPageRevealed).toBeUndefined();
     childMessage(t, { type: MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE });
@@ -248,7 +248,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("records the navigation state and tells the page, with back available to the dashboard", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     const url = `${SITE}/next`;
     t.viewModel().handleChildNavigationStateChange(
@@ -270,7 +270,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("closes the child when it navigates to the dashboard", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     t.viewModel().handleChildNavigationStateChange(
       navState(`${MEMEX}/dashboard`),
@@ -282,7 +282,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("starts a load: clears the error and runtime flag, and keeps the document ready state", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     t.viewModel().handleChildWebViewError(
       errorEvent({ code: -1, url: SITE, description: "" }),
     );
@@ -298,7 +298,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("ends a load: stores the state, removes the loading overlay and waits for the runtime on websites", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     t.viewModel().handleChildWebViewLoadEnd(
       loadEvent(SITE, { title: "Title", canGoBack: true }),
@@ -324,7 +324,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
   it("reloads an X page that navigates to an internal URL, at most twice, then stops loading", async () => {
     const t = await setup();
     const x = "https://x.com/user/status/1";
-    t.logic.operations.openUrlInChildWebView(x);
+    t.openPage(x);
     await t.flush();
     const handlers = t.viewModel();
     handlers.handleChildNavigationStateChange(navState(`${x}?a=1`));
@@ -347,7 +347,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("leaves an internal URL alone on a website that is not X", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     t.viewModel().handleChildWebViewLoadStart(loadEvent("about:blank"));
     expect(t.logic.state.childWebViewState).toMatchObject({
@@ -360,7 +360,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("decides which child navigations start", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     const { handleChildShouldStartLoad } = t.viewModel();
     expect(handleChildShouldStartLoad(request("https://other.example/x"))).toBe(
@@ -385,7 +385,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
 
   it("blocks Memex pages in a child frame, and sends a top-level Memex page to the main web view", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     const { handleChildShouldStartLoad } = t.viewModel();
     expect(
@@ -403,7 +403,7 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
   it("closes the child for a viewer link, and returns to the dashboard for a dashboard link", async () => {
     const t = await setup();
     const dashboardUrl = t.logic.state.currentWebViewUrl;
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     await t.flush();
     expect(t.viewModel().handleChildShouldStartLoad(request(VIEWER))).toBe(
       false,
@@ -411,8 +411,8 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
     expect(t.logic.state.childWebViewState).toBeNull();
     expect(t.logic.state.currentWebViewUrl).toBe(VIEWER);
 
-    t.logic.operations.openUrlInMainWebView(`${MEMEX}/settings`);
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(`${MEMEX}/settings`);
+    t.openPage(SITE);
     t.viewModel().handleChildShouldStartLoad(request(`${MEMEX}/dashboard`));
     expect(t.logic.state.childWebViewState).toBeNull();
     expect(t.logic.state.currentWebViewUrl).toBe(dashboardUrl);
@@ -434,16 +434,20 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
     await t.logic.cleanup();
   });
 
-  it("handles a back request: false without a child, go back in the page, close at the opened page", async () => {
+  it("handles a back request: the main web view without a child, go back in the page, close at the opened page", async () => {
     const t = await setup();
-    const { handleChildBackNavigationRequest } = t.viewModel();
-    expect(handleChildBackNavigationRequest()).toBe(false);
+    const mainGoBacks = () =>
+      t.webViewCalls.filter(
+        (call) => call.surface === "main" && call.method === "goBack",
+      ).length;
+    t.goBack();
+    expect(mainGoBacks()).toBe(1);
 
-    t.logic.operations.openUrlInChildWebView(SITE);
+    t.openPage(SITE);
     t.viewModel().handleChildNavigationStateChange(
       navState(`${SITE}/two`, { canGoBack: true }),
     );
-    expect(handleChildBackNavigationRequest()).toBe(true);
+    t.goBack();
     expect(t.child().map((call) => call.method)).toEqual([
       "injectJavaScript",
       "goBack",
@@ -453,21 +457,22 @@ describe("WelcomeScreenLogic child web view: navigation and load", () => {
     t.viewModel().handleChildNavigationStateChange(
       navState(SITE, { canGoBack: true }),
     );
-    expect(handleChildBackNavigationRequest()).toBe(true);
+    t.goBack();
     expect(t.logic.state.childWebViewState).toBeNull();
+    expect(mainGoBacks()).toBe(1);
     await t.logic.cleanup();
   });
 
   it("closes a saved page on back and opens the dashboard when the main web view left it", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(SITE, {
+    t.openPage(`${MEMEX}/settings`);
+    t.openPage(SITE, {
       savedUrl: "https://example.com/s",
     });
-    t.logic.operations.openUrlInMainWebView(`${MEMEX}/settings`);
     t.viewModel().handleChildNavigationStateChange(
       navState(`${SITE}/two`, { canGoBack: true }),
     );
-    expect(t.viewModel().handleChildBackNavigationRequest()).toBe(true);
+    t.goBack();
     expect(t.logic.state.childWebViewState).toBeNull();
     expect(t.logic.state.currentWebViewUrl).toContain("/dashboard");
     expect(t.child().some((call) => call.method === "goBack")).toBe(false);

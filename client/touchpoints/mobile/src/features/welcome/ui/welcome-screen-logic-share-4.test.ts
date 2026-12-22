@@ -37,6 +37,25 @@ const urlShare = (webUrl: string | null, text: string | null = null) => ({
   },
 });
 
+const fileShare = (fileName: string) => ({
+  hasShareIntent: true,
+  shareIntent: {
+    ...emptyShareIntent,
+    type: "media" as const,
+    files: [
+      {
+        path: `file:///${fileName}`,
+        mimeType: "image/png",
+        fileName,
+        size: 1,
+        width: null,
+        height: null,
+        duration: null,
+      },
+    ],
+  },
+});
+
 type Test = Awaited<ReturnType<typeof setup>>;
 const created: { logic: { cleanup: () => Promise<void> } }[] = [];
 const settle = async (t: Pick<Test, "flush">) => {
@@ -284,11 +303,13 @@ describe("WelcomeScreenLogic shared image URLs", () => {
 
 describe("WelcomeScreenLogic forwarded share payload", () => {
   it("injects each forwarded payload once into the Memex page of the main web view", async () => {
-    const t = await setup({ inputs: { searchParams: {} } });
+    const t = await setup({ inputs: { searchParams: KEY } });
+    vi.spyOn(
+      t.app.services.nativeSharedFile,
+      "readAsDataUrl",
+    ).mockResolvedValue("data:image/png;base64,AAA");
+    await t.receive(fileShare("a.png"));
     loadMain(t);
-    t.logic.operations.forwardSharedItems([
-      { kind: "url", value: "https://example.com/z" },
-    ]);
     await settle(t);
     const firstNonce = t.logic.state.forwardedShareNonce;
     expect(t.scriptsFor("main")).toHaveLength(1);
@@ -298,77 +319,20 @@ describe("WelcomeScreenLogic forwarded share payload", () => {
     expect(t.scriptsFor("main")[0]).toContain(`"nonce":"${firstNonce}"`);
     expect(
       t.viewModel().webViewInjectedJavaScriptBeforeContentLoaded,
-    ).toContain("https://example.com/z");
-    // A reload of the page does not repeat the same payload.
-    t.logic.operations.openDashboardInMainWebView();
+    ).toContain("data:image/png;base64,AAA");
+    // A new load of a Memex page does not repeat the same payload.
+    t.openPage("http://127.0.0.1:3000/settings");
+    await settle(t);
+    expect(t.logic.state.isWebViewLoaded).toBe(false);
     loadMain(t);
     await settle(t);
+    expect(t.logic.state.isWebViewLoaded).toBe(true);
     expect(t.scriptsFor("main")).toHaveLength(1);
-    t.logic.operations.forwardSharedItems([
-      { kind: "url", value: "https://example.com/z" },
-    ]);
+    await t.receive(fileShare("b.png"));
+    loadMain(t);
     await settle(t);
     expect(t.logic.state.forwardedShareNonce).not.toBe(firstNonce);
     expect(t.scriptsFor("main")).toHaveLength(2);
     expect(t.scriptsFor("child")).toEqual([]);
-  });
-
-  it("waits for the main web view and sends nothing for an empty list", async () => {
-    const t = await setup({ inputs: { searchParams: {} } });
-    t.logic.operations.forwardSharedItems([
-      { kind: "url", value: "https://example.com/z" },
-    ]);
-    await settle(t);
-    expect(t.scriptsFor("main")).toEqual([]);
-    loadMain(t);
-    await settle(t);
-    expect(t.scriptsFor("main")).toHaveLength(1);
-    t.logic.operations.forwardSharedItems([]);
-    await settle(t);
-    expect(t.scriptsFor("main")).toHaveLength(1);
-    expect(t.logic.state.forwardedShareItems).toEqual([]);
-  });
-
-  it("saves an image URL for the dashboard", async () => {
-    const t = await setup();
-    const save = vi
-      .spyOn(t.app.services.welcomeCloud, "saveSharedImageUrl")
-      .mockResolvedValue(cloudImage);
-    await expect(
-      t.logic.operations.saveSharedImageUrlForDashboard(
-        IMAGE_URL,
-        "placeholder-1",
-      ),
-    ).resolves.toEqual({ ...cloudImage, placeholderId: "placeholder-1" });
-    save.mockResolvedValue(null);
-    await expect(
-      t.logic.operations.saveSharedImageUrlForDashboard(
-        IMAGE_URL,
-        "placeholder-2",
-      ),
-    ).resolves.toEqual({
-      kind: "url",
-      value: IMAGE_URL,
-      placeholderId: "placeholder-2",
-    });
-  });
-
-  it("rejects an image upload that ends under another account", async () => {
-    const t = await setup();
-    const upload = deferred<Awaited<ImageUpload>>();
-    vi.spyOn(t.app.services.welcomeCloud, "saveSharedImageUrl").mockReturnValue(
-      upload.promise,
-    );
-    const result = t.logic.operations.saveSharedImageUrlForDashboard(
-      IMAGE_URL,
-      "p",
-    );
-    const rejection = expect(result).rejects.toThrow(
-      "Your sign-in changed. Share the image again.",
-    );
-    await settle(t);
-    await t.signIn("u2");
-    upload.resolve(cloudImage);
-    await rejection;
   });
 });

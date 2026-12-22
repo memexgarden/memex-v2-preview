@@ -230,23 +230,32 @@ describe("WelcomeScreenLogic share startup", () => {
     expect(t.onInitialPresentationReady).toHaveBeenCalledTimes(1);
   });
 
-  it("returns to the share URL on back, and arms that again when the window changes", async () => {
-    const t = await setup({
-      inputs: { searchParams: { dataUrl: "https://example.com/r" } },
+  it("returns to the dashboard on back from the share URL, and arms that again when the window changes", async () => {
+    const url = "https://example.com/r";
+    const t = await setup({ inputs: { searchParams: { dataUrl: url } } });
+    const mainGoBacks = () =>
+      t.webViewCalls.filter(
+        (call) => call.surface === "main" && call.method === "goBack",
+      ).length;
+    // The page has no history, but the app can go back to the dashboard.
+    t.viewModel().handleChildNavigationStateChange({
+      url,
+      title: "",
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      lockIdentifier: 0,
+      navigationType: "other",
     });
-    const canGoBack = () =>
-      t.logic.operations.buildChildNavigationStateForContentScript({
-        type: "MEMEX_MOBILE_BROWSER_NAVIGATION_STATE",
-        url: "https://example.com/r",
-        canGoBack: false,
-        canGoForward: false,
-      } as never).canGoBack;
-    expect(canGoBack()).toBe(true);
-    t.logic.operations.handleSavePageReturnToSourceApp();
-    expect(canGoBack()).toBe(false);
-    // The launch inputs still hold the share, so a resize arms it again.
+    expect(t.scriptsFor("child").at(-1)).toContain('"canGoBack":true');
+    t.viewModel().returnToDashboardFromSaveOverlay();
+    t.goBack();
+    expect(mainGoBacks()).toBe(1);
+    // The launch inputs still hold the share, so a resize arms it again:
+    // the app handles back itself.
     await t.receive({ windowDimensions: FRESH_DIMENSIONS });
-    expect(canGoBack()).toBe(true);
+    t.goBack();
+    expect(mainGoBacks()).toBe(1);
   });
 
   it("skips the page tools and loads the dashboard for an Instagram post", async () => {
@@ -422,7 +431,7 @@ describe("WelcomeScreenLogic share intent handling", () => {
     const t = await setup();
     await t.receive({ searchParams: { dataUrl: url } });
     expect(t.logic.state.sharedSavePage).toMatchObject({ url });
-    t.logic.operations.returnToDashboardFromSaveOverlay();
+    t.viewModel().returnToDashboardFromSaveOverlay();
     expect(t.logic.state.sharedSavePage).toBeNull();
     await t.receive({
       searchParams: { dataUrl: url },

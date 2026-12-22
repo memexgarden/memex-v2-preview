@@ -138,12 +138,12 @@ describe("WelcomeScreenLogic main web view", () => {
       await setupDashboard();
       sendReady();
       const loadedState = { ...t.logic.state };
-      t.logic.operations.ensureDashboardInMainWebView();
+      t.logic.ensureDashboardInMainWebView();
       expect(t.logic.state).toEqual(loadedState);
 
       openViewerInMainView();
       expect(t.logic.state.currentWebViewUrl).toBe(`${ORIGIN}/viewer?id=1`);
-      t.logic.operations.ensureDashboardInMainWebView();
+      t.logic.ensureDashboardInMainWebView();
 
       expect(t.logic.state).toEqual({
         ...loadedState,

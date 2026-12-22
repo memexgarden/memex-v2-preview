@@ -129,7 +129,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
 
     it("requires a session", async () => {
       t = await setup();
-      await expect(t.logic.operations.getSavedPageContext()).rejects.toThrow(
+      await expect(t.logic.getSavedPageContext()).rejects.toThrow(
         "Sign in to edit your saved link.",
       );
     });
@@ -140,7 +140,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
       const session = makeSession("user-1");
       await signIn(t, session);
 
-      await expect(t.logic.operations.getSavedPageContext()).resolves.toEqual({
+      await expect(t.logic.getSavedPageContext()).resolves.toEqual({
         authSession: session,
         userId: "user-1",
         apiUrl: API_ORIGIN,
@@ -159,7 +159,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
       const refresh = refreshAuthSession(t).mockResolvedValue(refreshed);
       await signIn(t, expiring);
 
-      const context = await t.logic.operations.getSavedPageContext();
+      const context = await t.logic.getSavedPageContext();
 
       expect(refresh).toHaveBeenCalledWith(expiring);
       expect(context.authSession).toEqual(refreshed);
@@ -176,7 +176,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
       refreshAuthSession(t).mockResolvedValue(makeSession("user-2"));
       await signIn(t, expiring);
 
-      await expect(t.logic.operations.getSavedPageContext()).rejects.toThrow(
+      await expect(t.logic.getSavedPageContext()).rejects.toThrow(
         "Your sign-in changed. Try the action again.",
       );
       expect(t.app.globalLogic.plugins.auth.state.currentAuthSession).toEqual(
@@ -198,7 +198,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
       });
       await signIn(t, expiring);
 
-      const context = await t.logic.operations.getSavedPageContext();
+      const context = await t.logic.getSavedPageContext();
 
       expect(context.authSession).toEqual(replacement);
       expect(t.app.globalLogic.plugins.auth.state.currentAuthSession).toEqual(
@@ -234,7 +234,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
 
       cloudSave.mockResolvedValue(receipt);
       const stateBeforeRetry = { ...t.logic.state };
-      await t.logic.operations.retryQueuedSave("q1");
+      await t.logic.retryQueuedSave("q1");
       await settle(t);
 
       expect(cloudSave).toHaveBeenCalledTimes(2);
@@ -351,7 +351,7 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
 
       // The reader opens only when the page runtime is ready.
       const stateBeforeOpen = { ...t.logic.state };
-      t.logic.operations.openSavedPageReader();
+      t.logic.openSavedPageReader();
       expect(t.logic.state).toEqual(stateBeforeOpen);
     });
 
@@ -362,14 +362,10 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
         sharedSavePage: { id: "share-1", url },
       });
 
-      expect(t.logic.operations.canAnnotateSharedPage(t.logic.state)).toBe(
-        false,
-      );
+      expect(t.logic.canAnnotateSharedPage(t.logic.state)).toBe(false);
+      expect(t.logic.canAnnotateSharedPage(withPage(ARTICLE_URL))).toBe(true);
       expect(
-        t.logic.operations.canAnnotateSharedPage(withPage(ARTICLE_URL)),
-      ).toBe(true);
-      expect(
-        t.logic.operations.canAnnotateSharedPage(
+        t.logic.canAnnotateSharedPage(
           withPage("https://www.instagram.com/p/ABC123/"),
         ),
       ).toBe(false);

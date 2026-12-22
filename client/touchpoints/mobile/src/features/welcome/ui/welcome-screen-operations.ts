@@ -8,30 +8,13 @@ import type {
   WebViewOpenWindowEvent,
   WebViewRenderProcessGoneEvent,
 } from "react-native-webview/lib/WebViewTypes";
-import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import {
-  type MobileBrowserNavigationStateMessage,
-  type MobileImageFullscreenRequestMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
-import {
-  MOBILE_SAVE_URL_SENT_PILL_MS,
-  SaveUrlRequestState,
-} from "../utils/save-url-request-values";
-import { MobileBrowserWebViewSurface } from "../utils/web-view-state-types";
-import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
-import type {
-  WelcomeScreenState,
-  ForwardedImageShare,
-} from "./welcome-screen-state";
 import { setImageFullscreenState } from "./welcome-screen-state-updates";
-import { syncShellThemeToWebViews } from "./web-view-surface-scripts";
 import { switchToDefaultInstance } from "./native-bridge-requests";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   returnToDashboardFromSaveFailure,
   returnToDashboardFromSaveOverlay,
   resumeSaveQueue,
-  scheduleSaveUrlSentPillDismiss,
 } from "./save-url-requests";
 import {
   handleSidebarNavigationStateChange,
@@ -41,10 +24,6 @@ import {
   handleSidebarWebViewMessage,
   handleSidebarWebViewRenderProcessGone,
 } from "./sidebar-web-view-events";
-import {
-  openDashboardForForwardedShareFiles,
-  openSharedUrlImmediately,
-} from "./native-share-intent";
 import { retryQueuedSave } from "./link-save-queue-connection";
 import {
   createSaveUrlTopUpTask,
@@ -52,7 +31,6 @@ import {
   runSaveUrlSupportTask,
 } from "./save-url-failure-actions";
 import { handleWebViewMessage } from "./main-web-view-messages";
-import { handleMobileBackNavigationRequest } from "./back-navigation";
 import {
   handleMainWebViewError,
   handleMainWebViewHttpError,
@@ -79,58 +57,20 @@ import {
   handleAuthWebViewNavigationStateChange,
   handleAuthWebViewOpenWindow,
 } from "./auth-web-view-events";
+import { handleOAuthOverlayShouldStartLoad } from "./native-oauth-callbacks";
 import {
-  handleIncomingOAuthCallbackUrl,
-  handleOAuthOverlayCallback,
-  handleOAuthOverlayShouldStartLoad,
-  handlePendingExternalOAuthCallback,
-} from "./native-oauth-callbacks";
-import {
-  closeOAuthOverlay,
   handleOAuthOverlayClose,
   handleOAuthOverlayError,
 } from "./native-oauth-results";
-import { saveSharedImageUrlForDashboard } from "./image-share";
-import { forwardSharedItems } from "./forwarded-share-payload";
 import {
   canAnnotateSharedPage,
-  finishNativeShareSaveRequest,
   getSavedPageContext,
-  handleSavePageReturnToSourceApp,
   openSavedPageReader,
-  scheduleNativeShareSaveReturn,
-  startNativeShareSaveRequest,
 } from "./native-share-save";
-import {
-  closeAuthWebView,
-  completeAuthWebViewSignIn,
-  hasRecentlyAcceptedAuthSession,
-  openAuthWebView,
-  shouldIgnoreStaleEmptyAuthSessionSync,
-  shouldKeepNativeSessionDuringAuthSettle,
-  shouldSuppressAuthPromptForNativeSession,
-} from "./auth-prompt";
-import { updateMobileActionSidebarVisibility } from "./action-sidebar-visibility";
-import {
-  closeChildWebView,
-  handleChildBackNavigationRequest,
-  openFailedPageInBrowser,
-  openUrlInChildWebView,
-} from "./child-web-view-page";
-import {
-  ensureDashboardInMainWebView,
-  handleImageFullscreenRequest,
-  openDashboardInMainWebView,
-  openUrlInMainWebView,
-} from "./main-web-view-navigation";
-import {
-  prepareChildRuntimeForUrl,
-  refreshMobileContentScriptForChildUrl,
-} from "./child-content-script-source";
-import {
-  buildChildNavigationStateForContentScript,
-  injectMobileContentScriptIntoChildWebView,
-} from "./child-content-script-injection";
+import { closeAuthWebView } from "./auth-prompt";
+import { openFailedPageInBrowser } from "./child-web-view-page";
+import { ensureDashboardInMainWebView } from "./main-web-view-navigation";
+
 /** The task runner of the Logic, for the operations that record their progress in state. */
 export type WelcomeScreenTaskRunner = (
   name: "openSaveUrlTopUp" | "openSaveUrlSupport" | "returnToDefaultInstance",
@@ -138,7 +78,7 @@ export type WelcomeScreenTaskRunner = (
 ) => Promise<void>;
 
 /**
- * The operations that the view model and callers outside the Logic use.
+ * The operations that the view model and the saved page screen use.
  * Made once for each Logic, so every entry keeps its identity. Each entry
  * gives the context of the Logic to one operation function.
  */
@@ -172,18 +112,11 @@ export const createWelcomeScreenOperations = ({
     handleSidebarWebViewRenderProcessGone: (
       event: WebViewRenderProcessGoneEvent,
     ) => handleSidebarWebViewRenderProcessGone(ctx, event),
-    openDashboardForForwardedShareFiles: () =>
-      openDashboardForForwardedShareFiles(ctx),
-    openSharedUrlImmediately: (url: string) =>
-      openSharedUrlImmediately(ctx, url),
     retryQueuedSave: (id: string) => retryQueuedSave(ctx, id),
     resumeSaveQueue: () => resumeSaveQueue(ctx),
     retryFailedSaveUrlRequest: () => retryFailedSaveUrlRequest(ctx),
     handleWebViewMessage: (event: WebViewMessageEvent) =>
       handleWebViewMessage(ctx, event),
-    handleMobileBackNavigationRequest: (
-      options: { consumeUnhandled?: boolean } = {},
-    ) => handleMobileBackNavigationRequest(ctx, options),
     handleWebViewLoadEnd: (event: WebViewNavigationEvent | WebViewErrorEvent) =>
       handleWebViewLoadEnd(ctx, event),
     handleNavigationStateChange: (navigationState: WebViewNavigation) =>
@@ -228,100 +161,21 @@ export const createWelcomeScreenOperations = ({
     ) => handleAuthWebViewNavigationStateChange(ctx, navigationState),
     handleAuthShouldStartLoad: (request: ShouldStartLoadRequest) =>
       handleAuthShouldStartLoad(ctx, request),
-    handleOAuthOverlayCallback: (callbackUrl: string) =>
-      handleOAuthOverlayCallback(ctx, callbackUrl),
-    handlePendingExternalOAuthCallback: (callbackUrl: string) =>
-      handlePendingExternalOAuthCallback(ctx, callbackUrl),
-    handleIncomingOAuthCallbackUrl: (callbackUrl: string) =>
-      handleIncomingOAuthCallbackUrl(ctx, callbackUrl),
     handleOAuthOverlayShouldStartLoad: (request: ShouldStartLoadRequest) =>
       handleOAuthOverlayShouldStartLoad(ctx, request),
-    closeOAuthOverlay: (error?: string) => closeOAuthOverlay(ctx, error),
     handleOAuthOverlayClose: () => handleOAuthOverlayClose(ctx),
     handleOAuthOverlayError: (description: string) =>
       handleOAuthOverlayError(ctx, description),
-    saveSharedImageUrlForDashboard: (
-      url: string,
-      placeholderId: string,
-      share?: ForwardedImageShare,
-    ) => saveSharedImageUrlForDashboard(ctx, url, placeholderId, share),
-    forwardSharedItems: (
-      sharedItems: MobileSharedPayloadItem[],
-      imageShare: ForwardedImageShare | null = null,
-    ) => forwardSharedItems(ctx, sharedItems, imageShare),
-    scheduleNativeShareSaveReturn: () => scheduleNativeShareSaveReturn(ctx),
-    finishNativeShareSaveRequest: (params: {
-      requestId: string;
-      errorMessage?: string;
-      errorCode?: string;
-      lifecycle?: { request: SaveUrlRequestState; signal: AbortSignal };
-    }) => finishNativeShareSaveRequest(ctx, params),
-    startNativeShareSaveRequest: (url: string) =>
-      startNativeShareSaveRequest(ctx, url),
     getSavedPageContext: () => getSavedPageContext(ctx),
     openSavedPageReader: () => openSavedPageReader(ctx),
-    canAnnotateSharedPage: (state: Readonly<WelcomeScreenState>) => {
-      return canAnnotateSharedPage(state);
-    },
-    handleSavePageReturnToSourceApp: () => handleSavePageReturnToSourceApp(ctx),
-    completeAuthWebViewSignIn: (session: AuthSessionPayload) =>
-      completeAuthWebViewSignIn(ctx, session),
-    hasRecentlyAcceptedAuthSession: () => hasRecentlyAcceptedAuthSession(ctx),
-    shouldKeepNativeSessionDuringAuthSettle: () =>
-      shouldKeepNativeSessionDuringAuthSettle(ctx),
-    shouldSuppressAuthPromptForNativeSession: (reason?: string) =>
-      shouldSuppressAuthPromptForNativeSession(ctx, reason),
-    shouldIgnoreStaleEmptyAuthSessionSync: (reason?: string) =>
-      shouldIgnoreStaleEmptyAuthSessionSync(ctx, reason),
-    openAuthWebView: (
-      reason?: string,
-      openerSurface: MobileBrowserWebViewSurface = "main",
-    ) => openAuthWebView(ctx, reason, openerSurface),
+    canAnnotateSharedPage,
     closeAuthWebView: () => closeAuthWebView(ctx),
-    scheduleSaveUrlSentPillDismiss: (
-      id: string,
-      delayMs = MOBILE_SAVE_URL_SENT_PILL_MS,
-    ) => scheduleSaveUrlSentPillDismiss(ctx, id, delayMs),
     returnToDashboardFromSaveFailure: () =>
       returnToDashboardFromSaveFailure(ctx),
     returnToDashboardFromSaveOverlay: () =>
       returnToDashboardFromSaveOverlay(ctx),
-    updateMobileActionSidebarVisibility: (isVisible: boolean) =>
-      updateMobileActionSidebarVisibility(ctx, isVisible),
-    openUrlInChildWebView: (
-      url: string,
-      options: {
-        savedUrl?: string;
-        selectorId?: string;
-      } = {},
-    ) => openUrlInChildWebView(ctx, url, options),
-    closeChildWebView: () => closeChildWebView(ctx),
-    handleChildBackNavigationRequest: () =>
-      handleChildBackNavigationRequest(ctx),
     openFailedPageInBrowser: () => openFailedPageInBrowser(ctx),
-    openUrlInMainWebView: (
-      requestedUrl: string,
-      options: {
-        returnToDashboard?: boolean;
-      } = {},
-    ) => openUrlInMainWebView(ctx, requestedUrl, options),
-    openDashboardInMainWebView: () => openDashboardInMainWebView(ctx),
     ensureDashboardInMainWebView: () => ensureDashboardInMainWebView(ctx),
-    handleImageFullscreenRequest: (
-      message: MobileImageFullscreenRequestMessage,
-    ) => handleImageFullscreenRequest(ctx, message),
-    refreshMobileContentScriptForChildUrl: (url: string) =>
-      refreshMobileContentScriptForChildUrl(ctx, url),
-    prepareChildRuntimeForUrl: (url: string) =>
-      prepareChildRuntimeForUrl(ctx, url),
-    injectMobileContentScriptIntoChildWebView: (
-      url: string | null | undefined,
-      documentId: string,
-    ) => injectMobileContentScriptIntoChildWebView(ctx, url, documentId),
-    buildChildNavigationStateForContentScript: (
-      message: MobileBrowserNavigationStateMessage,
-    ) => buildChildNavigationStateForContentScript(ctx, message),
-    syncShellThemeToWebViews: () => syncShellThemeToWebViews(ctx),
     /** Return to the default deployment from the main web view failure screen. */
     returnToDefaultInstance: () =>
       runTask("returnToDefaultInstance", () => switchToDefaultInstance(ctx)),

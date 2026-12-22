@@ -55,6 +55,19 @@ const signedOut = async (t: Test) => {
 const mainMessage = (t: Test, data: unknown, url = `${ORIGIN}/dashboard`) =>
   t.viewModel().handleWebViewMessage(webViewMessage(url, data));
 const nav = (url: string) => ({ url }) as unknown as WebViewNavigation;
+/** The sidebar next to an open website asks for a sign-in. */
+const requireAuthFromSidebar = (t: Test, reason?: string) => {
+  const vm = t.viewModel();
+  vm.handleSidebarNavigationStateChange(nav(vm.sidebarViewUrl));
+  vm.handleSidebarWebViewMessage(
+    webViewMessage(`${ORIGIN}/sidebar`, authRequired(reason)),
+  );
+};
+const sessionSync = (session: AuthSessionPayload | null, reason?: string) => ({
+  type: "MEMEX_MOBILE_AUTH_SESSION_SYNC",
+  session,
+  reason,
+});
 const authRequired = (reason?: string) => ({
   type: "MEMEX_MOBILE_AUTH_REQUIRED",
   reason,
@@ -95,7 +108,7 @@ describe("auth prompt requests", () => {
 
   it("ignores auth required from the child view", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(OTHER_SITE);
+    t.openPage(OTHER_SITE);
     await signedOut(t);
     t.viewModel().closeAuthWebView();
     const initial = { ...t.logic.state };
@@ -107,7 +120,7 @@ describe("auth prompt requests", () => {
 
   it("opens the prompt for an auth required message of the sidebar view", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(OTHER_SITE);
+    t.openPage(OTHER_SITE);
     await signedOut(t);
     expect(t.logic.state.authWebViewState).toEqual(
       openedAuth("child", "child-webview-missing-shell-session"),
@@ -156,8 +169,8 @@ describe("auth prompt requests", () => {
 
   it("holds a sidebar request ahead of the missing child session prompt", async () => {
     const t = await setup();
-    t.logic.operations.openUrlInChildWebView(OTHER_SITE);
-    t.logic.operations.openAuthWebView("held", "sidebar");
+    t.openPage(OTHER_SITE);
+    requireAuthFromSidebar(t, "held");
     await signedOut(t);
     expect(t.logic.state.authWebViewState).toEqual(
       openedAuth("sidebar", "held"),
@@ -167,7 +180,7 @@ describe("auth prompt requests", () => {
   it("opens the prompt when the child view has no usable session", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.operations.openUrlInChildWebView(OTHER_SITE);
+    t.openPage(OTHER_SITE);
     await t.flush();
     expect(t.logic.state.authWebViewState).toEqual(
       openedAuth("child", "child-webview-missing-shell-session"),
@@ -178,7 +191,7 @@ describe("auth prompt requests", () => {
     const t = await setup();
     auth(t).setNativeAuthSession(sessionNoUser);
     await t.flush();
-    t.logic.operations.openUrlInChildWebView(OTHER_SITE);
+    t.openPage(OTHER_SITE);
     await t.flush();
     expect(t.logic.state.authWebViewState).toBeNull();
   });
@@ -237,8 +250,9 @@ describe("auth prompt guards", () => {
   it("ignores a second request while the prompt is open", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.operations.openAuthWebView("first", "main");
-    t.logic.operations.openAuthWebView("second", "sidebar");
+    t.requireAuth("first");
+    t.openPage(OTHER_SITE);
+    requireAuthFromSidebar(t, "second");
     expect(t.logic.state.authWebViewState).toEqual(openedAuth("main", "first"));
   });
 
@@ -246,7 +260,7 @@ describe("auth prompt guards", () => {
     const t = await setup();
     auth(t).setNativeAuthSession(sessionNoUser);
     await t.flush();
-    t.logic.operations.openAuthWebView("x");
+    t.requireAuth("x");
     expect(t.logic.state.authWebViewState).toBeNull();
   });
 
@@ -254,36 +268,40 @@ describe("auth prompt guards", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(1_000_000);
     const t = await setup();
-    await signedOut(t);
-    t.logic.operations.completeAuthWebViewSignIn(sessionNoUser);
-    t.logic.operations.openAuthWebView("soon");
+    /** The page signs in, then native loses the session at once. */
+    const signInAndLoseSession = async () => {
+      mainMessage(t, sessionSync(sessionNoUser));
+      auth(t).setNativeAuthSession(null);
+      await t.flush();
+    };
+    await signInAndLoseSession();
+    t.requireAuth("soon");
     expect(t.logic.state.authWebViewState).toBeNull();
     vi.setSystemTime(1_003_999);
-    t.logic.operations.openAuthWebView("soon");
+    t.requireAuth("soon");
     expect(t.logic.state.authWebViewState).toBeNull();
     vi.setSystemTime(1_004_000);
-    t.logic.operations.openAuthWebView("later");
+    t.requireAuth("later");
     expect(t.logic.state.authWebViewState).toEqual(openedAuth("main", "later"));
-    t.logic.operations.closeAuthWebView();
-    t.logic.operations.completeAuthWebViewSignIn(sessionNoUser);
-    t.logic.operations.openAuthWebView(
-      "sidebar-runtime-invalid-auth-session",
-      "sidebar",
-    );
+    t.viewModel().closeAuthWebView();
+    await signInAndLoseSession();
+    t.openPage(OTHER_SITE);
+    requireAuthFromSidebar(t, "sidebar-runtime-invalid-auth-session");
     expect(t.logic.state.authWebViewState).toEqual(
       openedAuth("sidebar", "sidebar-runtime-invalid-auth-session"),
     );
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(false);
+    // The invalid session also ended the 4 s window.
+    t.viewModel().closeAuthWebView();
+    t.requireAuth("again");
+    expect(t.logic.state.authWebViewState).toEqual(openedAuth("main", "again"));
   });
 
   it("clears the native session when an invalid session reason opens the prompt", async () => {
     const t = await setup();
     auth(t).setNativeAuthSession(sessionNoUser);
     await t.flush();
-    t.logic.operations.openAuthWebView(
-      "sidebar-runtime-invalid-auth-session",
-      "sidebar",
-    );
+    t.openPage(OTHER_SITE);
+    requireAuthFromSidebar(t, "sidebar-runtime-invalid-auth-session");
     expect(auth(t).state.currentAuthSession).toBeNull();
     expect(t.logic.state.authWebViewState).toEqual(
       openedAuth("sidebar", "sidebar-runtime-invalid-auth-session"),
@@ -294,67 +312,45 @@ describe("auth prompt guards", () => {
     const t = await setup();
     auth(t).setNativeAuthSession(sessionWithUser);
     await t.flush();
-    expect(t.logic.operations.shouldKeepNativeSessionDuringAuthSettle()).toBe(
-      true,
-    );
-    expect(t.logic.operations.shouldSuppressAuthPromptForNativeSession()).toBe(
-      true,
-    );
-    expect(
-      t.logic.operations.shouldSuppressAuthPromptForNativeSession(
-        "sidebar-runtime-invalid-auth-session",
-      ),
-    ).toBe(true);
-    expect(
-      t.logic.operations.shouldSuppressAuthPromptForNativeSession("other"),
-    ).toBe(false);
-    expect(t.logic.operations.shouldIgnoreStaleEmptyAuthSessionSync()).toBe(
-      true,
-    );
-    expect(
-      t.logic.operations.shouldIgnoreStaleEmptyAuthSessionSync("other"),
-    ).toBe(false);
-    t.logic.operations.openAuthWebView("sidebar-runtime-invalid-auth-session");
-    expect(t.logic.state.authWebViewState).toBeNull();
-    expect(auth(t).state.currentAuthSession).toEqual(sessionWithUser);
+    for (const reason of [
+      undefined,
+      "sidebar-runtime-invalid-auth-session",
+      "other",
+    ]) {
+      t.requireAuth(reason);
+      expect(t.logic.state.authWebViewState).toBeNull();
+      expect(auth(t).state.currentAuthSession).toEqual(sessionWithUser);
+    }
   });
 
-  it("does not keep a native session without a user after the settle time", async () => {
+  it("keeps a native session without a user only for the settle time", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(2_000_000);
     const t = await setup();
-    expect(t.logic.operations.shouldKeepNativeSessionDuringAuthSettle()).toBe(
-      false,
-    );
-    auth(t).setNativeAuthSession(sessionNoUser);
-    t.logic.operations.completeAuthWebViewSignIn(sessionNoUser);
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(true);
-    expect(t.logic.operations.shouldKeepNativeSessionDuringAuthSettle()).toBe(
-      true,
-    );
+    mainMessage(t, sessionSync(sessionNoUser));
     vi.setSystemTime(2_014_999);
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(true);
+    mainMessage(t, sessionSync(null));
+    expect(auth(t).state.currentAuthSession).toEqual(sessionNoUser);
     vi.setSystemTime(2_015_000);
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(false);
-    expect(t.logic.operations.shouldKeepNativeSessionDuringAuthSettle()).toBe(
-      false,
-    );
-    expect(t.logic.operations.shouldIgnoreStaleEmptyAuthSessionSync()).toBe(
-      false,
-    );
+    mainMessage(t, sessionSync(null));
+    expect(auth(t).state.currentAuthSession).toBeNull();
   });
 
   it("closes the prompt for an auth required message when a session exists", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.operations.openAuthWebView("first");
+    t.requireAuth("first");
     auth(t).setNativeAuthSession(sessionNoUser);
     await t.flush();
     const initial = { ...t.logic.state };
     expect(initial.authWebViewState).not.toBeNull();
     mainMessage(t, authRequired("again"));
     expect(t.logic.state).toEqual({ ...initial, authWebViewState: null });
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(true);
+    // The known session counts as accepted: a request right after it waits.
+    auth(t).setNativeAuthSession(null);
+    await t.flush();
+    t.requireAuth("soon");
+    expect(t.logic.state.authWebViewState).toBeNull();
   });
 
   it("opens the prompt again for an invalid session even with a session", async () => {
@@ -367,29 +363,14 @@ describe("auth prompt guards", () => {
     );
     expect(auth(t).state.currentAuthSession).toBeNull();
   });
-
-  it("clears the settle window and the prompt after a sign in", async () => {
-    const t = await setup();
-    await signedOut(t);
-    t.logic.operations.openAuthWebView("x");
-    t.logic.operations.completeAuthWebViewSignIn(sessionNoUser);
-    expect(t.logic.state.authWebViewState).toBeNull();
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(true);
-  });
 });
 
 describe("main view session sync", () => {
-  const sync = (session: AuthSessionPayload | null, reason?: string) => ({
-    type: "MEMEX_MOBILE_AUTH_SESSION_SYNC",
-    session,
-    reason,
-  });
-
   it("stores a synced session and closes the prompt", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.operations.openAuthWebView("x");
-    mainMessage(t, sync(sessionWithUser));
+    t.requireAuth("x");
+    mainMessage(t, sessionSync(sessionWithUser));
     expect(auth(t).state.currentAuthSession).toEqual(sessionWithUser);
     expect(t.logic.state.authWebViewState).toBeNull();
     expect(t.logic.state.hasResolvedInitialAuthState).toBe(true);
@@ -398,16 +379,16 @@ describe("main view session sync", () => {
   it("ignores an empty sync while the native session of a user is kept", async () => {
     const t = await setup();
     auth(t).setNativeAuthSession(sessionWithUser);
-    mainMessage(t, sync(null));
+    mainMessage(t, sessionSync(null));
     expect(auth(t).state.currentAuthSession).toEqual(sessionWithUser);
-    mainMessage(t, sync(null, "signed-out"));
+    mainMessage(t, sessionSync(null, "signed-out"));
     expect(auth(t).state.currentAuthSession).toBeNull();
   });
 
   it("applies an empty sync when no session is kept", async () => {
     const t = await setup();
     await signedOut(t);
-    mainMessage(t, sync(null));
+    mainMessage(t, sessionSync(null));
     expect(auth(t).state.currentAuthSession).toBeNull();
     expect(t.logic.state.hasResolvedInitialAuthState).toBe(true);
   });

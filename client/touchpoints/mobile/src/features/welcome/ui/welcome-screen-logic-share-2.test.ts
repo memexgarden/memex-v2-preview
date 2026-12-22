@@ -1,8 +1,10 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import { MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 import {
   emptyShareIntent,
   setupWelcomeScreenTest,
+  webViewMessage,
 } from "./test-welcome-screen-setup";
 
 const NOW = Date.parse("2026-03-01T10:00:00Z");
@@ -166,7 +168,7 @@ describe("WelcomeScreenLogic native share save flow", () => {
     const t = await shared();
     t.sendLink.mockResolvedValue(SAVE_RECEIPT);
     await t.receive(urlShare(url));
-    t.viewModel().handleSavePageReturnToSourceApp();
+    t.viewModel().returnToDashboardFromSaveOverlay();
     expect(t.logic.state).toMatchObject({
       currentWebViewUrl: DASHBOARD,
       sharedSavePage: null,
@@ -222,59 +224,24 @@ describe("WelcomeScreenLogic native share save flow", () => {
     ]);
   });
 
-  it("reports a failed save to the sidebar and records the failure", async () => {
+  it("retries a share that could not be stored", async () => {
     const t = await shared();
+    vi.spyOn(t.app.storage.asyncStorage, "setItem").mockRejectedValueOnce(
+      new Error("disk full"),
+    );
     await t.receive(urlShare(url));
-    const requestId = t.logic.state.sharedSavePage?.requestId ?? "";
-    t.logic.operations.finishNativeShareSaveRequest({
-      requestId: "unknown-request",
-      errorMessage: "ignored",
-    });
-    expect(t.webViewCalls).toEqual([]);
-    t.logic.operations.finishNativeShareSaveRequest({
-      requestId,
-      errorMessage: "Out of credits",
-      errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS",
-    });
-    expect(t.logic.state).toMatchObject({
-      nativeShareSavePageLoadingState: null,
-      saveUrlRequestFailureState: {
-        requestId,
-        url,
-        errorMessage: "Out of credits",
-        errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS",
-      },
-      childWebViewState: {
-        saveRequestUrl: url,
-        saveRequestSource: "native-share",
-      },
-    });
-    expect(t.viewModel().isOutOfCreditsSaveFailure).toBe(true);
-    expect(t.scriptsFor("sidebar")).toHaveLength(1);
-    expect(t.scriptsFor("sidebar")[0]).toContain('"ok":false');
-    expect(t.scriptsFor("sidebar")[0]).toContain("Out of credits");
-    // A request finishes once.
-    t.logic.operations.finishNativeShareSaveRequest({
-      requestId,
-      errorMessage: "again",
-    });
-    expect(t.webViewCalls).toHaveLength(1);
-    expect(t.capturedErrors()).toEqual([new Error("Out of credits")]);
-  });
-
-  it("does not retry from the failure screen while the share stays queued", async () => {
-    const t = await shared();
-    await t.receive(urlShare(url));
-    const requestId = t.logic.state.sharedSavePage?.requestId ?? "";
-    t.logic.operations.finishNativeShareSaveRequest({
-      requestId,
-      errorMessage: "failed",
-    });
-    const failed = { ...t.logic.state };
+    expect(t.logic.state.saveUrlRequestFailureState).toMatchObject({ url });
     t.viewModel().retryFailedSaveUrlRequest();
     await settle(t);
-    // The share page still counts as queued, so the retry returns at once.
-    expect(t.logic.state).toEqual(failed);
+    expect(t.logic.state).toMatchObject({
+      sharedSavePage: { url, requestId: ID, queued: true },
+      nativeShareSavePageLoadingState: "saved",
+      saveUrlRequestFailureState: null,
+      linkSaveQueue: { items: [queued(url, "sending")] },
+    });
+    // The share is queued now: another retry has no failure to handle.
+    t.viewModel().retryFailedSaveUrlRequest();
+    await settle(t);
     expect(t.logic.state.linkSaveQueue.items).toHaveLength(1);
   });
 
@@ -330,44 +297,16 @@ describe("WelcomeScreenLogic native share save flow", () => {
     });
   });
 
-  it("saves a link without a share page and hides the saved overlay later", async () => {
-    const t = await setup();
-    await t.logic.operations.startNativeShareSaveRequest(
-      "https://example.com/direct",
-    );
-    await settle(t);
-    expect(t.logic.state).toMatchObject({
-      sharedSavePage: null,
-      nativeShareSavePageLoadingState: "saved",
-      childWebViewState: childFor("https://example.com/direct"),
-    });
-    t.logic.operations.scheduleNativeShareSaveReturn();
-    vi.advanceTimersByTime(2399);
-    expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
-    vi.advanceTimersByTime(1);
-    expect(t.logic.state.nativeShareSavePageLoadingState).toBeNull();
-  });
-
-  it("does not hide the saved overlay after cleanup, or while a share page is open", async () => {
+  it("keeps the saved overlay while a share page is open", async () => {
     const t = await shared();
     await t.receive(urlShare(url));
-    t.logic.operations.scheduleNativeShareSaveReturn();
+    t.viewModel().handleChildWebViewMessage(
+      webViewMessage(url, {
+        type: MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
+      }),
+    );
+    expect(t.logic.state.childWebViewState?.isRuntimeReady).toBe(true);
     vi.advanceTimersByTime(5000);
     expect(t.logic.state.nativeShareSavePageLoadingState).toBe("saved");
-    const t2 = await setup();
-    await t2.logic.operations.startNativeShareSaveRequest(url);
-    await settle(t2);
-    t2.logic.operations.scheduleNativeShareSaveReturn();
-    await t2.logic.cleanup();
-    vi.advanceTimersByTime(5000);
-    expect(t2.logic.state.nativeShareSavePageLoadingState).toBe("saved");
-  });
-
-  it("does not start a save without a session", async () => {
-    const t = await setup({ user: null });
-    const initial = { ...t.logic.state };
-    await t.logic.operations.startNativeShareSaveRequest(url);
-    expect(t.logic.state).toEqual(initial);
-    expect(t.sendLink).not.toHaveBeenCalled();
   });
 });

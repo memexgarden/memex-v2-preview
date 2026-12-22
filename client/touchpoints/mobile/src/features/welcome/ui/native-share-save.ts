@@ -37,7 +37,6 @@ import {
   handleSaveUrlRequestFailure,
   refreshNativeSaveSession,
   registerSaveUrlRequest,
-  returnToDashboardFromSaveOverlay,
 } from "./save-url-requests";
 import { openAuthWebView } from "./auth-prompt";
 
@@ -354,32 +353,3 @@ export function canAnnotateSharedPage(state: Readonly<WelcomeScreenState>) {
     !shouldSkipMobileSharePageTools(state.sharedSavePage.url)
   );
 }
-export const handleSavePageReturnToSourceApp = (
-  deps: Pick<
-    WelcomeScreenContext,
-    | "services"
-    | "globalLogic"
-    | "getInputs"
-    | "getState"
-    | "setState"
-    | "child"
-    | "main"
-    | "runtime"
-    | "save"
-  >,
-) => {
-  logMobileShareStartup("returning from native share save", {
-    platform: deps.services.nativeRuntime.platform,
-    savePageState: deps.getState().nativeShareSavePageLoadingState,
-    hasChildWebViewState: deps.getState().childWebViewState != null,
-    currentWebViewUrl: deps.getState().currentWebViewUrl,
-    globalHasAuthSession: deps.globalLogic.plugins.auth.state.hasAuthSession,
-    hasNativeAuthSession: getNativeAuthSession(deps) != null,
-    hasEffectiveNativeAuthSession: getEffectiveNativeAuthSession(deps) != null,
-  });
-  if (deps.save.nativeShareSaveReturnTimeout) {
-    clearTimeout(deps.save.nativeShareSaveReturnTimeout);
-    deps.save.nativeShareSaveReturnTimeout = null;
-  }
-  returnToDashboardFromSaveOverlay(deps);
-};

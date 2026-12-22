@@ -58,7 +58,7 @@ const openedAuth = (openerSurface: string, reason?: string) => ({
 describe("auth web view messages", () => {
   const open = async (t: Test) => {
     await signedOut(t);
-    t.logic.operations.openAuthWebView("x");
+    t.requireAuth("x");
     return { ...t.logic.state };
   };
 
@@ -111,16 +111,15 @@ describe("auth web view messages", () => {
     });
     expect(auth(t).state.currentAuthSession).toEqual(session);
     expect(t.logic.state.authWebViewState).toBeNull();
-    expect(t.logic.operations.hasRecentlyAcceptedAuthSession()).toBe(true);
+    // Right after a sign-in, a late request for a sign-in is dropped.
+    auth(t).setNativeAuthSession(null);
+    await t.flush();
+    t.requireAuth("late");
+    expect(t.logic.state.authWebViewState).toBeNull();
   });
 
   it("applies an empty session sync without the stale check", async () => {
     const t = await setup();
-    auth(t).setNativeAuthSession(sessionWithUser);
-    t.logic.operations.openAuthWebView("other-reason");
-    expect(t.logic.state.authWebViewState).toBeNull();
-    t.logic.operations.closeAuthWebView();
-    auth(t).setNativeAuthSession(null);
     await open(t);
     auth(t).setNativeAuthSession(sessionWithUser);
     authMessage(t, { type: "MEMEX_MOBILE_AUTH_SESSION_SYNC", session: null });
@@ -241,20 +240,20 @@ describe("auth web view navigation", () => {
   it("closes the prompt and allows a new request after it", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.operations.openAuthWebView("x");
+    t.requireAuth("x");
     t.viewModel().closeAuthWebView();
     expect(t.logic.state.authWebViewState).toBeNull();
-    t.logic.operations.openAuthWebView("y");
+    t.requireAuth("y");
     expect(t.logic.state.authWebViewState).toEqual(openedAuth("main", "y"));
   });
 
   it("uses a new prompt page for the trust check after a close", async () => {
     const t = await setup();
     await signedOut(t);
-    t.logic.operations.openAuthWebView("x");
+    t.requireAuth("x");
     t.viewModel().handleAuthWebViewNavigationStateChange(nav(OTHER_SITE));
     t.viewModel().closeAuthWebView();
-    t.logic.operations.openAuthWebView("y");
+    t.requireAuth("y");
     const vibrate = vi.spyOn(t.app.services.nativeInteraction, "vibrate");
     authMessage(t, { type: "MEMEX_MOBILE_VIBRATION_REQUEST", pattern: [1, 2] });
     expect(vibrate).toHaveBeenCalledExactlyOnceWith([1, 2]);

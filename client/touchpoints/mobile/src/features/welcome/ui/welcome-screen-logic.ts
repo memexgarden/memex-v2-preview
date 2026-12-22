@@ -79,10 +79,11 @@ export class WelcomeScreenLogic extends Logic<
    * The operations of the screen, made once. The view model handlers come
    * from here, so each one keeps its identity for the life of the Logic.
    */
-  readonly operations: WelcomeScreenOperations = createWelcomeScreenOperations({
-    ctx: this.ctx,
-    runTask: (name, task) => this.executeTask(name, task),
-  });
+  private readonly operations: WelcomeScreenOperations =
+    createWelcomeScreenOperations({
+      ctx: this.ctx,
+      runTask: (name, task) => this.executeTask(name, task),
+    });
   // The saved page screen in index.tsx takes these from the Logic.
   ensureDashboardInMainWebView = this.operations.ensureDashboardInMainWebView;
   retryQueuedSave = this.operations.retryQueuedSave;
@@ -270,10 +271,6 @@ export class WelcomeScreenLogic extends Logic<
       handleChildWebViewMessage: this.operations.handleChildWebViewMessage,
       handleChildWebViewRenderProcessGone:
         this.operations.handleChildWebViewRenderProcessGone,
-      handleChildBackNavigationRequest:
-        this.operations.handleChildBackNavigationRequest,
-      handleSavePageReturnToSourceApp:
-        this.operations.handleSavePageReturnToSourceApp,
       handleMainWebViewError: this.operations.handleMainWebViewError,
       handleMainWebViewHttpError: this.operations.handleMainWebViewHttpError,
       handleMainWebViewRenderProcessGone:
@@ -303,7 +300,6 @@ export class WelcomeScreenLogic extends Logic<
         this.operations.handleSidebarWebViewRenderProcessGone,
       handleWebViewLoadEnd: this.operations.handleWebViewLoadEnd,
       handleWebViewMessage: this.operations.handleWebViewMessage,
-      hasChildWebViewState: state.childWebViewState != null,
       isIosPlatform: isIosPlatform(this.ctx),
       isMainWebViewLoading: state.isMainWebViewLoading,
       isOutOfCreditsSaveFailure:
@@ -318,8 +314,6 @@ export class WelcomeScreenLogic extends Logic<
       mainWebViewUserAgent: getWebViewUserAgent(state.currentWebViewUrl),
       mobileActionSidebarVisible: state.mobileActionSidebarVisible,
       mobileShellBackground,
-      mobileShellColorTheme: deps.globalState.colorTheme,
-      mobileShellColorThemePreference: deps.globalState.colorThemePreference,
       mobileShellStatusBarStyle,
       oauthOverlayState: state.oauthOverlayState,
       openFailedPageInBrowser: this.operations.openFailedPageInBrowser,
@@ -337,11 +331,9 @@ export class WelcomeScreenLogic extends Logic<
       saveFailureTextPrimary: tokens.foreground,
       saveFailureTextSecondary: tokens.mutedForeground,
       saveUrlRequestFailureState: state.saveUrlRequestFailureState,
-      saveUrlSentPillState: state.saveUrlSentPillState,
       sidebarInjectedJavaScriptBeforeContentLoaded,
       sidebarViewUrl: sidebarViewUrl(this.ctx),
       sidebarWebViewUserAgent: getWebViewUserAgent(sidebarViewUrl(this.ctx)),
-      syncShellThemeToWebViews: this.operations.syncShellThemeToWebViews,
       webViewInjectedJavaScriptBeforeContentLoaded,
     };
   };

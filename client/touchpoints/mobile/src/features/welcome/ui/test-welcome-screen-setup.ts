@@ -1,9 +1,16 @@
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import type { ShareIntent } from "expo-share-intent";
+import { MOBILE_AUTH_REQUIRED_MESSAGE_TYPE } from "@app/common/features/auth/mobile-auth-session-bridge";
+import {
+  MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
+  MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
+} from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import { nativeTokensByColorTheme } from "~/features/core/ui/tokens";
 import { setupMobileAppTest } from "~/features/testing/setup";
 import { WelcomeScreenLogic } from "./welcome-screen-logic";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
+
+const DASHBOARD_PAGE = "http://127.0.0.1:3000/dashboard";
 
 export type WebViewSurfaceName = "main" | "child" | "auth" | "sidebar";
 
@@ -93,6 +100,19 @@ export async function setupWelcomeScreenTest(
     await logic.initialize();
   }
   let currentInputs = inputs;
+  const viewModel = () => {
+    const {
+      webViewRef: _webViewRef,
+      childWebViewRef: _childWebViewRef,
+      authWebViewRef: _authWebViewRef,
+      sidebarWebViewRef: _sidebarWebViewRef,
+      ...viewModelInputs
+    } = currentInputs;
+    return logic.getViewModel(viewModelInputs, logic.state);
+  };
+  /** A bridge message that the dashboard in the main web view sends. */
+  const sendFromDashboard = (data: unknown) =>
+    viewModel().handleWebViewMessage(webViewMessage(DASHBOARD_PAGE, data));
   return {
     app,
     logic,
@@ -115,16 +135,28 @@ export async function setupWelcomeScreenTest(
         )
         .map((call) => String(call.args[0])),
     /** The view model for the current inputs and state, as index.tsx reads it. */
-    viewModel: () => {
-      const {
-        webViewRef: _webViewRef,
-        childWebViewRef: _childWebViewRef,
-        authWebViewRef: _authWebViewRef,
-        sidebarWebViewRef: _sidebarWebViewRef,
-        ...viewModelInputs
-      } = currentInputs;
-      return logic.getViewModel(viewModelInputs, logic.state);
-    },
+    viewModel,
+    sendFromDashboard,
+    /** The dashboard asks for a page: a website opens in the website view. */
+    openPage: (
+      url: string,
+      options: { savedUrl?: string; selectorId?: string } = {},
+    ) =>
+      sendFromDashboard({
+        type: MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
+        url,
+        returnToDashboard: true,
+        ...options,
+      }),
+    /** The dashboard asks to go back, as its back button does. */
+    goBack: () =>
+      sendFromDashboard({
+        type: MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
+        command: "back",
+      }),
+    /** The dashboard asks for a sign-in. */
+    requireAuth: (reason?: string) =>
+      sendFromDashboard({ type: MOBILE_AUTH_REQUIRED_MESSAGE_TYPE, reason }),
     /**
      * The inputs with these changes. The test gives them to the Logic with
      * `logic.receiveInputs(...)`, as useNativeLogic does on a render.

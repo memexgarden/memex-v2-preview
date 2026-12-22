@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebViewNavigation } from "react-native-webview";
-import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import type { MobileOAuthBridgeResult } from "@app/common/features/auth/mobile-oauth-bridge";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import {
@@ -112,9 +111,6 @@ describe("OAuth callback URLs", () => {
     const initial = { ...t.logic.state };
     fire("other://auth/callback?memex_native_oauth=1");
     fire("https://example.com/auth/callback");
-    expect(t.logic.operations.handleIncomingOAuthCallbackUrl("other://x")).toBe(
-      false,
-    );
     expect(t.logic.state).toEqual(initial);
     expect(t.webViewCalls).toEqual([]);
   });
@@ -123,9 +119,6 @@ describe("OAuth callback URLs", () => {
     const { t, fire } = await setupLinked();
     const initial = { ...t.logic.state };
     fire(`${CALLBACK}?code=1`);
-    expect(
-      t.logic.operations.handleIncomingOAuthCallbackUrl(`${CALLBACK}?code=1`),
-    ).toBe(true);
     expect(t.logic.state).toEqual(initial);
     expect(t.webViewCalls).toEqual([]);
   });
@@ -150,20 +143,9 @@ describe("OAuth callback URLs", () => {
     expect(navigations(t)).toEqual([
       `window.location.assign(${JSON.stringify(RESUME_PAGE)}); true;`,
     ]);
-    expect(
-      t.logic.operations.handleIncomingOAuthCallbackUrl(NATIVE_CALLBACK),
-    ).toBe(true);
     expect(t.logic.state).toEqual(initial);
     fire(`${NATIVE_CALLBACK}&n=2`);
     expect(navigations(t)).toHaveLength(2);
-  });
-
-  it("never reports a pending external sign in", async () => {
-    const t = await setup();
-    expect(
-      t.logic.operations.handlePendingExternalOAuthCallback(NATIVE_CALLBACK),
-    ).toBe(false);
-    expect(t.webViewCalls).toEqual([]);
   });
 
   it("gives the callback to an open overlay", async () => {

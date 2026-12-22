@@ -191,7 +191,7 @@ describe("WelcomeScreenLogic input changes", () => {
     });
     t.webViewCalls.length = 0;
 
-    t.logic.operations.handleImageFullscreenRequest({
+    t.sendFromDashboard({
       type: MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
       url: "https://images.example/cat.png",
     });
@@ -203,19 +203,6 @@ describe("WelcomeScreenLogic input changes", () => {
     await t.flush();
 
     expect(t.webViewCalls).toEqual([]);
-  });
-
-  it("sends the current theme from the view model handler when the preference is system", async () => {
-    const t = await start({
-      inputs: await themed("dark", "system"),
-    });
-    t.webViewCalls.length = 0;
-
-    t.viewModel().syncShellThemeToWebViews();
-
-    expect(themeScripts(t).map((scripts) => scripts.length)).toEqual([
-      1, 1, 0, 1,
-    ]);
   });
 
   it("starts the share handling when the share inputs change", async () => {
@@ -302,7 +289,6 @@ describe("WelcomeScreenLogic view model", () => {
       sidebarWebViewUserAgent: iPhoneAgent,
       currentWebViewUrl: t.logic.state.currentWebViewUrl,
       sidebarViewUrl: `${ORIGIN}/mobile-sidebar/?mobileApp=1&mobilePlatform=ios`,
-      hasChildWebViewState: false,
       imageFullscreenState: null,
       isIosPlatform: true,
       isMainWebViewLoading: true,
@@ -310,15 +296,12 @@ describe("WelcomeScreenLogic view model", () => {
       defaultInstanceHost: null,
       mobileActionSidebarVisible: true,
       mobileShellBackground: "#ffffff",
-      mobileShellColorTheme: "light",
-      mobileShellColorThemePreference: "light",
       mobileShellStatusBarStyle: "dark",
       oauthOverlayState: null,
       isOutOfCreditsSaveFailure: false,
       safeAreaEdges: ["top", "left", "right"],
       saveFailureButtonBackground: "#262626",
       saveUrlRequestFailureState: null,
-      saveUrlSentPillState: null,
     });
     expect(viewModel.webViewInjectedJavaScriptBeforeContentLoaded).toContain(
       `location.origin === "${ORIGIN}"`,
@@ -351,7 +334,6 @@ describe("WelcomeScreenLogic view model", () => {
     const viewModel = t.viewModel();
 
     expect(viewModel.mobileShellStatusBarStyle).toBe("light");
-    expect(viewModel.mobileShellColorTheme).toBe("dark");
     expect(viewModel.webViewInjectedJavaScriptBeforeContentLoaded).toContain(
       `const initialColorTheme = "dark";`,
     );
@@ -399,7 +381,6 @@ describe("WelcomeScreenLogic view model", () => {
         "handleAuthWebViewMessage",
         "handleAuthWebViewNavigationStateChange",
         "handleAuthWebViewOpenWindow",
-        "handleChildBackNavigationRequest",
         "handleChildNavigationStateChange",
         "handleChildOpenWindow",
         "handleChildShouldStartLoad",
@@ -419,7 +400,6 @@ describe("WelcomeScreenLogic view model", () => {
         "handleOpenWindow",
         "handleSaveFeedbackOpenSupport",
         "handleSaveFeedbackTopUpCredits",
-        "handleSavePageReturnToSourceApp",
         "handleShouldStartLoad",
         "handleSidebarNavigationStateChange",
         "handleSidebarOpenWindow",
@@ -434,11 +414,10 @@ describe("WelcomeScreenLogic view model", () => {
         "returnToDashboardFromSaveFailure",
         "returnToDashboardFromSaveOverlay",
         "returnToDefaultInstance",
-        "syncShellThemeToWebViews",
       ].sort(),
     );
 
-    t.logic.operations.handleImageFullscreenRequest({
+    t.sendFromDashboard({
       type: MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
       url: "https://images.example/cat.png",
     });
@@ -453,24 +432,6 @@ describe("WelcomeScreenLogic view model", () => {
       const key = name as keyof typeof first;
       expect(second[key], name).toBe(first[key]);
       expect(third[key], name).toBe(first[key]);
-    }
-  });
-
-  it("gives the saved page screen the same functions as the operations", async () => {
-    const t = await start();
-    const savedPageMembers = [
-      "canAnnotateSharedPage",
-      "ensureDashboardInMainWebView",
-      "getSavedPageContext",
-      "openSavedPageReader",
-      "resumeSaveQueue",
-      "retryFailedSaveUrlRequest",
-      "retryQueuedSave",
-    ] as const;
-
-    for (const name of savedPageMembers) {
-      expect(typeof t.logic[name], name).toBe("function");
-      expect(t.logic[name], name).toBe(t.logic.operations[name]);
     }
   });
 });
