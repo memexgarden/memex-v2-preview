@@ -10,7 +10,7 @@ import {
   PAGE_HELPER_ALLOWED_CALLS,
   PAGE_HELPER_CONTENT_SCRIPT_MODULE,
   type PageHelperAllowedModule,
-} from "@/features/mobile-browser/page-bridge/protocol";
+} from "@/features/mobile-browser/types";
 import { createRpcClientForModule } from "@/features/web-extension-rpc";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";

@@ -3,7 +3,7 @@ import {
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
   type MobileSidebarPanelMessage,
-} from "@/features/mobile-browser/page-bridge/protocol";
+} from "@/features/mobile-browser/types";
 import type { OptionsContextType } from "@/options-script/types";
 import type {
   MobileSidebarLayout,

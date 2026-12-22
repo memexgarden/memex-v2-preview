@@ -4,7 +4,7 @@ import {
   PAGE_HELPER_ALLOWED_CALLS,
   type PageHelperAllowedModule,
   MOBILE_PAGE_CONTENT_MAX_LENGTH,
-} from "@/features/mobile-browser/page-bridge/protocol";
+} from "@/features/mobile-browser/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc";
 import type { OptionsContextType } from "@/options-script/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";

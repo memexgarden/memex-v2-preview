@@ -3,10 +3,10 @@ import {
   MOBILE_SIDEBAR_PAGE_CONTEXT_MESSAGE_TYPE,
   MOBILE_SIDEBAR_PAGE_HELPER_READY_MESSAGE_TYPE,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
+  isMobileSidebarDrawerAction,
+  type MobileSidebarDrawerAction,
   type MobileSidebarPageContext,
-} from "@/features/mobile-browser/page-bridge/protocol";
-import type { MobileSidebarDrawerAction } from "@/features/mobile-browser/types";
-import { isMobileSidebarDrawerAction } from "@/features/mobile-browser/ui/mobile-browser-messages";
+} from "@/features/mobile-browser/types";
 
 /** A sidebar action that the person tapped on the page or in the app. */
 export interface SidebarCommand {

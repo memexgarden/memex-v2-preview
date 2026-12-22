@@ -1,4 +1,4 @@
-import { MOBILE_PAGE_CONTENT_MAX_LENGTH } from "@/features/mobile-browser/page-bridge/protocol";
+import { MOBILE_PAGE_CONTENT_MAX_LENGTH } from "@/features/mobile-browser/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {

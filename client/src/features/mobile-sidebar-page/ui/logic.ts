@@ -1,8 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ExternalCurrentPage } from "@/features/global-ui-state/ui/base-logic";
-import type { MobileSidebarPageContext } from "@/features/mobile-browser/page-bridge/protocol";
-import { MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT } from "@/features/mobile-browser/types";
+import type { ExternalCurrentPage } from "@/features/global-ui-state/types";
+import {
+  MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
+  type MobileSidebarPageContext,
+} from "@/features/mobile-browser/types";
 import type { PageContent } from "@/features/page-interactions/types";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";

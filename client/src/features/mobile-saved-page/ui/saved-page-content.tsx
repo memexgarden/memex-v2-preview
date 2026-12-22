@@ -13,9 +13,9 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
-import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
+import { MobileSheetButton } from "@/features/core/ui/mobile-sheet-button";
 import type { MobileSavedPageNativeState } from "../bridge-protocol";
-import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/native-bridge";
+import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 import { SavedPageLogic } from "./logic";
 import {
   CheckIcon,

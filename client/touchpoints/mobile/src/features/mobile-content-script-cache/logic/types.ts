@@ -1,4 +1,4 @@
-import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
+import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
 import type { MobileContentScriptServiceInterface } from "../services/types";
 import type { MobileContentScriptStorageInterface } from "../storage/types";
 import type {
