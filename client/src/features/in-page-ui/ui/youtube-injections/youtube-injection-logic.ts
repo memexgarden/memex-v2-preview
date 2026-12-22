@@ -6,11 +6,7 @@ import {
 } from "@app/common/features/onboarding/constants";
 import { hasConnectedAIProvider } from "@/features/ai-runtime/ui/provider-connection-required";
 import { getApiUrl } from "@/setup/api-url";
-import {
-  DEFAULT_PLAYBACK_SPEED,
-  STORAGE_KEYS,
-  ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP,
-} from "./constants";
+import { ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP } from "./constants";
 import type {
   ContentEntity,
   MediaRangeSelectorEntity,
@@ -20,13 +16,8 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
-import { sleep } from "@/utils/sleep";
-import type { VideoPlayer } from "@/features/video/types";
 import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import {
-  isYoutubeVideoEntityType,
-  normalizePlaybackSpeed,
-} from "../../utils/youtube-injection-surface";
+import { isYoutubeVideoEntityType } from "../../utils/youtube-injection-surface";
 import {
   mapSharedContentIdDeterministicSync,
   mapUserTimedSelectorContentIdDeterministic,
@@ -37,6 +28,11 @@ import {
 } from "@/features/content-viewer";
 import { createYouTubeInjectionInitialState } from "./youtube-injection-initial-state";
 import { createYoutubeMainMount } from "./youtube-main-mount";
+import { createYoutubePlayerSettings } from "./youtube-player-settings";
+import {
+  createYoutubeVideoSession,
+  isResolvedDuration,
+} from "./youtube-video-session";
 import { createYoutubeMobileMount } from "./youtube-mobile-mount";
 import { createYoutubeMountObserver } from "./youtube-mount-observer";
 import { createYoutubePlayerButtonMount } from "./youtube-player-button-mount";
@@ -71,6 +67,30 @@ export class YouTubeInjectionLogic extends Logic<
     executeTask: (name, task) => this.executeTask(name, task),
   };
   private readonly page = createYoutubeInjectionPage(this.core);
+  private readonly playerSettings = createYoutubePlayerSettings({
+    ...this.core,
+    page: this.page,
+    getPlayer: () => this.session.getPlayer(),
+    getActiveVideoId: () => this.session.getActiveVideoId(),
+    getGeneration: () => this.initGeneration,
+    isCurrentGeneration: (generation) => this.isCurrentGeneration(generation),
+    stopIfRuntimeContextInvalidated: () =>
+      this.stopIfRuntimeContextInvalidated(),
+    findPlayerIfDisconnected: () => {
+      if (!this.session.isPlayerConnected()) {
+        void this.session.findVideoPlayer(this.initGeneration);
+      }
+    },
+  });
+  private readonly session = createYoutubeVideoSession({
+    ...this.core,
+    page: this.page,
+    playerSettings: this.playerSettings,
+    getGeneration: () => this.initGeneration,
+    isCurrentGeneration: (generation) => this.isCurrentGeneration(generation),
+    isCurrentYoutubeContent: () => this.isCurrentYoutubeContent(),
+    checkMountPoints: () => this.checkMountPoints(),
+  });
   private readonly mainMount = createYoutubeMainMount({
     ...this.core,
     page: this.page,
@@ -81,12 +101,12 @@ export class YouTubeInjectionLogic extends Logic<
     mainMount: this.mainMount,
     isCurrentGeneration: (generation) => this.isCurrentGeneration(generation),
     isCurrentYoutubeContent: () => this.isCurrentYoutubeContent(),
-    hasVideoPlayer: () => this.videoPlayer != null,
+    hasVideoPlayer: () => this.session.getPlayer() != null,
   });
   private readonly playerButton = createYoutubePlayerButtonMount({
     ...this.core,
     page: this.page,
-    hasVideoPlayer: () => this.videoPlayer != null,
+    hasVideoPlayer: () => this.session.getPlayer() != null,
   });
   private readonly observer = createYoutubeMountObserver({
     getDocument: () => this.page.getDocument(),
@@ -95,8 +115,8 @@ export class YouTubeInjectionLogic extends Logic<
     isCurrentGeneration: (generation) => this.isCurrentGeneration(generation),
     onPageChange: (generation) => {
       this.checkMountPoints();
-      if (!this.isVideoPlayerConnected()) {
-        void this.findVideoPlayer(generation);
+      if (!this.session.isPlayerConnected()) {
+        void this.session.findVideoPlayer(generation);
       }
     },
   });
@@ -110,18 +130,8 @@ export class YouTubeInjectionLogic extends Logic<
     return this.disconnectInjection;
   };
 
-  private videoPlayer: VideoPlayer | null = null;
-  private activeVideoSessionId: string | null = null;
-  private hasStoredPlaybackSpeed = false;
-  private hasSyncedPagePlaybackRateThisSession = false;
-  private lastSyncedPagePlaybackRate: number | null = null;
-  private pagePlaybackRateSyncInFlight = false;
-  private pendingPagePlaybackRateSync: number | null = null;
   private initGeneration = 0;
   private listenersSet = false;
-  private lastSeekTime: number | null = null;
-  private lastSeekTimestamp: number = 0;
-  private pendingJumpTime: number | null = null;
 
   private stopIfRuntimeContextInvalidated() {
     if (
@@ -219,58 +229,7 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    const signal = this.signal;
-    try {
-      const storedInterfaceVisible = this.page.isMobile()
-        ? true
-        : await this.deps.bgModules.settings.getLocalSetting(
-            STORAGE_KEYS.isInterfaceVisible,
-          );
-      if (signal.aborted || !this.isCurrentGeneration(generation)) {
-        return;
-      }
-
-      const storedPlaybackSpeed =
-        await this.deps.bgModules.settings.getLocalSetting(
-          STORAGE_KEYS.playbackSpeed,
-        );
-      if (
-        !this.isCurrentGeneration(generation) ||
-        this.stopIfRuntimeContextInvalidated()
-      ) {
-        return;
-      }
-      const hasStoredPlaybackSpeed =
-        typeof storedPlaybackSpeed === "number" &&
-        Number.isFinite(storedPlaybackSpeed);
-
-      this.hasStoredPlaybackSpeed = hasStoredPlaybackSpeed;
-      this.setState({
-        isInterfaceVisible:
-          typeof storedInterfaceVisible === "boolean"
-            ? storedInterfaceVisible
-            : true,
-        playbackSpeed: hasStoredPlaybackSpeed
-          ? normalizePlaybackSpeed(storedPlaybackSpeed)
-          : DEFAULT_PLAYBACK_SPEED,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed settings read must reach the error log also when cleanup came during the read.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "youtube-load-player-settings",
-          errorClass: "red",
-        },
-      });
-      if (!signal.aborted && this.isCurrentGeneration(generation)) {
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Could not load the Memex YouTube player settings.",
-        });
-      }
+    if (!(await this.playerSettings.load(generation))) {
       return;
     }
 
@@ -280,21 +239,12 @@ export class YouTubeInjectionLogic extends Logic<
     }
     this.checkMountPoints();
 
-    void this.findVideoPlayerWithRetry(generation);
+    void this.session.findVideoPlayerWithRetry(generation);
   }
 
   private resetVideoSession() {
-    this.videoPlayer?.removeListeners();
-    this.videoPlayer = null;
-    this.activeVideoSessionId = null;
-    this.hasStoredPlaybackSpeed = false;
-    this.hasSyncedPagePlaybackRateThisSession = false;
-    this.lastSyncedPagePlaybackRate = null;
-    this.pagePlaybackRateSyncInFlight = false;
-    this.pendingPagePlaybackRateSync = null;
-    this.lastSeekTime = null;
-    this.lastSeekTimestamp = 0;
-    this.pendingJumpTime = null;
+    this.session.reset();
+    this.playerSettings.reset();
   }
 
   private isCurrentGeneration(generation: number) {
@@ -303,48 +253,6 @@ export class YouTubeInjectionLogic extends Logic<
       this.connected &&
       generation === this.initGeneration
     );
-  }
-
-  private isResolvedDuration(duration: number | undefined): duration is number {
-    return duration != null && Number.isFinite(duration) && duration > 0;
-  }
-
-  private syncVideoDuration(generation: number): boolean {
-    if (!this.isCurrentGeneration(generation) || !this.videoPlayer) {
-      return false;
-    }
-
-    const duration = this.videoPlayer.getDuration();
-    if (!this.isResolvedDuration(duration)) {
-      return false;
-    }
-
-    if (this.state.videoDuration !== duration) {
-      this.setState({ videoDuration: duration });
-    }
-
-    return true;
-  }
-
-  private async findVideoPlayerWithRetry(generation: number) {
-    if (!this.isCurrentYoutubeContent()) {
-      return;
-    }
-
-    for (let i = 0; i < 20; i++) {
-      if (!this.isCurrentGeneration(generation)) {
-        return;
-      }
-
-      await this.findVideoPlayer(generation);
-      if (
-        !this.isCurrentGeneration(generation) ||
-        (this.videoPlayer != null && this.syncVideoDuration(generation))
-      ) {
-        break;
-      }
-      await sleep(400);
-    }
   }
 
   disconnectInjection = (): void => {
@@ -385,21 +293,8 @@ export class YouTubeInjectionLogic extends Logic<
     this.disconnectInjection();
   }
 
-  private hasCurrentVideoStarted() {
-    const currentTime = this.videoPlayer?.getCurrentTime();
-    return currentTime != null && currentTime > 0;
-  }
-
   private hasEmbedVideoStarted() {
-    return this.state.hasVideoStarted || this.hasCurrentVideoStarted();
-  }
-
-  private syncVideoStartedState() {
-    if (!this.hasCurrentVideoStarted() || this.state.hasVideoStarted) {
-      return;
-    }
-
-    this.setState({ hasVideoStarted: true });
+    return this.state.hasVideoStarted || this.session.hasCurrentVideoStarted();
   }
 
   private shouldBlockEmbedNoteUntilPlayback() {
@@ -429,7 +324,7 @@ export class YouTubeInjectionLogic extends Logic<
   private isCurrentYoutubeContent() {
     return (
       isYoutubeVideoEntityType(this.page.getCurrentContentEntity()?.type) ||
-      this.videoPlayer != null ||
+      this.session.getPlayer() != null ||
       this.page.isYoutubePage() ||
       this.page.isTutorialPage() ||
       this.page.isLandingDemoPage() ||
@@ -446,16 +341,17 @@ export class YouTubeInjectionLogic extends Logic<
         videoChannel: string;
       }
     | undefined {
-    if (this.videoPlayer) {
-      const videoUrl = this.videoPlayer.getVideoUrl();
+    const videoPlayer = this.session.getPlayer();
+    if (videoPlayer) {
+      const videoUrl = videoPlayer.getVideoUrl();
       if (videoUrl) {
         const videoId = extractYoutubeIdFromUrl(videoUrl);
         if (videoId) {
           return {
             videoId,
             videoUrl,
-            videoTitle: this.videoPlayer.getMetadata().title ?? "",
-            videoChannel: this.videoPlayer.getMetadata().channel ?? "",
+            videoTitle: videoPlayer.getMetadata().title ?? "",
+            videoChannel: videoPlayer.getMetadata().channel ?? "",
           };
         }
       }
@@ -493,165 +389,6 @@ export class YouTubeInjectionLogic extends Logic<
     return undefined;
   }
 
-  private isVideoPlayerConnected(): boolean {
-    return (
-      this.videoPlayer != null && this.videoPlayer.isConnected?.() !== false
-    );
-  }
-
-  private async findVideoPlayer(generation: number) {
-    if (!this.isCurrentYoutubeContent()) {
-      return;
-    }
-
-    const player = await this.deps.services.video.findFirstVideoPlayer();
-    if (!this.isCurrentGeneration(generation) || !player) {
-      return;
-    }
-
-    const videoUrl = player.getVideoUrl();
-    const videoId =
-      (videoUrl ? extractYoutubeIdFromUrl(videoUrl) : undefined) ??
-      (this.page.isYoutubePage()
-        ? extractYoutubeIdFromUrl(this.page.getSourceUrl())
-        : undefined);
-    if (!videoId) {
-      return;
-    }
-
-    if (player !== this.videoPlayer) {
-      this.videoPlayer?.removeListeners();
-      this.videoPlayer = player;
-      this.activeVideoSessionId = videoId;
-      if (!this.hasStoredPlaybackSpeed) {
-        const currentRate = this.videoPlayer.getPlaybackRate?.();
-        if (
-          typeof currentRate === "number" &&
-          Number.isFinite(currentRate) &&
-          currentRate > 0
-        ) {
-          const normalizedRate = normalizePlaybackSpeed(currentRate);
-          if (normalizedRate !== this.state.playbackSpeed) {
-            this.setState({ playbackSpeed: normalizedRate });
-          }
-        }
-      } else {
-        this.applyPlaybackSpeedToPlayer();
-      }
-      this.videoPlayer.onLoadedMetadata(() => this.onVideoLoaded(generation));
-      this.videoPlayer.onDurationChange(() =>
-        this.onVideoDurationChange(generation),
-      );
-      this.videoPlayer.onTimeUpdate(() => this.onTimeUpdate(generation));
-      this.videoPlayer.onRateChange?.(() => this.onVideoRateChange(generation));
-    } else {
-      this.activeVideoSessionId = videoId;
-    }
-
-    if (this.pendingJumpTime != null) {
-      const pendingJumpTime = this.pendingJumpTime;
-      this.pendingJumpTime = null;
-      this.jumpToTime(pendingJumpTime);
-    }
-
-    if (!this.state.hasVideoPlayer) {
-      this.setState({ hasVideoPlayer: true });
-    }
-
-    this.onVideoLoaded(generation);
-  }
-
-  private onVideoLoaded = (generation: number) => {
-    if (!this.isCurrentGeneration(generation) || !this.videoPlayer) {
-      return;
-    }
-
-    this.syncVideoDuration(generation);
-    if (this.hasStoredPlaybackSpeed) {
-      this.applyPlaybackSpeedToPlayer();
-    }
-    this.syncVideoStartedState();
-    this.checkMountPoints();
-  };
-
-  private onVideoRateChange = (generation: number) => {
-    if (
-      !this.isCurrentGeneration(generation) ||
-      !this.videoPlayer ||
-      this.pagePlaybackRateSyncInFlight ||
-      this.page.isAdShowing()
-    ) {
-      return;
-    }
-
-    if (this.page.isYoutubePage() && this.activeVideoSessionId != null) {
-      const currentUrlVideoId = extractYoutubeIdFromUrl(
-        this.page.getSourceUrl(),
-      );
-      if (
-        currentUrlVideoId != null &&
-        currentUrlVideoId !== this.activeVideoSessionId
-      ) {
-        return;
-      }
-    }
-
-    const actualRate = this.videoPlayer.getPlaybackRate?.();
-    if (
-      typeof actualRate !== "number" ||
-      !Number.isFinite(actualRate) ||
-      actualRate <= 0
-    ) {
-      return;
-    }
-
-    const steppedSpeed = normalizePlaybackSpeed(actualRate);
-    this.videoPlayer.setDefaultPlaybackRate?.(actualRate);
-    if (steppedSpeed === this.state.playbackSpeed) {
-      return;
-    }
-
-    this.hasStoredPlaybackSpeed = true;
-    this.hasSyncedPagePlaybackRateThisSession = true;
-    this.lastSyncedPagePlaybackRate = steppedSpeed;
-    this.setState({ playbackSpeed: steppedSpeed });
-    void this.deps.bgModules.settings.setLocalSetting(
-      STORAGE_KEYS.playbackSpeed,
-      steppedSpeed,
-    );
-  };
-
-  private onVideoDurationChange = (generation: number) => {
-    if (this.syncVideoDuration(generation)) {
-      this.checkMountPoints();
-    }
-  };
-
-  private onTimeUpdate = (generation: number) => {
-    if (!this.isCurrentGeneration(generation) || !this.videoPlayer) {
-      return;
-    }
-
-    const currentTime = this.videoPlayer.getCurrentTime();
-    if (currentTime == null) return;
-
-    this.syncVideoStartedState();
-
-    if (this.lastSeekTime !== null) {
-      const timeSinceSeek = Date.now() - this.lastSeekTimestamp;
-      const isCloseToSeek = Math.abs(currentTime - this.lastSeekTime) < 2;
-
-      if (timeSinceSeek < 2000 && !isCloseToSeek) {
-        return;
-      }
-      this.lastSeekTime = null;
-    }
-
-    if (Math.abs(this.state.videoTime - currentTime) >= 0.5) {
-      this.setState({ videoTime: currentTime });
-    }
-  };
-
   private checkMountPoints() {
     if (this.stopIfRuntimeContextInvalidated()) {
       return;
@@ -669,7 +406,7 @@ export class YouTubeInjectionLogic extends Logic<
     this.mobileMount.restoreAppStyles();
 
     if (
-      !this.videoPlayer &&
+      !this.session.getPlayer() &&
       !this.page.isYoutubePage() &&
       !this.page.isTutorialPage() &&
       !this.page.isLandingDemoPage() &&
@@ -721,97 +458,11 @@ export class YouTubeInjectionLogic extends Logic<
   };
 
   toggleInterface() {
-    if (this.stopIfRuntimeContextInvalidated()) {
-      return;
-    }
-
-    const isInterfaceVisible = !this.state.isInterfaceVisible;
-    this.setState({ isInterfaceVisible });
-    void this.deps.bgModules.settings.setLocalSetting(
-      STORAGE_KEYS.isInterfaceVisible,
-      isInterfaceVisible,
-    );
+    this.playerSettings.toggleInterface();
   }
 
   setPlaybackSpeed(speed: number) {
-    if (!Number.isFinite(speed)) {
-      return;
-    }
-
-    const steppedSpeed = normalizePlaybackSpeed(speed);
-
-    this.hasStoredPlaybackSpeed = true;
-    this.setState({ playbackSpeed: steppedSpeed });
-    this.applyPlaybackSpeedToPlayer({ forcePageSync: true });
-    if (!this.isVideoPlayerConnected()) {
-      void this.findVideoPlayer(this.initGeneration);
-    }
-    void this.deps.bgModules.settings.setLocalSetting(
-      STORAGE_KEYS.playbackSpeed,
-      steppedSpeed,
-    );
-  }
-
-  private applyPlaybackSpeedToPlayer(options?: { forcePageSync?: boolean }) {
-    const speed = this.state.playbackSpeed;
-    this.videoPlayer?.setPlaybackRate?.(speed);
-    if (!this.page.isYoutubePage()) {
-      return;
-    }
-    const shouldSyncPage =
-      options?.forcePageSync === true ||
-      !this.hasSyncedPagePlaybackRateThisSession ||
-      this.lastSyncedPagePlaybackRate !== speed;
-    if (shouldSyncPage) {
-      this.schedulePagePlaybackSpeedSync(speed);
-    }
-  }
-
-  private schedulePagePlaybackSpeedSync(speed: number) {
-    if (
-      typeof this.deps.bgModules.youtubeTranscripts?.setPagePlaybackRate !==
-      "function"
-    ) {
-      return;
-    }
-
-    if (this.pagePlaybackRateSyncInFlight) {
-      this.pendingPagePlaybackRateSync = speed;
-      return;
-    }
-
-    const generation = this.initGeneration;
-    const signal = this.signal;
-    this.pagePlaybackRateSyncInFlight = true;
-    this.hasSyncedPagePlaybackRateThisSession = true;
-    this.lastSyncedPagePlaybackRate = speed;
-
-    void (async () => {
-      let rateToSync: number | null = speed;
-      try {
-        while (rateToSync != null && this.isCurrentGeneration(generation)) {
-          this.pendingPagePlaybackRateSync = null;
-          this.lastSyncedPagePlaybackRate = rateToSync;
-          await this.deps.bgModules.youtubeTranscripts.setPagePlaybackRate(
-            rateToSync,
-          );
-          rateToSync = this.pendingPagePlaybackRateSync;
-        }
-      } catch {
-        if (!signal.aborted && this.isCurrentGeneration(generation)) {
-          this.hasSyncedPagePlaybackRateThisSession = false;
-          this.currentInputs.events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Could not sync the playback speed with YouTube.",
-          });
-        }
-      } finally {
-        if (this.isCurrentGeneration(generation)) {
-          this.pagePlaybackRateSyncInFlight = false;
-        }
-      }
-    })();
+    this.playerSettings.setPlaybackSpeed(speed);
   }
 
   async fetchTranscript() {
@@ -931,7 +582,7 @@ export class YouTubeInjectionLogic extends Logic<
     let taskFailure: { error: unknown } | undefined;
     await this.executeTask("takeSnapshotLoad", async () => {
       try {
-        const player = this.videoPlayer;
+        const player = this.session.getPlayer();
         const currentContent = this.page.getCurrentContentEntity();
         if (!player || !currentContent) {
           return;
@@ -1060,7 +711,7 @@ export class YouTubeInjectionLogic extends Logic<
     let endTime: number | undefined;
     const hasSelectedRange = from != null && to != null;
 
-    if (hasSelectedRange && !this.isResolvedDuration(videoDuration)) {
+    if (hasSelectedRange && !isResolvedDuration(videoDuration)) {
       this.currentInputs.events.emitDetached({
         type: "showError",
         errorCategory: "yellow",
@@ -1069,7 +720,7 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    if (hasSelectedRange && this.isResolvedDuration(videoDuration)) {
+    if (hasSelectedRange && isResolvedDuration(videoDuration)) {
       startTime = (from / 100) * videoDuration;
       endTime = (to / 100) * videoDuration;
     }
@@ -1276,22 +927,7 @@ export class YouTubeInjectionLogic extends Logic<
     void this.deps.globalLogic.saveCurrentPage();
   };
 
-  jumpToTime = (time: number) => {
-    this.lastSeekTime = time;
-    this.lastSeekTimestamp = Date.now();
-    this.setState({
-      videoTime: time,
-      hasVideoStarted: time > 0 || this.state.hasVideoStarted,
-    });
-    if (this.videoPlayer) {
-      this.pendingJumpTime = null;
-      this.videoPlayer.setCurrentTime(time, { preservePlayback: true });
-      return;
-    }
-
-    this.pendingJumpTime = time;
-    void this.findVideoPlayerWithRetry(this.initGeneration);
-  };
+  jumpToTime = (time: number) => this.session.jumpToTime(time);
 
   addNoteFromRange = async (options?: {
     shiftKey?: boolean;
@@ -1320,7 +956,7 @@ export class YouTubeInjectionLogic extends Logic<
     let endTime: number | undefined;
     const hasSelectedRange = options?.useCurrentTime !== true && from != null;
 
-    if (hasSelectedRange && !this.isResolvedDuration(videoDuration)) {
+    if (hasSelectedRange && !isResolvedDuration(videoDuration)) {
       this.currentInputs.events.emitDetached({
         type: "showError",
         errorCategory: "yellow",
@@ -1329,13 +965,13 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    if (hasSelectedRange && this.isResolvedDuration(videoDuration)) {
+    if (hasSelectedRange && isResolvedDuration(videoDuration)) {
       startTime = (from / 100) * videoDuration;
       endTime = to == null ? undefined : (to / 100) * videoDuration;
     }
 
     if (startTime == null) {
-      startTime = this.videoPlayer?.getCurrentTime();
+      startTime = this.session.getPlayer()?.getCurrentTime();
     }
     if (startTime == null) {
       throw new Error("Failed to resolve video timestamp for selector");
