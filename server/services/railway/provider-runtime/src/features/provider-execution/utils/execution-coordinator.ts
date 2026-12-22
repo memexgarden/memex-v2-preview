@@ -3,26 +3,21 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
-import type { AiRuntimeCitation } from "@app/common/features/ai-runtime";
 import {
   AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-  getAiRuntimeSourceReferenceId,
-  parseAiExecutionSourceEffectsProtocolVersion,
-  type AiExecutionStateChanges,
-} from "@app/common/features/ai-runtime";
-import {
-  AI_RUNTIME_CITATION_INSTRUCTION,
   AiRuntimeCitationCanonicalizer,
   AiRuntimeCitationValidationError,
   canonicalizeAiRuntimeReferenceHandlesInValue,
-  type AiRuntimeCitationCanonicalizationResult,
-} from "@app/common/features/ai-runtime/citations";
+  getAiRuntimeSourceReferenceId,
+  parseAiExecutionSourceEffectsProtocolVersion,
+} from "../../core/utils/common-runtime-values";
 import type {
   AiExecution,
   AiExecutionApprovalDecision,
   AiExecutionRequest,
   AiExecutionResult,
   AiExecutionSessionBinding,
+  AiRuntimeCitation,
   AiRuntimeConnection,
 } from "../../core/types";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
@@ -47,7 +42,22 @@ import type { AppendOnlyEventPublisher } from "../../provider-state/utils/append
 import { ExecutionMcpProxy } from "./mcp-proxy";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 import { ExecutionCapacity } from "./execution-capacity";
-import { getPreparedSourceEffects } from "./execution-coordinator-helpers";
+import {
+  getPreparedSourceEffects,
+  mergeExecutionStateChanges,
+} from "./execution-coordinator-helpers";
+import {
+  buildCitationRepairPrompt,
+  canonicalizeAnswer,
+  validateFinalAnswer,
+} from "./execution-citations";
+import {
+  ConnectionRevokedError,
+  ProviderToolExecutionError,
+  resolveExecutionFailure,
+  RetryProviderRateLimitError,
+  RetrySummaryAuthenticationError,
+} from "./execution-failure";
 
 interface ActiveExecution {
   execution: AiExecution;
@@ -62,248 +72,8 @@ interface AdmittedExecution {
   authority: AbortController;
 }
 
-class ConnectionRevokedError extends Error {
-  constructor() {
-    super("The provider connection was disconnected.");
-  }
-}
-
-class RetrySummaryAuthenticationError extends Error {}
-
-class RetryProviderRateLimitError extends Error {}
-
 const MAX_FAILED_CONNECTION_CHECKS = 5;
 const RATE_LIMIT_RETRY_DELAYS_MS = [5_000, 10_000, 20_000] as const;
-
-class ProviderToolExecutionError extends Error {
-  constructor(
-    readonly code: "tool_failed" | "mcp_failed",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ProviderToolExecutionError";
-  }
-}
-
-function buildCitationRepairPrompt(
-  validationMessage: string,
-  sourceCount: number,
-): string {
-  return [
-    `Your answer was rejected because its citations are invalid: ${validationMessage}.`,
-    "Reply with the complete corrected answer. Keep its content and only move, fix or remove its references, following these rules:",
-    AI_RUNTIME_CITATION_INSTRUCTION,
-    sourceCount === 0
-      ? "This run has no citable source, so the answer must contain no {{ref-N}} reference."
-      : `This run has ${sourceCount} citable sources, {{ref-1}} to {{ref-${sourceCount}}}; remove any other reference.`,
-    'Each reference goes after the closing punctuation of its sentence, on the same line: write "Plants make sugar.{{ref-1}}", never "Plants make sugar {{ref-1}}." and never a reference on a line of its own.',
-  ].join("\n");
-}
-
-function parseStructuredResult(text: string): never {
-  const normalized = text
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "");
-  try {
-    return JSON.parse(normalized) as never;
-  } catch {
-    throw new AiRuntimeCitationValidationError(
-      "invalid_structure",
-      "Provider returned invalid structured output",
-    );
-  }
-}
-
-function combineFailureMessage(
-  errorMessage: string,
-  extraParts: readonly string[],
-): string {
-  const parts: string[] = [];
-  const seenLines = new Set<string>();
-  const addSeenLines = (text: string) => {
-    for (const line of text.split("\n")) {
-      const trimmedLine = line.trim();
-      if (trimmedLine) seenLines.add(trimmedLine);
-    }
-  };
-
-  const base = errorMessage.trim();
-  if (base) {
-    parts.push(base);
-    addSeenLines(base);
-  }
-
-  for (const part of extraParts) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    if (parts.some((existing) => existing.includes(trimmed))) continue;
-    const distinctLines = trimmed.split("\n").filter((line) => {
-      const trimmedLine = line.trim();
-      return !trimmedLine || !seenLines.has(trimmedLine);
-    });
-    const cleaned = distinctLines.join("\n").trim();
-    if (!cleaned) continue;
-    parts.push(cleaned);
-    addSeenLines(cleaned);
-  }
-
-  return parts.join("\n");
-}
-
-function classifyExecutionFailure(
-  error: unknown,
-  stderrTail: string,
-  providerErrorMessage = "",
-): {
-  status: "failed" | "waiting_for_authentication" | "waiting_for_quota";
-  code:
-    | "authentication_required"
-    | "quota_exhausted"
-    | "rate_limited"
-    | "runtime_incompatible"
-    | "session_unrecoverable"
-    | "invalid_result"
-    | "tool_failed"
-    | "mcp_failed"
-    | "internal_error";
-  message: string;
-  retryable: boolean;
-} {
-  const errorMessage = (
-    error instanceof Error ? error.message : String(error)
-  ).trim();
-  if (error instanceof AiRuntimeCitationValidationError) {
-    return {
-      status: "failed",
-      code: "invalid_result",
-      message: errorMessage,
-      retryable: false,
-    };
-  }
-  if (error instanceof ProviderToolExecutionError) {
-    return {
-      status: "failed",
-      code: error.code,
-      message: error.message,
-      retryable: false,
-    };
-  }
-  const supplementalOutput = combineFailureMessage("", [
-    stderrTail,
-    providerErrorMessage,
-  ]);
-  const message = combineFailureMessage(errorMessage, [
-    stderrTail,
-    providerErrorMessage,
-  ]);
-  const normalized = message.toLowerCase();
-  const authenticationFailure = subscriptionAuthenticationFailure(
-    error,
-    supplementalOutput,
-  );
-  if (authenticationFailure) {
-    return {
-      status: "waiting_for_authentication",
-      code: "authentication_required",
-      message: authenticationFailure,
-      retryable: false,
-    };
-  }
-  if (
-    /quota|usage limit|credit balance|insufficient credits/.test(normalized)
-  ) {
-    return {
-      status: "waiting_for_quota",
-      code: "quota_exhausted",
-      message: "The provider account has exhausted its available quota.",
-      retryable: false,
-    };
-  }
-  if (/rate.?limit|\b429\b/.test(normalized)) {
-    return {
-      status: "waiting_for_quota",
-      code: "rate_limited",
-      message: "The provider temporarily rate-limited this connection.",
-      retryable: true,
-    };
-  }
-  if (
-    /session.*(corrupt|missing|not found)|no conversation found|failed to restore|checksum mismatch/.test(
-      normalized,
-    )
-  ) {
-    return {
-      status: "failed",
-      code: "session_unrecoverable",
-      message: "The provider-native session could not be restored.",
-      retryable: false,
-    };
-  }
-  if (
-    /enoent|not found.*(codex|claude|grok)|unknown option|unsupported protocol/.test(
-      normalized,
-    )
-  ) {
-    return {
-      status: "failed",
-      code: "runtime_incompatible",
-      message: "The pinned provider runtime is unavailable or incompatible.",
-      retryable: false,
-    };
-  }
-  return {
-    status: "failed",
-    code: "internal_error",
-    message: /\b401\b|\bunauthorized\b/.test(normalized)
-      ? errorMessage || message
-      : message,
-    retryable: true,
-  };
-}
-
-function buildNormalizedCitations(params: {
-  executionId: string;
-  canonicalized: AiRuntimeCitationCanonicalizationResult;
-}): AiRuntimeCitation[] {
-  return params.canonicalized.citations.map((citation, index) => ({
-    id: `${params.executionId}:citation:${index + 1}`,
-    sourceId: citation.source.id,
-    sourceSegmentIds: citation.source.segments.map((segment) => segment.id),
-    canonicalToken: citation.canonicalToken,
-    label: citation.source.title,
-    url: citation.source.url,
-    status: "resolved",
-    metadata: {
-      ...(citation.source.metadata ?? {}),
-      markerIndex: citation.markerIndex,
-      contentEntityId: citation.source.contentEntityId ?? citation.source.id,
-    },
-  }));
-}
-
-function mergeExecutionStateChanges(
-  current: AiExecutionStateChanges | undefined,
-  sourceEffects: AiExecutionStateChanges,
-): AiExecutionStateChanges {
-  const mergeIds = (left?: string[], right?: string[]) => {
-    const ids = [...new Set([...(left ?? []), ...(right ?? [])])];
-    return ids.length ? ids : undefined;
-  };
-  const contentEntityIds = mergeIds(
-    current?.contentEntityIds,
-    sourceEffects.contentEntityIds,
-  );
-  const contentProcessingRequestIds = mergeIds(
-    current?.contentProcessingRequestIds,
-    sourceEffects.contentProcessingRequestIds,
-  );
-  return {
-    ...(current ?? {}),
-    ...(contentEntityIds ? { contentEntityIds } : {}),
-    ...(contentProcessingRequestIds ? { contentProcessingRequestIds } : {}),
-  };
-}
 
 export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
@@ -1276,28 +1046,6 @@ export class ExecutionCoordinator {
         streamCitationCanonicalizer.reset();
       };
       const registeredSources = sourceRegistry;
-      const canonicalizeAnswer = (
-        rawText: string,
-        options: { requireCoverage?: boolean } = {},
-      ) => {
-        const groundingRequired =
-          options.requireCoverage !== false &&
-          execution.request.metadata?.requiresFullContentGrounding === true &&
-          registeredSources.packets.length > 0;
-        const citationCanonicalizer = new AiRuntimeCitationCanonicalizer(
-          registeredSources.packets,
-          {
-            getSourceReferenceId: (_source, index) =>
-              getAiRuntimeSourceReferenceId(index),
-            requireCitation: groundingRequired,
-            requireSentenceLevelCitations:
-              groundingRequired &&
-              execution.request.resultContract.type === "text",
-          },
-        );
-        citationCanonicalizer.append(rawText);
-        return citationCanonicalizer.finish();
-      };
       // Request at most one citation repair turn if the provider supports it.
       // The final check can keep an answer with incomplete citation coverage.
       let citationRepairRequested = false;
@@ -1529,10 +1277,15 @@ export class ExecutionCoordinator {
           const rawText = rawCompletedMessage.trim()
             ? rawCompletedMessage
             : rawAssistantDeltas;
-          let rejection: AiRuntimeCitationValidationError | undefined;
+          let rejection:
+            InstanceType<typeof AiRuntimeCitationValidationError> | undefined;
           if (rawText.trim()) {
             try {
-              canonicalizeAnswer(rawText);
+              canonicalizeAnswer({
+                rawText,
+                request: execution.request,
+                sources: registeredSources.packets,
+              });
             } catch (error) {
               if (!(error instanceof AiRuntimeCitationValidationError)) {
                 throw error;
@@ -1600,65 +1353,14 @@ export class ExecutionCoordinator {
       const rawAssistantText = rawCompletedMessage.trim()
         ? rawCompletedMessage
         : rawAssistantDeltas;
-      if (!rawAssistantText.trim()) {
-        throw new AiRuntimeCitationValidationError(
-          "empty_result",
-          "Provider returned an empty final result",
-        );
-      }
-      if (
-        execution.request.metadata?.requiresFullContentGrounding === true &&
-        sourceRegistry.packets.length === 0
-      ) {
-        throw new AiRuntimeCitationValidationError(
-          "missing_citation",
-          "The request required full-content grounding, but no full-content source was registered",
-        );
-      }
-      let canonicalized: AiRuntimeCitationCanonicalizationResult;
-      try {
-        canonicalized = canonicalizeAnswer(rawAssistantText);
-      } catch (error) {
-        if (
-          !(error instanceof AiRuntimeCitationValidationError) ||
-          error.reason !== "missing_citation"
-        ) {
-          throw error;
-        }
-        // Uncited sentences are less grounded, never wrongly cited:
-        // the answer stays and keeps the citations it has.
-        console.warn("[provider-runtime] citation_coverage_incomplete", {
-          executionId: execution.id,
-          message: error.message,
-          repairRequested: citationRepairRequested,
-        });
-        canonicalized = canonicalizeAnswer(rawAssistantText, {
-          requireCoverage: false,
-        });
-      }
-      assistantText = canonicalized.text;
-      normalizedCitations = buildNormalizedCitations({
-        executionId: execution.id,
-        canonicalized,
+      const answer = validateFinalAnswer({
+        execution,
+        rawText: rawAssistantText,
+        sources: sourceRegistry.packets,
+        repairRequested: citationRepairRequested,
       });
-      const validatedOutput: AiExecutionResult["output"] =
-        execution.request.resultContract.type === "json"
-          ? {
-              type: "structured",
-              value: parseStructuredResult(assistantText),
-            }
-          : { type: "text", text: assistantText };
-      console.warn("[provider-runtime] citation_validated", {
-        executionId: execution.id,
-        droppedMarkers: canonicalized.droppedMarkers.map(
-          (marker) => marker.reason,
-        ),
-        sourceCount: sourceRegistry.packets.length,
-        citationCount: normalizedCitations.length,
-        citedSourceCount: new Set(
-          normalizedCitations.map((citation) => citation.sourceId),
-        ).size,
-      });
+      assistantText = answer.text;
+      normalizedCitations = answer.citations;
 
       for (const citation of normalizedCitations) {
         this.events.appendLive({
@@ -1751,7 +1453,7 @@ export class ExecutionCoordinator {
         version: 1,
         executionId: execution.id,
         status: "completed",
-        output: validatedOutput,
+        output: answer.output,
         citations: normalizedCitations,
         artifacts: [],
         stateChanges: mergeExecutionStateChanges(
@@ -1810,21 +1512,20 @@ export class ExecutionCoordinator {
         effectiveError = credentialError;
       }
       if (authority.signal.aborted) effectiveError = authority.signal.reason;
-      const revoked = effectiveError instanceof ConnectionRevokedError;
-      const message =
-        effectiveError instanceof Error
-          ? effectiveError.message
-          : String(effectiveError);
-      const cancelled =
-        message === "Execution cancelled" ||
-        this.pendingCancellations.has(execution.id);
-      const outcomeUnknown =
-        !revoked && !cancelled && unresolvedToolCalls.size > 0;
-      const classified = classifyExecutionFailure(
-        effectiveError,
+      const {
+        message,
+        cancelled,
+        outcomeUnknown,
+        classified,
+        status,
+        executionError,
+      } = resolveExecutionFailure({
+        error: effectiveError,
         stderrTail,
         providerErrorMessage,
-      );
+        cancellationPending: this.pendingCancellations.has(execution.id),
+        hasUnresolvedToolCalls: unresolvedToolCalls.size > 0,
+      });
       if (
         retryRateLimit &&
         !authority.signal.aborted &&
@@ -1852,32 +1553,6 @@ export class ExecutionCoordinator {
         retryingAttempt = true;
         throw new RetrySummaryAuthenticationError();
       }
-      const status = revoked
-        ? "interrupted"
-        : cancelled
-          ? "cancelled"
-          : outcomeUnknown
-            ? "outcome_unknown"
-            : classified.status;
-      const executionError = {
-        code: revoked
-          ? ("connection_revoked" as const)
-          : cancelled
-            ? ("cancelled" as const)
-            : outcomeUnknown
-              ? ("outcome_unknown" as const)
-              : classified.code,
-        // A stop is not a failure: keep the provider's exit log out of it.
-        message: revoked
-          ? message
-          : cancelled
-            ? "Execution cancelled"
-            : outcomeUnknown
-              ? `${classified.message} One or more tool outcomes are unknown; review before retrying.`
-              : classified.message,
-        retryable:
-          !revoked && !cancelled && !outcomeUnknown && classified.retryable,
-      };
       const failedExecution: AiExecution = {
         ...execution,
         status,

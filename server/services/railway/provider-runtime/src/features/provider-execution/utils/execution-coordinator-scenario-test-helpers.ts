@@ -14,8 +14,6 @@ import type {
   ProviderProtocolSession,
 } from "../../provider-adapters/adapters/provider-runtime-adapter";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import type { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
-import type { SubscriptionCredentialOwner } from "../../subscription-auth/logic/subscription-credential-logic";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ExecutionCoordinator } from "./execution-coordinator";
 import type {
@@ -27,7 +25,8 @@ import type { ProviderProcessRunner } from "./provider-process-runner";
 import type { ExecutionWorkspaceManager } from "./workspace-manager";
 
 type Params = Record<string, unknown>;
-type StorageOperations = ConstructorParameters<typeof ExecutionCoordinator>[0];
+type CoordinatorParameters = ConstructorParameters<typeof ExecutionCoordinator>;
+type StorageOperations = CoordinatorParameters[0];
 type StorageAnswers = Partial<
   Record<keyof StorageOperations, (...args: never[]) => unknown>
 >;
@@ -300,7 +299,7 @@ export function setupCoordinator(
       };
     },
     shutdown: () => void log.push("credential.shutdown"),
-  } as unknown as SubscriptionCredentialOwner;
+  } as unknown as CoordinatorParameters[7];
 
   let context!: ProviderLaunchContext;
   const adapters = new ProviderAdapterRegistry([
@@ -342,7 +341,7 @@ export function setupCoordinator(
         log.push("home.acquire");
         return home;
       },
-    } as unknown as NativeStateHomeManager,
+    } as unknown as CoordinatorParameters[3],
     {
       acquire: async () => {
         log.push("workspace.acquire");

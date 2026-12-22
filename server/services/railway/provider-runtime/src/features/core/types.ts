@@ -17,10 +17,14 @@ export type {
   AiExecutionRequest,
   AiExecutionResult,
   AiExecutionSessionBinding,
+  AiExecutionStateChanges,
   AiExecutionStatus,
   AiRuntimeCapabilitySnapshot,
+  AiRuntimeCitation,
+  AiRuntimeCitationCanonicalizationResult,
   AiRuntimeConnection,
   AiRuntimeProvider,
+  AiRuntimeSourcePacket,
 } from "@app/common/features/ai-runtime";
 
 interface ProviderRuntimeStorage {

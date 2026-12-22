@@ -1,5 +1,4 @@
-import type { AiExecutionStateChanges } from "@app/common/features/ai-runtime";
-import type { AiExecution } from "../../core/types";
+import type { AiExecution, AiExecutionStateChanges } from "../../core/types";
 
 export function getPreparedSourceEffects(
   execution: AiExecution,
@@ -16,5 +15,28 @@ export function getPreparedSourceEffects(
   return {
     contentEntityIds: strings(record.contentEntityIds),
     contentProcessingRequestIds: strings(record.contentProcessingRequestIds),
+  };
+}
+
+export function mergeExecutionStateChanges(
+  current: AiExecutionStateChanges | undefined,
+  sourceEffects: AiExecutionStateChanges,
+): AiExecutionStateChanges {
+  const mergeIds = (left?: string[], right?: string[]) => {
+    const ids = [...new Set([...(left ?? []), ...(right ?? [])])];
+    return ids.length ? ids : undefined;
+  };
+  const contentEntityIds = mergeIds(
+    current?.contentEntityIds,
+    sourceEffects.contentEntityIds,
+  );
+  const contentProcessingRequestIds = mergeIds(
+    current?.contentProcessingRequestIds,
+    sourceEffects.contentProcessingRequestIds,
+  );
+  return {
+    ...(current ?? {}),
+    ...(contentEntityIds ? { contentEntityIds } : {}),
+    ...(contentProcessingRequestIds ? { contentProcessingRequestIds } : {}),
   };
 }
