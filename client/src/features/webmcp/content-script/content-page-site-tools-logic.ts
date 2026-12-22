@@ -12,13 +12,13 @@ import {
   type WebMcpToolDefinition,
 } from "../services/native-tool-registration";
 
-export type SiteToolHighlightPassage = {
+type SiteToolHighlightPassage = {
   exact: string;
   prefix?: string;
   suffix?: string;
 };
 
-export type SiteToolHighlightResult = {
+type SiteToolHighlightResult = {
   exact: string;
   selectorId?: string;
   status: "highlighted" | "not-found";
