@@ -35,13 +35,13 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import { getMemexUrl, isMemexGetStartedPage } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { OnboardingResumeOverlayLogic } from "./resume-overlay-logic";
 import {
-  OnboardingResumeOverlayLogic,
-  ONBOARDING_RUNTIME,
-  type TutorialStepId,
   getOnboardingTutorialUrlForRuntime,
   isTutorialStepId,
-} from "./resume-overlay-logic";
+  ONBOARDING_RUNTIME,
+  type TutorialStepId,
+} from "../utils/tutorial-pages";
 import {
   getDisplayStepForPage,
   hasVisibleTutorialSubsteps,

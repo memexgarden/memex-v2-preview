@@ -13,10 +13,8 @@ import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { DraggableOverlayLogic } from "./draggable-overlay-logic";
 import { OnboardingOverlayCardLogic } from "./onboarding-overlay-card-logic";
-import {
-  doesCurrentPageMatchTutorialUrl,
-  type OnboardingCardAnchorPosition,
-} from "./resume-overlay-logic";
+import type { OnboardingCardAnchorPosition } from "../utils/card-anchor-position";
+import { doesCurrentPageMatchTutorialUrl } from "../utils/tutorial-pages";
 
 type OnboardingCardAction = {
   label: string;

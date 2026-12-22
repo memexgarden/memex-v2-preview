@@ -6,7 +6,7 @@ import type {
 import {
   doesCurrentPageMatchTutorialUrl,
   type TutorialStepId,
-} from "./resume-overlay-logic";
+} from "../utils/tutorial-pages";
 
 export function getDisplayStepForPage(params: {
   currentStepId: TutorialStepId | null;
