@@ -12,7 +12,7 @@ import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding/download-target";
+} from "@/features/onboarding/types";
 import { useThemeState } from "@/features/ui-theme/provider";
 export { Capabilities } from "./capabilities";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";

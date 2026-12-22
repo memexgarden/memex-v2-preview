@@ -10,7 +10,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/features/core/ui/coss/dialog";
-import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/download-target";
+import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/types";
 import { AgentPluginSetup } from "@/features/external-agent-handoff/ui/agent-plugin-setup";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import type { DashboardActionBarLogic } from "../../action-bar/logic";

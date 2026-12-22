@@ -4,7 +4,7 @@ import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding/download-target";
+} from "@/features/onboarding/types";
 import { memexGithubUrl } from "@app/common/features/memex-services/github";
 
 const OBSIDIAN_PLUGIN_DOWNLOAD_URL = memexGithubUrl(

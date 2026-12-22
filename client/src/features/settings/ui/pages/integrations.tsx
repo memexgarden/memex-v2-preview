@@ -20,7 +20,7 @@ import {
   AlertAction,
   AlertDescription,
 } from "@/features/core/ui/coss/alert";
-import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/download-target";
+import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/types";
 import {
   Dialog,
   DialogDescription,

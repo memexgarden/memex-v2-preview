@@ -9,7 +9,7 @@ import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding/download-target";
+} from "@/features/onboarding/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
