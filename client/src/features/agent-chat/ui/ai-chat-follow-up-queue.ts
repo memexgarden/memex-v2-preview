@@ -125,7 +125,7 @@ export function sendFollowUpWhileRunning(
  * Queues the draft and sends it into the running reply at once. When the
  * reply cannot take it, it stays queued.
  */
-export async function steerFollowUpDraft(
+async function steerFollowUpDraft(
   ctx: AIChatFollowUpQueueContext,
   messageId: number,
 ): Promise<void> {

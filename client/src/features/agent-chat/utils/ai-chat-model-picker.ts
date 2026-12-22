@@ -38,7 +38,7 @@ import {
 } from "./ai-chat-model-source";
 import { getHasValidOpenRouterApiKeyFor } from "./ai-chat-model-access";
 
-export function getDefaultChatThinkingLevelFor(
+function getDefaultChatThinkingLevelFor(
   src: AIChatViewSourceSnapshot,
 ): AIThinkingLevel {
   return src.aiChatSettings.config.default_thinking_levels.chat;

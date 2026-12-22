@@ -31,7 +31,7 @@ export function getHasValidOpenRouterApiKeyFor(
   );
 }
 
-export function getHasActiveAiChatSubscriptionFor(
+function getHasActiveAiChatSubscriptionFor(
   src: AIChatViewSourceSnapshot,
 ): boolean {
   return hasActiveAiChatSubscription(src.userEntitlements);

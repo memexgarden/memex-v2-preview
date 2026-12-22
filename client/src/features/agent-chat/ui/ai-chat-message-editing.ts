@@ -118,22 +118,6 @@ export function setTagPickerOpen(
   });
 }
 
-export function setCopyMenuOpen(
-  ctx: AIChatMessageEditingContext,
-  messageId: string,
-  isOpen: boolean,
-) {
-  if (ctx.getState().isCopyMenuOpen[messageId] === isOpen) {
-    return;
-  }
-  ctx.setState({
-    isCopyMenuOpen: {
-      ...ctx.getState().isCopyMenuOpen,
-      [messageId]: isOpen,
-    },
-  });
-}
-
 export async function handleSearchSelect(
   ctx: AIChatMessageEditingContext,
   messageId: string,

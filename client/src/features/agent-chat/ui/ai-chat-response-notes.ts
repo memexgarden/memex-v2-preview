@@ -136,7 +136,7 @@ export function openOrCreateResponseNote(
   void createNoteFromMessage(ctx, messageId);
 }
 
-export function openResponseNote(
+function openResponseNote(
   ctx: AIChatResponseNotesContext,
   messageId: ChatMessageEntity["id"],
 ): void {

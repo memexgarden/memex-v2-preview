@@ -1,6 +1,5 @@
 import { getEntityLookupIds } from "../utils/reference-counters";
 import { resolveOnboardingSummarizeSubstepId } from "@/features/onboarding/logic-plugin/registry";
-import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
 import { MarkdownStreamBuffer } from "../utils/markdown-stream-buffer";
 import {
   applyStreamFailureReply,
@@ -51,7 +50,6 @@ import {
   USER_STOPPED_RESPONSE_MESSAGE,
   canStoppedSessionUpdateView,
   clearStreamSessionIfMatches,
-  createStreamSession,
   disposeSession,
   ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
@@ -81,30 +79,6 @@ export type AIChatStreamResponseContext = Pick<
   | "setState"
   | "waitForInitialization"
 >;
-
-export async function performStream(
-  ctx: AIChatStreamResponseContext,
-  requestOrMessages: AIChatStreamRequest | OpenRouterMessage[],
-  _mode?: "fast" | "deep",
-  pendingMessages?: ChatMessageEntity[],
-) {
-  if (Array.isArray(requestOrMessages)) {
-    throw new Error(
-      "Legacy performStream message arrays are no longer supported",
-    );
-  }
-
-  const session = createStreamSession(ctx, {
-    threadId: requestOrMessages.threadId,
-    isConversationRestart: Boolean(pendingMessages),
-  });
-  await performStreamWithSession(
-    ctx,
-    session,
-    requestOrMessages,
-    pendingMessages,
-  );
-}
 
 export async function performStreamWithSession(
   ctx: AIChatStreamResponseContext,
