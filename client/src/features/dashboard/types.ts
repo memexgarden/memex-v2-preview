@@ -166,7 +166,7 @@ export type {
 } from "@/utils/dashboard-view-state";
 
 export type DashboardSearchMode = "lexical" | "hybrid";
-export type DashboardSearchDepthMode = "fast" | "thorough";
+type DashboardSearchDepthMode = "fast" | "thorough";
 export type DashboardSearchViewMode = "list" | "grid";
 export type FilterSectionKey =
   | "relevance"
