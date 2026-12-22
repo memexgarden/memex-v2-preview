@@ -9,34 +9,29 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
-import {
-  TagFolder,
-  type FolderMemberType,
-  type SearchUserTagsParams,
-  type SearchUserTagsResult,
-  type TagPickerBackgroundRemoteInterface,
-  type TagsGlobalLogicPluginState,
-  type TagsReader,
+import type {
+  FolderMemberType,
+  SearchUserTagsParams,
+  SearchUserTagsResult,
+  TagPickerBackgroundRemoteInterface,
+  TagsGlobalLogicPluginState,
+  TagsReader,
 } from "@/features/tag-picker/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { DEFAULT_SPACE_BETWEEN } from "@/features/tag-picker/utils";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
-
-function areTagEntitiesEqual(
-  left: TagEntity | undefined,
-  right: TagEntity,
-): boolean {
-  if (left == null) {
-    return false;
-  }
-
-  const leftKeys = Object.keys(left) as Array<keyof TagEntity>;
-  const rightKeys = Object.keys(right) as Array<keyof TagEntity>;
-  return (
-    leftKeys.length === rightKeys.length &&
-    leftKeys.every((key) => Object.is(left[key], right[key]))
-  );
-}
+import {
+  addNewItemToTagLibrary,
+  addViewToTagFolder,
+  buildSharedResourceTagLibrary,
+  buildTagLibrary,
+  deleteFromTagLibrary,
+  getRootFolderId,
+  isExpectedLoggedOutLoadError,
+  mergeTagEntities,
+  moveInTagFolders,
+  normalizeTagId,
+  renameInTagLibrary,
+} from "../utils/tag-library-updates";
 
 export type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 
@@ -111,18 +106,6 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
 
   private loadAllTagsPromise: Promise<TagEntity[] | undefined> | null = null;
 
-  private isExpectedLoggedOutLoadError(error: unknown): boolean {
-    if (!(error instanceof Error)) {
-      return false;
-    }
-
-    return (
-      error.message.includes("User is not authenticated") ||
-      error.message.includes("Authentication required") ||
-      error.message.includes("User ID is required")
-    );
-  }
-
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
   }
@@ -183,38 +166,15 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
       loadError: null,
       foldersLoadState: "success",
       foldersLoadError: null,
-      tagEntities: Object.fromEntries(tagEntities.map((tag) => [tag.id, tag])),
-      tagFolders: {
-        [rootFolderId]: {
-          id: rootFolderId,
-          name: "root",
-          parent_id: "",
-          members: tagEntities.map((tag, index) => ({
-            id: tag.id,
-            type: "tag" as const,
-            position: index + 1,
-          })),
-          created_at: 0,
-          updated_at: 0,
-        },
-      },
+      ...buildSharedResourceTagLibrary(tagEntities, rootFolderId),
     });
   }
 
   cacheTagEntities = (tagEntities: TagEntity[]): void => {
-    let nextTagEntities = this.state.tagEntities;
-
-    for (const tagEntity of tagEntities) {
-      if (
-        areTagEntitiesEqual(this.state.tagEntities[tagEntity.id], tagEntity)
-      ) {
-        continue;
-      }
-      if (nextTagEntities === this.state.tagEntities) {
-        nextTagEntities = { ...this.state.tagEntities };
-      }
-      nextTagEntities[tagEntity.id] = tagEntity;
-    }
+    const nextTagEntities = mergeTagEntities(
+      this.state.tagEntities,
+      tagEntities,
+    );
 
     if (nextTagEntities !== this.state.tagEntities) {
       this.setState({ tagEntities: nextTagEntities });
@@ -224,14 +184,6 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
   private resolveContentEntityByAnyId = (id: string) => {
     const contentEntities = this.dependencies.getGlobalState().contentEntities;
     return contentEntities[id] ?? null;
-  };
-
-  private normalizeId = (id?: string | null): string | undefined => {
-    if (!id) {
-      return undefined;
-    }
-    const trimmed = id.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
   };
 
   private resolveTagSelectionTargetEntity(
@@ -493,7 +445,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
       | { contentId: string; name: string; tagId?: string },
   ) => {
     try {
-      let finalTagId = this.normalizeId(params.tagId);
+      let finalTagId = normalizeTagId(params.tagId);
       if (!finalTagId && params.name) {
         finalTagId = await this.dependencies.pageInteractions.generateTagId();
       }
@@ -544,32 +496,9 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
       const trimmed = name.trim();
       if (!trimmed) return;
 
-      const previousTagFolders = this.state.tagFolders;
-      const previousTagEntities = this.state.tagEntities;
-
-      const updates: Partial<TagsGlobalLogicPluginState> = {};
-
-      if (type === "folder" && previousTagFolders[id]) {
-        updates.tagFolders = {
-          ...previousTagFolders,
-          [id]: {
-            ...previousTagFolders[id],
-            name: trimmed,
-            updated_at: Date.now(),
-          },
-        };
-      } else if (type === "tag" && previousTagEntities[id]) {
-        updates.tagEntities = {
-          ...previousTagEntities,
-          [id]: {
-            ...previousTagEntities[id],
-            name: trimmed,
-            updated_at: Date.now(),
-          },
-        };
-      }
-
-      this.setState(updates);
+      this.setState(
+        renameInTagLibrary(this.state, { id, name: trimmed, type }),
+      );
 
       try {
         if (type === "folder") {
@@ -636,15 +565,6 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
     }
   };
 
-  private getRootFolderId(): string {
-    const folders = Object.values(this.state.tagFolders);
-    const rootFolder =
-      folders.find(
-        (f) => typeof f.name === "string" && f.name.toLowerCase() === "root",
-      ) ?? folders.find((f) => f.parent_id == null);
-    return rootFolder?.id || "";
-  }
-
   moveTagOrFolder = async (params: {
     itemId: string;
     itemType?: FolderMemberType;
@@ -666,49 +586,20 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
       const itemType: FolderMemberType =
         params.itemType ?? (isFolder ? "folder" : "tag");
 
-      const rootFolderId = this.getRootFolderId();
+      const rootFolderId = getRootFolderId(this.state.tagFolders);
       const targetId = newparent_id ?? rootFolderId;
       const sourceId = oldparent_id ?? rootFolderId;
 
-      const updatedTagFolders = { ...previousTagFolders };
-
-      if (isMove && updatedTagFolders[sourceId]) {
-        updatedTagFolders[sourceId] = {
-          ...updatedTagFolders[sourceId],
-          members: updatedTagFolders[sourceId].members.filter(
-            (c) => c.id !== itemId,
-          ),
-          updated_at: Date.now(),
-        };
-      }
-
-      if (updatedTagFolders[targetId]) {
-        const newMembers = [...updatedTagFolders[targetId].members].filter(
-          (c) => c.id !== itemId,
-        );
-        newMembers.push({
-          id: itemId,
-          type: itemType,
+      this.setState({
+        tagFolders: moveInTagFolders(previousTagFolders, {
+          itemId,
+          itemType,
+          sourceId,
+          targetId,
           position: newPosition,
-        });
-        newMembers.sort((a, b) => a.position - b.position);
-
-        updatedTagFolders[targetId] = {
-          ...updatedTagFolders[targetId],
-          members: newMembers,
-          updated_at: Date.now(),
-        };
-      }
-
-      if (updatedTagFolders[itemId]) {
-        updatedTagFolders[itemId] = {
-          ...updatedTagFolders[itemId],
-          parent_id: targetId,
-          updated_at: Date.now(),
-        };
-      }
-
-      this.setState({ tagFolders: updatedTagFolders });
+          isMove,
+        }),
+      });
 
       try {
         await this.dependencies.folders.reorderFolderChild({
@@ -747,32 +638,12 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
         return;
       }
 
-      const nextMembers = targetFolder.members.filter(
-        (member) => member.id !== params.viewId,
-      );
-      const position =
-        params.position ??
-        (nextMembers.length > 0
-          ? Math.max(...nextMembers.map((member) => member.position)) +
-            DEFAULT_SPACE_BETWEEN
-          : DEFAULT_SPACE_BETWEEN);
-      const updatedTagFolders = {
-        ...previousTagFolders,
-        [params.folderId]: {
-          ...targetFolder,
-          members: [
-            ...nextMembers,
-            {
-              id: params.viewId,
-              type: "view" as const,
-              position,
-            },
-          ],
-          updated_at: Date.now(),
+      this.setState({
+        tagFolders: {
+          ...previousTagFolders,
+          [params.folderId]: addViewToTagFolder(targetFolder, params),
         },
-      };
-
-      this.setState({ tagFolders: updatedTagFolders });
+      });
 
       try {
         await this.dependencies.folders.addViewToFolder(params);
@@ -802,7 +673,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
       }
       return result;
     } catch (error) {
-      if (this.isExpectedLoggedOutLoadError(error)) {
+      if (isExpectedLoggedOutLoadError(error)) {
         return { tags: [], hasMore: false };
       }
       throw error;
@@ -813,7 +684,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
     const missingIds = Array.from(
       new Set(
         tagIds
-          .map((id) => this.normalizeId(id))
+          .map((id) => normalizeTagId(id))
           .filter((id): id is string => id != null),
       ),
     ).filter((id) => this.state.tagEntities[id] == null);
@@ -829,7 +700,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
       }
       return tags;
     } catch (error) {
-      if (this.isExpectedLoggedOutLoadError(error)) {
+      if (isExpectedLoggedOutLoadError(error)) {
         return [];
       }
       this.dependencies.captureError?.(
@@ -868,32 +739,19 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
             requireFullTags: true,
           });
 
-        const tagEntities = resources.tags.reduce<Record<string, TagEntity>>(
-          (acc, tag) => {
-            acc[tag.id] = tag;
-            return acc;
-          },
-          {},
-        );
-        const tagFolders = resources.tagFolders.reduce<
-          Record<string, TagFolder>
-        >((acc, folder) => {
-          acc[folder.id] = folder;
-          return acc;
-        }, {});
+        const library = buildTagLibrary(resources);
 
         this.setState({
           loadState: "success",
           loadError: null,
           foldersLoadState: "success",
           foldersLoadError: null,
-          tagEntities,
-          tagFolders,
+          ...library,
         });
 
-        return Object.values(tagEntities);
+        return Object.values(library.tagEntities);
       } catch (error) {
-        if (this.isExpectedLoggedOutLoadError(error)) {
+        if (isExpectedLoggedOutLoadError(error)) {
           // Without a user the library is empty.
           this.setState({
             loadState: "success",
@@ -951,70 +809,25 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
         type === "folder" || params.addToFolder !== false;
 
       const resolvedParentId =
-        this.normalizeId(parent_id) ?? this.normalizeId(this.getRootFolderId());
+        normalizeTagId(parent_id) ??
+        normalizeTagId(getRootFolderId(this.state.tagFolders));
       if (shouldAddToFolder && !resolvedParentId) {
         throw new Error("No target folder available for creating tag/folder");
       }
 
       const tagId =
-        this.normalizeId(params.id) ??
+        normalizeTagId(params.id) ??
         (await this.dependencies.pageInteractions.generateTagId());
-      const now = Date.now();
 
-      const previousTagFolders = this.state.tagFolders;
-      const previousTagEntities = this.state.tagEntities;
-
-      const updatedTagFolders = { ...previousTagFolders };
-      if (
-        shouldAddToFolder &&
-        resolvedParentId &&
-        updatedTagFolders[resolvedParentId]
-      ) {
-        const newMembers = [...updatedTagFolders[resolvedParentId].members];
-        newMembers.push({
-          id: tagId,
-          type,
-          position,
-        });
-        newMembers.sort((a, b) => a.position - b.position);
-        updatedTagFolders[resolvedParentId] = {
-          ...updatedTagFolders[resolvedParentId],
-          members: newMembers,
-          updated_at: now,
-        };
-      }
-
-      if (type === "folder") {
-        if (!resolvedParentId) {
-          throw new Error("No target folder available for creating tag/folder");
-        }
-        updatedTagFolders[tagId] = {
+      this.setState(
+        addNewItemToTagLibrary(this.state, {
           id: tagId,
           name: trimmed,
-          parent_id: resolvedParentId,
-          members: [],
-          created_at: now,
-          updated_at: now,
-        };
-      }
-
-      const updates: Partial<TagsGlobalLogicPluginState> = {
-        tagFolders: updatedTagFolders,
-      };
-
-      if (type === "tag") {
-        updates.tagEntities = {
-          ...previousTagEntities,
-          [tagId]: {
-            id: tagId,
-            name: trimmed,
-            created_at: now,
-            updated_at: now,
-          },
-        };
-      }
-
-      this.setState(updates);
+          type,
+          folderId: shouldAddToFolder ? resolvedParentId : undefined,
+          position,
+        }),
+      );
 
       try {
         if (type === "folder") {
@@ -1069,42 +882,7 @@ export class TagsGlobalLogicPlugin extends LogicPlugin<
   }) => {
     try {
       const { id, type } = params;
-      const previousTagFolders = this.state.tagFolders;
-      const previousTagEntities = this.state.tagEntities;
-
-      const updatedTagFolders = { ...previousTagFolders };
-      const deletedFolder =
-        type === "folder" ? previousTagFolders[id] : undefined;
-
-      Object.keys(updatedTagFolders).forEach((folderId) => {
-        updatedTagFolders[folderId] = {
-          ...updatedTagFolders[folderId],
-          members: updatedTagFolders[folderId].members.filter(
-            (member) => member.id !== id,
-          ),
-        };
-      });
-      if (type === "folder") {
-        for (const member of deletedFolder?.members ?? []) {
-          if (member.type === "folder" && updatedTagFolders[member.id]) {
-            updatedTagFolders[member.id] = {
-              ...updatedTagFolders[member.id],
-              parent_id: "",
-            };
-          }
-        }
-        delete updatedTagFolders[id];
-      }
-
-      const updatedTagEntities = { ...previousTagEntities };
-      if (type === "tag") {
-        delete updatedTagEntities[id];
-      }
-
-      this.setState({
-        tagFolders: updatedTagFolders,
-        tagEntities: updatedTagEntities,
-      });
+      this.setState(deleteFromTagLibrary(this.state, { id, type }));
 
       try {
         if (type === "tag") {
