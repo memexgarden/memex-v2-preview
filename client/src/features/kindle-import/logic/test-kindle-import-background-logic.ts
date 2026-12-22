@@ -13,6 +13,7 @@ import type {
   KindleImportBrowserServiceInterface,
   RuntimeMessageListener,
 } from "../services/types";
+import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
 import { KindleImportBackgroundLogic } from "./kindle-import-background-logic";
 import type { KindleImportBackgroundEvent } from "./types";
@@ -295,12 +296,16 @@ export function createKindleImportBackgroundLogic(
         setUserSettings,
       },
     },
-    alarmStorage: {
-      getItem: vi.fn(async (key: string) => alarmStorageItems.get(key)),
-      setItem: vi.fn(async (key: string, value: unknown) => {
-        alarmStorageItems.set(key, value);
-      }),
-    },
+    alarmStorage: new KindleImportAlarmStorage({
+      storage: {
+        get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
+        set: async (values: Record<string, unknown>) => {
+          for (const [key, value] of Object.entries(values)) {
+            alarmStorageItems.set(key, value);
+          }
+        },
+      } as unknown as typeof chrome.storage.local,
+    }),
     isCommandBridgeSender:
       options.isCommandBridgeSender ??
       ((sender: chrome.runtime.MessageSender) =>

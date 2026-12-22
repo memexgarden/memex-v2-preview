@@ -8,7 +8,6 @@ import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
 import type { EnrichKindleClippingsBooksOutput } from "@app/common/features/kindle-clippings/types";
-import type { LocalStorageStorageInterface } from "@/features/local-storage/storage/types";
 import type {
   KindleImportBackgroundEvent,
   KindleImportBackgroundRemoteInterface,
@@ -21,6 +20,7 @@ import type {
   KindleImportBrowserServiceInterface,
   KindleImportHttpServiceInterface,
 } from "../services/types";
+import type { KindleImportAlarmStorageInterface } from "../storage/types";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
 import {
   isKindleReauthError,
@@ -44,7 +44,7 @@ import {
 } from "../utils/kindle-sync-schedule";
 
 export interface Deps extends BackgroundModuleDeps {
-  alarmStorage: Pick<LocalStorageStorageInterface, "getItem" | "setItem">;
+  alarmStorage: KindleImportAlarmStorageInterface;
   isCommandBridgeSender: (sender: chrome.runtime.MessageSender) => boolean;
   /** The current user from the profile cache; its settings hold the beta flag. */
   getCurrentUserProfile: () => Promise<UserDoc | null>;
@@ -53,7 +53,6 @@ export interface Deps extends BackgroundModuleDeps {
 }
 
 const KINDLE_ALARM_NAME = "memex-kindle-import-sync";
-const KINDLE_ALARM_ENABLED_LOCAL_KEY = "memex-kindle-import-sync-enabled";
 const MIN_ALARM_PERIOD_MINUTES = 60;
 const MAX_SYNC_ATTEMPTS = 4;
 
@@ -264,20 +263,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return settings.enabled;
   }
 
-  private async getStoredAlarmEnabled(): Promise<boolean | null> {
-    const value = await this.deps.alarmStorage.getItem<unknown>(
-      KINDLE_ALARM_ENABLED_LOCAL_KEY,
-    );
-    return typeof value === "boolean" ? value : null;
-  }
-
-  private async setStoredAlarmEnabled(enabled: boolean): Promise<void> {
-    await this.deps.alarmStorage.setItem(
-      KINDLE_ALARM_ENABLED_LOCAL_KEY,
-      enabled,
-    );
-  }
-
   private async reconcileAlarmOnStartup(): Promise<void> {
     if (!this.deps.browserService.canScheduleAlarm()) {
       return;
@@ -287,7 +272,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       return;
     }
 
-    const storedAlarmEnabled = await this.getStoredAlarmEnabled();
+    const storedAlarmEnabled = await this.deps.alarmStorage.getEnabled();
     if (storedAlarmEnabled === false) {
       return;
     }
@@ -306,7 +291,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     settings: KindleImportSettings,
   ): Promise<void> {
     const alarmEnabled = this.isAlarmEnabledForSettings(settings);
-    await this.setStoredAlarmEnabled(alarmEnabled);
+    await this.deps.alarmStorage.setEnabled(alarmEnabled);
 
     if (!this.deps.browserService.canScheduleAlarm()) {
       return;
@@ -350,7 +335,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     }
 
     if (!settings) {
-      await this.setStoredAlarmEnabled(false);
+      await this.deps.alarmStorage.setEnabled(false);
       return;
     }
 

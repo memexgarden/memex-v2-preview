@@ -4,12 +4,12 @@ export async function createKindleImportServices(webExtAPIs: typeof chrome) {
   const [
     { KindleImportHttpService },
     { KindleImportBrowserService },
-    { LocalStorageStorage },
+    { KindleImportAlarmStorage },
     { isExtensionCommandBridgeSender },
   ] = await Promise.all([
     import("@/features/kindle-import/services/kindle-import-http-service"),
     import("@/features/kindle-import/services/kindle-import-browser-service"),
-    import("@/features/local-storage/storage"),
+    import("@/features/kindle-import/storage/kindle-import-alarm-storage"),
     import("@/features/web-extension-api/utils/command-bridge"),
   ]);
   const browserService = new KindleImportBrowserService({ webExtAPIs });
@@ -18,7 +18,9 @@ export async function createKindleImportServices(webExtAPIs: typeof chrome) {
       fetch: globalThis.fetch.bind(globalThis),
     }),
     browserService,
-    alarmStorage: new LocalStorageStorage(webExtAPIs.storage.local),
+    alarmStorage: new KindleImportAlarmStorage({
+      storage: webExtAPIs.storage.local,
+    }),
     isCommandBridgeSender: (sender: chrome.runtime.MessageSender) =>
       isExtensionCommandBridgeSender(sender, browserService.getRuntimeId()),
   };
@@ -32,7 +34,7 @@ export async function createKindleClippingsStorage({
   logger: LoggerServiceInterface;
 }) {
   const { KindleClippingsToolStorage } =
-    await import("@/features/kindle-clippings/storage");
+    await import("@/features/kindle-clippings/storage/kindle-clippings-tool-storage");
   return new KindleClippingsToolStorage({
     storage: webExtAPIs.storage.local,
     getIndexedDB: getKindleClippingsIndexedDB,
