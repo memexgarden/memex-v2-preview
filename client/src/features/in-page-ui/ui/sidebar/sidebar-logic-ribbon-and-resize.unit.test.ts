@@ -4,7 +4,7 @@ import {
   DEFAULT_ACTION_RIBBON_ORDER,
   type ActionRibbonItemId,
 } from "@app/common/features/users/types";
-import { createSidebar } from "./test-sidebar-logic";
+import { createSidebar } from "./test-sidebar";
 import {
   ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS,
   SIDEBAR_MIN_WIDTH,

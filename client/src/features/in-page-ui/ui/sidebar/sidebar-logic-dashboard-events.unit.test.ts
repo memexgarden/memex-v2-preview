@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { preloadSettingsUI } from "@/features/settings/preload-ui";
 import { ASK_INSTANT_EXECUTE_FALLBACK_PROMPT } from "@/features/dashboard/event-router";
-import { createSidebar, PAGE_ID, SELECTOR_ID } from "./test-sidebar-logic";
+import { createSidebar, PAGE_ID, SELECTOR_ID } from "./test-sidebar";
 
 vi.mock("@/features/settings/preload-ui", () => ({
   preloadSettingsUI: vi.fn(),

@@ -12,7 +12,7 @@ import {
   annotationEntity,
   createSidebar,
   selectorEntity,
-} from "./test-sidebar-logic";
+} from "./test-sidebar";
 
 declare const happyDOM: DetachedWindowAPI;
 
