@@ -66,7 +66,7 @@ export async function saveSidebarDisplayMode(
       mode,
     });
   } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed save of the display mode is reported also when the page has closed.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's display mode is saved also after the sidebar closes, so its failure is still reported.
     deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,

@@ -260,6 +260,44 @@ describe("SidebarLogic action ribbon reorder", () => {
     expect(sidebar.logic.state.actionRibbonOrder).toBeUndefined();
   });
 
+  it("logs a failed save of the order also after the page closes", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+    const save = Promise.withResolvers<undefined>();
+    sidebar.bgModules.settings.updateActionRibbonOrder.mockReturnValue(
+      save.promise,
+    );
+    const error = new Error("Failed to fetch");
+
+    sidebar.logic.previewActionRibbonOrder(
+      [...DEFAULT_ACTION_RIBBON_ORDER],
+      [visibleOrder[2], visibleOrder[0], visibleOrder[1]],
+    );
+    const finished = sidebar.logic.finishActionRibbonReorder();
+    await sidebar.logic.cleanup();
+    save.reject(error);
+    await finished;
+
+    expect(sidebar.logger.error).toHaveBeenCalledWith(
+      "Failed to persist action ribbon order",
+      { error },
+    );
+  });
+
+  it("shows the saved order again when the save ends while the page reloads", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+    sidebar.logic.disconnect();
+
+    sidebar.logic.previewActionRibbonOrder(
+      [...DEFAULT_ACTION_RIBBON_ORDER],
+      [visibleOrder[2], visibleOrder[0], visibleOrder[1]],
+    );
+    await sidebar.logic.finishActionRibbonReorder();
+
+    expect(sidebar.logic.state.actionRibbonOrder).toBeUndefined();
+  });
+
   it("suppresses the click that ends a drag for a short time", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const sidebar = createSidebar();

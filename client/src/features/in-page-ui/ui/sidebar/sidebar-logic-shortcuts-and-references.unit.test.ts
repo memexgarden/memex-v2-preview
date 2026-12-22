@@ -141,6 +141,25 @@ describe("SidebarLogic selector references", () => {
     ]);
   });
 
+  it("does not report a failed note lookup after the sidebar disconnects", async () => {
+    const sidebar = await readySidebar();
+    const notes = Promise.withResolvers<undefined>();
+    sidebar.globalLogic.loadNotesForContentId.mockReturnValue(notes.promise);
+
+    const handled = sidebar.events.emit({
+      type: "selectorReferenceAddRequested",
+      selectorId: SELECTOR_ID,
+      routing: "new-note",
+    });
+    sidebar.logic.disconnect();
+    notes.reject(new Error("Failed to fetch"));
+    await handled;
+
+    expect(sidebar.globalLogic.loadNotesForContentId).toHaveBeenCalledTimes(1);
+    expect(sidebar.errorEvents.emitDetached).not.toHaveBeenCalled();
+    expect(sidebar.eventsOfType("dashboardMentionRequested")).toEqual([]);
+  });
+
   it("adds the highlight to the last editor on shift without a note lookup", async () => {
     const sidebar = await readySidebar();
     sidebar.annotations.push(annotationEntity());
@@ -427,5 +446,29 @@ describe("SidebarLogic event errors", () => {
         message: "The sidebar could not complete the action.",
       },
     ]);
+  });
+
+  it("reports a failed page save also after the sidebar disconnects", async () => {
+    const sidebar = await readySidebar();
+    const save = Promise.withResolvers<boolean>();
+    sidebar.globalLogic.savePage.mockReturnValue(save.promise);
+    const error = new Error("Failed to fetch");
+
+    const handled = sidebar.events.emit({
+      type: "shortcutTriggered",
+      shortcutId: "savePage",
+    });
+    sidebar.logic.disconnect();
+    save.reject(error);
+    await handled;
+
+    expect(sidebar.errorEvents.emitDetached).toHaveBeenCalledWith({
+      type: "captureError",
+      error,
+      options: {
+        context: "sidebar-event-shortcutTriggered",
+        errorClass: "red",
+      },
+    });
   });
 });

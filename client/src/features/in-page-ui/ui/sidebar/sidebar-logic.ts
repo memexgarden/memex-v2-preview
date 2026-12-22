@@ -164,6 +164,7 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
 
   private reorderDeps(): ActionRibbonReorderDeps {
     return {
+      signal: this.signal,
       reorder: this.actionRibbonReorder,
       setState: this.access.setState,
       cancelRibbonClose: this.cancelRibbonClose,

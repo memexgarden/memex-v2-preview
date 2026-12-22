@@ -45,6 +45,7 @@ export async function openSidebarForRequest(
   deps: SidebarOpenEventDeps,
   event: Extract<ExtUIEvent, { type: "sidebarOpen" }>,
 ) {
+  const { signal } = deps;
   deps.agentChatProviderGate.cancel();
   if (
     event.forceOpen &&
@@ -57,7 +58,7 @@ export async function openSidebarForRequest(
   const mode = event.mode || "sidebar";
   if (mode !== "sidebar") {
     if (deps.getState().mode !== mode) {
-      await deps.setMode(mode, {
+      return deps.setMode(mode, {
         force: event.forceOpen,
       });
     }
@@ -70,7 +71,7 @@ export async function openSidebarForRequest(
   );
   if (route === "settings") {
     preloadSettingsUI(deps.bgModules.errorHandling);
-    await emitSidebarDashboardEvents(deps, {
+    return emitSidebarDashboardEvents(deps, {
       dashboardEvents: [
         {
           type: "dashboardRouteRequested",
@@ -80,7 +81,6 @@ export async function openSidebarForRequest(
       ],
       openSidebar: false,
     });
-    return;
   }
   if (
     route === "agent-chat" &&
@@ -98,6 +98,7 @@ export async function openSidebarForRequest(
   ) {
     return;
   }
+  if (signal.aborted) return;
   const referenceContentId = event.initEditor?.["memex-reference"]?.contentId;
   const dashboardEvents: ExtUIEvent[] = [];
   if (nextSidebarTab != null) {
@@ -140,6 +141,7 @@ export async function openSidebarForRequest(
               deps.bgModules.promptTemplates,
             ))
           : event.instantExecutePrompt;
+      if (signal.aborted) return;
 
       dashboardEvents.push({
         type: "dashboardMentionRequested",
@@ -182,13 +184,13 @@ export async function openSidebarForRequest(
     } as ExtUIEvent);
   }
 
+  // setMode reads the flag before the first wait, so the flag ends before the
+  // wait too and never stays set for a later open.
   deps.setFloatNextOpen(event.floating === true && deps.canFloat());
-  try {
-    await emitSidebarDashboardEvents(deps, {
-      dashboardEvents,
-      forceOpen: event.forceOpen,
-    });
-  } finally {
-    deps.setFloatNextOpen(false);
-  }
+  const opening = emitSidebarDashboardEvents(deps, {
+    dashboardEvents,
+    forceOpen: event.forceOpen,
+  });
+  deps.setFloatNextOpen(false);
+  await opening;
 }

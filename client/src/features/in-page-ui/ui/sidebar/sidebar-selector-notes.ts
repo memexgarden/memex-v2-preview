@@ -59,9 +59,10 @@ const getOwnSelectorAnnotations = (
     .sort(compareNewestFirst);
 
 const resolveExistingSelectorNote = async (
-  deps: Pick<SidebarSelectorNoteDeps, "globalLogic" | "bgModules">,
+  deps: Pick<SidebarSelectorNoteDeps, "signal" | "globalLogic" | "bgModules">,
   selectorId: string,
 ): Promise<AnnotationEntity | undefined> => {
+  const { signal } = deps;
   const cachedAnnotation = getOwnSelectorAnnotations(
     deps.globalLogic,
     selectorId,
@@ -81,8 +82,10 @@ const resolveExistingSelectorNote = async (
       true,
     );
   } catch (error) {
+    if (signal.aborted) {
+      return undefined;
+    }
     // The lookup only finds a note to reopen. A new note still works.
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed note lookup is reported also when the page has closed.
     deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,

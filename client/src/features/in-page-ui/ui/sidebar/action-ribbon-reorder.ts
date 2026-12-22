@@ -29,6 +29,8 @@ export type ActionRibbonReorder = {
 };
 
 export type ActionRibbonReorderDeps = {
+  /** The signal of the sidebar Logic. */
+  signal: AbortSignal;
   reorder: ActionRibbonReorder;
   setState: (
     patch: Partial<
@@ -152,7 +154,7 @@ export function endActionRibbonItemPointer(
 
 /** Ends the drag and saves the new order of the buttons. */
 export async function finishActionRibbonReorder(deps: ActionRibbonReorderDeps) {
-  const { reorder } = deps;
+  const { reorder, signal } = deps;
   reorder.clickSuppressionTimer = setTimeout(() => {
     reorder.suppressNextClick = false;
     reorder.clickSuppressionTimer = null;
@@ -166,14 +168,16 @@ export async function finishActionRibbonReorder(deps: ActionRibbonReorderDeps) {
   try {
     await deps.bgModules.settings.updateActionRibbonOrder(order);
   } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed save of the ribbon order is logged also when the page has closed.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's new ribbon order is saved also after the page closes, so its failure is still logged.
     deps.logger.error("Failed to persist action ribbon order", {
       error,
     });
   } finally {
     if (reorder.pendingOrder === order) {
       reorder.pendingOrder = null;
-      deps.setState({ actionRibbonOrder: undefined });
+      if (!signal.aborted) {
+        deps.setState({ actionRibbonOrder: undefined });
+      }
     }
   }
 }

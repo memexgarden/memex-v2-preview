@@ -164,15 +164,13 @@ export async function handleSidebarUIEvent(
   try {
     if (event.type === "dashboardReady" && event.context === "sidebar") {
       markSidebarDashboardReady(deps);
-      return;
-    }
-
-    if (event.type === "autoHighlightModeChanged") {
+    } else if (event.type === "autoHighlightModeChanged") {
       deps.setState({
         isAutoHighlightActive: event.isActive,
       });
       if (event.isActive && deps.getState().mode !== "ribbon") {
         await deps.setMode("ribbon");
+        if (signal.aborted) return;
       }
       if (
         !event.isActive &&
@@ -181,17 +179,11 @@ export async function handleSidebarUIEvent(
       ) {
         await deps.setMode("default");
       }
-      return;
-    }
-
-    if (event.type === "dashboardPageTagRequested") {
+    } else if (event.type === "dashboardPageTagRequested") {
       await deps.openTagPicker({
         targetElement: event.targetElement,
       });
-      return;
-    }
-
-    if (event.type === "dashboardSidebarCloseRequested") {
+    } else if (event.type === "dashboardSidebarCloseRequested") {
       await deps.setMode(
         (deps.globalLogic.state.isMobile &&
           deps.getInputs().renderMode === "mobile-browser") ||
@@ -199,21 +191,14 @@ export async function handleSidebarUIEvent(
           ? "hidden"
           : "default",
       );
-      return;
-    }
-
-    if (event.type === "dashboardSidebarDisplayModeToggleRequested") {
+    } else if (event.type === "dashboardSidebarDisplayModeToggleRequested") {
       await deps.setDisplayMode(
         deps.getState().displayMode === "overlay" ? "sideBySide" : "overlay",
       );
-      return;
-    }
-
-    if (event.type === "shortcutTriggered") {
+    } else if (event.type === "shortcutTriggered") {
       await runSidebarShortcut(deps, event);
     } else if (event.type === "selectorReferenceAddRequested") {
       await addSelectorReference(deps, event);
-      return;
     } else if (event.type === "editorCommandRequested") {
       if (deps.getState().mode !== "sidebar" || !deps.queue.isReady) {
         await emitSidebarDashboardEvents(deps, {
@@ -221,7 +206,6 @@ export async function handleSidebarUIEvent(
           forceOpen: true,
         });
       }
-      return;
     } else if (event.type === "sidebarOpen") {
       await openSidebarForRequest(deps, event);
     } else if (event.type === "sidebarClose") {
@@ -238,7 +222,7 @@ export async function handleSidebarUIEvent(
       }
     }
   } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed sidebar action is reported also when the page has closed.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's page save by shortcut runs here too, so a failed action is reported also when the sidebar closed meanwhile.
     deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,
