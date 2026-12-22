@@ -11,7 +11,7 @@ import {
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { CheckIcon, DownloadIcon } from "@/features/icons";
 import type { NotesListState } from "../logic-types";
-import type { NotesListViewLogicState } from "../notes-list-view-logic";
+import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 export const NotesListExportControl = (props: {
   isIconOnly: boolean;
   state: NotesListState;

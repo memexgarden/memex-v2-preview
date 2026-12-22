@@ -6,7 +6,7 @@ import { NotesShareLogic } from "../notes-share-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Share2Icon } from "@/features/icons";
 import { ShareDropdownOverlayContent } from "./share-dropdown-overlay-content";
-import type { NotesListViewLogicState } from "../notes-list-view-logic";
+import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 export const NotesListShareControl = (props: {
   shareLogic: NotesShareLogic;
   viewState: NotesListViewLogicState;

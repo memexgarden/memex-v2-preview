@@ -2,10 +2,8 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { NotesListLogic } from "../notes-list-logic";
 import { type NotesListProps } from "../logic-types";
-import {
-  NotesListViewLogic,
-  type NotesListViewLogicProps,
-} from "../notes-list-view-logic";
+import { NotesListViewLogic } from "../notes-list-view-logic";
+import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 import { NotesContentEntitiesLogic } from "../notes-content-entities-logic";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import { useFeatureFlag } from "@/features/feature-flags/ui";

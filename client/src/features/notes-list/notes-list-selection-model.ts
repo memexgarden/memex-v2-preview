@@ -20,7 +20,7 @@ import {
 import type { Props } from "./ui/notes-list-props";
 import type { useNotesListLogics } from "./ui/use-notes-list-logics";
 import type { NotesListState } from "./logic-types";
-import type { NotesListViewLogicState } from "./notes-list-view-logic";
+import type { NotesListViewLogicState } from "./utils/notes-list-view-state";
 import {
   getDisplayedNoteReferences,
   getLoadedVisibleNoteCount,

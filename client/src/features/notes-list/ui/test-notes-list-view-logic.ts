@@ -6,10 +6,8 @@ import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/log
 import { setupGlobalUILogicTest } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import {
-  NotesListViewLogic,
-  type NotesListViewLogicProps,
-} from "../notes-list-view-logic";
+import { NotesListViewLogic } from "../notes-list-view-logic";
+import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 
 export const CONTENT_ID = "content-1";
 

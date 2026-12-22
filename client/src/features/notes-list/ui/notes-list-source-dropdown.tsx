@@ -32,7 +32,7 @@ import {
   SourceParticipantAvatars,
 } from "./cached-user-avatars";
 import type { NotesListState } from "../logic-types";
-import type { NotesListViewLogicState } from "../notes-list-view-logic";
+import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 import {
   getNotesSourceCountsFromReferences,
   getSharedSourceParticipantName,

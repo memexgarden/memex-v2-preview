@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { NamedEntityAssociation } from "@app/common/features/named-entities/types";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import type { NotesListViewLogicProps } from "../notes-list-view-logic";
+import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 import {
   CONTENT_ID,
   setupNotesListViewLogicTest,
@@ -211,6 +211,23 @@ describe("NotesListViewLogic named entities", () => {
           },
         },
       ]);
+  });
+
+  it("does not report a named entity load that fails after close", async () => {
+    const answer = Promise.withResolvers<NamedEntityAssociation[]>();
+    const { search } = entitySearch(() => answer.promise);
+    const { logic, capturedErrors } = await setupNotesListViewLogicTest({
+      inputs: entityInputs(search),
+    });
+    logic.setSelectedSidebarSection("namedEntities");
+
+    await logic.cleanup();
+    answer.reject(new Error("Search worker stopped"));
+    await Promise.allSettled([answer.promise]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(capturedErrors).toEqual([]);
+    expect(logic.state.namedEntityAssociationsLoadState).toBe("running");
   });
 
   it("drops the named entities of content that is no longer shown", async () => {

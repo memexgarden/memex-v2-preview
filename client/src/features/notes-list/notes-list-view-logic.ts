@@ -1,4 +1,4 @@
-import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type { NamedEntityAssociation } from "@app/common/features/named-entities/types";
 import type {
@@ -16,10 +16,10 @@ import type { ExtUIContextType } from "@/ui-scripts/types";
 import { DEFAULT_NOTES_EDITOR_ID } from "./editor-ids";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import {
-  getLinkPermissionFromAccessMode,
-  buildPublicShareUrl,
-  buildSharedResourceInviteUrl,
-} from "./notes-share-logic";
+  getInitialNotesListViewState,
+  type NotesListViewLogicProps,
+  type NotesListViewLogicState,
+} from "./utils/notes-list-view-state";
 const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
 
 export type NotesListViewLogicDependencies = {
@@ -30,14 +30,6 @@ export type NotesListViewLogicDependencies = {
   >;
 };
 
-type NamedEntityAssociationsSearch = Pick<
-  ExtUIContextType["bgModules"]["search"],
-  "enrichSearchResultsRelatedContent"
->;
-type NamedEntityAssociationsResult = Parameters<
-  ExtUIContextType["bgModules"]["search"]["enrichSearchResultsRelatedContent"]
->[0]["results"][number];
-
 /** Commands queued for the new-note editor before it mounted, such as an Ask AI insert. */
 function hasPendingNewNoteEditorCommandsIn(
   globalLogic: ExtUIContextType["globalLogic"],
@@ -45,65 +37,6 @@ function hasPendingNewNoteEditorCommandsIn(
   return (
     globalLogic.hasPendingEditorCommands?.(DEFAULT_NOTES_EDITOR_ID) === true
   );
-}
-
-export interface NotesListViewLogicProps {
-  initialNewNoteContentPresent: boolean;
-  initialSidebarSection?: NotesSidebarSection;
-  dashboardViewType?: string;
-  browserWindow: Window | null;
-  contentEntityId: string;
-  initialNewNoteContent?: unknown;
-  initialNewNoteContentRequestKey?: number;
-  resolvedContentEntityId: string;
-  resolvedContentEntity?: NamedEntityAssociationsResult;
-  canUseNamedEntityIndexing: boolean;
-  providedNamedEntityAssociations?: unknown;
-  namedEntityAssociationsSearch: NamedEntityAssociationsSearch;
-  hasAuthSession?: boolean | null;
-  currentUserId?: string;
-  currentUserName?: string | null;
-  currentUserPublicProfileLoadState?: string;
-  currentUserPublicProfileName?: string | null;
-  onReferenceSearchStateChange?: (
-    request: ExternalReferenceSearchRequest | null,
-  ) => void;
-}
-
-export interface NotesListViewLogicState {
-  shareState: "idle" | "running" | "success" | "error";
-  shareError: string | null;
-  isShareDropdownOpen: boolean;
-  shareLink: SharedLibraryEntryLinkListItem | null;
-  shareGrants: SharedResourceGrantListItem[];
-  isShareInviteCopied: boolean;
-  isShareInviteRoleMenuOpen: boolean;
-  shareInviteRoleButtonElement: HTMLButtonElement | null;
-  sourceDropdownButtonElement: HTMLButtonElement | null;
-  exportButtonElement: HTMLButtonElement | null;
-  shareButtonElement: HTMLButtonElement | null;
-  isSharePermissionSaving: boolean;
-  isShareDisplayNameGateOpen: boolean;
-  sharePermission: SharedLibraryEntryLinkPermission;
-  shareTitleInput: string;
-  isShareTitleSaving: boolean;
-  removingGrantUserId: string | null;
-  isAnonymousDisplayNameGateOpen: boolean;
-  hasNewNoteComposerActivated: boolean;
-  isNewNoteEditorInitialDisplayReady: boolean;
-  expandedNewlySavedNoteIds: string[];
-  referenceSearchRequest: ExternalReferenceSearchRequest | null;
-  selectedSidebarSection: NotesSidebarSection;
-  loadedNamedEntityAssociationsByContentId: Record<
-    string,
-    NamedEntityAssociation[]
-  >;
-  /** Named entities load only when the Entities tab opens. */
-  namedEntityAssociationsLoadState: TaskState;
-  namedEntityAssociationsLoadError: string | null;
-  notesRenderModelReadyKey: string | null;
-  lastRevealedNotesSourceLoadIntentKey: string | null;
-  useCompactHeaderActions: boolean;
 }
 
 export class NotesListViewLogic extends Logic<
@@ -127,46 +60,14 @@ export class NotesListViewLogic extends Logic<
       initialInputs: NotesListViewLogicProps;
     },
   ) {
-    const props = deps.initialInputs;
-    const hasPendingNewNoteEditorCommands = hasPendingNewNoteEditorCommandsIn(
-      deps.globalLogic,
-    );
-
     super({
       deps,
-
-      initialState: {
-        shareState: "idle",
-        shareError: null,
-        isShareDropdownOpen: false,
-        shareLink: null,
-        shareGrants: [],
-        isShareInviteCopied: false,
-        isShareInviteRoleMenuOpen: false,
-        shareInviteRoleButtonElement: null,
-        sourceDropdownButtonElement: null,
-        exportButtonElement: null,
-        shareButtonElement: null,
-        isSharePermissionSaving: false,
-        isShareDisplayNameGateOpen: false,
-        sharePermission: "read",
-        shareTitleInput: "",
-        isShareTitleSaving: false,
-        removingGrantUserId: null,
-        isAnonymousDisplayNameGateOpen: false,
-        hasNewNoteComposerActivated:
-          props.initialNewNoteContentPresent || hasPendingNewNoteEditorCommands,
-        isNewNoteEditorInitialDisplayReady: !hasPendingNewNoteEditorCommands,
-        expandedNewlySavedNoteIds: [],
-        referenceSearchRequest: null,
-        selectedSidebarSection: props.initialSidebarSection ?? "notes",
-        loadedNamedEntityAssociationsByContentId: {},
-        namedEntityAssociationsLoadState: "pristine",
-        namedEntityAssociationsLoadError: null,
-        notesRenderModelReadyKey: null,
-        lastRevealedNotesSourceLoadIntentKey: null,
-        useCompactHeaderActions: props.dashboardViewType === "mobilePhone",
-      },
+      initialState: getInitialNotesListViewState({
+        inputs: deps.initialInputs,
+        hasPendingNewNoteEditorCommands: hasPendingNewNoteEditorCommandsIn(
+          deps.globalLogic,
+        ),
+      }),
     });
   }
 
@@ -627,6 +528,7 @@ export class NotesListViewLogic extends Logic<
     resolvedContentEntityId: string;
     isCanceled: () => boolean;
   }): Promise<void> => {
+    const signal = this.signal;
     this.namedEntityAssociationsLoadingContentId =
       params.resolvedContentEntityId;
     this.setState({
@@ -651,6 +553,7 @@ export class NotesListViewLogic extends Logic<
       );
       this.setState({ namedEntityAssociationsLoadState: "success" });
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,

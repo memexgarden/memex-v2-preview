@@ -5,7 +5,7 @@ import { NotesShareLogic } from "../notes-share-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { Props } from "./notes-list-props";
 import type { NotesListState } from "../logic-types";
-import type { NotesListViewLogicState } from "../notes-list-view-logic";
+import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 export function useNotesListOverlays(params: {
   props: Pick<Props, "canNavigateBack" | "onReferenceSearchStateChange">;
   context: ReturnType<typeof useUIContext>;
