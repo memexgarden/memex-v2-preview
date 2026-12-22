@@ -1,9 +1,13 @@
-const positionedHosts = new WeakMap<
+/** The page elements that hold controllers, with their styles before. */
+export type PositionedHosts = WeakMap<
   HTMLElement,
   { controllers: number; restore(): void }
->();
+>;
 
-export function retainPositionedHost(host: HTMLElement): () => void {
+export function retainPositionedHost(
+  positionedHosts: PositionedHosts,
+  host: HTMLElement,
+): () => void {
   let positioning = positionedHosts.get(host);
   if (!positioning) {
     const style = window.getComputedStyle(host);

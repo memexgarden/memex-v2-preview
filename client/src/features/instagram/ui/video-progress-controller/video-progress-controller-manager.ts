@@ -1,3 +1,4 @@
+import type { PositionedHosts } from "./positioned-host";
 import type { InstagramBackgroundRemoteInterface } from "../../logic/types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/services";
 import { VideoProgressController } from "./video-progress-controller";
@@ -6,6 +7,7 @@ const SCROLL_HIDE_DELAY_MS = 220;
 
 export class InstagramVideoProgressControllerManager {
   private controllers = new Map<HTMLVideoElement, VideoProgressController>();
+  private readonly positionedHosts: PositionedHosts = new WeakMap();
   private observer: MutationObserver | null = null;
   private scheduledSync: number | null = null;
   private scrollEndTimeout: number | null = null;
@@ -53,6 +55,7 @@ export class InstagramVideoProgressControllerManager {
           getMutedPreference: () => this.mutedPreference,
           onMutedPreferenceChange: this.setMutedPreference,
           resolveExtensionUrl: (path) => this.webExtension.getRuntimeUrl(path),
+          positionedHosts: this.positionedHosts,
         });
         this.controllers.set(video, controller);
       } else if (this.mutedPreference != null) {

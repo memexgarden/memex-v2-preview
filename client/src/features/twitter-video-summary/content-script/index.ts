@@ -28,6 +28,8 @@ import { forceSvgWhite } from "../utils/memex-logo-svg";
 const INJECTED_ATTRIBUTE = "data-memex-x-video-summary-injected";
 const SUMMARY_BUTTON_LABEL = "Memex video actions";
 
+let previewPlayAnchorCount = 0;
+
 type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
 export class XVideoSummaryContentScriptLogic {
@@ -198,7 +200,7 @@ export class XVideoSummaryContentScriptLogic {
     const sourceIcon = button.querySelector("svg");
     if (sourceIcon && sourceButton.matches(PREVIEW_PLAY_BUTTON_SELECTOR)) {
       replacePreviewPlayIcon(this.deps, button, sourceIcon, icon);
-      placeNextTo(sourceButton, button);
+      placeNextTo(sourceButton, button, () => ++previewPlayAnchorCount);
     } else if (sourceIcon) {
       sourceIcon.replaceWith(icon);
     } else {

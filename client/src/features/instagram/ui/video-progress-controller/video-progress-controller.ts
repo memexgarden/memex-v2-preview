@@ -12,7 +12,7 @@ import {
   getPlaybackRate,
   getVolume,
 } from "./video-values";
-import { retainPositionedHost } from "./positioned-host";
+import { retainPositionedHost, type PositionedHosts } from "./positioned-host";
 import {
   CONTROLLER_HEIGHT_PX,
   getControllerPlacement,
@@ -193,10 +193,14 @@ export class VideoProgressController {
       getMutedPreference(): boolean | null;
       onMutedPreferenceChange(muted: boolean): void;
       resolveExtensionUrl(path: string): string;
+      positionedHosts: PositionedHosts;
     },
   ) {
     this.host = resolveVideoOverlayHost(video);
-    this.releasePositionedHost = retainPositionedHost(this.host);
+    this.releasePositionedHost = retainPositionedHost(
+      this.deps.positionedHosts,
+      this.host,
+    );
 
     this.root.setAttribute(CONTROLLER_ATTRIBUTE, "true");
     this.root.className =

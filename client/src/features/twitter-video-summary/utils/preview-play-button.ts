@@ -1,8 +1,6 @@
 const PREVIEW_PLAY_BUTTON_GAP_PX = 8;
 const PREVIEW_PLAY_ICON_SIZE_PX = 26;
 
-let previewPlayAnchorCount = 0;
-
 /**
  * X's preview play button draws its round background inside its SVG, so
  * keep that circle and put the Memex logo where the play triangle was.
@@ -35,11 +33,12 @@ export function replacePreviewPlayIcon(
 export function placeNextTo(
   sourceButton: HTMLButtonElement,
   button: HTMLButtonElement,
+  nextAnchorNumber: () => number,
 ): void {
   if (!CSS.supports("anchor-name: --memex-x-play")) {
     return;
   }
-  const anchorName = `--memex-x-play-${++previewPlayAnchorCount}`;
+  const anchorName = `--memex-x-play-${nextAnchorNumber()}`;
   const gap = PREVIEW_PLAY_BUTTON_GAP_PX;
   // Both buttons have the play button's size, so half the Memex button
   // is half of the play button's own width.
