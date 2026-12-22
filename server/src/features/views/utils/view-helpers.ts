@@ -6,6 +6,7 @@ import type {
 } from "@app/common/features/views/types";
 import { collectViewExpressionAiFilterIds } from "@app/common/features/views/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import type { ViewsStorageInterface } from "../storage/types";
 
 export const isPublicLinkAccessMode = (
   accessMode: ShareViewInput["accessMode"],
@@ -77,4 +78,20 @@ export function assertCompiledViewExpression(expression: ViewExpression): void {
   if (collectViewExpressionAiFilterIds(expression).length > 0) {
     throw new Error("View AI filters must be compiled before view execution");
   }
+}
+
+export function requireUserId(userId: string | null): string {
+  if (!userId) {
+    throw new Error("User not authenticated");
+  }
+  return userId;
+}
+
+export function requireViewsStorage(
+  views: ViewsStorageInterface | undefined,
+): ViewsStorageInterface {
+  if (!views) {
+    throw new Error("Views storage is not configured");
+  }
+  return views;
 }

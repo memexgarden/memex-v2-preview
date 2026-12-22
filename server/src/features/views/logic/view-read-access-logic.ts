@@ -6,12 +6,12 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import { viewRowToEntity } from "../storage/views-storage";
-import type { ViewsStorageInterface } from "../storage/types";
 import {
   ViewReadAccessCache,
   type ViewAccess,
 } from "../utils/view-read-access-cache";
 import type { ViewReadAccessCacheFilter as CacheFilter } from "../types";
+import { requireUserId, requireViewsStorage } from "../utils/view-helpers";
 
 // The pg listener can call this singleton's invalidate(filter) from any bundle.
 const cacheSymbol = Symbol.for("memex.viewReadAccessCache");
@@ -29,22 +29,6 @@ export function invalidateViewReadAccessCache(filter: CacheFilter): void {
 export function clearViewReadAccessCache(): void {
   // oxlint-disable-next-line architecture/removed-names -- backend in-memory read-access cache eviction, not a frontend global plugin reload
   readAccessCache.invalidate();
-}
-
-export function requireUserId(userId: string | null): string {
-  if (!userId) {
-    throw new Error("User not authenticated");
-  }
-  return userId;
-}
-
-export function requireViewsStorage(
-  views: ViewsStorageInterface | undefined,
-): ViewsStorageInterface {
-  if (!views) {
-    throw new Error("Views storage is not configured");
-  }
-  return views;
 }
 
 type ViewReadAccessLogicDeps = {

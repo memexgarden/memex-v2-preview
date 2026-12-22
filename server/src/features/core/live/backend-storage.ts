@@ -127,7 +127,7 @@ export function createBackendStorage(
       uploadObject: (params) => deps.objectStorage.upload(params),
     }),
     sharing: new SharingStorage({ db: deps.db }),
-    views: new ViewsStorage(deps.db),
+    views: new ViewsStorage({ db: deps.db }),
     books: new BookStorage({
       db: deps.db,
       objectStorage: deps.objectStorage,

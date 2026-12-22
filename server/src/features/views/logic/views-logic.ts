@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AddContentToViewInput,
   AddContentToViewOutput,
@@ -25,10 +26,7 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import { normalizeViewConfiguration } from "@app/common/features/views/normalize";
-import {
-  collectPositiveViewExpressionTagIds,
-  collectViewExpressionTagIds,
-} from "@app/common/features/views/types";
+import { collectViewExpressionTagIds } from "@app/common/features/views/types";
 import {
   generateSecretToken,
   hashSecretToken,
@@ -41,7 +39,6 @@ import type {
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";
-import { requireUserId, requireViewsStorage } from "./view-read-access-logic";
 import type { ViewAccess } from "../utils/view-read-access-cache";
 
 export { normalizeViewScope } from "@app/common/features/views/normalize";
@@ -53,69 +50,38 @@ import {
   isPublicLinkAccessMode,
   normalizeFavicon,
   normalizeStringArray,
+  requireUserId,
+  requireViewsStorage,
 } from "../utils/view-helpers";
 import { buildRequestedTagScopeExpression } from "../utils/views-helpers";
+import { resolveAddTagIds } from "../utils/resolve-add-tag-ids";
+import { searchViewContent } from "../utils/search-view-content";
 
-function hasPositiveTagOrExpression(expression: ViewExpression): boolean {
-  let found = false;
-  const visit = (node: ViewExpression, isNegated: boolean) => {
-    if (found) return;
-    if (node.type === "not") {
-      visit(node.child, !isNegated);
-      return;
-    }
-    if (node.type === "group") {
-      if (!isNegated && node.operator === "OR") {
-        const families = new Set(
-          node.children.map((child) => {
-            if (child.type === "tag") return "tag";
-            if (child.type === "not") return null;
-            if (child.type === "group") {
-              return child.children.some(
-                (grandchild) => grandchild.type === "tag",
-              )
-                ? "tag"
-                : null;
-            }
-            return null;
-          }),
-        );
-        if (families.size === 1 && families.has("tag")) {
-          found = true;
-          return;
-        }
-      }
-      node.children.forEach((child) => visit(child, isNegated));
-    }
-  };
+type ViewsLogicDeps = {
+  db: FunctionHandlerDeps["db"];
+  storage: Pick<
+    FunctionHandlerDeps["storage"],
+    "views" | "sharing" | "user" | "searchQdrant"
+  >;
+  services: Pick<FunctionHandlerDeps["services"], "crypto">;
+  resolveViewAccessById: (
+    userId: string | null,
+    viewId?: string,
+  ) => Promise<ViewAccess>;
+  searchWorkflow: Pick<
+    FunctionHandlerDeps["searchWorkflow"],
+    "resolveViewExpressionContentEntityIds"
+  >;
+  sharingRuntimeWorkflow: Pick<
+    FunctionHandlerDeps["sharingRuntimeWorkflow"],
+    "normalizeInviteEmails" | "publicSharedResourceContributeGrantRole"
+  >;
+};
 
-  visit(expression, false);
-  return found;
-}
-
-export class ViewsLogic {
-  constructor(
-    private readonly deps: {
-      db: FunctionHandlerDeps["db"];
-      storage: Pick<
-        FunctionHandlerDeps["storage"],
-        "views" | "sharing" | "user" | "searchQdrant"
-      >;
-      services: Pick<FunctionHandlerDeps["services"], "crypto">;
-      resolveViewAccessById: (
-        userId: string | null,
-        viewId?: string,
-      ) => Promise<ViewAccess>;
-      searchWorkflow: Pick<
-        FunctionHandlerDeps["searchWorkflow"],
-        "resolveViewExpressionContentEntityIds"
-      >;
-      sharingRuntimeWorkflow: Pick<
-        FunctionHandlerDeps["sharingRuntimeWorkflow"],
-        "normalizeInviteEmails" | "publicSharedResourceContributeGrantRole"
-      >;
-    },
-  ) {}
+export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
+  constructor(deps: ViewsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   private viewsStorage() {
     return requireViewsStorage(this.deps.storage.views);
@@ -217,88 +183,6 @@ export class ViewsLogic {
         restrictToContentEntityId: input.contentEntityId,
       });
     return matchingContentEntityIds.includes(input.contentEntityId);
-  }
-
-  private async searchRaw(
-    search: ViewSearchContext["search"],
-    params: {
-      userId: string;
-      query?: string;
-      rewriteQuery?: boolean;
-      forceFullQueryProcessing?: boolean;
-      viewIds?: string[];
-      includeUserLibrary?: boolean;
-      scopeExpression?: ViewExpression;
-      contentEntityIds?: string[];
-      tagIds?: string[];
-      contentTypes?: ExecuteViewSearchInput["contentTypes"];
-      timeRange?: ExecuteViewSearchInput["timeRange"];
-      sortBy?: ExecuteViewSearchInput["sortBy"];
-      offset?: number;
-      limit?: number;
-      enableRerank?: boolean;
-      rerankWindow?: number;
-      includeChunkContext?: boolean;
-      includeNotes?: SearchIncludeNotesOption;
-    },
-  ): Promise<ExecuteViewSearchOutput> {
-    const searchOutput = await search(
-      {
-        raw: true,
-        query: params.query,
-        rewriteQuery: params.rewriteQuery,
-        forceFullQueryProcessing: params.forceFullQueryProcessing,
-        viewIds: params.viewIds,
-        includeUserLibrary: params.includeUserLibrary,
-        scopeExpression: params.scopeExpression,
-        contentEntityIds: params.contentEntityIds,
-        tag_ids: params.tagIds,
-        tagMatchStrategy: params.tagIds ? "OR" : undefined,
-        contentTypes: params.contentTypes,
-        timeRange: params.timeRange,
-        sortBy: params.sortBy,
-        offset: params.offset,
-        limit: params.limit,
-        enableRerank: params.enableRerank,
-        rerankWindow: params.rerankWindow,
-        includeChunkContext: params.includeChunkContext,
-        includeTags: true,
-        includeNotes: params.includeNotes,
-      },
-      params.userId,
-    );
-    return searchOutput as ExecuteViewSearchOutput;
-  }
-
-  private resolveAddTagIds(params: {
-    scope: ViewScopeV1;
-    requestedTagIds?: string[];
-  }): string[] {
-    const positiveTagIds = collectPositiveViewExpressionTagIds(
-      params.scope.expression,
-    );
-    if (positiveTagIds.length === 0) {
-      throw new Error("Only tag-constrained views can be manually curated");
-    }
-
-    const requestedTagIds = normalizeStringArray(params.requestedTagIds);
-    if (!requestedTagIds) {
-      return positiveTagIds;
-    }
-
-    const allowedTagIds = new Set(positiveTagIds);
-    if (requestedTagIds.some((tagId) => !allowedTagIds.has(tagId))) {
-      throw new Error("Added tags must belong to the selected view");
-    }
-
-    if (
-      !hasPositiveTagOrExpression(params.scope.expression) &&
-      requestedTagIds.length !== positiveTagIds.length
-    ) {
-      throw new Error("This view requires adding every view tag");
-    }
-
-    return requestedTagIds;
   }
 
   async createView(
@@ -745,7 +629,7 @@ export class ViewsLogic {
       (filter) => filter.relevanceRubric != null,
     );
     if (!relevanceFilter) {
-      return this.searchRaw(context.search, {
+      return searchViewContent(context.search, {
         userId: view.userId,
         viewIds: [view.id],
         includeUserLibrary: false,
@@ -840,7 +724,7 @@ export class ViewsLogic {
       };
     }
 
-    const searchOutput = await this.searchRaw(context.search, {
+    const searchOutput = await searchViewContent(context.search, {
       userId: view.userId,
       query: input.query?.trim() || undefined,
       rewriteQuery: input.rewriteQuery,
@@ -908,7 +792,7 @@ export class ViewsLogic {
     });
     this.assertCanAdd(access.accessRole);
 
-    const tagIds = this.resolveAddTagIds({
+    const tagIds = resolveAddTagIds({
       scope: access.executableScope,
       requestedTagIds: input.tagIds,
     });
@@ -933,7 +817,7 @@ export class ViewsLogic {
     });
     this.assertCanAdd(access.accessRole);
 
-    const tagIds = this.resolveAddTagIds({
+    const tagIds = resolveAddTagIds({
       scope: access.executableScope,
       requestedTagIds: input.tagIds,
     });
