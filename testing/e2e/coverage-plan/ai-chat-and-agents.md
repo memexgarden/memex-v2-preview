@@ -59,9 +59,9 @@ captures for provider adapter tests. Three layers, each with its tradeoff:
 | B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`AiRuntimeClientService`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
 | C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                               | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
 
-Recommendation: B for every provider adapter, the subscription token refresh
-and a small P0 smoke set (one Ask per surface, stop, error when no provider).
-C only if Oliver approves the composition-root hook.
+Recommendation: B for every provider adapter and the subscription token refresh.
+A small P0 browser smoke set (one Ask per surface, stop, error when no provider)
+waits for provider replay. C needs approval.
 
 What is deterministic in the smoke set (assert exactly): new `chatThread` entity and
 link; `chat_thread_messages` user row with the typed prompt text and
