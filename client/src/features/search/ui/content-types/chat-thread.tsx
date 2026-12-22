@@ -7,7 +7,7 @@ import { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 import { getChatThreadPreviewText } from "../utils/safe-content";
 import { HighlightedText } from "../result-cards/utils";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { ResultCardTitleRow } from "./web";
+import { ResultCardTitleRow } from "./web-metadata-line";
 import { getChatThreadFirstMessageReferenceContentId } from "../result-cards/utils/top-level-helpers";
 import { ChatThreadReferencePreview } from "./chat-thread-reference-preview";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";

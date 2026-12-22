@@ -17,7 +17,7 @@ import { HighlightedText } from "../result-cards/utils";
 import { getPdfIngestionStatus } from "../result-cards/utils/pdf-ingestion-status";
 import { RowMediaPlaceholder } from "./annotation";
 import { ResultCardMediaSkeleton } from "./result-card-skeletons";
-import { ResultCardTitleRow, WebMetadataLine } from "./web";
+import { ResultCardTitleRow, WebMetadataLine } from "./web-metadata-line";
 import { ImageWithLoading } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describePdfTextBodyForView } from "./list-text-body-layouts";
