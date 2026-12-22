@@ -42,6 +42,11 @@ platform :ios do
       api_key: memex_app_store_api_key,
       app_identifier: IOS_APP_IDENTIFIER
     )
+    # The stores refuse a build that does not have a higher number.
+    next_build = ENV.fetch("IOS_BUILD_NUMBER", nil)
+    if next_build && next_build.to_i <= build.to_i
+      UI.user_error!("iOS build number #{next_build} must be higher than #{build}")
+    end
     UI.success("App Store Connect access confirmed; latest build number #{build}")
   end
 
@@ -106,6 +111,11 @@ platform :android do
       track: "production",
       **memex_play_json_key_options
     )
+    # The stores refuse a build that does not have a higher number.
+    next_code = ENV.fetch("ANDROID_VERSION_CODE", nil)
+    if next_code && next_code.to_i <= codes.max.to_i
+      UI.user_error!("Android version code #{next_code} must be higher than #{codes.max}")
+    end
     UI.success("Google Play access confirmed; production version codes #{codes.join(', ')}")
   end
 

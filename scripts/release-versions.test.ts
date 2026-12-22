@@ -53,17 +53,17 @@ test("formats every versioned target within store limits", async () => {
     assert.ok(part >= 0 && part <= 65535);
   }
 
-  // iOS: YYYY.M.(D*10000+run) marketing version + integer buildNumber
+  // iOS: YYYY.M.(D*10000+run) marketing version + base 1000 plus run buildNumber
   assert.match(nextConfig.mobileApp.ios.version, MARKETING_VERSION);
   assert.equal(nextConfig.mobileApp.ios.version, "2026.12.210042");
-  assert.equal(nextConfig.mobileApp.ios.buildNumber, "42");
-  assert.equal(versions["mobile-native-ios"], "2026.12.210042+42");
+  assert.equal(nextConfig.mobileApp.ios.buildNumber, "1042");
+  assert.equal(versions["mobile-native-ios"], "2026.12.210042+1042");
 
-  // Android: YYYY.M.(D*10000+run) versionName + integer versionCode
+  // Android: YYYY.M.(D*10000+run) versionName + base 1000 plus run versionCode
   assert.match(nextConfig.mobileApp.android.version, MARKETING_VERSION);
   assert.equal(nextConfig.mobileApp.android.version, "2026.12.210042");
-  assert.equal(nextConfig.mobileApp.android.versionCode, 42);
-  assert.equal(versions["mobile-native-android"], "2026.12.210042+42");
+  assert.equal(nextConfig.mobileApp.android.versionCode, 1042);
+  assert.equal(versions["mobile-native-android"], "2026.12.210042+1042");
 
   // Semver targets: obsidian, sdk, plugin-claude, plugin-chatgpt, plugin-grok
   for (const targetId of [
