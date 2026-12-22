@@ -4,15 +4,11 @@ import { LatestRequest } from "@/features/cancellation/latest-request";
 import { TaskQueue } from "@/utils/tasks";
 import type {
   AnnotationEntity,
-  ContentEntityReference,
   ContentReferences,
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import {
-  filterContentEntityReferences,
-  getContentEntityReferenceIds,
-} from "@app/common/features/page-interactions/types";
+import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
 import { resolveContentEntityByAnyId as resolveCachedContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
@@ -564,27 +560,6 @@ export class NotesListLogic extends Logic<
     }
   };
 
-  private getDisplayedRootNoteReferencesForCurrentContent =
-    (): ContentEntityReference[] => {
-      const referencesByContentEntityId =
-        this.deps.globalLogic.state.referencesByContentEntityId;
-      const references = this.getCurrentContentReferenceCacheKeys().flatMap(
-        (cacheKey) =>
-          referencesByContentEntityId[cacheKey]?.contentEntityIds ?? [],
-      );
-      const dedupedReferences = [
-        ...new Map(
-          references.map((reference) => [reference.id, reference]),
-        ).values(),
-      ];
-
-      return filterContentEntityReferences(dedupedReferences, (reference) =>
-        this.isCurrentContentEntityAnnotation()
-          ? reference.type === "reply"
-          : reference.type !== "reply",
-      );
-    };
-
   private getCurrentContentReferenceCacheKeys = (): string[] => {
     const contentId = this.getResolvedContentEntityId();
     const contentEntity = this.resolveContentEntityByAnyId(contentId);
@@ -608,16 +583,6 @@ export class NotesListLogic extends Logic<
         id.trim().length > 0 &&
         values.indexOf(id) === index,
     );
-  };
-
-  private isAnnotationReference = (
-    reference: ContentEntityReference,
-  ): boolean => {
-    const entity = this.resolveContentEntityByAnyId(reference.id);
-
-    return entity != null
-      ? entity.type === "annotation"
-      : reference.entityType === "annotation";
   };
 
   private hasCachedMyNotesForCurrentContent = (): boolean => {
@@ -695,37 +660,6 @@ export class NotesListLogic extends Logic<
       this.deps.globalLogic.state.referencesByContentEntityId[referenceCacheKey]
         ?.contentEntityIds.length > 0
     );
-  };
-
-  private getSelectedSourceAuthorUserIds = (): Set<string> | undefined => {
-    if (this.state.selectedSource.type === "my") {
-      if (this.currentInputs.sourceContext?.publicNoteId?.trim()) {
-        return undefined;
-      }
-
-      const currentUserId = this.deps.globalLogic.state.user?.id;
-      return currentUserId ? new Set([currentUserId]) : undefined;
-    }
-
-    const selectedSharedSource = this.getSelectedSharedNoteSource();
-    if (selectedSharedSource != null) {
-      return new Set([
-        selectedSharedSource.ownerUserId,
-        ...selectedSharedSource.participants
-          .filter((participant) => participant.role !== "viewer")
-          .map((participant) => participant.userId),
-      ]);
-    }
-
-    if (
-      this.currentInputs.sourceContext?.sharedResourceId ===
-        this.state.selectedSource.sharedResourceId &&
-      this.currentInputs.sourceContext.authorUserIds != null
-    ) {
-      return new Set(this.currentInputs.sourceContext.authorUserIds);
-    }
-
-    return new Set();
   };
 
   getSelectedReferenceCacheKey = (): string => {
