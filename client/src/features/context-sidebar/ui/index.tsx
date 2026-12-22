@@ -10,7 +10,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { CONTEXT_SIDEBAR_WIDTH, ContextSidebarShellLogic } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { SIDEBAR_TRANSITION_CLASS } from "./transition";
+import { SIDEBAR_TRANSITION_CLASS } from "../types";
 import { BookOpenIcon, Columns2Icon, XIcon } from "@/features/icons";
 
 type ContextSidebarDisplayContext = "overlay-select" | "dashboard" | "sidebar";

@@ -1,6 +1,6 @@
 import { ContextSidebarShell } from "@/features/context-sidebar/ui";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { SIDEBAR_TRANSITION_CLASS } from "@/features/context-sidebar/ui/transition";
+import { SIDEBAR_TRANSITION_CLASS } from "@/features/context-sidebar/types";
 import type { CSSProperties, ComponentProps } from "react";
 
 type ContextSidebarShellProps = ComponentProps<typeof ContextSidebarShell>;

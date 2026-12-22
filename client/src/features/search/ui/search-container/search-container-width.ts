@@ -1,7 +1,7 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import { observeContainerWidth } from "./mount-layout";
-import { SIDEBAR_TRANSITION_MS } from "@/features/context-sidebar/ui/transition";
+import { SIDEBAR_TRANSITION_MS } from "@/features/context-sidebar/types";
 import { CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS } from "./search-logic-constants";
 import { calculateSearchResultsGridLayout } from "./grid-layout";
 
