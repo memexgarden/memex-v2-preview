@@ -1,4 +1,5 @@
 import { NativeLogicProvider } from "~/features/core/logic/native-logic-context";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import { Suspense, use, useEffect, type ComponentProps } from "react";
 
@@ -65,11 +66,13 @@ import { MobileInstanceRecovery } from "./instance-recovery";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 const withLogger = (boot: MobileInstanceBoot) => ({
   boot,
-  logger: new DiagnosticLoggerService(
-    boot.status === "ready"
-      ? boot.dependencies.services.errorHandling
-      : boot.services.errorHandling,
-  ),
+  logger: new DiagnosticLoggerService({
+    consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+    errorHandling:
+      boot.status === "ready"
+        ? boot.dependencies.services.errorHandling
+        : boot.services.errorHandling,
+  }),
 });
 const syncDependencies = setupDependenciesForInstanceSync();
 // Repeat launches on the hosted instance skip the Suspense round trip.

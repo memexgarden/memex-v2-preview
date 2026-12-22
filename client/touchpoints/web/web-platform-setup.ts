@@ -4,6 +4,7 @@ import {
 } from "./website/features/landing-page/card-preview";
 import { registerUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
 import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import { setupStorage } from "@/storage";
 import {
@@ -405,7 +406,10 @@ async function createWebPlatformContext(
     storage,
     background: bgModulesRpcClient,
     auth: bootstrapAuth ? bgServices.auth : null,
-    logger: new DiagnosticLoggerService(bgServices.errorHandling),
+    logger: new DiagnosticLoggerService({
+      consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+      errorHandling: bgServices.errorHandling,
+    }),
     runtimeConfig: bgServices.runtimeConfig,
     browserFile: uiServices.browserFile,
     createConnectInstanceApproval: (authStorage) =>

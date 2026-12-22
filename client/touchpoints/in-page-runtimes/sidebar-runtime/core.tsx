@@ -13,6 +13,7 @@ import { createMount } from "@/features/in-page-ui/shadow-dom-mount";
 import { createPublicFrontendApp } from "@/features/app-runtime/create-public-frontend-app";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import { createCallbackErrorHandlingService } from "@/features/error-handling/services/callback";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import {
   installMobilePageHelperHost,
@@ -193,7 +194,10 @@ async function mountSidebarRuntimeCore(params: {
   // no background module, so the app here has none.
   const frontendApp = createPublicFrontendApp({
     runtimeConfig: createAppRuntimeConfig(),
-    logger: new DiagnosticLoggerService(errorHandling),
+    logger: new DiagnosticLoggerService({
+      consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+      errorHandling,
+    }),
   });
   cleanups.push(() => frontendApp.dispose());
   const root = ReactDOMClient.createRoot(mount.container);

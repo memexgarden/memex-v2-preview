@@ -4,6 +4,7 @@ import {
   composeFrontendApp,
   type FrontendAppDependencies,
 } from "@/features/app-runtime/create-frontend-app";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { DiagnosticLoggerService } from "@/features/error-handling/services/diagnostic-logger-service";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import type { ExtDependencies } from "@/types";
@@ -34,19 +35,22 @@ export function getUIFrontendRuntime(context: ExtDependencies) {
         runtimeConfig: context.services.runtimeConfig,
         browserFile: context.services.browserFile,
         logger: new DiagnosticLoggerService({
-          captureError: (error, options) =>
-            context.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options,
-            }),
-          captureMessage: (message, options) =>
-            context.bgModules.errorHandling.events.emitDetached({
-              type: "captureMessage",
-              message,
-              options: options ?? {},
-            }),
-          setUser: () => {},
+          consoleLogger: new ConsoleLoggerService({ minLevel: "debug" }),
+          errorHandling: {
+            captureError: (error, options) =>
+              context.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options,
+              }),
+            captureMessage: (message, options) =>
+              context.bgModules.errorHandling.events.emitDetached({
+                type: "captureMessage",
+                message,
+                options: options ?? {},
+              }),
+            setUser: () => {},
+          },
         }),
       },
       context.bgModules,
