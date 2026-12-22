@@ -52,7 +52,7 @@ export function changeKindleClippingsEnrichment(
         });
       })
       .catch((enrichmentError) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the enrichment that the user turned on saves its notice after the page closes, so its failure is logged
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save below is the first save of the enrichment choice of the user (shouldEnrich is not saved before it), so a signal check would lose the choice
         deps.logger.warn("Failed to enrich Kindle clipping books", {
           error: enrichmentError,
         });
