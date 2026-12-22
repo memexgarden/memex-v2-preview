@@ -276,7 +276,7 @@ function GetStartedPage({
               isMobile,
             )}
             {renderQuestionDescription(
-              "Via API/MCP, Claude, OpenClaw, Codex, n8n and (soon) Obsidian",
+              "Via API/MCP, Claude, OpenClaw, ChatGPT, n8n and (soon) Obsidian",
             )}
           </>
         }

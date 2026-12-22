@@ -83,9 +83,9 @@ export const DOWNLOAD_LINKS: DownloadLink[] = [
     originalImage: true,
   },
   {
-    label: "Codex",
-    ariaLabel: "Connect Memex to Codex",
-    title: "Connect Codex",
+    label: "ChatGPT",
+    ariaLabel: "Connect Memex to ChatGPT",
+    title: "Connect ChatGPT",
     icon: "openAIicon",
     agentPluginId: "chatgpt",
   },

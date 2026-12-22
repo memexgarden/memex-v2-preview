@@ -1,0 +1,147 @@
+require "fileutils"
+require "tmpdir"
+
+default_platform(:ios)
+
+MOBILE_ROOT = File.expand_path("..", __dir__)
+REPO_ROOT = File.expand_path("../../..", MOBILE_ROOT)
+
+IOS_APP_IDENTIFIER = "garden.memex.go.main"
+ANDROID_PACKAGE_NAME = "garden.memex.mobile"
+
+def memex_app_store_api_key
+  key_id = ENV["APP_STORE_CONNECT_KEY_ID"].to_s.strip
+  issuer_id = ENV["APP_STORE_CONNECT_ISSUER_ID"].to_s.strip
+  key_base64 = ENV["APP_STORE_CONNECT_API_KEY_BASE64"].to_s.strip
+  UI.user_error!("Missing APP_STORE_CONNECT_KEY_ID") if key_id.empty?
+  UI.user_error!("Missing APP_STORE_CONNECT_ISSUER_ID") if issuer_id.empty?
+  UI.user_error!("Missing APP_STORE_CONNECT_API_KEY_BASE64") if key_base64.empty?
+
+  app_store_connect_api_key(
+    key_id: key_id,
+    issuer_id: issuer_id,
+    key_content: key_base64,
+    is_key_content_base64: true,
+    in_house: false
+  )
+end
+
+def memex_play_json_key_options
+  json_key_path = ENV["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH"].to_s.strip
+  json_key_data = ENV["GOOGLE_SERVICE_ACCOUNT_JSON"].to_s.strip
+  return { json_key: json_key_path } unless json_key_path.empty?
+  return { json_key_data: json_key_data } unless json_key_data.empty?
+
+  UI.user_error!("Missing GOOGLE_SERVICE_ACCOUNT_JSON or GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH")
+end
+
+platform :ios do
+  desc "Sign in to App Store Connect and read the latest build number, without uploading"
+  lane :check_access do
+    build = latest_testflight_build_number(
+      api_key: memex_app_store_api_key,
+      app_identifier: IOS_APP_IDENTIFIER
+    )
+    UI.success("App Store Connect access confirmed; latest build number #{build}")
+  end
+
+  desc "Upload production IPA to App Store Connect and submit for review with immediate full release"
+  lane :release do
+    notes_file = File.join(__dir__, "metadata", "en-US", "release_notes.txt")
+    UI.user_error!("Missing iOS release notes at #{notes_file}") unless File.file?(notes_file)
+    release_notes = File.read(notes_file, encoding: "UTF-8").strip
+    UI.user_error!("iOS release notes at #{notes_file} are empty") if release_notes.empty?
+
+    ipa_path = ENV.fetch(
+      "IOS_IPA_PATH",
+      File.join(REPO_ROOT, "dist", "client", "mobile", "memex-production.ipa")
+    )
+    UI.user_error!("Missing production IPA at #{ipa_path}") unless File.file?(ipa_path)
+
+    api_key = memex_app_store_api_key
+
+    # Stage only en-US/release_notes.txt in an isolated metadata directory so
+    # deliver never treats metadata/android/ as an Apple locale and leaves all
+    # other App Store listing fields untouched.
+    Dir.mktmpdir("memex-ios-metadata-") do |tmp_metadata|
+      locale_dir = File.join(tmp_metadata, "en-US")
+      FileUtils.mkdir_p(locale_dir)
+      File.write(File.join(locale_dir, "release_notes.txt"), "#{release_notes}\n", encoding: "UTF-8")
+
+      deliver(
+        api_key: api_key,
+        app_identifier: IOS_APP_IDENTIFIER,
+        ipa: ipa_path,
+        metadata_path: tmp_metadata,
+        skip_metadata: false,
+        skip_screenshots: true,
+        skip_app_version_update: false,
+        force: true,
+        precheck_include_in_app_purchases: false,
+        submit_for_review: true,
+        automatic_release: true,
+        phased_release: false,
+        # Matches app.base.json (ITSAppUsesNonExemptEncryption: false) and
+        # docs/app-store-publisher.md (no tracking, no advertising/IDFA).
+        submission_information: {
+          add_id_info_uses_idfa: false,
+          export_compliance_uses_encryption: false,
+          export_compliance_encryption_updated: false,
+          export_compliance_compliance_required: false,
+          export_compliance_is_exempt: false,
+          export_compliance_contains_third_party_cryptography: false,
+          export_compliance_contains_proprietary_cryptography: false,
+          export_compliance_available_on_french_store: false
+        }
+      )
+    end
+  end
+end
+
+platform :android do
+  desc "Sign in to Google Play and read the production track, without uploading"
+  lane :check_access do
+    codes = google_play_track_version_codes(
+      package_name: ANDROID_PACKAGE_NAME,
+      track: "production",
+      **memex_play_json_key_options
+    )
+    UI.success("Google Play access confirmed; production version codes #{codes.join(', ')}")
+  end
+
+  desc "Upload production AAB to Google Play production track with full rollout"
+  lane :release do
+    changelog_file = File.join(
+      __dir__,
+      "metadata",
+      "android",
+      "en-US",
+      "changelogs",
+      "default.txt"
+    )
+    UI.user_error!("Missing Android changelog at #{changelog_file}") unless File.file?(changelog_file)
+    changelog = File.read(changelog_file, encoding: "UTF-8").strip
+    UI.user_error!("Android changelog at #{changelog_file} is empty") if changelog.empty?
+
+    aab_path = ENV.fetch(
+      "ANDROID_AAB_PATH",
+      File.join(REPO_ROOT, "dist", "client", "mobile", "memex-production.aab")
+    )
+    UI.user_error!("Missing production AAB at #{aab_path}") unless File.file?(aab_path)
+
+    supply_options = {
+      package_name: ANDROID_PACKAGE_NAME,
+      aab: aab_path,
+      track: "production",
+      release_status: "completed",
+      metadata_path: File.join(__dir__, "metadata", "android"),
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_apk: true,
+      skip_upload_changelogs: false
+    }.merge(memex_play_json_key_options)
+
+    supply(**supply_options)
+  end
+end

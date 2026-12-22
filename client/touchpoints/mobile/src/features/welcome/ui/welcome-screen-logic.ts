@@ -5483,7 +5483,7 @@ export class WelcomeScreenLogic extends Logic<
         : getMobileBrowserUserAgentForUrl(
             url,
             hostEnvironment.deviceType === "tablet" ? "tablet" : "phone",
-            this.services.nativeRuntime.platform,
+            this.services.nativeRuntime,
           );
     const childInjectedJavaScriptBeforeContentLoaded =
       state.childWebViewState != null &&

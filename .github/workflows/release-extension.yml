@@ -1,0 +1,143 @@
+name: Release Chrome Extension
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      targets:
+        type: string
+        required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  release:
+    name: Release Chrome extension
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+
+    steps:
+      - name: Validate target input
+        id: target
+        env:
+          TARGETS_JSON: ${{ inputs.targets }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync } from "node:fs";
+          const targets = JSON.parse(process.env.TARGETS_JSON || "{}");
+          const hash = targets.extension;
+          if (typeof hash !== "string" || hash.trim().length === 0) {
+            console.error('Missing non-empty "extension" target hash in inputs.targets.');
+            process.exit(1);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `hash=${hash.trim()}\n`);
+          EOF
+
+      - name: Validate Chrome Web Store credentials
+        env:
+          CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID || vars.CHROME_WEB_STORE_EXTENSION_ID }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID || vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_API_VERSION: ${{ vars.CHROME_WEB_STORE_API_VERSION }}
+          CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+          CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+          CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+        run: |
+          missing=()
+          for name in \
+            CHROME_WEB_STORE_EXTENSION_ID \
+            CHROME_WEB_STORE_CLIENT_ID \
+            CHROME_WEB_STORE_CLIENT_SECRET \
+            CHROME_WEB_STORE_REFRESH_TOKEN; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${CHROME_WEB_STORE_API_VERSION}" = "v2" ] && [ -z "${CHROME_WEB_STORE_PUBLISHER_ID}" ]; then
+            missing+=("CHROME_WEB_STORE_PUBLISHER_ID")
+          fi
+          if [ -n "${CHROME_WEB_STORE_API_VERSION}" ] && [ "${CHROME_WEB_STORE_API_VERSION}" != "v1" ] && [ "${CHROME_WEB_STORE_API_VERSION}" != "v2" ]; then
+            echo "Invalid CHROME_WEB_STORE_API_VERSION: expected v1 or v2." >&2
+            exit 1
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Missing required Chrome Web Store secret(s)/variable(s): ${missing[*]}" >&2
+            exit 1
+          fi
+
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set extension release version
+        run: |
+          node scripts/deploy/release/set-release-versions.mjs --targets extension
+          pnpm run sync:release-version
+
+      - name: Build production extension
+        run: pnpm run build:ext
+
+      - name: Package production extension
+        run: node scripts/build-tools/package-extension-production.mjs
+
+      - name: Check Chrome Web Store access
+        if: ${{ inputs.rehearsal }}
+        env:
+          CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID || vars.CHROME_WEB_STORE_EXTENSION_ID }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID || vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_API_VERSION: ${{ vars.CHROME_WEB_STORE_API_VERSION }}
+          CHROME_WEB_STORE_DEPLOY_PERCENTAGE: ${{ vars.CHROME_WEB_STORE_DEPLOY_PERCENTAGE }}
+          CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+          CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+          CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+        run: node scripts/deploy/release/chrome-web-store.mjs --check-access
+
+      - name: Upload and publish to Chrome Web Store
+        if: ${{ !inputs.rehearsal }}
+        env:
+          CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID || vars.CHROME_WEB_STORE_EXTENSION_ID }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID || vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_API_VERSION: ${{ vars.CHROME_WEB_STORE_API_VERSION }}
+          CHROME_WEB_STORE_DEPLOY_PERCENTAGE: ${{ vars.CHROME_WEB_STORE_DEPLOY_PERCENTAGE }}
+          CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+          CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+          CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+        run: |
+          node scripts/deploy/release/chrome-web-store.mjs \
+            --publish \
+            --skip-build \
+            --zip dist/release/extension/extension-production.zip
+
+      - name: Record extension release in ledger
+        if: ${{ !inputs.rehearsal }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_HASH: ${{ steps.target.outputs.hash }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        run: |
+          node scripts/deploy/release/ledger.mjs record \
+            --target extension \
+            --hash "$TARGET_HASH" \
+            --sha "$RELEASE_SHA"

@@ -6,9 +6,12 @@ import path from "node:path";
 import {
   applyReleaseVersionToObsidianManifest,
   getAndroidMobileAppReleaseVersion,
+  getAndroidMobileAppVersionCode,
+  getChatgptPluginDownloadFileName,
+  getChatgptPluginReleaseVersion,
   getClaudePluginReleaseVersion,
-  getCodexPluginDownloadFileName,
-  getCodexPluginReleaseVersion,
+  getGrokPluginReleaseVersion,
+  getIosMobileAppBuildNumber,
   getIosMobileAppReleaseVersion,
   getObsidianPluginDownloadFileName,
   getObsidianReleaseVersion,
@@ -75,7 +78,9 @@ async function updateTextFile(filePath, updater) {
 async function syncMonorepoFiles(config) {
   const androidMobileAppReleaseVersion =
     getAndroidMobileAppReleaseVersion(config);
-  const iosMobileAppReleaseVersion = getIosMobileAppReleaseVersion(config);
+  const iosBuildNumber = getIosMobileAppBuildNumber(config);
+  const androidVersionCode = getAndroidMobileAppVersionCode(config);
+  const grokPluginReleaseVersion = getGrokPluginReleaseVersion(config);
 
   await updateJsonFile(
     path.join(repoRoot, ".claude-plugin", "marketplace.json"),
@@ -114,15 +119,33 @@ async function syncMonorepoFiles(config) {
       "client",
       "touchpoints",
       "agent-plugins",
-      "codex",
+      "chatgpt",
       ".codex-plugin",
       "plugin.json",
     ),
     (pluginManifest) => ({
       ...pluginManifest,
-      version: getCodexPluginReleaseVersion(config),
+      version: getChatgptPluginReleaseVersion(config),
     }),
   );
+
+  if (grokPluginReleaseVersion != null) {
+    await updateJsonFile(
+      path.join(
+        repoRoot,
+        "client",
+        "touchpoints",
+        "agent-plugins",
+        "grok",
+        ".grok-plugin",
+        "plugin.json",
+      ),
+      (pluginManifest) => ({
+        ...pluginManifest,
+        version: grokPluginReleaseVersion,
+      }),
+    );
+  }
 
   await updateJsonFile(
     path.join(repoRoot, "client", "touchpoints", "sdk", "package.json"),
@@ -147,20 +170,32 @@ async function syncMonorepoFiles(config) {
       expo: {
         ...appConfig.expo,
         version: androidMobileAppReleaseVersion,
+        ios: {
+          ...appConfig.expo.ios,
+          ...(iosBuildNumber != null ? { buildNumber: iosBuildNumber } : {}),
+        },
+        android: {
+          ...appConfig.expo.android,
+          ...(androidVersionCode != null
+            ? { versionCode: androidVersionCode }
+            : {}),
+        },
       },
     }),
   );
 
-  const codexDownloadFileName = getCodexPluginDownloadFileName();
+  const chatgptDownloadFileName = getChatgptPluginDownloadFileName();
   const obsidianDownloadFileName = getObsidianPluginDownloadFileName();
 
   await updateTextFile(
-    path.join(repoRoot, "docs", "for-agents", "codex-plugin.mdx"),
+    path.join(repoRoot, "docs", "for-agents", "chatgpt-plugin.mdx"),
     (content) =>
-      content.replace(
-        /https:\/\/github\.com\/memexgarden\/memex-codex\/raw\/main\/(?:memex-garden-codex-plugin(?:-[\d.]+)?|memex-codex)\.zip/g,
-        `https://github.com/memexgarden/memex-codex/raw/main/${codexDownloadFileName}`,
-      ),
+      content
+        .replace(
+          /https:\/\/github\.com\/memexgarden\/(?:memex-codex|memex-chatgpt)\/raw\/main\/(?:memex-garden-codex-plugin(?:-[\d.]+)?|memex-codex|memex-chatgpt)\.zip/g,
+          `https://github.com/memexgarden/memex-chatgpt/raw/main/${chatgptDownloadFileName}`,
+        )
+        .replaceAll("/for-agents/codex-plugin", "/for-agents/chatgpt-plugin"),
   );
 
   await updateTextFile(
@@ -178,14 +213,16 @@ async function syncMonorepoFiles(config) {
       "client",
       "touchpoints",
       "agent-plugins",
-      "codex",
+      "chatgpt",
       "README.md",
     ),
     (content) =>
-      content.replace(
-        /https:\/\/github\.com\/memexgarden\/memex-codex\/raw\/main\/(?:memex-garden-codex-plugin(?:-[\d.]+)?|memex-codex)\.zip/g,
-        `https://github.com/memexgarden/memex-codex/raw/main/${codexDownloadFileName}`,
-      ),
+      content
+        .replace(
+          /https:\/\/github\.com\/memexgarden\/(?:memex-codex|memex-chatgpt)\/raw\/main\/(?:memex-garden-codex-plugin(?:-[\d.]+)?|memex-codex|memex-chatgpt)\.zip/g,
+          `https://github.com/memexgarden/memex-chatgpt/raw/main/${chatgptDownloadFileName}`,
+        )
+        .replaceAll("/for-agents/codex-plugin", "/for-agents/chatgpt-plugin"),
   );
 }
 
@@ -241,7 +278,7 @@ async function main() {
   await syncObsidianReleaseRepo(config, obsidianReleaseRepoDir);
 
   console.log(
-    `Synced release version ${config.version} (Mobile app Android ${getAndroidMobileAppReleaseVersion(config)}, Mobile app iOS ${getIosMobileAppReleaseVersion(config)}, Claude plugin ${getClaudePluginReleaseVersion(config)}, Codex plugin ${getCodexPluginReleaseVersion(config)}, SDK ${getSdkReleaseVersion(config)}, Obsidian ${getObsidianReleaseVersion(config)})`,
+    `Synced release version ${config.version} (Mobile app Android ${getAndroidMobileAppReleaseVersion(config)}, Mobile app iOS ${getIosMobileAppReleaseVersion(config)}, Claude plugin ${getClaudePluginReleaseVersion(config)}, ChatGPT plugin ${getChatgptPluginReleaseVersion(config)}${getGrokPluginReleaseVersion(config) ? `, Grok plugin ${getGrokPluginReleaseVersion(config)}` : ""}, SDK ${getSdkReleaseVersion(config)}, Obsidian ${getObsidianReleaseVersion(config)})`,
   );
 }
 

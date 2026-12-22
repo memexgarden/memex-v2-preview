@@ -1,0 +1,2 @@
+app_identifier("garden.memex.go.main")
+package_name("garden.memex.mobile")

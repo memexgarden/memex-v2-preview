@@ -31,7 +31,6 @@ type IntegrationServicePill = {
 
 const INTEGRATE_STEP_SERVICE_PILLS: ReadonlyArray<IntegrationServicePill> = [
   { id: "chatgpt", label: "ChatGPT", icon: "openAIicon", invertIcon: true },
-  { id: "codex", label: "Codex", icon: "openAIicon", invertIcon: true },
   { id: "claude", label: "Claude", icon: "claude" },
   { id: "obsidian", label: "Obsidian", icon: "obsidianLogo" },
   { id: "notebooklm", label: "NotebookLM", icon: "googleLogo" },

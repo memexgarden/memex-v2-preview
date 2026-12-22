@@ -1,0 +1,204 @@
+name: Release mobile native iOS
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Merged main commit to release
+        type: string
+        required: true
+      targets:
+        description: "JSON object {targetId: hash} of native mobile targets to ship"
+        type: string
+        required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  ios:
+    name: Release iOS (App Store)
+    if: ${{ fromJSON(inputs.targets)['mobile-native-ios'] != null }}
+    runs-on: macos-26
+    environment: production
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      TARGET_ID: mobile-native-ios
+      TARGET_HASH: ${{ fromJSON(inputs.targets)['mobile-native-ios'] }}
+      TARGET_SHA: ${{ inputs.sha }}
+      E2E_NS: mobile-ci
+      E2E_PORT_OFFSET: "7000"
+    steps:
+      - name: Validate required secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
+          EXPO_UPDATES_CODE_SIGNING_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE }}
+          IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          missing=()
+          for n in EXPO_TOKEN E2E_OPENROUTER_API_KEY EXPO_UPDATES_CODE_SIGNING_CERTIFICATE IOS_DISTRIBUTION_CERT_P12_BASE64 IOS_DISTRIBUTION_CERT_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY_BASE64; do
+            [ -n "${!n}" ] || missing+=("$n")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required secret(s) for mobile-native-ios: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Inspect Xcode and simulator runtimes
+        run: xcodebuild -version && xcrun simctl list runtimes
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          for svc in auth storage-gateway; do
+            pnpm --pm-on-fail=ignore --dir "server/services/railway/$svc" install --frozen-lockfile --prod --ignore-workspace
+          done
+
+      - name: Validate release notes and set iOS version
+        run: |
+          node scripts/deploy/release/check-release-notes.mjs --validate
+          node scripts/deploy/release/set-release-versions.mjs --targets mobile-native-ios
+          pnpm run sync:release-version
+          bn=$(node -e 'const fs=require("node:fs"),c=JSON.parse(fs.readFileSync("config/release-version.json","utf8")),v=String(c.mobileApp?.ios?.buildNumber??process.env.GITHUB_RUN_NUMBER??"");if(!/^\d+$/.test(v))throw new Error("Invalid iOS build number: "+v);process.stdout.write(v);')
+          echo "IOS_BUILD_NUMBER=$bn" >> "$GITHUB_ENV"
+
+      - name: Cache backend launcher programs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/native-backend/programs
+          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+
+      - name: Compute E2E backend build key
+        id: e2e_build_key
+        run: echo "key=e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-$(node testing/e2e/scripts/backend-namespace.mjs build-key)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and cache E2E backend and web app
+        uses: ./.github/actions/test-build
+        with:
+          key: ${{ steps.e2e_build_key.outputs.key }}
+
+      - name: Start isolated E2E namespace
+        env:
+          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
+          E2E_STRIPE_SECRET_KEY: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
+        run: |
+          mkdir -p .cache/native-backend/programs ".cache/e2e/${E2E_NS}"
+          chmod 700 ".cache/e2e/${E2E_NS}"
+          keys=".cache/e2e/${E2E_NS}/provider-keys.env"
+          : > "$keys" && chmod 600 "$keys"
+          printf 'OPENROUTER_API_KEY=%s\n' "$E2E_OPENROUTER_API_KEY" >> "$keys"
+          [ -z "$E2E_STRIPE_SECRET_KEY" ] || printf 'STRIPE_SECRET_KEY=%s\n' "$E2E_STRIPE_SECRET_KEY" >> "$keys"
+          pnpm run e2e:ns up "$E2E_NS" --port-offset "$E2E_PORT_OFFSET" --no-seed --no-optional
+
+      - name: Build and verify iOS Release simulator app
+        run: |
+          node testing/e2e/mobile/scripts/build-app.mjs "$E2E_NS" ios
+          app_path="$PWD/.cache/e2e/${E2E_NS}-app/ios/Memex.app"
+          test -d "$app_path"
+          E2E_NAMESPACE="$E2E_NS" \
+          E2E_MOBILE_PLATFORM=ios \
+          E2E_MOBILE_PROVIDER=testing/e2e/mobile/ci-device-provider.ts \
+          E2E_MOBILE_APP_ID=garden.memex.go.main \
+          E2E_MOBILE_APP_PATH="$app_path" \
+          pnpm run test:e2e:mobile
+
+      - name: Upload iOS E2E artifacts on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-e2e-ios-${{ inputs.sha }}-${{ github.run_id }}
+          path: testing/e2e/.artifacts/mobile
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Tear down E2E namespace
+        if: ${{ always() }}
+        run: |
+          [ ! -d ".cache/e2e/${E2E_NS}" ] || pnpm run e2e:ns destroy "$E2E_NS"
+          rm -rf ".cache/e2e/${E2E_NS}-app"
+
+      - name: Build production iOS IPA on runner
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64 }}
+          EXPO_UPDATES_CODE_SIGNING_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CODE_SIGNING_CERTIFICATE }}
+          CI: "1"
+        run: bash client/touchpoints/mobile/fastlane/build-ios-release.sh
+
+      - name: Set up Ruby and fastlane
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: client/touchpoints/mobile
+
+      - name: Check App Store Connect access
+        if: ${{ inputs.rehearsal }}
+        working-directory: client/touchpoints/mobile
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_CHANGELOG: "1"
+        run: bundle exec fastlane ios check_access
+
+      - name: Upload IPA and submit to App Store Connect
+        if: ${{ !inputs.rehearsal }}
+        working-directory: client/touchpoints/mobile
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          IOS_IPA_PATH: ${{ github.workspace }}/dist/client/mobile/memex-production.ipa
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_CHANGELOG: "1"
+        run: bundle exec fastlane ios release
+
+      - name: Record shipped iOS target in release ledger
+        if: ${{ !inputs.rehearsal }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/deploy/release/ledger.mjs record --target "$TARGET_ID" --hash "$TARGET_HASH" --sha "$TARGET_SHA"
+
+      - name: Record the bundle for over-the-air updates
+        if: ${{ !inputs.rehearsal && fromJSON(inputs.targets)['mobile-ota-ios'] != null }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          OTA_HASH: ${{ fromJSON(inputs.targets)['mobile-ota-ios'] }}
+        run: node scripts/deploy/release/ledger.mjs record --target mobile-ota-ios --hash "$OTA_HASH" --sha "$TARGET_SHA"

@@ -18,7 +18,11 @@ import type {
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import { getPageIdentity } from "../page-bridge/page-scope";
-import { X_NON_CONTENT_HANDLES } from "./logic-constants";
+import {
+  PAGE_SAVE_FORBIDDEN_FIELDS,
+  X_NON_CONTENT_HANDLES,
+} from "./logic-constants";
+import { MAX_PAGE_HTML_LENGTH } from "../page-bridge/scoped-modules";
 
 export function isPlainObject(
   value: unknown,
@@ -100,4 +104,38 @@ export async function buildUnsavedPageEntity(params: {
     updated_at: now,
     unsaved: true,
   } as unknown as ContentEntity & { unsaved: true };
+}
+
+export function buildSavePageEntity(params: {
+  current: ContentEntity;
+  pageUrl: string;
+  request: unknown;
+}): ContentEntity {
+  const { current, pageUrl, request } = params;
+  const data =
+    isPlainObject(request) && isPlainObject(request.data) ? request.data : {};
+  const pageFields = { ...data };
+  for (const field of PAGE_SAVE_FORBIDDEN_FIELDS) {
+    delete pageFields[field];
+  }
+  const html =
+    typeof data.html === "string" &&
+    data.html.trim().length > 0 &&
+    data.html.length <= MAX_PAGE_HTML_LENGTH
+      ? data.html
+      : undefined;
+  return {
+    ...current,
+    ...pageFields,
+    id: current.id,
+    type:
+      current.type === "web" && data.type === "substack"
+        ? "substack"
+        : current.type,
+    url: pageUrl,
+    normalized_url: normalizeUrl(pageUrl),
+    external_id: current.external_id,
+    ...(html ? { html } : {}),
+    unsaved: true,
+  } as ContentEntity;
 }

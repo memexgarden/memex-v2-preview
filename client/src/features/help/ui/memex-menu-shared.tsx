@@ -36,9 +36,9 @@ export const AddCreditsView = lazySurface(
 export const MemexHelpView = lazySurface(
   async () => (await import("./memex-help-view")).MemexHelpView,
 );
-const CODEX_PLUGIN_DOWNLOAD_URL = memexGithubUrl(
-  "memex-codex",
-  "/raw/main/memex-codex.zip",
+const CHATGPT_PLUGIN_DOWNLOAD_URL = memexGithubUrl(
+  "memex-chatgpt",
+  "/raw/main/memex-chatgpt.zip",
 );
 const CLAUDE_PLUGIN_DOWNLOAD_URL = memexGithubUrl(
   "memex-claude",
@@ -81,10 +81,10 @@ export const DOWNLOAD_LINKS: {
     title: "Download Obsidian plugin",
   },
   {
-    href: CODEX_PLUGIN_DOWNLOAD_URL,
+    href: CHATGPT_PLUGIN_DOWNLOAD_URL,
     iconSrc: openAiIcon,
-    ariaLabel: "Download Memex Codex plugin from GitHub",
-    title: "Download Codex plugin",
+    ariaLabel: "Download Memex ChatGPT plugin from GitHub",
+    title: "Download ChatGPT plugin",
   },
   {
     href: CLAUDE_PLUGIN_DOWNLOAD_URL,

@@ -6,7 +6,7 @@
     "description": "Save, summarize, and reuse what you read online.",
     "version": "2026.7.120",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/2b34ca10-f82c-4b39-a0ab-2e7ab33e660a",

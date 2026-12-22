@@ -47,8 +47,7 @@ export class BrowserSharePageObject {
   /** Browser menu → Share → Memex. */
   async shareToMemex(): Promise<void> {
     if (platform === "ios") {
-      await this.#screen.getByRole("button", "Page Menu").tap();
-      await this.#screen.getByTestId("ShareButton").tap();
+      await this.#openIosShareSheet();
       await this.#tapIosShareTarget();
       return;
     }
@@ -88,12 +87,57 @@ export class BrowserSharePageObject {
     await this.#screen.getByText("Share…").tap();
   }
 
+  async #openIosShareSheet(): Promise<void> {
+    // On a fresh iOS 26 simulator, Safari's first open shows a popover
+    // ("View Bookmarks, Share Menu and Open Tabs") that hides the toolbar.
+    const tipClose = this.#device
+      .locator("role=window")
+      .filter({ hasText: /View Bookmarks, Share Menu and Open Tabs/ })
+      .getByRole("button", { name: "Close", exact: true });
+    // On iOS 26 Share lives under "More" ("Page Menu" opens PageFormatMenu
+    // without Share); on iOS 27 there is no "More" button and Share lives
+    // under "Page Menu".
+    const moreButton = this.#screen.getByRole("button", {
+      name: "More",
+      exact: true,
+    });
+    const pageMenuButton = this.#screen.getByRole("button", {
+      name: "Page Menu",
+      exact: true,
+    });
+    await moreButton.or(pageMenuButton).or(tipClose).first().waitFor({
+      state: "visible",
+      timeout: 15_000,
+    });
+    if (await tipClose.isVisible()) {
+      await tipClose.tap();
+      await moreButton.or(pageMenuButton).first().waitFor({
+        state: "visible",
+        timeout: 15_000,
+      });
+    }
+    if (await moreButton.last().isVisible()) {
+      await moreButton.last().tap();
+    } else {
+      await pageMenuButton.last().tap();
+    }
+    await this.#device
+      .locator("role=collection")
+      .filter({
+        has: this.#screen.getByRole("button", {
+          name: "Add to Bookmarks",
+          exact: true,
+        }),
+      })
+      .getByRole("button", { name: "Share", exact: true })
+      .tap();
+  }
+
   /**
-   * iOS 27 renders the share sheet in a remote view, and XCTest reports the
-   * frames of its cells relative to that view (origin 0,0) instead of the
-   * screen, so a plain tap on the cell lands on the page behind the sheet.
-   * The sheet is pinned to the bottom centre of the screen, so the cell's
-   * screen position is its reported position plus the sheet's offset.
+   * iOS renders the share sheet in a remote view whose XCTest frames start at
+   * (0,0) instead of screen coordinates, so a plain tap on the cell lands on
+   * the page behind the sheet. Read the hosting container's screen frame and
+   * translate the cell's center into screen coordinates.
    */
   async #tapIosShareTarget(): Promise<void> {
     await this.memexTarget.waitFor({ state: "visible", timeout: 15_000 });
@@ -104,21 +148,71 @@ export class BrowserSharePageObject {
       .locator("role=collection")
       .filter({ has: memexCell })
       .boundingBox();
-    const window = await this.#device
-      .locator("role=window")
-      .first()
-      .boundingBox();
-    if (!cell || !sheet || !window) {
+    if (!cell || !sheet) {
       throw new Error(
         "The share sheet reported no frames for its Memex target.",
       );
     }
-    // Measured on iOS 27: the sheet floats 8 pt above the bottom edge.
-    const left = (window.width - sheet.width) / 2;
-    const top = window.height - sheet.height - 8;
+    const container = await this.#iosShareSheetContainerFrame(memexCell, sheet);
+    const offsetX = container.x - sheet.x;
+    const offsetY = container.y - sheet.y;
     await this.#screen.tapAt({
-      x: left + cell.x + cell.width / 2,
-      y: top + cell.y + cell.height / 2,
+      x: offsetX + cell.x + cell.width / 2,
+      y: offsetY + cell.y + cell.height / 2,
     });
+    await this.#waitForIosShareHandover();
+  }
+
+  /**
+   * Finds the host-side container of the remote share sheet: an ancestor
+   * container with the same dimensions as `sheet` whose origin is in screen
+   * coordinates rather than the remote view's (0,0).
+   */
+  async #iosShareSheetContainerFrame(
+    memexCell: Locator,
+    sheet: { x: number; y: number; width: number; height: number },
+  ): Promise<{ x: number; y: number; width: number; height: number }> {
+    const ancestors = await this.#device
+      .locator("role=other")
+      .filter({ has: memexCell })
+      .all();
+    for (const ancestor of ancestors) {
+      const box = await ancestor.boundingBox();
+      if (
+        box &&
+        Math.abs(box.width - sheet.width) < 1 &&
+        Math.abs(box.height - sheet.height) < 1 &&
+        (Math.abs(box.x - sheet.x) >= 1 || Math.abs(box.y - sheet.y) >= 1)
+      ) {
+        return box;
+      }
+    }
+    throw new Error(
+      "The share sheet reported no screen-space host container for its Memex target.",
+    );
+  }
+
+  /**
+   * Waits until Safari leaves the foreground after tapping Memex in the share
+   * sheet, so `openApp(appId)` does not foreground Memex before the share
+   * extension finishes opening the deep link.
+   */
+  async #waitForIosShareHandover(): Promise<void> {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const state = await this.#device.unstable_raw.client.command.appState({});
+      if (
+        state.platform === "ios" &&
+        state.source === "runner" &&
+        state.state !== undefined &&
+        state.state !== "runningForeground"
+      ) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error(
+      "Safari stayed in the foreground after tapping the Memex share target.",
+    );
   }
 }

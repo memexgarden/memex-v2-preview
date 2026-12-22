@@ -1225,11 +1225,6 @@
         "MOBILE_SIDEBAR_ACTION_BAR_WIDTH": {}
       }
     },
-    "client/src/features/dashboard/codex-plugin-install-url.ts": {
-      "exports": {
-        "MEMEX_CODEX_PLUGIN_DOWNLOAD_URL": {}
-      }
-    },
     "client/src/features/dashboard/event-router.ts": {
       "exports": {
         "getLastActiveDashboardEditorId": {},
@@ -5147,9 +5142,7 @@
         "approx-string-match": {},
         "classnames": {},
         "entities": {},
-        "expo": {},
         "moment-guess": {},
-        "react-native": {},
         "scroll-into-view": {},
         "three": {},
         "tinycolor2": {}

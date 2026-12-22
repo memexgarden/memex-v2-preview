@@ -12,6 +12,7 @@ test("moving the Memex corner trigger to the top and making it large takes effec
   browser,
   extension,
   signedInExtension,
+  evidence,
 }) => {
   expect(signedInExtension.id).toBeTruthy();
   const pageUrl =
@@ -27,6 +28,23 @@ test("moving the Memex corner trigger to the top and making it large takes effec
     if (!box) throw new Error("The corner trigger has no box");
     return box;
   };
+
+  await ribbon.reveal();
+  await evidence.capture("corner-trigger", ribbon.trigger, { scale: 1 });
+
+  // The round surface leaves the same gap below the button as beside it.
+  // An oval one is taller, which lifts the button off the bottom edge.
+  const pageWidth = await browser.evaluate(
+    () => document.documentElement.clientWidth,
+  );
+  await expect
+    .poll(async () => {
+      const box = await triggerBox();
+      const right = pageWidth - (box.x + box.width);
+      const bottom = viewportHeight - (box.y + box.height);
+      return Math.abs(bottom - right);
+    })
+    .toBeLessThan(1);
 
   // Default: the trigger sits in the bottom corner.
   const before = await triggerBox();

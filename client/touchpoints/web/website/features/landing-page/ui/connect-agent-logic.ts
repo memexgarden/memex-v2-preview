@@ -2,7 +2,6 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ClipboardServiceInterface } from "@/services/clipboard";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { getWebsiteUrl } from "../../../site-config";
-import codex from "@/files/images/agent-logos/codex-color.svg";
 import gemini from "@/files/images/agent-logos/gemini-color.svg";
 import muse from "@/files/images/agent-logos/muse.svg";
 import openclaw from "@/files/images/agent-logos/openclaw.svg";
@@ -13,7 +12,6 @@ export const providers = [
   { label: "Claude", icon: "claude", originalImage: true },
   { label: "ChatGPT", icon: "appChatgpt", originalImage: false },
   { label: "Gemini", image: gemini },
-  { label: "Codex", image: codex },
   { label: "Grok", icon: "grok", originalImage: false },
   { label: "OpenClaw", image: openclaw },
   { label: "Hermes", icon: "hermesagent", originalImage: false },

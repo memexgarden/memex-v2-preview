@@ -337,9 +337,11 @@ export class DashboardSearchNavigationLogic extends Logic<
       dashboardContext,
     } = this.currentInputs;
     // The phone layout of a narrow browser window counts as a phone.
+    // The sidebar already lives in a bottom sheet on phones, so stacking the
+    // setup sheet on top of it leaves two sheets open.
     if (
-      isMobilePhone ||
-      (shouldUseSingleRouteLayout && dashboardContext !== "sidebar")
+      (isMobilePhone || shouldUseSingleRouteLayout) &&
+      dashboardContext !== "sidebar"
     ) {
       void requestAiSetupIfMissing();
       return false;
