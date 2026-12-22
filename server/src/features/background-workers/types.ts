@@ -1,4 +1,12 @@
+import type { BackendSentryCaptureOptions } from "../error-handling/types";
+
 export type { UserDataMigrationRunner } from "./workers/runners/user-data-migration";
+
+/** Reports an error to Sentry. It never rejects, also when Sentry fails. */
+export type CaptureBackgroundWorkerException = (
+  error: unknown,
+  options: BackendSentryCaptureOptions,
+) => Promise<void>;
 
 export interface BackgroundWorkerWorkCheckOutcome {
   didWork?: boolean;

@@ -1,5 +1,4 @@
 import { backendLogger } from "../../core/live/backend-logger";
-import { getEnv } from "../../core/utils/env";
 import http from "node:http";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
@@ -13,23 +12,16 @@ import {
   parseIdleSleepMinutes,
 } from "@app/common/utils/runtime-idle-sleep";
 import type {
-  BackendSentryCaptureOptions,
-  BackendSentryServiceInterface,
-} from "../../error-handling/services/backend-sentry-service";
-
-import {
-  getWorkerPayload,
-  isWorkerPayload,
-  type BackgroundWorkerActivityReporter,
-  type BackgroundWorkerRunner,
+  BackgroundWorkerActivityReporter,
+  BackgroundWorkerRunner,
 } from "../types";
-import { ImageRenderLogic } from "../../images/logic/image-render-logic";
-import { ImageRenderError } from "../../images/utils/image-render-error";
-import { ImageRenderSourceService } from "../../images/services/image-render-source-service";
-import { StorageQuotaLogic } from "../../storage-quota/logic/storage-quota-logic";
-import { StorageQuotaStorage } from "../../storage-quota/storage/storage-quota-storage";
-import { storageQuotaRequest } from "../../storage-quota/types";
+import { handleImageRenderRequest } from "./image-render-route";
+import { handlePdfInitializeRequest } from "./pdf-initialize-route";
+import { installBackgroundWorkerProcessErrorHandlers } from "./process-error-handlers";
+import { handleRunRequest } from "./run-route";
+import { createBackgroundWorkersRuntimeDependencies } from "./runtime-dependencies";
 import { sendJson } from "./runtime-helpers";
+import { handleStorageQuotaRequest } from "./storage-quota-route";
 
 const configuredImageRenderConcurrencyRaw =
   process.env.MEMEX_PERF_JOBS_IMAGE_RENDER_CONCURRENCY?.trim();
@@ -48,221 +40,7 @@ if (configuredImageRenderConcurrencyRaw) {
   }
 }
 
-let processSentryService: BackendSentryServiceInterface | undefined;
-
 const PORT = Number.parseInt(process.env.PORT ?? "8082", 10);
-const MAX_REQUEST_BODY_BYTES = 1_000_000;
-const PROCESS_ERROR_HANDLERS_INSTALLED = Symbol.for(
-  "memex.backgroundWorkers.processErrorHandlersInstalled",
-);
-
-export function normalizeBackgroundWorkerProcessError(
-  error: unknown,
-): Error & { code?: unknown; details?: unknown; hint?: unknown } {
-  if (
-    error instanceof Error &&
-    error.message.trim().length > 0 &&
-    error.message !== "{}"
-  ) {
-    return error;
-  }
-
-  const message = getBackgroundWorkerErrorMessage(error);
-  const normalizedError: Error & {
-    code?: unknown;
-    details?: unknown;
-    hint?: unknown;
-  } = new Error(message);
-  if (error && typeof error === "object") {
-    normalizedError.cause = error;
-    for (const key of ["code", "details", "hint"] as const) {
-      if (key in error) {
-        normalizedError[key] = getWorkerPayload(error)[key];
-      }
-    }
-  }
-  return normalizedError;
-}
-
-function getBackgroundWorkerErrorMessage(error: unknown) {
-  if (
-    error &&
-    typeof error === "object" &&
-    "message" in error &&
-    typeof error.message === "string" &&
-    error.message.trim().length > 0 &&
-    error.message !== "{}"
-  ) {
-    return error.message;
-  }
-  if (typeof error === "string" && error.trim().length > 0) {
-    return error;
-  }
-
-  try {
-    const serialized = JSON.stringify(error);
-    if (serialized && serialized !== "{}") {
-      return serialized;
-    }
-  } catch {
-    // Fall through to String(error).
-  }
-
-  const fallback = String(error);
-  if (fallback && fallback !== "[object Object]") {
-    return fallback;
-  }
-
-  const constructorName =
-    error && typeof error === "object" ? error.constructor?.name : "";
-  return constructorName && constructorName !== "Object"
-    ? `Unknown ${constructorName} thrown by background worker`
-    : "Unknown object thrown by background worker";
-}
-
-function serializeBackgroundWorkerError(error: unknown) {
-  const normalizedError = normalizeBackgroundWorkerProcessError(error);
-  const errorBody: {
-    message: string;
-    code?: unknown;
-    details?: unknown;
-    hint?: unknown;
-  } = {
-    message: normalizedError.message,
-  };
-
-  for (const key of ["code", "details", "hint"] as const) {
-    if (key in normalizedError) {
-      errorBody[key] = normalizedError[key];
-    }
-  }
-
-  return {
-    normalizedError,
-    errorBody,
-  };
-}
-
-function getPromiseType(promise: unknown) {
-  if (!promise || typeof promise !== "object") {
-    return typeof promise;
-  }
-
-  return promise.constructor?.name ?? "object";
-}
-
-async function captureBackgroundWorkerSentryException(
-  error: unknown,
-  options: BackendSentryCaptureOptions,
-): Promise<void> {
-  try {
-    const { BackendSentryService } =
-      await import("../../error-handling/services/backend-sentry-service.js");
-    processSentryService ??= new BackendSentryService({
-      dsn: getEnv("SENTRY_DSN"),
-      isEnabled: () =>
-        Boolean(getEnv("SENTRY_DSN")) && process.env.NODE_ENV !== "test",
-      getEnvironment: () => process.env.NODE_ENV || "production",
-    });
-    processSentryService.captureException(error, options);
-  } catch (captureError) {
-    backendLogger.warn(
-      "[background-workers] failed to capture process error in Sentry",
-      { error: captureError },
-    );
-  }
-}
-
-export function installBackgroundWorkerProcessErrorHandlers(
-  processLike: Pick<NodeJS.Process, "on"> = process,
-) {
-  if (Reflect.get(processLike, PROCESS_ERROR_HANDLERS_INSTALLED)) {
-    return false;
-  }
-
-  Object.defineProperty(processLike, PROCESS_ERROR_HANDLERS_INSTALLED, {
-    value: true,
-  });
-
-  processLike.on("unhandledRejection", (reason, promise) => {
-    const error = normalizeBackgroundWorkerProcessError(reason);
-    backendLogger.error("[background-workers] unhandled promise rejection", {
-      error,
-    });
-    void captureBackgroundWorkerSentryException(error, {
-      context: "background-workers.unhandled-rejection",
-      extras: {
-        promiseType: getPromiseType(promise),
-      },
-    });
-  });
-
-  processLike.on("uncaughtExceptionMonitor", (error, origin) => {
-    const normalizedError = normalizeBackgroundWorkerProcessError(error);
-    backendLogger.error("[background-workers] uncaught exception monitor", {
-      origin,
-      error: normalizedError,
-    });
-    void captureBackgroundWorkerSentryException(normalizedError, {
-      context: "background-workers.uncaught-exception",
-      extras: {
-        origin,
-      },
-    });
-  });
-
-  return true;
-}
-
-function resolveBackgroundWorkerAuthToken() {
-  return process.env.BACKGROUND_WORKER_SERVICE_TOKEN?.trim() ?? "";
-}
-
-function isAuthorizedBearer(
-  request: http.IncomingMessage,
-  expectedToken: string,
-) {
-  if (!expectedToken) {
-    return false;
-  }
-
-  const header = request.headers.authorization;
-  const authorizationHeader = Array.isArray(header)
-    ? (header[0] ?? "")
-    : (header ?? "");
-  const bearerToken = authorizationHeader.startsWith("Bearer ")
-    ? authorizationHeader.slice(7).trim()
-    : "";
-  return bearerToken === expectedToken;
-}
-
-async function readJsonBody(request: http.IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.byteLength;
-    if (size > MAX_REQUEST_BODY_BYTES) {
-      throw new Error("Request body too large");
-    }
-    chunks.push(buffer);
-  }
-
-  if (chunks.length === 0) {
-    return {};
-  }
-
-  const rawBody = Buffer.concat(chunks).toString("utf8").trim();
-  if (!rawBody) {
-    return {};
-  }
-
-  try {
-    return JSON.parse(rawBody);
-  } catch {
-    throw new Error("Invalid JSON body");
-  }
-}
 
 function parseEnabledRunnerNames() {
   const rawValue = process.env.ENABLED_BACKGROUND_RUNNERS?.trim() ?? "";
@@ -278,20 +56,6 @@ function parseEnabledRunnerNames() {
         .filter(Boolean),
     ),
   ];
-}
-
-async function loadTranscriptionHandler() {
-  if (process.env.MEMEX_MEDIA_TRANSCRIPTION_ENABLED === "false") return null;
-  const { createTranscriptionRequestHandler, ensureFfmpegAvailable } =
-    await import("../../media-transcription/workers/server.mjs");
-  await ensureFfmpegAvailable();
-  return createTranscriptionRequestHandler({
-    reportRequestError: ({ error, requestId }) =>
-      captureBackgroundWorkerSentryException(error, {
-        context: "background-workers.media-transcription",
-        extras: { requestId },
-      }),
-  });
 }
 
 const SEARCH_PG_DIRECT_POOL_GLOBAL_KEY = Symbol.for("memex.searchPgDirectPool");
@@ -322,12 +86,15 @@ async function closeDirectSearchPgPool() {
 }
 
 export async function startBackgroundWorkersRuntime(port = PORT) {
-  installBackgroundWorkerProcessErrorHandlers();
+  const {
+    captureException,
+    loadTranscriptionHandler,
+    createImageRenderLogic,
+    executeStorageQuota,
+  } = createBackgroundWorkersRuntimeDependencies();
+  installBackgroundWorkerProcessErrorHandlers({ captureException });
   const handleTranscriptionRequest = await loadTranscriptionHandler();
-  const imageRenderLogic = new ImageRenderLogic({
-    sourceService: new ImageRenderSourceService(fetch),
-  });
-  let quotaLogic: StorageQuotaLogic | undefined;
+  const imageRenderLogic = createImageRenderLogic();
   const availableRunnerNames = getAvailableBackgroundRunnerNames();
   const enabledRunnerNames = parseEnabledRunnerNames();
   const unknownRunnerNames = enabledRunnerNames.filter(
@@ -457,91 +224,13 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
       return;
     }
 
+    const workerRequest = { request, response, requestId };
     if (request.method === "POST" && url.pathname === "/pdf/initialize") {
-      const expectedToken = resolveBackgroundWorkerAuthToken();
-      if (!isAuthorizedBearer(request, expectedToken)) {
-        backendLogger.warn(
-          "[background-workers] unauthorized pdf initialize request",
-          {
-            requestId,
-          },
-        );
-        sendJson(
-          response,
-          401,
-          { error: "Unauthorized" },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      const runner = startedRunnersByName.get("pdf-ingestion");
-      if (!runner || typeof runner.initializeSource !== "function") {
-        sendJson(
-          response,
-          404,
-          {
-            error: "PDF ingestion runner is not enabled",
-            enabledRunnerNames,
-          },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      let payload: unknown = {};
-      try {
-        payload = await readJsonBody(request);
-        const result = await runner.initializeSource(payload);
-        sendJson(
-          response,
-          200,
-          {
-            ok: true,
-            result,
-          },
-          { "x-request-id": requestId },
-        );
-      } catch (error) {
-        if (
-          isWorkerPayload(error) &&
-          error.errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
-        ) {
-          sendJson(
-            response,
-            402,
-            {
-              ok: false,
-              error: error.message,
-              errorCode: error.errorCode,
-            },
-            { "x-request-id": requestId },
-          );
-          return;
-        }
-        const { normalizedError, errorBody } =
-          serializeBackgroundWorkerError(error);
-        backendLogger.error("[background-workers] pdf initialize failed", {
-          requestId,
-          error: normalizedError,
-        });
-        void captureBackgroundWorkerSentryException(normalizedError, {
-          context: "background-workers.pdf-initialize",
-          extras: {
-            requestId: String(requestId),
-          },
-        });
-        sendJson(
-          response,
-          500,
-          {
-            ok: false,
-            error: errorBody.message,
-            errorDetails: errorBody,
-          },
-          { "x-request-id": requestId },
-        );
-      }
+      await handlePdfInitializeRequest(workerRequest, {
+        enabledRunnerNames,
+        startedRunnersByName,
+        captureException,
+      });
       return;
     }
 
@@ -549,294 +238,30 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
       request.method === "POST" &&
       url.pathname === "/internal/storage-quota"
     ) {
-      const headers = { "x-request-id": requestId };
-      if (
-        !isAuthorizedBearer(
-          request,
-          process.env.MEMEX_STORAGE_WORKER_TOKEN?.trim() ?? "",
-        )
-      ) {
-        sendJson(response, 401, { error: "Unauthorized" }, headers);
-        return;
-      }
-      let payload: unknown;
-      try {
-        payload = await readJsonBody(request);
-      } catch {
-        sendJson(response, 400, { error: "Invalid quota request" }, headers);
-        return;
-      }
-      const parsed = storageQuotaRequest.safeParse(payload);
-      if (!parsed.success) {
-        sendJson(response, 400, { error: "Invalid quota request" }, headers);
-        return;
-      }
-      try {
-        if (!quotaLogic) {
-          const { createWorkerDatabaseClient } =
-            await import("./dependencies.js");
-          quotaLogic ??= new StorageQuotaLogic(
-            new StorageQuotaStorage(createWorkerDatabaseClient()),
-          );
-        }
-        const result = await quotaLogic.execute(parsed.data);
-        sendJson(response, 200, result, headers);
-      } catch (error) {
-        void captureBackgroundWorkerSentryException(error, {
-          context: "background-workers.storage-quota",
-        });
-        sendJson(
-          response,
-          503,
-          { error: "Storage quota unavailable" },
-          headers,
-        );
-      }
+      await handleStorageQuotaRequest(workerRequest, {
+        captureException,
+        executeStorageQuota,
+      });
       return;
     }
 
     if (request.method === "POST" && url.pathname === "/image/render") {
-      const expectedToken =
-        process.env.MEMEX_STORAGE_WORKER_TOKEN?.trim() ?? "";
-      if (!isAuthorizedBearer(request, expectedToken)) {
-        backendLogger.warn(
-          "[background-workers] unauthorized image render request",
-          {
-            requestId,
-          },
-        );
-        sendJson(
-          response,
-          401,
-          { error: "Unauthorized" },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      let payload: unknown;
-      try {
-        payload = await readJsonBody(request);
-      } catch (error) {
-        sendJson(
-          response,
-          400,
-          {
-            error: error instanceof Error ? error.message : String(error),
-          },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      const controller = new AbortController();
-      response.on("close", () => {
-        if (!response.writableFinished) {
-          controller.abort();
-        }
+      await handleImageRenderRequest(workerRequest, {
+        captureException,
+        imageRenderLogic,
       });
-
-      try {
-        const result = await imageRenderLogic.render(payload, {
-          signal: controller.signal,
-        });
-        if (response.writableEnded || response.destroyed) {
-          return;
-        }
-        if (result.kind === "not-modified") {
-          response.writeHead(304, {
-            etag: result.etag,
-            ...(result.vary ? { vary: result.vary } : {}),
-            ...(result.lastModified
-              ? { "last-modified": result.lastModified }
-              : {}),
-            "x-request-id": requestId,
-          });
-          response.end();
-          return;
-        }
-        response.writeHead(200, {
-          "content-type": result.contentType,
-          "content-length": String(result.bytes.byteLength),
-          etag: result.etag,
-          ...(result.vary ? { vary: result.vary } : {}),
-          ...(result.lastModified
-            ? { "last-modified": result.lastModified }
-            : {}),
-          "x-request-id": requestId,
-        });
-        response.end(result.bytes);
-      } catch (error) {
-        if (response.headersSent || response.destroyed) {
-          response.destroy();
-          return;
-        }
-        if (error instanceof ImageRenderError) {
-          if (error.httpStatus === 499) {
-            response.destroy();
-            return;
-          }
-          sendJson(
-            response,
-            error.httpStatus,
-            {
-              error: error.message,
-              code: error.code,
-            },
-            { "x-request-id": requestId },
-          );
-          return;
-        }
-        const { normalizedError, errorBody } =
-          serializeBackgroundWorkerError(error);
-        backendLogger.error("[background-workers] image render failed", {
-          requestId,
-          error: normalizedError,
-        });
-        void captureBackgroundWorkerSentryException(normalizedError, {
-          context: "background-workers.image-render",
-          extras: {
-            requestId: String(requestId),
-          },
-        });
-        sendJson(
-          response,
-          500,
-          {
-            error: errorBody.message,
-            code: "ImageProcessingError",
-          },
-          { "x-request-id": requestId },
-        );
-      }
       return;
     }
 
     if (request.method === "POST" && url.pathname.startsWith("/run/")) {
-      const expectedToken = resolveBackgroundWorkerAuthToken();
-      if (!isAuthorizedBearer(request, expectedToken)) {
-        backendLogger.warn("[background-workers] unauthorized run request", {
-          path: url.pathname,
-          requestId,
-        });
-        sendJson(
-          response,
-          401,
-          { error: "Unauthorized" },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      const runnerName = url.pathname.slice("/run/".length).trim();
-      const runner = startedRunnersByName.get(runnerName);
-
-      if (!runner) {
-        backendLogger.warn(
-          "[background-workers] run request for disabled runner",
-          {
-            enabledRunnerNames,
-            requestId,
-            runnerName,
-          },
-        );
-        sendJson(
-          response,
-          404,
-          {
-            error: `Runner not enabled: ${runnerName}`,
-            enabledRunnerNames,
-          },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      let payload: unknown = {};
-      try {
-        payload = await readJsonBody(request);
-      } catch (error) {
-        backendLogger.warn("[background-workers] invalid run payload", {
-          error,
-          requestId,
-          runnerName,
-        });
-        sendJson(
-          response,
-          400,
-          {
-            error: error instanceof Error ? error.message : String(error),
-          },
-          { "x-request-id": requestId },
-        );
-        return;
-      }
-
-      const waitForCompletion = url.searchParams.get("wait") === "true";
-      backendLogger.info("[background-workers] run request accepted", {
-        activeRuns: activeRuns.size,
-        requestId,
-        runnerName,
-        waitForCompletion,
-      });
-      const runPromise = runner.run(payload);
-
-      if (waitForCompletion) {
-        try {
-          const result = await runPromise;
-          backendLogger.info("[background-workers] run request completed", {
-            requestId,
-            runnerName,
-          });
-          sendJson(
-            response,
-            200,
-            {
-              ok: true,
-              runnerName,
-              result,
-            },
-            { "x-request-id": requestId },
-          );
-        } catch (error) {
-          sendJson(
-            response,
-            500,
-            {
-              error: error instanceof Error ? error.message : String(error),
-              runnerName,
-            },
-            { "x-request-id": requestId },
-          );
-        }
-        return;
-      }
-
-      const endAsyncRun = idleSleep.beginActive();
-      activeRuns.add(runPromise);
-      void runPromise
-        .catch((error) => {
-          backendLogger.error("[background-workers] runner execution failed", {
-            error,
-            requestId,
-            runnerName,
-          });
-        })
-        .finally(() => {
-          activeRuns.delete(runPromise);
-          endAsyncRun();
-        });
-
-      sendJson(
-        response,
-        202,
+      await handleRunRequest(
+        { ...workerRequest, url },
         {
-          accepted: true,
-          mode: "async",
-          runnerName,
-          activeRuns: activeRuns.size,
+          enabledRunnerNames,
+          startedRunnersByName,
+          activeRuns,
+          beginActive: () => idleSleep.beginActive(),
         },
-        { "x-request-id": requestId },
       );
       return;
     }

@@ -28,12 +28,16 @@ setUpRuntimeTests();
 describe("background worker process errors", () => {
   it("logs and reports each process error one time", async () => {
     const { installBackgroundWorkerProcessErrorHandlers } =
-      await import("./runtime");
+      await import("./process-error-handlers");
+    const { createBackgroundWorkersRuntimeDependencies } =
+      await import("./runtime-dependencies");
+    const { captureException } = createBackgroundWorkersRuntimeDependencies();
     const processLike = new EventEmitter();
     const install = () =>
-      installBackgroundWorkerProcessErrorHandlers(
-        processLike as unknown as NodeJS.Process,
-      );
+      installBackgroundWorkerProcessErrorHandlers({
+        processLike: processLike as unknown as NodeJS.Process,
+        captureException,
+      });
     expect(install()).toBe(true);
     expect(install()).toBe(false);
 
