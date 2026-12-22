@@ -5,7 +5,7 @@ import {
 } from "@app/common/features/prompt-templates/utils";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import type { Tab } from "../../types";
-import type { DashboardRoute } from "@/features/dashboard/event-router";
+import type { DashboardRoute } from "@/ui-scripts/types";
 
 function resolveRequestedTab(
   tab: Extract<ExtUIEvent, { type: "sidebarOpen" }>["tab"],

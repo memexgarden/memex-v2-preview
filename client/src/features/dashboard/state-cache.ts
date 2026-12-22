@@ -5,6 +5,19 @@ import type {
   DashboardSidebarMode,
 } from "./utils/dashboard-persisted-layout";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
+import type {
+  DashboardSearchMode,
+  DashboardSearchViewMode,
+  FilterSectionKey,
+  FilterSidebarGroupKey,
+  SearchFilterRelativeTimeRange,
+  TagFilterMatchMode,
+  DashboardContentScope,
+  DashboardFilterSidebarMode,
+  DashboardSearchFiltersCache,
+  DashboardSearchStateCache,
+  DashboardFilterSidebarStateCache,
+} from "./types";
 
 export const DASHBOARD_STATE_CACHE_STORAGE_KEY = "dashboard-state-cache-v1";
 export const DASHBOARD_BOOT_SEARCH_STORAGE_KEY = "dashboard-boot-search-v1";
@@ -118,68 +131,10 @@ const TAG_FILTER_MATCH_MODES: TagFilterMatchMode[] = [
   "notAny",
 ];
 
-type DashboardSearchMode = "lexical" | "hybrid";
-type DashboardSearchDepthMode = "fast" | "thorough";
-export type DashboardSearchViewMode = "list" | "grid";
-export type FilterSectionKey =
-  | "relevance"
-  | "sort"
-  | "favorites"
-  | "views"
-  | "viewMode"
-  | "searchTerms"
-  | "timeRange"
-  | "contentTypes"
-  | "domains"
-  | "namedEntities"
-  | "tags";
-type FilterSidebarGroupKey = "library" | "filters";
-type SearchFilterRelativeTimeRange =
-  | "all-time"
-  | "today"
-  | "last-48h"
-  | "last-30d"
-  | "last-week"
-  | "last-month"
-  | "last-year"
-  | `last-${number}-${"days" | "weeks" | "months"}`;
-type TagFilterMatchMode = "all" | "any" | "notAll" | "notAny";
-type DashboardContentScope = "library" | "views" | "all";
-type DashboardFilterSidebarMode = "locked" | "overlay";
-
 export type DashboardRouteStateCache = {
   openRoutes: DashboardRoute[];
   focusedRoute: DashboardRoute;
   sideColumnWidthPercent: number | null;
-};
-
-type DashboardSearchFiltersCache = {
-  startDate?: number;
-  endDate?: number;
-  relativeTimeRange: SearchFilterRelativeTimeRange;
-  contentTypes: ContentType[];
-  excludedContentTypes: ContentType[];
-  selectedTagIds: string[];
-  tagFilterMode: TagFilterMatchMode;
-};
-
-export type DashboardSearchStateCache = {
-  query: string;
-  searchMode: DashboardSearchMode;
-  searchDepthMode: DashboardSearchDepthMode;
-  viewMode: DashboardSearchViewMode;
-  /** The grid column limit, so the first render lays out the grid with it; null for automatic. */
-  gridMaxColumnCount: number | null;
-  selectedViewId?: string;
-  contentScope: DashboardContentScope;
-  filters: DashboardSearchFiltersCache;
-};
-
-export type DashboardFilterSidebarStateCache = {
-  isOpen: boolean;
-  mode: DashboardFilterSidebarMode;
-  collapsedGroups: Record<FilterSidebarGroupKey, boolean> | null;
-  collapsedSections: Record<FilterSectionKey, boolean> | null;
 };
 
 type DashboardActiveSidebarStateCache = {

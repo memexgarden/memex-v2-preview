@@ -3,7 +3,7 @@ import {
   type DashboardEventCommand,
   type DashboardRouteRequest,
 } from "../event-router";
-import { type DashboardSearchStateCache } from "../state-cache";
+import type { DashboardSearchStateCache } from "../types";
 import { ColumnType } from "./dashboard-persisted-layout";
 import { isAgentChatEditorCommandTarget } from "../editor-command-types";
 import type { DashboardRoute } from "@/ui-scripts/types";

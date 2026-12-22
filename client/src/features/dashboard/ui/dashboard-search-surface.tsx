@@ -5,18 +5,18 @@ import type {
   DashboardViewType,
 } from "../utils/get-dashboard-view-state";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
-import type {
-  FilterSectionKey,
-  DashboardSearchStateCache,
-  DashboardFilterSidebarStateCache,
-} from "../state-cache";
 import type { DashboardContentScope } from "@/features/search/types";
 import { ViewEntity, ViewListItem } from "@app/common/features/views/types";
 import { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import type { DashboardNotesRequest } from "../event-router";
 import type { ViewsRouteOpenRequest } from "@/features/views/types";
 import type { ReactNode } from "react";
-import type { SearchSelectionController } from "../types";
+import type {
+  SearchSelectionController,
+  FilterSectionKey,
+  DashboardSearchStateCache,
+  DashboardFilterSidebarStateCache,
+} from "../types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { DashboardActionBarLogic } from "../action-bar/logic";

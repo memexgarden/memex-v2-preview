@@ -41,13 +41,11 @@ import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sideba
 import type {
   DashboardOrientation,
   DashboardViewType,
+  DashboardSearchStateCache,
+  DashboardFilterSidebarStateCache,
 } from "@/features/dashboard/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import type { SearchSelectionController } from "./selection-controller";
-import type {
-  DashboardSearchStateCache,
-  DashboardFilterSidebarStateCache,
-} from "@/features/dashboard/state-cache";
 
 export type KeyboardEventLike = Pick<
   KeyboardEvent,

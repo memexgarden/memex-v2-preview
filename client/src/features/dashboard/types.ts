@@ -4,14 +4,10 @@ import type {
   DashboardRouteRequest,
   DashboardSelectorNotesRequest,
 } from "./event-router";
+import type { ContentType } from "@app/common/features/page-interactions/types";
 import type { ViewEntity } from "@app/common/features/views/types";
 import type { DashboardActionMode } from "./utils/dashboard-overlay-meta";
 import type { DashboardStackRoute } from "./utils/dashboard-route-url";
-import {
-  type FilterSectionKey,
-  type DashboardSearchStateCache,
-  type DashboardFilterSidebarStateCache,
-} from "./state-cache";
 import {
   type ColumnType,
   type DashboardInitialActiveSidebarState,
@@ -168,3 +164,61 @@ export type {
   DashboardOrientation,
   DashboardViewType,
 } from "@/utils/dashboard-view-state";
+
+export type DashboardSearchMode = "lexical" | "hybrid";
+export type DashboardSearchDepthMode = "fast" | "thorough";
+export type DashboardSearchViewMode = "list" | "grid";
+export type FilterSectionKey =
+  | "relevance"
+  | "sort"
+  | "favorites"
+  | "views"
+  | "viewMode"
+  | "searchTerms"
+  | "timeRange"
+  | "contentTypes"
+  | "domains"
+  | "namedEntities"
+  | "tags";
+export type FilterSidebarGroupKey = "library" | "filters";
+export type SearchFilterRelativeTimeRange =
+  | "all-time"
+  | "today"
+  | "last-48h"
+  | "last-30d"
+  | "last-week"
+  | "last-month"
+  | "last-year"
+  | `last-${number}-${"days" | "weeks" | "months"}`;
+export type TagFilterMatchMode = "all" | "any" | "notAll" | "notAny";
+export type DashboardContentScope = "library" | "views" | "all";
+export type DashboardFilterSidebarMode = "locked" | "overlay";
+
+export type DashboardSearchFiltersCache = {
+  startDate?: number;
+  endDate?: number;
+  relativeTimeRange: SearchFilterRelativeTimeRange;
+  contentTypes: ContentType[];
+  excludedContentTypes: ContentType[];
+  selectedTagIds: string[];
+  tagFilterMode: TagFilterMatchMode;
+};
+
+export type DashboardSearchStateCache = {
+  query: string;
+  searchMode: DashboardSearchMode;
+  searchDepthMode: DashboardSearchDepthMode;
+  viewMode: DashboardSearchViewMode;
+  /** The grid column limit, so the first render lays out the grid with it; null for automatic. */
+  gridMaxColumnCount: number | null;
+  selectedViewId?: string;
+  contentScope: DashboardContentScope;
+  filters: DashboardSearchFiltersCache;
+};
+
+export type DashboardFilterSidebarStateCache = {
+  isOpen: boolean;
+  mode: DashboardFilterSidebarMode;
+  collapsedGroups: Record<FilterSidebarGroupKey, boolean> | null;
+  collapsedSections: Record<FilterSectionKey, boolean> | null;
+};
