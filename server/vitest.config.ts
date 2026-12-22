@@ -30,10 +30,7 @@ const resolve = {
     "~common": path.resolve(__dirname, "./src/common"),
     "@app/common": path.resolve(__dirname, "../common/src"),
     // The package exports its build output. Tests run its source.
-    "memex-sdk": path.resolve(
-      __dirname,
-      "../client/touchpoints/sdk/src/index.ts",
-    ),
+    "memex-sdk": path.resolve(__dirname, "../client/touchpoints/sdk/index.ts"),
   },
 };
 

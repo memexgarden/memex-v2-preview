@@ -77,7 +77,7 @@ test("computes hashes for every contract target and isolates changes per target"
   // SDK source change affects only sdk.
   const sdkHashes = await computeReleaseTargetHashes({
     repoRoot,
-    ref: commitChanging("client/touchpoints/sdk/src/index.ts", scratch),
+    ref: commitChanging("client/touchpoints/sdk/index.ts", scratch),
   });
   assert.notEqual(sdkHashes.sdk, base.sdk);
   assert.equal(sdkHashes.extension, base.extension);

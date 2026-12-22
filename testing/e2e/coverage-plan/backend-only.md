@@ -229,7 +229,7 @@ Stability: stable (`9ec3daf2f` "Tighten database grants and access checks", base
 - Acceptance: constraint violation; no row.
 - Layer: backend entry (schema check). Priority: P2.
 
-## public API + memex-sdk (client/touchpoints/sdk/src/index.ts)
+## public API + memex-sdk (client/touchpoints/sdk/index.ts)
 
 Surfaces: external developers and agents (`https://memex.garden/api/*`)
 Stability: stable (small surface; SDK test nuked in `d9fbcac9d`)
