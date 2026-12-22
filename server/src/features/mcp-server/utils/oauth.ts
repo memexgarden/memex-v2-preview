@@ -34,6 +34,19 @@ import {
   type TokenRequestPayload,
 } from "./oauth-request-parsing";
 import {
+  AUTHORIZATION_SERVER_METADATA_PATH,
+  getEffectiveRequestPath,
+  OAUTH_AUTHORIZE_COMPLETE_PATH,
+  OAUTH_AUTHORIZE_PATH,
+  OAUTH_REGISTRATION_PATH,
+  OAUTH_REVOKE_PATH,
+  OAUTH_TOKEN_PATH,
+  PROTECTED_RESOURCE_METADATA_PREFIX,
+  resolveDefaultResourceKind,
+  resolveMcpResourcePath,
+  stripKnownMcpPrefixes,
+} from "./oauth-request-paths";
+import {
   createOAuthErrorResponse,
   htmlResponse,
   jsonResponse,
@@ -85,18 +98,6 @@ export type AuthResolution =
     };
 
 type OAuthClientMetadata = Json;
-
-const AUTHORIZATION_SERVER_METADATA_PATH =
-  "/.well-known/oauth-authorization-server";
-const PROTECTED_RESOURCE_METADATA_PREFIX =
-  "/.well-known/oauth-protected-resource";
-const OAUTH_AUTHORIZE_PATH = "/oauth/authorize";
-const OAUTH_AUTHORIZE_COMPLETE_PATH = "/oauth/authorize/complete";
-const OAUTH_AUTHORIZE_DENY_PATH = "/oauth/authorize/deny";
-const OAUTH_AUTHORIZE_CLIENT_PATH = "/oauth/authorize/client";
-const OAUTH_TOKEN_PATH = "/oauth/token";
-const OAUTH_REVOKE_PATH = "/oauth/revoke";
-const OAUTH_REGISTRATION_PATH = "/oauth/register";
 const OAUTH_AUTHORIZE_MODE = "oauth-authorize";
 const OAUTH_AUTHORIZE_QUERY_PARAMS = {
   clientName: "oauthClientName",
@@ -146,69 +147,6 @@ function resolvePublicOrigin(request: Request): string {
   return forwardedHost
     ? `${forwardedProto || url.protocol.replace(":", "")}://${forwardedHost}`
     : `${url.protocol}//${url.host}`;
-}
-
-function getEffectiveRequestPath(request: Request): string {
-  return (
-    request.headers.get("x-memex-forwarded-path") ??
-    request.headers.get("x-forwarded-path") ??
-    new URL(request.url).pathname
-  );
-}
-
-function resolveMcpResourcePath(pathname: string): string {
-  if (
-    pathname === "/api/v1/functions/mcp-server" ||
-    pathname.startsWith("/api/v1/functions/mcp-server/")
-  ) {
-    return "/api/v1/functions/mcp-server";
-  }
-
-  if (pathname === "/api" || pathname.startsWith("/api/")) {
-    return "/api/mcp";
-  }
-
-  if (pathname === "/mcp-server" || pathname.startsWith("/mcp-server/")) {
-    return "/mcp-server";
-  }
-
-  return "/mcp";
-}
-
-function isMcpRoutePath(pathname: string): boolean {
-  return (
-    pathname === "/api/mcp" ||
-    pathname === "/api/mcp/" ||
-    pathname.startsWith("/api/mcp/") ||
-    pathname === "/mcp" ||
-    pathname === "/mcp/" ||
-    pathname.startsWith("/mcp/") ||
-    pathname === "/mcp-server" ||
-    pathname === "/mcp-server/" ||
-    pathname.startsWith("/mcp-server/") ||
-    pathname === "/api/v1/functions/mcp-server" ||
-    pathname === "/api/v1/functions/mcp-server/" ||
-    pathname.startsWith("/api/v1/functions/mcp-server/")
-  );
-}
-
-function stripKnownMcpPrefixes(pathname: string): string {
-  for (const prefix of [
-    "/api/v1/functions/mcp-server",
-    "/api/mcp",
-    "/mcp-server",
-    "/mcp",
-    "/api",
-  ]) {
-    if (pathname === prefix || pathname === `${prefix}/`) {
-      return "/";
-    }
-    if (pathname.startsWith(`${prefix}/`)) {
-      return pathname.slice(prefix.length);
-    }
-  }
-
-  return pathname;
 }
 
 function buildBaseAuthContext(request: Request) {
@@ -271,10 +209,6 @@ export function buildMcpAuthContext(request: Request): McpAuthContext {
     resourceUrl: `${baseContext.origin}${resourcePath}`,
     protectedResourceMetadataUrl: `${baseContext.authorizationServerUrl}${PROTECTED_RESOURCE_METADATA_PREFIX}${metadataResourcePath}`,
   };
-}
-
-function resolveDefaultResourceKind(request: Request): "api" | "mcp" {
-  return isMcpRoutePath(getEffectiveRequestPath(request)) ? "mcp" : "api";
 }
 
 export function resolveOAuthResourceContext(
@@ -491,53 +425,6 @@ export function resolveProtectedResourceMetadataContext(
   }
 
   return null;
-}
-
-export function isAuthorizationServerMetadataRequest(
-  request: Request,
-): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === AUTHORIZATION_SERVER_METADATA_PATH;
-}
-
-export function isAuthorizeRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_AUTHORIZE_PATH;
-}
-
-export function isAuthorizeCompleteRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_AUTHORIZE_COMPLETE_PATH;
-}
-
-export function isAuthorizeDenyRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_AUTHORIZE_DENY_PATH;
-}
-
-export function isAuthorizeClientRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_AUTHORIZE_CLIENT_PATH;
-}
-
-export function isTokenRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_TOKEN_PATH;
-}
-
-export function isRevokeRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_REVOKE_PATH;
-}
-
-export function isRegistrationRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === OAUTH_REGISTRATION_PATH;
-}
-
-export function isMcpResourceRequest(request: Request): boolean {
-  const pathname = stripKnownMcpPrefixes(getEffectiveRequestPath(request));
-  return pathname === "/";
 }
 
 export function handleProtectedResourceMetadata(

@@ -30,18 +30,20 @@ import {
   handleProtectedResourceMetadata,
   handleTokenExchange,
   handleTokenRevocation,
+  isProtectedResourceMetadataRequest,
+  resolveProtectedResourceMetadataContext,
+} from "../utils/oauth";
+import {
   isAuthorizationServerMetadataRequest,
   isAuthorizeClientRequest,
   isAuthorizeCompleteRequest,
   isAuthorizeDenyRequest,
   isAuthorizeRequest,
   isMcpResourceRequest,
-  isProtectedResourceMetadataRequest,
   isRegistrationRequest,
   isRevokeRequest,
   isTokenRequest,
-  resolveProtectedResourceMetadataContext,
-} from "../utils/oauth";
+} from "../utils/oauth-request-paths";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import { registerMemexApp } from "../utils/register-memex-app";
 import { registerMcpToolsFromCatalog } from "../utils/register-tools-from-catalog";
