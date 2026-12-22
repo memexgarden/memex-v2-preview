@@ -5,6 +5,7 @@ import {
 } from "@embedpdf/models";
 import type {
   AnnotationCapability,
+  DocumentManagerCapability,
   PluginRegistry,
 } from "@embedpdf/react-pdf-viewer";
 import type {
@@ -170,6 +171,9 @@ export function createAnnotationScope(
     selectAnnotation: (_pageIndex: number, id: string) => {
       selected = [id];
     },
+    deselectAnnotation: () => {
+      selected = [];
+    },
   };
   return {
     scope: scope as unknown as ReturnType<AnnotationCapability["forDocument"]>,
@@ -188,6 +192,14 @@ export function createRegistry(
     getPlugin: (id: string) =>
       id in capabilities ? { provides: () => capabilities[id] } : null,
   } as unknown as PluginRegistry;
+}
+
+/** A document manager with one open, active document. */
+export function createDocumentManager() {
+  return {
+    getActiveDocumentId: () => DOCUMENT_ID,
+    getOpenDocuments: () => [{ id: DOCUMENT_ID, status: "loaded" }],
+  } as unknown as DocumentManagerCapability;
 }
 
 export function createResolvedDocument(): ViewerResolvedDocument<
