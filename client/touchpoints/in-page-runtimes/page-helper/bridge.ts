@@ -1,11 +1,13 @@
 import {
   applyViewerContentBridgeStateUpdate,
+  type ViewerContentBridgeStateUpdate,
+} from "@/features/content-viewer/live-web-bridge";
+import {
   VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
   VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
-  type ViewerContentBridgeStateUpdate,
-} from "@/features/content-viewer/live-web-bridge";
+} from "@/features/content-viewer/types";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import type { MobileSidebarDrawerAction } from "@/features/mobile-browser/types";
 import {

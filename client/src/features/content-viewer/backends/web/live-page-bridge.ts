@@ -13,9 +13,9 @@ import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import {
   createViewerContentParentBridge,
   VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
-  VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
   type ViewerContentParentBridge,
 } from "../../live-web-bridge";
+import { VIEWER_CONTENT_BRIDGE_SYNC_MODULE } from "../../types";
 
 type LivePageBridgeContext = Pick<
   OptionsContextType,

@@ -4,10 +4,10 @@ import { mountPageHelperTools } from "../page-helper/mount-page-tools";
 import {
   createViewerContentFrameBridgeTransport,
   VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
-  VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
   type ViewerContentBridgeConfig,
   type ViewerContentBridgeFrameErrorReport,
 } from "@/features/content-viewer/live-web-bridge";
+import { VIEWER_CONTENT_BRIDGE_SYNC_MODULE } from "@/features/content-viewer/types";
 import { createCallbackErrorHandlingService } from "@/features/error-handling/services/callback";
 import { installMobilePageHelperHost } from "../page-helper/bridge";
 import { LinkedInPostTagPickerBridge } from "@/features/linkedin/ui/post-tag-picker-bridge";

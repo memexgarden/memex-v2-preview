@@ -4,7 +4,7 @@ import {
   VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
-} from "@/features/content-viewer/live-web-bridge";
+} from "@/features/content-viewer/types";
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/page-helper/types";
 import {
   PAGE_HELPER_ALLOWED_CALLS,
