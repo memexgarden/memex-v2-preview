@@ -5,6 +5,7 @@ import { ProviderCredentialCryptoService } from "@app/common/features/provider-c
 import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import { maskElevenLabsApiKey } from "@app/common/features/transcription/elevenlabs-credentials";
 import { ElevenLabsCredentialStorage } from "../../transcription/storage/eleven-labs-credential-storage";
+import { createPageInteractionsStorage } from "./create-page-interactions-storage";
 import { createProviderCredentials } from "./create-provider-credentials";
 import { AIModelCatalogStorage } from "../../ai-model-catalog/storage/ai-model-catalog-storage";
 import type { BackendDatabaseClient } from "../database/database";
@@ -13,9 +14,7 @@ import { UsersStorage } from "@app/common/features/users/storage";
 import { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage";
 import { BlogStorage } from "@app/common/features/blog/storage";
 import { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage";
-import { PageInteractionsStorage } from "../../page-interactions/storage/page-interactions-storage";
 import { PageInteractionsObjectStorage } from "../../page-interactions/storage/page-interactions-object-storage";
-import { composePageInteractionsStorage } from "@app/common/features/page-interactions/logic";
 import { CommonStorageModuleDeps } from "@app/common/storage/types";
 import { SharingStorage } from "../../sharing/storage/sharing-storage";
 import { ViewsStorage } from "../../views/storage/views-storage";
@@ -108,13 +107,11 @@ export function createBackendStorage(
     }),
     blog: new BlogStorage(commonDeps),
     mediaTranscriptions: new MediaTranscriptionStorage(commonDeps),
-    pageInteractions: composePageInteractionsStorage(
-      new PageInteractionsStorage({
-        db: deps.db,
-        getServerTimestamp: deps.getServerTimestamp,
-        contentBodies,
-      }),
-    ),
+    pageInteractions: createPageInteractionsStorage({
+      db: deps.db,
+      getServerTimestamp: deps.getServerTimestamp,
+      contentBodies,
+    }),
     pageInteractionObjects: new PageInteractionsObjectStorage({
       objectStorage: deps.objectStorage,
     }),
