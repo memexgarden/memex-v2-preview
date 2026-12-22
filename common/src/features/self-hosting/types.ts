@@ -107,6 +107,12 @@ export type MemexSocialOperation =
 
 export type MemexSocialProviderMode = "memex" | "socialcrawl" | "disabled";
 
+export type MemexSocialProviderCapabilities = {
+  mode: MemexSocialProviderMode;
+  operations: MemexSocialOperation[];
+  configured: boolean;
+};
+
 export type MemexSocialProviderError = {
   error: "memex_social_provider_error";
   code:

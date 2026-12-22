@@ -517,3 +517,10 @@ export interface NativeStateHomeManagerInterface {
     directory?: string;
   }): Promise<NativeStateHomeLease>;
 }
+
+export class InvalidSubscriptionCredentialError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidSubscriptionCredentialError";
+  }
+}

@@ -1,19 +1,9 @@
-import { isDemoUserId } from "./types";
-
-const READ_ONLY_DEMO_ACCOUNT_ERROR_CODE = "READ_ONLY_DEMO_ACCOUNT" as const;
-
-const READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE =
-  "This is a read-only demo account. Sign up with your own account to make changes.";
-
-export class ReadOnlyDemoAccountError extends Error {
-  readonly httpStatus = 403;
-  readonly errorCode = READ_ONLY_DEMO_ACCOUNT_ERROR_CODE;
-
-  constructor(message = READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE) {
-    super(message);
-    this.name = "ReadOnlyDemoAccountError";
-  }
-}
+import {
+  READ_ONLY_DEMO_ACCOUNT_ERROR_CODE,
+  READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE,
+  ReadOnlyDemoAccountError,
+  isDemoUserId,
+} from "./types";
 
 export function assertUserCanWrite(userId: string | null | undefined): void {
   if (isDemoUserId(userId)) {

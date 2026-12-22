@@ -497,7 +497,10 @@ export class CodexAppServerAdapter implements ProviderProcessAdapter {
 
   constructor(
     private readonly command: string,
-    private readonly state: CodexSessionStateStorageInterface,
+    private readonly state: Pick<
+      CodexSessionStateStorageInterface,
+      "rebaseRolloutPaths"
+    >,
   ) {}
 
   createSession(context: ProviderLaunchContext): ProviderProtocolSession {

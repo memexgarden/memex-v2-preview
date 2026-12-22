@@ -1,4 +1,4 @@
-import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/contracts";
+import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";

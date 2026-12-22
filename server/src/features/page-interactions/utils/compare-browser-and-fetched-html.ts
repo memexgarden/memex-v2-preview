@@ -1,7 +1,5 @@
-import {
-  parseHtmlIntoChunks,
-  type HtmlChunk,
-} from "@app/common/features/page-interactions/html-parsing";
+import { parseHtmlIntoChunks } from "@app/common/features/page-interactions/html-parsing";
+import type { HtmlChunk } from "@app/common/features/page-interactions/utils/types";
 
 import { cleanHtmlForSave } from "./clean-html-for-save";
 import { getNodeText, isHeadingChunk } from "./inspect-fetched-html-integrity";

@@ -12,10 +12,8 @@ import type {
   PrefetchedXProfile,
   SaveContentProvider,
 } from "@app/common/features/page-interactions/cloud-functions/types";
-import {
-  X_DEVELOPER_CREDENTIAL_FIELDS,
-  createEmptyXDeveloperCredentials,
-} from "@app/common/features/twitter/x-developer-credentials";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/twitter/x-developer-credentials";
+import { X_DEVELOPER_CREDENTIAL_FIELDS } from "@app/common/features/twitter/types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
 import type { BackendLogicProps } from "../../core/handlers/types";

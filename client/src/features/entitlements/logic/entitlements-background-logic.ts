@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { ConnectSelfHostedInstanceInput } from "@app/common/features/memex-services/contracts";
+import type { ConnectSelfHostedInstanceInput } from "@app/common/features/memex-services/types";
 import type {
   EntitlementsBackgroundEvent,
   EntitlementsBackgroundRemoteInterface,

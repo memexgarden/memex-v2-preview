@@ -3,7 +3,6 @@ import { combineSignals } from "@app/common/features/cancellation/combine-signal
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
 import {
   MEMEX_SERVICES_FUNCTION,
-  type MemexServicesAccount,
   type MemexServicesRequest,
 } from "@app/common/features/memex-services/contracts";
 import {
@@ -14,6 +13,7 @@ import { isMemexServicesErrorCode } from "./errors";
 import type { EmbeddingResponse } from "../../open-router/types";
 import { MemexServicesError } from "../types";
 import type {
+  MemexServicesAccount,
   MemexServicesCredential,
   MemexServicesEmbeddingInput,
   MemexServicesOpenRouterPath,

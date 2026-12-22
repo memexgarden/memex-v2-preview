@@ -3,7 +3,7 @@ import type { AuthServiceInterface } from "@app/common/features/auth/services/ty
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { MEMEX_SERVICES_MIN_BALANCE_MICROS } from "@app/common/features/memex-services/contracts";
+import { MEMEX_SERVICES_MIN_BALANCE_MICROS } from "@app/common/features/memex-services/types";
 import { formatEmbeddingPrice } from "@app/common/features/memex-services/prices";
 import type { SearchQualityWarning } from "@app/common/features/search/types";
 import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";

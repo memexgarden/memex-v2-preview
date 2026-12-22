@@ -1,4 +1,3 @@
-import type { MemexSocialProviderCapabilities } from "@app/common/features/self-hosting/providers";
 import {
   resolveSocialContentProviderConfig,
   type EnvironmentReader,
@@ -17,7 +16,10 @@ export function getSocialContentProviderCapabilities(
   };
 }
 
-import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
+import type {
+  MemexSocialProviderCapabilities,
+  MemexSocialOperation,
+} from "@app/common/features/self-hosting/types";
 
 export type SocialContentProviderAcquireOptions = {
   upstreamBearerToken?: string;
@@ -32,3 +34,10 @@ export type AcquireSocialContent = (
 export interface SocialContentProviderServiceInterface {
   acquire: AcquireSocialContent;
 }
+
+/**
+ * Where mode `memex` gets its content: the bundler that memex.garden
+ * configures by env, or memex.garden's content API, paid with the
+ * memex.garden account of the server.
+ */
+export type MemexSocialSource = "bundler" | "memex-garden";

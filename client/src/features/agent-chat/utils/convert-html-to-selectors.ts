@@ -1,7 +1,5 @@
-import {
-  parseHtmlIntoChunks as commonParseHtmlIntoChunks,
-  type HtmlChunk,
-} from "@app/common/features/page-interactions/html-parsing";
+import { parseHtmlIntoChunks as commonParseHtmlIntoChunks } from "@app/common/features/page-interactions/html-parsing";
+import type { HtmlChunk } from "@app/common/features/page-interactions/utils/types";
 
 export type { HtmlChunk };
 

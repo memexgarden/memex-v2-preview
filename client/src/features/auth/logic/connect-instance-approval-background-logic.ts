@@ -1,4 +1,4 @@
-import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/contracts";
+import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthStorage } from "../storage/auth-storage";
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "./types";

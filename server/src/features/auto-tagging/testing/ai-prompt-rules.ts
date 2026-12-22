@@ -9,7 +9,7 @@ import type { AutoTaggingConditionExpression } from "@app/common/features/auto-t
 import type {
   AiExecutionEvent,
   AiExecutionStartRequest,
-} from "@app/common/features/ai-runtime/executions";
+} from "@app/common/features/ai-runtime/types";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import type {
   BackendSentryCaptureOptions,

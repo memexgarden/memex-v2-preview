@@ -5,7 +5,7 @@ import { isSaveContentUrlInput } from "../../page-interactions/utils/is-save-con
 import { assertQueuedSaveContentPayload } from "../../page-interactions/utils/assert-queued-save-content-payload";
 import { randomBytes, randomUUID } from "node:crypto";
 import { toCommonJson } from "../../core/utils/to-common-json";
-import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../../page-interactions/utils/save-content-entity-shared";
+import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../../page-interactions/utils/types";
 import type { MigrationProcessingRequestSeed } from "../storage/memex-v1-migration-progress-storage";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import {

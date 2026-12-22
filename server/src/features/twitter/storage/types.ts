@@ -1,7 +1,7 @@
 import type {
   XDeveloperCredentials,
   XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 
 export interface TwitterContentEntityRow {
   id: string;

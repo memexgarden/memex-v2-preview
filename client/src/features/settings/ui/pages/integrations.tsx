@@ -34,7 +34,7 @@ import {
   SPECIAL_TAG_TYPE_TO_NAME,
   SPECIAL_TAG_TYPES,
 } from "@app/common/features/page-interactions/constants";
-import { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/x-developer-credentials";
+import { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/types";
 import {
   X_DEVELOPER_CREDENTIAL_CONFIG,
   X_FULL_SYNC_DESCRIPTION,

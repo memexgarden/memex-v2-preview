@@ -1190,4 +1190,4 @@ export type ChatThreadsForContentIdResult = {
   references: ContentReferences;
 };
 
-export type { HtmlChunk } from "./html-parsing";
+export type { HtmlChunk } from "./utils/types";

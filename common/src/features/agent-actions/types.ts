@@ -1,3 +1,4 @@
+import type { ZodRawShape } from "zod";
 const MEMEX_ACTION_SURFACES = ["agent", "mcp", "api"] as const;
 
 export type MemexActionSurface = (typeof MEMEX_ACTION_SURFACES)[number];
@@ -181,4 +182,5 @@ export type ExecuteMemexActionOutput =
       actionId: MemexActionId;
       approval: unknown;
     };
-import type { ZodRawShape } from "zod";
+
+export { MEMEX_MCP_SERVER_INFO } from "./mcp-server-info";

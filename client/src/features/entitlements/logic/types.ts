@@ -17,7 +17,7 @@ import type {
 import type {
   ConnectSelfHostedInstanceInput,
   MemexServicesAccount,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 import { StorageChanges } from "@app/common/storage/types";
 import { BackgroundModuleRemoteInterface } from "@/background-worker/common";
 import type { RpcCallOptions } from "@/features/web-extension-rpc";

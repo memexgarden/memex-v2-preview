@@ -1,7 +1,5 @@
-import {
-  listMemexRuntimeMcpTools,
-  MEMEX_MCP_SERVER_INFO,
-} from "@app/common/features/agent-actions/mcp-runtime-tools";
+import { listMemexRuntimeMcpTools } from "@app/common/features/agent-actions/mcp-runtime-tools";
+import { MEMEX_MCP_SERVER_INFO } from "@app/common/features/agent-actions/types";
 
 const SUPPORTED_PROTOCOL_VERSIONS = [
   "2025-11-25",

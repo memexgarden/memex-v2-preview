@@ -1,8 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  ConnectInstanceFrameMessage,
-  ConnectSelfHostedInstanceRequest,
-} from "@app/common/features/memex-services/contracts";
+import type { ConnectInstanceFrameMessage } from "@app/common/features/memex-services/contracts";
+import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/types";
 import { observeResize } from "@/features/core/logic/observe-resize";
 
 /** Tells the instance how high its frame must be, which it cannot read itself. */

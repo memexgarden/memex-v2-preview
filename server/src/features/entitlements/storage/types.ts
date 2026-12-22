@@ -1,4 +1,4 @@
-import type { ModelCreditActivity } from "@app/common/features/entitlements/ai-billing";
+import type { ModelCreditActivity } from "@app/common/features/entitlements/types";
 
 export interface EntitlementsStorageInterface {
   grantV1CustomerFreeYear(params: {

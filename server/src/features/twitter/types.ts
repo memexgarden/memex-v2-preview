@@ -7,7 +7,7 @@ import type {
 import type {
   XDeveloperCredentialInput,
   XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { XCredentialSetupLogic } from "./logic/x-credential-setup-logic";
 import type {

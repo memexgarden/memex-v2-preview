@@ -30,3 +30,20 @@ export type MemexServicesCredential = {
 
 export type MemexServicesErrorCode =
   "MEMEX_SERVICES_NOT_CONNECTED" | "MEMEX_SERVICES_INSUFFICIENT_CREDITS";
+
+/** The AI work besides search that credits pay for when the server has no OpenRouter key. */
+export const MEMEX_SERVICES_AI_COVERAGE =
+  "Credits also pay for reading PDFs, describing images, summaries and sorting results with AI.";
+
+/** An account with less cannot pay for a request: a charge of one micro counts as none. */
+export const MEMEX_SERVICES_MIN_BALANCE_MICROS = 2;
+
+export type MemexServicesAccount = { balanceMicros: number };
+
+export type ConnectSelfHostedInstanceInput = {
+  instanceId: string;
+  tokenDigest: string;
+};
+
+export type ConnectSelfHostedInstanceRequest =
+  ConnectSelfHostedInstanceInput & { instanceOrigin: string };

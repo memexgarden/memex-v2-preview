@@ -5,7 +5,7 @@ import {
   hasActiveAiChatSubscription,
   hasSufficientAiChatUsageBalance,
 } from "@app/common/features/entitlements/ai-chat-access";
-import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type {
   FunctionHandlerDeps,
   NonStreamingChatRequest,

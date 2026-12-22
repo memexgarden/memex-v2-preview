@@ -6,7 +6,7 @@ import {
   normalizeContextText,
   normalizeForContextComparison,
 } from "../shared/chunk-context";
-import type { HtmlChunk } from "@app/common/features/page-interactions/html-parsing";
+import type { HtmlChunk } from "@app/common/features/page-interactions/utils/types";
 
 const WEB_CHUNK_MIN_CHARS = 300;
 const WEB_CHUNK_TARGET_CHARS = 1800;

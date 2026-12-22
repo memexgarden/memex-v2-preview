@@ -1,4 +1,4 @@
-import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/elevenlabs-credentials";
+import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/types";
 
 export interface ElevenLabsCredentialStorageInterface {
   saveApiKey(params: {

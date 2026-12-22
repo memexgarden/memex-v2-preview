@@ -1,21 +1,4 @@
-export interface HtmlChunk {
-  elementType:
-    | "paragraph"
-    | "header1"
-    | "header2"
-    | "header3"
-    | "header4"
-    | "header5"
-    | "header6"
-    | "list"
-    | "blockquote"
-    | "code"
-    | "table";
-  text: string;
-  anchorText?: string;
-  headingPath?: string[];
-  sourceElementTypes?: HtmlChunk["elementType"][];
-}
+import type { HtmlChunk } from "./utils/types";
 
 interface HtmlNodeLike {
   nodeName: string;

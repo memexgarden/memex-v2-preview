@@ -1,5 +1,7 @@
-import type { TranscriptionQuality } from "@app/common/features/transcription/types";
-import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/elevenlabs-credentials";
+import type {
+  TranscriptionQuality,
+  ElevenLabsCredentialStatus,
+} from "@app/common/features/transcription/types";
 
 export type ManageElevenLabsKeyInput =
   { action: "get" } | { action: "save"; apiKey: string } | { action: "remove" };

@@ -1,5 +1,9 @@
 import { z } from "zod";
-import type { MemexSocialOperation, MemexSocialProviderMode } from "./types";
+import type {
+  MemexSocialOperation,
+  MemexSocialProviderCapabilities,
+  MemexSocialProviderMode,
+} from "./types";
 
 const memexSocialOperationSchema = z.enum([
   "youtube-transcript",
@@ -37,8 +41,4 @@ export const memexSocialProviderCapabilitiesSchema = z.object({
   mode: memexSocialProviderModeSchema,
   operations: z.array(memexSocialOperationSchema),
   configured: z.boolean(),
-});
-
-export type MemexSocialProviderCapabilities = z.infer<
-  typeof memexSocialProviderCapabilitiesSchema
->;
+}) satisfies z.ZodType<MemexSocialProviderCapabilities>;

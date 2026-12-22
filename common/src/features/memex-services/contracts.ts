@@ -1,4 +1,6 @@
 import type {
+  ConnectSelfHostedInstanceInput,
+  ConnectSelfHostedInstanceRequest,
   MemexServicesOpenRouterPath,
   MemexServicesEmbeddingInput,
   MemexServicesCredentialKind,
@@ -18,13 +20,6 @@ export const MEMEX_SERVICES_FUNCTION = "self-hosted-services";
 /** Credits charged for each AI call that memex.garden makes for an instance, as a multiple of what the provider charges. */
 export const MEMEX_SERVICES_MARKUP = 10;
 
-/** The AI work besides search that credits pay for when the server has no OpenRouter key. */
-export const MEMEX_SERVICES_AI_COVERAGE =
-  "Credits also pay for reading PDFs, describing images, summaries and sorting results with AI.";
-
-/** An account with less cannot pay for a request: a charge of one micro counts as none. */
-export const MEMEX_SERVICES_MIN_BALANCE_MICROS = 2;
-
 export type MemexServicesRequest =
   | { service: "account" }
   | { service: "embeddings"; input: MemexServicesEmbeddingInput }
@@ -38,20 +33,10 @@ export type MemexServicesRequest =
     }
   | { service: "disconnect" };
 
-export type MemexServicesAccount = { balanceMicros: number };
-
 export const isMemexServicesCredentialKind = (
   value: unknown,
 ): value is MemexServicesCredentialKind =>
   value === "instance-token" || value === "api-key";
-
-export type ConnectSelfHostedInstanceInput = {
-  instanceId: string;
-  tokenDigest: string;
-};
-
-export type ConnectSelfHostedInstanceRequest =
-  ConnectSelfHostedInstanceInput & { instanceOrigin: string };
 
 // The page of memex.garden that any instance may show in a frame. The edge
 // worker of the web app allows it for the same mode.

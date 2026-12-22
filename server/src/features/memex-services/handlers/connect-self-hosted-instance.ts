@@ -1,7 +1,7 @@
 import type {
   ConnectSelfHostedInstanceInput,
   MemexServicesAccount,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,

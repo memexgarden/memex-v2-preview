@@ -6,14 +6,13 @@ import {
 import type { SettingsLogic } from "./logic";
 import type { SettingsPageId } from "./navigation";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import { type SettingsSearchItem } from "./search";
+import { type SettingsSearchItem, searchSettings } from "./search";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/twitter/x-developer-credentials";
 import {
-  createEmptyXDeveloperCredentials,
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentialInput,
-} from "@app/common/features/twitter/x-developer-credentials";
-import { searchSettings } from "./search";
+} from "@app/common/features/twitter/types";
 import type { TwitterSaveType } from "@app/common/features/page-interactions/constants";
 import {
   applyHideScrollbars,

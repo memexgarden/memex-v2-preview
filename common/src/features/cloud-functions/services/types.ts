@@ -1,3 +1,4 @@
+import type { NamedEntitySearchEvidence } from "../../named-entities/types";
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
@@ -127,7 +128,7 @@ export type SearchContentInput = PublicSharedAccessInput & {
 };
 
 export type SearchRankingDebug = {
-  namedEntityEvidence?: import("../../named-entities/search-evidence").NamedEntitySearchEvidence[];
+  namedEntityEvidence?: NamedEntitySearchEvidence[];
   namedEntityScore?: number;
   namedEntityContribution?: number;
   ftsScore: number;
@@ -370,7 +371,7 @@ export type SearchChunkContext = {
 };
 
 export type SearchChunkMatchContext = SearchChunkContext & {
-  namedEntityEvidence?: import("../../named-entities/search-evidence").NamedEntitySearchEvidence[];
+  namedEntityEvidence?: NamedEntitySearchEvidence[];
   evidenceScore?: number;
   contributionScore?: number;
 };

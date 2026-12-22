@@ -3,7 +3,7 @@ import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/feature
 import {
   MEMEX_SERVICES_MIN_BALANCE_MICROS,
   type ConnectSelfHostedInstanceRequest,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 import {
   MEMEX_PRICES,
   formatEmbeddingPrice,

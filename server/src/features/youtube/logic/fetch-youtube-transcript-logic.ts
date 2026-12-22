@@ -17,8 +17,10 @@ import {
   selectPreferredLocalizedTranscriptValue,
 } from "@app/common/features/youtube/utils/localized-metadata";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { isDemoUserId } from "@app/common/features/demo-mode/types";
-import { ReadOnlyDemoAccountError } from "@app/common/features/demo-mode/read-only-error";
+import {
+  isDemoUserId,
+  ReadOnlyDemoAccountError,
+} from "@app/common/features/demo-mode/types";
 import type {
   FunctionHandlerDeps,
   FunctionRequestContext,

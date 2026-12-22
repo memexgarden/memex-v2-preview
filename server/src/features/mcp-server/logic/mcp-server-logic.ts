@@ -6,9 +6,9 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import {
   getMemexAction,
   getMemexActionByBinding,
-  MEMEX_MCP_SERVER_INFO,
   MEMEX_MCP_SERVER_INSTRUCTIONS,
 } from "@app/common/features/agent-actions";
+import { MEMEX_MCP_SERVER_INFO } from "@app/common/features/agent-actions/types";
 import {
   AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,

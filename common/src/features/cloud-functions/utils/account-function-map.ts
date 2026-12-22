@@ -1,4 +1,17 @@
 import type {
+  ConnectSelfHostedInstanceInput,
+  MemexServicesAccount,
+} from "@app/common/features/memex-services/types";
+import type {
+  ManageXSyncInput,
+  ManageXSyncOutput,
+} from "@app/common/features/x-sync/types";
+import type {
+  XDeveloperCredentialInput,
+  XDeveloperCredentialStatus,
+} from "@app/common/features/twitter/types";
+import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/types";
+import type {
   LegacyMigrationPreflight,
   SelfServeMigrationConflict,
   SelfServeMigrationStatus,
@@ -9,6 +22,10 @@ import type {
 } from "@app/common/features/twitter-bot/dashboard-viewer-types";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
+  GetSavedCardOutput,
+  ModelCreditActivity,
+  ModelCreditBalance,
+  OpenRouterCredentialStatus,
   AgentCreateUserInput,
   AgentCreateUserOutput,
   AvailablePlansOutput,
@@ -99,11 +116,11 @@ export interface AccountFunctionMap {
   };
   "get-saved-card": {
     input: Record<string, never>;
-    output: import("@app/common/features/entitlements/types").GetSavedCardOutput;
+    output: GetSavedCardOutput;
   };
   "connect-self-hosted-instance": {
-    input: import("@app/common/features/memex-services/contracts").ConnectSelfHostedInstanceInput;
-    output: import("@app/common/features/memex-services/contracts").MemexServicesAccount;
+    input: ConnectSelfHostedInstanceInput;
+    output: MemexServicesAccount;
   };
   "restore-ios-purchase": {
     input: Record<string, never>;
@@ -124,31 +141,31 @@ export interface AccountFunctionMap {
   "get-model-credit-balance": {
     input: Record<string, never>;
     output: {
-      balance: import("@app/common/features/entitlements/ai-billing").ModelCreditBalance;
+      balance: ModelCreditBalance;
     };
   };
   "get-model-credit-activity": {
     input: Record<string, never>;
     output: {
-      activity: import("@app/common/features/entitlements/ai-billing").ModelCreditActivity;
+      activity: ModelCreditActivity;
     };
   };
   "set-openrouter-credential": {
     input: { apiKey: string };
     output: {
-      credential: import("@app/common/features/entitlements/ai-billing").OpenRouterCredentialStatus;
+      credential: OpenRouterCredentialStatus;
     };
   };
   "delete-openrouter-credential": {
     input: Record<string, never>;
     output: {
-      credential: import("@app/common/features/entitlements/ai-billing").OpenRouterCredentialStatus;
+      credential: OpenRouterCredentialStatus;
     };
   };
   "get-openrouter-credential-status": {
     input: Record<string, never>;
     output: {
-      credential: import("@app/common/features/entitlements/ai-billing").OpenRouterCredentialStatus;
+      credential: OpenRouterCredentialStatus;
     };
   };
   "fetch-openrouter-models": {
@@ -169,19 +186,19 @@ export interface AccountFunctionMap {
     };
   };
   "manage-x-sync": {
-    input: import("@app/common/features/x-sync/types").ManageXSyncInput;
-    output: import("@app/common/features/x-sync/types").ManageXSyncOutput;
+    input: ManageXSyncInput;
+    output: ManageXSyncOutput;
   };
   "manage-x-developer-credentials": {
     input:
       | { action: "get" }
       | {
           action: "save";
-          credentials: import("@app/common/features/twitter/x-developer-credentials").XDeveloperCredentialInput;
+          credentials: XDeveloperCredentialInput;
         }
       | { action: "remove" };
     output: {
-      credential: import("@app/common/features/twitter/x-developer-credentials").XDeveloperCredentialStatus;
+      credential: XDeveloperCredentialStatus;
     };
   };
   "manage-elevenlabs-key": {
@@ -190,7 +207,7 @@ export interface AccountFunctionMap {
       | { action: "save"; apiKey: string }
       | { action: "remove" };
     output: {
-      credential: import("@app/common/features/transcription/elevenlabs-credentials").ElevenLabsCredentialStatus;
+      credential: ElevenLabsCredentialStatus;
     };
   };
   "create-landing-demo-session": {

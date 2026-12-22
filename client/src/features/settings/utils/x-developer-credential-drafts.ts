@@ -1,8 +1,8 @@
+import { createEmptyXDeveloperCredentials } from "@app/common/features/twitter/x-developer-credentials";
 import {
-  createEmptyXDeveloperCredentials,
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentialInput,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 
 export type XDeveloperCredentialFieldHints = Partial<
   Record<keyof XDeveloperCredentialInput, string | null>

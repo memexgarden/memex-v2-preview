@@ -2,28 +2,28 @@ import type {
   ManageXSyncInput,
   ManageXSyncOutput,
 } from "@app/common/features/x-sync/types";
-import { SensitiveSettingHints } from "./types";
+import {
+  SensitiveSettingHints,
+  SettingsBackgroundEvent,
+  SettingsBackgroundRemoteInterface,
+  SettingsBackgroundState,
+} from "./types";
 import {
   type ActionRibbonItemId,
   type UserDoc,
   type UserSettings,
+  SETTINGS_CONFIG,
 } from "@app/common/features/users/types";
 import type {
   XDeveloperCredentialInput,
   XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 import type { ExtensionManagementServiceInterface } from "../services/types";
 import type { SettingsLocalStorage } from "../storage/settings-local-storage";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
 import type { BackgroundModuleDeps } from "@/background-worker/common";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import {
-  SettingsBackgroundEvent,
-  SettingsBackgroundRemoteInterface,
-  SettingsBackgroundState,
-} from "./types";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   maskOpenRouterApiKey,
   sanitizeOpenRouterApiKeyForClientSettings,

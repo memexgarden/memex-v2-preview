@@ -1,4 +1,4 @@
-import type { HtmlChunk } from "@app/common/features/page-interactions/html-parsing";
+import type { HtmlChunk } from "@app/common/features/page-interactions/utils/types";
 export { extractHtmlText } from "../../../core/utils/extract-html-text";
 
 export async function extractHtmlChunks(html: string): Promise<HtmlChunk[]> {

@@ -3,7 +3,7 @@ import type {
   ManageXSyncInput,
   XSyncImportFeed,
 } from "@app/common/features/x-sync/types";
-import type { XDeveloperCredentialInput } from "@app/common/features/twitter/x-developer-credentials";
+import type { XDeveloperCredentialInput } from "@app/common/features/twitter/types";
 import { getXSyncOAuthScopes } from "@/features/auth/services/oauth-scopes";
 import { showSavedMessage } from "./settings-route-operations";
 

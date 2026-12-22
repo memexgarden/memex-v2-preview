@@ -11,7 +11,7 @@ import type {
   AiRuntimeProvider,
   AiRuntimeTaskKind,
 } from "@app/common/features/ai-runtime";
-import type { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/x-developer-credentials";
+import type { X_OWN_KEY_REQUIRED_FIELDS } from "@app/common/features/twitter/types";
 import type { XSyncImportFeed } from "@app/common/features/x-sync/types";
 export const X_INTEGRATION_DESCRIPTIONS: Record<TwitterSaveType, string> = {
   like: "Save tweets you like on X.",

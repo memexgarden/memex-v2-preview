@@ -5,7 +5,7 @@ import type {
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { SensitiveSettingHints } from "@/features/settings/logic/types";
 import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
-import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/x-developer-credentials";
+import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/types";
 import type {
   UserProfileSocialLinks,
   UserSettings,
@@ -15,7 +15,7 @@ import type {
   AiRuntimeTaskKind,
   AiRuntimeTaskPreference,
 } from "@app/common/features/ai-runtime";
-import { type MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
+import type { MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
 import type { ProfileEditSnapshot } from "../utils/settings-profile-edit";
 
 export interface SettingsLogicState {

@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/contracts";
+import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/types";
 import type {
   InstanceFeatureSettings,
   InstanceFeatureUpdate,

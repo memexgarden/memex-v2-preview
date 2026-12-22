@@ -1,4 +1,4 @@
-import type { ModelCreditBalance } from "@app/common/features/entitlements/ai-billing";
+import type { ModelCreditBalance } from "@app/common/features/entitlements/types";
 import type { AiBillingModelCreditBalanceRow } from "../storage/types";
 
 export function balanceFromRow(

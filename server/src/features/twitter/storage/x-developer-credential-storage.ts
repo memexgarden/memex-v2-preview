@@ -2,9 +2,11 @@ import {
   createEmptyXDeveloperCredentialStatus,
   createEmptyXDeveloperCredentials,
   createXDeveloperCredentialFieldHints,
-  type XDeveloperCredentialStatus,
-  type XDeveloperCredentials,
 } from "@app/common/features/twitter/x-developer-credentials";
+import type {
+  XDeveloperCredentialStatus,
+  XDeveloperCredentials,
+} from "@app/common/features/twitter/types";
 import type { XDeveloperCredentialStorageInterface } from "./types";
 import type {
   EncryptedProviderCredentialStatus,

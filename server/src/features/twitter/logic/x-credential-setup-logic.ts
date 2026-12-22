@@ -4,12 +4,12 @@ import {
   X_CREDENTIAL_SETUP_CREDENTIALS_SCHEMA,
   X_CREDENTIAL_SETUP_SAVE_SCHEMA,
 } from "@app/common/features/twitter/credential-setup";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/twitter/x-developer-credentials";
 import {
   X_DEVELOPER_CREDENTIAL_FIELDS,
   X_OWN_KEY_REQUIRED_FIELDS,
-  createEmptyXDeveloperCredentials,
   type XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { XCredentialSetupServiceInterface } from "../services/types";
 import type {

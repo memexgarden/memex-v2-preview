@@ -2,12 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  InvalidSubscriptionCredentialError,
   captureCodexCredential,
   readClaudeOAuthCredential,
   replaceClaudeOAuthCredential,
   restoreNativeHomeBundle,
 } from "../../provider-state/utils/native-home-bundle";
+import { InvalidSubscriptionCredentialError } from "../../provider-state/types";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 import type {
   ProcessExecutor,

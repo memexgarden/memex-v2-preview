@@ -1,3 +1,4 @@
+import type { MemexSocialSource } from "../types";
 import type {
   MemexSocialOperation,
   MemexSocialProviderMode,
@@ -60,13 +61,6 @@ const SOCIALCRAWL_OPERATIONS = ALL_OPERATIONS.filter(
 );
 
 export type EnvironmentReader = (key: string) => string | undefined;
-
-/**
- * Where mode `memex` gets its content: the bundler that memex.garden
- * configures by env, or memex.garden's content API, paid with the
- * memex.garden account of the server.
- */
-export type MemexSocialSource = "bundler" | "memex-garden";
 
 export interface SocialContentProviderConfig {
   mode: MemexSocialProviderMode;

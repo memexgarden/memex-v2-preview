@@ -4,11 +4,11 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isConnectInstanceRequest,
   MEMEX_SERVICES_MARKUP,
+} from "@app/common/features/memex-services/contracts";
+import {
   MEMEX_SERVICES_MIN_BALANCE_MICROS,
   type ConnectSelfHostedInstanceInput,
   type MemexServicesAccount,
-} from "@app/common/features/memex-services/contracts";
-import {
   MEMEX_SERVICES_OPENROUTER_PATHS,
   type MemexServicesEmbeddingInput,
   type MemexServicesOpenRouterPath,

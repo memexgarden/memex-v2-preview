@@ -10,7 +10,7 @@ import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types"
 import type {
   XDeveloperCredentialInput,
   XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 import type { BackgroundModuleRemoteInterface } from "@/background-worker/common";
 export type SettingsBackgroundEvent =
   | {

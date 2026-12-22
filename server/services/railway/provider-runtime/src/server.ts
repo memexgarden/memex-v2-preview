@@ -13,11 +13,11 @@ import { createLoginBridges } from "./features/subscription-auth/adapters/login-
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
 import { createClient } from "@supabase/supabase-js";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
+import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import {
-  assertUserCanWrite,
   ReadOnlyDemoAccountError,
-} from "@app/common/features/demo-mode/read-only-error";
-import { isDemoUserId } from "@app/common/features/demo-mode/types";
+  isDemoUserId,
+} from "@app/common/features/demo-mode/types";
 import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
 import {
   createIdleSleepController,

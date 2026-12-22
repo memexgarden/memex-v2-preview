@@ -1,5 +1,5 @@
 import type { ProviderCredentialsInterface } from "@app/common/features/provider-credentials/types";
-import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/elevenlabs-credentials";
+import type { ElevenLabsCredentialStatus } from "@app/common/features/transcription/types";
 
 export class ElevenLabsCredentialStorage {
   constructor(

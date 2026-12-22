@@ -7,7 +7,7 @@ import {
 } from "@app/common/features/content-api/types";
 import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import { detectContentType } from "@app/common/utils/url-utils/detect-content-type";
-import type { MemexSocialSource } from "../../social-content/utils/provider-config";
+import type { MemexSocialSource } from "../../social-content/types";
 import {
   isReplayingProviderResponses,
   replayProviderResponses,

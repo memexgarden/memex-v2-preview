@@ -1,3 +1,4 @@
+import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "./types";
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
@@ -224,17 +225,12 @@ export const SAVE_CONTENT_BULK_IMPORT_SOURCE = "save-content-bulk-import";
 export const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE =
   "save-content-bulk-import-item";
 
-export const MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE =
-  "memex-v1-content-migration";
-
 export const QUEUED_SAVE_CONTENT_ITEM_SOURCES = [
   SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
   MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
 ] as const;
 
 export const SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY = 25;
-
-export const SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY = 100;
 
 export const SAVE_CONTENT_BULK_IMPORT_INITIAL_QUEUE_SIZE = 100;
 

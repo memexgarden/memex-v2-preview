@@ -1,7 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import type {
-  ContentApiMode,
   FetchedSocialContent,
   GetContentOutput,
 } from "@app/common/features/content-api/types";
@@ -11,7 +10,7 @@ import type {
   SaveContentUrlOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { GetContentParams } from "../types";
 import type { BackendStorageModules } from "../../core/types";
 
 export type GetContentDependencies = {
@@ -30,14 +29,6 @@ export type GetContentDependencies = {
     signal: AbortSignal;
     run: () => Effect.Effect<T, unknown>;
   }) => Effect.Effect<T, unknown>;
-};
-
-export type GetContentParams = {
-  userId: string;
-  url: string;
-  mode: ContentApiMode;
-  signal: AbortSignal;
-  invokeRegisteredFunction?: FunctionHandlerDeps["invokeRegisteredFunction"];
 };
 
 export class GetContentLogic extends Logic<

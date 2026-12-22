@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import {
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentials,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 import {
   XOwnKeysUnavailableError,
   type UserXApiAccess,

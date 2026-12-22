@@ -1,13 +1,7 @@
+import { InvalidSubscriptionCredentialError } from "../types";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
-
-export class InvalidSubscriptionCredentialError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "InvalidSubscriptionCredentialError";
-  }
-}
 
 interface NativeHomeBundle {
   version: 1;
