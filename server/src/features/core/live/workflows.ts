@@ -17,7 +17,6 @@ import {
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { OpenRouterApiError } from "~/features/open-router/types";
 import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
-import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
 import { UsersLogic } from "~/features/users/logic/users-logic";
 import { AiChatLogic } from "~/features/ai-billing/logic/ai-chat-logic";
 import { ContentProcessingTriggerLogic } from "~/features/content-processing/logic/content-processing-trigger-logic";
@@ -41,7 +40,6 @@ import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-
 import { runAgentAction } from "./run-agent-action";
 import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
-import { InstagramEnrichmentLogic } from "~/features/instagram/logic/instagram-enrichment-logic";
 import {
   getFacebookPostData,
   mergeFacebookEntityForSave,
@@ -51,16 +49,12 @@ import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic
 import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
 import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
-import { InstagramAssetsLogic } from "~/features/instagram/logic/instagram-assets-logic";
-import { InstagramContentDataLogic } from "~/features/instagram/logic/instagram-content-data-logic";
 import { LinkedInLogic } from "~/features/linkedIn/logic/linkedin-logic";
 import {
   getLinkedInCompanySaveData,
   getLinkedInPostSaveData,
   getLinkedInProfileSaveData,
 } from "~/features/linkedIn/handlers/get-linkedin-post-data";
-import { LinkedInPostEnrichmentLogic } from "~/features/linkedIn/logic/linkedin-post-enrichment-logic";
-import { LinkedInProfileEnrichmentLogic } from "~/features/linkedIn/logic/linkedin-profile-enrichment-logic";
 import { saveContentEntity } from "~/features/page-interactions/logic/save-content-entity-logic";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
@@ -96,17 +90,6 @@ import type { TwitterWorkflow } from "~/features/twitter/types";
 import { parseTweetPayload } from "~/features/twitter/utils/parse-tweet-payload";
 import { resolveUserXApiAccess } from "~/features/twitter/utils/user-x-api-access";
 import { syncSavedSocialPostTargets } from "~/features/twitter/utils/save-linked-tweet-articles";
-import { enrichTweet } from "~/features/twitter/handlers/enrich-tweet";
-import { TwitterProfileEnrichmentLogic } from "~/features/twitter/logic/twitter-profile-enrichment-logic";
-import { SocialLogic } from "~/features/social/logic/social-logic";
-import { reportAsyncEnrichmentIssue } from "~/features/core/utils/async-enrichment-error-reporting";
-import { createDeferredEnrichContentResult } from "../utils/deferred-enrichment";
-import { enrichRedditContent } from "~/features/reddit/handlers/enrich-reddit-content";
-import { enrichSubredditContent } from "~/features/reddit/handlers/enrich-subreddit-content";
-import { EnrichYoutubeContentLogic } from "~/features/youtube/logic/enrich-youtube-content-logic";
-import { FetchYoutubeTranscriptLogic } from "~/features/youtube/logic/fetch-youtube-transcript-logic";
-import { YoutubeTranscriptSummaryLogic } from "~/features/youtube/logic/youtube-transcript-summary-logic";
-import { YoutubeChannelLogic } from "~/features/youtube/logic/youtube-channel-logic";
 import {
   markContentProcessingStageCompleted,
   markContentProcessingStageFailed,
@@ -136,11 +119,6 @@ import { TranscriptionLogic } from "~/features/transcription/logic/transcription
 import { TranscriptionsLogic } from "~/features/transcriptions/logic/transcriptions-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
 import { SearchSessionStore } from "~/features/search/utils/search-session-store";
-import {
-  hasUsageBalanceToStartStep,
-  PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
-  resolveBillingUserIdForEntity,
-} from "~/features/entitlements/utils/content-billing";
 import {
   buildUnavatarUrl,
   getSocialAvatarAssetPath,
@@ -182,7 +160,6 @@ import {
   getLiveXSyncConfig,
   type XSyncConfig,
 } from "./x-workflows";
-import { splitFunctionDeps } from "./workflows-helpers";
 import { createPageInteractionsWorkflow } from "./create-page-interactions-workflow";
 import {
   createOnboardingOfferWorkflow,
@@ -198,6 +175,12 @@ import {
   createUserInitializationWorkflow,
 } from "./create-user-initialization-workflows";
 import { createUsersWorkflow } from "./create-users-workflow";
+import { createContentEnrichmentWorkflow } from "./create-content-enrichment-workflow";
+import { createInstagramContentDataLogic } from "./create-instagram-content-data";
+import {
+  createYoutubeSaveEnrichmentWorkflow,
+  createYoutubeTranscriptWorkflow,
+} from "./create-youtube-workflows";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -363,17 +346,6 @@ const getSearchRuntimeConfig = memoizeSyncFactory(() => ({
     getEnv("NODE_ENV") !== "test" || getEnv("SEARCH_TIMING_LOGS") === "true",
 }));
 
-function createYoutubeChannelLogic(
-  deps: Pick<FunctionHandlerDeps, "services" | "storage">,
-): YoutubeChannelLogic {
-  return new YoutubeChannelLogic({
-    services: deps.services,
-    storage: deps.storage,
-    hasStoredImageAssetPath,
-    uploadRemoteProfileImageAssetFromSources,
-  });
-}
-
 export function createBackendWorkflows(
   deps: BackendLogicDeps & {
     imageUploadStorage?: ImagesStorageInterface;
@@ -436,34 +408,8 @@ export function createBackendWorkflows(
       storage.contentBodies,
     ),
   });
-  const social = new SocialLogic(services.social, storage.social);
-  const contentEntityPersistence = new ContentEntityPersistenceLogic({
-    storage: { pageInteractions: storage.pageInteractions },
-  });
   const usersLogic = new UsersLogic({
     storage: { user: deps.storage.user },
-  });
-  const twitterProfileEnrichment = new TwitterProfileEnrichmentLogic({
-    storage: {
-      twitter: storage.twitter,
-    },
-    services: {
-      openRouter: services.openRouter,
-      backendSentry: services.backendSentry,
-      logger: services.logger,
-    },
-    pageInteractions: contentEntityPersistence,
-    analyzeRemoteImageForIndexing: (sourceUrl) =>
-      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-    hasStoredImageAssetPath: social.hasStoredImageAssetPath.bind(social),
-    buildUnavatarUrl: (handle) =>
-      buildUnavatarUrl({ network: "twitter", handle }),
-    uploadRemoteAvatar:
-      social.uploadRemoteProfileImageAssetFromSources.bind(social),
-    uploadTwitterProfileImageAsset:
-      twitter.uploadTwitterProfileImageAsset.bind(twitter),
-    reportAsyncEnrichmentIssue,
-    createDeferredEnrichContentResult,
   });
   const credentialSetup = new XCredentialSetupLogic({
     storage: { twitterCredentials: storage.twitterCredentials },
@@ -562,77 +508,9 @@ export function createBackendWorkflows(
     aiBillingWorkflow,
     executeProviderRuntimeTask,
   });
-  const getInstagramAvatarAssetPath = (handle: string) =>
-    getSocialAvatarAssetPath({ network: "instagram", handle });
-  const instagramService = services.instagram;
-  const instagramContentData = new InstagramContentDataLogic({
-    services: { instagram: instagramService },
-    getAvatarAssetPath: getInstagramAvatarAssetPath,
-  });
-  const hasStoredImage = (assetPath: string) =>
-    hasStoredImageAssetPath({ deps: appDeps, assetPath });
-  const instagramAssets = new InstagramAssetsLogic({
-    services: {
-      instagram: instagramService,
-      backendSentry: services.backendSentry,
-    },
-    storage: { instagram: storage.instagram },
-    hasStoredImageAssetPath: hasStoredImage,
-  });
-  const instagramEnrichment = new InstagramEnrichmentLogic({
-    ...appDeps,
-    getAvatarAssetPath: getInstagramAvatarAssetPath,
-    getInstagramPostData: (params) =>
-      instagramContentData.getInstagramPostData(params),
-    getInstagramProfileData: (params) =>
-      instagramContentData.getInstagramProfileData(params),
-    persistInstagramImages: (params) =>
-      instagramAssets.persistInstagramImages(params),
-    analyzeRemoteImage: (sourceUrl) =>
-      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-    hasUsageBalanceToStartStep: (userId, requiredUsageMicros) =>
-      hasUsageBalanceToStartStep(storage, userId, requiredUsageMicros),
-    insufficientCreditsMessage: PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
-    resolveBillingUserId: ({ userId, rowUserId }) =>
-      resolveBillingUserIdForEntity({ deps: { userId }, rowUserId }),
-    hasMissingVideoMediaSummaries,
-    enrichVideoMediaSummaries: (params) =>
-      enrichVideoMediaSummaries({
-        ...params,
-        contentSummaryWorkflow,
-        contentBodies: storage.contentBodies,
-      }),
-    recordSummaryAiConnectionUnavailable: (params) =>
-      recordSummaryAiConnectionUnavailable({ ...params, deps: appDeps }),
-  });
+  const instagramContentData = createInstagramContentDataLogic(services);
   const kindleClippings = getKindleClippingsLogic(services);
   const linkedIn = new LinkedInLogic();
-  const linkedInProfileImageOperations = {
-    hasStoredImageAssetPath: hasStoredImage,
-    uploadRemoteProfileImageAssetFromSources: (
-      params: Omit<
-        Parameters<typeof uploadRemoteProfileImageAssetFromSources>[0],
-        "deps"
-      >,
-    ) =>
-      uploadRemoteProfileImageAssetFromSources({
-        ...params,
-        deps: appDeps,
-      }),
-  };
-  const linkedInProfileEnrichment = new LinkedInProfileEnrichmentLogic({
-    ...appDeps,
-    ...linkedInProfileImageOperations,
-  });
-  const linkedInPostEnrichment = new LinkedInPostEnrichmentLogic({
-    ...appDeps,
-    ...linkedInProfileImageOperations,
-    analyzeStoredImage: (path) =>
-      imageAnalysis.analyzeTransformedStorageImage({
-        path,
-        profile: "analysis",
-      }),
-  });
 
   const searchContentApi: SearchContentApiLogic["execute"] = (input, request) =>
     searchHandlers.searchWorkflow.searchContentApi(input, request);
@@ -819,92 +697,14 @@ export function createBackendWorkflows(
       backendSentry: services.backendSentry,
       secret: deps.railwayWebhookSecret ?? "",
     }),
-    contentEnrichmentWorkflow: {
-      enrichAnnotationContent: async (payload, deps) => {
-        const module =
-          await import("~/features/annotations/handlers/enrich-annotation-content.js");
-        return module.enrichAnnotationContent(payload, deps);
-      },
-      enrichTiktokContent: async (payload, deps) => {
-        const module =
-          await import("~/features/tiktok/handlers/enrich-tiktok-content.js");
-        return module.enrichTiktokContent(payload, deps);
-      },
-      enrichRumbleContent: async (payload, deps) => {
-        const module =
-          await import("~/features/rumble/handlers/enrich-rumble-content.js");
-        return module.enrichRumbleContent(payload, deps);
-      },
-      enrichRumbleChannelContent: async (payload, deps) => {
-        const module =
-          await import("~/features/rumble/handlers/enrich-rumble-content.js");
-        return module.enrichRumbleChannelContent(payload, deps);
-      },
-      enrichFacebookContent: async (payload, deps, collaborators) => {
-        const module =
-          await import("~/features/facebook/handlers/enrich-facebook-content.js");
-        return module.enrichFacebookContent(payload, deps, collaborators);
-      },
-      enrichImageContent: async (payload, deps) => {
-        const module =
-          await import("~/features/images/handlers/enrich-image-content.js");
-        return module.enrichImageContent(payload, deps);
-      },
-      enrichBookContent: async (payload, deps) => {
-        const module =
-          await import("~/features/books/handlers/enrich-book-content.js");
-        return module.enrichBookContent(payload, deps);
-      },
-      enrichYoutubeContent: (payload, deps) => {
-        const { appDeps, requestContext } = splitFunctionDeps(deps);
-        return new EnrichYoutubeContentLogic({
-          ...appDeps,
-          ports: {
-            recordSummaryAiConnectionUnavailable,
-          },
-        }).execute(payload, requestContext);
-      },
-      enrichYoutubeChannelContent: (payload, deps) =>
-        createYoutubeChannelLogic(deps).enrich(payload),
-      enrichTwitterContent: enrichTweet,
-      enrichTwitterProfileContent: twitterProfileEnrichment.enrich.bind(
-        twitterProfileEnrichment,
-      ),
-      enrichLinkedInContent: (payload, deps) =>
-        linkedInPostEnrichment.enrichLinkedInContent(payload, {
-          userId: deps.userId,
-          saveContent: (input) =>
-            deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
-          uploadRemoteImage: (params) =>
-            uploadRemoteImageWithRailwayFallback({
-              ...params,
-              deps,
-              quality: RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
-              maxDimension: RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
-            }),
-          transcribeMedia: (params) =>
-            deps.mediaEnrichmentWorkflow.transcribeMediaUrlCandidatesWithBilling(
-              {
-                ...params,
-                deps,
-                transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
-              },
-            ),
-        }),
-      enrichLinkedInProfileContent: (payload, deps) =>
-        linkedInProfileEnrichment.enrichLinkedInProfileContent(
-          payload,
-          deps.userId,
-        ),
-      enrichInstagramContent: (payload, deps) =>
-        instagramEnrichment.enrichInstagramContent(payload, {
-          userId: deps.userId,
-          saveContent: (input) =>
-            deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
-        }),
-      enrichRedditContent,
-      enrichSubredditContent,
-    },
+    contentEnrichmentWorkflow: createContentEnrichmentWorkflow({
+      storage,
+      services,
+      imageAnalysis,
+      twitter,
+      instagramContentData,
+      contentSummaryWorkflow,
+    }),
     imageAnalysisWorkflow,
     imageProxyWorkflow: getImageProxyLogic(services.images),
     prepareImageUploadWorkflow: prepareImageUpload,
@@ -1159,48 +959,8 @@ export function createBackendWorkflows(
       enrichVideoMediaSummaries,
       hasMissingVideoMediaSummaries,
     },
-    youtubeSaveEnrichmentWorkflow: {
-      getYoutubeChannelData: (channelId, deps) =>
-        createYoutubeChannelLogic(deps).getChannelData(channelId),
-      getYoutubeMetadataAndTranscriptForSave: ({ deps, ...input }) =>
-        createYoutubeTranscriptDataLogic(
-          deps,
-        ).getYoutubeMetadataAndTranscriptForSave({
-          ...input,
-          userId: deps.userId,
-        }),
-    },
-    youtubeTranscriptWorkflow: {
-      hydrateStoredTranscript: (entity, deps) =>
-        createYoutubeTranscriptDataLogic(deps).hydrateStoredYoutubeTranscript(
-          entity,
-        ),
-      getMetadata: (deps, ...params) =>
-        createYoutubeTranscriptDataLogic(deps).getYoutubeMetadataData(
-          deps.userId,
-          ...params,
-        ),
-      getCaptions: (input, deps) =>
-        createYoutubeTranscriptDataLogic(deps).getYoutubeTranscriptDataOnly({
-          ...input,
-          userId: deps.userId,
-        }),
-      transcribeAudio: (input, deps) =>
-        createYoutubeTranscriptDataLogic(deps).transcribeYoutubeAudio(input),
-      fetchTranscript: (payload, deps) => {
-        const { appDeps, requestContext } = splitFunctionDeps(deps);
-        return new FetchYoutubeTranscriptLogic({
-          app: appDeps,
-          getEdgeRuntimeWaitUntil: () =>
-            deps.services.edgeRuntime.getWaitUntil(),
-        }).execute(payload, requestContext);
-      },
-      summarizeTranscript: (input, { services, contentSummaryWorkflow }) =>
-        new YoutubeTranscriptSummaryLogic({
-          services,
-          contentSummaryWorkflow,
-        }).summarizeTranscript(input),
-    },
+    youtubeSaveEnrichmentWorkflow: createYoutubeSaveEnrichmentWorkflow(),
+    youtubeTranscriptWorkflow: createYoutubeTranscriptWorkflow(),
     sharingAccessWorkflow,
     tiktokEnrichmentWorkflow: {
       enrichTiktokContent: (payload, userId) =>
