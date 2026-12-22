@@ -74,6 +74,22 @@ test("computes hashes for every contract target and isolates changes per target"
   });
   assert.deepEqual(unrelatedHashes, base);
 
+  // Agent instructions next to shipped source never start a release.
+  for (const file of [
+    "client/src/features/dashboard/AGENTS.md",
+    "common/src/features/feature-flags/AGENTS.md",
+    "server/src/features/AGENTS.md",
+  ]) {
+    assert.deepEqual(
+      await computeReleaseTargetHashes({
+        repoRoot,
+        ref: commitChanging(file, scratch),
+      }),
+      base,
+      file,
+    );
+  }
+
   // SDK source change affects only sdk.
   const sdkHashes = await computeReleaseTargetHashes({
     repoRoot,
