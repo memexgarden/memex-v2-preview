@@ -1,5 +1,6 @@
 import type { Browser } from "@e2e-dev/web";
 import type { Locator } from "e2e";
+import { measure } from "../evidence-image.ts";
 import type { SidebarLayoutName } from "./extension-floating-panel-page-object.ts";
 
 /**
@@ -207,6 +208,24 @@ export class ExtensionSidebarPageObject {
       title: title.x - card.x,
       export: card.x + card.width - (exportButton.x + exportButton.width),
     };
+  }
+
+  /**
+   * Where, in CSS pixels, the text of the "Notes" title and of the note
+   * editor starts: the left edge of each box plus its left padding.
+   */
+  async textStarts(
+    browser: Browser,
+  ): Promise<{ title: number; editor: number }> {
+    const [title, editor] = await Promise.all(
+      [this.notesTitle, this.noteEditor].map(async (locator) => {
+        const box = await locator.boundingBox();
+        if (!box) throw new Error("The Notes title or the editor has no box");
+        const { text } = await measure(browser, { text: box });
+        return text!.box.x + Number.parseFloat(text!.padding.split(" ")[3]!);
+      }),
+    );
+    return { title: title!, editor: editor! };
   }
 
   /**
