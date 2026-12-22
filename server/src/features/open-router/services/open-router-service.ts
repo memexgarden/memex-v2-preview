@@ -18,7 +18,7 @@ import {
   mapOpenRouterModelCatalogEntry,
 } from "../utils/model-catalog-mapper";
 import { postOpenRouter } from "../utils/post-open-router";
-import { parseTypeSafeResponse } from "../../typesafe/services/evaluation/types";
+import { requestOpenRouterDecisions } from "../utils/request-decisions";
 import { SEARCH_REWRITE_SYSTEM_PROMPT } from "../utils/search-rewrite-prompt";
 import type {
   ChatSearchNeedDecision,
@@ -34,7 +34,6 @@ import type {
   SearchRewriteResult,
 } from "../types";
 import {
-  OpenRouterApiError,
   QUERY_REWRITE_FALLBACK_MODEL,
   resolveQueryRewriteModel,
   SEARCH_REWRITE_SEED,
@@ -45,10 +44,16 @@ import {
   DEFAULT_OPEN_ROUTER_REQUEST_TIMEOUT_MS,
 } from "../utils/request-abort-controller";
 import {
-  assertOpenRouterResponseOk,
-  getOpenRouterErrorMessage,
-  type OpenRouterErrorPayload,
-} from "../utils/response-error";
+  buildChatCompletionBody,
+  buildReasoningConfig,
+} from "../utils/chat-completion-request";
+import {
+  CHAT_SEARCH_NEED_SYSTEM_PROMPT,
+  CHAT_SEARCH_PLANNER_SYSTEM_PROMPT,
+} from "../utils/chat-search-prompts";
+import { readChatStreamResponse } from "../utils/chat-stream-reader";
+import { assertOpenRouterResponseOk } from "../utils/response-error";
+import { shouldAttemptSearchRewriteFallback } from "../utils/search-rewrite-fallback";
 
 export type {
   ChatSearchNeedDecision,
@@ -82,275 +87,6 @@ const QWEN_37_FLASH_MODEL = "qwen/qwen3.7-flash";
 const CHAT_SEARCH_PLANNER_MODEL = QWEN_37_FLASH_MODEL;
 const SEARCH_REWRITE_TIMEOUT_MS = 2_500;
 const SEARCH_REWRITE_FALLBACK_TIMEOUT_MS = 1_500;
-const OPENROUTER_CHAT_TRANSPORT_MAX_ATTEMPTS = 3;
-const OPENROUTER_CHAT_TRANSPORT_RETRY_BASE_DELAY_MS = 1_000;
-
-const CHAT_SEARCH_PLANNER_SYSTEM_PROMPT = `You are planning search queries for a user's private Memex library so an AI assistant can answer the user's question using saved sources.
-
-Return ONLY a valid JSON object in the format {"queries":["query 1","query 2"]}.
-
-Rules:
-- Return 1 to 4 queries only.
-- Use 1 query when the request is already specific enough.
-- Use multiple queries only when that is likely to improve recall by covering distinct phrasings, entities, or sub-questions.
-- Keep each query concise, literal, and faithful to the user's request.
-- Do not use boolean operators, filters, or explanations.
-- Do not add facts that are not implied by the user's request.
-- Prefer noun phrases, names, and topic terms over conversational filler.
-- If the user asks for a comparison or relationship, queries may target each side separately plus the relationship.
-
-Examples:
-- {"question":"what did i save about pgvector hybrid search?"} => {"queries":["pgvector hybrid search"]}
-- {"question":"what do my saved items say about b2b sales cold outreach?"} => {"queries":["b2b sales cold outreach","cold outreach","b2b cold email"]}
-- {"question":"summarize what i have on revenuecat webhooks and ios purchases"} => {"queries":["revenuecat webhooks ios purchases","revenuecat webhooks","ios purchases revenuecat"]}
-- {"question":"compare my notes on content marketing and paid ads"} => {"queries":["content marketing","paid ads","content marketing paid ads"]}`;
-
-const CHAT_SEARCH_NEED_SYSTEM_PROMPT = `You decide whether an AI chat follow-up can be answered from the material already attached in the current thread, or whether the system should search the user's Memex library for more sources first.
-
-Return ONLY a valid JSON object in the format {"action":"reuse-existing"} or {"action":"search"}.
-You may also include an optional short "rationale" string.
-
-Rules:
-- "reuse-existing" means the user is asking a deeper follow-up about the same already-attached material.
-- "search" means the current thread context is likely insufficient and more saved sources should be fetched first.
-- Prefer "reuse-existing" for elaboration, summarization, comparison, explanation, quoting, or drilling deeper into "this", "that", "these sources", or already-discussed material.
-- Prefer "search" when the user asks for more examples, more sources, what else they saved, introduces a new entity/topic/timeframe, or asks something that likely exceeds the current referenced material.
-- If the current thread has no existing references, choose "search".
-- Be conservative about extra retrieval. Do not choose "search" unless more sources are likely needed.
-
-Examples:
-- {"question":"go deeper on the second source","existingReferenceCount":3} => {"action":"reuse-existing"}
-- {"question":"compare these notes with what else i saved about pgvector","existingReferenceCount":2} => {"action":"search"}
-- {"question":"what else do i have on startup pricing?","existingReferenceCount":4} => {"action":"search"}
-- {"question":"summarize the argument from these sources","existingReferenceCount":2} => {"action":"reuse-existing"}
-- {"question":"what did i save about revenuecat webhooks?","existingReferenceCount":0} => {"action":"search"}`;
-
-type OpenRouterChatStreamPayload = OpenRouterErrorPayload & {
-  id?: string;
-  model?: string;
-  choices?: Array<{
-    delta?: {
-      content?: unknown;
-      refusal?: unknown;
-    };
-    message?: {
-      content?: unknown;
-    };
-  }>;
-  usage?: OpenRouterUsageMetadata;
-};
-
-type OpenRouterReasoningConfig = {
-  enabled?: boolean;
-  effort?: "none" | "low" | "medium" | "high";
-  exclude?: boolean;
-};
-
-function modelRequiresReasoning(model: string): boolean {
-  return model.trim().toLowerCase().startsWith("openai/gpt-oss");
-}
-
-function buildMinimumReasoningConfig(
-  options: OpenRouterChatOptions,
-): OpenRouterReasoningConfig {
-  return {
-    enabled: true,
-    effort: options.reasoningEffort ?? "low",
-  };
-}
-
-function buildReasoningConfig(
-  options: OpenRouterChatOptions,
-  model: string,
-  retryOptions?: {
-    forceRequiredReasoning?: boolean;
-  },
-): OpenRouterReasoningConfig {
-  if (options.reasoning) {
-    return {
-      enabled: true,
-      ...(options.reasoningEffort ? { effort: options.reasoningEffort } : {}),
-    };
-  }
-
-  if (retryOptions?.forceRequiredReasoning || modelRequiresReasoning(model)) {
-    return buildMinimumReasoningConfig(options);
-  }
-
-  return { effort: "none", exclude: true };
-}
-
-function buildChatCompletionBody(options: {
-  model: string;
-  messages: OpenRouterMessage[];
-  provider?: OpenRouterProviderRouting;
-  stream: boolean;
-  reasoning: ReturnType<typeof buildReasoningConfig>;
-  temperature?: number;
-  topP?: number;
-  seed?: number;
-  maxTokens?: number;
-  responseFormat?: OpenRouterChatOptions["responseFormat"];
-}): Record<string, unknown> {
-  return {
-    model: options.model,
-    messages: options.messages,
-    ...(options.provider ? { provider: options.provider } : {}),
-    stream: options.stream,
-    reasoning: options.reasoning,
-    ...(typeof options.temperature === "number"
-      ? { temperature: options.temperature }
-      : {}),
-    ...(typeof options.topP === "number" ? { top_p: options.topP } : {}),
-    ...(typeof options.seed === "number" ? { seed: options.seed } : {}),
-    ...(typeof options.maxTokens === "number"
-      ? { max_tokens: options.maxTokens }
-      : {}),
-    ...(options.responseFormat
-      ? { response_format: options.responseFormat }
-      : {}),
-  };
-}
-
-function getOpenRouterApiErrorSearchText(error: OpenRouterApiError): string {
-  return [error.message, error.body].join("\n").toLowerCase();
-}
-
-function getOpenRouterChatTransportRetryDelayMs(attempt: number): number {
-  return (
-    OPENROUTER_CHAT_TRANSPORT_RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1)
-  );
-}
-
-async function waitForOpenRouterChatTransportRetry(
-  attempt: number,
-): Promise<void> {
-  await new Promise((resolve) =>
-    setTimeout(resolve, getOpenRouterChatTransportRetryDelayMs(attempt)),
-  );
-}
-
-function hasTransientOpenRouterTransportCode(error: unknown): boolean {
-  if (!error || typeof error !== "object") {
-    return false;
-  }
-
-  const record = error as {
-    cause?: unknown;
-    code?: unknown;
-    errors?: unknown;
-  };
-  const code = typeof record.code === "string" ? record.code : undefined;
-  if (
-    code === "ETIMEDOUT" ||
-    code === "ECONNRESET" ||
-    code === "ECONNREFUSED" ||
-    code === "EAI_AGAIN" ||
-    code === "ENETUNREACH" ||
-    code === "EHOSTUNREACH"
-  ) {
-    return true;
-  }
-
-  if (hasTransientOpenRouterTransportCode(record.cause)) {
-    return true;
-  }
-
-  if (Array.isArray(record.errors)) {
-    return record.errors.some(hasTransientOpenRouterTransportCode);
-  }
-
-  return false;
-}
-
-function isTransientOpenRouterChatTransportError(error: unknown): boolean {
-  if (!(error instanceof Error) || error instanceof OpenRouterApiError) {
-    return false;
-  }
-  if (error.name === "AbortError") {
-    return false;
-  }
-
-  return (
-    (error instanceof TypeError &&
-      error.message.toLowerCase().includes("fetch failed")) ||
-    hasTransientOpenRouterTransportCode(error)
-  );
-}
-
-function shouldRetryOpenRouterChatWithRequiredReasoning(
-  error: unknown,
-  options: OpenRouterChatOptions,
-  model: string,
-): boolean {
-  if (options.reasoning || modelRequiresReasoning(model)) {
-    return false;
-  }
-  if (!(error instanceof OpenRouterApiError)) {
-    return false;
-  }
-
-  const searchText = getOpenRouterApiErrorSearchText(error);
-  return (
-    searchText.includes("reasoning is mandatory") &&
-    searchText.includes("cannot be disabled")
-  );
-}
-
-function extractOpenRouterTextContent(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-
-  if (!Array.isArray(value)) {
-    return "";
-  }
-
-  return value
-    .map((part) => {
-      if (typeof part === "string") {
-        return part;
-      }
-
-      if (!part || typeof part !== "object") {
-        return "";
-      }
-
-      const record = part as Record<string, unknown>;
-      if (typeof record.text === "string") {
-        return record.text;
-      }
-
-      if (typeof record.content === "string") {
-        return record.content;
-      }
-
-      return "";
-    })
-    .join("");
-}
-
-function shouldAttemptSearchRewriteFallback(
-  error: unknown,
-  primaryModel: string,
-): boolean {
-  if (primaryModel === QUERY_REWRITE_FALLBACK_MODEL) {
-    return false;
-  }
-  if (
-    error instanceof Error &&
-    error.message.includes("OpenRouter API key is required")
-  ) {
-    return false;
-  }
-  if (
-    error instanceof OpenRouterApiError &&
-    (error.status === 401 || error.status === 402 || error.status === 403)
-  ) {
-    return false;
-  }
-  return true;
-}
 
 export class OpenRouterService implements OpenRouterChatServiceInterface {
   constructor(
@@ -376,99 +112,15 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
   evaluateDecisions<const Q extends TypeSafeQuestions>(
     options: OpenRouterDecisionOptions<Q>,
   ): Effect.Effect<OpenRouterDecisionResult<Q>, unknown> {
-    const apiKey = options.apiKey || this.config.apiKey;
-    const { memexServices, decisionsUrl, requestTimeoutMs } = this.config;
-    return Effect.acquireUseRelease(
-      Effect.sync(() =>
-        createRequestAbortController(
-          options.signal,
-          options.timeoutMs ?? requestTimeoutMs,
-        ),
-      ),
-      (request) =>
-        Effect.gen(function* () {
-          const response = yield* postOpenRouter({
-            memexServices,
-            memexServicesCredential: options.memexServicesCredential,
-            url: decisionsUrl || "https://openrouter.ai/api/alpha/decisions",
-            path: "alpha/decisions",
-            apiKey,
-            body: {
-              model: options.model,
-              state: options.state,
-              questions: options.questions,
-            },
-            signal: request.signal,
-          });
-          if (!response.ok) {
-            if (response.body) {
-              yield* Effect.tryPromise({
-                try: () => response.body!.cancel(),
-                catch: (error) => error,
-              });
-            }
-            return yield* Effect.fail(
-              new OpenRouterApiError(
-                `OpenRouter decision failed (HTTP ${response.status})`,
-                response.status,
-                "",
-              ),
-            );
-          }
-          const payload: unknown = yield* Effect.tryPromise({
-            try: () => response.json(),
-            catch: (error) => error,
-          });
-          yield* Effect.try({
-            try: () => request.signal.throwIfAborted(),
-            catch: (error) => error,
-          });
-          const metadata = payload as {
-            id?: unknown;
-            model?: unknown;
-            answers?: unknown;
-            usage?: {
-              input_tokens?: unknown;
-              output_tokens?: unknown;
-              prompt_tokens?: unknown;
-              completion_tokens?: unknown;
-            };
-          };
-          const inputTokens =
-            metadata.usage?.prompt_tokens ?? metadata.usage?.input_tokens;
-          const outputTokens =
-            metadata.usage?.completion_tokens ?? metadata.usage?.output_tokens;
-          const evaluation = yield* Effect.try({
-            try: () =>
-              parseTypeSafeResponse(
-                {
-                  ...metadata,
-                  usage: {
-                    input_tokens: inputTokens,
-                    output_tokens: outputTokens,
-                  },
-                },
-                options.questions,
-              ),
-            catch: (error) => error,
-          });
-          const usage =
-            typeof inputTokens === "number" && typeof outputTokens === "number"
-              ? {
-                  prompt_tokens: inputTokens,
-                  completion_tokens: outputTokens,
-                  total_tokens: inputTokens + outputTokens,
-                }
-              : undefined;
-          return {
-            evaluation,
-            usage,
-            providerGenerationId:
-              typeof metadata.id === "string" ? metadata.id : undefined,
-          };
-        }),
-      (request) => Effect.sync(() => request.cleanup()),
-    );
+    const { apiKey, memexServices, decisionsUrl, requestTimeoutMs } =
+      this.config;
+    return requestOpenRouterDecisions({
+      options,
+      apiKey: options.apiKey || apiKey,
+      memexServices,
+      decisionsUrl,
+      requestTimeoutMs,
+    });
   }
 
   private getChatCompletionsUrl(): string {
@@ -614,79 +266,6 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
     return yield* stream;
   }
 
-  private async *readChatStreamResponse(
-    body: ReadableStream<Uint8Array>,
-  ): AsyncGenerator<string, OpenRouterUsageMetadata | undefined, unknown> {
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let usage: OpenRouterUsageMetadata | undefined;
-    let providerGenerationId: string | undefined;
-    let modelId: string | undefined;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            const dataStr = line.slice(6).trim();
-            if (dataStr === "[DONE]") continue;
-
-            try {
-              const data = JSON.parse(dataStr) as OpenRouterChatStreamPayload;
-              if (data.error || data.message) {
-                const body = JSON.stringify(data);
-                throw new OpenRouterApiError(
-                  getOpenRouterErrorMessage(body),
-                  200,
-                  body,
-                );
-              }
-
-              const choice = data.choices?.[0];
-              providerGenerationId = data.id ?? providerGenerationId;
-              modelId = data.model ?? modelId;
-              const content =
-                extractOpenRouterTextContent(choice?.delta?.content) ||
-                extractOpenRouterTextContent(choice?.message?.content) ||
-                extractOpenRouterTextContent(choice?.delta?.refusal);
-              if (content.length > 0) {
-                yield content;
-              }
-
-              if (data.usage) {
-                usage = {
-                  ...data.usage,
-                  ...(providerGenerationId
-                    ? {
-                        provider_generation_id: providerGenerationId,
-                      }
-                    : {}),
-                  ...(modelId ? { model_id: modelId } : {}),
-                };
-              }
-            } catch (e) {
-              if (e instanceof OpenRouterApiError) {
-                throw e;
-              }
-              // ignore invalid lines
-            }
-          }
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    return usage;
-  }
-
   private async *openChatStreamWithFallback(
     options: OpenRouterChatOptions,
     apiKey: string | undefined,
@@ -728,7 +307,7 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
       throw new Error("No response body");
     }
 
-    return yield* this.readChatStreamResponse(response.body);
+    return yield* readChatStreamResponse(response.body);
   }
 
   evaluateChatSearchNeed(
