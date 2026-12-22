@@ -106,6 +106,7 @@ export function createSidebar(inputs: SidebarInputs = {}) {
         if (item) item.localConfig = { ...item.localConfig, ...config };
       },
     ),
+    updateHighlightDefaultColorLocal: vi.fn(async (_colorId: number) => {}),
   };
   const globalLogic = {
     state: globalState,
@@ -124,6 +125,8 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     getActiveEditor: vi.fn((): unknown => null),
     savePage: vi.fn(async () => true),
     showCurrentWindowTabImportOverlay: vi.fn(),
+    stageCurrentPageDelete: vi.fn(() => true),
+    showDeletePageConfirmation: vi.fn(() => true),
     openSaveNotificationTagPicker: vi.fn(() => false),
     loadNotesForContentId: vi.fn(async (_contentId: string) => undefined),
     checkExtensionValidity: vi.fn(() => false),
@@ -143,12 +146,15 @@ export function createSidebar(inputs: SidebarInputs = {}) {
   };
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
   const localStorage = { setItem: vi.fn(async () => undefined) };
+  const mobileActionSidebarBridge = { postVisibility: vi.fn() };
+  const services = {
+    logger,
+    localStorage,
+    mobileActionSidebarBridge,
+    runtimeConfig: { isWebApp: false },
+  };
   const deps = {
-    services: {
-      logger,
-      localStorage,
-      runtimeConfig: { isWebApp: false },
-    },
+    services,
     storage: {},
     bgModules,
     globalLogic,
@@ -174,6 +180,8 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     errorEvents,
     logger,
     localStorage,
+    mobileActionSidebarBridge,
+    services,
     eventsOfType<Type extends ExtUIEvent["type"]>(type: Type) {
       return emitted.filter(
         (event): event is Extract<ExtUIEvent, { type: Type }> =>
