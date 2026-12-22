@@ -1,6 +1,6 @@
 import { Deferred, Effect } from "effect";
 import type { HighlightElement } from "../highlighter";
-import type { HighlightAnchoringGlobalLogicPluginDependencies } from "./index";
+import type { HighlightAnchoringGlobalLogicPluginDependencies } from "../ui/highlight-anchoring-types";
 
 type Annotations =
   HighlightAnchoringGlobalLogicPluginDependencies["annotations"];

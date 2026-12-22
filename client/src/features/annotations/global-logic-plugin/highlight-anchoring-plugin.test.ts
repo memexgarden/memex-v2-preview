@@ -1,197 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Effect } from "effect";
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type {
   AnnotationEntity,
   ContentEntity,
-  SelectorEntity,
+  DrawingSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { createRuntimeConfig } from "@app/common/services/runtime-config";
-import { setupLogicTest } from "@/features/core/tests/full-application";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { HighlightElement } from "../highlighter";
-import { AnnotationHighlightingTestService } from "../services/annotation-highlighting-test-service";
-import type { AnnotationBrowserServiceInterface } from "../services/types";
-import { HighlightAnchoringGlobalLogicPlugin } from "./index";
-
-type Dependencies = ConstructorParameters<
-  typeof HighlightAnchoringGlobalLogicPlugin
->[0];
-
-const PAGE: ContentEntity = {
-  id: "page-1",
-  type: "web",
-  url: "https://example.com/article",
-  external_id: "example.com/article",
-} as ContentEntity;
-const OTHER_PAGE: ContentEntity = {
-  id: "page-2",
-  type: "web",
-  url: "https://example.com/other#part",
-  external_id: "example.com/other",
-} as ContentEntity;
-
-function selector(
-  id: string,
-  overrides: Record<string, unknown> = {},
-): SelectorEntity {
-  return {
-    id,
-    type: "selector",
-    selector_type: "text_selector",
-    target_id: PAGE.id,
-    external_id: PAGE.external_id,
-    quote: `quote of ${id}`,
-    color: 1,
-    user_id: "me",
-    created_at: 1,
-    updated_at: 1,
-    ...overrides,
-  } as unknown as SelectorEntity;
-}
-
-/** Highlights text that `anchorable` lists, like a page that has this text. */
-class FakePageAnnotations extends AnnotationHighlightingTestService {
-  readonly anchorable = new Set<string>();
-  readonly renderCalls: string[][] = [];
-  readonly focused = new Map<string, boolean>();
-  renderError: Error | null = null;
-
-  override renderHighlights: Dependencies["annotations"]["renderHighlights"] = (
-    selectors,
-  ) =>
-    Effect.suspend(() => {
-      this.renderCalls.push(selectors.map(({ id }) => id));
-      if (this.renderError) {
-        return Effect.fail(this.renderError);
-      }
-      const rendered = new Map<string, HighlightElement[]>();
-      for (const { id } of selectors) {
-        if (!this.anchorable.has(id)) continue;
-        const element = document.createElement("memex-highlight");
-        element.setAttribute("data-content-id", id);
-        document.body.append(element);
-        rendered.set(id, [element]);
-      }
-      return Effect.succeed(rendered);
-    });
-  override findHighlightsByContentId = (id: string): HighlightElement[] => [
-    ...document.querySelectorAll<HighlightElement>(`[data-content-id="${id}"]`),
-  ];
-  override removeHighlights = (highlights: HighlightElement[]) => {
-    for (const highlight of highlights) highlight.remove();
-  };
-  override setHighlightFocus = (
-    highlights: HighlightElement[],
-    focus: boolean,
-  ) => {
-    this.focused.set(highlights[0].getAttribute("data-content-id")!, focus);
-  };
-  override selectHighlight = (highlights: HighlightElement[]) => {
-    this.setHighlightFocus(highlights, true);
-    return {} as DOMRect;
-  };
-}
-
-class FakeBrowser implements AnnotationBrowserServiceInterface {
-  readonly openedUrls: string[] = [];
-  viewerIntegration = false;
-  private readonly observers = new Set<() => void>();
-
-  getPageUrl = () => PAGE.url ?? null;
-  hasViewerIntegration = () => this.viewerIntegration;
-  canObservePageChanges = () => true;
-  createPageMutationObserver = (onChange: () => void) => ({
-    observe: () => void this.observers.add(onChange),
-    disconnect: () => void this.observers.delete(onChange),
-  });
-  isHighlightVisiblyAnchored = (highlight: HighlightElement) =>
-    highlight.isConnected;
-  openInNewTab = (url: string) => void this.openedUrls.push(url);
-  createLiveHighlightReferenceRange = () => document.createRange();
-
-  get observerCount(): number {
-    return this.observers.size;
-  }
-  changePage(): void {
-    for (const onChange of this.observers) onChange();
-  }
-}
-
-async function setup(
-  params: {
-    entities?: ContentEntity[];
-    isWebApp?: boolean;
-    viewerIntegration?: boolean;
-    overrides?: Partial<Dependencies>;
-  } = {},
-) {
-  const logger = new MemoryLoggerService();
-  const annotations = new FakePageAnnotations();
-  const browser = new FakeBrowser();
-  browser.viewerIntegration = params.viewerIntegration ?? false;
-  const events: Parameters<Dependencies["events"]["emitDetached"]>[0][] = [];
-  const reports: unknown[] = [];
-  const incoming = new EventEmitter<
-    Extract<ExtUIEvent, { type: "annotationVisibilityModeChanged" }>
-  >();
-  const contentEntities = Object.fromEntries(
-    [PAGE, ...(params.entities ?? [])].map((entity) => [entity.id, entity]),
-  );
-  const { logic } = await setupLogicTest(
-    {},
-    () =>
-      new HighlightAnchoringGlobalLogicPlugin({
-        services: { logger },
-        getGlobalState: () => ({
-          currentContentEntity: PAGE.id,
-          contentEntities,
-          referencesByContentEntityId: {},
-          publicUserProfilesById: {},
-          user: { id: "me" } as never,
-          settings: {},
-        }),
-        annotations,
-        browser,
-        pageInteractions: {
-          updateSelector: async () => undefined as never,
-          openPageAndScrollToSelector: async () => undefined as never,
-          getContentEntities: async () => [],
-        },
-        webExtension: {
-          isCommandBridgeReady: () => true,
-          sendCommandBridgeMessage: async () => ({ status: "success" }),
-        } as Dependencies["webExtension"],
-        errorHandling: {
-          events: { emitDetached: (event: unknown) => reports.push(event) },
-        } as unknown as Dependencies["errorHandling"],
-        runtimeConfig: createRuntimeConfig({
-          environment: { publicOrigin: "https://memex.example", mode: "test" },
-        }),
-        buildFlags: { isWebApp: params.isWebApp ?? false },
-        events: {
-          listen: (listener) => incoming.listen(listener),
-          emitDetached: (event) => void events.push(event),
-        },
-        updateContentEntity: () => undefined,
-        deleteAnnotation: async () => undefined,
-        isExtensionContextInvalid: () => false,
-        ...params.overrides,
-      }),
-  );
-  return {
-    logic,
-    logger,
-    annotations,
-    browser,
-    events,
-    reports,
-    incoming,
-    contentEntities,
-  };
-}
+import {
+  createTestSelector as selector,
+  type Dependencies,
+  OTHER_PAGE,
+  PAGE,
+  setupHighlightAnchoring as setup,
+} from "./test-highlight-anchoring";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -257,6 +77,7 @@ describe("retries for text that appears later", () => {
     await logic.rerenderHighlightsForCurrentState();
     logic.clearRenderedHighlights();
     expect(browser.observerCount).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
 
     await logic.rerenderHighlightsForCurrentState();
     expect(browser.observerCount).toBe(1);
@@ -393,6 +214,162 @@ describe("selecting a highlight", () => {
     expect(logic.selectHighlight("missing")).toBeNull();
     expect(logic.selectHighlight("note")).toBeInstanceOf(Range);
     expect(annotations.focused.get("chunk-2")).toBe(false);
+  });
+});
+
+describe("the handlers of a rendered highlight", () => {
+  const drawing = selector("drawing", { selector_type: "drawing" });
+
+  it("reports a click, and lets only a drawing move", async () => {
+    const { logic, annotations, events } = await setup({
+      entities: [selector("note"), drawing],
+      viewerIntegration: true,
+    });
+    await logic.rerenderHighlightsForCurrentState();
+    const note = annotations.inputs.get("note")!;
+    note.onPostClick?.();
+    annotations.inputs
+      .get("drawing")!
+      .onDrawingDragStart?.(drawing as DrawingSelectorEntity);
+
+    expect(events).toEqual([
+      { type: "highlightClicked", contentId: "note" },
+      { type: "drawingSelectorDragStarted", contentId: "drawing" },
+    ]);
+    expect(note.colorValue).toEqual(expect.any(String));
+    expect(note.onDrawingDragStart).toBeUndefined();
+    expect(note.onDrawingMove).toBeUndefined();
+  });
+
+  async function moveDrawing(params: {
+    closeDuringSave?: boolean;
+    error?: Error;
+  }) {
+    const updated: ContentEntity[] = [];
+    let finishSave: () => void = () => undefined;
+    const result = await setup({
+      entities: [drawing],
+      viewerIntegration: true,
+      overrides: {
+        updateContentEntity: (entity) => void updated.push(entity),
+        pageInteractions: {
+          getContentEntities: async () => [],
+          openPageAndScrollToSelector: async () => undefined as never,
+          updateSelector: () =>
+            new Promise<never>((resolve, reject) => {
+              finishSave = () =>
+                params.error
+                  ? reject(params.error)
+                  : resolve(undefined as never);
+            }),
+        },
+      },
+    });
+    await result.logic.rerenderHighlightsForCurrentState();
+    const moving = Promise.resolve(
+      result.annotations.inputs
+        .get("drawing")!
+        .onDrawingMove?.(drawing as DrawingSelectorEntity),
+    ).then(
+      () => "saved",
+      (error: unknown) => error,
+    );
+    if (params.closeDuringSave) await result.logic.cleanup();
+    finishSave();
+    return { ...result, outcome: await moving, updated };
+  }
+
+  it("keeps a moved drawing after the save, but not after the plugin closes", async () => {
+    const saved = await moveDrawing({});
+    expect(saved.outcome).toBe("saved");
+    expect(saved.updated).toEqual([drawing]);
+
+    const closed = await moveDrawing({ closeDuringSave: true });
+    expect(closed.outcome).toBe("saved");
+    expect(closed.updated).toEqual([]);
+  });
+
+  it("shows a failed drawing save, also after the plugin closes", async () => {
+    const error = new Error("offline");
+    for (const closeDuringSave of [false, true]) {
+      const failed = await moveDrawing({ closeDuringSave, error });
+      expect(failed.outcome).toBe(error);
+      expect(failed.updated).toEqual([]);
+      expect(failed.logger.entries).toHaveLength(1);
+      expect(failed.events).toEqual([
+        {
+          type: "showError",
+          errorCategory: "red",
+          message: "Failed to move drawing. Please try again.",
+        },
+      ]);
+    }
+  });
+});
+
+describe("a new highlight", () => {
+  function selectText(text: string): Range {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    return range;
+  }
+
+  it("is created for the current page and user, and then drawn", async () => {
+    const { logic, annotations } = await setup();
+    annotations.anchorable.add("new");
+    const content = { type: "doc" };
+
+    const created = await logic.addHighlight(
+      selectText("quote"),
+      true,
+      3,
+      content,
+    );
+
+    expect(created).toMatchObject({
+      target_id: PAGE.id,
+      external_id: PAGE.external_id,
+      user_id: "me",
+      color: 3,
+      quote: "quote",
+      content,
+    });
+    expect(logic.state.renderedHighlights.has("new")).toBe(true);
+
+    await logic.addHighlight(selectText("other"), false);
+    expect(annotations.renderCalls).toHaveLength(1);
+    expect(await logic.addHighlight(selectText(""))).toBeNull();
+    expect(annotations.renderCalls).toHaveLength(1);
+  });
+
+  it("needs a current page with an external id and a user", async () => {
+    const state = {
+      contentEntities: { [PAGE.id]: PAGE },
+      currentContentEntity: PAGE.id,
+      publicUserProfilesById: {},
+      referencesByContentEntityId: {},
+      settings: {},
+      user: { id: "me" } as never,
+    };
+    const add = async (change: Partial<typeof state>) => {
+      const { logic } = await setup({
+        overrides: { getGlobalState: () => ({ ...state, ...change }) },
+      });
+      return logic.addHighlight(selectText("quote"));
+    };
+
+    await expect(add({ contentEntities: {} })).rejects.toThrow(
+      "No current content found",
+    );
+    await expect(
+      add({ contentEntities: { [PAGE.id]: { ...PAGE, external_id: "" } } }),
+    ).rejects.toThrow("No external ID found");
+    await expect(add({ user: null as never })).rejects.toThrow(
+      "No user ID found",
+    );
   });
 });
 
@@ -559,5 +536,42 @@ describe("a selector on another page", () => {
     expect(browser.openedUrls).toEqual([
       "https://example.com/plain#:~:text=before-,a%20quote,-after%20%26%20more",
     ]);
+  });
+
+  it("does not report or open a tab after the plugin closes", async () => {
+    let failRequest: (error: Error) => void = () => undefined;
+    const request = () =>
+      new Promise<never>((_resolve, reject) => {
+        failRequest = reject;
+      });
+    const overrides: Partial<Dependencies> = {
+      webExtension: {
+        isCommandBridgeReady: () => true,
+        sendCommandBridgeMessage: request,
+      },
+      pageInteractions: {
+        updateSelector: async () => undefined as never,
+        getContentEntities: async () => [],
+        openPageAndScrollToSelector: request,
+      },
+    };
+
+    for (const isWebApp of [true, false]) {
+      const { logic, logger, browser, events, reports } = await setup({
+        entities: [OTHER_PAGE, otherText],
+        isWebApp,
+        overrides,
+      });
+      const opening = logic.anchorAndScrollToSelector(otherText.id);
+      await logic.cleanup();
+      failRequest(new Error("The extension stopped"));
+      await opening;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(logger.entries).toEqual([]);
+      expect(reports).toEqual([]);
+      expect(events).toEqual([]);
+      expect(browser.openedUrls).toEqual([]);
+    }
   });
 });

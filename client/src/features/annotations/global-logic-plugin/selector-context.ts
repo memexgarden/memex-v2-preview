@@ -1,6 +1,6 @@
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { jsonContentHasMemexReferenceId } from "@app/common/features/annotations/util/reference-content-ids";
-import type { HighlightAnchoringGlobalState } from "./index";
+import type { HighlightAnchoringGlobalState } from "../ui/highlight-anchoring-types";
 import type {
   AnnotationEntity,
   ContentEntity,

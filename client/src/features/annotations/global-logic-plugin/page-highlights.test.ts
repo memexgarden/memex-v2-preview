@@ -18,10 +18,8 @@ import type { ExtUIEvent } from "@/ui-scripts/types";
 import { AnnotationBrowserService } from "../services/annotation-browser-service";
 import { AnnotationHighlightingService } from "../services/annotation-highlighting-service";
 import { HighlightDom } from "../services/highlight-dom";
-import {
-  HighlightAnchoringGlobalLogicPlugin,
-  type HighlightAnchoringGlobalState,
-} from "./index";
+import type { HighlightAnchoringGlobalState } from "../ui/highlight-anchoring-types";
+import { HighlightAnchoringGlobalLogicPlugin } from "./index";
 
 async function setupPage() {
   const source = new DOMParser().parseFromString(
