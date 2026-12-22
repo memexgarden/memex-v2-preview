@@ -5,6 +5,7 @@ import type { AstNode, Node, VariableDeclarator } from "./plugin-types.ts";
 
 export interface FunctionNode extends AstNode {
   id?: AstNode | null;
+  params?: AstNode[];
   body?: AstNode;
   async?: boolean;
 }
