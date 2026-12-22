@@ -1,6 +1,8 @@
 import type { App } from "@/features/core/types";
 import type { ExtUIContextProviderProps } from "@/ui-scripts/context-provider";
 
+import type { HighlightElement } from "./highlighter";
+
 export type { HighlightElement } from "./highlighter";
 export type { ShapeAnchor } from "./types/annotator";
 export type {
@@ -39,3 +41,8 @@ export type HighlightUserBubblesMountParams = {
   users: HighlightHoverUser[];
   context?: HighlightUserBubbleContext;
 };
+
+export interface HighlightAnchoringGlobalLogicPluginState {
+  renderedHighlights: Map<string, HighlightElement[]>;
+  showOnlyMyNotes?: boolean;
+}
