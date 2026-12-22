@@ -105,6 +105,7 @@ export function createSearchResultProcessing(
       ],
       params.searchId,
     ).catch((error) => {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -113,6 +114,7 @@ export function createSearchResultProcessing(
           errorClass: "yellow",
         },
       });
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.services.logger.error(
         "Failed to hydrate tag entities for search results",
         { error },
