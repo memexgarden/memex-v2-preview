@@ -1,7 +1,5 @@
-import {
-  BrowserServiceWorkerService,
-  type ServiceWorkerServiceInterface,
-} from "./services/browser-service-worker-service";
+import { BrowserServiceWorkerService } from "./services/browser-service-worker-service";
+import type { ServiceWorkerServiceInterface } from "./services/types";
 import { unregisterViewerProxyServiceWorkers } from "./unregister-viewer-proxy-service-workers";
 
 function createBrowserServiceWorkerService():
@@ -10,7 +8,9 @@ function createBrowserServiceWorkerService():
     return;
   }
 
-  return new BrowserServiceWorkerService(navigator.serviceWorker);
+  return new BrowserServiceWorkerService({
+    serviceWorkers: navigator.serviceWorker,
+  });
 }
 
 export function startViewerProxyServiceWorkerCleanup(): void {

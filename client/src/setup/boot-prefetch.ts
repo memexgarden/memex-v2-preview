@@ -1,5 +1,5 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { BootPrefetchService } from "@/features/boot-prefetch/services";
+import { BootPrefetchService } from "@/features/boot-prefetch/services/boot-prefetch-service";
 import type { BootPrefetchServiceInterface } from "@/features/boot-prefetch/services/types";
 
 export const bootPrefetch: BootPrefetchServiceInterface =

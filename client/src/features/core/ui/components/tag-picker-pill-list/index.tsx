@@ -3,7 +3,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import type { ComponentProps, MouseEvent, MouseEventHandler } from "react";
 import { SourceIcon } from "@/features/icons/source-icon";
 import type { IconSource } from "@/features/icons/types";
-import type { TagEntity } from "../../../../../../../common/src/features/page-interactions/types";
+import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { HashIcon, XIcon } from "@/features/icons";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { TagPickerPillListLogic } from "./logic";

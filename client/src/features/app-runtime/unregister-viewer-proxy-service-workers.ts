@@ -1,5 +1,5 @@
 import { isViewerProxyUrl } from "@/utils/memex-url-utils";
-import type { ServiceWorkerServiceInterface } from "./services/browser-service-worker-service";
+import type { ServiceWorkerServiceInterface } from "./services/types";
 
 // Proxied pages once ran on the app origin and could register their own workers.
 // The proxy no longer allows that, so this only removes what is already installed.
