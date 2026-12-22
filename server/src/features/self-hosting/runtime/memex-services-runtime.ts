@@ -11,7 +11,7 @@ import { captureBackendSentryException } from "../../core/errors/process-error-h
 import { MemexServicesError } from "../../memex-services/utils/errors";
 import { createMemexServicesClient } from "../../memex-services/utils/create-memex-services-client";
 import type { MemexServicesClient } from "../../memex-services/utils/memex-services-client";
-import type { MemexServicesCredentialLogic } from "../../memex-services/logic/memex-services-credential-logic";
+import type { InstanceMemexServicesCredentials } from "../types";
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError } from "./http";
 
@@ -26,7 +26,7 @@ export function createMemexServicesRuntime(params: {
   discovery: SelfHostedServerConfig["discovery"];
   memexServicesOrigin: string;
   credentials: Pick<
-    MemexServicesCredentialLogic,
+    InstanceMemexServicesCredentials,
     "readCredential" | "saveCredential" | "removeCredential"
   >;
 }) {

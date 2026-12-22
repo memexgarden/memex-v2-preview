@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";
 import { buildFeatureEnvironment } from "../../../../launcher/feature-environment.mjs";
-import type { MemexServicesCredentialLogic } from "../../memex-services/logic/memex-services-credential-logic";
+import type { InstanceMemexServicesCredentials } from "../types";
 import { RequestBodyError } from "./http";
 import type { InstanceRestartService } from "./instance-restart-service";
 import { InstanceRestartError, settingField } from "./instance-setup-runtime";
@@ -56,7 +56,7 @@ export function createFeatureSettingsRuntime(params: {
   restartService: InstanceRestartService;
   providerVerification: ProviderVerification;
   memexServicesCredentials: Pick<
-    MemexServicesCredentialLogic,
+    InstanceMemexServicesCredentials,
     "readCredentialKind"
   >;
   env?: NodeJS.ProcessEnv;

@@ -1,12 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
 import { createAdminRequestGuard } from "./admin-request-guard";
-import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
-import { MemexServicesCredentialLogic } from "../../memex-services/logic/memex-services-credential-logic";
-import { MemexServicesStorage } from "../../memex-services/storage/memex-services-storage";
+import type { InstanceMemexServicesCredentials } from "../types";
 import type { BackupRuntime } from "./backup-runtime";
 import type { SelfHostedServerConfig } from "./config";
-import { createRoutedDatabaseClient } from "./database-client";
 import type { DiagnosticsRuntime } from "./diagnostics-runtime";
 import { createFeatureSettingsRuntime } from "./feature-settings-runtime";
 import { RequestBodyError, readJsonBody, writeJson } from "./http";
@@ -28,17 +25,10 @@ export function createAdminRuntime(params: {
     Parameters<typeof createFeatureSettingsRuntime>[0],
     "memexServicesCredentials"
   >;
+  memexServicesCredentials: InstanceMemexServicesCredentials;
 }) {
   const { assertOrigin, authenticate } = createAdminRequestGuard(params.config);
-  const memexServicesCredentials = new MemexServicesCredentialLogic({
-    storage: new MemexServicesStorage({ db: createRoutedDatabaseClient() }),
-    services: {
-      crypto: new ProviderCredentialCryptoService({
-        encryptionKey: params.config.openRouterKeyEncryptionKey,
-        encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
-      }),
-    },
-  });
+  const { memexServicesCredentials } = params;
   const featureSettings = createFeatureSettingsRuntime({
     ...params.settingsDependencies,
     memexServicesCredentials,

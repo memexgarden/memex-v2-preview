@@ -185,6 +185,10 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
   const getAdminRuntime = createLazyLoader(async () => {
     const [
       { createAdminRuntime },
+      { createRoutedDatabaseClient },
+      { MemexServicesCredentialLogic },
+      { MemexServicesStorage },
+      { ProviderCredentialCryptoService },
       releaseRuntime,
       diagnosticsRuntime,
       performanceRuntime,
@@ -192,6 +196,10 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       settingsDependencies,
     ] = await Promise.all([
       import("./admin-runtime"),
+      import("./database-client"),
+      import("../../memex-services/logic/memex-services-credential-logic"),
+      import("../../memex-services/storage/memex-services-storage"),
+      import("@app/common/features/provider-credentials/services/provider-credential-crypto-service"),
       getReleaseRuntime(),
       getDiagnosticsRuntime(),
       getPerformanceRuntime(),
@@ -205,6 +213,15 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       performanceRuntime,
       backupRuntime,
       settingsDependencies,
+      memexServicesCredentials: new MemexServicesCredentialLogic({
+        storage: new MemexServicesStorage({ db: createRoutedDatabaseClient() }),
+        services: {
+          crypto: new ProviderCredentialCryptoService({
+            encryptionKey: config.openRouterKeyEncryptionKey,
+            encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
+          }),
+        },
+      }),
     });
   });
   const getSetupRuntime = createLazyLoader(async () => {
