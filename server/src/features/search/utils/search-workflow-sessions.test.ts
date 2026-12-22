@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { runSearchFlow, type SearchFlowInput } from "./search-workflow";
+import type { SearchFlowInput } from "./search-request-types";
+import { runSearchFlow } from "./search-workflow";
 import {
   contentIdOf,
   createSearchWorld,

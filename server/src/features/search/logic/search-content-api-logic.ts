@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  AnnotationEntity,
-  ContentEntity,
-  ContentEntityReference,
-  TagEntity,
+import {
+  type AnnotationEntity,
+  type ContentEntity,
+  type ContentEntityReference,
+  getContentEntityReferenceIds,
+  type TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { serializeCompactTagEntity } from "@app/common/features/page-interactions";
 import { compileAnnotationWithReferences } from "@app/common/features/annotations";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
@@ -28,11 +28,11 @@ import type {
   SearchLogicDeps,
   SearchRequest,
 } from "../../core/handlers/types";
+import type { SearchContentInput } from "../utils/search-request-types";
 import {
   normalizeSearchError,
   rerankSearchResultsWithLLM,
   runSearchFlow,
-  type SearchContentInput,
 } from "../utils/search-workflow";
 import { buildLlmReadySearchOutput } from "../utils/build-llm-search-output";
 import { buildLightweightSearchOutput } from "../handlers/format-lightweight-search-output";

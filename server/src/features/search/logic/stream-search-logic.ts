@@ -7,13 +7,13 @@ import type {
   SearchLogicDeps,
   SearchRequest,
 } from "../../core/handlers/types";
+import type { SearchFlowInput } from "../utils/search-request-types";
+import { compactSearchResultEntity } from "../utils/search-result-entities";
 import {
-  compactSearchResultEntity,
   type DeferredSearchChunkContexts,
   MAX_STREAM_RESULT_CHUNK_MATCHES,
   normalizeSearchError,
   runSearchFlow,
-  type SearchFlowInput,
 } from "../utils/search-workflow";
 import {
   isReadOnlyDemoSearch,

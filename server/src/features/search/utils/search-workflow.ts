@@ -1,65 +1,11 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import {
-  getEmbeddingFailureReason,
-  isMissingOpenRouterConfigError,
-} from "./embedding-failure";
-import {
-  ANNOTATION_MEMORY_QUERY_PATTERNS,
-  GENERIC_MEMORY_QUERY_PATTERNS,
-  IMAGE_MEMORY_QUERY_PATTERNS,
-  PODCAST_MEMORY_QUERY_PATTERNS,
-  EXPLICIT_YOUTUBE_INTENT_PATTERN,
-  EXPLICIT_WEB_INTENT_PATTERN,
-} from "./memory-query-patterns";
-import type {
-  MemorySearchSession,
-  SearchSessionStore,
-} from "./search-session-store";
 import { createClient } from "@supabase/supabase-js";
-import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
-import { hasJevKeyEffect } from "./has-jev-key";
-import {
-  prepareSearchFlow as runPrepareSearchFlow,
-  type SearchFlowOptions,
-} from "./prepare-search-flow";
-import {
-  getSemanticAnchorEligibilityMode,
-  getSemanticAnchorEmbeddingLimit,
-  resolveSemanticAnchorEligibility,
-  resolveSemanticAnchorRetrievalConfidence,
-  selectSemanticAnchorEmbeddingInputs,
-  SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
-  SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
-  SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-  type SemanticAnchorEmbeddingInput,
-  type SemanticAnchorRetrievalConfidenceDebug,
-} from "./semantic-anchor-planning";
-export {
-  resolveSemanticAnchorEligibility,
-  resolveSemanticAnchorRetrievalConfidence,
-  SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
-  SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
-  SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
-};
-import {
-  isSearchRewriteResult,
-  normalizeRewriteDetectedContentTypes,
-  normalizeSearchRewriteResult,
-  parseCachedSearchRewritePayload,
-  serializeCachedSearchRewritePayload,
-} from "./search-rewrite-normalization";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import {
   NAMED_ENTITY_QUERY_POLICY_VERSION,
   normalizeNamedEntityQueryMentions,
   type NamedEntityQueryMention,
 } from "@app/common/features/named-entities/query";
-import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-resolution-logic";
-import {
-  FeatureFlagAccessError,
-  isFeatureEnabledForUser,
-} from "../../feature-flags/logic/feature-flags-logic";
 import type { NamedEntityKind } from "@app/common/features/named-entities/types";
 import {
   parseNamedEntitySearchEvidence,
@@ -71,15 +17,13 @@ import {
   type ContentEntity,
   type ContentType,
   type TagEntity,
-  type TiktokContentEntity,
-  type TweetContentEntity,
+  type SearchRetrievalExecutor,
 } from "@app/common/features/page-interactions/types";
 import {
   mapHybridSearchRowsToContentEntities,
   projectContentEntity,
   type HybridSearchRow,
 } from "@app/common/features/page-interactions/storage";
-import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import {
   buildSearchMeta,
   buildSearchResultProjection,
@@ -89,7 +33,7 @@ import {
   type SearchRemainingUsageBalance,
   type SearchResultProjection,
 } from "@app/common/features/search/logic";
-import type { SearchDateBasis } from "@app/common/features/search/types";
+import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import {
   hasSearchQueryTimeFrame,
   intersectSearchDateFilter,
@@ -98,8 +42,6 @@ import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
 } from "@app/common/features/page-interactions/content-entity-types";
-import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
-import type { ViewExpression } from "@app/common/features/views/types";
 import {
   applySearchIntentHeuristics,
   buildLexicalCandidateConceptGroups,
@@ -135,12 +77,58 @@ import type {
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import { getNowIso } from "@app/common/storage/database-helpers";
+import type { Json } from "@app/common/storage/database.types";
+import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
+import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
+import { getPublicImageUrl } from "~/features/core/utils/image-url";
+import { runBoundaryEffect } from "../../core/handlers/handler-effect";
+import {
+  getEmbeddingFailureReason,
+  isMissingOpenRouterConfigError,
+} from "./embedding-failure";
+import {
+  ANNOTATION_MEMORY_QUERY_PATTERNS,
+  GENERIC_MEMORY_QUERY_PATTERNS,
+  IMAGE_MEMORY_QUERY_PATTERNS,
+  PODCAST_MEMORY_QUERY_PATTERNS,
+  EXPLICIT_YOUTUBE_INTENT_PATTERN,
+  EXPLICIT_WEB_INTENT_PATTERN,
+} from "./memory-query-patterns";
+import type {
+  MemorySearchSession,
+  SearchSessionStore,
+} from "./search-session-store";
+import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
+import { hasJevKeyEffect } from "./has-jev-key";
+import {
+  prepareSearchFlow as runPrepareSearchFlow,
+  type SearchFlowOptions,
+} from "./prepare-search-flow";
+import {
+  getSemanticAnchorEligibilityMode,
+  getSemanticAnchorEmbeddingLimit,
+  resolveSemanticAnchorEligibility,
+  resolveSemanticAnchorRetrievalConfidence,
+  selectSemanticAnchorEmbeddingInputs,
+  SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
+  SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
+  SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
+  type SemanticAnchorEmbeddingInput,
+  type SemanticAnchorRetrievalConfidenceDebug,
+} from "./semantic-anchor-planning";
+import {
+  isSearchRewriteResult,
+  normalizeRewriteDetectedContentTypes,
+  normalizeSearchRewriteResult,
+  parseCachedSearchRewritePayload,
+  serializeCachedSearchRewritePayload,
+} from "./search-rewrite-normalization";
+import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-resolution-logic";
+import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { normalizeTiktokMediaEntries } from "@app/common/features/tiktok/utils/media";
-import { getPublicImageUrl } from "~/features/core/utils/image-url";
 import {
   type OpenRouterBillingContext,
   type SearchRewriteResult,
@@ -151,14 +139,7 @@ import {
   SEARCH_REWRITE_SEED,
 } from "../../open-router/types";
 import type { BackendDatabase } from "../../core/database/database";
-import type { Json } from "@app/common/storage/database.types";
 import { getEnv } from "../../core/utils/env";
-import {
-  extractTwitterImageMediaEntries,
-  extractTwitterVideoMediaEntries,
-  normalizeTwitterMediaEntries,
-} from "@app/common/features/twitter/utils/media";
-import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
 import { extractContentText } from "../extractors/registry";
 import {
   parseSearchRewriteDecisionMode,
@@ -184,7 +165,6 @@ import {
   type SearchRerankModelSelection,
   type SearchRerankProfile,
 } from "../logic/search-rerank-logic";
-
 import type { JevSearchRerankModelSelection } from "../logic/jev-search-rerank-logic";
 import {
   DEFAULT_TYPESAFE_MODEL,
@@ -235,8 +215,43 @@ import type {
   SearchRerankCandidateSummary,
   SearchRerankEvidenceSummary,
 } from "../logic/types";
-import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
 import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
+import type {
+  SearchExecutionResult,
+  RankingMatchedChunk,
+  SearchChunkMatch,
+} from "./search-execution-types";
+import {
+  normalizeIncludeNotesForRpc,
+  normalizeIncludeNotesOption,
+} from "./search-include-notes";
+import type {
+  SearchContentInput,
+  SearchContentResult,
+  SearchFlowInput,
+  SearchRewriteMetadata,
+} from "./search-request-types";
+import {
+  getContentEntityValue,
+  getStringEntityValue,
+  stripTranscriptPayloadFromEntity,
+  stripTranscriptPayloadsFromResults,
+  compactCachedSessionEntity,
+  normalizeTwitterEntityMedia,
+  normalizeTiktokEntityMedia,
+  applySearchMediaIntentFilters,
+  rankedContentIdsByResultId,
+  usesCompactPageEntities,
+  collectSocialTarget,
+} from "./search-result-entities";
+
+export {
+  resolveSemanticAnchorEligibility,
+  resolveSemanticAnchorRetrievalConfidence,
+  SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,
+  SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
+  SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
+};
 
 export {
   MAX_RERANK_WINDOW,
@@ -291,15 +306,6 @@ const SESSION_BUILD_WAIT_MS = 12_000;
 // Result cards show at most this many matched snippets.
 export const MAX_STREAM_RESULT_CHUNK_MATCHES = 3;
 const SEARCH_SESSION_CHUNK_MATCHES_PER_RESULT = MAX_STREAM_RESULT_CHUNK_MATCHES;
-export const STREAM_RESULT_ENTITY_OMITTED_FIELDS = [
-  "article_body",
-  "comments",
-  "computed",
-  "full_text",
-  "html",
-  "image_analysis",
-  "messages",
-] as const;
 // Keep cached pre-warmed page payloads bounded to one page of compact cards.
 const MAX_PREWARMED_HYDRATED_PAGE_RESULTS = 30;
 const SEARCH_REWRITE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -531,10 +537,6 @@ type PlannedSearchEmbeddingsResult = {
   deferredAnchorInputs?: SemanticAnchorEmbeddingInput[];
 };
 
-type SearchRewriteMetadata = NonNullable<
-  PreparedSearchRequest["searchParams"]["searchRewrite"]
->;
-
 type CachedSearchRewriteEntry = {
   rewriteResult: SearchRewriteResult;
   jevClassification?: JevSearchClassification;
@@ -562,37 +564,6 @@ type SearchRewriteCacheContext = {
     jevClassification?: JevSearchClassification;
   }) => Promise<string>;
 };
-
-type SearchExecutionResult = {
-  results: ContentEntity[];
-  extraEntities: ContentEntity[];
-  referencedEntities: ContentEntity[];
-  referencedTags: TagEntity[];
-  referencesByContentEntityId: NonNullable<
-    ContentReferences["referencesByContentEntityId"]
-  >;
-  chunkMatches: Array<{
-    resultId: string;
-    contentEntityId: string;
-    sourceContentEntityId: string;
-    evidenceScore?: number;
-    contributionScore?: number;
-    namedEntityEvidence?: NamedEntitySearchEvidence[];
-  }>;
-  /** Ranking-only output: each result's matched chunks in match order. */
-  rankingMatchedChunksByResultId?: Record<string, RankingMatchedChunk[]>;
-  lexicalCoverageEvidenceByResultId?: Record<string, string[]>;
-  exactChunkMatchesByResultId?: Record<string, SearchChunkMatchContext[]>;
-  resultScores?: SearchRetrievalDebugResultScore[];
-  /**
-   * The ranking did not check library membership: each visible page must
-   * keep only candidates that are still saved (`selectSavedLibraryPage`).
-   */
-  pageMembershipCheckApplied?: boolean;
-};
-
-type RankingMatchedChunk = { searchChunkId: string; isTitle: boolean };
-type SearchChunkMatch = SearchExecutionResult["chunkMatches"][number];
 
 export type HydratedPageEntry = {
   resultIds: string[];
@@ -2255,143 +2226,6 @@ const getRequestScopedPageInteractionsStorage = (
   );
 };
 
-const stripTranscriptPayloadFromEntity = (
-  entity: ContentEntity,
-): ContentEntity => {
-  const stripTranscript = (value: Record<string, unknown>) => {
-    const { transcript: _transcript, ...withoutTranscript } = value;
-    return withoutTranscript;
-  };
-  const rawMedia =
-    entity.type === "tiktok"
-      ? normalizeTiktokMediaEntries(entity as TiktokContentEntity)
-      : getContentEntityValue(entity, "media");
-  const media = Array.isArray(rawMedia)
-    ? rawMedia.map((entry) => {
-        if (!entry || typeof entry !== "object") {
-          return entry;
-        }
-        const strippedEntry = stripTranscript(entry as Record<string, unknown>);
-        return Array.isArray(strippedEntry.segments)
-          ? {
-              ...strippedEntry,
-              segments: strippedEntry.segments.map((segment) =>
-                segment && typeof segment === "object"
-                  ? stripTranscript(segment as Record<string, unknown>)
-                  : segment,
-              ),
-            }
-          : strippedEntry;
-      })
-    : undefined;
-  const rawTakes = getContentEntityValue(entity, "takes");
-  const takes = Array.isArray(rawTakes)
-    ? rawTakes.map((take) =>
-        take && typeof take === "object"
-          ? stripTranscript(take as Record<string, unknown>)
-          : take,
-      )
-    : undefined;
-
-  if (!media && !takes) {
-    return entity;
-  }
-
-  return {
-    ...entity,
-    ...(media ? { media } : {}),
-    ...(takes ? { takes } : {}),
-  } as ContentEntity;
-};
-
-const stripTranscriptPayloadsFromResults = (
-  results: ContentEntity[] | undefined,
-): ContentEntity[] => (results ?? []).map(stripTranscriptPayloadFromEntity);
-
-export const compactSearchResultEntity = <T extends ContentEntity>(
-  entity: T,
-): T => {
-  const compactEntity = { ...entity };
-  for (const field of STREAM_RESULT_ENTITY_OMITTED_FIELDS) {
-    Reflect.deleteProperty(compactEntity, field);
-  }
-
-  if ("media" in compactEntity && Array.isArray(compactEntity.media)) {
-    return {
-      ...compactEntity,
-      media: compactEntity.media.map((media) => {
-        if (!media || typeof media !== "object") {
-          return media;
-        }
-
-        const compactMedia = { ...media };
-        Reflect.deleteProperty(compactMedia, "description");
-        Reflect.deleteProperty(compactMedia, "segments");
-        Reflect.deleteProperty(compactMedia, "transcript");
-        return compactMedia;
-      }),
-    };
-  }
-
-  return compactEntity;
-};
-
-const compactCachedSessionEntity = <T extends ContentEntity>(entity: T): T =>
-  compactSearchResultEntity(stripTranscriptPayloadFromEntity(entity) as T);
-
-const normalizeTwitterEntityMedia = <T extends ContentEntity>(entity: T): T => {
-  if (entity.type !== "twitter") {
-    return entity;
-  }
-
-  return {
-    ...entity,
-    media: normalizeTwitterMediaEntries(entity.media),
-  } as T;
-};
-
-const normalizeTiktokEntityMedia = <T extends ContentEntity>(entity: T): T => {
-  if (entity.type !== "tiktok") {
-    return entity;
-  }
-
-  return {
-    ...entity,
-    media: normalizeTiktokMediaEntries(entity),
-  } as T;
-};
-
-const hasTwitterVideos = (entity: TweetContentEntity): boolean =>
-  extractTwitterVideoMediaEntries(entity).length > 0;
-
-const hasTwitterImages = (entity: TweetContentEntity): boolean =>
-  extractTwitterImageMediaEntries(entity).length > 0;
-
-const applySearchMediaIntentFilters = (
-  results: ContentEntity[],
-  mediaIntent?: SearchMediaIntentFilters,
-): ContentEntity[] => {
-  if (!mediaIntent) {
-    return results;
-  }
-
-  return results.filter((entity) => {
-    if (entity.type !== "twitter") {
-      return true;
-    }
-
-    const tweet = entity as TweetContentEntity;
-    if (mediaIntent.twitterHasVideo && !hasTwitterVideos(tweet)) {
-      return false;
-    }
-    if (mediaIntent.twitterHasImage && !hasTwitterImages(tweet)) {
-      return false;
-    }
-
-    return true;
-  });
-};
-
 const isAnnotationMemoryStyleSearchQuery = (query?: string): boolean => {
   const trimmedQuery = query?.trim();
   return trimmedQuery
@@ -3102,101 +2936,6 @@ export type HybridSearchResult = SearchContentResult;
 
 export type { IndexContentResult } from "../handlers/index-content";
 export { indexContent, indexContentOptions } from "../handlers/index-content";
-
-export interface SearchContentInput {
-  query?: string;
-  parseQueryOperators?: boolean;
-  siteDomains?: string[];
-  searchSessionId?: string;
-  rewriteQuery?: boolean;
-  forceFullQueryProcessing?: boolean;
-  debugSearchRetrieval?: boolean;
-  searchMode?: "lexical" | "hybrid";
-  enableExperimentalCoverageRanking?: boolean;
-  includeChunkContext?: boolean;
-  twitterBotDashboardTid?: string;
-  demoSlug?: string;
-  publicToken?: string;
-  viewIds?: string[];
-  includeFields?: string[];
-  excludeFields?: string[];
-  tagName?: string;
-  tagId?: string;
-  tag?: string;
-  tag_ids?: string[];
-  tagMatchStrategy?: "AND" | "OR";
-  dateFrom?: string;
-  dateTo?: string;
-  timeRange?: { start?: number; end?: number };
-  contentTypes?: PersistedContentEntityType[];
-  contentEntityIds?: string[];
-  namedEntityIds?: string[];
-  scopeExpression?: ViewExpression;
-  includeUserLibrary?: boolean;
-  dateBasis?: SearchDateBasis;
-  sortBy?: "date-asc" | "date-desc";
-  offset?: number;
-  limit?: number;
-  includeNotes?: SearchIncludeNotesOption;
-  relevanceThreshold?: number;
-}
-
-const normalizeIncludeNotesForRpc = (
-  includeNotes: SearchIncludeNotesOption | undefined,
-): boolean | { personal: boolean; social: boolean; excludePrivate?: true } => {
-  if (includeNotes === true) {
-    return true;
-  }
-
-  if (includeNotes == null || includeNotes === false) {
-    return {
-      personal: false,
-      social: false,
-    };
-  }
-
-  return {
-    personal: includeNotes.personal === true,
-    social: includeNotes.social === true,
-    ...(includeNotes.excludePrivate === true ? { excludePrivate: true } : {}),
-  };
-};
-
-export interface SearchContentResult {
-  results: ContentEntity[];
-  extraEntities?: ContentEntity[];
-  chunkMatches?: Array<{
-    resultId: string;
-    contentEntityId: string;
-    sourceContentEntityId: string;
-  }>;
-  error?: string;
-  meta?: SearchContentMeta;
-}
-
-export interface SearchContentMeta {
-  offset: number;
-  limit: number;
-  returnedCount: number;
-  hasMore?: boolean;
-  nextOffset?: number;
-  searchSessionId?: string;
-  searchSessionExpiresAt?: string;
-  searchSessionReused?: boolean;
-  searchQueryEventId?: string;
-  baseResultIds?: string[];
-  searchRewriteStatus?: SearchRewriteMetadata["status"];
-  searchRewriteWarning?: SearchRewriteMetadata["warning"];
-  searchQualityWarning?: SearchQualityWarning;
-  rerankApplied: boolean;
-  usageMicrosCharged: number;
-  remainingUsageBalance: {
-    usageBalancePaygMicros: number;
-    usageBalanceSubscriptionMicros: number;
-    total: number;
-  };
-  retrievalDebug?: SearchRetrievalDebug;
-}
 
 export type { PreparedSearchRequest, SearchResultProjection };
 export { buildSearchMeta, normalizeSearchError };
@@ -4587,9 +4326,6 @@ export async function prepareAndExecuteSearchWithRewriteGate(params: {
   return { prepared, executedSearch };
 }
 
-const getContentEntityValue = (entity: ContentEntity, key: string): unknown =>
-  (entity as unknown as Record<string, unknown>)[key];
-
 async function summarizeEntityForRerank(entity: ContentEntity): Promise<{
   id: string;
   type: string;
@@ -4607,20 +4343,6 @@ async function summarizeEntityForRerank(entity: ContentEntity): Promise<{
     type: normalizedEntity.type,
     searchableText: searchableText.slice(0, RERANK_CANDIDATE_TEXT_CHAR_LIMIT),
   };
-}
-
-function getStringEntityValue(
-  entity: ContentEntity,
-  keys: string[],
-): string | undefined {
-  for (const key of keys) {
-    const value = getContentEntityValue(entity, key);
-    if (typeof value === "string" && value.trim().length > 0) {
-      return value.trim();
-    }
-  }
-
-  return undefined;
 }
 
 function getTitleLightText(entity: ContentEntity): string {
@@ -5217,23 +4939,6 @@ export async function rerankSearchResultsWithLLM(
   return (await rerankSearchResultsWithLLMOutcome(deps, params)).results;
 }
 
-const rankedContentIdsByResultId = (
-  results: ContentEntity[],
-): Record<string, string> =>
-  Object.fromEntries(
-    results.flatMap((result) => {
-      const contentId = getContentEntityValue(result, "contentId");
-      return typeof contentId === "string"
-        ? [[result.id, contentId] as const]
-        : [];
-    }),
-  );
-
-const usesCompactPageEntities = (
-  compactCards: boolean | undefined,
-  projection: SearchResultProjection,
-): boolean => compactCards === true && !projection.includeFields?.length;
-
 /**
  * Picks a visible page from a ranked list whose ranking did not check the
  * library. The saved-only page lookup is the membership check: a candidate
@@ -5304,23 +5009,6 @@ async function selectSavedLibraryPage(params: {
     consumedCandidateCount: consumed,
     hasMoreCandidates,
   };
-}
-
-// The counter belongs to the reader's library entry, never to the shared
-// document. Consume it before projection and don't expose it in the response.
-function collectSocialTarget<T extends ContentEntity>(
-  entity: T,
-  targets: Map<string, string>,
-  contentId: string,
-  resultId: string,
-): T {
-  if (!("backlink_count" in entity)) return entity;
-  if (typeof entity.backlink_count === "number" && entity.backlink_count > 0) {
-    targets.set(contentId, resultId);
-  }
-  const clean = { ...entity };
-  Reflect.deleteProperty(clean, "backlink_count");
-  return clean;
 }
 
 export async function hydrateRankedSearchPage(params: {
@@ -5980,21 +5668,6 @@ export async function rerankSearchResultPage(params: {
   }
 }
 
-const normalizeIncludeNotesOption = (
-  value?: SearchIncludeNotesOption,
-): { personal: boolean; social: boolean } => {
-  if (value === true) {
-    return { personal: true, social: true };
-  }
-  if (value == null || value === false) {
-    return { personal: false, social: false };
-  }
-  return {
-    personal: value.personal === true,
-    social: value.social === true,
-  };
-};
-
 const resolveRequestedSearchProjection = (
   input: SearchFlowInput,
 ): SearchResultProjection =>
@@ -6257,24 +5930,6 @@ async function outputFromSession(params: {
     },
   };
 }
-
-export type SearchFlowInput = SearchContentInput & {
-  enableRerank?: boolean;
-  forceRerank?: boolean;
-  persistSearchSession?: boolean;
-  /**
-   * Controls reuse of a stored search session for the same query. Both
-   * reranked and non-reranked search sessions are reused by default on
-   * repeat submits, paging, and filter narrowing (unless invalidated by a
-   * library or view change); false explicitly bypasses cached sessions and
-   * starts afresh.
-   */
-  reuseSearchSession?: boolean;
-  rerankProfile?: SearchRerankProfile;
-  rerankWindow?: number;
-  includeTags?: boolean;
-  projection?: SearchResultProjection;
-};
 
 export const resolveInitialSearchPaginationMeta = (params: {
   shouldPageRankedResults: boolean;

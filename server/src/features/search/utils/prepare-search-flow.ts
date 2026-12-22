@@ -20,10 +20,8 @@ import { normalizeHashInput } from "./search-query-embedding-cache";
 import { MAX_RERANK_WINDOW } from "../logic/search-rerank-logic";
 import type { SearchServerPhaseTimings } from "./search-server-timing";
 import { resolveSearchSessionBaseScope } from "./search-session-scope";
-import type {
-  DeferredSearchChunkContexts,
-  SearchFlowInput,
-} from "./search-workflow";
+import type { SearchFlowInput } from "./search-request-types";
+import type { DeferredSearchChunkContexts } from "./search-workflow";
 
 const DEFAULT_LIMIT = 30;
 const DEFAULT_RERANK_WINDOW = 15;

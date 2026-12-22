@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchRetrievalInput } from "./search-retrieval-types";
+import type { SearchFlowInput } from "./search-request-types";
 import {
   buildSearchSessionRequestHash,
   executePreparedSearch,
   prepareSearchRequest,
   runSearchFlow,
   searchContent,
-  type SearchFlowInput,
 } from "./search-workflow";
 import {
   contentIdOf,
