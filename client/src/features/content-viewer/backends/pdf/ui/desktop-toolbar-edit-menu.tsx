@@ -6,7 +6,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { SourceIcon } from "@/features/icons/source-icon";
 import type { PdfToolbarControls } from "../../../types";
-import type { PdfToolbarLogic } from "../../../ui/pdf-toolbar-logic";
+import type { PdfToolbarPlugin } from "../../../ui/pdf-toolbar-logic";
 import {
   PDF_EDIT_SHAPE_TOOLS,
   PDF_EDIT_TEXT_TOOLS,
@@ -25,7 +25,7 @@ type PdfDesktopEditMenuProps = {
   anchorElement: HTMLElement | null;
   menuZIndex: number;
   shouldUseHoverInteractions: boolean;
-  pdfToolbarLogic: PdfToolbarLogic;
+  pdfToolbarLogic: PdfToolbarPlugin;
   pdfToolbarControls: PdfToolbarControls;
   pdfNavigationLocked: boolean;
   isTouchDevice: boolean;

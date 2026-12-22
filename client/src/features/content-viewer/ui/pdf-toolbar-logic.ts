@@ -1,4 +1,4 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { PdfTextMarkupStyle, PdfToolbarControls } from "../types";
 import {
@@ -39,7 +39,7 @@ export interface ContentViewerPdfToolbarDependencies {
 }
 
 /** The PDF toolbar of the content viewer: its menus, zoom and annotation tools. */
-export class PdfToolbarLogic extends Logic<
+export class PdfToolbarPlugin extends LogicPlugin<
   ContentViewerPdfToolbarDependencies,
   ContentViewerPdfToolbarState
 > {

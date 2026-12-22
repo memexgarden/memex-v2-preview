@@ -2,7 +2,7 @@ import { Toolbar } from "@/features/core/ui/coss/toolbar";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { SourceIcon } from "@/features/icons/source-icon";
-import { type PdfToolbarLogic } from "../../../ui/pdf-toolbar-logic";
+import { type PdfToolbarPlugin } from "../../../ui/pdf-toolbar-logic";
 import {
   PDF_EDIT_SHAPE_TOOLS,
   PDF_EDIT_TEXT_TOOLS,
@@ -28,7 +28,7 @@ const PDF_MENU_Z_INDEX = 2147483647;
 
 type PdfDesktopToolbarProps = {
   shouldUseHoverInteractions: boolean;
-  pdfToolbarLogic: PdfToolbarLogic;
+  pdfToolbarLogic: PdfToolbarPlugin;
   pdfNavigationLocked: boolean;
   isTouchDevice: boolean;
   activePdfEditTool: PdfEditToolConfig | null;

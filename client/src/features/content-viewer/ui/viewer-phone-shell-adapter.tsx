@@ -7,7 +7,7 @@ import type { PdfToolbarControls } from "../types";
 import type { ContentViewerPageLogic } from "./content-viewer-page-logic";
 import { buildPhoneShellMenuItems } from "./phone-shell-menu-items";
 import type { ViewerResolution } from "./page-model";
-import type { PdfToolbarLogic } from "./pdf-toolbar-logic";
+import type { PdfToolbarPlugin } from "./pdf-toolbar-logic";
 import type { getHighlightColorOptions } from "./viewer-highlight-colors";
 
 const PHONE_READER_WEB_ACTION_IDS: PhoneShellActionId[] = [
@@ -57,7 +57,7 @@ export function buildViewerPhoneShellAdapter({
   isPdfViewerIntent: boolean;
   mobileYoutubeReader: boolean;
   resolution: ViewerResolution | null;
-  pdfToolbarLogic: PdfToolbarLogic;
+  pdfToolbarLogic: PdfToolbarPlugin;
   pdfToolbarControls: PdfToolbarControls | null;
   pdfNavigationLocked: boolean;
   pdfDrawingColorId: number;

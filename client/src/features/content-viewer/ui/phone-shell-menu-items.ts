@@ -5,7 +5,7 @@ import type { ViewerResolution } from "./page-model";
 import {
   PDF_SPREAD_MODE_OPTIONS,
   PDF_SCROLL_STRATEGY_OPTIONS,
-  type PdfToolbarLogic,
+  type PdfToolbarPlugin,
 } from "./pdf-toolbar-logic";
 
 /**
@@ -13,7 +13,7 @@ import {
  * menu, with the Zoom, Export and Page Settings submenus as plain items.
  */
 function buildPhonePdfMenuItems(params: {
-  pdfToolbar: PdfToolbarLogic;
+  pdfToolbar: PdfToolbarPlugin;
   pdfToolbarControls: PdfToolbarControls;
   pdfNavigationLocked: boolean;
   canDownloadOriginalPdf: boolean;
@@ -125,7 +125,7 @@ export function buildPhoneShellMenuItems(params: {
   isPdfDocument: boolean;
   isTwitterDocument: boolean;
   resolution: ViewerResolution | null;
-  pdfToolbar: PdfToolbarLogic;
+  pdfToolbar: PdfToolbarPlugin;
   pdfToolbarControls: PdfToolbarControls | null;
   pdfNavigationLocked: boolean;
   onOpenOriginal: (sourceUrl: string) => void;

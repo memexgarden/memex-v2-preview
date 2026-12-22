@@ -1,20 +1,11 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import type { OptionsContextType } from "@/options-script/types";
 import type { BrowserFileServiceInterface } from "@/services/browser-file";
 import {
   decodePdfSourceFileName,
   type PdfViewerDocument,
 } from "../backends/pdf/resolve";
-
-export interface PdfDownloadLogicDependencies {
-  browserFileService: BrowserFileServiceInterface;
-  scheduleTimeout: (callback: () => void, delayMs: number) => void;
-}
-
-export interface OriginalPdfDownloadParams {
-  document: PdfViewerDocument;
-  entity: ContentEntity | null | undefined;
-  sourceUrl: string | null | undefined;
-}
+import type { ViewerResolvedDocument } from "../types";
 
 function getDocumentTitle(
   entity: ContentEntity | null | undefined,
@@ -52,26 +43,78 @@ function createPdfBlob(bytes: Uint8Array): Blob {
   return new Blob([arrayBuffer], { type: "application/pdf" });
 }
 
-export class PdfDownloadLogic {
-  constructor(private readonly dependencies: PdfDownloadLogicDependencies) {}
+async function downloadOriginalPdf({
+  browserFileService,
+  document,
+  entity,
+  sourceUrl,
+}: {
+  browserFileService: Pick<
+    BrowserFileServiceInterface,
+    "createObjectUrl" | "revokeObjectUrl" | "triggerDownload"
+  >;
+  document: Pick<PdfViewerDocument, "getBytes">;
+  entity: ContentEntity;
+  sourceUrl: string;
+}): Promise<void> {
+  const filename = getPdfDownloadFilename({ entity, sourceUrl });
+  const pdfBytes = await document.getBytes();
+  const objectUrl = browserFileService.createObjectUrl(createPdfBlob(pdfBytes));
 
-  async downloadOriginalPdf(params: OriginalPdfDownloadParams): Promise<void> {
-    const filename = getPdfDownloadFilename(params);
-    const pdfBytes = await params.document.getBytes();
-    const objectUrl = this.dependencies.browserFileService.createObjectUrl(
-      createPdfBlob(pdfBytes),
-    );
+  try {
+    browserFileService.triggerDownload({ objectUrl, filename });
+  } finally {
+    window.setTimeout(() => browserFileService.revokeObjectUrl(objectUrl), 0);
+  }
+}
 
-    try {
-      this.dependencies.browserFileService.triggerDownload({
-        objectUrl,
-        filename,
-      });
-    } finally {
-      this.dependencies.scheduleTimeout(
-        () => this.dependencies.browserFileService.revokeObjectUrl(objectUrl),
-        0,
-      );
+/**
+ * Downloads the original file of the shown PDF. Rejects after it reports and
+ * shows a failure.
+ */
+export async function downloadViewerPdf({
+  context,
+  onDownloaded,
+  resolvedDocument,
+  signal,
+}: {
+  context: {
+    bgModules: Pick<OptionsContextType["bgModules"], "errorHandling">;
+    events: Pick<OptionsContextType["events"], "emitDetached">;
+    services: Pick<OptionsContextType["services"], "browserFile">;
+  };
+  onDownloaded: () => void;
+  resolvedDocument: ViewerResolvedDocument;
+  signal: AbortSignal;
+}): Promise<void> {
+  try {
+    await downloadOriginalPdf({
+      browserFileService: context.services.browserFile,
+      document: resolvedDocument.document as PdfViewerDocument,
+      entity: resolvedDocument.entity,
+      sourceUrl: resolvedDocument.sourceUrl,
+    });
+    if (signal.aborted) {
+      return;
     }
+    onDownloaded();
+  } catch (error) {
+    context.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "content-viewer:download-original-pdf",
+        errorClass: "red",
+      },
+    });
+    context.events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Failed to export original PDF",
+    });
+    throw error;
   }
 }

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { OptionsContextType } from "@/options-script/types";
+import { applyViewerDocumentType } from "../utils/viewer-document-type";
 import type { ContentViewerPageLogic } from "./content-viewer-page-logic";
 
 export function useViewerDocumentEffects({
@@ -28,10 +29,7 @@ export function useViewerDocumentEffects({
   currentViewerSelectorCount: number;
 }) {
   // Effect: document.body "data-memex-viewer-document-type" attribute that page styles read for the shown document type.
-  useEffect(
-    () => logic.applyViewerDocumentType(documentType),
-    [logic, documentType],
-  );
+  useEffect(() => applyViewerDocumentType(documentType), [documentType]);
   // Effect: browser tab title while the document is open.
   useEffect(() => {
     logic.syncBrowserDocumentTitle(documentTitle);

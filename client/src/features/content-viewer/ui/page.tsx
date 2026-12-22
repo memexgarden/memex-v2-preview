@@ -178,7 +178,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
     pdfDownloadState,
     isViewerSidebarResizing,
   } = state;
-  const pdfToolbarLogic = logic.pdfToolbar;
+  const pdfToolbarLogic = logic.plugins.pdfToolbar;
   const {
     pdfZoomPercent,
     isPdfDrawingActive,

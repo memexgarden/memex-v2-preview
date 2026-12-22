@@ -8,7 +8,7 @@ import type { PdfNestedMenuSide } from "../../../ui/page-model";
 import {
   PDF_SCROLL_STRATEGY_OPTIONS,
   PDF_SPREAD_MODE_OPTIONS,
-  type PdfToolbarLogic,
+  type PdfToolbarPlugin,
 } from "../../../ui/pdf-toolbar-logic";
 
 type PdfDesktopMoreMenuProps = {
@@ -20,7 +20,7 @@ type PdfDesktopMoreMenuProps = {
   exportMenuTriggerElement: HTMLElement | null;
   pageSettingsMenuTriggerElement: HTMLElement | null;
   menuZIndex: number;
-  pdfToolbarLogic: PdfToolbarLogic;
+  pdfToolbarLogic: PdfToolbarPlugin;
   pdfToolbarControls: PdfToolbarControls;
   downloading: boolean;
   handleOriginalPdfDownload: () => Promise<void>;

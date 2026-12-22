@@ -7,14 +7,14 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { MinusIcon, PlusIcon } from "@/features/icons";
 import type { PdfToolbarControls } from "../../../types";
-import type { PdfToolbarLogic } from "../../../ui/pdf-toolbar-logic";
+import type { PdfToolbarPlugin } from "../../../ui/pdf-toolbar-logic";
 
 type PdfDesktopZoomMenuProps = {
   isOpen: boolean;
   anchorElement: HTMLElement | null;
   menuZIndex: number;
   shouldUseHoverInteractions: boolean;
-  pdfToolbarLogic: PdfToolbarLogic;
+  pdfToolbarLogic: PdfToolbarPlugin;
   pdfToolbarControls: PdfToolbarControls;
   pdfZoomInput: string;
   pdfNavigationLocked: boolean;
