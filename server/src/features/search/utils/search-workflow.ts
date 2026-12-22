@@ -15,7 +15,6 @@ import {
   mergeContentEntityReferences,
   type ContentReferences,
   type ContentEntity,
-  type ContentType,
   type TagEntity,
   type SearchRetrievalExecutor,
 } from "@app/common/features/page-interactions/types";
@@ -34,27 +33,20 @@ import {
   type SearchResultProjection,
 } from "@app/common/features/search/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
-import {
-  hasSearchQueryTimeFrame,
-  intersectSearchDateFilter,
-} from "@app/common/features/search/utils/query-date-filter";
+import { intersectSearchDateFilter } from "@app/common/features/search/utils/query-date-filter";
 import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
 } from "@app/common/features/page-interactions/content-entity-types";
 import {
-  applySearchIntentHeuristics,
   buildLexicalCandidateConceptGroups,
   buildSearchQueryText,
-  buildStrictSearchQueryText,
   countSearchQueryTerms,
   getLexicalCoverageTerms,
   getSearchPrePaginationCoverageConfig,
-  SEARCH_INTENT_HEURISTICS_VERSION,
   isLikelyNaturalLanguageSearchQuery,
   normalizeLexicalCoverageToken,
   normalizeTitleLightText,
-  preprocessSearchQuery,
   type SearchAnchorEmbedding,
   type SearchAnchorGroup,
   type SearchIntentConfidence,
@@ -71,13 +63,11 @@ import type {
   SearchIncludeNotesOption,
   SearchQualityWarning,
   SearchRankingDebug,
-  SearchRewriteWarning,
   SearchRetrievalDebug,
   SearchRetrievalDebugResultScore,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import { getNowIso } from "@app/common/storage/database-helpers";
-import type { Json } from "@app/common/storage/database.types";
 import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
@@ -86,14 +76,6 @@ import {
   getEmbeddingFailureReason,
   isMissingOpenRouterConfigError,
 } from "./embedding-failure";
-import {
-  ANNOTATION_MEMORY_QUERY_PATTERNS,
-  GENERIC_MEMORY_QUERY_PATTERNS,
-  IMAGE_MEMORY_QUERY_PATTERNS,
-  PODCAST_MEMORY_QUERY_PATTERNS,
-  EXPLICIT_YOUTUBE_INTENT_PATTERN,
-  EXPLICIT_WEB_INTENT_PATTERN,
-} from "./memory-query-patterns";
 import type {
   MemorySearchSession,
   SearchSessionStore,
@@ -116,36 +98,20 @@ import {
   type SemanticAnchorEmbeddingInput,
   type SemanticAnchorRetrievalConfidenceDebug,
 } from "./semantic-anchor-planning";
-import {
-  isSearchRewriteResult,
-  normalizeRewriteDetectedContentTypes,
-  normalizeSearchRewriteResult,
-  parseCachedSearchRewritePayload,
-  serializeCachedSearchRewritePayload,
-} from "./search-rewrite-normalization";
+import { isSearchRewriteResult } from "./search-rewrite-normalization";
 import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-resolution-logic";
 import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import {
-  type OpenRouterBillingContext,
-  type SearchRewriteResult,
-  resolveQueryRewriteModel,
-  SEARCH_REWRITE_PARSER_VERSION,
-  SEARCH_REWRITE_PROMPT_VERSION,
-  SEARCH_REWRITE_SCHEMA_VERSION,
-  SEARCH_REWRITE_SEED,
-} from "../../open-router/types";
+import type { SearchRewriteResult } from "../../open-router/types";
 import type { BackendDatabase } from "../../core/database/database";
 import { getEnv } from "../../core/utils/env";
 import { extractContentText } from "../extractors/registry";
 import {
-  parseSearchRewriteDecisionMode,
   resolveSearchRewriteDecision,
   SEARCH_REWRITE_DECISION_VERSION,
-  type ResolvedSearchRewriteDecision,
   type SearchRewriteClassification,
 } from "./search-rewrite-decision";
 import {
@@ -157,7 +123,6 @@ import {
   SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
   SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
 } from "./search-rewrite-retrieval-confidence";
-import { applySearchRankingExperimentConfig as applySearchRankingExperimentConfigOverride } from "./search-ranking-experiments";
 import {
   isAiBillingError,
   MAX_RERANK_WINDOW,
@@ -166,14 +131,9 @@ import {
   type SearchRerankProfile,
 } from "../logic/search-rerank-logic";
 import type { JevSearchRerankModelSelection } from "../logic/jev-search-rerank-logic";
-import {
-  DEFAULT_TYPESAFE_MODEL,
-  OPENROUTER_JEV_MODEL,
-} from "../../typesafe/types";
 import { moveIncludedContentTypesToFilter } from "./scope-content-types";
 import {
   normalizeHashInput,
-  normalizeSearchRewriteCacheQuery,
   persistSearchQueryEmbedding,
   readReusableQueryEmbedding,
   sha256Hex,
@@ -198,10 +158,6 @@ import {
 } from "./qdrant-scope";
 import { EMBED_MODEL } from "./constants";
 import {
-  SEARCH_JEV_CLASSIFICATION_VERSION,
-  type JevSearchClassification,
-} from "../logic/jev-search-query-classification-logic";
-import {
   buildQdrantSearchScopeKey,
   type PreResolvedQdrantSearchScope,
   type SearchRetrievalTiming,
@@ -209,7 +165,6 @@ import {
 import {
   resolveSearchRetrievalBackend,
   searchRetrievalIdentity,
-  type SearchRetrievalConfiguration,
 } from "./retrieval-backend";
 import type {
   SearchRerankCandidateSummary,
@@ -244,6 +199,26 @@ import {
   usesCompactPageEntities,
   collectSocialTarget,
 } from "./search-result-entities";
+import {
+  type CompiledSearchPlan,
+  buildCompiledSearchPlan,
+} from "./compiled-search-plan";
+import {
+  applySearchRankingExperimentConfig,
+  isSearchRewriteCacheEnabled,
+  getSearchRewriteDecisionMode,
+  shouldIncludeSearchTimingDebug,
+  getSearchRewritePipelineVersions,
+  getSearchRetrievalConfiguration,
+} from "./search-configuration";
+import { buildSearchRewriteCacheContext } from "./search-rewrite-cache";
+import {
+  isAnnotationMemoryStyleSearchQuery,
+  resolveDetectedSearchFilters,
+  resolveIntentAwareSearchText,
+  applyRewriteIntentHeuristics,
+} from "./search-rewrite-intent";
+import { resolveSearchRewritePlanning } from "./search-rewrite-planning";
 
 export {
   resolveSemanticAnchorEligibility,
@@ -273,15 +248,6 @@ function isLegacyRerankModelSelection(
 }
 
 type SearchPageRerankDeps = SearchRerankDeps;
-
-const AMBIGUOUS_REWRITE_CONTENT_TYPES: ContentType[] = [
-  "youtube",
-  "twitter",
-  "tiktok",
-  "reddit",
-  "web",
-  "image",
-];
 const EMPTY_SEARCH_REMAINING_USAGE_BALANCE: SearchRemainingUsageBalance = {
   usageBalancePaygMicros: 0,
   usageBalanceSubscriptionMicros: 0,
@@ -308,44 +274,6 @@ export const MAX_STREAM_RESULT_CHUNK_MATCHES = 3;
 const SEARCH_SESSION_CHUNK_MATCHES_PER_RESULT = MAX_STREAM_RESULT_CHUNK_MATCHES;
 // Keep cached pre-warmed page payloads bounded to one page of compact cards.
 const MAX_PREWARMED_HYDRATED_PAGE_RESULTS = 30;
-const SEARCH_REWRITE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-
-const applySearchRankingExperimentConfig = (
-  config: ReturnType<typeof resolveHybridSearchRankingConfig>,
-): ReturnType<typeof resolveHybridSearchRankingConfig> =>
-  applySearchRankingExperimentConfigOverride({
-    config,
-    environment: {
-      ftsParentAggregation: getEnv("SEARCH_FTS_PARENT_AGGREGATION"),
-      ftsRemainderDiscount: getEnv("SEARCH_FTS_REMAINDER_DISCOUNT"),
-      ftsLengthNormalization: getEnv("SEARCH_FTS_LENGTH_NORMALIZATION"),
-      ftsLengthNormalizationStrength: getEnv(
-        "SEARCH_FTS_LENGTH_NORMALIZATION_STRENGTH",
-      ),
-      ftsLengthNormalizationMinFactor: getEnv(
-        "SEARCH_FTS_LENGTH_NORMALIZATION_MIN_FACTOR",
-      ),
-    },
-  });
-const isSearchRewriteCacheEnabled = (): boolean =>
-  !["disabled", "false", "0"].includes(
-    getEnv("SEARCH_REWRITE_CACHE_ENABLED").trim().toLowerCase(),
-  );
-const getSearchRewriteDecisionMode = () =>
-  parseSearchRewriteDecisionMode(getEnv("SEARCH_REWRITE_DECISION_MODE"));
-const shouldIncludeSearchTimingDebug = (): boolean =>
-  getEnv("NODE_ENV") !== "production" && getEnv("APP_ENV") !== "production";
-const getSearchRewritePipelineVersions = () => ({
-  model: resolveQueryRewriteModel(getEnv("SEARCH_QUERY_REWRITE_MODEL")),
-  seed: SEARCH_REWRITE_SEED,
-  prompt: SEARCH_REWRITE_PROMPT_VERSION,
-  schema: SEARCH_REWRITE_SCHEMA_VERSION,
-  parser: SEARCH_REWRITE_PARSER_VERSION,
-  heuristics: SEARCH_INTENT_HEURISTICS_VERSION,
-  jevClassification: SEARCH_JEV_CLASSIFICATION_VERSION,
-  jevOpenRouterModel: OPENROUTER_JEV_MODEL,
-  jevTypeSafeModel: getEnv("TYPESAFE_MODEL").trim() || DEFAULT_TYPESAFE_MODEL,
-});
 const isStatementTimeoutError = (error: unknown): boolean =>
   !!error &&
   typeof error === "object" &&
@@ -396,10 +324,6 @@ const getDirectRpcAuthContext = (
 
 const toPgVector = (embedding: number[]): string => `[${embedding.join(",")}]`;
 
-const getSearchRetrievalConfiguration = (): SearchRetrievalConfiguration => ({
-  collection: getEnv("QDRANT_COLLECTION"),
-});
-
 const executeSearchRetrievalRpc = async (
   deps: FunctionHandlerDeps,
   params: Parameters<SearchRetrievalExecutor>[0] & {
@@ -448,10 +372,6 @@ const executeSearchRetrievalRpc = async (
     throw error;
   }
 };
-
-type CompiledSearchPlan = NonNullable<
-  PreparedSearchRequest["searchParams"]["compiledSearchPlan"]
->;
 type PlannedSemanticEmbeddingResult = {
   requested: boolean;
   generated: boolean;
@@ -537,34 +457,6 @@ type PlannedSearchEmbeddingsResult = {
   deferredAnchorInputs?: SemanticAnchorEmbeddingInput[];
 };
 
-type CachedSearchRewriteEntry = {
-  rewriteResult: SearchRewriteResult;
-  jevClassification?: JevSearchClassification;
-  expiresAt: string;
-};
-
-type SearchRewritePlanningResult = {
-  rewriteResult: SearchRewriteResult;
-  plannerApplied: boolean;
-  jevClassification?: JevSearchClassification;
-  metadata: SearchRewriteMetadata;
-};
-
-type SearchRewriteCacheDiagnostic = NonNullable<
-  NonNullable<SearchRewriteMetadata["debug"]>["cache"]
->;
-
-type SearchRewriteCacheContext = {
-  key: string;
-  userId: string;
-  searchMode: "lexical" | "hybrid";
-  read: () => Promise<CachedSearchRewriteEntry | null>;
-  write: (entry: {
-    rewriteResult: SearchRewriteResult;
-    jevClassification?: JevSearchClassification;
-  }) => Promise<string>;
-};
-
 export type HydratedPageEntry = {
   resultIds: string[];
   /**
@@ -637,96 +529,6 @@ export type SearchSessionSnapshotPayloadV2 = {
 type SearchSessionRankedList = {
   entry: MemorySearchSession;
   payload: SearchSessionSnapshotPayloadV2;
-};
-const toJson = (value: unknown): Json => value as Json;
-
-const buildSearchRewriteCacheContext = async (params: {
-  deps: FunctionHandlerDeps;
-  userId: string;
-  queryText: string;
-  searchMode: "lexical" | "hybrid";
-  contentTypes?: ContentType[];
-}): Promise<SearchRewriteCacheContext | undefined> => {
-  const normalizedQuery = normalizeSearchRewriteCacheQuery(params.queryText);
-  const plannerContext = {
-    searchMode: params.searchMode,
-    contentTypes: [...(params.contentTypes ?? [])].sort(),
-    ...(hasSearchQueryTimeFrame(params.queryText)
-      ? { currentDateUTC: new Date().toISOString().slice(0, 10) }
-      : {}),
-  };
-  const pipelineFingerprint = await sha256Hex(
-    getSearchRewritePipelineVersions(),
-  );
-  const key = await sha256Hex({
-    normalizedQuery,
-    plannerContext,
-    pipelineFingerprint,
-  });
-
-  return {
-    key,
-    userId: params.userId,
-    searchMode: params.searchMode,
-    read: () =>
-      params.deps.searchWorkflow.cache.getOrLoadRewrite(
-        { userId: params.userId, cacheKey: key },
-        async () => {
-          const data =
-            await params.deps.storage.search.getValidRewriteCacheEntry({
-              userId: params.userId,
-              cacheKey: key,
-              nowIso: getNowIso(),
-            });
-          if (!data) {
-            return null;
-          }
-          const parsed = parseCachedSearchRewritePayload(data.rewrite_result);
-          if (!parsed) {
-            return null;
-          }
-
-          return {
-            rewriteResult: parsed.rewriteResult,
-            ...(parsed.jevClassification
-              ? { jevClassification: parsed.jevClassification }
-              : {}),
-            expiresAt: data.expires_at,
-          };
-        },
-      ),
-    write: async ({ rewriteResult, jevClassification }) => {
-      const now = getNowIso();
-      const nextUtcDay = new Date(now);
-      nextUtcDay.setUTCHours(24, 0, 0, 0);
-      const expiresAt = new Date(
-        Math.min(
-          Date.parse(now) + SEARCH_REWRITE_CACHE_TTL_MS,
-          rewriteResult.dateFilter ? nextUtcDay.getTime() : Infinity,
-        ),
-      ).toISOString();
-      await params.deps.storage.search.upsertRewriteCacheEntry({
-        userId: params.userId,
-        cacheKey: key,
-        normalizedQuery,
-        searchMode: params.searchMode,
-        plannerContext: toJson(plannerContext),
-        pipelineFingerprint,
-        rewriteResult: serializeCachedSearchRewritePayload({
-          rewriteResult,
-          jevClassification,
-        }),
-        expiresAt,
-        nowIso: now,
-      });
-
-      params.deps.searchWorkflow.cache.setRewrite(
-        { userId: params.userId, cacheKey: key },
-        { rewriteResult, jevClassification, expiresAt },
-      );
-      return expiresAt;
-    },
-  };
 };
 
 export const buildSearchSessionRequestHash = async (params: {
@@ -911,93 +713,6 @@ const withStrictIntentRankingConfig = (params: {
         ? { anchorEmbeddings: serializedAnchorEmbeddings }
         : {}),
     },
-  };
-};
-
-const normalizePlanTerms = (terms?: string[]): string[] =>
-  Array.from(
-    new Set(
-      (terms ?? [])
-        .map((term) => preprocessSearchQuery(term).trim())
-        .filter((term) => term.length > 0),
-    ),
-  );
-
-const formatWebsearchOperand = (value: string): string =>
-  /\s/.test(value) ? `"${value}"` : value;
-
-const buildCompiledSearchPlan = (params: {
-  originalQueryText: string;
-  rewriteResult: SearchRewriteResult;
-  plannerApplied: boolean;
-}): CompiledSearchPlan => {
-  const strictSearchQuery = buildStrictSearchQueryText(params.rewriteResult);
-  const semanticQueryText =
-    params.rewriteResult.embeddingQuery.trim() ||
-    preprocessSearchQuery(params.originalQueryText).trim();
-
-  if (
-    strictSearchQuery.strictIntentApplied &&
-    typeof strictSearchQuery.queryText === "string" &&
-    strictSearchQuery.queryText.length > 0
-  ) {
-    return {
-      lexicalQueryText: strictSearchQuery.queryText,
-      lexicalQueryTextMatchMode: strictSearchQuery.queryTextMatchMode,
-      semanticQueryText:
-        semanticQueryText.length > 0
-          ? semanticQueryText
-          : strictSearchQuery.queryText,
-      plannerApplied: params.plannerApplied,
-    };
-  }
-
-  const requiredTerms = normalizePlanTerms(params.rewriteResult.requiredTerms);
-  const optionalTerms = normalizePlanTerms(params.rewriteResult.optionalTerms);
-  const requiredPhrases = normalizePlanTerms(
-    params.rewriteResult.requiredPhrases,
-  );
-  const excludedTerms = normalizePlanTerms(params.rewriteResult.excludedTerms);
-  const broadPositiveTerms = [
-    ...requiredPhrases.map((phrase) => `"${phrase}"`),
-    ...requiredTerms,
-    ...optionalTerms,
-  ];
-
-  if (excludedTerms.length > 0 && broadPositiveTerms.length > 0) {
-    return {
-      lexicalQueryText: [
-        broadPositiveTerms
-          .map((term) =>
-            term.startsWith('"') ? term : formatWebsearchOperand(term),
-          )
-          .join(" OR "),
-        ...excludedTerms.map(
-          (excludedTerm) => `-${formatWebsearchOperand(excludedTerm)}`,
-        ),
-      ]
-        .filter(Boolean)
-        .join(" "),
-      lexicalQueryTextMatchMode: "WEBSEARCH",
-      semanticQueryText: semanticQueryText || undefined,
-      plannerApplied: params.plannerApplied,
-    };
-  }
-
-  if (broadPositiveTerms.length > 0) {
-    return {
-      lexicalQueryText: broadPositiveTerms.join(" "),
-      lexicalQueryTextMatchMode: "OR",
-      semanticQueryText: semanticQueryText || undefined,
-      plannerApplied: params.plannerApplied,
-    };
-  }
-
-  return {
-    lexicalQueryText: semanticQueryText,
-    lexicalQueryTextMatchMode: "OR",
-    semanticQueryText: semanticQueryText || undefined,
-    plannerApplied: params.plannerApplied,
   };
 };
 
@@ -2224,711 +1939,6 @@ const getRequestScopedPageInteractionsStorage = (
         ...retrievalAuth,
       }),
   );
-};
-
-const isAnnotationMemoryStyleSearchQuery = (query?: string): boolean => {
-  const trimmedQuery = query?.trim();
-  return trimmedQuery
-    ? ANNOTATION_MEMORY_QUERY_PATTERNS.some((pattern) =>
-        pattern.test(trimmedQuery),
-      )
-    : false;
-};
-
-const isGenericMemoryStyleSearchQuery = (query?: string): boolean => {
-  const trimmedQuery = query?.trim();
-  return trimmedQuery
-    ? GENERIC_MEMORY_QUERY_PATTERNS.some((pattern) =>
-        pattern.test(trimmedQuery),
-      )
-    : false;
-};
-
-const isImageMemoryStyleSearchQuery = (query?: string): boolean => {
-  const trimmedQuery = query?.trim();
-  return trimmedQuery
-    ? IMAGE_MEMORY_QUERY_PATTERNS.some((pattern) => pattern.test(trimmedQuery))
-    : false;
-};
-
-const isPodcastMemoryStyleSearchQuery = (query?: string): boolean => {
-  const trimmedQuery = query?.trim();
-  return trimmedQuery
-    ? PODCAST_MEMORY_QUERY_PATTERNS.some((pattern) =>
-        pattern.test(trimmedQuery),
-      )
-    : false;
-};
-
-const resolveDetectedSearchFilters = (
-  inputContentTypes: string[] | undefined,
-  originalQueryText: string,
-  rewriteResult: SearchRewriteResult,
-): {
-  contentTypes: ContentType[];
-  mediaIntent?: SearchMediaIntentFilters;
-} => {
-  const hasExplicitContentTypes = (inputContentTypes?.length ?? 0) > 0;
-  const explicitContentTypes = (inputContentTypes ?? []) as ContentType[];
-  const hasAnnotationMemoryIntent =
-    isAnnotationMemoryStyleSearchQuery(originalQueryText);
-  let contentTypes = hasExplicitContentTypes
-    ? explicitContentTypes
-    : hasAnnotationMemoryIntent
-      ? (["annotation"] as ContentType[])
-      : normalizeRewriteDetectedContentTypes(
-          rewriteResult.detectedContentTypes,
-        );
-  const isImageMemoryQuery = isImageMemoryStyleSearchQuery(originalQueryText);
-  const isPodcastMemoryQuery =
-    isPodcastMemoryStyleSearchQuery(originalQueryText);
-
-  if (
-    !hasExplicitContentTypes &&
-    !hasAnnotationMemoryIntent &&
-    !EXPLICIT_YOUTUBE_INTENT_PATTERN.test(originalQueryText) &&
-    contentTypes.length === 1 &&
-    contentTypes[0] === "youtube"
-  ) {
-    contentTypes = [];
-  }
-
-  if (
-    !hasExplicitContentTypes &&
-    !hasAnnotationMemoryIntent &&
-    !EXPLICIT_WEB_INTENT_PATTERN.test(originalQueryText) &&
-    contentTypes.length === 1 &&
-    contentTypes[0] === "web"
-  ) {
-    contentTypes = [];
-  }
-
-  if (
-    !hasExplicitContentTypes &&
-    !hasAnnotationMemoryIntent &&
-    isImageMemoryQuery
-  ) {
-    contentTypes = ["image", "twitter"];
-  }
-
-  if (!hasExplicitContentTypes && isPodcastMemoryQuery) {
-    contentTypes = ["youtube"];
-  }
-
-  if (
-    !hasExplicitContentTypes &&
-    !isImageMemoryQuery &&
-    contentTypes.length === 1 &&
-    contentTypes[0] === "image"
-  ) {
-    contentTypes = [];
-  }
-
-  if (
-    !hasExplicitContentTypes &&
-    isGenericMemoryStyleSearchQuery(originalQueryText) &&
-    contentTypes.length === 1 &&
-    contentTypes[0] === "web"
-  ) {
-    contentTypes = [];
-  }
-
-  const hasAmbiguousRewriteContentTypes =
-    !hasExplicitContentTypes &&
-    contentTypes.length === AMBIGUOUS_REWRITE_CONTENT_TYPES.length &&
-    AMBIGUOUS_REWRITE_CONTENT_TYPES.every((contentType) =>
-      contentTypes.includes(contentType),
-    );
-
-  if (hasAmbiguousRewriteContentTypes) {
-    return {
-      contentTypes: [],
-    };
-  }
-
-  // An empty media filter would force ordinary tweets to load full
-  // entities before reranking, even though there is no media to check.
-  if (
-    !contentTypes.includes("twitter") ||
-    (!isImageMemoryQuery &&
-      !rewriteResult.mediaIntent?.twitterHasImage &&
-      !rewriteResult.mediaIntent?.twitterHasVideo)
-  ) {
-    return {
-      contentTypes,
-    };
-  }
-
-  return {
-    contentTypes,
-    mediaIntent: {
-      ...rewriteResult.mediaIntent,
-      ...(isImageMemoryQuery ? { twitterHasImage: true } : {}),
-    },
-  };
-};
-
-const resolveIntentAwareSearchText = (
-  originalQueryText: string,
-  rewriteResult: SearchRewriteResult,
-): {
-  queryText: string;
-  queryTextMatchMode: SearchQueryTextMatchMode;
-  strictIntentApplied: boolean;
-  anchorGroups?: SearchAnchorGroup[];
-  phraseGroups?: SearchPhraseGroup[];
-} => {
-  const strictSearchQuery = buildStrictSearchQueryText(rewriteResult);
-  if (
-    strictSearchQuery.strictIntentApplied &&
-    typeof strictSearchQuery.queryText === "string" &&
-    strictSearchQuery.queryText.length > 0
-  ) {
-    return {
-      queryText: strictSearchQuery.queryText,
-      queryTextMatchMode: strictSearchQuery.queryTextMatchMode,
-      strictIntentApplied: true,
-      anchorGroups: rewriteResult.anchorGroups,
-      phraseGroups: rewriteResult.phraseGroups,
-    };
-  }
-
-  const rewrittenQueryText = rewriteResult.embeddingQuery.trim();
-
-  return {
-    queryText:
-      rewrittenQueryText.length > 0 ? rewrittenQueryText : originalQueryText,
-    queryTextMatchMode: "OR",
-    strictIntentApplied: false,
-    anchorGroups: rewriteResult.anchorGroups,
-    phraseGroups: rewriteResult.phraseGroups,
-  };
-};
-
-const applyRewriteIntentHeuristics = (
-  originalQueryText: string,
-  rewriteResult: SearchRewriteResult,
-): SearchRewriteResult => {
-  const heuristicIntent = applySearchIntentHeuristics({
-    originalQuery: originalQueryText,
-    embeddingQuery: rewriteResult.embeddingQuery,
-    intent: rewriteResult,
-  });
-
-  return {
-    ...rewriteResult,
-    ...heuristicIntent,
-    embeddingQuery: rewriteResult.queryIntent
-      ? rewriteResult.embeddingQuery
-      : heuristicIntent.embeddingQuery,
-  };
-};
-
-const createDeterministicSearchRewrite = (
-  queryText: string,
-): SearchRewriteResult => ({
-  embeddingQuery: queryText.trim(),
-  detectedContentTypes: [],
-});
-
-const createSearchRewriteMetadata = (params: {
-  status: SearchRewriteMetadata["status"];
-  warning?: SearchRewriteWarning;
-  originalQuery: string;
-  failureReason?: string;
-  decision: ResolvedSearchRewriteDecision;
-  cache?: SearchRewriteCacheDiagnostic;
-  llmRewriteResult?: SearchRewriteResult;
-  normalizedRewriteResult?: SearchRewriteResult;
-  heuristicRewriteResult: SearchRewriteResult;
-  timings?: NonNullable<SearchRetrievalDebug["searchRewrite"]>["timings"];
-}): SearchRewriteMetadata => ({
-  status: params.status,
-  warning: params.warning,
-  debug: {
-    status: params.status,
-    warning: params.warning,
-    originalQuery: params.originalQuery,
-    failureReason: params.failureReason,
-    decision: params.decision,
-    cache: params.cache,
-    timings: params.timings,
-    llmRewriteResult: params.llmRewriteResult,
-    normalizedRewriteResult: params.normalizedRewriteResult,
-    heuristicRewriteResult: params.heuristicRewriteResult,
-    versions: getSearchRewritePipelineVersions(),
-  },
-});
-
-const resolveSearchRewritePlanning = async (params: {
-  logger: FunctionHandlerDeps["services"]["logger"];
-  backendSentry: FunctionHandlerDeps["services"]["backendSentry"];
-  queryText: string;
-  shouldRewriteQuery: boolean;
-  decision: ResolvedSearchRewriteDecision;
-  billingContext: OpenRouterBillingContext;
-  openRouter: {
-    rewriteSearchQuery?: (
-      query: string,
-      billingContext: OpenRouterBillingContext,
-    ) => Promise<SearchRewriteResult>;
-    translateQuery?: (
-      query: string,
-      billingContext: OpenRouterBillingContext,
-    ) => Promise<string>;
-  };
-  cache?: SearchRewriteCacheContext;
-  deferProviderRewriteOnCacheMiss?: boolean;
-  classifyQuery?: () => Promise<JevSearchClassification>;
-}): Promise<SearchRewritePlanningResult> => {
-  const planningStartedAt = Date.now();
-  const timings: Omit<
-    NonNullable<NonNullable<SearchRetrievalDebug["searchRewrite"]>["timings"]>,
-    "totalMs"
-  > = {};
-  const createPlanningMetadata = (
-    metadataParams: Omit<
-      Parameters<typeof createSearchRewriteMetadata>[0],
-      "timings"
-    >,
-  ): SearchRewriteMetadata =>
-    createSearchRewriteMetadata({
-      ...metadataParams,
-      timings: {
-        ...timings,
-        totalMs: Date.now() - planningStartedAt,
-      },
-    });
-  const deterministicRewriteResult = createDeterministicSearchRewrite(
-    params.queryText,
-  );
-  const buildRewriteFailureFallback = (
-    error: unknown,
-    jevClassification?: JevSearchClassification,
-  ): SearchRewritePlanningResult => {
-    if (timings.providerMs == null) {
-      timings.providerMs =
-        Date.now() - (providerStartedAt ?? planningStartedAt);
-    }
-    const missingConfig = isMissingOpenRouterConfigError(error);
-    const warning: SearchRewriteWarning = missingConfig
-      ? "search_rewrite_unavailable"
-      : "search_rewrite_failed";
-    const status: SearchRewriteMetadata["status"] = missingConfig
-      ? "llm_unavailable_fallback"
-      : "llm_failed_fallback";
-    const failureReason = normalizeSearchError(error);
-
-    params.logger.warn(
-      "Search rewrite failed; falling back to deterministic query cleanup",
-      { error, failureReason },
-    );
-    if (!missingConfig) {
-      params.backendSentry.captureException(error, {
-        context: "search:rewrite-deterministic-fallback",
-        extras: { failureReason },
-      });
-    }
-
-    const normalizationStartedAt = Date.now();
-    const heuristicRewriteResult = applyRewriteIntentHeuristics(
-      params.queryText,
-      deterministicRewriteResult,
-    );
-    timings.normalizationMs = Date.now() - normalizationStartedAt;
-
-    return {
-      rewriteResult: heuristicRewriteResult,
-      plannerApplied: false,
-      ...(jevClassification ? { jevClassification } : {}),
-      metadata: createPlanningMetadata({
-        status,
-        warning,
-        originalQuery: params.queryText,
-        decision: params.decision,
-        failureReason,
-        cache: cacheDiagnostic,
-        heuristicRewriteResult,
-      }),
-    };
-  };
-  let cacheReadStartedAt: number | undefined;
-  let providerStartedAt: number | undefined;
-  let cacheWriteStartedAt: number | undefined;
-
-  let cacheDiagnostic: SearchRewriteCacheDiagnostic | undefined;
-  if (params.cache) {
-    cacheDiagnostic = {
-      status: "miss",
-      key: params.cache.key,
-    };
-    let cachedRewrite: CachedSearchRewriteEntry | null = null;
-    try {
-      cacheReadStartedAt = Date.now();
-      cachedRewrite = await params.cache.read();
-      timings.cacheReadMs = Date.now() - cacheReadStartedAt;
-    } catch (error) {
-      if (timings.cacheReadMs == null) {
-        timings.cacheReadMs =
-          Date.now() - (cacheReadStartedAt ?? planningStartedAt);
-      }
-      cacheDiagnostic = {
-        status: "read_failed",
-        key: params.cache.key,
-      };
-      params.logger.warn(
-        "Failed to read search rewrite cache; continuing with provider rewrite",
-        { error },
-      );
-      params.backendSentry.captureException(error, {
-        context: "search:rewrite-cache-read-fallback",
-        extras: {
-          userId: params.cache.userId,
-          cacheKey: params.cache.key,
-          searchMode: params.cache.searchMode,
-        },
-      });
-    }
-
-    if (cachedRewrite) {
-      const normalizedRewriteResult = normalizeSearchRewriteResult(
-        cachedRewrite.rewriteResult,
-      );
-      let jevClassification = cachedRewrite.jevClassification;
-      let expiresAt = cachedRewrite.expiresAt;
-      if (!jevClassification && params.classifyQuery) {
-        providerStartedAt = Date.now();
-        jevClassification = await params.classifyQuery();
-        const classificationMs = Date.now() - providerStartedAt;
-        timings.providerMs = classificationMs;
-        timings.classificationMs = classificationMs;
-        try {
-          cacheWriteStartedAt = Date.now();
-          expiresAt = await params.cache.write({
-            rewriteResult: normalizedRewriteResult,
-            jevClassification,
-          });
-          timings.cacheWriteMs = Date.now() - cacheWriteStartedAt;
-        } catch (error) {
-          if (timings.cacheWriteMs == null) {
-            timings.cacheWriteMs =
-              Date.now() - (cacheWriteStartedAt ?? planningStartedAt);
-          }
-          params.logger.warn(
-            "Failed to refresh search rewrite cache with Jev classification; continuing with cached rewrite",
-            { error },
-          );
-          params.backendSentry.captureException(error, {
-            context: "search:rewrite-cache-jev-backfill-fallback",
-            extras: {
-              userId: params.cache.userId,
-              cacheKey: params.cache.key,
-              searchMode: params.cache.searchMode,
-            },
-          });
-        }
-      }
-      const normalizationStartedAt = Date.now();
-      const heuristicRewriteResult = applyRewriteIntentHeuristics(
-        params.queryText,
-        normalizedRewriteResult,
-      );
-      timings.normalizationMs = Date.now() - normalizationStartedAt;
-
-      return {
-        rewriteResult: heuristicRewriteResult,
-        plannerApplied: true,
-        ...(jevClassification ? { jevClassification } : {}),
-        metadata: createPlanningMetadata({
-          status: "llm_succeeded",
-          originalQuery: params.queryText,
-          decision: {
-            ...params.decision,
-            effectiveAction: "rewrite",
-            ...(params.shouldRewriteQuery
-              ? {}
-              : { cacheHitPreventedSkip: true }),
-          },
-          cache: {
-            status: "hit",
-            key: params.cache.key,
-            expiresAt,
-          },
-          llmRewriteResult: cachedRewrite.rewriteResult,
-          normalizedRewriteResult,
-          heuristicRewriteResult,
-        }),
-      };
-    }
-  }
-
-  if (!params.shouldRewriteQuery) {
-    const normalizationStartedAt = Date.now();
-    const heuristicRewriteResult = applyRewriteIntentHeuristics(
-      params.queryText,
-      deterministicRewriteResult,
-    );
-    timings.normalizationMs = Date.now() - normalizationStartedAt;
-
-    return {
-      rewriteResult: heuristicRewriteResult,
-      plannerApplied: false,
-      metadata: createPlanningMetadata({
-        status: "not_requested",
-        originalQuery: params.queryText,
-        decision: params.decision,
-        cache: cacheDiagnostic,
-        heuristicRewriteResult,
-      }),
-    };
-  }
-
-  if (params.deferProviderRewriteOnCacheMiss) {
-    const normalizationStartedAt = Date.now();
-    const heuristicRewriteResult = applyRewriteIntentHeuristics(
-      params.queryText,
-      deterministicRewriteResult,
-    );
-    timings.normalizationMs = Date.now() - normalizationStartedAt;
-
-    return {
-      rewriteResult: heuristicRewriteResult,
-      plannerApplied: false,
-      metadata: createPlanningMetadata({
-        status: "not_requested",
-        originalQuery: params.queryText,
-        decision: {
-          ...params.decision,
-          effectiveAction: "skip",
-          retrievalFirst: true,
-        },
-        cache: cacheDiagnostic,
-        heuristicRewriteResult,
-      }),
-    };
-  }
-
-  if (typeof params.openRouter.rewriteSearchQuery === "function") {
-    const startedAt = Date.now();
-    providerStartedAt = startedAt;
-    const rewritePromise = Promise.resolve()
-      .then(() =>
-        params.openRouter.rewriteSearchQuery!(
-          params.queryText,
-          params.billingContext,
-        ),
-      )
-      .finally(() => {
-        timings.rewriteMs = Date.now() - startedAt;
-      });
-    const jevPromise = params.classifyQuery
-      ? Promise.resolve()
-          .then(() => params.classifyQuery!())
-          .finally(() => {
-            timings.classificationMs = Date.now() - startedAt;
-          })
-      : Promise.resolve(undefined);
-    const [rewriteOutcome, jevOutcome] = await Promise.allSettled([
-      rewritePromise,
-      jevPromise,
-    ]);
-    timings.providerMs = Date.now() - startedAt;
-    if (rewriteOutcome.status === "rejected") {
-      if (isAiBillingError(rewriteOutcome.reason)) {
-        throw rewriteOutcome.reason;
-      }
-      if (jevOutcome.status === "rejected") {
-        throw jevOutcome.reason;
-      }
-      return buildRewriteFailureFallback(
-        rewriteOutcome.reason,
-        jevOutcome.value,
-      );
-    }
-    if (jevOutcome.status === "rejected") {
-      throw jevOutcome.reason;
-    }
-
-    const { fallback: rewriteFallback, ...llmRewriteResult } =
-      rewriteOutcome.value;
-    if (rewriteFallback) {
-      const primaryFailureReason = normalizeSearchError(
-        rewriteFallback.primaryError,
-      );
-      params.logger.warn(
-        "Search rewrite primary model failed; succeeded with fallback model",
-        {
-          primaryModel: rewriteFallback.primaryModel,
-          fallbackModel: rewriteFallback.fallbackModel,
-          error: rewriteFallback.primaryError,
-          primaryFailureReason,
-        },
-      );
-      params.backendSentry.captureException(rewriteFallback.primaryError, {
-        context: "search:rewrite-model-fallback",
-        tags: {
-          degraded: "true",
-          primaryModel: rewriteFallback.primaryModel,
-          fallbackModel: rewriteFallback.fallbackModel,
-        },
-        extras: {
-          primaryModel: rewriteFallback.primaryModel,
-          fallbackModel: rewriteFallback.fallbackModel,
-          failureReason: primaryFailureReason,
-        },
-      });
-    }
-    const jevClassification = jevOutcome.value;
-    const normalizationStartedAt = Date.now();
-    const normalizedRewriteResult =
-      normalizeSearchRewriteResult(llmRewriteResult);
-    const heuristicRewriteResult = applyRewriteIntentHeuristics(
-      params.queryText,
-      normalizedRewriteResult,
-    );
-    timings.normalizationMs = Date.now() - normalizationStartedAt;
-    if (params.cache) {
-      try {
-        cacheWriteStartedAt = Date.now();
-        const expiresAt = await params.cache.write({
-          rewriteResult: normalizedRewriteResult,
-          jevClassification,
-        });
-        timings.cacheWriteMs = Date.now() - cacheWriteStartedAt;
-        cacheDiagnostic = {
-          status: cacheDiagnostic?.status ?? "miss",
-          key: params.cache.key,
-          expiresAt,
-        };
-      } catch (error) {
-        if (timings.cacheWriteMs == null) {
-          timings.cacheWriteMs =
-            Date.now() - (cacheWriteStartedAt ?? planningStartedAt);
-        }
-        cacheDiagnostic = {
-          status: "write_failed",
-          key: params.cache.key,
-        };
-        params.logger.warn(
-          "Failed to write search rewrite cache; continuing with uncached rewrite",
-          { error },
-        );
-        params.backendSentry.captureException(error, {
-          context: "search:rewrite-cache-write-fallback",
-          extras: {
-            userId: params.cache.userId,
-            cacheKey: params.cache.key,
-            searchMode: params.cache.searchMode,
-          },
-        });
-      }
-    }
-
-    return {
-      rewriteResult: heuristicRewriteResult,
-      plannerApplied: true,
-      ...(jevClassification ? { jevClassification } : {}),
-      metadata: createPlanningMetadata({
-        status: "llm_succeeded",
-        originalQuery: params.queryText,
-        decision: params.decision,
-        cache: cacheDiagnostic,
-        llmRewriteResult,
-        normalizedRewriteResult,
-        heuristicRewriteResult,
-      }),
-    };
-  }
-
-  if (typeof params.openRouter.translateQuery === "function") {
-    const startedAt = Date.now();
-    providerStartedAt = startedAt;
-    const translatePromise = Promise.resolve()
-      .then(() =>
-        params.openRouter.translateQuery!(
-          params.queryText,
-          params.billingContext,
-        ),
-      )
-      .finally(() => {
-        timings.rewriteMs = Date.now() - startedAt;
-      });
-    const jevPromise = params.classifyQuery
-      ? Promise.resolve()
-          .then(() => params.classifyQuery!())
-          .finally(() => {
-            timings.classificationMs = Date.now() - startedAt;
-          })
-      : Promise.resolve(undefined);
-    const [translateOutcome, jevOutcome] = await Promise.allSettled([
-      translatePromise,
-      jevPromise,
-    ]);
-    timings.providerMs = Date.now() - startedAt;
-    if (translateOutcome.status === "rejected") {
-      if (isAiBillingError(translateOutcome.reason)) {
-        throw translateOutcome.reason;
-      }
-      if (jevOutcome.status === "rejected") {
-        throw jevOutcome.reason;
-      }
-      return buildRewriteFailureFallback(
-        translateOutcome.reason,
-        jevOutcome.value,
-      );
-    }
-    if (jevOutcome.status === "rejected") {
-      throw jevOutcome.reason;
-    }
-
-    const legacyRewriteResult = {
-      embeddingQuery: translateOutcome.value,
-      detectedContentTypes: [],
-    };
-    const jevClassification = jevOutcome.value;
-    const normalizationStartedAt = Date.now();
-    const normalizedRewriteResult =
-      normalizeSearchRewriteResult(legacyRewriteResult);
-    const heuristicRewriteResult = applyRewriteIntentHeuristics(
-      params.queryText,
-      normalizedRewriteResult,
-    );
-    timings.normalizationMs = Date.now() - normalizationStartedAt;
-
-    return {
-      rewriteResult: heuristicRewriteResult,
-      plannerApplied: true,
-      ...(jevClassification ? { jevClassification } : {}),
-      metadata: createPlanningMetadata({
-        status: "legacy_translate_succeeded",
-        originalQuery: params.queryText,
-        decision: params.decision,
-        cache: cacheDiagnostic,
-        llmRewriteResult: legacyRewriteResult,
-        normalizedRewriteResult,
-        heuristicRewriteResult,
-      }),
-    };
-  }
-
-  const normalizationStartedAt = Date.now();
-  const heuristicRewriteResult = applyRewriteIntentHeuristics(
-    params.queryText,
-    deterministicRewriteResult,
-  );
-  timings.normalizationMs = Date.now() - normalizationStartedAt;
-
-  return {
-    rewriteResult: heuristicRewriteResult,
-    plannerApplied: false,
-    metadata: createPlanningMetadata({
-      status: "deterministic_only",
-      originalQuery: params.queryText,
-      decision: params.decision,
-      cache: cacheDiagnostic,
-      heuristicRewriteResult,
-    }),
-  };
 };
 
 export type HybridSearchInput = SearchContentInput;
