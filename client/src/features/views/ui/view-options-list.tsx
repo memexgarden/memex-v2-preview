@@ -14,8 +14,8 @@ import {
 import {
   ResourcePickerList,
   rowMatchesQuery,
-  type ResourcePickerRow,
 } from "@/features/resource-picker/ui";
+import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import type { ExtDependencies } from "@/types";
 import { ViewOptionsListLogic } from "./view-options-list-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";

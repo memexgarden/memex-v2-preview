@@ -6,7 +6,7 @@ import {
   type SearchResultCardOverrides,
   type SearchResultEntity,
 } from "@/ui-scripts/ui-capabilities";
-import type { DashboardViewType } from "@/features/dashboard/utils/get-dashboard-view-state";
+import type { DashboardViewType } from "@/features/dashboard/types";
 import { CommentIcon } from "@/features/icons";
 import type { ComponentProps } from "react";
 import type { Props } from "./notes-list-props";

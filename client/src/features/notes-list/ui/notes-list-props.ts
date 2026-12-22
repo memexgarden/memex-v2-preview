@@ -1,9 +1,9 @@
 import type { Content } from "@tiptap/react";
 import type { NotesListSourceContext, NotesSidebarSection } from "../types";
-import { type ExternalReferenceSearchRequest } from "../../editor/ui";
+import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { NamedEntityAssociation } from "@app/common/features/named-entities/types";
 import { type SearchLogicDependencies } from "@/ui-scripts/ui-capabilities";
-import type { DashboardViewType } from "@/features/dashboard/utils/get-dashboard-view-state";
+import type { DashboardViewType } from "@/features/dashboard/types";
 import type { NamedEntityFeedbackSubmitter } from "./named-entity-associations-panel";
 export interface Props {
   title?: string;

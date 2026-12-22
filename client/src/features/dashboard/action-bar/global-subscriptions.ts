@@ -4,7 +4,7 @@ import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
-} from "@/features/global-ui-state/ui/base-logic";
+} from "@/ui-scripts/content-entity-cache";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { DashboardActionBarProps } from "./logic";
 import {

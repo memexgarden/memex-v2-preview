@@ -1,6 +1,6 @@
 import type { useUIContext } from "@/ui-scripts/context-provider";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { type ExternalReferenceSearchRequest } from "../../editor/ui";
+import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import type { Props } from "./notes-list-props";
 
