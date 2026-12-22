@@ -1,12 +1,8 @@
 import { Effect } from "effect";
-import { chunkArray } from "@app/common/utils/chunk-array";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import type { OpenRouterServiceInterface } from "../../open-router/types";
-import type {
-  TypeSafeQuestion,
-  TypeSafeServiceInterface,
-} from "../../typesafe/services/types";
+import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
 import type {
   BackendLogicProps,
   FunctionHandlerDeps,
@@ -33,33 +29,36 @@ import {
   buildExtractionBatches,
   buildExtractionUnits,
   buildNamedEntityExtractionPlan,
-  stripCommonSourceTitleSuffix,
 } from "../utils/extraction-plan";
 import {
   dedupeNamedEntityMentions,
   extractNamedEntityBatch,
   isNamedEntityExtractionTimeoutError,
 } from "../utils/extract-named-entity-batch";
-
-const MAX_EXTRACTION_BATCH_CONCURRENCY = 100;
-const MAX_RESOLUTION_CONTEXT_CHARS = 1_200;
-const MAX_RESOLUTION_TITLE_CHARS = 200;
-const MAX_AMBIGUOUS_RESOLUTION_BATCH_SIZE = 12;
-import {
-  NAMED_ENTITY_RESOLUTION_GUIDANCE,
-  type AmbiguousCandidateResolution,
-  type AmbiguousCandidateResolutionRequest,
-  type NamedEntityCandidate,
-  type ResolverContext,
+import type {
+  AmbiguousCandidateResolution,
+  NamedEntityCandidate,
 } from "../utils/named-entities-resolution-types";
+import {
+  buildResolverContext,
+  resolveAmbiguousCandidateWithCache,
+  resolvePreloadedAmbiguousCandidates,
+  type NamedEntityEvaluator,
+} from "../utils/ambiguous-candidate-resolution";
+import {
+  addRuntimeCandidateAliases,
+  getCandidatesForMention,
+  loadCandidatesForMentions,
+} from "../utils/named-entity-candidates";
 import {
   clearNamedEntityAssociations,
   persistNamedEntityResolution,
   refreshUserNamedEntityRollupsForContent,
 } from "../utils/named-entities-persistence";
-import { truncateText } from "../utils/named-entities-helpers";
 
 export type { NamedEntityCandidate } from "../utils/named-entities-resolution-types";
+
+const MAX_EXTRACTION_BATCH_CONCURRENCY = 100;
 
 type NamedEntitiesLogicProps = BackendLogicProps<
   "namedEntities" | "namedEntitiesQdrant",
@@ -68,8 +67,6 @@ type NamedEntitiesLogicProps = BackendLogicProps<
   batchLimits: NamedEntityBatchLimits;
   createEvaluator: (userId: string) => TypeSafeServiceInterface;
 };
-
-type NamedEntityEvaluator = Pick<TypeSafeServiceInterface, "evaluate">;
 
 export class NamedEntitiesLogic
   extends Logic<NamedEntitiesLogicProps, Record<string, never>>
@@ -538,445 +535,6 @@ async function resolveNamedEntityMentions(params: {
     resolvedMentions,
     skippedMentions,
   };
-}
-
-async function loadCandidatesForMentions(params: {
-  storage: NamedEntitiesStorageInterface;
-  mentions: ExtractedMention[];
-}): Promise<Map<string, NamedEntityCandidate[]>> {
-  const lookupValues = Array.from(
-    new Set(
-      params.mentions.flatMap((mention) => [
-        normalizeNamedEntityText(mention.mentionText),
-        normalizeNamedEntityText(mention.canonicalNameGuess),
-      ]),
-    ),
-  ).filter((value) => value.length > 0);
-  const candidatesByLookup =
-    await params.storage.findCandidatesByAliases(lookupValues);
-
-  const candidatesByMentionKey = new Map<string, NamedEntityCandidate[]>();
-  for (const mention of params.mentions) {
-    const mentionLookup = normalizeNamedEntityText(mention.mentionText);
-    const canonicalLookup = normalizeNamedEntityText(
-      mention.canonicalNameGuess,
-    );
-    candidatesByMentionKey.set(
-      getMentionLookupKey(mention),
-      dedupeCandidates([
-        ...(candidatesByLookup.get(mentionLookup) ?? []),
-        ...(candidatesByLookup.get(canonicalLookup) ?? []),
-      ]),
-    );
-  }
-
-  return candidatesByMentionKey;
-}
-
-function getMentionLookupKey(mention: ExtractedMention): string {
-  return `${mention.unitId}:${normalizeNamedEntityText(mention.mentionText)}:${mention.kind}`;
-}
-
-function getCandidatesForMention(params: {
-  mention: ExtractedMention;
-  candidatesByMentionKey: Map<string, NamedEntityCandidate[]>;
-  runtimeCandidatesByLookup: Map<string, NamedEntityCandidate[]>;
-}): NamedEntityCandidate[] {
-  const mentionLookup = normalizeNamedEntityText(params.mention.mentionText);
-  const canonicalLookup = normalizeNamedEntityText(
-    params.mention.canonicalNameGuess,
-  );
-  return dedupeCandidates([
-    ...(params.candidatesByMentionKey.get(
-      getMentionLookupKey(params.mention),
-    ) ?? []),
-    ...(params.runtimeCandidatesByLookup.get(mentionLookup) ?? []),
-    ...(params.runtimeCandidatesByLookup.get(canonicalLookup) ?? []),
-  ]);
-}
-
-function addRuntimeCandidateAliases(params: {
-  runtimeCandidatesByLookup: Map<string, NamedEntityCandidate[]>;
-  candidate: NamedEntityCandidate;
-  aliases: string[];
-}): void {
-  for (const alias of params.aliases) {
-    const normalizedAlias = normalizeNamedEntityText(alias);
-    if (normalizedAlias.length === 0) {
-      continue;
-    }
-    const candidates =
-      params.runtimeCandidatesByLookup.get(normalizedAlias) ?? [];
-    if (!candidates.some((candidate) => candidate.id === params.candidate.id)) {
-      candidates.push(params.candidate);
-    }
-    params.runtimeCandidatesByLookup.set(normalizedAlias, candidates);
-  }
-}
-
-function dedupeCandidates(
-  candidates: NamedEntityCandidate[],
-): NamedEntityCandidate[] {
-  return [
-    ...new Map(
-      candidates.map((candidate) => [candidate.id, candidate]),
-    ).values(),
-  ];
-}
-
-async function resolvePreloadedAmbiguousCandidates(params: {
-  typeSafe: NamedEntityEvaluator;
-  contentRow: Record<string, unknown>;
-  mentions: ExtractedMention[];
-  unitsById: Map<string, ExtractionUnit>;
-  candidatesByMentionKey: Map<string, NamedEntityCandidate[]>;
-}): Promise<Map<string, AmbiguousCandidateResolution>> {
-  const requestsByCacheKey = new Map<
-    string,
-    AmbiguousCandidateResolutionRequest
-  >();
-  const requestKeysByCacheKey = new Map<string, string[]>();
-  for (const mention of params.mentions) {
-    const candidates =
-      params.candidatesByMentionKey.get(getMentionLookupKey(mention)) ?? [];
-    const sameKindCandidates = candidates.filter(
-      (candidate) => candidate.kind === mention.kind,
-    );
-    if (
-      candidates.length === 0 ||
-      (candidates.length === 1 && sameKindCandidates.length === 1)
-    ) {
-      continue;
-    }
-
-    const key = getAmbiguousResolutionRequestKey({
-      mention,
-      candidates,
-    });
-    const cacheKey = getAmbiguousResolutionCacheKey({ mention, candidates });
-    const requestKeys = requestKeysByCacheKey.get(cacheKey) ?? [];
-    requestKeys.push(key);
-    requestKeysByCacheKey.set(cacheKey, requestKeys);
-
-    if (requestsByCacheKey.has(cacheKey)) {
-      continue;
-    }
-    requestsByCacheKey.set(cacheKey, {
-      key,
-      mention,
-      context: buildResolverContext({
-        contentRow: params.contentRow,
-        unit: params.unitsById.get(mention.unitId),
-        mention,
-      }),
-      candidates,
-    });
-  }
-  const requests = [...requestsByCacheKey.values()];
-
-  const resolutions = new Map<string, AmbiguousCandidateResolution>();
-  for (const requestBatch of chunkArray(
-    requests,
-    MAX_AMBIGUOUS_RESOLUTION_BATCH_SIZE,
-  )) {
-    const batchResolutions = await resolveAmbiguousCandidatesBatch({
-      typeSafe: params.typeSafe,
-      requests: requestBatch,
-    });
-    for (const [key, resolution] of batchResolutions) {
-      const request = requestBatch.find((item) => item.key === key);
-      const cacheKey = request
-        ? getAmbiguousResolutionCacheKey({
-            mention: request.mention,
-            candidates: request.candidates,
-          })
-        : undefined;
-      const requestKeys =
-        cacheKey != null
-          ? (requestKeysByCacheKey.get(cacheKey) ?? [key])
-          : [key];
-      for (const requestKey of requestKeys) {
-        resolutions.set(requestKey, resolution);
-      }
-    }
-  }
-  return resolutions;
-}
-
-async function resolveAmbiguousCandidateWithCache(params: {
-  typeSafe: NamedEntityEvaluator;
-  mention: ExtractedMention;
-  context: ResolverContext;
-  candidates: NamedEntityCandidate[];
-  preloadedAmbiguousResolutions: Map<string, AmbiguousCandidateResolution>;
-  resolverDecisionCache: Map<string, AmbiguousCandidateResolution>;
-}): Promise<AmbiguousCandidateResolution> {
-  const requestKey = getAmbiguousResolutionRequestKey({
-    mention: params.mention,
-    candidates: params.candidates,
-  });
-  const preloadedResolution =
-    params.preloadedAmbiguousResolutions.get(requestKey);
-  if (preloadedResolution) {
-    rememberCacheableResolution({
-      cache: params.resolverDecisionCache,
-      mention: params.mention,
-      candidates: params.candidates,
-      resolution: preloadedResolution,
-    });
-    return preloadedResolution;
-  }
-
-  const cacheKey = getAmbiguousResolutionCacheKey({
-    mention: params.mention,
-    candidates: params.candidates,
-  });
-  const cachedResolution = params.resolverDecisionCache.get(cacheKey);
-  if (cachedResolution) {
-    return cachedResolution;
-  }
-
-  const resolution = await resolveAmbiguousCandidate({
-    typeSafe: params.typeSafe,
-    mention: params.mention,
-    context: params.context,
-    candidates: params.candidates,
-  });
-  rememberCacheableResolution({
-    cache: params.resolverDecisionCache,
-    mention: params.mention,
-    candidates: params.candidates,
-    resolution,
-  });
-  return resolution;
-}
-
-function rememberCacheableResolution(params: {
-  cache: Map<string, AmbiguousCandidateResolution>;
-  mention: ExtractedMention;
-  candidates: NamedEntityCandidate[];
-  resolution: AmbiguousCandidateResolution;
-}): void {
-  if (params.resolution.action !== "use_existing") {
-    return;
-  }
-  params.cache.set(
-    getAmbiguousResolutionCacheKey({
-      mention: params.mention,
-      candidates: params.candidates,
-    }),
-    params.resolution,
-  );
-}
-
-async function resolveAmbiguousCandidatesBatch(params: {
-  typeSafe: NamedEntityEvaluator;
-  requests: AmbiguousCandidateResolutionRequest[];
-}): Promise<Map<string, AmbiguousCandidateResolution>> {
-  const resolutions = new Map<string, AmbiguousCandidateResolution>();
-  if (params.requests.length === 0) {
-    return resolutions;
-  }
-
-  const questions: Record<
-    string,
-    Extract<TypeSafeQuestion, { type: "choice" }>
-  > = Object.fromEntries(
-    params.requests.map((request, index) => [
-      String(index),
-      {
-        type: "choice",
-        instructions: `Using resolutionGuidance and cases[${index}] in the JSON state, choose the safest resolution for this mention. Candidate IDs are existing entities; other choices are actions.`,
-        criteria: {
-          ...Object.fromEntries(
-            request.candidates.map((candidate) => [
-              candidate.id,
-              `Use existing named entity ${candidate.id}`,
-            ]),
-          ),
-          create_new:
-            "Create a distinct real-world entity not represented by any candidate.",
-          skip_ambiguous: "Skip because multiple identities remain plausible.",
-          skip_insufficient_context:
-            "Skip because the document gives too little context to identify or create an entity.",
-          skip_low_confidence:
-            "Skip because the proposed match or new entity is too uncertain.",
-        },
-      },
-    ]),
-  );
-  const response = await params.typeSafe.evaluate({
-    state: JSON.stringify({
-      resolutionGuidance: NAMED_ENTITY_RESOLUTION_GUIDANCE,
-      cases: params.requests.map((request) => ({
-        mention: request.mention,
-        contentContext: request.context,
-        candidates: request.candidates,
-      })),
-    }),
-    questions,
-  });
-
-  for (const [index, request] of params.requests.entries()) {
-    const answer = response.answers[String(index)];
-    if (!answer) {
-      throw new Error("Jev returned no named entity resolution");
-    }
-    resolutions.set(
-      request.key,
-      parseAmbiguousCandidateResolution({
-        choice: answer.choice,
-        candidates: request.candidates,
-      }),
-    );
-  }
-  return resolutions;
-}
-
-async function resolveAmbiguousCandidate(params: {
-  typeSafe: NamedEntityEvaluator;
-  mention: ExtractedMention;
-  context: ResolverContext;
-  candidates: NamedEntityCandidate[];
-}): Promise<AmbiguousCandidateResolution> {
-  const key = getAmbiguousResolutionRequestKey({
-    mention: params.mention,
-    candidates: params.candidates,
-  });
-  const resolutions = await resolveAmbiguousCandidatesBatch({
-    typeSafe: params.typeSafe,
-    requests: [
-      {
-        key,
-        mention: params.mention,
-        context: params.context,
-        candidates: params.candidates,
-      },
-    ],
-  });
-  const resolution = resolutions.get(key);
-  if (!resolution) {
-    throw new Error("Jev returned no named entity resolution");
-  }
-  return resolution;
-}
-
-function parseAmbiguousCandidateResolution(params: {
-  choice: string;
-  candidates: NamedEntityCandidate[];
-}): AmbiguousCandidateResolution {
-  const candidate = params.candidates.find((item) => item.id === params.choice);
-  if (candidate) {
-    return { action: "use_existing", candidate };
-  }
-  if (params.choice === "create_new") {
-    return { action: "create_new" };
-  }
-
-  const skipReason =
-    params.choice === "skip_insufficient_context"
-      ? "insufficient_context"
-      : params.choice === "skip_low_confidence"
-        ? "low_confidence"
-        : "ambiguous";
-  if (
-    params.choice !== "skip_ambiguous" &&
-    params.choice !== "skip_insufficient_context" &&
-    params.choice !== "skip_low_confidence"
-  ) {
-    throw new Error("Jev returned an invalid named entity resolution");
-  }
-  return {
-    action: "skip",
-    skipReason,
-    candidateNamedEntityIds: params.candidates.map((item) => item.id),
-  };
-}
-
-function getAmbiguousResolutionRequestKey(params: {
-  mention: ExtractedMention;
-  candidates: NamedEntityCandidate[];
-}): string {
-  return `${getMentionLookupKey(params.mention)}:${getCandidateSetKey(params.candidates)}`;
-}
-
-function getAmbiguousResolutionCacheKey(params: {
-  mention: ExtractedMention;
-  candidates: NamedEntityCandidate[];
-}): string {
-  return [
-    params.mention.unitId,
-    normalizeNamedEntityText(params.mention.mentionText),
-    normalizeNamedEntityText(params.mention.canonicalNameGuess),
-    params.mention.kind,
-    getCandidateSetKey(params.candidates),
-  ].join(":");
-}
-
-function getCandidateSetKey(candidates: NamedEntityCandidate[]): string {
-  return candidates
-    .map((candidate) => candidate.id)
-    .sort()
-    .join(",");
-}
-
-function buildResolverContext(params: {
-  contentRow: Record<string, unknown>;
-  unit: ExtractionUnit | undefined;
-  mention: ExtractedMention;
-}): ResolverContext {
-  const textAroundMention =
-    params.unit != null
-      ? buildTextAroundMention({
-          text: params.unit.text,
-          mentionText: params.mention.mentionText,
-        })
-      : undefined;
-
-  return {
-    contentTitle: getResolverContentTitle(params.contentRow),
-    textAroundMention,
-  };
-}
-
-function getResolverContentTitle(
-  contentRow: Record<string, unknown>,
-): string | undefined {
-  for (const key of ["title", "name", "source_title"]) {
-    const value = contentRow[key];
-    if (typeof value === "string" && value.trim().length > 0) {
-      const title =
-        key === "title"
-          ? stripCommonSourceTitleSuffix(value.trim())
-          : value.trim();
-      if (title.length > 0) {
-        return truncateText(title, MAX_RESOLUTION_TITLE_CHARS);
-      }
-    }
-  }
-  return undefined;
-}
-
-function buildTextAroundMention(params: {
-  text: string;
-  mentionText: string;
-}): string | undefined {
-  const normalizedText = params.text.toLocaleLowerCase();
-  const normalizedMention = params.mentionText.toLocaleLowerCase();
-  const index = normalizedText.indexOf(normalizedMention);
-  if (index === -1) {
-    return undefined;
-  }
-
-  const contextRadius = Math.floor(MAX_RESOLUTION_CONTEXT_CHARS / 2);
-  const start = Math.max(0, index - contextRadius);
-  const end = Math.min(
-    params.text.length,
-    index + params.mentionText.length + contextRadius,
-  );
-  const prefix = start > 0 ? "...\n" : "";
-  const suffix = end < params.text.length ? "\n..." : "";
-  return `${prefix}${params.text.slice(start, end)}${suffix}`;
 }
 
 async function findOrCreateNamedEntityByPrimaryAlias(params: {
