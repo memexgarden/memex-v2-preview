@@ -260,6 +260,27 @@ describe("search rewrite", () => {
     },
   );
 
+  it("does not ask again when the primary model is the fallback model", async () => {
+    const calls = stubFetch(new Error("first"));
+    const direct = new OpenRouterService({
+      apiKey: "key",
+      chatCompletionsUrl: CHAT_URL,
+      queryRewriteModel: "google/gemini-2.5-flash-lite",
+    });
+    await expect(
+      Effect.runPromise(direct.rewriteSearchQuery("query", billing)),
+    ).rejects.toThrow(/^first$/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("asks no model without an API key", async () => {
+    const calls = stubFetch();
+    await expect(
+      Effect.runPromise(service("").rewriteSearchQuery("query", billing)),
+    ).rejects.toThrow(/^OpenRouter API key is required/);
+    expect(calls).toHaveLength(0);
+  });
+
   it("reports both failures", async () => {
     stubFetch(new Error("first"), new Error("second"));
     await expect(
@@ -278,13 +299,16 @@ describe("decisions", () => {
     questions: { fits: { type: "noul", instructions: "Does it fit?" } },
   } as const;
 
-  it("maps the token counts and keeps the generation", async () => {
+  it.each([
+    { input_tokens: 4, output_tokens: 2 },
+    { prompt_tokens: 4, completion_tokens: 2 },
+  ])("maps the token counts %o and keeps the generation", async (usage) => {
     const calls = stubFetch(
       Response.json({
         id: "gen-9",
         model: "test/decider",
         answers: { fits: { type: "noul", noul: 0.75 } },
-        usage: { input_tokens: 4, output_tokens: 2 },
+        usage,
       }),
     );
     const result = await Effect.runPromise(

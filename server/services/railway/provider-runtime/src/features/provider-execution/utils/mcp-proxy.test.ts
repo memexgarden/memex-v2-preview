@@ -187,7 +187,11 @@ describe("ExecutionMcpProxy access", () => {
       ).status,
     ).toBe(400);
     expect((await send("{")).status).toBe(400);
-    expect((await send("x".repeat(1024 * 1024 + 1))).status).toBe(413);
+    const tooLarge = "x".repeat(1024 * 1024 + 1);
+    expect((await send(tooLarge)).status).toBe(413);
+    // A streamed body has no content length.
+    const streamed = { body: new Blob([tooLarge]).stream(), duplex: "half" };
+    expect((await send("", streamed as RequestInit)).status).toBe(413);
     expect((await send([SOURCE_CALL])).status).toBe(400);
     expect(upstreamFetch).not.toHaveBeenCalled();
   });

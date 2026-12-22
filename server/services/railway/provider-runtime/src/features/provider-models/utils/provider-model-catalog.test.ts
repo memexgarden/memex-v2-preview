@@ -523,7 +523,7 @@ describe("Kimi, Qwen, Grok and Muse models", () => {
   it("reports the output of a failed Grok command", async () => {
     const { catalog } = createCatalog({
       prints: {
-        lines: [{ channel: "stderr", line: "no account" }],
+        lines: [{ channel: "stderr", line: "no account for grok-a" }],
         exitCode: 2,
       },
     });
@@ -533,7 +533,7 @@ describe("Kimi, Qwen, Grok and Muse models", () => {
         connection: connection("grok", "api_key"),
         credential: "xai-key",
       }),
-    ).rejects.toThrow(/^no account$/);
+    ).rejects.toThrow(/^no account for grok-a$/);
   });
 
   it("reads the Muse models from its session host", async () => {

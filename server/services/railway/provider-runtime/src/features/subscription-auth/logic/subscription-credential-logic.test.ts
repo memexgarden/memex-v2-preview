@@ -43,6 +43,8 @@ function claudeFile(refreshToken: string, expiresAt: number): string {
 class ConnectionRow {
   stored: AiRuntimeConnectionCredential;
   readonly writes: UpdateSubscriptionAuthWorkParams[] = [];
+  /** All write calls, also those that the version check refused. */
+  attempts = 0;
   /** Another runtime holds the claim for this many claim attempts. */
   heldClaims = 0;
   released: string[] = [];
@@ -101,6 +103,7 @@ class ConnectionRow {
   updateSubscriptionAuthWork = async (
     params: UpdateSubscriptionAuthWorkParams,
   ): Promise<number> => {
+    this.attempts += 1;
     this.beforeWrite?.();
     this.beforeWrite = undefined;
     if (params.expectedVersion !== this.stored.credentialVersion) return -1;
@@ -456,6 +459,7 @@ describe("acquire", () => {
     await lease.close();
 
     expect(row.writes).toEqual([]);
+    expect(row.attempts).toBe(1);
     expect(lease.signal.aborted).toBe(false);
   });
 
