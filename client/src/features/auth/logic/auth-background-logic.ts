@@ -15,10 +15,7 @@ import type {
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
-import type {
-  PageUserProfile,
-  UserSettings,
-} from "@app/common/features/users/types";
+import type { UserSettings } from "@app/common/features/users/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
@@ -61,6 +58,18 @@ import {
 } from "../utils/extension-session-link-navigation";
 import type { AuthBrowserWindow } from "../services/types";
 import { getApiUrl } from "@/setup/api-url";
+import {
+  getClientTimeZone,
+  isDeletedAccountError,
+  isLinkableAuthUser,
+  isRecentlyCreatedAuthUser,
+  isWebAuthCallbackRoute,
+} from "../utils/auth-user-checks";
+import {
+  areUserEntitlementsEquivalent,
+  isCacheableUser,
+  mapPageProfileToUserDoc,
+} from "../utils/current-user-profile";
 import { normalizeTwitterClaimDashboardNotice } from "../utils/twitter-claim-mismatch-notice";
 declare const self: ServiceWorkerGlobalScope;
 export class AuthBackgroundLogic extends LogicWithRPC<
@@ -75,7 +84,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   private static USER_HYDRATION_TIMEOUT_MS = 15000;
   private static USER_DOC_RETRY_ATTEMPTS = 8;
   private static USER_DOC_RETRY_INTERVAL_MS = 250;
-  private static RECENT_SIGNUP_INFERENCE_WINDOW_MS = 60_000;
   private pendingOAuthResolvable: Resolvable<{
     isNewUser?: boolean;
   } | void> | null = null;
@@ -107,7 +115,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
           uid: options.userId,
         }
       : await this.deps.services.auth.getCurrentUser();
-    const clientTimeZone = options?.clientTimeZone ?? this.getClientTimeZone();
+    const clientTimeZone = options?.clientTimeZone ?? getClientTimeZone();
     const result =
       await this.deps.services.cloudFunctions.call<InitializeUserFunctionOutput>(
         "initialize-user",
@@ -251,7 +259,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       const refreshedSession = await services.auth
         .refreshIdToken()
         .catch(() => null);
-      const isNewUser = this.isRecentlyCreatedAuthUser(authUser);
+      const isNewUser = isRecentlyCreatedAuthUser(authUser);
       if (!options?.skipUserInitialization) {
         await this.runExplicitUserInitialization({
           userId: authUser.uid,
@@ -318,9 +326,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       });
     }
     const authUser = providerAuthUser;
-    const isNewUser = authUser
-      ? this.isRecentlyCreatedAuthUser(authUser)
-      : false;
+    const isNewUser = authUser ? isRecentlyCreatedAuthUser(authUser) : false;
     const user = await this.handleAuthUserUpdate(authUser);
     if (authUser && !user) {
       throw new Error(
@@ -679,115 +685,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
     this.registerCleanup(unsubscribe);
   }
-  private mapPageProfileToUserDoc(authUser: AuthUser): UserDoc {
-    const pageProfile = this.currentPageProfile;
-    const existingUser =
-      this.currentUser?.id === authUser.uid ? this.currentUser : null;
-    const user: UserDoc = {
-      ...(existingUser ?? {}),
-      id: pageProfile?.userId ?? authUser.uid,
-      created_at:
-        existingUser?.created_at ??
-        (authUser.created_at ? new Date(authUser.created_at).getTime() : 0),
-      updated_at: pageProfile?.updated_at ?? Date.now(),
-      email: authUser.email ?? existingUser?.email ?? "",
-      name:
-        pageProfile?.name !== undefined
-          ? pageProfile.name
-          : (existingUser?.name ?? authUser.displayName ?? null),
-      picture: authUser.photoURL ?? existingUser?.picture ?? null,
-      featurebaseJwtToken:
-        pageProfile?.featurebaseJwtToken !== undefined
-          ? (pageProfile.featurebaseJwtToken ?? "")
-          : (existingUser?.featurebaseJwtToken ?? ""),
-      featurebaseSignedUp:
-        pageProfile?.featurebaseSignedUp ??
-        existingUser?.featurebaseSignedUp ??
-        false,
-      betaChannel:
-        pageProfile?.betaChannel ?? existingUser?.betaChannel ?? false,
-      isAdmin: pageProfile?.isAdmin ?? existingUser?.isAdmin ?? false,
-      settings:
-        pageProfile?.settings !== undefined
-          ? pageProfile.settings
-          : existingUser?.settings,
-      entitlements:
-        pageProfile?.entitlements !== undefined
-          ? (pageProfile.entitlements ?? undefined)
-          : existingUser?.entitlements,
-      onboardingPath:
-        pageProfile?.onboardingPath ?? existingUser?.onboardingPath,
-    };
-    if (pageProfile?.likelyTimeZone !== undefined) {
-      user.likelyTimeZone = pageProfile.likelyTimeZone;
-    }
-    if (pageProfile?.likelyTimeZoneSource !== undefined) {
-      user.likelyTimeZoneSource = pageProfile.likelyTimeZoneSource;
-    }
-    if (pageProfile?.signupIpAddress !== undefined) {
-      user.signupIpAddress = pageProfile.signupIpAddress;
-    }
-    if (pageProfile?.signupIpAddressSource !== undefined) {
-      user.signupIpAddressSource = pageProfile.signupIpAddressSource;
-    }
-    if (pageProfile?.bio !== undefined) {
-      user.bio = pageProfile.bio;
-    }
-    if (pageProfile?.memexHandle !== undefined) {
-      user.memexHandle = pageProfile.memexHandle;
-    }
-    if (pageProfile?.socialLinks !== undefined) {
-      user.socialLinks = pageProfile.socialLinks;
-    }
-    if (pageProfile?.twitterUserId !== undefined) {
-      user.twitterUserId = pageProfile.twitterUserId;
-    }
-    if (pageProfile?.twitterHandle !== undefined) {
-      user.twitterHandle = pageProfile.twitterHandle;
-    }
-    if (pageProfile?.twitterProfile !== undefined) {
-      user.twitterProfile = pageProfile.twitterProfile;
-    }
-    return user;
-  }
-  private currentPageProfile: PageUserProfile | null = null;
-  private isCacheableUser(value: unknown): value is UserDoc {
-    if (!value || typeof value !== "object") {
-      return false;
-    }
-    const record = value as Partial<UserDoc>;
-    return (
-      typeof record.id === "string" &&
-      typeof record.updated_at === "number" &&
-      Number.isFinite(record.updated_at)
-    );
-  }
   private setCurrentUserCache(user: UserDoc | null): void {
     this.currentUser = user;
-    this.currentPageProfile = user
-      ? {
-          userId: user.id,
-          updated_at: user.updated_at,
-          name: user.name,
-          bio: user.bio,
-          memexHandle: user.memexHandle,
-          socialLinks: user.socialLinks,
-          twitterUserId: user.twitterUserId,
-          twitterHandle: user.twitterHandle,
-          twitterProfile: user.twitterProfile,
-          entitlements: user.entitlements ?? null,
-          settings: user.settings,
-          featurebaseJwtToken: user.featurebaseJwtToken,
-          featurebaseSignedUp: user.featurebaseSignedUp,
-          betaChannel: user.betaChannel,
-          isAdmin: user.isAdmin,
-          likelyTimeZone: user.likelyTimeZone,
-          likelyTimeZoneSource: user.likelyTimeZoneSource,
-          signupIpAddress: user.signupIpAddress,
-          signupIpAddressSource: user.signupIpAddressSource,
-          onboardingPath: user.onboardingPath,
-        }
-      : null;
     this.lastHydratedAuthUserId = user?.id ?? null;
   }
   private async persistCurrentUserCache(): Promise<void> {
@@ -810,7 +709,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     const cached = await this.currentUserCacheStorage.get().catch(() => null);
     if (
       !cached ||
-      !this.isCacheableUser(cached.user) ||
+      !isCacheableUser(cached.user) ||
       cached.user.id !== authUser.uid
     ) {
       return null;
@@ -861,7 +760,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       return true;
     }
     if (
-      !this.areUserEntitlementsEquivalent(
+      !areUserEntitlementsEquivalent(
         user.entitlements ?? null,
         currentEntitlements,
       )
@@ -871,23 +770,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return (
       version.updated_at > user.updated_at ||
       version.betaChannel !== (user.betaChannel === true)
-    );
-  }
-  private areUserEntitlementsEquivalent(
-    previous: UsageEntitlement | null,
-    next: UsageEntitlement | null,
-  ): boolean {
-    if (!previous || !next) {
-      return previous === next;
-    }
-    return (
-      previous.updatedAt === next.updatedAt &&
-      previous.status === next.status &&
-      previous.currentPlanId === next.currentPlanId &&
-      previous.usageBalancePaygMicros === next.usageBalancePaygMicros &&
-      previous.usageBalanceSubscriptionMicros ===
-        next.usageBalanceSubscriptionMicros &&
-      previous.lemonsqueezyId === next.lemonsqueezyId
     );
   }
   private revalidateCurrentUserInBackground(
@@ -951,8 +833,11 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         if (pageProfile.userId !== authUser.uid) {
           return null;
         }
-        this.currentPageProfile = pageProfile;
-        return this.mapPageProfileToUserDoc(authUser);
+        return mapPageProfileToUserDoc({
+          authUser,
+          pageProfile,
+          currentUser: this.currentUser,
+        });
       },
     );
   }
@@ -995,64 +880,15 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       }
     }
   }
-  private getErrorMessage(error: unknown): string {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    if (typeof error === "string") {
-      return error;
-    }
-    if (!error || typeof error !== "object") {
-      return "";
-    }
-    const message = (
-      error as {
-        message?: unknown;
-      }
-    ).message;
-    return typeof message === "string" ? message : "";
-  }
-  private getClientTimeZone(): string | null {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-    } catch {
-      return null;
-    }
-  }
-  private isRecentlyCreatedAuthUser(authUser: AuthUser): boolean {
-    if (!authUser.created_at) {
-      return false;
-    }
-    const creationTime = new Date(authUser.created_at).getTime();
-    return (
-      Number.isFinite(creationTime) &&
-      Date.now() - creationTime <
-        AuthBackgroundLogic.RECENT_SIGNUP_INFERENCE_WINDOW_MS
-    );
-  }
-  private shouldClearDeletedAccountSession(error: unknown): boolean {
-    const normalizedMessage = this.getErrorMessage(error).toLowerCase();
-    return (
-      normalizedMessage.includes("user not found") &&
-      (normalizedMessage.includes("initialize-user") ||
-        normalizedMessage.includes("failed to get user"))
-    );
-  }
   private async clearDeletedAccountSessionIfNeeded(
     error: unknown,
   ): Promise<boolean> {
-    if (!this.shouldClearDeletedAccountSession(error)) {
+    if (!isDeletedAccountError(error)) {
       return false;
     }
     await this.clearCurrentUserCache();
     await this.deps.services.auth.signOut();
     return true;
-  }
-  private isWebAuthCallbackRoute(): boolean {
-    if (!this.deps.isWebApp || typeof window === "undefined") {
-      return false;
-    }
-    return /^\/auth\/?$/.test(window.location.pathname);
   }
   private async handleAuthUserUpdate(authUser: AuthUser | null) {
     const nextAuthUserId = authUser?.uid ?? null;
@@ -1075,7 +911,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     const hydration = (async (): Promise<UserDoc | null> => {
       const webSubscriptionProviderId =
         authUser &&
-        this.isWebAuthCallbackRoute() &&
+        isWebAuthCallbackRoute(this.deps.isWebApp) &&
         (authUser.providerId === "chatgpt" ||
           authUser.providerId === "claude" ||
           authUser.providerId === "grok")
@@ -1119,7 +955,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
           if (pendingInitialization) {
             await pendingInitialization;
           } else if (
-            this.isWebAuthCallbackRoute() &&
+            isWebAuthCallbackRoute(this.deps.isWebApp) &&
             !webSubscriptionProviderId
           ) {
             const session = await this.deps.services.auth
@@ -1142,7 +978,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
             }
           }
           if (user) {
-            const isNewUser = this.isRecentlyCreatedAuthUser(authUser);
+            const isNewUser = isRecentlyCreatedAuthUser(authUser);
             await this.handleNewUserRedirection({
               isNewUser,
               user,
@@ -1245,7 +1081,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
    */
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
     const authUser = await this.getCurrentAuthUser();
-    if (!authUser || this.isWebAuthCallbackRoute()) {
+    if (!authUser || isWebAuthCallbackRoute(this.deps.isWebApp)) {
       return null;
     }
 
@@ -1261,8 +1097,11 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       ) {
         return null;
       }
-      this.currentPageProfile = bundle.profile;
-      const user = this.mapPageProfileToUserDoc(authUser);
+      const user = mapPageProfileToUserDoc({
+        authUser,
+        pageProfile: bundle.profile,
+        currentUser: this.currentUser,
+      });
       this.setCurrentUserCache(user);
       if (JSON.stringify(previousUser) !== JSON.stringify(user)) {
         await this.persistCurrentUserCache();
@@ -1323,7 +1162,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
    */
   async readCachedCurrentUserForBoot(): Promise<UserDoc | null> {
     const cached = await this.currentUserCacheStorage.get();
-    return cached && this.isCacheableUser(cached.user) ? cached.user : null;
+    return cached && isCacheableUser(cached.user) ? cached.user : null;
   }
   async getCachedCurrentUser(): Promise<UserDoc | null> {
     if (this.pendingHydration != null) {
@@ -1661,7 +1500,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     password: string,
     method: "login" | "signup",
   ) {
-    const clientTimeZone = this.getClientTimeZone();
+    const clientTimeZone = getClientTimeZone();
     const authUser = await this.deps.services.auth.authWithEmailAndPassword(
       email,
       password,
@@ -1675,10 +1514,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   private async finishEmailPasswordSignIn(
     authUser: AuthUser & { accessToken?: string },
     method: "login" | "signup",
-    clientTimeZone = this.getClientTimeZone(),
+    clientTimeZone = getClientTimeZone(),
   ) {
     const isNewUser =
-      method === "signup" || this.isRecentlyCreatedAuthUser(authUser);
+      method === "signup" || isRecentlyCreatedAuthUser(authUser);
     await this.runExplicitUserInitialization({
       userId: authUser.uid,
       accessToken: authUser.accessToken ?? undefined,
@@ -1797,7 +1636,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     if (!authUser?.isAnonymous) {
       throw new Error("Current user is not anonymous");
     }
-    const clientTimeZone = this.getClientTimeZone();
+    const clientTimeZone = getClientTimeZone();
     const convertedAuthUser =
       await this.deps.services.auth.convertAnonymousUserWithEmailAndPassword(
         email,
@@ -1904,7 +1743,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     }
     try {
       const authUser = await this.deps.services.auth.getCurrentUser();
-      if (authUser && this.isLinkableAuthUser(authUser)) {
+      if (authUser && isLinkableAuthUser(authUser)) {
         await this.deps.services.auth.unlinkExtensionSession();
       }
     } catch (error) {
@@ -1928,7 +1767,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     const { services } = this.deps;
     try {
       const authUser = await services.auth.loginWithOAuth(providerId, payload);
-      const isNewUser = this.isRecentlyCreatedAuthUser(authUser);
+      const isNewUser = isRecentlyCreatedAuthUser(authUser);
       await this.runExplicitUserInitialization({
         userId: authUser.uid,
         accessToken: authUser.accessToken ?? undefined,
@@ -2167,9 +2006,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       ? "extension"
       : null;
   }
-  private isLinkableAuthUser(user: AuthUser): boolean {
-    return !user.isAnonymous && !isDemoUserId(user.uid);
-  }
   // The web app and the extension sign each other in through the
   // instance's sign-in link (see extension-session-link in common).
   private async setupExtensionSessionLink(): Promise<void> {
@@ -2296,7 +2132,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         (await this.deps.extensionSessionLinkStorage.getLinkedSessionId())
       ) {
         const authUser = await auth.getCurrentUser();
-        if (authUser && this.isLinkableAuthUser(authUser)) {
+        if (authUser && isLinkableAuthUser(authUser)) {
           await auth.linkExtensionSession();
         }
         await this.deps.extensionSessionLinkStorage.setLinkedSessionId(
@@ -2305,7 +2141,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         if (
           this.getExtensionSessionLinkSide() === "extension" &&
           authUser &&
-          this.isLinkableAuthUser(authUser)
+          isLinkableAuthUser(authUser)
         ) {
           await this.handoffExtensionOnboardingTabsAfterExtensionSignIn();
         }
