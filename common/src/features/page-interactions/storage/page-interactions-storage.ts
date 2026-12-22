@@ -1,194 +1,38 @@
-import type { Effect } from "effect";
-import { getPersonalPageStatusEffect } from "./personal-page-status";
-import type {
-  ContentEntity,
-  SelectorEntity,
-} from "@app/common/features/page-interactions/types";
 import type { SearchRetrievalExecutor } from "../types";
 import type {
   CreateParams,
   CommonStorageModuleDeps,
 } from "@app/common/storage/types";
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import { generateUUID } from "../../../utils/generate-uuid";
-import { asContentEntity } from "../utils/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
-import {
-  lookupUserLibraryRowByAnyId,
-  resolveContentEntityIdForUser,
-  findLibraryEntryId,
-  findContentEntityId,
-  getUserLibraryEntryIdForContentId,
-  getUserContentIdForLibraryEntryId,
-} from "./library-entry-lookup-storage";
-import {
-  getNamedEntityFilterOptions,
-  getWebDomainFilterOptions,
-  getContentIdsForNamedEntityFilter,
-  getNamedEntityAssociationsForContent,
-  submitNamedEntityFeedback,
-  resolveNamedEntityScopedContentEntityIds,
-} from "./named-entity-storage";
-import {
-  getCanonicalTagsForContentIds,
-  getContentEntitiesByIds,
-  getDirectContentEntitiesByIds,
-  getNonPrivateContentEntitiesByIds,
-} from "./content-entity-query-storage";
-import {
-  findOrdinaryTagByName,
-  findOrdinaryTagsByNames,
-  createTagEntity,
-  upsertExternalTagEntity,
-  deleteTagEntity,
-  updateTagEntity,
-} from "./tag-storage";
-import {
-  getSpecialTagByType,
-  getOrCreateSpecialTagByType,
-  getSpecialTagTypeMapByIds,
-  getTagEntities,
-  getTagIdsByName,
-  getAllTagsSortedByLastUsed,
-  getAllTagEntities,
-  getPageTagsByLibraryId,
-} from "./tag-query-storage";
-import {
-  addTagRelationship,
-  addTagToContentEntity,
-  addTagToLibraryEntry,
-  removeTagFromContentEntity,
-  removeTagFromLibraryEntry,
-  deleteTagRelationship,
-} from "./tag-relationship-storage";
-import {
-  getAutoTaggingRules,
-  getAutoTaggingRulesForTagIds,
-  createAutoTaggingRuleEntity,
-  updateAutoTaggingRuleEntity,
-  deleteAutoTaggingRuleEntity,
-} from "./auto-tagging-rule-storage";
-import {
-  findPageEntityByNormalizedUrl,
-  findPageEntityByExternalId,
-  findPdfContentEntityIdByFingerprint,
-  findContentInUserLibraryByExternalId,
-  getPageInfo,
-} from "./external-id-lookup-storage";
-import {
-  getContentEntities,
-  getLatestContentEntities,
-  listContentEntitiesForChunkBackfill,
-  getContentEntityByExternalId,
-  getContentEntityByUserLibraryId,
-  getYoutubeTranscriptByExternalId,
-} from "./content-entity-listing-storage";
-import {
-  createContentEntity,
-  getContentEntityOwnershipForSave,
-  lookupContentEntityIdForSave,
-  updateContentEntityMetadataRecord,
-  createUserLibraryEntry,
-  updateContentEntity,
-  getContentEntityMetadataForPatch,
-  updateContentEntityMetadataPatch,
-  patchContentEntityMediaEntry,
-  setContentEntityMetadataStatus,
-  upsertContentEntityRelationshipRow,
-} from "./content-entity-write-storage";
-import {
-  upsertSelectorRecord,
-  updateSelectorRecord,
-  setUserSelectorColor,
-  deleteSelectorOutgoingRelationships,
-  writeSelectorTargetRelationship,
-  selectorToMetadata,
-  getGlobalSelectorsForExternalId,
-  getSelectorsByEntityIds,
-} from "./selector-storage";
-import {
-  getUserOwnedAnnotationIdsForPage,
-  getUserOwnedSelectorIdsForDeletedAnnotations,
-  deleteUserLibraryLinksForContentIds,
-  deleteRelationshipsForContentIds,
-  deleteRelationshipsBySourceId,
-  deleteRelationshipsByTargetId,
-  deleteUserOwnedContentEntityRows,
-  deletePageContentAndLibraryLink,
-  getUserOwnedSelectorIdsReferencedByAnnotation,
-  getSelectorIdsWithNoNonAnchorReferences,
-} from "./content-deletion-storage";
-import {
-  getSearchChunkContexts,
-  getSearchChunkMatchContexts,
-  getPreferredSummaryChunkContext,
-} from "./search-chunk-context-storage";
-import { getAgentSourceContentBlocks } from "./agent-source-storage";
-import {
-  savePdfDocumentData,
-  getPdfDocumentData,
-  getPdfSearchSnippets,
-} from "./pdf-document-storage";
-import {
-  listFailedUrlInboxEntries,
-  upsertFailedUrlInboxEntry,
-  deleteFailedUrlInboxEntry,
-  deleteFailedUrlInboxEntryByNormalizedUrl,
-  getFailedUrlInboxEntrySavePayload,
-} from "./failed-url-inbox-storage";
-import {
-  getSaveContentBulkImportProgress,
-  getActiveContentProcessingRequestIdForContentEntity,
-  getContentProcessingAiConnectionUnavailable,
-  getContentProcessingWaitStatus,
-  getContentProcessingTranscriptionProgress,
-} from "./content-processing-status-storage";
-import {
-  getCurrentUserPageAnnotations,
-  getPageAnnotationsForServiceUser,
-  getSocialPageAnnotations,
-  getAnnotationRelationshipContext,
-} from "./page-annotation-storage";
-import {
-  getNotesWithReferencesForLibraryEntry,
-  getAnnotationRepliesForLibraryEntry,
-} from "./library-note-storage";
-import {
-  getReferencesForUserLibraryEntry,
-  getReferencedContentForUserLibraryEntry,
-  getAnnotationRelationshipsForContentIds,
-} from "./annotation-relationship-storage";
-import {
-  getChatThreadsForContentId,
-  getAIChatContextReferencesForEntityIds,
-} from "./chat-thread-storage";
-import {
-  loadSearchResultNotePresence,
-  loadDirectSearchAnnotationReferences,
-  loadDirectSearchResultNoteReferences,
-} from "./search-annotation-storage";
-import {
-  loadSearchRelatedAnnotationsForResults,
-  loadSearchAnnotationRelatedEntities,
-  loadSearchExtraEntities,
-} from "./search-related-annotation-storage";
-import type { OperationArgs } from "./types";
-import {
-  getScopedNamedEntityIds,
-  getNamedEntityQueryCandidates,
-} from "./content-search-storage";
-import {
-  lexicalSearch,
-  hybridSearch,
-  hybridSearchWithScores,
-} from "./content-search-storage";
-import {
-  setAnnotationPrivate,
-  updateAnnotationEntity,
-  createReferenceBetweenUserLibraryEntries,
-  createReferenceBetweenUserLibraryEntriesByContentId,
-} from "./annotation-write-storage";
-import { saveAnnotationWithRelationships } from "./annotation-save-storage";
+import * as libraryEntries from "./library-entry-lookup-storage";
+import * as namedEntities from "./named-entity-storage";
+import * as entityQueries from "./content-entity-query-storage";
+import * as tags from "./tag-storage";
+import * as tagQueries from "./tag-query-storage";
+import * as tagLinks from "./tag-relationship-storage";
+import * as autoTagging from "./auto-tagging-rule-storage";
+import * as externalIds from "./external-id-lookup-storage";
+import * as listing from "./content-entity-listing-storage";
+import * as entityWrites from "./content-entity-write-storage";
+import * as selectors from "./selector-storage";
+import * as deletion from "./content-deletion-storage";
+import * as chunkContexts from "./search-chunk-context-storage";
+import * as agentSources from "./agent-source-storage";
+import * as pdfDocuments from "./pdf-document-storage";
+import * as failedUrls from "./failed-url-inbox-storage";
+import * as processing from "./content-processing-status-storage";
+import * as pageAnnotations from "./page-annotation-storage";
+import * as libraryNotes from "./library-note-storage";
+import * as annotationLinks from "./annotation-relationship-storage";
+import * as chatThreads from "./chat-thread-storage";
+import * as searchAnnotations from "./search-annotation-storage";
+import * as relatedAnnotations from "./search-related-annotation-storage";
+import type { OperationArgs as Args, WorkflowEntrypoints } from "./types";
+import * as contentSearch from "./content-search-storage";
+import * as annotationWrites from "./annotation-write-storage";
+import * as annotationSave from "./annotation-save-storage";
+import { generateContentId, generateTagId } from "../utils/generate-entity-id";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -210,25 +54,26 @@ export class PageInteractionsStorage {
     private readonly searchRetrievalExecutor?: SearchRetrievalExecutor,
   ) {}
 
-  private withDb<Args extends unknown[], Result>(
-    operation: (db: CommonDataClient, ...args: Args) => Result,
-  ): (...args: Args) => Result {
-    return (...args) => operation(this.deps.storage, ...args);
+  private get client() {
+    return this.deps.storage;
   }
 
-  private withSearchRetrieval<Args extends unknown[], Result>(
+  private withDb<Rest extends unknown[], Result>(
+    operation: (db: CommonDataClient, ...args: Rest) => Result,
+  ): (...args: Rest) => Result {
+    return (...args) => operation(this.client, ...args);
+  }
+
+  private withSearchRetrieval<Rest extends unknown[], Result>(
     operation: (
-      deps: {
-        db: CommonDataClient;
-        searchRetrievalExecutor?: SearchRetrievalExecutor;
-      },
-      ...args: Args
+      deps: contentSearch.SearchRetrievalDeps,
+      ...args: Rest
     ) => Result,
-  ): (...args: Args) => Result {
+  ): (...args: Rest) => Result {
     return (...args) =>
       operation(
         {
-          db: this.deps.storage,
+          db: this.client,
           searchRetrievalExecutor: this.searchRetrievalExecutor,
         },
         ...args,
@@ -236,518 +81,487 @@ export class PageInteractionsStorage {
   }
 
   getAgentSourceContentBlocks(
-    ...args: OperationArgs<typeof getAgentSourceContentBlocks>
+    ...args: Args<typeof agentSources.getAgentSourceContentBlocks>
   ) {
-    return getAgentSourceContentBlocks(this.deps.storage, ...args);
+    return agentSources.getAgentSourceContentBlocks(this.client, ...args);
   }
 
   // Workflow entrypoints are attached by the PageInteractionsLogic composition.
   // Storage itself only owns the persistence methods below.
-  declare saveUserLibraryEntry: (params: {
-    userId: string;
-    contentEntityId: string;
-    userLibraryId?: string;
-    now?: number;
-    chargeMicros?: number;
-  }) => Promise<{ libraryId: string; isNew: boolean }>;
-  declare saveUserLibraryReference: (params: {
-    userId: string;
-    sourceLibraryId: string;
-    targetLibraryId: string;
-    relationshipType?: "reference" | "reply" | "chunks" | "selector" | null;
-    replaceExistingTargets?: boolean;
-  }) => Promise<void>;
-  declare upsertContentEntityRelationship: (params: {
-    sourceContentId: string;
-    targetContentId: string;
-    relationshipType?: "reference" | "reply" | "chunks" | "selector" | null;
-    replaceExistingTargets?: boolean;
-  }) => Promise<void>;
-  declare saveSelector: (params: {
-    userId: string;
-    selector: SelectorEntity;
-  }) => Promise<void>;
-  declare updateSelector: (params: {
-    userId: string;
-    selector: SelectorEntity;
-  }) => Promise<void>;
-  declare deleteAnnotationsForPage: (
-    pageId: string,
-    options: { user_id: string },
-  ) => Promise<{ ids: string[] }>;
+  declare saveUserLibraryEntry: WorkflowEntrypoints["saveUserLibraryEntry"];
+  declare saveUserLibraryReference: WorkflowEntrypoints["saveUserLibraryReference"];
+  declare upsertContentEntityRelationship: WorkflowEntrypoints["upsertContentEntityRelationship"];
+  declare saveSelector: WorkflowEntrypoints["saveSelector"];
+  declare updateSelector: WorkflowEntrypoints["updateSelector"];
+  declare deleteAnnotationsForPage: WorkflowEntrypoints["deleteAnnotationsForPage"];
   declare deletePageForUser: (
     pageId: string,
     options: { user_id: string },
   ) => Promise<DeletePageForUserResult>;
-  declare deletePageEntityById: (
-    pageId: string,
-    options: { user_id: string },
-  ) => Promise<void>;
-  declare deleteAnnotationByContentId: (
-    annotationId: string,
-    options: { user_id: string },
-  ) => Promise<void>;
-  declare deleteSelectorByContentId: (
-    selectorId: string,
-    options: { user_id: string },
-  ) => Promise<void>;
-  declare saveContentEntity: (params: {
-    data: ContentEntity;
-    userId?: string;
-    now?: number;
-  }) => Promise<{ contentEntityId: string; isNew: boolean }>;
-  declare addContentEntity: (params: {
-    data: ContentEntity;
-    userId?: string;
-    now?: number;
-  }) => Promise<{ contentEntityId: string; isNew: boolean }>;
-  declare patchContentEntityMetadata: (params: {
-    contentEntityId: string;
-    patch: Record<string, unknown>;
-  }) => Promise<void>;
+  declare deletePageEntityById: WorkflowEntrypoints["deletePageEntityById"];
+  declare deleteAnnotationByContentId: WorkflowEntrypoints["deleteAnnotationByContentId"];
+  declare deleteSelectorByContentId: WorkflowEntrypoints["deleteSelectorByContentId"];
+  declare saveContentEntity: WorkflowEntrypoints["saveContentEntity"];
+  declare addContentEntity: WorkflowEntrypoints["addContentEntity"];
+  declare patchContentEntityMetadata: WorkflowEntrypoints["patchContentEntityMetadata"];
 
-  findOrdinaryTagByName = this.withDb(findOrdinaryTagByName);
-
-  findOrdinaryTagsByNames = this.withDb(findOrdinaryTagsByNames);
-
+  findOrdinaryTagByName = this.withDb(tags.findOrdinaryTagByName);
+  findOrdinaryTagsByNames = this.withDb(tags.findOrdinaryTagsByNames);
   getUserId = getUserId;
 
   getCanonicalTagsForContentIds(
-    ...args: OperationArgs<typeof getCanonicalTagsForContentIds>
+    ...args: Args<typeof entityQueries.getCanonicalTagsForContentIds>
   ) {
-    return getCanonicalTagsForContentIds(this.deps.storage, ...args);
+    return entityQueries.getCanonicalTagsForContentIds(this.client, ...args);
   }
 
-  getPageTagsByLibraryId = this.withDb(getPageTagsByLibraryId);
+  getPageTagsByLibraryId = this.withDb(tagQueries.getPageTagsByLibraryId);
 
   getUserLibraryEntryIdForContentId = this.withDb(
-    getUserLibraryEntryIdForContentId,
+    libraryEntries.getUserLibraryEntryIdForContentId,
   );
 
   getUserContentIdForLibraryEntryId = this.withDb(
-    getUserContentIdForLibraryEntryId,
+    libraryEntries.getUserContentIdForLibraryEntryId,
   );
 
   upsertContentEntityRelationshipRow = this.withDb(
-    upsertContentEntityRelationshipRow,
+    entityWrites.upsertContentEntityRelationshipRow,
   );
 
   resolveContentEntityIdForUser(
-    ...args: OperationArgs<typeof resolveContentEntityIdForUser>
+    ...args: Args<typeof libraryEntries.resolveContentEntityIdForUser>
   ) {
-    return resolveContentEntityIdForUser(this.deps.storage, ...args);
+    return libraryEntries.resolveContentEntityIdForUser(this.client, ...args);
   }
 
-  createContentEntity(...args: OperationArgs<typeof createContentEntity>) {
-    return createContentEntity(this.deps.storage, ...args);
+  createContentEntity(...args: Args<typeof entityWrites.createContentEntity>) {
+    return entityWrites.createContentEntity(this.client, ...args);
   }
 
   getContentEntityOwnershipForSave(
-    ...args: OperationArgs<typeof getContentEntityOwnershipForSave>
+    ...args: Args<typeof entityWrites.getContentEntityOwnershipForSave>
   ) {
-    return getContentEntityOwnershipForSave(this.deps.storage, ...args);
+    return entityWrites.getContentEntityOwnershipForSave(this.client, ...args);
   }
 
   lookupContentEntityIdForSave(
-    ...args: OperationArgs<typeof lookupContentEntityIdForSave>
+    ...args: Args<typeof entityWrites.lookupContentEntityIdForSave>
   ) {
-    return lookupContentEntityIdForSave(this.deps.storage, ...args);
+    return entityWrites.lookupContentEntityIdForSave(this.client, ...args);
   }
 
   updateContentEntityMetadataRecord(
-    ...args: OperationArgs<typeof updateContentEntityMetadataRecord>
+    ...args: Args<typeof entityWrites.updateContentEntityMetadataRecord>
   ) {
-    return updateContentEntityMetadataRecord(this.deps.storage, ...args);
+    return entityWrites.updateContentEntityMetadataRecord(this.client, ...args);
   }
 
   createUserLibraryEntry(
-    ...args: OperationArgs<typeof createUserLibraryEntry>
+    ...args: Args<typeof entityWrites.createUserLibraryEntry>
   ) {
-    return createUserLibraryEntry(this.deps.storage, ...args);
+    return entityWrites.createUserLibraryEntry(this.client, ...args);
   }
 
-  upsertSelectorRecord(...args: OperationArgs<typeof upsertSelectorRecord>) {
-    return upsertSelectorRecord(this.deps.storage, ...args);
+  upsertSelectorRecord(...args: Args<typeof selectors.upsertSelectorRecord>) {
+    return selectors.upsertSelectorRecord(this.client, ...args);
   }
 
-  updateSelectorRecord(...args: OperationArgs<typeof updateSelectorRecord>) {
-    return updateSelectorRecord(this.deps.storage, ...args);
+  updateSelectorRecord(...args: Args<typeof selectors.updateSelectorRecord>) {
+    return selectors.updateSelectorRecord(this.client, ...args);
   }
 
-  setUserSelectorColor(...args: OperationArgs<typeof setUserSelectorColor>) {
-    return setUserSelectorColor(this.deps.storage, ...args);
+  setUserSelectorColor(...args: Args<typeof selectors.setUserSelectorColor>) {
+    return selectors.setUserSelectorColor(this.client, ...args);
   }
 
   deleteSelectorOutgoingRelationships(
-    ...args: OperationArgs<typeof deleteSelectorOutgoingRelationships>
+    ...args: Args<typeof selectors.deleteSelectorOutgoingRelationships>
   ) {
-    return deleteSelectorOutgoingRelationships(this.deps.storage, ...args);
+    return selectors.deleteSelectorOutgoingRelationships(this.client, ...args);
   }
 
   writeSelectorTargetRelationship(
-    ...args: OperationArgs<typeof writeSelectorTargetRelationship>
+    ...args: Args<typeof selectors.writeSelectorTargetRelationship>
   ) {
-    return writeSelectorTargetRelationship(this.deps.storage, ...args);
+    return selectors.writeSelectorTargetRelationship(this.client, ...args);
   }
 
-  updateContentEntity = this.withDb(updateContentEntity);
+  updateContentEntity = this.withDb(entityWrites.updateContentEntity);
 
   getContentEntityMetadataForPatch(
-    ...args: OperationArgs<typeof getContentEntityMetadataForPatch>
+    ...args: Args<typeof entityWrites.getContentEntityMetadataForPatch>
   ) {
-    return getContentEntityMetadataForPatch(this.deps.storage, ...args);
+    return entityWrites.getContentEntityMetadataForPatch(this.client, ...args);
   }
 
   updateContentEntityMetadataPatch(
-    ...args: OperationArgs<typeof updateContentEntityMetadataPatch>
+    ...args: Args<typeof entityWrites.updateContentEntityMetadataPatch>
   ) {
-    return updateContentEntityMetadataPatch(this.deps.storage, ...args);
+    return entityWrites.updateContentEntityMetadataPatch(this.client, ...args);
   }
 
   patchContentEntityMediaEntry(
-    ...args: OperationArgs<typeof patchContentEntityMediaEntry>
+    ...args: Args<typeof entityWrites.patchContentEntityMediaEntry>
   ) {
-    return patchContentEntityMediaEntry(this.deps.storage, ...args);
+    return entityWrites.patchContentEntityMediaEntry(this.client, ...args);
   }
 
-  setContentEntityMetadataStatus = this.withDb(setContentEntityMetadataStatus);
+  setContentEntityMetadataStatus = this.withDb(
+    entityWrites.setContentEntityMetadataStatus,
+  );
 
-  selectorToMetadata(...args: Parameters<typeof selectorToMetadata>) {
-    return selectorToMetadata(...args);
+  selectorToMetadata(...args: Parameters<typeof selectors.selectorToMetadata>) {
+    return selectors.selectorToMetadata(...args);
   }
 
   getGlobalSelectorsForExternalId(
-    ...args: OperationArgs<typeof getGlobalSelectorsForExternalId>
+    ...args: Args<typeof selectors.getGlobalSelectorsForExternalId>
   ) {
-    return getGlobalSelectorsForExternalId(this.deps.storage, ...args);
+    return selectors.getGlobalSelectorsForExternalId(this.client, ...args);
   }
 
   getSelectorsByEntityIds(
-    ...args: OperationArgs<typeof getSelectorsByEntityIds>
+    ...args: Args<typeof selectors.getSelectorsByEntityIds>
   ) {
-    return getSelectorsByEntityIds(this.deps.storage, ...args);
+    return selectors.getSelectorsByEntityIds(this.client, ...args);
   }
 
   getAIChatContextReferencesForEntityIds(
-    ...args: OperationArgs<typeof getAIChatContextReferencesForEntityIds>
+    ...args: Args<typeof chatThreads.getAIChatContextReferencesForEntityIds>
   ) {
-    return getAIChatContextReferencesForEntityIds(this.deps.storage, ...args);
+    return chatThreads.getAIChatContextReferencesForEntityIds(
+      this.client,
+      ...args,
+    );
   }
 
-  findLibraryEntryId = this.withDb(findLibraryEntryId);
-
-  findContentEntityId = this.withDb(findContentEntityId);
+  findLibraryEntryId = this.withDb(libraryEntries.findLibraryEntryId);
+  findContentEntityId = this.withDb(libraryEntries.findContentEntityId);
 
   lookupUserLibraryRowByAnyId(
-    ...args: OperationArgs<typeof lookupUserLibraryRowByAnyId>
+    ...args: Args<typeof libraryEntries.lookupUserLibraryRowByAnyId>
   ) {
-    return lookupUserLibraryRowByAnyId(this.deps.storage, ...args);
+    return libraryEntries.lookupUserLibraryRowByAnyId(this.client, ...args);
   }
 
   getUserOwnedAnnotationIdsForPage(
-    ...args: OperationArgs<typeof getUserOwnedAnnotationIdsForPage>
+    ...args: Args<typeof deletion.getUserOwnedAnnotationIdsForPage>
   ) {
-    return getUserOwnedAnnotationIdsForPage(this.deps.storage, ...args);
+    return deletion.getUserOwnedAnnotationIdsForPage(this.client, ...args);
   }
 
   getUserOwnedSelectorIdsForDeletedAnnotations(
-    ...args: OperationArgs<typeof getUserOwnedSelectorIdsForDeletedAnnotations>
+    ...args: Args<typeof deletion.getUserOwnedSelectorIdsForDeletedAnnotations>
   ) {
-    return getUserOwnedSelectorIdsForDeletedAnnotations(
-      this.deps.storage,
+    return deletion.getUserOwnedSelectorIdsForDeletedAnnotations(
+      this.client,
       ...args,
     );
   }
 
   deleteUserLibraryLinksForContentIds(
-    ...args: OperationArgs<typeof deleteUserLibraryLinksForContentIds>
+    ...args: Args<typeof deletion.deleteUserLibraryLinksForContentIds>
   ) {
-    return deleteUserLibraryLinksForContentIds(this.deps.storage, ...args);
+    return deletion.deleteUserLibraryLinksForContentIds(this.client, ...args);
   }
 
   deleteRelationshipsForContentIds(
-    ...args: OperationArgs<typeof deleteRelationshipsForContentIds>
+    ...args: Args<typeof deletion.deleteRelationshipsForContentIds>
   ) {
-    return deleteRelationshipsForContentIds(this.deps.storage, ...args);
+    return deletion.deleteRelationshipsForContentIds(this.client, ...args);
   }
 
   deleteRelationshipsBySourceId(
-    ...args: OperationArgs<typeof deleteRelationshipsBySourceId>
+    ...args: Args<typeof deletion.deleteRelationshipsBySourceId>
   ) {
-    return deleteRelationshipsBySourceId(this.deps.storage, ...args);
+    return deletion.deleteRelationshipsBySourceId(this.client, ...args);
   }
 
   deleteRelationshipsByTargetId(
-    ...args: OperationArgs<typeof deleteRelationshipsByTargetId>
+    ...args: Args<typeof deletion.deleteRelationshipsByTargetId>
   ) {
-    return deleteRelationshipsByTargetId(this.deps.storage, ...args);
+    return deletion.deleteRelationshipsByTargetId(this.client, ...args);
   }
 
   deleteUserOwnedContentEntityRows(
-    ...args: OperationArgs<typeof deleteUserOwnedContentEntityRows>
+    ...args: Args<typeof deletion.deleteUserOwnedContentEntityRows>
   ) {
-    return deleteUserOwnedContentEntityRows(this.deps.storage, ...args);
+    return deletion.deleteUserOwnedContentEntityRows(this.client, ...args);
   }
 
   deletePageContentAndLibraryLink(
-    ...args: OperationArgs<typeof deletePageContentAndLibraryLink>
+    ...args: Args<typeof deletion.deletePageContentAndLibraryLink>
   ) {
-    return deletePageContentAndLibraryLink(this.deps.storage, ...args);
+    return deletion.deletePageContentAndLibraryLink(this.client, ...args);
   }
 
   getUserOwnedSelectorIdsReferencedByAnnotation(
-    ...args: OperationArgs<typeof getUserOwnedSelectorIdsReferencedByAnnotation>
+    ...args: Args<typeof deletion.getUserOwnedSelectorIdsReferencedByAnnotation>
   ) {
-    return getUserOwnedSelectorIdsReferencedByAnnotation(
-      this.deps.storage,
+    return deletion.getUserOwnedSelectorIdsReferencedByAnnotation(
+      this.client,
       ...args,
     );
   }
 
   getSelectorIdsWithNoNonAnchorReferences(
-    ...args: OperationArgs<typeof getSelectorIdsWithNoNonAnchorReferences>
+    ...args: Args<typeof deletion.getSelectorIdsWithNoNonAnchorReferences>
   ) {
-    return getSelectorIdsWithNoNonAnchorReferences(this.deps.storage, ...args);
-  }
-
-  findPageEntityByNormalizedUrl = this.withDb(findPageEntityByNormalizedUrl);
-
-  findPageEntityByExternalId = this.withDb(findPageEntityByExternalId);
-
-  findPdfContentEntityIdByFingerprint = this.withDb(
-    findPdfContentEntityIdByFingerprint,
-  );
-
-  listContentEntitiesForChunkBackfill = this.withDb(
-    listContentEntitiesForChunkBackfill,
-  );
-
-  getSearchChunkContexts = this.withDb(getSearchChunkContexts);
-
-  getSearchChunkMatchContexts = this.withDb(getSearchChunkMatchContexts);
-
-  getPreferredSummaryChunkContext = this.withDb(
-    getPreferredSummaryChunkContext,
-  );
-
-  savePdfDocumentData = this.withDb(savePdfDocumentData);
-
-  getPdfDocumentData = this.withDb(getPdfDocumentData);
-
-  getPdfSearchSnippets = this.withDb(getPdfSearchSnippets);
-
-  getPersonalPageStatus(params: {
-    userId: string;
-    externalId: string;
-    normalizedUrl: string;
-  }): Effect.Effect<{ page: ContentEntity; noteCount: number } | null> {
-    return getPersonalPageStatusEffect(this.deps.storage, params, (value) =>
-      asContentEntity(value, { includeFullText: false }),
+    return deletion.getSelectorIdsWithNoNonAnchorReferences(
+      this.client,
+      ...args,
     );
   }
 
-  findContentInUserLibraryByExternalId = this.withDb(
-    findContentInUserLibraryByExternalId,
+  findPageEntityByNormalizedUrl = this.withDb(
+    externalIds.findPageEntityByNormalizedUrl,
   );
 
-  createTagEntity = this.withDb(createTagEntity);
+  findPageEntityByExternalId = this.withDb(
+    externalIds.findPageEntityByExternalId,
+  );
 
-  upsertExternalTagEntity = this.withDb(upsertExternalTagEntity);
+  findPdfContentEntityIdByFingerprint = this.withDb(
+    externalIds.findPdfContentEntityIdByFingerprint,
+  );
 
-  deleteTagEntity = this.withDb(deleteTagEntity);
+  listContentEntitiesForChunkBackfill = this.withDb(
+    listing.listContentEntitiesForChunkBackfill,
+  );
 
-  updateTagEntity = this.withDb(updateTagEntity);
+  getSearchChunkContexts = this.withDb(chunkContexts.getSearchChunkContexts);
 
-  getAutoTaggingRules = this.withDb(getAutoTaggingRules);
+  getSearchChunkMatchContexts = this.withDb(
+    chunkContexts.getSearchChunkMatchContexts,
+  );
 
-  getAutoTaggingRulesForTagIds = this.withDb(getAutoTaggingRulesForTagIds);
+  getPreferredSummaryChunkContext = this.withDb(
+    chunkContexts.getPreferredSummaryChunkContext,
+  );
 
-  createAutoTaggingRuleEntity = this.withDb(createAutoTaggingRuleEntity);
+  savePdfDocumentData = this.withDb(pdfDocuments.savePdfDocumentData);
+  getPdfDocumentData = this.withDb(pdfDocuments.getPdfDocumentData);
+  getPdfSearchSnippets = this.withDb(pdfDocuments.getPdfSearchSnippets);
 
-  updateAutoTaggingRuleEntity = this.withDb(updateAutoTaggingRuleEntity);
+  getPersonalPageStatus(
+    ...args: Args<typeof externalIds.getPersonalPageStatus>
+  ) {
+    return externalIds.getPersonalPageStatus(this.client, ...args);
+  }
 
-  deleteAutoTaggingRuleEntity = this.withDb(deleteAutoTaggingRuleEntity);
+  findContentInUserLibraryByExternalId = this.withDb(
+    externalIds.findContentInUserLibraryByExternalId,
+  );
 
-  getSpecialTagByType = this.withDb(getSpecialTagByType);
+  createTagEntity = this.withDb(tags.createTagEntity);
+  upsertExternalTagEntity = this.withDb(tags.upsertExternalTagEntity);
+  deleteTagEntity = this.withDb(tags.deleteTagEntity);
+  updateTagEntity = this.withDb(tags.updateTagEntity);
+  getAutoTaggingRules = this.withDb(autoTagging.getAutoTaggingRules);
 
-  getOrCreateSpecialTagByType = this.withDb(getOrCreateSpecialTagByType);
+  getAutoTaggingRulesForTagIds = this.withDb(
+    autoTagging.getAutoTaggingRulesForTagIds,
+  );
 
-  getSpecialTagTypeMapByIds = this.withDb(getSpecialTagTypeMapByIds);
+  createAutoTaggingRuleEntity = this.withDb(
+    autoTagging.createAutoTaggingRuleEntity,
+  );
 
-  addTagRelationship = this.withDb(addTagRelationship);
+  updateAutoTaggingRuleEntity = this.withDb(
+    autoTagging.updateAutoTaggingRuleEntity,
+  );
 
-  addTagToContentEntity = this.withDb(addTagToContentEntity);
+  deleteAutoTaggingRuleEntity = this.withDb(
+    autoTagging.deleteAutoTaggingRuleEntity,
+  );
 
-  addTagToLibraryEntry = this.withDb(addTagToLibraryEntry);
+  getSpecialTagByType = this.withDb(tagQueries.getSpecialTagByType);
 
-  removeTagFromContentEntity = this.withDb(removeTagFromContentEntity);
+  getOrCreateSpecialTagByType = this.withDb(
+    tagQueries.getOrCreateSpecialTagByType,
+  );
 
-  removeTagFromLibraryEntry = this.withDb(removeTagFromLibraryEntry);
-
-  deleteTagRelationship = this.withDb(deleteTagRelationship);
+  getSpecialTagTypeMapByIds = this.withDb(tagQueries.getSpecialTagTypeMapByIds);
+  addTagRelationship = this.withDb(tagLinks.addTagRelationship);
+  addTagToContentEntity = this.withDb(tagLinks.addTagToContentEntity);
+  addTagToLibraryEntry = this.withDb(tagLinks.addTagToLibraryEntry);
+  removeTagFromContentEntity = this.withDb(tagLinks.removeTagFromContentEntity);
+  removeTagFromLibraryEntry = this.withDb(tagLinks.removeTagFromLibraryEntry);
+  deleteTagRelationship = this.withDb(tagLinks.deleteTagRelationship);
 
   createReferenceBetweenUserLibraryEntries = this.withDb(
-    createReferenceBetweenUserLibraryEntries,
+    annotationWrites.createReferenceBetweenUserLibraryEntries,
   );
 
   createReferenceBetweenUserLibraryEntriesByContentId = this.withDb(
-    createReferenceBetweenUserLibraryEntriesByContentId,
+    annotationWrites.createReferenceBetweenUserLibraryEntriesByContentId,
   );
 
   saveAnnotationWithRelationships = this.withDb(
-    saveAnnotationWithRelationships,
+    annotationSave.saveAnnotationWithRelationships,
   );
 
-  setAnnotationPrivate = this.withDb(setAnnotationPrivate);
-
-  updateAnnotationEntity = this.withDb(updateAnnotationEntity);
-
-  getPageInfo = this.withDb(getPageInfo);
-
-  listFailedUrlInboxEntries = this.withDb(listFailedUrlInboxEntries);
-
-  upsertFailedUrlInboxEntry = upsertFailedUrlInboxEntry;
-
-  deleteFailedUrlInboxEntry = this.withDb(deleteFailedUrlInboxEntry);
+  setAnnotationPrivate = this.withDb(annotationWrites.setAnnotationPrivate);
+  updateAnnotationEntity = this.withDb(annotationWrites.updateAnnotationEntity);
+  getPageInfo = this.withDb(externalIds.getPageInfo);
+  listFailedUrlInboxEntries = this.withDb(failedUrls.listFailedUrlInboxEntries);
+  upsertFailedUrlInboxEntry = failedUrls.upsertFailedUrlInboxEntry;
+  deleteFailedUrlInboxEntry = this.withDb(failedUrls.deleteFailedUrlInboxEntry);
 
   deleteFailedUrlInboxEntryByNormalizedUrl = this.withDb(
-    deleteFailedUrlInboxEntryByNormalizedUrl,
+    failedUrls.deleteFailedUrlInboxEntryByNormalizedUrl,
   );
 
   getSaveContentBulkImportProgress = this.withDb(
-    getSaveContentBulkImportProgress,
+    processing.getSaveContentBulkImportProgress,
   );
 
   getActiveContentProcessingRequestIdForContentEntity = this.withDb(
-    getActiveContentProcessingRequestIdForContentEntity,
+    processing.getActiveContentProcessingRequestIdForContentEntity,
   );
 
   getContentProcessingAiConnectionUnavailable = this.withDb(
-    getContentProcessingAiConnectionUnavailable,
+    processing.getContentProcessingAiConnectionUnavailable,
   );
 
-  getContentProcessingWaitStatus = this.withDb(getContentProcessingWaitStatus);
+  getContentProcessingWaitStatus = this.withDb(
+    processing.getContentProcessingWaitStatus,
+  );
 
   getContentProcessingTranscriptionProgress = this.withDb(
-    getContentProcessingTranscriptionProgress,
+    processing.getContentProcessingTranscriptionProgress,
   );
 
   getFailedUrlInboxEntrySavePayload = this.withDb(
-    getFailedUrlInboxEntrySavePayload,
+    failedUrls.getFailedUrlInboxEntrySavePayload,
   );
 
-  getCurrentUserPageAnnotations = this.withDb(getCurrentUserPageAnnotations);
+  getCurrentUserPageAnnotations = this.withDb(
+    pageAnnotations.getCurrentUserPageAnnotations,
+  );
 
   getPageAnnotationsForServiceUser = this.withDb(
-    getPageAnnotationsForServiceUser,
+    pageAnnotations.getPageAnnotationsForServiceUser,
   );
 
-  getSocialPageAnnotations = this.withDb(getSocialPageAnnotations);
+  getSocialPageAnnotations = this.withDb(
+    pageAnnotations.getSocialPageAnnotations,
+  );
 
   getAnnotationRelationshipContext = this.withDb(
-    getAnnotationRelationshipContext,
+    pageAnnotations.getAnnotationRelationshipContext,
   );
 
   getReferencesForUserLibraryEntry = this.withDb(
-    getReferencesForUserLibraryEntry,
+    annotationLinks.getReferencesForUserLibraryEntry,
   );
 
   getReferencedContentForUserLibraryEntry = this.withDb(
-    getReferencedContentForUserLibraryEntry,
+    annotationLinks.getReferencedContentForUserLibraryEntry,
   );
 
   getAnnotationRelationshipsForContentIds = this.withDb(
-    getAnnotationRelationshipsForContentIds,
+    annotationLinks.getAnnotationRelationshipsForContentIds,
   );
 
   getNotesWithReferencesForLibraryEntry = this.withDb(
-    getNotesWithReferencesForLibraryEntry,
+    libraryNotes.getNotesWithReferencesForLibraryEntry,
   );
 
   getAnnotationRepliesForLibraryEntry = this.withDb(
-    getAnnotationRepliesForLibraryEntry,
+    libraryNotes.getAnnotationRepliesForLibraryEntry,
   );
 
-  getChatThreadsForContentId = this.withDb(getChatThreadsForContentId);
+  getChatThreadsForContentId = this.withDb(
+    chatThreads.getChatThreadsForContentId,
+  );
 
-  getContentEntityByExternalId = this.withDb(getContentEntityByExternalId);
+  getContentEntityByExternalId = this.withDb(
+    listing.getContentEntityByExternalId,
+  );
 
   getContentEntityByUserLibraryId = this.withDb(
-    getContentEntityByUserLibraryId,
+    listing.getContentEntityByUserLibraryId,
   );
 
   getYoutubeTranscriptByExternalId = this.withDb(
-    getYoutubeTranscriptByExternalId,
+    listing.getYoutubeTranscriptByExternalId,
   );
 
-  getContentEntitiesByIds = this.withDb(getContentEntitiesByIds);
+  getContentEntitiesByIds = this.withDb(entityQueries.getContentEntitiesByIds);
 
-  getDirectContentEntitiesByIds = this.withDb(getDirectContentEntitiesByIds);
+  getDirectContentEntitiesByIds = this.withDb(
+    entityQueries.getDirectContentEntitiesByIds,
+  );
 
   getNonPrivateContentEntitiesByIds = this.withDb(
-    getNonPrivateContentEntitiesByIds,
+    entityQueries.getNonPrivateContentEntitiesByIds,
   );
 
-  getContentEntities = this.withDb(getContentEntities);
+  getContentEntities = this.withDb(listing.getContentEntities);
+  getTagEntities = this.withDb(tagQueries.getTagEntities);
+  getTagIdsByName = this.withDb(tagQueries.getTagIdsByName);
 
-  getTagEntities = this.withDb(getTagEntities);
+  getAllTagsSortedByLastUsed = this.withDb(
+    tagQueries.getAllTagsSortedByLastUsed,
+  );
 
-  getTagIdsByName = this.withDb(getTagIdsByName);
+  getAllTagEntities = this.withDb(tagQueries.getAllTagEntities);
 
-  getAllTagsSortedByLastUsed = this.withDb(getAllTagsSortedByLastUsed);
+  getNamedEntityFilterOptions = this.withDb(
+    namedEntities.getNamedEntityFilterOptions,
+  );
 
-  getAllTagEntities = this.withDb(getAllTagEntities);
-
-  getNamedEntityFilterOptions = this.withDb(getNamedEntityFilterOptions);
-
-  getWebDomainFilterOptions = this.withDb(getWebDomainFilterOptions);
+  getWebDomainFilterOptions = this.withDb(
+    namedEntities.getWebDomainFilterOptions,
+  );
 
   getContentIdsForNamedEntityFilter = this.withDb(
-    getContentIdsForNamedEntityFilter,
+    namedEntities.getContentIdsForNamedEntityFilter,
   );
 
   getNamedEntityAssociationsForContent = this.withDb(
-    getNamedEntityAssociationsForContent,
+    namedEntities.getNamedEntityAssociationsForContent,
   );
 
-  submitNamedEntityFeedback = this.withDb(submitNamedEntityFeedback);
+  submitNamedEntityFeedback = this.withDb(
+    namedEntities.submitNamedEntityFeedback,
+  );
 
   resolveNamedEntityScopedContentEntityIds = this.withDb(
-    resolveNamedEntityScopedContentEntityIds,
+    namedEntities.resolveNamedEntityScopedContentEntityIds,
   );
 
   getLatestContentEntities(
-    ...args: OperationArgs<typeof getLatestContentEntities>
+    ...args: Args<typeof listing.getLatestContentEntities>
   ) {
-    return getLatestContentEntities(this.deps.storage, ...args);
+    return listing.getLatestContentEntities(this.client, ...args);
   }
 
-  generateContentId = async (options?: {
-    user_id?: string;
-  }): Promise<string> => {
-    return generateUUID();
-  };
+  generateContentId = generateContentId;
+  generateTagId = generateTagId;
 
-  generateTagId = async (options?: { user_id?: string }): Promise<string> => {
-    return generateUUID();
-  };
-
-  loadSearchResultNotePresence = this.withDb(loadSearchResultNotePresence);
+  loadSearchResultNotePresence = this.withDb(
+    searchAnnotations.loadSearchResultNotePresence,
+  );
 
   loadDirectSearchAnnotationReferences = this.withDb(
-    loadDirectSearchAnnotationReferences,
+    searchAnnotations.loadDirectSearchAnnotationReferences,
   );
 
   loadDirectSearchResultNoteReferences = this.withDb(
-    loadDirectSearchResultNoteReferences,
+    searchAnnotations.loadDirectSearchResultNoteReferences,
   );
 
   loadSearchRelatedAnnotationsForResults = (
-    ...args: OperationArgs<typeof loadSearchRelatedAnnotationsForResults>
+    ...args: Args<
+      typeof relatedAnnotations.loadSearchRelatedAnnotationsForResults
+    >
   ) =>
-    loadSearchRelatedAnnotationsForResults(
+    relatedAnnotations.loadSearchRelatedAnnotationsForResults(
       {
-        db: this.deps.storage,
+        db: this.client,
         getCurrentUserPageAnnotations: this.getCurrentUserPageAnnotations,
         getSocialPageAnnotations: this.getSocialPageAnnotations,
       },
@@ -755,18 +569,23 @@ export class PageInteractionsStorage {
     );
 
   loadSearchAnnotationRelatedEntities = this.withDb(
-    loadSearchAnnotationRelatedEntities,
+    relatedAnnotations.loadSearchAnnotationRelatedEntities,
   );
 
-  loadSearchExtraEntities = this.withDb(loadSearchExtraEntities);
+  loadSearchExtraEntities = this.withDb(
+    relatedAnnotations.loadSearchExtraEntities,
+  );
 
-  lexicalSearch = this.withSearchRetrieval(lexicalSearch);
+  lexicalSearch = this.withSearchRetrieval(contentSearch.lexicalSearch);
+  getScopedNamedEntityIds = this.withDb(contentSearch.getScopedNamedEntityIds);
 
-  getScopedNamedEntityIds = this.withDb(getScopedNamedEntityIds);
+  getNamedEntityQueryCandidates = this.withDb(
+    contentSearch.getNamedEntityQueryCandidates,
+  );
 
-  getNamedEntityQueryCandidates = this.withDb(getNamedEntityQueryCandidates);
+  hybridSearch = this.withSearchRetrieval(contentSearch.hybridSearch);
 
-  hybridSearch = this.withSearchRetrieval(hybridSearch);
-
-  hybridSearchWithScores = this.withSearchRetrieval(hybridSearchWithScores);
+  hybridSearchWithScores = this.withSearchRetrieval(
+    contentSearch.hybridSearchWithScores,
+  );
 }

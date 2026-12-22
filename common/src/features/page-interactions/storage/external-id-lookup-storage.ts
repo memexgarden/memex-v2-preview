@@ -15,12 +15,15 @@ import {
 import {
   UserLibraryContentLookupRow,
   buildContentEntityFromLibraryLookupRow,
+  asContentEntity,
 } from "../utils/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 import {
   getCanonicalTagsForContentIds,
   getContentEntitiesByRpc,
 } from "./content-entity-query-storage";
+import type { Effect } from "effect";
+import { getPersonalPageStatusEffect } from "./personal-page-status";
 
 export async function findContentEntityIdByExternalId(
   db: CommonDataClient,
@@ -396,4 +399,17 @@ export async function getPageInfo(
   const page = await findPageEntityByNormalizedUrl(db, normalized_url, options);
   if (!page) return null;
   return page;
+}
+
+export function getPersonalPageStatus(
+  db: CommonDataClient,
+  params: {
+    userId: string;
+    externalId: string;
+    normalizedUrl: string;
+  },
+): Effect.Effect<{ page: ContentEntity; noteCount: number } | null> {
+  return getPersonalPageStatusEffect(db, params, (value) =>
+    asContentEntity(value, { includeFullText: false }),
+  );
 }

@@ -144,7 +144,7 @@ export async function getNamedEntityQueryCandidates(
   return data ?? [];
 }
 
-export async function resolveCanonicalSearchFilters(
+async function resolveCanonicalSearchFilters(
   db: CommonDataClient,
   params: {
     userId: string;
@@ -175,7 +175,7 @@ export interface HybridSearchResult<T extends ContentEntity = ContentEntity> {
   content_entity_id: string | null;
 }
 
-type SearchRetrievalDeps = {
+export type SearchRetrievalDeps = {
   db: CommonDataClient;
   searchRetrievalExecutor?: SearchRetrievalExecutor;
 };
