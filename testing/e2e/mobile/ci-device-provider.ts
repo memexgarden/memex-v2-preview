@@ -25,6 +25,7 @@ const DEFAULT_STATE_ROOT = ".cache/e2e/agent-device-ci";
 // Half the e2e engine's 10 s adb budget, so a ready emulator has headroom.
 const ADB_CALL_MS = 5_000;
 const ANDROID_READY_MS = 240_000;
+const APP_INSTALL_MS = 180_000;
 
 interface CiLease extends DeviceLease {
   bootedByProvider: boolean;
@@ -236,6 +237,15 @@ function prepareChrome(serial: string): void {
   }
 }
 
+// Each scenario uninstalls the app before it installs a fresh copy. A new
+// emulator has no copy yet, and the engine reports that as a failed uninstall.
+function installAppOnce(serial: string, appPath: string): void {
+  execFileSync("adb", ["-s", serial, "install", "-r", appPath], {
+    timeout: APP_INSTALL_MS,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
 function namespacePorts(projectRoot: string, namespace: string): string[] {
   const file = path.join(
     projectRoot,
@@ -317,6 +327,8 @@ const provider: DeviceProvider = {
     request.log(`waiting for Android emulator ${serial}`);
     await waitForAndroidReady(serial, request.signal);
     prepareChrome(serial);
+    const appPath = request.env.E2E_MOBILE_APP_PATH;
+    if (appPath) installAppOnce(serial, appPath);
     const namespace = request.env.E2E_NAMESPACE?.trim();
     const ports = namespace
       ? namespacePorts(request.projectRoot, namespace)
