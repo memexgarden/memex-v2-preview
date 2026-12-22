@@ -5,7 +5,6 @@ import type {
   SharedLibraryEntryLinkListItem,
   SharedLibraryEntryLinkPermission,
   SharedResourceGrantListItem,
-  SharedResourceJoinPermission,
 } from "@app/common/features/sharing/types";
 import type {
   ExternalReferenceSearchRequest,
@@ -20,6 +19,19 @@ import {
   type NotesListViewLogicProps,
   type NotesListViewLogicState,
 } from "./utils/notes-list-view-state";
+import {
+  type CopyShareInviteLinkParams,
+  copyNotesShareInviteLink,
+  type EnsureViewerShareLinkParams,
+  ensureNotesViewerShareLink,
+  type NotesListShareCore,
+  type RemoveShareGrantParams,
+  removeNotesShareGrant,
+  type SaveShareTitleParams,
+  saveNotesShareTitle,
+  type UpdateSharePermissionParams,
+  updateNotesSharePermission,
+} from "./ui/notes-list-share-operations";
 const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
 
 export type NotesListViewLogicDependencies = {
@@ -54,6 +66,14 @@ export class NotesListViewLogic extends Logic<
   private revealedNotesRenderModelKeys = new Set<string>();
   /** The selection whose notes show now, whatever their load state. */
   private shownNotesRenderKey: string | null = null;
+  /** What the share operations in `ui/` read and write through. */
+  private readonly share: NotesListShareCore = {
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    setShareLink: (shareLink) => this.setShareLink(shareLink),
+    setSharePermission: (permission) => this.setSharePermission(permission),
+  };
 
   constructor(
     deps: NotesListViewLogicDependencies & {
@@ -580,256 +600,20 @@ export class NotesListViewLogic extends Logic<
     }
   };
 
-  ensureViewerShareLink = async (params: {
-    buildEnsureInput: () => Parameters<
-      ExtUIContextType["bgModules"]["search"]["ensureSharedLibraryEntryLink"]
-    >[0];
-    search: Pick<
-      ExtUIContextType["bgModules"]["search"],
-      "ensureSharedLibraryEntryLink"
-    >;
-    getLinkPermissionFromAccessMode: (
-      accessMode: SharedLibraryEntryLinkListItem["accessMode"],
-    ) => SharedLibraryEntryLinkPermission;
-    refreshSharedNoteSourcesForCurrentContent: () => Promise<unknown>;
-    loadShareGrants: (sharedResourceId: string) => Promise<void>;
-  }): Promise<SharedLibraryEntryLinkListItem | null> => {
-    const signal = this.signal;
-    try {
-      const ensureInput = params.buildEnsureInput();
-      const link =
-        await params.search.ensureSharedLibraryEntryLink(ensureInput);
-      if (signal.aborted) {
-        return link;
-      }
+  ensureViewerShareLink = (params: EnsureViewerShareLinkParams) =>
+    ensureNotesViewerShareLink(this.share, params);
 
-      this.setShareLink(link);
-      this.setSharePermission(
-        params.getLinkPermissionFromAccessMode(link.accessMode),
-      );
-      this.setShareState("success");
-      void params.refreshSharedNoteSourcesForCurrentContent();
-      void params.loadShareGrants(link.sharedResourceId).catch((error) => {
-        if (signal.aborted) return;
-        this.setShareError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load shared users",
-        );
-      });
-      return link;
-    } catch (error) {
-      if (signal.aborted) {
-        return null;
-      }
-      this.setShareState("error");
-      this.setShareError(
-        error instanceof Error
-          ? error.message
-          : "Failed to create shared viewer link",
-      );
-      return null;
-    }
-  };
+  copyShareInviteLink = (params: CopyShareInviteLinkParams) =>
+    copyNotesShareInviteLink(this.share, params);
 
-  copyShareInviteLink = async (params: {
-    permission?: SharedResourceJoinPermission;
-    sharePermission: SharedLibraryEntryLinkPermission;
-    saveShareTitle: () => Promise<SharedLibraryEntryLinkListItem | null>;
-    search: Pick<
-      ExtUIContextType["bgModules"]["search"],
-      "createSharedLibraryEntryInvite"
-    >;
-    clipboard: Pick<ExtUIContextType["services"]["clipboard"], "copyText">;
-    buildSharedResourceInviteUrl: (inviteId: string) => string;
-    buildPublicShareUrl: (link: SharedLibraryEntryLinkListItem) => string;
-  }): Promise<void> => {
-    const { permission, sharePermission } = params;
-    try {
-      const linkForCopy = await params.saveShareTitle();
-      if (!linkForCopy) {
-        return;
-      }
+  saveShareTitle = (params: SaveShareTitleParams) =>
+    saveNotesShareTitle(this.share, params);
 
-      const shareUrl =
-        sharePermission === "invite_required"
-          ? params.buildSharedResourceInviteUrl(
-              (
-                await params.search.createSharedLibraryEntryInvite({
-                  sharedResourceId: linkForCopy.sharedResourceId,
-                  permission: permission!,
-                })
-              ).inviteId,
-            )
-          : params.buildPublicShareUrl(linkForCopy);
+  updateSharePermission = (params: UpdateSharePermissionParams) =>
+    updateNotesSharePermission(this.share, params);
 
-      await params.clipboard.copyText(shareUrl);
-      this.setShareInviteCopied(true);
-    } catch (error) {
-      this.setShareError(
-        error instanceof Error
-          ? error.message
-          : sharePermission === "invite_required"
-            ? "Failed to copy invite"
-            : "Failed to copy link",
-      );
-    }
-  };
-
-  saveShareTitle = async (params: {
-    title: string;
-    shareLink: SharedLibraryEntryLinkListItem | null;
-    ensureViewerShareLink: () => Promise<SharedLibraryEntryLinkListItem | null>;
-    search: Pick<
-      ExtUIContextType["bgModules"]["search"],
-      "updateSharedLibraryEntryLinkMetadata"
-    >;
-    updateSharedNoteSourceTitle: (
-      sharedResourceId: string,
-      title: string | undefined,
-    ) => void;
-  }): Promise<SharedLibraryEntryLinkListItem | null> => {
-    const currentLink =
-      params.shareLink ?? (await params.ensureViewerShareLink());
-    if (!currentLink) {
-      return null;
-    }
-
-    const trimmedTitle = params.title.trim();
-    const nextTitle = trimmedTitle.length > 0 ? trimmedTitle : undefined;
-    const currentTitle = currentLink.title?.trim() || undefined;
-
-    if (currentTitle === nextTitle) {
-      this.setShareTitleInput(nextTitle ?? "");
-      return currentLink;
-    }
-
-    this.setShareTitleSaving(true);
-    this.setShareError(null);
-
-    try {
-      await params.search.updateSharedLibraryEntryLinkMetadata({
-        sharedResourceId: currentLink.sharedResourceId,
-        title: nextTitle,
-      });
-
-      const updatedLink = {
-        ...currentLink,
-        title: nextTitle,
-      };
-
-      const latestLink = this.state.shareLink;
-      this.setShareLink(
-        latestLink?.sharedResourceId === currentLink.sharedResourceId
-          ? { ...latestLink, title: nextTitle }
-          : updatedLink,
-      );
-      this.setShareTitleInput(nextTitle ?? "");
-      params.updateSharedNoteSourceTitle(
-        currentLink.sharedResourceId,
-        nextTitle,
-      );
-
-      return updatedLink;
-    } catch (error) {
-      this.setShareTitleInput(currentLink.title ?? "");
-      this.setShareError(
-        error instanceof Error ? error.message : "Failed to update link title",
-      );
-      return null;
-    } finally {
-      this.setShareTitleSaving(false);
-    }
-  };
-
-  updateSharePermission = async (params: {
-    permission: SharedLibraryEntryLinkPermission;
-    shareLink: SharedLibraryEntryLinkListItem | null;
-    ensureViewerShareLink: () => Promise<SharedLibraryEntryLinkListItem | null>;
-    search: Pick<
-      ExtUIContextType["bgModules"]["search"],
-      "updateSharedLibraryEntryLinkPermission"
-    >;
-    getLinkPermissionFromAccessMode: (
-      accessMode: SharedLibraryEntryLinkListItem["accessMode"],
-    ) => SharedLibraryEntryLinkPermission;
-  }): Promise<void> => {
-    const { permission } = params;
-    const currentLink =
-      params.shareLink ?? (await params.ensureViewerShareLink());
-    if (!currentLink) {
-      return;
-    }
-
-    this.setSharePermission(permission);
-    this.setShareInviteRoleMenuOpen(false);
-    this.setShareInviteCopied(false);
-    this.setSharePermissionSaving(true);
-    this.setShareError(null);
-
-    try {
-      const result = await params.search.updateSharedLibraryEntryLinkPermission(
-        {
-          sharedResourceId: currentLink.sharedResourceId,
-          permission,
-        },
-      );
-      const latestLink = this.state.shareLink;
-      const nextLink =
-        latestLink?.sharedResourceId === currentLink.sharedResourceId
-          ? latestLink
-          : currentLink;
-      this.setShareLink({ ...nextLink, accessMode: result.accessMode });
-    } catch (error) {
-      this.setSharePermission(
-        params.getLinkPermissionFromAccessMode(currentLink.accessMode),
-      );
-      this.setShareError(
-        error instanceof Error
-          ? error.message
-          : "Failed to update share permission",
-      );
-    } finally {
-      this.setSharePermissionSaving(false);
-    }
-  };
-
-  removeShareGrant = async (params: {
-    grant: SharedResourceGrantListItem;
-    shareLink: SharedLibraryEntryLinkListItem | null;
-    removingGrantUserId: string | null;
-    search: Pick<
-      ExtUIContextType["bgModules"]["search"],
-      "deleteSharedResourceGrant"
-    >;
-  }): Promise<void> => {
-    const { grant } = params;
-    const currentLink = params.shareLink;
-    if (!currentLink || params.removingGrantUserId != null) {
-      return;
-    }
-
-    this.setRemovingGrantUserId(grant.userId);
-    this.setShareError(null);
-
-    try {
-      await params.search.deleteSharedResourceGrant({
-        sharedResourceId: currentLink.sharedResourceId,
-        granteeUserId: grant.userId,
-      });
-      this.setShareGrants(
-        this.state.shareGrants.filter(
-          (currentGrant) => currentGrant.userId !== grant.userId,
-        ),
-      );
-    } catch (error) {
-      this.setShareError(
-        error instanceof Error ? error.message : "Failed to remove shared user",
-      );
-    } finally {
-      this.setRemovingGrantUserId(null);
-    }
-  };
+  removeShareGrant = (params: RemoveShareGrantParams) =>
+    removeNotesShareGrant(this.share, params);
 
   setAnonymousDisplayNameGateOpen = (
     isAnonymousDisplayNameGateOpen: boolean,
