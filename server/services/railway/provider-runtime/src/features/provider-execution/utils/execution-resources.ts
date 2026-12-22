@@ -54,6 +54,17 @@ export interface ProviderPreparationDeps {
   workspaces: Pick<ExecutionWorkspaceManager, "acquire">;
 }
 
+/** What the provider process of an attempt starts with. */
+export interface PreparedProvider {
+  launchCredential: Pick<
+    AiRuntimeConnectionCredential,
+    "connection" | "credential"
+  >;
+  subscriptionAuthProvider?: "codex" | "claude" | "muse";
+  nativeHome: NativeHome;
+  workspace: Workspace;
+}
+
 /** Prepares the credential, native home and workspace of the provider. */
 export async function prepareProvider(
   deps: ProviderPreparationDeps,
@@ -65,15 +76,7 @@ export async function prepareProvider(
     resources: ExecutionResources;
     signal: AbortSignal;
   },
-): Promise<{
-  launchCredential: Pick<
-    AiRuntimeConnectionCredential,
-    "connection" | "credential"
-  >;
-  subscriptionAuthProvider?: "codex" | "claude" | "muse";
-  nativeHome: NativeHome;
-  workspace: Workspace;
-}> {
+): Promise<PreparedProvider> {
   const { execution, session, resources, signal } = params;
   // Only decrypt after the lease is registered for cleanup. Each
   // attempt gets its own fresh credential, including after a retry.

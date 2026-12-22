@@ -1,59 +1,29 @@
-import { setTimeout as delay } from "node:timers/promises";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import {
-  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-  AiRuntimeCitationValidationError,
-  parseAiExecutionSourceEffectsProtocolVersion,
-} from "../../core/utils/common-runtime-values";
+import { parseAiExecutionSourceEffectsProtocolVersion } from "../../core/utils/common-runtime-values";
 import type {
   AiExecution,
   AiExecutionApprovalDecision,
   AiExecutionRequest,
-  AiExecutionResult,
   AiExecutionSessionBinding,
   AiRuntimeConnection,
 } from "../../core/types";
-import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
-import { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
-  ExecutionEventWriter,
-  type ExecutionEventSink,
-} from "./execution-event-writer";
-import { ExecutionLatencyRecorder } from "./execution-latency";
-import { createProviderTurn } from "./provider-events";
-import {
-  createExecutionResources,
-  prepareProvider,
-  releaseExecutionResources,
-  type ProviderPreparationDeps,
-} from "./execution-resources";
-import { startMemexGateway } from "./execution-mcp-gateway";
-import {
-  assertProviderCompleted,
-  readProviderOutput,
-  type ActiveExecution,
-} from "./provider-output";
+  runExecutionAttempt,
+  type ExecutionAttemptControl,
+  type ExecutionAttemptDeps,
+} from "./execution-attempt";
+import { runWithRetries } from "./execution-retries";
+import type { ExecutionEventSink } from "./execution-event-writer";
+import type { ActiveExecution } from "./provider-output";
 import type { ProviderProcessRunner } from "./provider-process-runner";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import { ProviderExecutionSourceRegistry } from "./source-registry";
 import { assertRestartRequestMatches } from "./conversation-restart";
 import {
   admitConversationRestart,
   admitExecution,
 } from "./execution-admission";
 import { ExecutionCapacity } from "./execution-capacity";
-import {
-  getPreparedSourceEffects,
-  mergeExecutionStateChanges,
-} from "./execution-coordinator-helpers";
-import { validateFinalAnswer } from "./execution-citations";
-import {
-  ConnectionRevokedError,
-  resolveExecutionFailure,
-  RetryProviderRateLimitError,
-  RetrySummaryAuthenticationError,
-} from "./execution-failure";
+import { ConnectionRevokedError } from "./execution-failure";
 
 interface AdmittedExecution {
   execution: AiExecution;
@@ -62,7 +32,6 @@ interface AdmittedExecution {
 }
 
 const MAX_FAILED_CONNECTION_CHECKS = 5;
-const RATE_LIMIT_RETRY_DELAYS_MS = [5_000, 10_000, 20_000] as const;
 
 export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
@@ -78,13 +47,13 @@ export class ExecutionCoordinator {
 
   constructor(
     private readonly storage: AiRuntimeStorage,
-    private readonly adapters: ProviderAdapterRegistry,
+    private readonly adapters: ExecutionAttemptDeps["adapters"],
     private readonly processes: ProviderProcessRunner,
-    private readonly stateHomes: ProviderPreparationDeps["stateHomes"],
+    private readonly stateHomes: ExecutionAttemptDeps["stateHomes"],
     private readonly workspaces: ExecutionWorkspaceManager,
     private readonly events: ExecutionEventSink,
     private readonly memexMcpUrl: string,
-    private readonly credentials: ProviderPreparationDeps["credentials"] & {
+    private readonly credentials: ExecutionAttemptDeps["credentials"] & {
       shutdown(): void;
     },
     private readonly capacity = new ExecutionCapacity(),
@@ -503,501 +472,41 @@ export class ExecutionCoordinator {
     persistInitialChat: () => Promise<void>,
     markSessionReady: () => void,
   ): Promise<void> {
-    const { execution } = admission;
-    const toolFree =
-      !execution.request.mcpPolicy.memexGatewayEnabled &&
-      execution.request.toolPolicy.deniedToolNames?.includes("*") === true;
-    const retryAuthentication =
-      toolFree &&
-      execution.request.taskKind === "content_summary" &&
-      execution.request.instructionProfile.id === "content_summary";
-    const retryRateLimit =
-      toolFree &&
-      (retryAuthentication || execution.request.taskKind === "auto_tagging");
-    let authenticationRetried = false;
-    let rateLimitRetries = 0;
-    while (true) {
-      try {
-        await this.runAttempt(
-          admission,
-          persistInitialChat,
-          markSessionReady,
-          retryAuthentication && !authenticationRetried,
-          authenticationRetried,
-          retryRateLimit &&
-            rateLimitRetries < RATE_LIMIT_RETRY_DELAYS_MS.length,
-        );
-        return;
-      } catch (error) {
-        if (error instanceof RetrySummaryAuthenticationError) {
-          authenticationRetried = true;
-          console.warn("[provider-runtime] summary_authentication_retry", {
-            executionId: execution.id,
-            connectionId: execution.connectionId,
-          });
-          continue;
-        }
-        if (!(error instanceof RetryProviderRateLimitError)) throw error;
-        const delayMs =
-          RATE_LIMIT_RETRY_DELAYS_MS[rateLimitRetries] +
-          Math.floor(Math.random() * 1_000);
-        rateLimitRetries += 1;
-        console.warn("[provider-runtime] rate_limit_retry", {
-          executionId: execution.id,
-          connectionId: execution.connectionId,
-          retry: rateLimitRetries,
-          delayMs,
-        });
-        await this.events.append({
-          execution,
-          payload: {
-            type: "status",
-            status: "running",
-            message: `Provider rate-limited; retrying in ${Math.ceil(delayMs / 1_000)} seconds (${rateLimitRetries}/${RATE_LIMIT_RETRY_DELAYS_MS.length}).`,
-          },
-        });
-        const { signal } = admission.authority;
-        try {
-          await delay(delayMs, undefined, { signal });
-        } catch (error) {
-          // Let runAttempt record the interruption before doing any work.
-          if (!signal.aborted) throw error;
-        }
-      }
-    }
-  }
-
-  private async runAttempt(
-    admission: AdmittedExecution,
-    persistInitialChat: () => Promise<void>,
-    markSessionReady: () => void,
-    retryAuthentication: boolean,
-    authenticationRetry = false,
-    retryRateLimit = false,
-  ): Promise<void> {
-    let { execution } = admission;
-    const { session, authority } = admission;
-    const latency = new ExecutionLatencyRecorder(execution);
-    const resources = createExecutionResources();
-    let events = new ExecutionEventWriter(this.events, execution);
-    const turn = createProviderTurn(session.nativeSessionId);
-    let answer: ExecutionAnswerStream | undefined;
-    let assistantText = "";
-    let sourceRegistry: ProviderExecutionSourceRegistry | undefined;
-    let chatPersistenceExecution = execution;
-    let chatPersistenceResult: AiExecutionResult | undefined;
-    let committedStateGeneration = session.stateGeneration;
-    let finalChatPersistenceCompleted = false;
-    let responseCompleted = false;
-    let retryingAttempt = false;
-    const preparedSourceEffects = getPreparedSourceEffects(execution);
-    const persistSubscriptionCredential = async (): Promise<void> => {
-      await resources.subscriptionLease?.flush();
+    const { execution, session, authority } = admission;
+    const { signal } = authority;
+    const attemptDeps = {
+      storage: this.storage,
+      adapters: this.adapters,
+      processes: this.processes,
+      stateHomes: this.stateHomes,
+      workspaces: this.workspaces,
+      events: this.events,
+      memexMcpUrl: this.memexMcpUrl,
+      credentials: this.credentials,
     };
-    try {
-      authority.signal.throwIfAborted();
-      if (this.pendingCancellations.has(execution.id)) {
-        throw new Error("Execution cancelled");
-      }
-      await persistInitialChat();
-      authority.signal.throwIfAborted();
-      const stored = await this.storage.startExecutionAttempt({
-        userId: execution.userId,
-        connectionId: execution.connectionId,
-        sessionId: session.id,
-        executionId: execution.id,
-        expectedGeneration: session.stateGeneration,
-        leaseToken: resources.leaseToken,
-      });
-      resources.sessionLeased = true;
-      authority.signal.throwIfAborted();
-      execution = { ...execution, status: "running" };
-      events = new ExecutionEventWriter(this.events, execution);
-      events.appendLive({ type: "status", status: "running" });
-
-      sourceRegistry = new ProviderExecutionSourceRegistry(
-        execution.request.sourcePackets,
-      );
-      answer = new ExecutionAnswerStream(events, {
-        messageId: `${execution.id}:assistant`,
-        sources: sourceRegistry.packets,
-      });
-      const provider = await prepareProvider(
-        {
-          storage: this.storage,
-          credentials: this.credentials,
-          stateHomes: this.stateHomes,
-          workspaces: this.workspaces,
-        },
-        {
-          execution,
-          session,
-          stored,
-          authenticationRetry,
-          resources,
-          signal: authority.signal,
-        },
-      );
-      if (this.pendingCancellations.has(execution.id)) {
-        throw new Error("Execution cancelled");
-      }
-      const adapter = this.adapters.get(execution.provider);
-      let launchExecution = {
-        ...execution,
-        request: {
-          ...execution.request,
-          sourcePackets: sourceRegistry.packets,
-        },
-      };
-      if (execution.request.mcpPolicy.memexGatewayEnabled) {
-        const mcpPolicy = await startMemexGateway(
-          { storage: this.storage, memexMcpUrl: this.memexMcpUrl },
-          {
-            execution,
-            sources: sourceRegistry,
-            resources,
-            onSourceEffect: async (effect) => {
-              events.appendLive({
-                type: "source_effect",
-                effect: {
-                  protocolVersion: AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-                  contentEntityIds: effect.contentEntityIds,
-                  contentProcessingRequestIds:
-                    effect.contentProcessingRequestIds,
-                },
-              });
-              answer!.replaceSources(sourceRegistry!.packets);
-            },
-          },
-        );
-        launchExecution = {
-          ...launchExecution,
-          request: {
-            ...launchExecution.request,
-            mcpPolicy,
-          },
-        };
-      }
-      // Native home restoration, refresh and MCP setup can all take time.
-      authority.signal.throwIfAborted();
-      await this.verifyConnections([admission]);
-      authority.signal.throwIfAborted();
-      const { launchCredential } = provider;
-      const protocol = adapter.createSession({
-        connection: launchCredential.connection,
-        execution: launchExecution,
-        session,
-        nativeHome: provider.nativeHome.path,
-        workspace: provider.workspace.path,
-        credential: launchCredential.credential,
-      });
-      const processTimeoutMs = 30 * 60_000;
-      if (this.pendingCancellations.has(execution.id)) {
-        throw new Error("Execution cancelled");
-      }
-      const providerStartedAt = performance.now();
-      latency.record("provider_start");
-      const process = await this.processes.start({
-        executionId: execution.id,
-        userId: execution.userId,
-        provider: execution.provider,
-        nativeHome: provider.nativeHome.path,
-        process: {
-          ...protocol.launchSpec,
-          signal: resources.subscriptionLease
-            ? combineSignals(
-                authority.signal,
-                resources.subscriptionLease.signal,
-              )
-            : authority.signal,
-        },
-        timeoutMs: processTimeoutMs,
-      });
-      resources.process = process;
-      const active: ActiveExecution = { execution, protocol, process };
-      this.active.set(execution.id, active);
-      if (this.pendingCancellations.has(execution.id)) {
-        const command = protocol.encodeCancel(execution);
-        if (command) process.write(command);
-        process.cancel();
-      }
-
-      const { terminalStatus, citationRepairRequested } =
-        await readProviderOutput(active, {
-          turn,
-          answer,
-          events,
-          latency,
-          sources: sourceRegistry,
-          preparedSourceEffects,
-          takeTransportFailure: () =>
-            resources.mcpProxy?.takeTransportFailure(),
-          storage: this.storage,
-          signal: authority.signal,
-        });
-      await assertProviderCompleted({
-        process,
-        terminalStatus,
-        turn,
-        latency,
-        startedAt: providerStartedAt,
-        timeoutMs: processTimeoutMs,
-        signal: authority.signal,
-      });
-
-      const finalAnswer = validateFinalAnswer({
-        execution,
-        rawText: answer.rawText,
-        sources: sourceRegistry.packets,
-        repairRequested: citationRepairRequested,
-      });
-      assistantText = finalAnswer.text;
-
-      for (const citation of finalAnswer.citations) {
-        events.appendLive({ type: "citation", citation });
-      }
-      if (!answer.hasStreamedText) {
-        events.appendLive({
-          type: "message_delta",
-          messageId: answer.messageId,
-          text: assistantText,
-        });
-      }
-      // This ends the user's response. Durable execution completion still
-      // waits for storage so other consumers can rely on the checkpoint.
-      events.appendLive({
-        type: "message_completed",
-        messageId: answer.messageId,
-        text: assistantText,
-      });
-      responseCompleted = true;
-
-      await process.wait();
-      const flushStartedAt = performance.now();
-      await events.flush();
-      latency.record("event_queue_drained", performance.now() - flushStartedAt);
-
-      const checkpointStartedAt = performance.now();
-      authority.signal.throwIfAborted();
-      await this.storage.updateExecution({
-        userId: execution.userId,
-        executionId: execution.id,
-        status: "checkpointing",
-      });
-      await persistSubscriptionCredential();
-      if (authenticationRetry)
-        await resources.subscriptionLease?.confirmValidation();
-      const { nativeSessionId } = turn;
-      if (session.capabilities.supportsSessionResume && !nativeSessionId) {
-        throw new Error("Provider checkpoint is missing its native session ID");
-      }
-      const checkpoint = await provider.nativeHome.capture(
-        session.stateGeneration + 1,
-        provider.subscriptionAuthProvider === "codex"
-          ? ["auth.json", "credential-recovery.json"]
-          : provider.subscriptionAuthProvider === "claude"
-            ? [".credentials.json", "credential-recovery.json"]
-            : provider.subscriptionAuthProvider === "muse"
-              ? [".config/muse/auth.json", "credential-recovery.json"]
-              : undefined,
-        provider.workspace.path,
-      );
-      authority.signal.throwIfAborted();
-      await this.storage.commitCheckpoint({
-        sessionId: session.id,
-        executionId: execution.id,
-        expectedGeneration: session.stateGeneration,
-        leaseToken: resources.leaseToken,
-        nativeSessionId,
-        stateBundlePath: checkpoint.objectPath,
-        stateBundleChecksum: checkpoint.checksum,
-        lastSequence: events.lastSequence,
-      });
-      resources.sessionLeased = false;
-      markSessionReady();
-      await events.append({
-        type: "checkpoint_created",
-        stateGeneration: checkpoint.generation,
-        stateBundleId: checkpoint.objectPath,
-        nativeSessionId,
-      });
-      latency.record(
-        "checkpoint_saved",
-        performance.now() - checkpointStartedAt,
-      );
-      const result: AiExecutionResult = {
-        version: 1,
-        executionId: execution.id,
-        status: "completed",
-        output: finalAnswer.output,
-        citations: finalAnswer.citations,
-        artifacts: [],
-        stateChanges: mergeExecutionStateChanges(
-          preparedSourceEffects,
-          sourceRegistry.getCumulativeStateChanges(),
-        ),
-        nativeSessionId,
-        committedStateGeneration: checkpoint.generation,
-      };
-      const finalPersistenceStartedAt = performance.now();
-      await persistInitialChat();
-      await this.storage.persistChatExecution({
-        execution,
-        session,
-        assistantText,
-        reasoningText: answer.reasoningText,
-        result,
-        committedStateGeneration: checkpoint.generation,
-        nativeSessionId,
-        persistencePhase: "final",
-        sourceEffects: mergeExecutionStateChanges(
-          preparedSourceEffects,
-          sourceRegistry.getCumulativeStateChanges(),
-        ),
-      });
-      latency.record(
-        "rewrite_saved",
-        performance.now() - finalPersistenceStartedAt,
-      );
-      finalChatPersistenceCompleted = true;
-      chatPersistenceResult = result;
-      committedStateGeneration = checkpoint.generation;
-      authority.signal.throwIfAborted();
-      await events.append({ type: "completed", result });
-      await events.flush();
-      await this.storage.updateExecution({
-        userId: execution.userId,
-        executionId: execution.id,
-        status: "completed",
-        result,
-      });
-      latency.record("completed");
-    } catch (error) {
-      latency.record("failed");
-      resources.process?.cancel();
-      await resources.process?.wait().catch(() => undefined);
-      let effectiveError = error;
-      try {
-        await persistSubscriptionCredential();
-      } catch (credentialError) {
-        effectiveError = credentialError;
-      }
-      if (authority.signal.aborted) effectiveError = authority.signal.reason;
-      const {
-        message,
-        cancelled,
-        outcomeUnknown,
-        classified,
-        status,
-        executionError,
-      } = resolveExecutionFailure({
-        error: effectiveError,
-        stderrTail: turn.stderrTail,
-        providerErrorMessage: turn.providerErrorMessage,
-        cancellationPending: this.pendingCancellations.has(execution.id),
-        hasUnresolvedToolCalls: turn.unresolvedToolCalls.size > 0,
-      });
-      if (
-        retryRateLimit &&
-        !authority.signal.aborted &&
-        !cancelled &&
-        !outcomeUnknown &&
-        !responseCompleted &&
-        !this.pendingCancellations.has(execution.id) &&
-        classified.code === "rate_limited" &&
-        classified.retryable
-      ) {
-        retryingAttempt = true;
-        throw new RetryProviderRateLimitError();
-      }
-      if (
-        retryAuthentication &&
-        !authority.signal.aborted &&
-        !cancelled &&
-        !outcomeUnknown &&
-        !responseCompleted &&
-        !this.pendingCancellations.has(execution.id) &&
-        classified.status === "waiting_for_authentication"
-      ) {
-        // Dispose the failed process/home before runAttempt reloads the
-        // same connection. Do not emit a terminal event or disable it yet.
-        retryingAttempt = true;
-        throw new RetrySummaryAuthenticationError();
-      }
-      const failedExecution: AiExecution = {
-        ...execution,
-        status,
-        error: executionError,
-        updatedAt: new Date().toISOString(),
-        finishedAt: new Date().toISOString(),
-      };
-      if (effectiveError instanceof AiRuntimeCitationValidationError) {
-        console.warn("[provider-runtime] citation_rejected", {
-          executionId: execution.id,
-          reason: effectiveError.reason,
-          message: effectiveError.message,
-          sourceCount: sourceRegistry?.packets.length ?? 0,
-        });
-      }
-      if (responseCompleted) {
-        console.error("Provider response finalization failed", {
-          executionId: execution.id,
-          error: message,
-        });
-      } else {
-        // A stopped run keeps the answer text that already streamed.
-        assistantText = cancelled ? (answer?.streamedText ?? "") : "";
-      }
-      chatPersistenceExecution = failedExecution;
-      chatPersistenceResult = undefined;
-      await this.storage.updateExecution({
-        userId: execution.userId,
-        executionId: execution.id,
-        status,
-        error: executionError,
-      });
-      if (
-        status === "waiting_for_authentication" ||
-        status === "waiting_for_quota"
-      ) {
-        await events.append({ type: "status", status });
-      }
-      await events.append({ type: "error", error: executionError });
-      await events.flush();
-      if (
-        resources.subscriptionLease &&
-        status === "waiting_for_authentication"
-      ) {
-        await resources.subscriptionLease.requireReauthentication();
-      }
-    } finally {
-      try {
-        if (!finalChatPersistenceCompleted && !retryingAttempt) {
-          await persistInitialChat();
-          await this.storage.persistChatExecution({
-            execution: chatPersistenceExecution,
-            session,
-            assistantText,
-            reasoningText: answer?.reasoningText ?? "",
-            result: chatPersistenceResult,
-            committedStateGeneration,
-            nativeSessionId: turn.nativeSessionId,
-            persistencePhase: "final",
-            sourceEffects: mergeExecutionStateChanges(
-              preparedSourceEffects,
-              sourceRegistry?.getCumulativeStateChanges() ?? {},
-            ),
-          });
-        }
-      } finally {
+    const control: ExecutionAttemptControl = {
+      isCancellationPending: () => this.pendingCancellations.has(execution.id),
+      verifyConnection: () => this.verifyConnections([admission]),
+      onProviderStarted: (active) => this.active.set(execution.id, active),
+      onAttemptEnded: ({ retrying }) => {
         this.active.delete(execution.id);
-        if (!retryingAttempt) this.pendingCancellations.delete(execution.id);
-        await releaseExecutionResources(this.storage, {
-          executionId: execution.id,
-          sessionId: session.id,
-          resources,
-        });
-      }
-    }
+        if (!retrying) this.pendingCancellations.delete(execution.id);
+      },
+    };
+    await runWithRetries(
+      {
+        events: this.events,
+        runAttempt: (options) =>
+          runExecutionAttempt(attemptDeps, control, {
+            ...options,
+            execution,
+            session,
+            persistInitialChat,
+            markSessionReady,
+            signal,
+          }),
+      },
+      { execution, signal },
+    );
   }
 }
