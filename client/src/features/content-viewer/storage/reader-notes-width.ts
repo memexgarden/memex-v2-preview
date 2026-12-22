@@ -28,26 +28,16 @@ function clampReaderNotesWidth(width: number, viewportWidth: number): number {
   );
 }
 
-class ReaderNotesWidthStorage {
-  constructor(private readonly localStorage: Storage) {}
-
-  read(): number | null {
-    const width = Number.parseFloat(
-      this.localStorage.getItem(STORAGE_KEY) ?? "",
-    );
-    return Number.isFinite(width) ? width : null;
-  }
-
-  write(width: number): void {
-    this.localStorage.setItem(STORAGE_KEY, `${Math.round(width)}`);
-  }
+function readStoredWidth(localStorage: Storage): number | null {
+  const width = Number.parseFloat(localStorage.getItem(STORAGE_KEY) ?? "");
+  return Number.isFinite(width) ? width : null;
 }
 
 /** The remembered width for this viewport; the default when none is stored. */
 export function readReaderNotesWidth(windowObject: Window): number {
   let storedWidth: number | null = null;
   try {
-    storedWidth = new ReaderNotesWidthStorage(windowObject.localStorage).read();
+    storedWidth = readStoredWidth(windowObject.localStorage);
   } catch {
     // Storage that cannot be read (blocked site data) has no width.
   }
@@ -75,6 +65,6 @@ export function rememberReaderNotesWidth(
 ): number {
   const nextWidth = clampReaderNotesWidth(width, windowObject.innerWidth);
   applyReaderNotesWidth(windowObject, nextWidth);
-  new ReaderNotesWidthStorage(windowObject.localStorage).write(nextWidth);
+  windowObject.localStorage.setItem(STORAGE_KEY, `${nextWidth}`);
   return nextWidth;
 }
