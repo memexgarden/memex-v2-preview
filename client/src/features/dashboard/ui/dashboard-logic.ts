@@ -2,7 +2,6 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { DashboardRoute, ExtUIContextType } from "@/ui-scripts/types";
 import type { DashboardViewType } from "../utils/get-dashboard-view-state";
 import { buildAuthPath } from "@/features/auth/utils/post-auth-path";
-import { isAccountChangedError } from "@/features/auth/utils/require-current-account";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
@@ -20,7 +19,7 @@ import type {
   DashboardSelectorNotesRequest,
 } from "../event-router";
 import { type DashboardStateCachePatch } from "../state-cache";
-import { bytesToDataUrl } from "@app/common/utils/blob-utils";
+import { uploadDashboardDroppedFiles } from "./dashboard-dropped-files-upload";
 import {
   type ColumnType,
   type DashboardInitialActiveSidebarState,
@@ -402,279 +401,37 @@ export class DashboardLogic extends Logic<
     this.setState({ activeRoute });
   };
 
-  private getSupportedImageMimeType(
-    file: Pick<File, "type" | "name">,
-  ): string | null {
-    const normalizedMimeType = file.type?.split(";")[0].trim().toLowerCase();
-
-    if (normalizedMimeType === "image/jpg") {
-      return "image/jpeg";
-    }
-
-    if (
-      normalizedMimeType === "image/png" ||
-      normalizedMimeType === "image/jpeg" ||
-      normalizedMimeType === "image/gif" ||
-      normalizedMimeType === "image/webp" ||
-      normalizedMimeType === "image/svg+xml"
-    ) {
-      return normalizedMimeType;
-    }
-
-    const lowerFileName = file.name.toLowerCase();
-    if (lowerFileName.endsWith(".png")) {
-      return "image/png";
-    }
-    if (lowerFileName.endsWith(".jpg") || lowerFileName.endsWith(".jpeg")) {
-      return "image/jpeg";
-    }
-    if (lowerFileName.endsWith(".gif")) {
-      return "image/gif";
-    }
-    if (lowerFileName.endsWith(".webp")) {
-      return "image/webp";
-    }
-    if (lowerFileName.endsWith(".svg")) {
-      return "image/svg+xml";
-    }
-
-    return null;
-  }
-
-  private isSupportedPdfFile(file: Pick<File, "type" | "name">): boolean {
-    const normalizedMimeType = file.type?.split(";")[0].trim().toLowerCase();
-    return (
-      normalizedMimeType === "application/pdf" ||
-      file.name.toLowerCase().endsWith(".pdf")
-    );
-  }
-
   private syncPendingImageUploads() {
     this.setState({
       pendingImageUploads: this.activeImageUploadCount,
     });
   }
 
-  private emitPendingUploadStarted(params: {
-    tempId: string;
-    contentEntityId: string;
-    previewUrl: string;
-    fileName: string;
-    createdAt: number;
-    progress: number;
-  }) {
-    this.currentInputs.events.emitDetached({
-      type: "dashboardImageUploadStarted",
-      ...params,
-    });
-  }
-
-  private emitPendingUploadCompleted(tempId: string) {
-    this.currentInputs.events.emitDetached({
-      type: "dashboardImageUploadCompleted",
-      tempId,
-    });
-  }
-
-  private emitPendingUploadFailed(tempId: string, errorMessage: string) {
-    this.currentInputs.events.emitDetached({
-      type: "dashboardImageUploadFailed",
-      tempId,
-      errorMessage,
-    });
-  }
-
-  uploadDroppedFiles = async (
-    files: FileList | File[],
-    expectedUserId?: string,
-  ) => {
-    const dropFiles = Array.from(files);
-    const supportedImageFiles = dropFiles
-      .map((file) => ({
-        file,
-        mimeType: this.getSupportedImageMimeType(file),
-      }))
-      .filter(
-        (
-          value,
-        ): value is {
-          file: File;
-          mimeType: string;
-        } => value.mimeType != null,
-      );
-    const supportedPdfFiles =
-      expectedUserId === undefined
-        ? dropFiles.filter((file) => this.isSupportedPdfFile(file))
-        : [];
-
-    if (supportedImageFiles.length === 0 && supportedPdfFiles.length === 0) {
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Drop a PDF, PNG, JPEG, GIF, WebP, or SVG file.",
-      });
-      return;
-    }
-
-    this.activeImageUploadCount += supportedImageFiles.length;
+  private addActiveImageUploads = (count: number) => {
+    this.activeImageUploadCount += count;
     this.syncPendingImageUploads();
-
-    try {
-      const imageUploadsPromise = Promise.allSettled(
-        supportedImageFiles.map(async ({ file, mimeType }) => {
-          const imageId =
-            await this.deps.bgModules.pageInteractions.generateContentId();
-          const tempId = `pending-image-upload:${imageId}`;
-          const bytes = await file.arrayBuffer();
-          const previewUrl = bytesToDataUrl(new Uint8Array(bytes), mimeType);
-          const createdAt = Date.now();
-
-          this.emitPendingUploadStarted({
-            tempId,
-            contentEntityId: imageId,
-            previewUrl,
-            fileName: file.name,
-            createdAt,
-            progress: 0,
-          });
-
-          try {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's dropped image uploads also after the dashboard closes.
-            const result = await this.deps.bgModules.imageSupport.uploadImage({
-              id: imageId,
-              bytes,
-              mimeType,
-              ...(expectedUserId !== undefined ? { expectedUserId } : {}),
-              fileName: file.name,
-              description: file.name,
-              sourceTitle: file.name,
-              progressEventId: tempId,
-            });
-
-            this.emitPendingUploadCompleted(tempId);
-            return result;
-          } catch (error) {
-            if (isAccountChangedError(error)) {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the pending upload card that the start event showed ends also after the dashboard closes.
-              this.currentInputs.events.emitDetached({
-                type: "dashboardImageUploadCancelled",
-                tempId,
-              });
-              throw error;
-            }
-            this.emitPendingUploadFailed(
-              tempId,
-              error instanceof Error ? error.message : String(error),
-            );
-            throw error;
-          }
-        }),
-      );
-      const pdfImportsPromise = Promise.allSettled(
-        supportedPdfFiles.map(async (file) => {
-          const tempId = `pending-pdf-import:${await this.deps.bgModules.pageInteractions.generateContentId()}`;
-          const createdAt = Date.now();
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's dropped PDF imports also after the dashboard closes, and its pending card starts.
-          this.currentInputs.events.emitDetached({
-            type: "dashboardPdfImportStarted",
-            tempId,
-            fileName: file.name,
-            createdAt,
-          });
-
-          try {
-            const { importPdfToLibrary } =
-              await import("@/utils/import-pdf-to-library");
-            const importedEntity = await importPdfToLibrary({
-              localFile: file,
-              pageInteractions: this.deps.bgModules.pageInteractions,
-              onMetadataExtracted: (metadata) => {
-                this.currentInputs.events.emitDetached({
-                  type: "dashboardPdfImportMetadataReady",
-                  tempId,
-                  metadata,
-                });
-              },
-            });
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the pending import card ends with the imported PDF also after the dashboard closes.
-            this.currentInputs.events.emitDetached({
-              type: "dashboardPdfImportCompleted",
-              tempId,
-              entity: importedEntity,
-            });
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the imported PDF goes into the global content cache also after the dashboard closes.
-            this.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
-            return importedEntity;
-          } catch (error) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the pending import card ends with the failure also after the dashboard closes.
-            this.currentInputs.events.emitDetached({
-              type: "dashboardPdfImportFailed",
-              tempId,
-              errorMessage:
-                error instanceof Error ? error.message : String(error),
-            });
-            throw error;
-          }
-        }),
-      );
-
-      const [uploads, pdfImports] = await Promise.all([
-        imageUploadsPromise,
-        pdfImportsPromise,
-      ]);
-      const cancelledUpload = uploads.find(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected" && isAccountChangedError(result.reason),
-      );
-      const failedUploads = uploads.filter(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected" && !isAccountChangedError(result.reason),
-      );
-      const failedPdfImports = pdfImports.filter(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected",
-      );
-
-      if (failedUploads.length === 0 && failedPdfImports.length === 0) {
-        if (cancelledUpload) throw cancelledUpload.reason;
-        if (supportedPdfFiles.length > 0) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sees the result of the dropped file import also after the dashboard closes.
-          this.currentInputs.events.emitDetached({
-            type: "showError",
-            errorCategory: "green",
-            message:
-              supportedPdfFiles.length === 1
-                ? "Imported PDF into Memex."
-                : `Imported ${supportedPdfFiles.length} PDFs into Memex.`,
-          });
-        }
-        return;
-      }
-
-      const firstError =
-        failedUploads[0]?.reason ?? failedPdfImports[0]?.reason;
-      const firstErrorMessage =
-        firstError instanceof Error ? firstError.message : String(firstError);
-      const totalFailures = failedUploads.length + failedPdfImports.length;
-
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sees the failure of the dropped file import also after the dashboard closes.
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          totalFailures === 1
-            ? `Failed to import dropped file: ${firstErrorMessage}`
-            : `Failed to import ${totalFailures} dropped files. First error: ${firstErrorMessage}`,
-      });
-      if (cancelledUpload) throw cancelledUpload.reason;
-    } finally {
-      this.activeImageUploadCount = Math.max(
-        0,
-        this.activeImageUploadCount - supportedImageFiles.length,
-      );
-      this.syncPendingImageUploads();
-    }
   };
+
+  private removeActiveImageUploads = (count: number) => {
+    this.activeImageUploadCount = Math.max(
+      0,
+      this.activeImageUploadCount - count,
+    );
+    this.syncPendingImageUploads();
+  };
+
+  uploadDroppedFiles = (files: FileList | File[], expectedUserId?: string) =>
+    uploadDashboardDroppedFiles(
+      {
+        bgModules: this.deps.bgModules,
+        globalLogic: this.deps.globalLogic,
+        getEvents: () => this.currentInputs.events,
+        addActiveImageUploads: this.addActiveImageUploads,
+        removeActiveImageUploads: this.removeActiveImageUploads,
+      },
+      files,
+      expectedUserId,
+    );
 
   setShowNotes = (showNotes: boolean) => {
     this.setState({
