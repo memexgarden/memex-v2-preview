@@ -168,7 +168,7 @@ Full test harness commands like `pnpm run test:ext` or `pnpm run test:backend` m
 
 - Never use `:human` test commands or human-mode aliases.
 - Never run test commands with the `:human` suffix or human-mode test scripts, such as `test:ext:human`, `test:ext:single:human`, `test:backend:human`, `test:mobile:human`, `test:mobile:single:human`, `test:sdk:human`, `test:human`, or `test:run:human`; those commands are reserved for humans.
-- The suite commands (`test:ext`, `test:backend`, `test:mobile`) require a local backend, and tests that use the legacy setups (`setupBackendTest`, `setupWebExtensionTest`) wipe the database before each test. Never run them pointing to production.
+- The suite commands (`test:ext`, `test:backend`, `test:mobile`) require a local backend, and tests that use the legacy setup (`setupBackendTest`) wipe the database before each test. Never run them pointing to production.
 - The isolated suites (`e2e:ns`, `test:e2e:extension`, `createTestBackend()`) run only against their own namespace under `.cache/e2e/`, never against the developer's stack, and isolate tests with fresh accounts instead of a wipe.
 - Do not weaken production RLS, schema constraints, public interfaces, or architecture to make tests pass.
 - Prefer fixing fixtures, harness setup, mocks, or narrow implementation bugs before considering broader production changes.

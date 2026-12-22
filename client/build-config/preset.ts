@@ -164,8 +164,8 @@ export function createClientConfig({
     plugins,
     ...{
       test: {
-        // setupWebExtensionTest wipes the shared local database,
-        // so app integration-style tests cannot safely run in parallel.
+        // The client tests need no shared database, so this is not a rule for
+        // safety. The client suite uses the same value in vitest.config.ts.
         fileParallelism: false,
       },
     },

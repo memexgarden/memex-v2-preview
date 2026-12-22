@@ -44,8 +44,8 @@ const databaseWithoutAccess = new Proxy(
 ) as CommonDataClient;
 
 describe("PageInteractionsStorage.loadSearchRelatedAnnotationsForResults", () => {
-  // client/src/features/testing/setup.ts replaces these two members on the
-  // instance after construction, so the search must read them at call time.
+  // The search reads these two members at call time, so a member that the owner
+  // of the instance replaces after construction applies to the next search.
   it("uses page annotation members that were replaced after construction", async () => {
     const storage = new PageInteractionsStorage({
       storage: databaseWithoutAccess,

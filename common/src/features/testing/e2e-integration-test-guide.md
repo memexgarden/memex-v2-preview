@@ -34,7 +34,7 @@ pnpm run lint:common
 
 1. Prefer real modules:
    - backend tests: use `setupBackendTest`
-   - extension tests: use `setupWebExtensionTest`
+   - extension tests: see [Web extension tests](#web-extension-tests)
 2. Mock only external boundaries (network APIs/providers), not core storage/background architecture.
 3. Keep assertions structured:
    - assert preconditions/state
@@ -92,50 +92,17 @@ describe("myFunction integration", () => {
 });
 ```
 
-## Web extension integration pattern
+## Web extension tests
 
-Template:
+The client has no harness with a real backend. Use one of these:
 
-```ts
-import { describe, it, expect } from "vitest";
-import { setupWebExtensionTest } from "~/features/testing/setup";
-import { TEST_USER } from "@app/common/features/testing/constants";
-
-describe("feature integration", () => {
-  it("runs full background/storage flow", async () => {
-    const context = await setupWebExtensionTest({ setupTestUser: true });
-    const { scripts } = context;
-
-    // Authenticate default test user
-    try {
-      await scripts.background.services.auth.authWithEmailAndPassword(
-        TEST_USER.email,
-        TEST_USER.password,
-        "login",
-      );
-    } catch {
-      await scripts.background.services.auth.authWithEmailAndPassword(
-        TEST_USER.email,
-        TEST_USER.password,
-        "signup",
-      );
-    }
-
-    const result = await scripts.background.modules.pageInteractions.someAction(
-      {
-        input: "value",
-      },
-    );
-
-    expect(result).toBeTruthy();
-  });
-});
-```
+- For Logic and Background modules, use the service setups with test doubles: `setupBackgroundTestServices` in `client/src/services/background/tests.ts` and `setupContentScriptTestServices` in `client/src/services/content-script/tests.ts`. They need no backend.
+- For a full flow through the extension and the backend, write a scenario for `pnpm run test:e2e:extension`.
 
 ## Data setup and cleanup
 
-- `setupBackendTest` and `setupWebExtensionTest` call shared helpers from `@app/common/features/testing/database`.
-- By default they run managed test cleanup (`clearTestDatabaseData`) unless `skipDataWipe: true` is set.
+- `setupBackendTest` calls shared helpers from `@app/common/features/testing/database`.
+- By default it runs managed test cleanup (`clearTestDatabaseData`) unless `skipDataWipe: true` is set.
 - The API URL check accepts `127.0.0.1` and `localhost`.
 - `setupTestUser: true` bootstraps/authenticates a reusable test user.
 - Managed cleanup deletes auth users with `user_metadata.memex_test_user === true`.
