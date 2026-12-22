@@ -8,7 +8,7 @@
  * title, read in the test.
  */
 import { describe, expect, it, onTestFinished } from "vitest";
-import { MemexClient } from "../../../../../client/touchpoints/sdk/src/index";
+import { MemexClient } from "memex-sdk";
 import { createTestBackend } from "../../core/tests/api";
 
 const PUBLIC_ARTICLE_URL = "https://en.wikipedia.org/wiki/Sourdough";

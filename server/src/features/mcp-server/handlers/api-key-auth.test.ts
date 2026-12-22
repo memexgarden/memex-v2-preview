@@ -9,10 +9,7 @@
  * resolves to the wrong account would list the other account's tag.
  */
 import { describe, expect, it, onTestFinished } from "vitest";
-import {
-  MemexApiError,
-  MemexClient,
-} from "../../../../../client/touchpoints/sdk/src/index";
+import { MemexApiError, MemexClient } from "memex-sdk";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import { createTestTag, generateTestApiKey } from "../../core/tests/app-paths";
 

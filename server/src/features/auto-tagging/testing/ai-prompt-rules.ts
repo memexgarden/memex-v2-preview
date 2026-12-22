@@ -4,7 +4,7 @@
  * backend code, run in process against a test namespace.
  */
 import { randomUUID } from "node:crypto";
-import { MemexClient } from "../../../../../client/touchpoints/sdk/src/index";
+import { MemexClient } from "memex-sdk";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
 import type {
   AiExecutionEvent,

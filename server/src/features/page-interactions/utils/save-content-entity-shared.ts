@@ -204,7 +204,6 @@ export {
 import { normalizeWebContentEntityForResponse } from "./normalize-web-content-entity";
 export { normalizeWebContentEntityForResponse };
 import type { ContentProcessingRequestRow } from "~/features/content-processing/types";
-export type { ContentProcessingRetryPayload } from "~/features/content-processing/types";
 
 export type SavedContentEntity = ContentEntity & {
   contentEntityId: string;
