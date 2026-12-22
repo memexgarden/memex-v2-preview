@@ -22,7 +22,8 @@ import {
   type FunctionNode,
 } from "./react-render.ts";
 
-// A UI Logic keeps its operation functions beside it or in `utils/`.
+// Where the operation functions of a UI Logic can be. Other folders hold code
+// with no page that closes.
 const operationRoles = new Set(["ui", "utils"]);
 const loops = new Set([
   "ForStatement",

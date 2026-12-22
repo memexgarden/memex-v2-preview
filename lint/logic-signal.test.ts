@@ -145,6 +145,8 @@ test("checks an operation function that receives the signal", async (context) =>
       "export async function save(ctx: Context) { await ctx.deps.api.put({ signal: ctx.signal }); ctx.getInputs().onSaved(); }",
     "inputs-destructured":
       "export async function save(ctx: Context) { const { onSaved } = ctx.getInputs(); await ctx.deps.api.put({ signal: ctx.signal }); onSaved(); }",
+    "inputs-constant":
+      "export async function save(ctx: Context) { const onSaved = ctx.getInputs().onSaved; await ctx.deps.api.put({ signal: ctx.signal }); onSaved(); }",
     event:
       'export async function save(ctx: Context) { await ctx.deps.api.put({ signal: ctx.signal }); ctx.events.emit({ type: "saved" }); }',
     navigation:
