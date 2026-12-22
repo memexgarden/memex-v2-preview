@@ -1,5 +1,5 @@
 import type { ChatMessageEntity } from "@app/common/features/page-interactions/types";
-import { getChatMessageText } from "@app/common/features/ai-chat/utils/chat-thread-messages";
+import { getChatMessageText } from "@app/common/features/ai-chat/types";
 import { isChatMessageConversationVisible } from "@app/common/features/ai-chat/types";
 import { toTrimmedString } from "./scalar";
 

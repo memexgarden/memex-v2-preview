@@ -12,7 +12,7 @@ import {
   isChatMessageRecord,
   isChatMessageToolResultState,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 import type {
   AgentRun,
   AgentRunEvent,

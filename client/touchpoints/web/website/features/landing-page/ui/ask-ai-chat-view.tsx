@@ -2,7 +2,7 @@ import { Suspense, lazy, type FC } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
-import { createChatThreadAgentState } from "@app/common/features/ai-chat/utils/chat-thread-messages";
+import { createChatThreadAgentState } from "@app/common/features/ai-chat/types";
 import type {
   ContentEntity,
   PageEntity,

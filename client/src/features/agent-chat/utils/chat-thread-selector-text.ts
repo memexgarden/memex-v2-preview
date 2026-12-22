@@ -3,7 +3,7 @@ import { stripAnyStoredOrPromptReferenceMarkers } from "@app/common/features/ai-
 import {
   getChatMessageOpenRouterText,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 
 export function extractChatThreadSelectorText(
   thread: Pick<ChatThreadEntity, "title" | "messages">,

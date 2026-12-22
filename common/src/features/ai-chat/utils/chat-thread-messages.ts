@@ -8,44 +8,12 @@ import type {
   LegacyChatMessageEntity,
 } from "@app/common/features/page-interactions/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { getChatMessageMemexMetadata, type OpenRouterMessage } from "../types";
-
-export {
-  createChatThreadAgentState,
-  getChatMessageMemexMetadata,
-  isChatMessageConversationVisible,
+import {
+  CHAT_THREAD_MESSAGE_SCHEMA_VERSION,
+  isChatMessageRecord,
+  isChatMessageToolResultState,
+  type OpenRouterMessage,
 } from "../types";
-
-export const CHAT_THREAD_MESSAGE_SCHEMA_VERSION = 2 as const;
-
-const TOOL_RESULT_STATES = new Set([
-  "result",
-  "output-available",
-  "output-error",
-  "output-denied",
-]);
-const CHAT_MESSAGE_ROLES = new Set<ChatMessageRole>([
-  "user",
-  "assistant",
-  "system",
-  "signal",
-]);
-const CHAT_MESSAGE_TYPES = new Set<ChatMessageType>([
-  "text",
-  "tool-call",
-  "tool-result",
-  "reasoning",
-  "source",
-  "signal",
-]);
-
-export const isChatMessageRecord = (
-  value: unknown,
-): value is Record<string, unknown> =>
-  value != null && typeof value === "object" && !Array.isArray(value);
-
-export const isChatMessageToolResultState = (value: unknown): boolean =>
-  typeof value === "string" && TOOL_RESULT_STATES.has(value);
 
 const getToolInvocationState = (part: ChatMessagePart): string | undefined => {
   const toolInvocation = part.toolInvocation;
@@ -105,20 +73,6 @@ export function createLegacyChatMessageId(
   legacyMessageId: number,
 ): string {
   return `chat:${threadId}:legacy-message:${legacyMessageId}`;
-}
-
-function getOpenRouterText(content: OpenRouterMessage["content"]): string {
-  if (typeof content === "string") {
-    return content;
-  }
-
-  return content
-    .filter(
-      (part): part is Extract<(typeof content)[number], { type: "text" }> =>
-        part.type === "text",
-    )
-    .map((part) => part.text)
-    .join("\n\n");
 }
 
 function convertOpenRouterContentToParts(
@@ -259,23 +213,6 @@ export function convertLegacyChatMessages(params: {
   );
 }
 
-export function isChatMessageEntity(
-  value: unknown,
-): value is ChatMessageEntity {
-  if (!isChatMessageRecord(value) || !isChatMessageRecord(value.content)) {
-    return false;
-  }
-
-  return (
-    typeof value.id === "string" &&
-    CHAT_MESSAGE_ROLES.has(value.role as ChatMessageRole) &&
-    CHAT_MESSAGE_TYPES.has(value.type as ChatMessageType) &&
-    typeof value.createdAt === "string" &&
-    value.content.format === CHAT_THREAD_MESSAGE_SCHEMA_VERSION &&
-    Array.isArray(value.content.parts)
-  );
-}
-
 export function isLegacyChatMessageEntity(
   value: unknown,
 ): value is LegacyChatMessageEntity {
@@ -286,37 +223,4 @@ export function isLegacyChatMessageEntity(
     isChatMessageRecord(value.content) &&
     value.content.format !== CHAT_THREAD_MESSAGE_SCHEMA_VERSION
   );
-}
-
-export function getChatMessageText(message: ChatMessageEntity): string {
-  return message.content.parts
-    .map((part) => {
-      if (part.type === "text" && typeof part.text === "string") {
-        return part.text;
-      }
-      return "";
-    })
-    .filter((text) => text.length > 0)
-    .join("\n\n");
-}
-
-export function getChatMessageEditorContent(
-  message: ChatMessageEntity,
-): JSONContent | undefined {
-  return getChatMessageMemexMetadata(message)?.editor_content;
-}
-
-export function getChatMessageOpenRouterMessage(
-  message: ChatMessageEntity,
-): OpenRouterMessage | undefined {
-  return getChatMessageMemexMetadata(message)?.llm_message;
-}
-
-export function getChatMessageOpenRouterText(
-  message: ChatMessageEntity,
-): string {
-  const openRouterMessage = getChatMessageOpenRouterMessage(message);
-  return openRouterMessage
-    ? getOpenRouterText(openRouterMessage.content)
-    : getChatMessageText(message);
 }

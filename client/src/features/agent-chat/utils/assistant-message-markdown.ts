@@ -1,9 +1,9 @@
-import type { OpenRouterContentPart } from "@app/common/features/ai-chat/types";
 import {
+  type OpenRouterContentPart,
   getChatMessageOpenRouterText,
   isChatMessageEntity,
   isChatMessageConversationVisible,
-} from "@app/common/features/ai-chat/utils/chat-thread-messages";
+} from "@app/common/features/ai-chat/types";
 import type {
   ChatMessageEntity,
   LegacyChatMessageEntity,
