@@ -13,7 +13,7 @@ import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { NotesListViewLogic } from "./notes-list-view-logic";
 
-export function getLinkPermissionFromAccessMode(
+function getLinkPermissionFromAccessMode(
   accessMode: SharedLibraryEntryLinkListItem["accessMode"],
 ): SharedLibraryEntryLinkPermission {
   if (accessMode === "granted") {
@@ -31,9 +31,7 @@ function getAccessModeFromJoinPermission(
     : "public_link";
 }
 
-export function buildPublicShareUrl(
-  link: SharedLibraryEntryLinkListItem,
-): string {
+function buildPublicShareUrl(link: SharedLibraryEntryLinkListItem): string {
   return getMemexUrl(
     buildSharedReadPath({
       contentId: link.libraryEntryId,
@@ -42,7 +40,7 @@ export function buildPublicShareUrl(
   );
 }
 
-export function buildSharedResourceInviteUrl(inviteId: string): string {
+function buildSharedResourceInviteUrl(inviteId: string): string {
   return getMemexUrl(`/invite?key=${encodeURIComponent(inviteId)}`);
 }
 
