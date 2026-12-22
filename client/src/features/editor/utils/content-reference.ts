@@ -1,7 +1,5 @@
-import {
-  getChatMessageMemexMetadata,
-  getContentEntityReferenceIds,
-} from "@app/common/features/page-interactions/types";
+import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
+import { getChatMessageMemexMetadata } from "@app/common/features/ai-chat/types";
 import type {
   AnnotationEntity,
   ChatThreadEntity,

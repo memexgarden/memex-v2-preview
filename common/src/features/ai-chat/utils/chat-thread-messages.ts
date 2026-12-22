@@ -1,14 +1,15 @@
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
-import type {
-  ChatMessageEntity,
-  ChatMessageMemexMetadata,
-  ChatMessagePart,
-  ChatMessageRole,
-  ChatMessageType,
-  LegacyChatMessageEntity,
-} from "@app/common/features/page-interactions/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { getChatMessageMemexMetadata, type OpenRouterMessage } from "../types";
+import {
+  getChatMessageMemexMetadata,
+  type OpenRouterMessage,
+  type ChatMessageEntity,
+  type ChatMessageMemexMetadata,
+  type ChatMessagePart,
+  type ChatMessageRole,
+  type ChatMessageType,
+  type LegacyChatMessageEntity,
+} from "../types";
 
 export {
   createChatThreadAgentState,

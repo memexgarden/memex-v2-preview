@@ -1,10 +1,8 @@
 import { createPreviewAssets } from "./preview-assets";
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type {
-  ChatMessageEntity,
-  ContentEntity,
-} from "@app/common/features/page-interactions/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import { createDemoTagEntity } from "@/features/demo-mode/shadow-store";
 import type { PreviewLibrary } from "@/features/demo-mode/utils/preview-search";
 import { getLandingDemoContentConfigForOrigin } from "./demo-content";

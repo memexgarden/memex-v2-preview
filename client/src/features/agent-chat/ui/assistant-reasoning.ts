@@ -1,7 +1,7 @@
 import type {
   ChatMessageEntity,
   LegacyChatMessageEntity,
-} from "@app/common/features/page-interactions/types";
+} from "@app/common/features/ai-chat/types";
 
 /**
  * The reasoning a provider exposed while it wrote a stored assistant answer.

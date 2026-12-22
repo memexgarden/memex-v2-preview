@@ -6,7 +6,7 @@ import {
   readStreamErrorCode,
 } from "../utils/ai-chat-stream-failure";
 import { rewriteHydratedReferenceIds } from "../utils/hydrated-reference-ids";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import { emitErrorToContentScript } from "@/content-script/events";
 import {
   extractStoredReferenceIds,

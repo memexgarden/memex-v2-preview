@@ -1,6 +1,6 @@
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import { convertMarkdownToEditorContent } from "../utils/markdown-to-editor-content";
 import { normalizeResponseNoteReferenceBlocks } from "./chat-content-helpers";

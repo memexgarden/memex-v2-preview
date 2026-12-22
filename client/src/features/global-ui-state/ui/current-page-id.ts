@@ -1,8 +1,10 @@
-import type { ContentType } from "@app/common/features/page-interactions/types";
+import type {
+  ContentType,
+  PublicWebScope,
+} from "@app/common/features/page-interactions/types";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
 import type { ExternalCurrentPage } from "../types";
 import type { ExtUIDependencies } from "./global-ui-logic-types";
-import type { PublicWebScope } from "@app/common/features/page-interactions/public-web-detection";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import {
   isDeterministicUserOwnedContentType,

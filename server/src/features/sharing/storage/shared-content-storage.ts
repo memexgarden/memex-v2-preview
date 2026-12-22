@@ -1,6 +1,6 @@
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
+import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 
 export async function getContentEntityExternalId(
   db: BackendDatabaseClient,

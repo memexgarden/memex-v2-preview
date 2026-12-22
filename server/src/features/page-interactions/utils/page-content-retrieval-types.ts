@@ -1,4 +1,4 @@
-import type { PublicWebDetectionEvidence } from "@app/common/features/page-interactions/public-web-detection";
+import type { PublicWebDetectionEvidence } from "@app/common/features/page-interactions/types";
 import type {
   PageContentDecision,
   PageCopyComparisonDecision,

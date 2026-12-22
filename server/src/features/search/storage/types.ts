@@ -16,8 +16,8 @@ import type {
   TagEntity,
   ContentEntity,
   ContentEntityReference,
-  ChatMessageEntity,
 } from "@app/common/features/page-interactions/types";
+import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { CommonJson } from "@app/common/storage/database-client-types";

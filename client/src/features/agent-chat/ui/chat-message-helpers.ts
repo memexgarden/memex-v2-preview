@@ -1,9 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
-import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
 import type {
-  ContentEntity,
+  OpenRouterMessage,
   LegacyChatMessageEntity as ChatMessageEntity,
-} from "@app/common/features/page-interactions/types";
+} from "@app/common/features/ai-chat/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { extractStoredReferenceIds } from "@app/common/features/ai-chat/utils/reference-tokens";
 import {
   getEntityLookupIds,

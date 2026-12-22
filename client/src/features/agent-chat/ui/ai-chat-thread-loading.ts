@@ -1,8 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import type {
-  ChatThreadEntity,
-  LegacyChatMessageEntity as ChatMessageEntity,
-} from "@app/common/features/page-interactions/types";
+import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import {

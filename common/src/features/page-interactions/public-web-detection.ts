@@ -1,26 +1,5 @@
 import { normalizeUrl } from "@app/common/utils/url-utils/normalize";
-
-export type PublicWebScope =
-  "shared-public-web" | "public-web-candidate" | "user-scoped-web";
-
-export type PublicWebDetectionEvidence =
-  | { type: "robots-meta"; value: string }
-  | { type: "open-graph-meta"; property: string; value?: string }
-  | { type: "public-fetch-success"; url: string }
-  | {
-      type: "public-fetch-failed";
-      reason: string;
-      reasonCode?: string;
-      proseContainment?: number;
-      fullContainment?: number;
-    }
-  // A self-hosted save keeps the browser copy without fetching the page.
-  | { type: "self-hosted-browser-copy" }
-  // No longer emitted; kept for rows saved before the content comparison.
-  | { type: "public-fetch-materially-less-content"; reason: string }
-  | { type: "x-robots-tag"; value: string }
-  | { type: "canonical"; value: string }
-  | { type: "feed"; value: string };
+import type { PublicWebDetectionEvidence, PublicWebScope } from "./types";
 
 export interface PublicWebDetectionResult {
   scope: PublicWebScope;

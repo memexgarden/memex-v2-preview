@@ -1,4 +1,4 @@
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
+import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 import {
   insertOrderedItemBeforeIndex,
   DEFAULT_SPACE_BETWEEN,

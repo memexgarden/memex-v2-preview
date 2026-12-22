@@ -4,7 +4,7 @@ import {
   getTweetUrlFromElement,
 } from "@/features/twitter/utils.ts/extract-twitter-metadata";
 import { isMemexTutorialPage, isMemexUrl } from "@/utils/memex-url-utils";
-import type { TwitterSaveType } from "@app/common/features/page-interactions/types";
+import type { TwitterSaveType } from "@app/common/features/content-tags/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { isUrlOnDomain } from "@app/common/utils/url-utils/url-host";

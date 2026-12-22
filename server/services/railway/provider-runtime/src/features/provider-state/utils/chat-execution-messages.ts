@@ -2,7 +2,7 @@ import type { AgentRunEvent } from "@app/common/features/agent-runs/types";
 import type {
   ChatMessageEntity,
   ChatMessageJsonValue,
-} from "@app/common/features/page-interactions/types";
+} from "@app/common/features/ai-chat/types";
 import { convertMarkdownToEditorContent } from "@app/common/features/ai-chat/utils/markdown-to-editor-content";
 import { applyCitationRootFallbacks } from "@app/common/features/ai-chat/utils/citation-root-fallback";
 import type { AiExecutionEvent } from "../../core/types";

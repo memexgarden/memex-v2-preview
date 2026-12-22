@@ -6,8 +6,10 @@ import {
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
 } from "@app/common/features/page-interactions/id-policy";
-import type { PublicWebScope } from "@app/common/features/page-interactions/public-web-detection";
-import type { ContentType } from "@app/common/features/page-interactions/types";
+import type {
+  ContentType,
+  PublicWebScope,
+} from "@app/common/features/page-interactions/types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 

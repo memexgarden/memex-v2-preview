@@ -4,9 +4,11 @@ import { resolveContentEntityByAnyId } from "../utils/reference-counters";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
-import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
+import type {
+  OpenRouterMessage,
+  LegacyChatMessageEntity as ChatMessageEntity,
+} from "@app/common/features/ai-chat/types";
 import { ThreadHistoryLogic } from "./thread-history-logic";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
 
 import type { MemexEditorRef } from "@/features/editor/types";
 import {

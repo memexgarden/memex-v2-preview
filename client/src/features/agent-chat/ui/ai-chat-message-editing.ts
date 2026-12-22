@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import {
   ContentEntity,
   TagEntity,

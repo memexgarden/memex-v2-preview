@@ -1,7 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
-import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
+import type {
+  OpenRouterMessage,
+  LegacyChatMessageEntity as ChatMessageEntity,
+} from "@app/common/features/ai-chat/types";
 import { CompletedBlock, BlockSegment } from "../utils/markdown-stream-buffer";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
 import {
   createStoredReferenceToken,
   stripAnyStoredOrPromptReferenceMarkers,

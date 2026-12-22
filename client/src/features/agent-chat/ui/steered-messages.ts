@@ -1,7 +1,7 @@
 import type {
   ChatMessageEntity,
   LegacyChatMessageEntity,
-} from "@app/common/features/page-interactions/types";
+} from "@app/common/features/ai-chat/types";
 import {
   getChatMessageMemexMetadata,
   getChatMessageText,

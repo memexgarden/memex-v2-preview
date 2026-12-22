@@ -1,8 +1,5 @@
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 
-// Re-export types from page-interactions for backward compatibility
-export type { LegacyChatMessageEntity } from "@app/common/features/page-interactions/types";
-
 export type ChatThread = ChatThreadEntity;
 
 /** A chat history row: the thread and the title of its first titled reference. */

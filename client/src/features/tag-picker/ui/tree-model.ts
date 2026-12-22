@@ -3,7 +3,7 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
+import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 import type { ViewListItem } from "@app/common/features/views/types";
 import { collectPositiveViewExpressionTagIds } from "@app/common/features/views/types";
 import type {

@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { TwitterSaveType } from "@app/common/features/page-interactions/types";
+import type { TwitterSaveType } from "@app/common/features/content-tags/types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { XSyncSettingsStatus } from "@/features/settings/types";

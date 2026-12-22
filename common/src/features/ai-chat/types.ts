@@ -1,10 +1,14 @@
-import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
+import type {
+  AgentRun,
+  AgentRunApproval,
+} from "@app/common/features/agent-runs/types";
 import {
-  getChatMessageMemexMetadata,
-  type ChatMessageEntity,
-  type ChatThreadAgentState,
-  type ChatThreadEntity,
-  type ContentEntity,
+  createProviderRuntimeModelSelectionValue,
+  type AiRuntimeProvider,
+} from "@app/common/features/ai-runtime/types";
+import type {
+  ChatThreadEntity,
+  ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type {
   AgentSource,
@@ -18,8 +22,146 @@ import type {
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { JSONContent } from "@app/common/types/tiptap-json-content";
 
-export { getChatMessageMemexMetadata };
+export type ChatMessageJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ChatMessageJsonValue[]
+  | { [key: string]: ChatMessageJsonValue };
+
+export type ChatMessageRole = "user" | "assistant" | "system" | "signal";
+
+/**
+ * Durable message categories. V2 messages can contain several part
+ * kinds, so `type` records the primary kind. For visible text messages,
+ * `content.metadata.memex.editor_content` is the canonical content while
+ * `content.parts` is the runtime/provider projection.
+ */
+export type ChatMessageType =
+  "text" | "tool-call" | "tool-result" | "reasoning" | "source" | "signal";
+
+export interface ChatMessagePart {
+  type: string;
+  [key: string]: ChatMessageJsonValue;
+}
+
+export interface ChatMessageMemexMetadata {
+  legacy_message_id?: number;
+  editor_content?: JSONContent;
+  llm_message?: OpenRouterMessage;
+  ai_run?: ChatMessageAIRunConfig;
+  agent_run_id?: string;
+  agent_event_id?: string;
+  agent_event_index?: number;
+  event_type?: string;
+  payload?: ChatMessageJsonValue;
+  tool_name?: string;
+  tool_payload?: ChatMessageJsonValue;
+  artifact_id?: string;
+  approval_id?: string;
+  reference_content_entity_ids?: string[];
+  visibility?: "conversation" | "internal";
+  error?: string;
+  error_code?: string;
+  draft?: boolean;
+}
+
+export function getChatMessageMemexMetadata(
+  message: ChatMessageEntity,
+): ChatMessageMemexMetadata | undefined {
+  const metadata = message.content.metadata as
+    ChatMessageContentMetadata | undefined;
+  return metadata?.memex;
+}
+
+export interface ChatMessageContentMetadata extends Record<string, unknown> {
+  memex?: ChatMessageMemexMetadata;
+}
+
+/**
+ * Durable chat message representation. `createdAt` is an ISO
+ * string instead of a Date so the object can be persisted directly in the
+ * chatThread content-entity metadata.
+ */
+export interface ChatMessageEntity {
+  id: string;
+  role: ChatMessageRole;
+  type: ChatMessageType;
+  createdAt: string;
+  threadId?: string;
+  resourceId?: string;
+  content: {
+    format: 2;
+    parts: ChatMessagePart[];
+    experimental_attachments?: ChatMessageJsonValue;
+    content?: ChatMessageJsonValue;
+    toolInvocations?: ChatMessageJsonValue;
+    reasoning?: ChatMessageJsonValue;
+    annotations?: ChatMessageJsonValue;
+    metadata?: ChatMessageContentMetadata;
+    providerMetadata?: Record<string, ChatMessageJsonValue>;
+  };
+}
+
+/**
+ * The only mutable agent state retained on a chat thread. Completed run
+ * history is represented by typed chat messages correlated through `run.id`.
+ */
+export interface ChatThreadCurrentExecution extends AgentRun {
+  pending_approvals?: AgentRunApproval[];
+  checkpoint?: ChatMessageJsonValue;
+}
+
+export interface ChatThreadAgentState {
+  revision: number;
+  last_idempotency_key?: string;
+  current_execution?: ChatThreadCurrentExecution;
+  provider_runtime?: ChatThreadProviderRuntimeState;
+}
+
+export interface ChatThreadProviderRuntimeState {
+  provider: AiRuntimeProvider;
+  connection_id: string;
+  session_binding_id: string;
+  native_session_id?: string;
+  state_generation: number;
+  conversation_revision?: number;
+  runtime_version: string;
+  adapter_version: string;
+}
+
+export interface ChatMessageAIRunConfig {
+  mode?: string;
+  model?: string;
+  thinkingLevel?: AIThinkingLevel;
+}
+
+/**
+ * Pre-v2 message shape. It is retained only as migration input and must not be
+ * written as the durable chatThread message representation.
+ */
+export interface LegacyChatMessageEntity {
+  id: number;
+  persistedMessageId?: string;
+  content: JSONContent;
+  llmMessage?: OpenRouterMessage;
+  aiRun?: ChatMessageAIRunConfig;
+  error?: string;
+  errorCode?: string;
+}
+
+/** Migration-only shape for chat threads persisted before message schema v2. */
+export type LegacyChatThreadEntity = Omit<
+  ChatThreadEntity,
+  "message_schema_version" | "messages" | "agent_state"
+> & {
+  message_schema_version?: never;
+  messages: LegacyChatMessageEntity[];
+  agent_state?: never;
+};
 
 export const DEFAULT_AI_CHAT_FALLBACK_MODEL = "openai/gpt-5.4-nano";
 

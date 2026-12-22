@@ -6,7 +6,7 @@ import {
 } from "@/features/ai-runtime/ui/provider-connection-required";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { AIChatStreamRequest } from "../logic/types";
 import {
   createInitialAgentChatState,

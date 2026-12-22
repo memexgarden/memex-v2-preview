@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { replacePromptReferencesWithStoredTokens } from "@app/common/features/ai-chat/utils/reference-tokens";
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import { EMPTY_DOC } from "../ui/chat-content-helpers";
 import { INSUFFICIENT_CREDITS_ERROR_CODE } from "../ui/chat-message-helpers";
 

@@ -2,12 +2,14 @@ import {
   mapChatThreadMessageSearchChunkIdDeterministic,
   mapContentSearchChunkIdDeterministic,
 } from "@app/common/features/page-interactions";
-import type { ChatMessageEntity } from "@app/common/features/page-interactions/types";
 import {
   getChatMessageText,
   stripAnyStoredOrPromptReferenceMarkers,
 } from "@app/common/features/ai-chat";
-import { isChatMessageConversationVisible } from "@app/common/features/ai-chat/types";
+import {
+  isChatMessageConversationVisible,
+  type ChatMessageEntity,
+} from "@app/common/features/ai-chat/types";
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,

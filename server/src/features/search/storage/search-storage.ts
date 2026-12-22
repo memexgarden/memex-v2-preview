@@ -1,4 +1,4 @@
-import type { ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { createDirectSearchQueries } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
 import type { BackendDatabaseClient } from "../../core/database/database";

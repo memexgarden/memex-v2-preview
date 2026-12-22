@@ -1,4 +1,4 @@
-import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
+import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { isAskAIGlobalDebugOverrideEnabled } from "../ui/debug";
 import {
