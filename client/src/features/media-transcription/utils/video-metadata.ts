@@ -1,8 +1,6 @@
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
-import {
-  getTweetIdFromUrl,
-  getTweetUrlFromElement,
-} from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { getTweetUrlFromElement } from "@/features/twitter/utils.ts/extract-twitter-metadata";
+import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 
 export function findCurrentTweetVideoElement(params: {
   document: Document;

@@ -1,7 +1,7 @@
 import {
   getTweetIdFromUrl,
   getTwitterHandleFromUrl,
-} from "@/features/twitter/utils.ts/extract-twitter-metadata";
+} from "@app/common/utils/url-utils/twitter-url";
 import { normalizeCurrentPageTitle } from "@/utils/current-page-title";
 import { isMemexUrl } from "@/utils/memex-url-utils";
 import {

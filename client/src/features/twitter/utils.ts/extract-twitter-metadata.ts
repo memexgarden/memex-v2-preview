@@ -1,8 +1,4 @@
 import { isMemexUrl } from "@/utils/memex-url-utils";
-export {
-  getTweetIdFromUrl,
-  getTwitterHandleFromUrl,
-} from "@app/common/utils/url-utils/twitter-url";
 import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 
 function isCanonicalStatusUrl(url: string): boolean {

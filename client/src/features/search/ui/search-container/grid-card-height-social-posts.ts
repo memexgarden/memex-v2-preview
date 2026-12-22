@@ -39,7 +39,7 @@ import {
 import { describeMarkdownBody } from "./grid-card-height-helpers";
 import { normalizeInstagramMediaEntries } from "@/features/instagram/utils/media";
 import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
+import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/types";
 
 /** Height models of the social post cards: tweets, Reddit, Facebook, Instagram and LinkedIn posts. */
 

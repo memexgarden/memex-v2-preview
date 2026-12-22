@@ -15,7 +15,7 @@ import {
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
-import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
+import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/types";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";
 import { resolveEntityFromCache } from "../result-cards/logic";
 import { ResultCardReferenceContent } from "../result-cards/search-result-details";

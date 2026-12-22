@@ -1,10 +1,6 @@
 import { isTwitterTimelineHost } from "@/features/core/utils/twitter-timeline-url";
-import {
-  getTweetIdFromUrl,
-  getTweetUrlFromElement,
-} from "./extract-twitter-metadata";
-
-export { isTwitterTimelineHost } from "@/features/core/utils/twitter-timeline-url";
+import { getTweetUrlFromElement } from "./extract-twitter-metadata";
+import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 
 export type TwitterTimelineScrollAnchor = {
   tweetId: string | null;
