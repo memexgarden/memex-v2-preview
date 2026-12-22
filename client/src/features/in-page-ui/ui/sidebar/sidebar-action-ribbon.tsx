@@ -17,7 +17,7 @@ import {
 } from "./sidebar-button-config";
 import { ACTION_BAR_TOOLTIP_OFFSET_PX } from "./sidebar-constants";
 import type { SidebarLogic } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 const ButtonLabelWithOptionalBadge = (props: {
   label: string;
@@ -74,7 +74,7 @@ export const SidebarActionRibbon = ({
   portalRoot: HTMLElement | undefined;
   ribbonRef: RefObject<HTMLDivElement | null>;
   logic: SidebarLogic;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   state: SidebarLogicState;
   isMoreMenuOpen: boolean;
   popoverOverlay: ReturnType<typeof useOverlay>;

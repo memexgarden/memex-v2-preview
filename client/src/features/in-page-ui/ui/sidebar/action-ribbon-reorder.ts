@@ -89,6 +89,28 @@ export function consumeActionRibbonClickSuppression(
   return true;
 }
 
+export type ActionRibbonClickEvent = {
+  preventDefault(): void;
+  stopPropagation(): void;
+};
+
+export function clickActionRibbonButton<
+  ClickEvent extends ActionRibbonClickEvent,
+>(
+  reorder: ActionRibbonReorder,
+  event: ClickEvent,
+  onClick: (event: ClickEvent) => void,
+): void {
+  if (consumeActionRibbonClickSuppression(reorder)) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+
+  event.stopPropagation();
+  onClick(event);
+}
+
 export function previewActionRibbonOrder(
   deps: Pick<ActionRibbonReorderDeps, "reorder" | "setState">,
   currentOrder: ActionRibbonItemId[],

@@ -54,3 +54,18 @@ export async function grantAutoUpdatePermission(deps: {
   // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person granted the permission, so its request card hides also when the sidebar closed meanwhile.
   deps.globalLogic.setPermissionRequestVisible(false);
 }
+
+export function listenToPageInteractions(
+  bgModules: Pick<BgModules, "pageInteractions">,
+): () => void {
+  return bgModules.pageInteractions.events.listen((data) => {
+    switch (data.type) {
+      case "pageInfo":
+        break;
+      case "tags":
+        break;
+      default:
+        break;
+    }
+  });
+}

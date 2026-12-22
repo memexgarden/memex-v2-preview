@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
 import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const useCurrentPostVideoPresence = ({
   currentUrl,
@@ -11,7 +11,7 @@ export const useCurrentPostVideoPresence = ({
 }: {
   currentUrl: string;
   isTranscribedSocialPost: boolean;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
 }) => {
   // Effect: MutationObserver and animation frame on the host page that track whether the current post shows a video.
   useEffect(() => {

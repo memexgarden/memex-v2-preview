@@ -5,7 +5,7 @@ import { SidebarDashboard } from "./dashboard-surface";
 import { FLOATING_SIDEBAR_WIDTH_PX } from "./sidebar-constants";
 import { SidebarLayoutMenu } from "./sidebar-layout-menu";
 import type { SidebarLogic } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 type SidebarDashboardProps = ComponentProps<typeof SidebarDashboard>;
 
@@ -60,7 +60,7 @@ export const SidebarContentPanel = ({
   effectiveWidth: number;
   viewportHeight: number;
   useMobileActionBarLayout: boolean;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   logic: SidebarLogic;
   isStandardSidebarOpen: boolean;
   shouldUsePhoneShell: boolean;

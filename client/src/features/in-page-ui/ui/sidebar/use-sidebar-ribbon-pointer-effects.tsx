@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import type { Mode, SidebarLogic } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const useActivationIntroPointerMove = ({
   viewLogic,
@@ -10,7 +10,7 @@ export const useActivationIntroPointerMove = ({
   triggerSize,
   useMobileActionBarLayout,
 }: {
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   hasDismissedActivationIntro: boolean;
   shouldShowActivationIntro: boolean;
   triggerPosition: "top" | "bottom";

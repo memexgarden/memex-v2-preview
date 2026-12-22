@@ -352,6 +352,20 @@ describe("Sidebar open animation", () => {
     });
   });
 
+  it("does not animate a sidebar that its host closes while it starts", async () => {
+    const events = new EventEmitter<ExtUIEvent>();
+    const { logic, view } = await createView({
+      sidebarInputs: {
+        events,
+        hostEnvironment: "obsidian",
+        onInitialized: () => events.emitDetached({ type: "sidebarClose" }),
+      },
+    });
+
+    expect(logic.state.mode).toBe("default");
+    expect(view.state.previousSidebarOpen).toBe(false);
+  });
+
   it("counts the tag picker as an open sidebar on a phone only", async () => {
     useFakeTimers();
     const { logic, view, changeInputs } = await createView();

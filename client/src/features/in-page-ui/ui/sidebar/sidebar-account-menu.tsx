@@ -1,14 +1,14 @@
 import type { ComponentProps } from "react";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { Mode } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 type AccountMenu = SidebarLogicDependencies["uiCapabilities"]["accountMenu"];
 type MenuContentProps = ComponentProps<AccountMenu["MemexMenuContent"]>;
 
 interface AccountMenuThemeProps {
   accountMenu: AccountMenu;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   currentThemePreference: MenuContentProps["currentThemePreference"];
   featurebaseJwtToken: MenuContentProps["featurebaseJwtToken"];
   helpTheme: MenuContentProps["helpTheme"];

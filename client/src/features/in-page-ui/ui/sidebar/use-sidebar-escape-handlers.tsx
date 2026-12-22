@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { Mode, SidebarLogic } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const useCancelPageDeleteOnEscape = ({
   logic,
@@ -39,7 +39,7 @@ export const useSidebarOverlayEscapeRegistration = ({
   shouldPreventReaderSidebarEscapeClose: boolean;
   shouldUsePhoneShell: boolean;
   globalLogic: SidebarLogicDependencies["globalLogic"];
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   sidebarOverlayId: string;
 }) => {
   // Register sidebars with the shared Escape stack so active editors and

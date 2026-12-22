@@ -3,7 +3,7 @@ import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { XIcon } from "@/features/icons";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { SidebarLogic } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const SidebarPermissionRequestCard = ({
   triggerPosition,
@@ -52,7 +52,7 @@ export const SidebarUpdateNotice = ({
 }: {
   triggerPosition: "top" | "bottom";
   updateVersion: string;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   logic: SidebarLogic;
 }) => (
   <div

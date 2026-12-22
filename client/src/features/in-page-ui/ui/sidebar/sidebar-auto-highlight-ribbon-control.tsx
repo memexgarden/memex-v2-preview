@@ -5,7 +5,7 @@ import { Switch as ToggleSwitch } from "@/features/core/ui/coss/switch";
 import type { ComponentProps, ReactNode } from "react";
 import { ACTION_BAR_TOOLTIP_OFFSET_PX } from "./sidebar-constants";
 import type { SidebarLogic } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const SidebarAutoHighlightRibbonControl = ({
   logic,
@@ -18,7 +18,7 @@ export const SidebarAutoHighlightRibbonControl = ({
   actionBarTooltipPlacement,
 }: {
   logic: SidebarLogic;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   highlightColorsArray: ComponentProps<typeof HighlightColorPicker>["colors"];
   defaultHighlightColorId: number;
   isAutoHighlightColorPickerOpen: boolean;

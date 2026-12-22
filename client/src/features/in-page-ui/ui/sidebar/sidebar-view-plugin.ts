@@ -1,47 +1,46 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
-import type { Mode, SidebarLogic } from "./sidebar-logic";
 import { resolveSidebarMode } from "./sidebar-mode";
 import type { SidebarDisplayMode, SidebarLayout } from "./sidebar-mode";
+import { shouldShowActivationIntro } from "./sidebar-onboarding-state";
 import type {
-  SidebarViewLogicState,
-  SidebarViewLogicInputs,
-  SidebarViewLogicDependencies,
+  SidebarViewActions,
+  SidebarViewDependencies,
+  SidebarViewInputs,
+  SidebarViewSource,
+  SidebarViewState,
 } from "./view-logic-types";
 
 const shouldMountDashboard = (
-  sidebarState: SidebarLogic["state"],
-  inputs: SidebarViewLogicInputs,
+  sidebarState: SidebarViewSource,
+  inputs: SidebarViewInputs,
 ): boolean =>
   inputs.showContentLoadingState !== true &&
   (sidebarState.mode === "sidebar" || sidebarState.isDashboardRuntimePreloaded);
 
 /**
  * Owns the Sidebar's view state (menus, activation intro, optimistic display
- * mode) and the footer actions. It follows the SidebarLogic through its state
- * subscription.
+ * mode) and the footer actions. It follows the state of the sidebar that owns
+ * it, from `start` until the cleanup.
  */
-export class SidebarViewLogic extends Logic<
-  SidebarViewLogicDependencies & { initialInputs: SidebarViewLogicInputs },
-  SidebarViewLogicState
+export class SidebarViewPlugin extends LogicPlugin<
+  SidebarViewDependencies,
+  SidebarViewState
 > {
   readonly ribbonRef = { current: null as HTMLDivElement | null };
   readonly sidebarOverlayId = `sidebar-${Date.now()}`;
   private sidebarAnimationTimer?: ReturnType<typeof setTimeout>;
-  private lastSidebarMode: Mode | null = null;
+  /** The inputs that the view state follows. */
+  private inputs = this.deps.initial.inputs;
+  private didActivationIntroApply: boolean | null = null;
+  private lastSidebarMode: SidebarViewSource["mode"] | null = null;
   private lastSidebarOpenTracking: {
     isSidebarOpen: boolean;
     hasSidebarBeenOpened: boolean;
   } | null = null;
   private stopListeningToEvents?: () => void;
 
-  constructor(
-    deps: SidebarViewLogicDependencies & {
-      initialInputs: SidebarViewLogicInputs;
-    },
-  ) {
-    const props = deps.initialInputs;
-
+  constructor(deps: SidebarViewDependencies) {
     super({
       deps,
       initialState: {
@@ -58,8 +57,8 @@ export class SidebarViewLogic extends Logic<
         suppressSaveDeleteHover: false,
         isAutoHighlightColorPickerOpen: false,
         hasMountedDashboard: shouldMountDashboard(
-          deps.sidebarLogic.state,
-          props,
+          deps.initial.sidebarState,
+          deps.initial.inputs,
         ),
         currentPostHasVideo: false,
         previousSidebarOpen: null,
@@ -69,10 +68,14 @@ export class SidebarViewLogic extends Logic<
     });
   }
 
-  protected async onInitialize(): Promise<void> {
-    const { sidebarLogic } = this.deps;
+  /**
+   * The sidebar calls this at the end of each start. It is not in
+   * `onInitialize`, which runs before the sidebar connects and resets its state.
+   */
+  start(): void {
+    this.handleInputsChange();
     this.registerCleanup(
-      sidebarLogic.subscribe(() => this.handleSidebarStateChange()),
+      this.deps.subscribeToSidebar(() => this.handleSidebarStateChange()),
     );
     this.listenToEvents();
     this.handleSidebarStateChange();
@@ -81,8 +84,14 @@ export class SidebarViewLogic extends Logic<
   dismissUpdateVersion = (dismissedUpdateVersion: string): void =>
     this.setState({ dismissedUpdateVersion });
 
-  protected onInputsChange(previous: SidebarViewLogicInputs): void {
-    const current = this.currentInputs;
+  /** The sidebar has new inputs. A stopped view takes them when it starts. */
+  handleInputsChange(): void {
+    if (this.signal.aborted) {
+      return;
+    }
+    const previous = this.inputs;
+    const current = this.deps.getInputs();
+    this.inputs = current;
     if (
       (previous.defaultSidebarMode ?? "overlay") !==
         (current.defaultSidebarMode ?? "overlay") ||
@@ -96,11 +105,7 @@ export class SidebarViewLogic extends Logic<
     ) {
       this.syncDashboardMount();
     }
-    if (
-      previous.shouldShowActivationIntro !== current.shouldShowActivationIntro
-    ) {
-      this.syncActivationIntroDismissal();
-    }
+    this.followActivationIntro();
     if (
       previous.useMobileActionBarLayout !== current.useMobileActionBarLayout
     ) {
@@ -117,29 +122,30 @@ export class SidebarViewLogic extends Logic<
     }
   }
 
+  private get sidebar(): SidebarViewActions {
+    return this.deps.getActions();
+  }
+
   private listenToEvents(): void {
     this.stopListeningToEvents?.();
-    this.stopListeningToEvents = this.listen(
-      this.currentInputs.events,
-      (event) => {
-        if (event.type === "sidebarMenuOpenRequested") {
-          this.closeTagPickerBeforeRoute();
-          this.setSidebarMenuOpen(true, event.triggerViewportY);
-          return;
-        }
-        if (event.type !== "dashboardSidebarDisplayModeToggleRequested") {
-          return;
-        }
+    this.stopListeningToEvents = this.listen(this.inputs.events, (event) => {
+      if (event.type === "sidebarMenuOpenRequested") {
+        this.closeTagPickerBeforeRoute();
+        this.setSidebarMenuOpen(true, event.triggerViewportY);
+        return;
+      }
+      if (event.type !== "dashboardSidebarDisplayModeToggleRequested") {
+        return;
+      }
 
-        this.setOptimisticSidebarMode(
-          this.getSidebarMode() === "overlay" ? "sideBySide" : "overlay",
-        );
-      },
-    );
+      this.setOptimisticSidebarMode(
+        this.getSidebarMode() === "overlay" ? "sideBySide" : "overlay",
+      );
+    });
   }
 
   private getSidebarMode(): SidebarDisplayMode {
-    const inputs = this.currentInputs;
+    const inputs = this.inputs;
     return resolveSidebarMode({
       shouldUseSideBySideMobileBrowserLayout:
         inputs.shouldUseSideBySideMobileBrowserLayout,
@@ -151,7 +157,7 @@ export class SidebarViewLogic extends Logic<
   }
 
   private handleSidebarStateChange(): void {
-    const { mode } = this.deps.sidebarLogic.state;
+    const { mode } = this.deps.getSidebarState();
     if (mode !== this.lastSidebarMode) {
       this.lastSidebarMode = mode;
       if (mode !== "sidebar" && mode !== "ribbon") {
@@ -159,6 +165,7 @@ export class SidebarViewLogic extends Logic<
       }
       this.syncActivationIntroDismissal();
     }
+    this.followActivationIntro();
     this.syncSidebarOpenTracking();
     this.syncDashboardMount();
   }
@@ -167,28 +174,43 @@ export class SidebarViewLogic extends Logic<
   private syncDashboardMount(): void {
     if (
       !this.state.hasMountedDashboard &&
-      shouldMountDashboard(this.deps.sidebarLogic.state, this.currentInputs)
+      shouldMountDashboard(this.deps.getSidebarState(), this.inputs)
     ) {
       this.setState({ hasMountedDashboard: true });
     }
   }
 
+  private doesActivationIntroApply(): boolean {
+    return shouldShowActivationIntro({
+      ...this.inputs,
+      setForceOpen: this.deps.getSidebarState().setForceOpen,
+    });
+  }
+
+  private followActivationIntro(): void {
+    const applies = this.doesActivationIntroApply();
+    if (applies === this.didActivationIntroApply) {
+      return;
+    }
+    this.didActivationIntroApply = applies;
+    this.syncActivationIntroDismissal();
+  }
+
   private syncActivationIntroDismissal(): void {
-    if (!this.currentInputs.shouldShowActivationIntro) {
+    if (!this.doesActivationIntroApply()) {
       this.setActivationIntroDismissed(false);
       return;
     }
-    if (this.deps.sidebarLogic.state.mode !== "default") {
+    if (this.deps.getSidebarState().mode !== "default") {
       this.setActivationIntroDismissed(true);
     }
   }
 
   private syncSidebarOpenTracking(): void {
-    const sidebarState = this.deps.sidebarLogic.state;
+    const sidebarState = this.deps.getSidebarState();
     const isSidebarOpen =
       sidebarState.mode === "sidebar" ||
-      (this.currentInputs.useMobileActionBarLayout &&
-        sidebarState.isTagPickerOpen);
+      (this.inputs.useMobileActionBarLayout && sidebarState.isTagPickerOpen);
     const { hasSidebarBeenOpened } = sidebarState;
     const last = this.lastSidebarOpenTracking;
     if (
@@ -224,7 +246,7 @@ export class SidebarViewLogic extends Logic<
       ...(isSidebarMenuOpen ? { hasMountedSidebarMenuOverlay: true } : {}),
     });
     if (isSidebarMenuOpen && !wasOpen) {
-      this.deps.sidebarLogic.cancelRibbonClose();
+      this.sidebar.cancelRibbonClose();
     }
   };
 
@@ -245,10 +267,10 @@ export class SidebarViewLogic extends Logic<
   private closeSheetsForTools(): void {
     this.setSidebarMenuOpen(false);
     this.setMoreMenuOpen(false);
-    if (this.deps.sidebarLogic.state.isTagPickerOpen) {
+    if (this.deps.getSidebarState().isTagPickerOpen) {
       this.closeTagPickerForMobileSidebar();
-    } else if (this.deps.sidebarLogic.state.mode === "sidebar") {
-      void this.deps.sidebarLogic.setMode("default");
+    } else if (this.deps.getSidebarState().mode === "sidebar") {
+      void this.sidebar.setMode("default");
     }
   }
 
@@ -256,7 +278,7 @@ export class SidebarViewLogic extends Logic<
     this.setState({ hasDismissedActivationIntro });
 
   dismissActivationIntro = (): void => {
-    if (!this.currentInputs.shouldShowActivationIntro) {
+    if (!this.doesActivationIntroApply()) {
       return;
     }
 
@@ -265,7 +287,7 @@ export class SidebarViewLogic extends Logic<
 
   openActionRibbon = (): void => {
     this.dismissActivationIntro();
-    void this.deps.sidebarLogic.setMode("ribbon");
+    void this.sidebar.setMode("ribbon");
   };
 
   handleActivationIntroPointerMove = (
@@ -284,29 +306,29 @@ export class SidebarViewLogic extends Logic<
 
     if (withinTriggerZoneX && withinTriggerZoneY) {
       this.dismissActivationIntro();
-      if (this.deps.sidebarLogic.state.mode === "default") {
-        void this.deps.sidebarLogic.setMode("ribbon");
+      if (this.deps.getSidebarState().mode === "default") {
+        void this.sidebar.setMode("ribbon");
       }
     }
   };
 
   handleRibbonMouseEnter = (): void => {
     this.dismissActivationIntro();
-    this.deps.sidebarLogic.cancelRibbonClose();
+    this.sidebar.cancelRibbonClose();
   };
 
   handleRibbonMouseLeave = (): void => {
     if (
       this.state.isSidebarMenuOpen ||
-      this.deps.sidebarLogic.state.isActionRibbonDragging
+      this.deps.getSidebarState().isActionRibbonDragging
     ) {
       return;
     }
-    this.deps.sidebarLogic.scheduleRibbonClose();
+    this.sidebar.scheduleRibbonClose();
   };
 
   setOptimisticSidebarMode = (
-    optimisticSidebarMode: SidebarViewLogicState["optimisticSidebarMode"],
+    optimisticSidebarMode: SidebarViewState["optimisticSidebarMode"],
   ): void => this.setState({ optimisticSidebarMode });
 
   clearOptimisticSidebarMode = (): void => this.setOptimisticSidebarMode(null);
@@ -325,7 +347,7 @@ export class SidebarViewLogic extends Logic<
 
   selectAutoHighlightColor = (colorId: number): void => {
     this.setAutoHighlightColorPickerOpen(false);
-    void this.deps.sidebarLogic.setDefaultHighlightColor(colorId);
+    void this.sidebar.setDefaultHighlightColor(colorId);
   };
 
   setCurrentPostHasVideo = (currentPostHasVideo: boolean): void => {
@@ -357,65 +379,62 @@ export class SidebarViewLogic extends Logic<
   }
 
   closeSidebarOverlay = (): void => {
-    if (this.deps.sidebarLogic.state.isTagPickerOpen) {
+    if (this.deps.getSidebarState().isTagPickerOpen) {
       this.closeTagPickerForMobileSidebar();
     } else {
-      void this.deps.sidebarLogic.setMode("default");
+      void this.sidebar.setMode("default");
     }
   };
 
   closeTagPickerForMobileSidebar = (): void => {
-    const { sidebarLogic } = this.deps;
-    sidebarLogic.closeTagPicker();
-    if (this.currentInputs.useMobileActionBarLayout) {
+    this.sidebar.closeTagPicker();
+    if (this.inputs.useMobileActionBarLayout) {
       this.setSidebarMenuOpen(false);
-      void sidebarLogic.setMode("default");
+      void this.sidebar.setMode("default");
     }
   };
 
   openTagPickerFromFooter = (shiftKey: boolean): void => {
-    const { sidebarLogic } = this.deps;
     if (shiftKey) {
-      sidebarLogic.openAutoTaggingManager();
+      this.sidebar.openAutoTaggingManager();
       return;
     }
 
-    if (sidebarLogic.state.isTagPickerOpen) {
+    if (this.deps.getSidebarState().isTagPickerOpen) {
       this.closeTagPickerForMobileSidebar();
       return;
     }
     this.setSidebarMenuOpen(false);
-    void sidebarLogic.openTagPicker();
-    if (this.currentInputs.useMobileActionBarLayout) {
-      void sidebarLogic.setMode("sidebar");
+    void this.sidebar.openTagPicker();
+    if (this.inputs.useMobileActionBarLayout) {
+      void this.sidebar.setMode("sidebar");
     }
   };
 
   /** Floating applies to Ask AI; the other two layouts are the docked sidebar's display modes. */
   selectSidebarLayout = (layout: SidebarLayout): void => {
-    const { sidebarLogic } = this.deps;
     this.closeTagPickerBeforeRoute();
-    void sidebarLogic.setAskAiDisplay(
+    void this.sidebar.setAskAiDisplay(
       layout === "floating" ? "floating" : "sidebar",
     );
     if (layout === "floating") return;
     this.setOptimisticSidebarMode(layout);
-    void sidebarLogic.setDisplayMode(layout);
+    void this.sidebar.setDisplayMode(layout);
   };
 
   private closeTagPickerBeforeRoute(): void {
-    if (this.deps.sidebarLogic.state.isTagPickerOpen) {
-      this.deps.sidebarLogic.closeTagPicker();
+    if (this.deps.getSidebarState().isTagPickerOpen) {
+      this.sidebar.closeTagPicker();
     }
   }
 
   private emitSearchRouteOpen(shiftKey: boolean): void {
     if (shiftKey) {
-      void this.deps.sidebarLogic.openDashboard();
+      void this.sidebar.openDashboard();
       return;
     }
 
-    this.currentInputs.events.emitDetached({
+    this.inputs.events.emitDetached({
       type: "sidebarOpen",
       route: "search",
       mode: "sidebar",
@@ -427,11 +446,11 @@ export class SidebarViewLogic extends Logic<
   openAskFromFooter = (shiftKey: boolean): void => {
     this.closeTagPickerBeforeRoute();
     this.setSidebarMenuOpen(false);
-    const openSummary = this.currentInputs.phoneShellAdapter?.openSummary;
+    const openSummary = this.inputs.phoneShellAdapter?.openSummary;
     if (openSummary) {
       // This sidebar belongs to one content item, and a summary request replaces its open chat or draft.
-      if (this.deps.sidebarLogic.state.visitedTabs.has("agent-chat")) {
-        this.currentInputs.events.emitDetached({
+      if (this.deps.getSidebarState().visitedTabs.has("agent-chat")) {
+        this.inputs.events.emitDetached({
           type: "sidebarOpen",
           route: "agent-chat",
           mode: "sidebar",
@@ -442,7 +461,7 @@ export class SidebarViewLogic extends Logic<
       openSummary();
       return;
     }
-    this.deps.sidebarLogic.openAskAI({ shiftKey });
+    this.sidebar.openAskAI({ shiftKey });
   };
 
   openSearchFromFooter = (shiftKey: boolean): void => {
@@ -459,12 +478,12 @@ export class SidebarViewLogic extends Logic<
   openNotesFromFooter = (): void => {
     this.closeTagPickerBeforeRoute();
     this.setSidebarMenuOpen(false);
-    const { phoneShellAdapter } = this.currentInputs;
+    const { phoneShellAdapter } = this.inputs;
     if (phoneShellAdapter?.openNotes != null) {
       phoneShellAdapter.openNotes();
       return;
     }
-    this.currentInputs.events.emitDetached({
+    this.inputs.events.emitDetached({
       type: "sidebarOpen",
       route: "notes",
       mode: "sidebar",
@@ -477,7 +496,7 @@ export class SidebarViewLogic extends Logic<
     this.setMoreMenuOpen(false);
     this.setSidebarMenuOpen(false);
 
-    this.currentInputs.events.emitDetached({
+    this.inputs.events.emitDetached({
       type: "sidebarOpen",
       route: "settings",
     });
@@ -487,7 +506,7 @@ export class SidebarViewLogic extends Logic<
     readerContent: ReaderSidebarContent | undefined,
   ): void => {
     this.closeTagPickerBeforeRoute();
-    this.currentInputs.events.emitDetached({
+    this.inputs.events.emitDetached({
       type: "sidebarOpen",
       route: "transcript",
       mode: "sidebar",
@@ -501,15 +520,14 @@ export class SidebarViewLogic extends Logic<
     isPageSaved: boolean;
     isDeletePendingForCurrentPage: boolean;
   }): void => {
-    const { sidebarLogic } = this.deps;
     if (params.shiftKey && !params.isDeletePendingForCurrentPage) {
-      sidebarLogic.showCurrentWindowTabImportOverlay();
+      this.sidebar.showCurrentWindowTabImportOverlay();
       return;
     }
 
     if (!params.isPageSaved) {
       this.setSuppressSaveDeleteHover(true);
-      void sidebarLogic.savePage();
+      void this.sidebar.savePage();
       return;
     }
 
@@ -518,18 +536,18 @@ export class SidebarViewLogic extends Logic<
     }
 
     if (params.isDeletePendingForCurrentPage) {
-      sidebarLogic.showDeletePageConfirmation();
+      this.sidebar.showDeletePageConfirmation();
       return;
     }
 
-    if (sidebarLogic.stageCurrentPageDelete()) {
-      sidebarLogic.showDeletePageConfirmation();
+    if (this.sidebar.stageCurrentPageDelete()) {
+      this.sidebar.showDeletePageConfirmation();
     }
   };
 
   toggleMoreMenuOrCloseSidebar = (): void => {
-    if (this.deps.sidebarLogic.state.mode === "sidebar") {
-      void this.deps.sidebarLogic.setMode("default");
+    if (this.deps.getSidebarState().mode === "sidebar") {
+      void this.sidebar.setMode("default");
     } else {
       this.toggleMoreMenu();
     }
@@ -540,7 +558,7 @@ export class SidebarViewLogic extends Logic<
       false,
       "user-preference",
     );
-    void this.deps.sidebarLogic.setMode("hidden");
+    void this.sidebar.setMode("hidden");
   };
 
   toggleMobileActionSidebarFromTopBar = (
@@ -550,9 +568,9 @@ export class SidebarViewLogic extends Logic<
       isMobileBrowserSidebarHidden,
       "user-preference",
     );
-    void this.deps.sidebarLogic.setMode(
+    void this.sidebar.setMode(
       isMobileBrowserSidebarHidden
-        ? this.currentInputs.shouldUseSideBySideMobileBrowserLayout
+        ? this.inputs.shouldUseSideBySideMobileBrowserLayout
           ? "sidebar"
           : "default"
         : "hidden",
@@ -560,14 +578,14 @@ export class SidebarViewLogic extends Logic<
   };
 
   handleDashboardSidebarRouteActivated = (): void => {
-    if (this.currentInputs.useMobileActionBarLayout) {
-      void this.deps.sidebarLogic.setMode("sidebar", { force: true });
+    if (this.inputs.useMobileActionBarLayout) {
+      void this.sidebar.setMode("sidebar", { force: true });
     }
   };
 
   handleDashboardSidebarRouteClosed = (): void => {
-    if (this.currentInputs.useMobileActionBarLayout) {
-      void this.deps.sidebarLogic.setMode("default");
+    if (this.inputs.useMobileActionBarLayout) {
+      void this.sidebar.setMode("default");
     }
   };
 }

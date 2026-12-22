@@ -1,43 +1,38 @@
-import { onTestFinished } from "vitest";
 import { createSidebar, type SidebarInputs } from "./test-sidebar";
-import { SidebarViewLogic } from "./sidebar-view-logic";
-import type { SidebarViewLogicInputs } from "./view-logic-types";
+
+type ViewInputs = SidebarInputs & { shouldShowActivationIntro?: boolean };
+
+/** The intro inputs of a page whose settings show the trigger. */
+function toSidebarInputs({
+  shouldShowActivationIntro,
+  ...inputs
+}: ViewInputs): SidebarInputs {
+  return shouldShowActivationIntro === undefined
+    ? inputs
+    : { ...inputs, canShowActivationIntro: shouldShowActivationIntro };
+}
 
 /** A started sidebar with its view state, on a desktop page by default. */
 export async function createSidebarView({
   sidebarInputs,
   ...viewInputs
-}: Partial<SidebarViewLogicInputs> & { sidebarInputs?: SidebarInputs } = {}) {
-  const sidebar = createSidebar(sidebarInputs);
-  let inputs: SidebarViewLogicInputs = {
-    shouldShowActivationIntro: false,
-    useMobileActionBarLayout: false,
-    shouldUseSideBySideMobileBrowserLayout: false,
-    events: sidebar.events,
-    ...viewInputs,
-  };
-  const view = new SidebarViewLogic({
-    sidebarLogic: sidebar.logic,
-    mobileActionSidebarBridge: sidebar.mobileActionSidebarBridge as never,
-    initialInputs: inputs,
+}: ViewInputs & { sidebarInputs?: SidebarInputs } = {}) {
+  const sidebar = createSidebar({
+    ...sidebarInputs,
+    ...toSidebarInputs(viewInputs),
   });
-  const start = async () => {
-    await Promise.all([sidebar.logic.initialize(), view.initialize()]);
-  };
-  const stop = async () => {
-    await Promise.all([sidebar.logic.cleanup(), view.cleanup()]);
-  };
-  onTestFinished(stop);
+  let inputs = sidebar.initialInputs;
+  const start = () => sidebar.logic.initialize();
   await start();
   return {
     ...sidebar,
-    view,
+    view: sidebar.logic.plugins.view,
     start,
-    stop,
+    stop: () => sidebar.logic.cleanup(),
     /** The Logic that the owning hook gives the inputs to. */
-    inputsOwner: view,
-    nextInputs(changes: Partial<SidebarViewLogicInputs>) {
-      inputs = { ...inputs, ...changes };
+    inputsOwner: sidebar.logic,
+    nextInputs(changes: ViewInputs) {
+      inputs = { ...inputs, ...toSidebarInputs(changes) };
       return inputs;
     },
   };

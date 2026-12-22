@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { resolveOnboardingState } from "@app/common/features/onboarding/flow";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
+import {
+  DEFAULT_ACTION_RIBBON_ORDER,
+  type ActionRibbonItemId,
+} from "@app/common/features/users/types";
 import { act, cleanup } from "@testing-library/react";
 import { Activity, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -57,9 +61,15 @@ function renderSidebar() {
   document.body.append(marker);
   const { events, globalLogic, bgModules, services, settings } =
     createSidebar();
-  const setTriggerEnabled = (enabled: boolean) => {
+  const setTriggerEnabled = (
+    enabled: boolean,
+    actionRibbonOrder?: ActionRibbonItemId[],
+  ) => {
     const trigger = settings.inpageUi.find(({ id }) => id === "sidebarTrigger");
-    Object.assign(trigger!, { config: { enabled, blocklist: [] } });
+    Object.assign(trigger!, {
+      config: { enabled, blocklist: [] },
+      localConfig: { actionRibbonOrder },
+    });
   };
   setTriggerEnabled(true);
   const pageGlobalLogic = {
@@ -185,6 +195,22 @@ describe("useSidebarLogicAndSettings", () => {
     expect(view.shown()).toBe("ribbon menu");
     await act(() => logic.setMode("hidden"));
     expect(view.shown()).toBe("hidden");
+  });
+
+  it("shows the saved ribbon order until a drag previews another order", async () => {
+    const view = renderSidebar();
+    const saved = DEFAULT_ACTION_RIBBON_ORDER.toReversed();
+    view.setTriggerEnabled(true, saved);
+    await view.render();
+    expect(view.sidebar.actionRibbonOrder).toEqual(saved);
+
+    await act(async () =>
+      view.sidebar.logic.previewActionRibbonOrder(saved, [
+        ...DEFAULT_ACTION_RIBBON_ORDER,
+      ]),
+    );
+
+    expect(view.sidebar.actionRibbonOrder).toEqual(DEFAULT_ACTION_RIBBON_ORDER);
   });
 
   it("starts with a new view state when the sidebar gets a new Logic", async () => {

@@ -1,7 +1,7 @@
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { ChevronLeftIcon, PanelLeftIcon, XIcon } from "@/features/icons";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const MobileBrowserTopBarLeftAction = ({
   onBack,
@@ -36,7 +36,7 @@ export const MobileBrowserTopBarRightAction = ({
   viewLogic,
 }: {
   isMobileBrowserSidebarHidden: boolean;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
 }) => (
   <div className={"flex items-center gap-1 min-w-0"}>
     <LazyTooltip

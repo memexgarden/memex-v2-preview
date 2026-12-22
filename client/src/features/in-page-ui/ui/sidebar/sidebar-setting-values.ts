@@ -2,23 +2,25 @@ import { normalizeActionRibbonOrder } from "@app/common/features/users/settings-
 import {
   DEFAULT_ACTION_RIBBON_ORDER,
   DEFAULT_HIGHLIGHT_COLORS,
+  type ActionRibbonItemId,
   type SidebarTriggerLocalConfig,
 } from "@app/common/features/users/types";
 import type { SidebarLogicDependencies } from "./logic-state";
-import type { SidebarLogicState } from "./logic-state";
 
 type SidebarSettings = NonNullable<
   SidebarLogicDependencies["globalLogic"]["plugins"]["settings"]["state"]["settings"]
 >;
 
+export const resolveActionRibbonOrder = (
+  order: ActionRibbonItemId[] | undefined,
+) => normalizeActionRibbonOrder(order ?? DEFAULT_ACTION_RIBBON_ORDER);
+
 export const resolveSidebarSettingValues = ({
   highlightColorsSetting,
   inpageUiSettings,
-  stateActionRibbonOrder,
 }: {
   highlightColorsSetting: SidebarSettings["highlightColors"] | undefined;
   inpageUiSettings: SidebarSettings["inpageUi"] | undefined;
-  stateActionRibbonOrder: SidebarLogicState["actionRibbonOrder"];
 }) => {
   const highlightColors =
     highlightColorsSetting?.config?.colors ?? DEFAULT_HIGHLIGHT_COLORS;
@@ -38,11 +40,6 @@ export const resolveSidebarSettingValues = ({
   const configuredActionRibbonOrder = (
     sidebarTriggerSetting?.localConfig as SidebarTriggerLocalConfig | undefined
   )?.actionRibbonOrder;
-  const actionRibbonOrder = normalizeActionRibbonOrder(
-    stateActionRibbonOrder ??
-      configuredActionRibbonOrder ??
-      DEFAULT_ACTION_RIBBON_ORDER,
-  );
   const sidebarModeSetting = inpageUiSettings?.find(
     (item) => item.id === "sidebarMode",
   );
@@ -59,7 +56,7 @@ export const resolveSidebarSettingValues = ({
     highlightColorsArray,
     defaultHighlightColorId,
     sidebarTriggerSetting,
-    actionRibbonOrder,
+    configuredActionRibbonOrder,
     sidebarModeSetting,
     triggerPosition,
     triggerSize,

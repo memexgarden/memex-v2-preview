@@ -2,7 +2,7 @@ import { onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import type { SidebarLogicDependencies } from "./logic-state";
+import type { SidebarLogicInputs } from "./logic-state";
 import { SidebarLogic } from "./sidebar-logic";
 
 // Seeded data: server/database/seed/landing-demo-web-highlights.sql.
@@ -17,9 +17,7 @@ export const NOTE_TEXT =
 
 type Entity = { id: string; [key: string]: unknown };
 
-export type SidebarInputs = Partial<
-  Omit<SidebarLogicDependencies, "services" | "globalLogic" | "bgModules">
->;
+export type SidebarInputs = Partial<SidebarLogicInputs>;
 
 export function selectorEntity(): Entity {
   return {
@@ -158,7 +156,15 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     storage: {},
     bgModules,
     globalLogic,
-    initialInputs: { events, loadState: "success", ...inputs },
+    initialInputs: {
+      events,
+      loadState: "success",
+      canShowActivationIntro: false,
+      isTriggerBlockedBySettings: false,
+      useMobileActionBarLayout: false,
+      shouldUseSideBySideMobileBrowserLayout: false,
+      ...inputs,
+    } as SidebarLogicInputs,
   };
   const logic = new SidebarLogic(deps as never);
   onTestFinished(async () => {
@@ -169,6 +175,7 @@ export function createSidebar(inputs: SidebarInputs = {}) {
   });
   return {
     logic,
+    initialInputs: deps.initialInputs,
     events,
     emitted,
     globalState,

@@ -297,6 +297,10 @@ async function setupSidebarProviderGateTest() {
           events: globalLogic.events,
           uiCapabilities: createAppUICapabilities(),
           loadState: "success",
+          canShowActivationIntro: false,
+          isTriggerBlockedBySettings: false,
+          useMobileActionBarLayout: false,
+          shouldUseSideBySideMobileBrowserLayout: false,
         },
       }),
   );

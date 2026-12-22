@@ -2,9 +2,15 @@ import type { Props } from ".";
 import type { SidebarPageContext } from "./use-sidebar-page-context";
 import { resolveExtensionUpdateVersion } from "./resolve-extension-update-version";
 import { SidebarLogic } from "./sidebar-logic";
-import { resolveSidebarOnboardingState } from "./sidebar-onboarding-state";
-import { resolveSidebarSettingValues } from "./sidebar-setting-values";
-import { SidebarViewLogic } from "./sidebar-view-logic";
+import {
+  isSidebarTriggerBlocked,
+  resolveSidebarOnboardingState,
+  shouldShowActivationIntro as resolveShouldShowActivationIntro,
+} from "./sidebar-onboarding-state";
+import {
+  resolveActionRibbonOrder,
+  resolveSidebarSettingValues,
+} from "./sidebar-setting-values";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
 import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
@@ -28,6 +34,47 @@ export const useSidebarLogicAndSettings = (
     useMobileActionBarLayout,
     shouldUsePhoneShell,
   } = page;
+
+  const settingsPlugin = globalLogic.plugins.settings;
+  const settingsState = useLogicState(settingsPlugin);
+  const {
+    highlightColorsArray,
+    defaultHighlightColorId,
+    sidebarTriggerSetting,
+    configuredActionRibbonOrder,
+    sidebarModeSetting,
+    triggerPosition,
+    triggerSize,
+  } = resolveSidebarSettingValues({
+    highlightColorsSetting: settingsState.settings?.highlightColors,
+    inpageUiSettings: settingsState.settings?.inpageUi,
+  });
+  const currentUrl = currentContentEntity?.url ?? pageLocation.pageHref;
+
+  const isGetStartedPage = isMemexGetStartedPage(currentUrl);
+  const shouldHideActionBarTooltips = isGetStartedPage;
+  const isTriggerBlockedBySettings =
+    (sidebarTriggerSetting?.config?.blocklist?.some((blocklistItem) =>
+      currentUrl.includes(blocklistItem),
+    ) ||
+      !sidebarTriggerSetting?.config?.enabled) ??
+    false;
+
+  const {
+    isFirstContentStepPage,
+    shouldLoadOnboardingResumeOverlay,
+    canShowActivationIntro,
+  } = resolveSidebarOnboardingState({
+    user,
+    currentUrl,
+    isGetStartedPage,
+    useMobileActionBarLayout,
+    extensionInvalidated,
+    pageReadyForStorageOps,
+  });
+  const configuredSidebarMode = (
+    sidebarModeSetting?.localConfig as { mode?: "sideBySide" | "overlay" }
+  )?.mode;
 
   const { logic, state } = useLogic({
     LogicClass: SidebarLogic,
@@ -68,17 +115,37 @@ export const useSidebarLogicAndSettings = (
       initialMobileActionSidebarVisible:
         props.initialMobileActionSidebarVisible ??
         props.mobileBrowserNavigation?.initialActionSidebarVisible,
+      configuredSidebarMode,
+      showContentLoadingState: props.showContentLoadingState,
+      canShowActivationIntro,
+      isTriggerBlockedBySettings,
+      useMobileActionBarLayout,
+      shouldUseSideBySideMobileBrowserLayout:
+        shouldUseLargeScreenMobileBrowserLayout,
+      phoneShellAdapter: shouldUsePhoneShell
+        ? props.phoneShellAdapter
+        : undefined,
     },
   });
+
+  const viewLogic = logic.plugins.view;
+  const viewState = useLogicState(viewLogic);
+  const triggerState = {
+    canShowActivationIntro,
+    isTriggerBlockedBySettings,
+    setForceOpen: state.setForceOpen,
+  };
+  const isTriggerBlocked = isSidebarTriggerBlocked(triggerState);
+  const shouldShowActivationIntro =
+    resolveShouldShowActivationIntro(triggerState);
+  const actionRibbonOrder = resolveActionRibbonOrder(
+    state.actionRibbonOrder ?? configuredActionRibbonOrder,
+  );
 
   const isObsidianHost =
     props.hostEnvironment === "obsidian" ||
     props.hostEnvironment === "obsidian-embed";
-  const settingsPlugin = globalLogic.plugins.settings;
-  const settingsState = useLogicState(settingsPlugin);
   const autoTaggingState = useLogicState(globalLogic.plugins.autoTagging);
-  const highlightColorsSetting = settingsState.settings?.highlightColors;
-  const inpageUiSettings = settingsState.settings?.inpageUi;
   const shortcutsSettings = settingsState.settings?.shortcuts;
   const hasActiveLibraryAutoTaggingRules = Object.values(
     autoTaggingState.rulesById ?? {},
@@ -93,70 +160,6 @@ export const useSidebarLogicAndSettings = (
     releaseVersion,
     newVersion,
   );
-  const {
-    highlightColorsArray,
-    defaultHighlightColorId,
-    sidebarTriggerSetting,
-    actionRibbonOrder,
-    sidebarModeSetting,
-    triggerPosition,
-    triggerSize,
-  } = resolveSidebarSettingValues({
-    highlightColorsSetting,
-    inpageUiSettings,
-    stateActionRibbonOrder: state.actionRibbonOrder,
-  });
-  const currentUrl = currentContentEntity?.url ?? pageLocation.pageHref;
-
-  const isGetStartedPage = isMemexGetStartedPage(currentUrl);
-  const shouldHideActionBarTooltips = isGetStartedPage;
-  let isTriggerBlocked =
-    (sidebarTriggerSetting?.config?.blocklist?.some((blocklistItem) =>
-      currentUrl.includes(blocklistItem),
-    ) ||
-      !sidebarTriggerSetting?.config?.enabled) ??
-    false;
-  if (state.setForceOpen) {
-    isTriggerBlocked = false;
-  }
-
-  const {
-    isFirstContentStepPage,
-    shouldLoadOnboardingResumeOverlay,
-    shouldShowActivationIntro,
-  } = resolveSidebarOnboardingState({
-    user,
-    currentUrl,
-    isGetStartedPage,
-    useMobileActionBarLayout,
-    extensionInvalidated,
-    isTriggerBlocked,
-    pageReadyForStorageOps,
-  });
-  const configuredSidebarMode = (
-    sidebarModeSetting?.localConfig as { mode?: "sideBySide" | "overlay" }
-  )?.mode;
-
-  const { logic: viewLogic, state: viewState } = useLogic({
-    LogicClass: SidebarViewLogic,
-    deps: {
-      sidebarLogic: logic,
-      mobileActionSidebarBridge: props.services.mobileActionSidebarBridge,
-    },
-    inputs: {
-      defaultSidebarMode: props.defaultSidebarMode,
-      configuredSidebarMode,
-      showContentLoadingState: props.showContentLoadingState,
-      shouldShowActivationIntro,
-      useMobileActionBarLayout,
-      shouldUseSideBySideMobileBrowserLayout:
-        shouldUseLargeScreenMobileBrowserLayout,
-      events: props.events,
-      phoneShellAdapter: shouldUsePhoneShell
-        ? props.phoneShellAdapter
-        : undefined,
-    },
-  });
   const {
     isMoreMenuOpen,
     isSidebarMenuOpen,

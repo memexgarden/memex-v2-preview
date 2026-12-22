@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import {
   SIDEBAR_MIN_WIDTH,
   type ActionRibbonPointerEvent,
 } from "./sidebar-constants";
 import {
+  clickActionRibbonButton,
   consumeActionRibbonClickSuppression,
   createActionRibbonReorder,
   endActionRibbonItemPointer,
@@ -15,6 +15,7 @@ import {
   previewActionRibbonOrder,
   resetActionRibbonReorder,
   startActionRibbonReorder,
+  type ActionRibbonClickEvent,
   type ActionRibbonReorderDeps,
 } from "./action-ribbon-reorder";
 import {
@@ -39,13 +40,10 @@ import {
 import {
   isMobileActionSidebarRuntime,
   createSidebarInitialState,
-  createSidebarTaskInitialState,
+  createSidebarLogicState,
   canSidebarFloat,
 } from "./logic-state";
-import type {
-  SidebarLogicState,
-  SidebarLogicDependencies,
-} from "./logic-state";
+import type { SidebarLogicDeps, SidebarLogicState } from "./logic-state";
 import {
   createSidebarDashboardQueue,
   resetSidebarDashboardQueue,
@@ -74,40 +72,27 @@ import {
 import {
   enableAutoModeAndReload,
   grantAutoUpdatePermission,
+  listenToPageInteractions,
   openMemexDashboard,
 } from "./sidebar-page-actions";
 import { updateSidebarHostLayout } from "./sidebar-host-layout";
 import {
   clearDraggedImage,
-  followDraggedImage,
+  listenToDraggedImages,
   saveDraggedImage,
   setDraggedImageDropZoneOver,
 } from "./sidebar-dragged-image";
+import { SidebarViewPlugin } from "./sidebar-view-plugin";
+import type { SidebarViewActions } from "./view-logic-types";
 
 export type Mode = "default" | "ribbon" | "sidebar" | "hidden";
 
-export type SidebarHostLayoutUpdate = {
-  displayMode: "overlay" | "sidepanel";
-  width?: number;
-  sidebarMode: Mode;
-};
-
-type SidebarLogicInputs = Omit<
-  SidebarLogicDependencies,
-  "services" | "globalLogic" | "bgModules" | "storage" | "globalState"
-> & {
-  /** The global page load state, subscribed by the component: a page reload disconnects the sidebar. */
-  loadState: TaskState;
-};
-
-type SidebarLogicDeps = Pick<
-  SidebarLogicDependencies,
-  "services" | "globalLogic" | "bgModules" | "storage"
-> & {
-  initialInputs: SidebarLogicInputs;
-};
-
-export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
+export class SidebarLogic extends Logic<
+  SidebarLogicDeps,
+  SidebarLogicState,
+  never,
+  { view: SidebarViewPlugin }
+> {
   private eventUnsubscribes: (() => void)[] = [];
   private connected = false;
   private hasConnected = false;
@@ -150,16 +135,42 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
   }
 
   constructor(deps: SidebarLogicDeps) {
+    const initialState = createSidebarLogicState(deps);
     super({
       deps,
-      initialState: {
-        ...createSidebarInitialState({
-          ...deps,
-          ...deps.initialInputs,
-        }),
-        ...createSidebarTaskInitialState(),
+      initialState,
+      plugins: {
+        view: () =>
+          new SidebarViewPlugin({
+            initial: { inputs: deps.initialInputs, sidebarState: initialState },
+            getInputs: () => this.currentInputs,
+            getSidebarState: () => this.state,
+            subscribeToSidebar: (listener) => this.subscribe(listener),
+            getActions: () => this.viewActions(),
+            mobileActionSidebarBridge: deps.services.mobileActionSidebarBridge,
+          }),
       },
     });
+  }
+
+  private viewActions(): SidebarViewActions {
+    return {
+      setMode: this.setMode,
+      scheduleRibbonClose: this.scheduleRibbonClose,
+      cancelRibbonClose: this.cancelRibbonClose,
+      openTagPicker: this.openTagPicker,
+      closeTagPicker: this.closeTagPicker,
+      openAutoTaggingManager: this.openAutoTaggingManager,
+      openAskAI: this.openAskAI,
+      openDashboard: this.openDashboard,
+      setAskAiDisplay: this.setAskAiDisplay,
+      setDisplayMode: this.setDisplayMode,
+      setDefaultHighlightColor: this.setDefaultHighlightColor,
+      savePage: this.savePage,
+      stageCurrentPageDelete: this.stageCurrentPageDelete,
+      showDeletePageConfirmation: this.showDeletePageConfirmation,
+      showCurrentWindowTabImportOverlay: this.showCurrentWindowTabImportOverlay,
+    };
   }
 
   private reorderDeps(): ActionRibbonReorderDeps {
@@ -177,24 +188,10 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
     startActionRibbonReorder(this.reorderDeps());
   };
 
-  clickActionRibbonButton = <
-    ClickEvent extends {
-      preventDefault(): void;
-      stopPropagation(): void;
-    },
-  >(
+  clickActionRibbonButton = <ClickEvent extends ActionRibbonClickEvent>(
     event: ClickEvent,
     onClick: (event: ClickEvent) => void,
-  ): void => {
-    if (this.consumeActionRibbonClickSuppression()) {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-
-    event.stopPropagation();
-    onClick(event);
-  };
+  ) => clickActionRibbonButton(this.actionRibbonReorder, event, onClick);
 
   consumeActionRibbonClickSuppression = () =>
     consumeActionRibbonClickSuppression(this.actionRibbonReorder);
@@ -305,9 +302,10 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
       this.subscribe(() => this.notifyMobileActionSidebarHidden()),
     );
     this.notifyMobileActionSidebarHidden();
+    this.plugins.view.start();
   }
 
-  protected onInputsChange(previous: SidebarLogicInputs): void {
+  protected onInputsChange(previous: SidebarLogicDeps["initialInputs"]): void {
     const current = this.currentInputs;
     if (
       previous.loadState !== current.loadState ||
@@ -324,6 +322,7 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
     } else if (previous.renderMode !== current.renderMode) {
       this.notifyMobileActionSidebarHidden();
     }
+    this.plugins.view.handleInputsChange();
   }
 
   private syncConnectionWithLoadState(): void {
@@ -381,12 +380,6 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
       unsubscribe();
     }
     this.eventUnsubscribes = [];
-    document.removeEventListener(
-      "dragstart",
-      this.handleDocumentDragStart,
-      true,
-    );
-    document.removeEventListener("dragend", this.clearDraggedImageUrl, true);
   };
 
   updateHostLayout = (displayMode: "overlay" | "sidepanel", width?: number) => {
@@ -566,10 +559,6 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
     this.setState({ isAutoTaggingManagerOpen: false });
   };
 
-  private handleDocumentDragStart = (event: DragEvent) => {
-    followDraggedImage(this.access, event);
-  };
-
   clearDraggedImageUrl = () => {
     clearDraggedImage(this.access);
   };
@@ -618,24 +607,10 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
       unsubscribe();
     }
     this.eventUnsubscribes = [];
-    document.addEventListener("dragstart", this.handleDocumentDragStart, true);
-    document.addEventListener("dragend", this.clearDraggedImageUrl, true);
-
-    this.eventUnsubscribes.push(
-      this.deps.bgModules.pageInteractions.events.listen((data) => {
-        switch (data.type) {
-          case "pageInfo":
-            break;
-          case "tags":
-            break;
-          default:
-            break;
-        }
-      }),
-    );
-
     const deps = this.uiEventDeps(signal);
     this.eventUnsubscribes.push(
+      listenToDraggedImages(this.access),
+      listenToPageInteractions(this.deps.bgModules),
       this.currentInputs.events.listen((event) =>
         handleSidebarUIEvent(deps, event),
       ),

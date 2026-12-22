@@ -15,11 +15,7 @@ export type SidebarDraggedImageDeps = {
   setState: (patch: Partial<DraggedImageState>) => void;
 };
 
-/** Keeps the page image that a drag carries, for a drop on the sidebar. */
-export function followDraggedImage(
-  deps: SidebarDraggedImageDeps,
-  event: DragEvent,
-) {
+function followDraggedImage(deps: SidebarDraggedImageDeps, event: DragEvent) {
   const imageUrl = getImageUrlFromDragEvent(event);
   if (!imageUrl) {
     clearDraggedImage(deps);
@@ -30,6 +26,20 @@ export function followDraggedImage(
     draggedImageUrl: imageUrl,
     isDraggedImageOverDropZone: false,
   });
+}
+
+/** Keeps the page image that a drag carries, for a drop on the sidebar. */
+export function listenToDraggedImages(
+  deps: SidebarDraggedImageDeps,
+): () => void {
+  const onDragStart = (event: DragEvent) => followDraggedImage(deps, event);
+  const onDragEnd = () => clearDraggedImage(deps);
+  document.addEventListener("dragstart", onDragStart, true);
+  document.addEventListener("dragend", onDragEnd, true);
+  return () => {
+    document.removeEventListener("dragstart", onDragStart, true);
+    document.removeEventListener("dragend", onDragEnd, true);
+  };
 }
 
 export function clearDraggedImage(deps: SidebarDraggedImageDeps) {

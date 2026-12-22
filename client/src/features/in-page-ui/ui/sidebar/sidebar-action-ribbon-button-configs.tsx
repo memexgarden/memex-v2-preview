@@ -24,7 +24,7 @@ import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import type { ActionRibbonButtonConfig } from "./sidebar-button-config";
 import type { Mode } from "./sidebar-logic";
-import type { SidebarViewLogic } from "./sidebar-view-logic";
+import type { SidebarViewPlugin } from "./sidebar-view-plugin";
 
 export const buildActionRibbonButtonConfigs = ({
   isDeletePendingForCurrentPage,
@@ -67,7 +67,7 @@ export const buildActionRibbonButtonConfigs = ({
   getAskTooltip: () => ReactNode;
   actionBarTooltipPlacement: Placement;
   isPageScopedActionDisabled: boolean;
-  viewLogic: SidebarViewLogic;
+  viewLogic: SidebarViewPlugin;
   isAutoTagging: boolean;
   tagCount: number;
   tagsCountLabel: string;
