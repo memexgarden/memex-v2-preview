@@ -2,11 +2,8 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import {
-  AuthLogic,
-  type InitializeUserOutput,
-  type InitializeUserPayload,
-} from "../logic/auth-logic";
+import { AuthLogic } from "../logic/auth-logic";
+import type { InitializeUserOutput, InitializeUserPayload } from "../types";
 import { getMemexCorsAllowedOrigins } from "../../core/utils/web-app-origin";
 
 export const initializeUserOptions: FunctionHandlerOptions = {

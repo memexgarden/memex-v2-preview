@@ -1,11 +1,4 @@
-export type OffscreenOAuthRuntimeConfig = {
-  authOrigin: string;
-  publishableKey: string;
-  provider: string;
-  scopes: string;
-  /** The extension origins that may receive the result. */
-  parentOrigins: string[];
-};
+import type { OffscreenOAuthRuntimeConfig } from "../types";
 
 type OffscreenOAuthSession = {
   access_token: string;

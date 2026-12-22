@@ -1,7 +1,9 @@
+import type { RequestLogicWorkflows } from "../handlers/request-logic-types";
 import type { FunctionHandlerDeps } from "../handlers/types";
 
 export type BackendWorkflows = Pick<
   FunctionHandlerDeps,
+  | keyof RequestLogicWorkflows
   | "aiRuntimeWorkflow"
   | "agentCreateUserWorkflow"
   | "availablePlansWorkflow"

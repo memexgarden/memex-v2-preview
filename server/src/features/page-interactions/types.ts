@@ -1,4 +1,10 @@
 import type {
+  AddNoteToContentInput,
+  AddNoteToContentOutput,
+  GetAgentReferenceContextInput,
+  GetAgentReferenceContextOutput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
+import type {
   TypeSafeEvaluateOptions,
   TypeSafeEvaluation,
   TypeSafeQuestions,
@@ -220,3 +226,15 @@ export type ContentEntityPersistence = Pick<
   import("./logic/content-entity-persistence-logic").ContentEntityPersistenceLogic,
   "saveContentEntity" | "patchContentEntityMetadata"
 >;
+
+export interface PageInteractionsLogicInterface {
+  addNoteToContent(
+    input: AddNoteToContentInput,
+  ): Promise<AddNoteToContentOutput>;
+}
+
+export interface GetAgentReferenceContextLogicInterface {
+  execute(
+    input: GetAgentReferenceContextInput,
+  ): Promise<GetAgentReferenceContextOutput>;
+}

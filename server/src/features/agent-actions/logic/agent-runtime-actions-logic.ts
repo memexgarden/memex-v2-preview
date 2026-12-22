@@ -6,14 +6,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
-
-export interface AgentThreadListOptions {
-  query?: string;
-  referenceContentEntityId?: string;
-  viewIds?: string[];
-  limit?: number;
-  offset?: number;
-}
+import type { AgentThreadListOptions } from "../types";
 
 export class AgentRuntimeActionsLogic extends Logic<
   FunctionHandlerDeps,

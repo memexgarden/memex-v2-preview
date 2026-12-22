@@ -1,5 +1,8 @@
 import type { OpenRouterUsageMetadata } from "~/features/open-router/types";
 import type {
+  CreateAutoTaggingRuleInput,
+  CreateAutoTaggingRuleOutput,
+  ListAutoTaggingRulesOutput,
   RelevanceRubric,
   RelevanceScore,
 } from "@app/common/features/auto-tagging/types";
@@ -62,3 +65,37 @@ export type AutoTagContentOutput = {
   errorMessage?: string;
   message?: string;
 };
+
+export type ApplyAutoTaggingInput = {
+  userId: string | null | undefined;
+  contentEntityId: string;
+  ruleIds?: string[];
+};
+
+export type AutoTaggingAiEvaluation = {
+  taskId: string;
+  ruleId: string;
+  shouldApply: boolean;
+  confidence: AutoTagClassificationResult[number]["confidence"];
+  reason: string;
+};
+
+export type ApplyAutoTaggingResult = {
+  appliedTagIds: string[];
+  skippedAiReason?: string;
+  aiEvaluations: AutoTaggingAiEvaluation[];
+};
+
+export interface AutoTaggingLogicInterface {
+  applyAutoTagging(
+    input: ApplyAutoTaggingInput,
+  ): Promise<ApplyAutoTaggingResult>;
+}
+
+export interface AutoTaggingRulesLogicInterface {
+  list(userId: string): Promise<ListAutoTaggingRulesOutput>;
+  create(
+    input: CreateAutoTaggingRuleInput,
+    userId: string,
+  ): Promise<CreateAutoTaggingRuleOutput>;
+}

@@ -108,6 +108,25 @@ import {
   createAiModelCatalogWorkflow,
 } from "./create-ai-model-workflows";
 import { createProviderRuntimeTaskExecutor } from "./create-provider-runtime-task-executor";
+import {
+  createAgentActionsRequestLogic,
+  createAgentRuntimeActionsRequestLogic,
+  createAgentReferenceContextRequestLogic,
+  createAuthRequestLogic,
+  createAutoTaggingRequestLogic,
+  createAutoTaggingRulesRequestLogic,
+  createContentEnrichmentRequestLogic,
+  createContentNoteRequestLogic,
+  createCurrentUserSettingsRequestLogic,
+  createEmojiDataRequestLogic,
+  createFaviconRequestLogic,
+  createMcpServerRequestLogic,
+  createNamedEntityFilterOptionsRequestLogic,
+  createOffscreenOAuthRequestLogic,
+  createPublicImageRequestLogic,
+  createSharedInviteClaimRequestLogic,
+  createSharingRequestLogic,
+} from "./request-logic-factories";
 import { bindSearchWorkflow } from "./bind-search-workflow";
 import type { BackendWorkflows } from "./types";
 import { createContentSummaryWorkflow } from "./create-content-summary-workflow";
@@ -217,6 +236,24 @@ export function createBackendWorkflows(
   const webAppOrigin = getBillingWebAppOrigin();
 
   const workflows: BackendWorkflows = {
+    agentActionsWorkflow: createAgentActionsRequestLogic(),
+    agentRuntimeActionsWorkflow: createAgentRuntimeActionsRequestLogic(),
+    agentReferenceContextWorkflow: createAgentReferenceContextRequestLogic(),
+    authWorkflow: createAuthRequestLogic(),
+    autoTaggingWorkflow: createAutoTaggingRequestLogic(),
+    autoTaggingRulesWorkflow: createAutoTaggingRulesRequestLogic(),
+    contentEnrichmentRequestWorkflow: createContentEnrichmentRequestLogic(),
+    contentNoteWorkflow: createContentNoteRequestLogic(),
+    currentUserSettingsWorkflow: createCurrentUserSettingsRequestLogic(),
+    emojiDataWorkflow: createEmojiDataRequestLogic(),
+    faviconWorkflow: createFaviconRequestLogic(),
+    mcpServerWorkflow: createMcpServerRequestLogic(),
+    namedEntityFilterOptionsWorkflow:
+      createNamedEntityFilterOptionsRequestLogic(),
+    offscreenOAuthWorkflow: createOffscreenOAuthRequestLogic(),
+    publicImageWorkflow: createPublicImageRequestLogic(),
+    sharedInviteClaimWorkflow: createSharedInviteClaimRequestLogic(),
+    sharingWorkflow: createSharingRequestLogic(),
     twitterBotWorkflow: createTwitterBotWorkflow({
       storage,
       services,

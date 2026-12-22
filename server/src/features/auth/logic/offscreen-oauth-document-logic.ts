@@ -1,7 +1,5 @@
-import {
-  buildOffscreenOAuthRuntimeSource,
-  type OffscreenOAuthRuntimeConfig,
-} from "../utils/offscreen-oauth-runtime";
+import type { OffscreenOAuthRuntimeConfig } from "../types";
+import { buildOffscreenOAuthRuntimeSource } from "../utils/offscreen-oauth-runtime";
 
 export class OffscreenOAuthDocumentLogic {
   buildDocument(config: OffscreenOAuthRuntimeConfig): string {

@@ -11,10 +11,8 @@ import {
   recordAiConnectionUnavailable,
 } from "../../content-processing/utils/processing-requests";
 import type { AutoTaggingStorage } from "../storage/auto-tagging-storage";
-import {
-  AutoTaggingLogic,
-  type AutoTaggingAiEvaluation,
-} from "../logic/auto-tagging-logic";
+import type { AutoTaggingAiEvaluation } from "../types";
+import { AutoTaggingLogic } from "../logic/auto-tagging-logic";
 import { ProviderRuntimeAutoTaggingLogic } from "../logic/provider-runtime-auto-tagging-logic";
 
 export type RunAutoTaggingResult = {

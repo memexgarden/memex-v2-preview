@@ -55,6 +55,7 @@ import type {
   SearchWorkflow,
 } from "./search-workflow-types";
 import type { ContentApiWorkflow } from "../../content-api/types";
+import type { RequestLogicWorkflows } from "./request-logic-types";
 import type { MemexServicesLogic } from "../../memex-services/logic/memex-services-logic";
 import type { BackendWorkflows } from "../live/types";
 import type { TwitterBotWorkflow } from "../../twitter-bot/types";
@@ -365,6 +366,23 @@ export type FunctionHandlerDeps = {
   viewReadAccessWorkflow: ViewReadAccessWorkflow;
   viewsWorkflow: ViewsWorkflow;
   voiceInputWorkflow: VoiceInputWorkflow;
+  agentActionsWorkflow: RequestLogicWorkflows["agentActionsWorkflow"];
+  agentReferenceContextWorkflow: RequestLogicWorkflows["agentReferenceContextWorkflow"];
+  agentRuntimeActionsWorkflow: RequestLogicWorkflows["agentRuntimeActionsWorkflow"];
+  authWorkflow: RequestLogicWorkflows["authWorkflow"];
+  autoTaggingRulesWorkflow: RequestLogicWorkflows["autoTaggingRulesWorkflow"];
+  autoTaggingWorkflow: RequestLogicWorkflows["autoTaggingWorkflow"];
+  contentEnrichmentRequestWorkflow: RequestLogicWorkflows["contentEnrichmentRequestWorkflow"];
+  contentNoteWorkflow: RequestLogicWorkflows["contentNoteWorkflow"];
+  currentUserSettingsWorkflow: RequestLogicWorkflows["currentUserSettingsWorkflow"];
+  emojiDataWorkflow: RequestLogicWorkflows["emojiDataWorkflow"];
+  faviconWorkflow: RequestLogicWorkflows["faviconWorkflow"];
+  mcpServerWorkflow: RequestLogicWorkflows["mcpServerWorkflow"];
+  namedEntityFilterOptionsWorkflow: RequestLogicWorkflows["namedEntityFilterOptionsWorkflow"];
+  offscreenOAuthWorkflow: RequestLogicWorkflows["offscreenOAuthWorkflow"];
+  publicImageWorkflow: RequestLogicWorkflows["publicImageWorkflow"];
+  sharedInviteClaimWorkflow: RequestLogicWorkflows["sharedInviteClaimWorkflow"];
+  sharingWorkflow: RequestLogicWorkflows["sharingWorkflow"];
   fixtureBundleId?: string | null;
   invokeFunction?: <Name extends CloudFunctionName>(
     name: Name,

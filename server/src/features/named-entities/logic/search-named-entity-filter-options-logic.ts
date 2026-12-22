@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   normalizeNamedEntityText,
-  type NamedEntityFilterCursor,
   type NamedEntityFilterOption,
   type NamedEntityFilterOptionsPage,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
+import type { SearchNamedEntityFilterOptionsParams } from "../types";
 import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
 import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
 
@@ -21,13 +21,6 @@ const VALID_KINDS = new Set<NamedEntityKind>([
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
-
-export interface SearchNamedEntityFilterOptionsParams {
-  userId: string;
-  query?: string;
-  limit?: number;
-  cursor?: NamedEntityFilterCursor;
-}
 
 interface SearchNamedEntityFilterOptionsLogicProps {
   namedEntities: Pick<

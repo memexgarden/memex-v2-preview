@@ -1,3 +1,8 @@
+import type {
+  EnrichContentInput,
+  EnrichContentOutput,
+} from "@app/common/features/cloud-functions/services/types";
+
 export type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,
@@ -22,3 +27,7 @@ export type ContentEnrichmentTiming = {
   speakerIdentification: boolean;
   transcription: boolean;
 };
+
+export interface ContentEnrichmentLogicInterface {
+  enrichContent(payload: EnrichContentInput): Promise<EnrichContentOutput>;
+}

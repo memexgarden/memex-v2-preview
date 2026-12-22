@@ -1,20 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { resolvePublicSharedInvite } from "../../sharing/utils/sharing-utils";
 import { resolveAuthUserEmailForProfile } from "../utils/anonymous-email";
-
-export type InitializeUserPayload = {
-  providerId?: unknown;
-  providerToken?: unknown;
-  sharedInviteKey?: unknown;
-  clientTimeZone?: unknown;
-};
-
-export type InitializeUserOutput = {
-  ok: boolean;
-  sharedInvite?: ResolveSharedInviteOutput;
-};
+import type { InitializeUserOutput, InitializeUserPayload } from "../types";
 
 function normalizeXProviderId(providerId: unknown): "twitter" | null {
   return providerId === "twitter" || providerId === "x" ? "twitter" : null;

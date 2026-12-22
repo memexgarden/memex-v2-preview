@@ -6,7 +6,10 @@ import type {
   AutoTaggingStorage,
 } from "../storage/auto-tagging-storage";
 import type {
+  ApplyAutoTaggingInput,
+  ApplyAutoTaggingResult,
   AutoTagClassificationResult,
+  AutoTaggingAiEvaluation,
   AutoTaggingAiServiceInterface,
 } from "../types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -33,30 +36,10 @@ export type AutoTaggingLogicDeps = {
   billingStorage: BackendStorageModules;
 };
 
-export type ApplyAutoTaggingInput = {
-  userId: string | null | undefined;
-  contentEntityId: string;
-  ruleIds?: string[];
-};
-
 export type ApplyAutoTaggingForUsersInput = {
   userIds: string[];
   contentEntityId: string;
   ruleIds?: string[];
-};
-
-export type AutoTaggingAiEvaluation = {
-  taskId: string;
-  ruleId: string;
-  shouldApply: boolean;
-  confidence: AutoTagClassificationResult[number]["confidence"];
-  reason: string;
-};
-
-export type ApplyAutoTaggingResult = {
-  appliedTagIds: string[];
-  skippedAiReason?: string;
-  aiEvaluations: AutoTaggingAiEvaluation[];
 };
 
 export class AutoTaggingLogic extends Logic<

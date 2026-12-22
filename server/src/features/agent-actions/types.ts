@@ -1,3 +1,13 @@
+import type { Effect } from "effect";
+import type {
+  ExecuteMemexActionInput,
+  ExecuteMemexActionOutput,
+} from "@app/common/features/agent-actions/types";
+import type {
+  ChatThreadEntity,
+  ContentEntity,
+} from "@app/common/features/page-interactions/types";
+
 /** The output of the action tags.ensure_on_contents. */
 export interface EnsureTagOnContentsResult {
   operation: "ensure_flat_tag_membership";
@@ -26,4 +36,26 @@ export interface EnsureTagOnContentsResult {
     tagIdsByContentId: Record<string, string[]>;
   };
   steps: string[];
+}
+
+export interface AgentThreadListOptions {
+  query?: string;
+  referenceContentEntityId?: string;
+  viewIds?: string[];
+  limit?: number;
+  offset?: number;
+}
+
+export interface AgentActionsLogicInterface {
+  execute(
+    request: ExecuteMemexActionInput,
+  ): Effect.Effect<ExecuteMemexActionOutput, unknown>;
+}
+
+/** The chat thread actions of the user of one request. */
+export interface AgentRuntimeActionsLogicInterface {
+  listThreads(options?: AgentThreadListOptions): Promise<ChatThreadEntity[]>;
+  getThread(threadId: string): Promise<ChatThreadEntity | null>;
+  listThreadReferences(threadId: string): Promise<ContentEntity[]>;
+  deleteThread(threadId: string): Promise<{ deleted: boolean }>;
 }

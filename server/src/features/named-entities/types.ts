@@ -1,4 +1,6 @@
 import type {
+  NamedEntityFilterCursor,
+  NamedEntityFilterOptionsPage,
   NamedEntityExtractionCertainty,
   NamedEntityKind,
 } from "@app/common/features/named-entities/types";
@@ -87,4 +89,17 @@ export interface NamedEntityResolutionWorkflow {
     params: ResolveNamedEntityMentionsParams,
   ): Promise<ResolvedMentionsResult>;
   persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
+}
+
+export interface SearchNamedEntityFilterOptionsParams {
+  userId: string;
+  query?: string;
+  limit?: number;
+  cursor?: NamedEntityFilterCursor;
+}
+
+export interface SearchNamedEntityFilterOptionsLogicInterface {
+  execute(
+    params: SearchNamedEntityFilterOptionsParams,
+  ): Promise<NamedEntityFilterOptionsPage>;
 }

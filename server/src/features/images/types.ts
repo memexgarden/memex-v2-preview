@@ -59,3 +59,7 @@ export interface ImageAnalysisWorkflow {
     profile?: ImageRenderProfileId;
   }): Promise<ImageAnalysisInput>;
 }
+
+export interface PublicImageLogicInterface {
+  execute(): Promise<Response>;
+}

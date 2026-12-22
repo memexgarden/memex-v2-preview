@@ -28,3 +28,7 @@ export type McpRuntimeContext = {
   runtimeExecutionId?: string;
   sourceProtocolVersion?: typeof AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION;
 };
+
+export interface McpServerLogicInterface {
+  execute(payload: unknown): Promise<Response>;
+}
