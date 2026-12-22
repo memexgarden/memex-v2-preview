@@ -274,7 +274,9 @@ async function setupShortsPage(
       webExtAPIs.storage.local,
       window.localStorage,
     ),
-    extensionManagement: new ChromeExtensionManagementService(webExtAPIs),
+    extensionManagement: new ChromeExtensionManagementService({
+      browser: webExtAPIs,
+    }),
   });
   const unregisterBackground = createRpcServer(bgTransport, {
     settings,

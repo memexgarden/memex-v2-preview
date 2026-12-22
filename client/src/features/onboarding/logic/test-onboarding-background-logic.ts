@@ -235,9 +235,10 @@ export function setupOnboardingBackgroundLogic(
       },
     },
     skipExtensionSetup: options.skipExtensionSetup ?? false,
-    onboardingStorage: new OnboardingStorage(
-      webExtAPIs.storage.local as unknown as typeof chrome.storage.local,
-    ),
+    onboardingStorage: new OnboardingStorage({
+      storage: webExtAPIs.storage
+        .local as unknown as typeof chrome.storage.local,
+    }),
     updateCachedCurrentUserOnboardingPath: updateCachedPath,
   } as unknown as Deps;
 

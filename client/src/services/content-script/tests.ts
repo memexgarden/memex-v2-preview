@@ -73,7 +73,7 @@ export function setupContentScriptTestServices(
       webExtension: sharedServices.webExtension,
     }),
     extensionUninstallBridge: new ExtensionUninstallBridgeService(deps.window),
-    browserLocation: new BrowserLocationService(deps.window),
+    browserLocation: new BrowserLocationService({ window: deps.window }),
     browserFile: new BrowserFileService({
       document: deps.document,
       createFileReader: () => new FileReader(),

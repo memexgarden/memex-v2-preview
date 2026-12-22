@@ -42,7 +42,7 @@ export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServic
     createMobileHotkeyDiagnosticRuntimeId("keyboard-shortcuts");
   private diagnosticBindingSequence = 0;
 
-  constructor(private deps: UIServicesDeps) {}
+  constructor(private readonly deps: UIServicesDeps) {}
 
   async initialize(): Promise<void> {
     if (this.isInitialized) {

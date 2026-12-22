@@ -33,7 +33,9 @@ export async function createDemoContext({
     storage: previewLibrary
       ? new InMemoryDemoStorage()
       : new DemoShadowStorage(),
-    syncService: new DemoShadowSyncService(demoMode.shadowSessionId),
+    syncService: new DemoShadowSyncService({
+      sessionId: demoMode.shadowSessionId,
+    }),
   });
   await store.initialize();
   if (previewLibrary) {

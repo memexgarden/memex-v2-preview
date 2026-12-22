@@ -85,7 +85,9 @@ export function setupCoreBackgroundModules(
       return new OnboardingBackgroundLogic({
         ...deps,
         skipExtensionSetup,
-        onboardingStorage: new OnboardingStorage(deps.webExtAPIs.storage.local),
+        onboardingStorage: new OnboardingStorage({
+          storage: deps.webExtAPIs.storage.local,
+        }),
         updateCachedCurrentUserOnboardingPath: (onboardingPath, userId) =>
           auth.updateCachedCurrentUserOnboardingPath(onboardingPath, userId),
       });
@@ -183,9 +185,9 @@ export function setupCoreBackgroundModules(
     settings: new SettingsBackgroundLogic({
       ...deps,
       localSettingsStorage,
-      extensionManagement: new ChromeExtensionManagementService(
-        deps.webExtAPIs,
-      ),
+      extensionManagement: new ChromeExtensionManagementService({
+        browser: deps.webExtAPIs,
+      }),
       getCachedCurrentUser: () => auth.getCachedCurrentUser(),
       updateCachedCurrentUserSettings: (params) =>
         auth.updateCachedCurrentUserSettings(params),

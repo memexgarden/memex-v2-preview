@@ -3,12 +3,12 @@ import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 
 export class SettingsStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async getOpenRouterShortlistDetails(
     config: UserSettings["aiChat"]["config"],
   ) {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "memex_get_openrouter_shortlist_details",
       {
         p_ai_chat: {
