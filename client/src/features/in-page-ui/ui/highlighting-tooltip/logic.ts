@@ -1,14 +1,6 @@
-import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import {
-  observeSelectionPosition,
-  positionSelectionUndoOverlay,
-  type SelectionAnchor,
-} from "@/features/core/ui/components/overlay/selection-position";
 import type {
-  FloatingTooltipStyle,
   HighlightHistoryItem,
   HighlightingTooltipLogicState,
 } from "./floating-style-types";
@@ -16,11 +8,7 @@ export type {
   HighlightHistoryItem,
   HighlightingTooltipLogicState,
 } from "./floating-style-types";
-import type {
-  BaseGlobalUILogicType,
-  ExtUIContextType,
-  ExtUIEvent,
-} from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/ui-scripts/types";
 import { isInsideEditor } from "@/utils/editor-detection";
 import type {
   AnnotationEntity,
@@ -48,13 +36,9 @@ import {
   createMobileHotkeyDiagnosticRuntimeId,
   postMobileHotkeyDiagnostic,
 } from "@/features/mobile-browser/ui/hotkey-diagnostics";
-import { isNativeTouchPresentation } from "@/features/ui-environment/host-environment";
 import { resolveCurrentContentEntity } from "./contracts";
 import {
-  computeHighlightingTooltipStylesEffect,
   createPdfTooltipSelectionRange,
-  createSelectionRangeVirtualElement,
-  getSelectionRangeContextElement,
   type PdfTooltipRectResolver,
 } from "./positioning";
 import {
@@ -69,48 +53,44 @@ import {
   isPendingPdfImageSelectionCreationGesture,
   isSelectionEventInsideEditor,
 } from "../../utils/tooltip-event-targets";
+import { getClickedSelector } from "../../utils/highlight-ownership";
+import type {
+  AskAISource,
+  HighlightingTooltipCore,
+  HighlightingTooltipDeps,
+} from "./tooltip-core";
+import { createTooltipPositioning } from "./tooltip-positioning";
+import { bindTooltipDocumentListeners } from "./tooltip-document-listeners";
+import { createInitialTooltipState } from "./tooltip-initial-state";
 
-export interface HighlightingTooltipLogicDependencies extends ExtUIContextType<BaseGlobalUILogicType> {
-  sendMessageButtonResetTimeout?: number;
-  sayHelloFakeTimeout?: number;
-  ownerDocument?: Document;
-  ownerWindow?: Window;
-  portalRoot?: HTMLElement;
-}
-
-type AskAISource = "highlight-tooltip" | "context-menu" | "shortcut";
 export class HighlightingTooltipLogic extends Logic<
-  Pick<
-    HighlightingTooltipLogicDependencies,
-    "services" | "globalLogic" | "bgModules" | "storage"
-  > & {
-    initialInputs: Omit<
-      HighlightingTooltipLogicDependencies,
-      "services" | "globalLogic" | "bgModules" | "storage" | "globalState"
-    >;
-  },
+  HighlightingTooltipDeps,
   HighlightingTooltipLogicState
 > {
+  private readonly core: HighlightingTooltipCore = {
+    deps: this.deps,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getSignal: () => this.signal,
+    getConnectionSignal: () => this.connectionSignal,
+    getInputs: () => this.currentInputs,
+    executeTask: (name, task) => this.executeTask(name, task),
+    getOwnerDocument: () => this.getOwnerDocument(),
+    getOwnerWindow: () => this.getOwnerWindow(),
+  };
+  private readonly positioning = createTooltipPositioning(this.core);
   private diagnosticRuntimeId = "";
   private unsubscribe: (() => void) | null = null;
   private isInitialized = false;
   private requestOwnerSignal = this.signal;
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
-  private tooltipPositionRequest = new LatestRequest(this.signal);
-  private undoPositionRequest = new LatestRequest(this.signal);
   private highlightClickRequest = new LatestRequest(this.signal);
   private highlightHistory: HighlightHistoryItem[] = [];
   private undoDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private countdownInterval: ReturnType<typeof setInterval> | null = null;
   private removeOwnerDocumentListeners: (() => void) | null = null;
   private highlightsToDelete: HighlightHistoryItem[] = [];
-  private tooltipContainerRef: HTMLElement | null = null;
-  private undoTooltipContainerRef: HTMLElement | null = null;
-  private removeTooltipAutoUpdate: (() => void) | null = null;
-  private removeUndoTooltipAutoUpdate: (() => void) | null = null;
-  private removePdfTooltipListeners: (() => void) | null = null;
-  private pdfTooltipAnimationFrame: number | null = null;
   private wasJustClosedByEscape: boolean = false;
   private pendingPdfImageSelectionStartedAt = 0;
   private isPendingPdfImageSelectionPointerActive = false;
@@ -192,13 +172,10 @@ export class HighlightingTooltipLogic extends Logic<
   }
 
   private getClickedSelector(): SelectorEntity | null {
-    const selectorId = this.state.clickedSelectorId;
-    if (!selectorId) {
-      return null;
-    }
-    const entity = this.deps.globalLogic.state.contentEntities[selectorId];
-
-    return entity?.type === "selector" ? (entity as SelectorEntity) : null;
+    return getClickedSelector({
+      clickedSelectorId: this.state.clickedSelectorId,
+      contentEntities: this.deps.globalLogic.state.contentEntities,
+    });
   }
 
   private clearClickedHighlightSelection(): void {
@@ -245,54 +222,8 @@ export class HighlightingTooltipLogic extends Logic<
     });
   }
 
-  constructor(
-    deps: Pick<
-      HighlightingTooltipLogicDependencies,
-      "services" | "globalLogic" | "bgModules" | "storage"
-    > & {
-      initialInputs: Omit<
-        HighlightingTooltipLogicDependencies,
-        "services" | "globalLogic" | "bgModules" | "storage" | "globalState"
-      >;
-    },
-  ) {
-    super({
-      deps,
-      initialState: {
-        reply: "",
-        message: "",
-        messageSendState: "pristine",
-        enableTooltipState: "pristine",
-        enableTooltipError: null,
-        blockTooltipState: "pristine",
-        blockTooltipError: null,
-        deleteHighlightState: "pristine",
-        deleteHighlightError: null,
-        deletePendingHighlightsState: "pristine",
-        deletePendingHighlightsError: null,
-        flushPendingHighlightsState: "pristine",
-        flushPendingHighlightsError: null,
-        isOpen: false,
-        selectionRange: null,
-        isDisabledForSession: false,
-        isColorPickerOpen: false,
-        isUndoTooltipVisible: false,
-        pendingDeletes: [],
-        undoCountdown: 0,
-        clickedSelectorId: null,
-        canDeleteClickedSelector: false,
-        pendingPdfImageSelectionId: null,
-        pendingPdfImageSelectionColor: null,
-        isAutoHighlightActive: false,
-        isMoreMenuOpen: false,
-        moreButtonElement: null,
-        showOnlyMyNotes: false,
-        tooltipFloatingStyles: {},
-        pdfTooltipStyles: null,
-        undoTooltipFloatingStyles: {},
-        tooltipPageUrl: "",
-      },
-    });
+  constructor(deps: HighlightingTooltipDeps) {
+    super({ deps, initialState: createInitialTooltipState() });
   }
 
   protected async onInitialize() {
@@ -310,8 +241,7 @@ export class HighlightingTooltipLogic extends Logic<
     if (signal !== this.requestOwnerSignal) {
       this.requestOwnerSignal = signal;
       this.connectionRequest = new LatestRequest(signal);
-      this.tooltipPositionRequest = new LatestRequest(signal);
-      this.undoPositionRequest = new LatestRequest(signal);
+      this.positioning.renewRequests(signal);
       this.highlightClickRequest = new LatestRequest(signal);
     }
 
@@ -362,8 +292,7 @@ export class HighlightingTooltipLogic extends Logic<
     }
     this.isInitialized = false;
     this.connectionRequest.cancel();
-    this.tooltipPositionRequest.cancel();
-    this.undoPositionRequest.cancel();
+    this.positioning.cancelRequests();
     this.highlightClickRequest.cancel();
 
     this.unsubscribe?.();
@@ -384,25 +313,14 @@ export class HighlightingTooltipLogic extends Logic<
     this.removeOwnerDocumentListeners?.();
     this.removeOwnerDocumentListeners = null;
     this.clearUndoTimers();
-    this.stopTooltipPositioning();
-    this.stopUndoTooltipPositioning();
+    this.positioning.stop();
   };
 
-  setTooltipContainerRef = (element: HTMLElement | null) => {
-    if (this.tooltipContainerRef === element) {
-      return;
-    }
-    this.tooltipContainerRef = element;
-    this.restartTooltipPositioning();
-  };
+  setTooltipContainerRef = (element: HTMLElement | null) =>
+    this.positioning.setTooltipContainer(element);
 
-  setUndoTooltipContainerRef = (element: HTMLElement | null) => {
-    if (this.undoTooltipContainerRef === element) {
-      return;
-    }
-    this.undoTooltipContainerRef = element;
-    this.restartUndoTooltipPositioning();
-  };
+  setUndoTooltipContainerRef = (element: HTMLElement | null) =>
+    this.positioning.setUndoTooltipContainer(element);
 
   setMoreButtonRef = (element: HTMLButtonElement | null) => {
     if (this.state.moreButtonElement !== element) {
@@ -423,296 +341,21 @@ export class HighlightingTooltipLogic extends Logic<
 
   private bindOwnerDocumentListeners(): void {
     this.removeOwnerDocumentListeners?.();
-    const ownerDocument = this.getOwnerDocument();
-    const selectionEvents = [
-      "mouseup",
-      "keyup",
-      "selectionchange",
-      "touchstart",
-      "touchend",
-    ];
-    const handleKeyDown = (event: KeyboardEvent) =>
-      this.handleKeyboardShortcut(event);
-    const handleKeyUp = (event: KeyboardEvent) =>
-      this.handleModifierKeyUp(event);
-    const handlePointerDown = (event: PointerEvent) =>
-      this.handlePendingPdfImagePointerDown(event);
-
-    for (const event of selectionEvents) {
-      ownerDocument.addEventListener(event, this.handleSelection);
-    }
-    ownerDocument.addEventListener("keydown", handleKeyDown, true);
-    ownerDocument.addEventListener("keyup", handleKeyUp, true);
-    ownerDocument.addEventListener("pointerdown", handlePointerDown, true);
-    this.removeOwnerDocumentListeners = () => {
-      for (const event of selectionEvents) {
-        ownerDocument.removeEventListener(event, this.handleSelection);
-      }
-      ownerDocument.removeEventListener("keydown", handleKeyDown, true);
-      ownerDocument.removeEventListener("keyup", handleKeyUp, true);
-      ownerDocument.removeEventListener("pointerdown", handlePointerDown, true);
-    };
+    this.removeOwnerDocumentListeners = bindTooltipDocumentListeners({
+      ownerDocument: this.getOwnerDocument(),
+      handleSelection: this.handleSelection,
+      handleKeyboardShortcut: (event) => this.handleKeyboardShortcut(event),
+      handleModifierKeyUp: (event) => this.handleModifierKeyUp(event),
+      handlePendingPdfImagePointerDown: (event) =>
+        this.handlePendingPdfImagePointerDown(event),
+    });
   }
 
   private restartPositioning(): void {
     if (!this.isInitialized) {
       return;
     }
-    this.restartTooltipPositioning();
-    this.restartUndoTooltipPositioning();
-  }
-
-  private stopTooltipPositioning(): void {
-    this.tooltipPositionRequest.cancel();
-    this.removeTooltipAutoUpdate?.();
-    this.removeTooltipAutoUpdate = null;
-    this.removePdfTooltipListeners?.();
-    this.removePdfTooltipListeners = null;
-    if (this.pdfTooltipAnimationFrame != null) {
-      this.getOwnerWindow().cancelAnimationFrame(this.pdfTooltipAnimationFrame);
-      this.pdfTooltipAnimationFrame = null;
-    }
-  }
-
-  private stopUndoTooltipPositioning(): void {
-    this.undoPositionRequest.cancel();
-    this.removeUndoTooltipAutoUpdate?.();
-    this.removeUndoTooltipAutoUpdate = null;
-  }
-
-  private restartTooltipPositioning(): void {
-    this.stopTooltipPositioning();
-
-    const selectionRange = this.state.selectionRange;
-    const floatingElement = this.tooltipContainerRef;
-    if (!selectionRange || !floatingElement) {
-      this.setTooltipFloatingStyles({});
-      this.setPdfTooltipStyles(null);
-      return;
-    }
-
-    const contextElement = getSelectionRangeContextElement(selectionRange);
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    const isPdfTooltip =
-      currentContentEntity?.type === "pdf" &&
-      this.currentInputs.portalRoot != null &&
-      contextElement != null;
-
-    if (isPdfTooltip) {
-      this.setTooltipFloatingStyles({});
-      this.updatePdfTooltipPosition(
-        createSelectionRangeVirtualElement(selectionRange),
-      );
-      this.bindPdfTooltipListeners(contextElement);
-      return;
-    }
-
-    this.setPdfTooltipStyles(null);
-    const reference = createSelectionRangeVirtualElement(
-      selectionRange,
-      isNativeTouchPresentation(this.getOwnerWindow()),
-    );
-    const update = () => {
-      this.updateTooltipFloatingPosition(reference, floatingElement);
-    };
-    this.removeTooltipAutoUpdate = observeSelectionPosition(
-      reference,
-      floatingElement,
-      update,
-      {
-        ancestorScroll: true,
-        elementResize: true,
-        layoutShift: true,
-      },
-    );
-    update();
-  }
-
-  private setTooltipState(
-    updates: Partial<HighlightingTooltipLogicState>,
-  ): void {
-    const nextUpdates =
-      updates.clickedSelectorId === null &&
-      updates.canDeleteClickedSelector === undefined
-        ? { ...updates, canDeleteClickedSelector: false }
-        : updates;
-    this.setState({ ...nextUpdates, tooltipPageUrl: window.location.href });
-    this.restartTooltipPositioning();
-  }
-
-  private updateTooltipFloatingPosition(
-    reference: SelectionAnchor,
-    floatingElement: HTMLElement,
-  ): void {
-    const signal = this.tooltipPositionRequest.start();
-    if (signal.aborted) return;
-    void runTask({
-      name: "updateTooltipFloatingPosition",
-      signal,
-      deps: this.deps,
-      task: () =>
-        computeHighlightingTooltipStylesEffect({
-          reference,
-          floatingElement,
-          selectorType: this.getClickedSelector()?.selector_type,
-          isPendingPdfImageSelection:
-            this.state.pendingPdfImageSelectionId != null,
-          ownerWindow: this.getOwnerWindow(),
-        }).pipe(
-          Effect.tap((styles) =>
-            Effect.sync(() => {
-              if (
-                !signal.aborted &&
-                floatingElement === this.tooltipContainerRef
-              ) {
-                this.setTooltipFloatingStyles(styles);
-              }
-            }),
-          ),
-          Effect.asVoid,
-        ),
-    });
-  }
-
-  private bindPdfTooltipListeners(contextElement: Element): void {
-    const ownerWindow = this.getOwnerWindow();
-    const scheduleUpdate = () => {
-      if (this.pdfTooltipAnimationFrame != null) {
-        return;
-      }
-      this.pdfTooltipAnimationFrame = ownerWindow.requestAnimationFrame(() => {
-        this.pdfTooltipAnimationFrame = null;
-        const selectionRange = this.state.selectionRange;
-        if (!selectionRange) {
-          return;
-        }
-        this.updatePdfTooltipPosition(
-          createSelectionRangeVirtualElement(selectionRange),
-        );
-      });
-    };
-
-    contextElement.addEventListener("scroll", scheduleUpdate, {
-      passive: true,
-    });
-    ownerWindow.addEventListener("resize", scheduleUpdate);
-    this.removePdfTooltipListeners = () => {
-      contextElement.removeEventListener("scroll", scheduleUpdate);
-      ownerWindow.removeEventListener("resize", scheduleUpdate);
-    };
-  }
-
-  private updatePdfTooltipPosition(reference: SelectionAnchor): void {
-    const portalRoot = this.currentInputs.portalRoot;
-    if (!portalRoot) {
-      this.setPdfTooltipStyles(null);
-      return;
-    }
-
-    const selectionRect = reference.getBoundingClientRect();
-    const portalRect = portalRoot.getBoundingClientRect();
-    this.setPdfTooltipStyles({
-      position: "absolute",
-      left: `${selectionRect.left - portalRect.left}px`,
-      top: `${selectionRect.bottom - portalRect.top + 10}px`,
-    });
-  }
-
-  private restartUndoTooltipPositioning(): void {
-    this.stopUndoTooltipPositioning();
-
-    const floatingElement = this.undoTooltipContainerRef;
-    if (!floatingElement) {
-      this.setUndoTooltipFloatingStyles({});
-      return;
-    }
-
-    const ownerWindow = this.getOwnerWindow();
-    const reference: SelectionAnchor = {
-      contextElement: this.getOwnerDocument().body,
-      getBoundingClientRect: () =>
-        ({
-          x: 20,
-          y: ownerWindow.innerHeight - 70,
-          top: ownerWindow.innerHeight - 70,
-          left: 20,
-          bottom: ownerWindow.innerHeight - 20,
-          right: 220,
-          width: 200,
-          height: 50,
-        }) as DOMRect,
-    };
-    const update = () => {
-      void this.updateUndoTooltipFloatingPosition(reference, floatingElement);
-    };
-
-    this.removeUndoTooltipAutoUpdate = observeSelectionPosition(
-      reference,
-      floatingElement,
-      update,
-    );
-    update();
-  }
-
-  private async updateUndoTooltipFloatingPosition(
-    reference: SelectionAnchor,
-    floatingElement: HTMLElement,
-  ): Promise<void> {
-    const signal = this.undoPositionRequest.start();
-    const result = await positionSelectionUndoOverlay(
-      reference,
-      floatingElement,
-    );
-
-    if (signal.aborted || floatingElement !== this.undoTooltipContainerRef) {
-      return;
-    }
-
-    this.setUndoTooltipFloatingStyles({
-      position: result.strategy,
-      left: 0,
-      top: 0,
-      transform: `translate(${result.x}px, ${result.y}px)`,
-    });
-  }
-
-  private setTooltipFloatingStyles(styles: FloatingTooltipStyle): void {
-    if (this.haveSameFloatingStyles(this.state.tooltipFloatingStyles, styles)) {
-      return;
-    }
-    this.setState({ tooltipFloatingStyles: styles });
-  }
-
-  private setPdfTooltipStyles(styles: FloatingTooltipStyle | null): void {
-    if (this.haveSameFloatingStyles(this.state.pdfTooltipStyles, styles)) {
-      return;
-    }
-    this.setState({ pdfTooltipStyles: styles });
-  }
-
-  private setUndoTooltipFloatingStyles(styles: FloatingTooltipStyle): void {
-    if (
-      this.haveSameFloatingStyles(this.state.undoTooltipFloatingStyles, styles)
-    ) {
-      return;
-    }
-    this.setState({ undoTooltipFloatingStyles: styles });
-  }
-
-  private haveSameFloatingStyles(
-    current: FloatingTooltipStyle | null,
-    next: FloatingTooltipStyle | null,
-  ): boolean {
-    return (
-      current?.position === next?.position &&
-      current?.left === next?.left &&
-      current?.top === next?.top &&
-      current?.bottom === next?.bottom &&
-      current?.transform === next?.transform &&
-      current?.maxWidth === next?.maxWidth
-    );
+    this.positioning.restart();
   }
 
   private isPageReadyForStorageOps(): boolean {
@@ -870,14 +513,8 @@ export class HighlightingTooltipLogic extends Logic<
     });
   };
 
-  requestPdfTooltipReposition = () => {
-    const selectionRange = this.state.selectionRange;
-    if (selectionRange) {
-      this.updatePdfTooltipPosition(
-        createSelectionRangeVirtualElement(selectionRange),
-      );
-    }
-  };
+  requestPdfTooltipReposition = () =>
+    this.positioning.requestPdfTooltipReposition();
 
   openMoreMenu = () => {
     this.setState({ isMoreMenuOpen: true });
@@ -1030,7 +667,7 @@ export class HighlightingTooltipLogic extends Logic<
       isEventInsideTooltip({
         event,
         ownerWindow: this.getOwnerWindow(),
-        tooltipContainer: this.tooltipContainerRef,
+        tooltipContainer: this.positioning.getTooltipContainer(),
       })
     ) {
       return;
@@ -1106,7 +743,7 @@ export class HighlightingTooltipLogic extends Logic<
       isEventInsideTooltip({
         event,
         ownerWindow: this.getOwnerWindow(),
-        tooltipContainer: this.tooltipContainerRef,
+        tooltipContainer: this.positioning.getTooltipContainer(),
       })
     ) {
       return;
@@ -1491,7 +1128,7 @@ export class HighlightingTooltipLogic extends Logic<
 
     const fakeRange = createPdfTooltipSelectionRange(event);
 
-    this.setTooltipState({
+    this.positioning.setTooltipState({
       isOpen: true,
       selectionRange: fakeRange,
       clickedSelectorId: null,
@@ -1513,7 +1150,7 @@ export class HighlightingTooltipLogic extends Logic<
 
     const fakeRange = createPdfTooltipSelectionRange(event);
 
-    this.setTooltipState({
+    this.positioning.setTooltipState({
       selectionRange: fakeRange,
     });
   };
@@ -1523,7 +1160,7 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
 
-    this.setTooltipState({
+    this.positioning.setTooltipState({
       isOpen: false,
       selectionRange: null,
       clickedSelectorId: null,
@@ -1565,7 +1202,7 @@ export class HighlightingTooltipLogic extends Logic<
           contentId,
           this.getOwnerDocument(),
         ) ?? highlightRange;
-      this.setTooltipState({
+      this.positioning.setTooltipState({
         isOpen: true,
         selectionRange: currentHighlightRange,
         clickedSelectorId: contentId,
@@ -1592,13 +1229,13 @@ export class HighlightingTooltipLogic extends Logic<
       selection.toString().trim().length === 0
     ) {
       if (this.state.isAutoHighlightActive) {
-        this.setTooltipState({
+        this.positioning.setTooltipState({
           isOpen: true,
           clickedSelectorId: null,
         });
         return;
       }
-      this.setTooltipState({
+      this.positioning.setTooltipState({
         isOpen: false,
         selectionRange: null,
         clickedSelectorId: null,
@@ -1608,7 +1245,7 @@ export class HighlightingTooltipLogic extends Logic<
 
     const range = selection.getRangeAt(0).cloneRange();
     if (this.state.isAutoHighlightActive) {
-      this.setTooltipState({
+      this.positioning.setTooltipState({
         isOpen: true,
         selectionRange: range,
         clickedSelectorId: null,
@@ -1619,7 +1256,7 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
 
-    this.setTooltipState({
+    this.positioning.setTooltipState({
       isOpen: true,
       selectionRange: range,
       clickedSelectorId: null,
