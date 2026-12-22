@@ -101,6 +101,7 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
 
     if (unsavedReference) {
       const pdfEntity = unsavedReference.entity as Partial<PdfContentEntity>;
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this PDF page, and the save must complete also after the page closes.
       return this.deps.bgModules.pageInteractions.saveContentEntity({
         data: {
           ...pdfEntity,
