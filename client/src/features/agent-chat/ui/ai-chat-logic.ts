@@ -148,10 +148,7 @@ import {
   type ProviderRuntimeConnectionSummary,
 } from "./model-selection";
 import {
-  closeProviderIterator,
   consumeAsyncIterable,
-  createChatStreamSession,
-  disposeChatStreamSession,
   readStreamTermination,
   runViewerTask,
   type ActiveChatStreamSession,
@@ -209,6 +206,25 @@ import {
   createInitialAIChatState,
   deriveAIChatAuthGateState,
 } from "../utils/ai-chat-initial-state";
+import type {
+  AIChatLogicFields,
+  AIChatOperationContext,
+} from "./ai-chat-operation-context";
+import {
+  USER_STOPPED_RESPONSE_MESSAGE,
+  canStoppedSessionUpdateView,
+  cancelExecutionForSession,
+  clearActiveProviderExecutionIfMatches,
+  clearStreamSessionIfMatches,
+  closeProviderIteratorForSession,
+  createStreamSession,
+  detachActiveStream,
+  disposeSession,
+  ensureSessionActiveOrThrowStop,
+  isActiveStreamSession,
+  setActiveProviderExecution,
+  stopStream,
+} from "./ai-chat-stream-sessions";
 import {
   AI_CHAT_CAN_CHANGE_SELECTED_MODEL,
   AUTHENTICATION_REQUIRED_ERROR_CODE,
@@ -262,8 +278,6 @@ type AIChatModelConfigUpdates = Partial<
   >
 >;
 
-const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
-
 export class AIChatLogic extends Logic<
   AIChatLogicIdentityDependencies & { initialInputs: AIChatLogicProps },
   AIChatState,
@@ -280,10 +294,22 @@ export class AIChatLogic extends Logic<
     AI_CHAT_CAN_CHANGE_SELECTED_MODEL;
 
   private initializePromise: Promise<void> | null = null;
-  private latestStreamRequestId = 0;
   private modelPreferenceUpdateId = 0;
-  private activeStreamSession: ActiveChatStreamSession | null = null;
-  private stoppingStreamSession: ActiveChatStreamSession | null = null;
+  private readonly fields: AIChatLogicFields = {
+    latestStreamRequestId: 0,
+    activeStreamSession: null,
+    stoppingStreamSession: null,
+    activeProviderExecutionId: undefined,
+  };
+  private readonly ctx: AIChatOperationContext = {
+    deps: this.deps,
+    fields: this.fields,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+    getSignal: () => this.signal,
+    syncAgentActivityClock: (...args) => this.syncAgentActivityClock(...args),
+  };
   private requestOwner = this.signal;
   private threadRequest = new LatestRequest(this.requestOwner);
   // Thread owned by another user (e.g. the onboarding demo summary) that new messages must not be appended to.
@@ -294,7 +320,6 @@ export class AIChatLogic extends Logic<
   private agentActivityClock: ReturnType<typeof requestAnimationFrame> | null =
     null;
   private readonly providerApprovalExecutionIds = new Map<string, string>();
-  private activeProviderExecutionId?: string;
   /** The thread draft kept aside while the composer edits a queued follow-up. */
   private queuedFollowUpEditStash: JSONContent | null = null;
   private lastAuthFailureProvider: AiRuntimeProvider | null = null;
@@ -1830,7 +1855,7 @@ export class AIChatLogic extends Logic<
     },
   ): Promise<void> {
     const startedAt = performance.now();
-    const isCurrentRequest = () => this.isActiveStreamSession(session);
+    const isCurrentRequest = () => isActiveStreamSession(this.ctx, session);
     const userId = this.getLiveGlobalState().user?.id;
     if (!userId) throw new Error("Provider runtime requires a signed-in user");
     const model = this.state.providerRuntimeModelId;
@@ -1915,7 +1940,7 @@ export class AIChatLogic extends Logic<
         }
       });
     const referencesPreparedAt = performance.now();
-    if (!this.ensureSessionActiveOrThrowStop(session)) {
+    if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
       return;
     }
     callbacks.onEvent({
@@ -1926,7 +1951,7 @@ export class AIChatLogic extends Logic<
       sourcePreparation.sources,
       sourcePreparation.annotations,
     );
-    if (!this.ensureSessionActiveOrThrowStop(session)) {
+    if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
       return;
     }
     const executionId = generateUUID();
@@ -1980,10 +2005,10 @@ export class AIChatLogic extends Logic<
     const executionStartedAt = performance.now();
     session.providerExecutionId = execution.id;
     if (readStreamTermination(session) === "explicit-stop") {
-      await this.cancelExecutionForSession(session, execution.id);
+      await cancelExecutionForSession(this.ctx, session, execution.id);
       if (
         session.preservePartialResponse &&
-        this.canStoppedSessionUpdateView(session) &&
+        canStoppedSessionUpdateView(this.ctx, session) &&
         request.threadId === this.state.threadId
       ) {
         this.applyAgentStreamMessage({ run: toAgentRun(execution) });
@@ -1994,11 +2019,11 @@ export class AIChatLogic extends Logic<
     if (!isCurrentRequest()) {
       return;
     }
-    this.setActiveProviderExecution(execution);
+    setActiveProviderExecution(this.ctx, execution);
     this.applyAgentStreamMessage({ run: toAgentRun(execution) });
     await callbacks.onExecutionAccepted?.(execution);
     if (readStreamTermination(session) === "explicit-stop") {
-      await this.cancelExecutionForSession(session, execution.id);
+      await cancelExecutionForSession(this.ctx, session, execution.id);
       throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
     }
     if (!isCurrentRequest()) {
@@ -2018,7 +2043,7 @@ export class AIChatLogic extends Logic<
     let hasProviderError = false;
     let streamedText = "";
     const handleProviderEvent = (event: AiExecutionEvent): "stop" | void => {
-      if (!this.ensureSessionActiveOrThrowStop(session)) {
+      if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
         return "stop";
       }
       const agentRunEvent = toAgentRunEvent(execution, event);
@@ -2061,7 +2086,7 @@ export class AIChatLogic extends Logic<
           callbacks.onEvent({ type: "reset" });
           callbacks.onEvent({ type: "content", content: event.text });
         }
-        this.clearActiveProviderExecutionIfMatches(execution.id);
+        clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
         this.lastAuthFailureProvider = null;
         this.setState({ connectionStatus: "idle" });
         callbacks.onEvent({
@@ -2089,7 +2114,7 @@ export class AIChatLogic extends Logic<
       }
       if (event.type === "error") {
         hasProviderError = true;
-        this.clearActiveProviderExecutionIfMatches(execution.id);
+        clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
         if (event.error.code === AUTHENTICATION_REQUIRED_ERROR_CODE) {
           this.lastAuthFailureProvider = provider;
         }
@@ -2101,7 +2126,7 @@ export class AIChatLogic extends Logic<
       }
       if (event.type === "completed") {
         completed = true;
-        this.clearActiveProviderExecutionIfMatches(execution.id);
+        clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
         this.lastAuthFailureProvider = null;
         callbacks.onEvent({
           type: "complete",
@@ -2130,12 +2155,12 @@ export class AIChatLogic extends Logic<
         onItem: handleProviderEvent,
       });
     } finally {
-      this.closeProviderIteratorForSession(session);
-      this.clearActiveProviderExecutionIfMatches(execution.id);
+      closeProviderIteratorForSession(this.ctx, session);
+      clearActiveProviderExecutionIfMatches(this.ctx, execution.id);
     }
     if (
       streamOutcome === "interrupted" ||
-      !this.ensureSessionActiveOrThrowStop(session)
+      !ensureSessionActiveOrThrowStop(this.ctx, session)
     ) {
       if (readStreamTermination(session) === "explicit-stop") {
         throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
@@ -2351,7 +2376,7 @@ export class AIChatLogic extends Logic<
   }
 
   private releaseChatView(): void {
-    this.detachActiveStream();
+    detachActiveStream(this.ctx);
     this.plugins.voiceInputs.cancelRecordings();
     if (this.highlightedMessageTimer) {
       clearTimeout(this.highlightedMessageTimer);
@@ -2382,7 +2407,7 @@ export class AIChatLogic extends Logic<
     // Reconcile viewer-only streaming flags if cleanup detached a stream
     // while the Logic was closed and unable to commit setState.
     if (
-      this.activeStreamSession == null &&
+      this.fields.activeStreamSession == null &&
       (this.state.isStreaming ||
         this.state.activeRunSupportsSteering ||
         this.state.streamingMarkdown != null ||
@@ -2650,7 +2675,7 @@ export class AIChatLogic extends Logic<
     entities: ContentEntity[];
     readOnly: boolean;
   }): Promise<void> {
-    this.detachActiveStream();
+    detachActiveStream(this.ctx);
     await this.applyLoadedThreadEntities({
       entities: params.entities,
       readOnly: params.readOnly,
@@ -2980,7 +3005,7 @@ export class AIChatLogic extends Logic<
     }
 
     const signal = this.threadRequest.start();
-    this.detachActiveStream();
+    detachActiveStream(this.ctx);
 
     this.messageEditSnapshots.clear();
     this.lastAuthFailureProvider = null;
@@ -3434,7 +3459,7 @@ export class AIChatLogic extends Logic<
         },
       );
     }
-    this.detachActiveStream();
+    detachActiveStream(this.ctx);
     this.readOnlyLoadedThreadId = null;
     this.messageEditSnapshots.clear();
     this.lastAuthFailureProvider = null;
@@ -4832,20 +4857,6 @@ export class AIChatLogic extends Logic<
     });
   }
 
-  private setActiveProviderExecution(execution: AiExecution | undefined) {
-    this.activeProviderExecutionId = execution?.id;
-    const supportsSteering = execution?.capabilities?.supportsSteering === true;
-    if (supportsSteering !== this.state.activeRunSupportsSteering) {
-      this.setState({ activeRunSupportsSteering: supportsSteering });
-    }
-  }
-
-  private clearActiveProviderExecutionIfMatches(executionId: string): void {
-    if (this.activeProviderExecutionId === executionId) {
-      this.setActiveProviderExecution(undefined);
-    }
-  }
-
   private getDraftEditor(messageId: number) {
     return this.deps.globalLogic.getEditor?.(
       this.getEditorCacheId(messageId.toString()),
@@ -5127,7 +5138,7 @@ export class AIChatLogic extends Logic<
       return;
     }
 
-    if (this.activeProviderExecutionId !== runId) {
+    if (this.fields.activeProviderExecutionId !== runId) {
       throw new Error(
         "The active chat could not accept this message. It remains queued.",
       );
@@ -5614,7 +5625,7 @@ export class AIChatLogic extends Logic<
     }
 
     // Ask can run before the default model loads.
-    const initRequestId = ++this.latestStreamRequestId;
+    const initRequestId = ++this.fields.latestStreamRequestId;
     const initWait = await runViewerTask({
       name: "aiChatWaitForInitialization",
       signal,
@@ -5624,7 +5635,7 @@ export class AIChatLogic extends Logic<
     if (
       initWait.kind === "interrupted" ||
       signal.aborted ||
-      initRequestId !== this.latestStreamRequestId
+      initRequestId !== this.fields.latestStreamRequestId
     ) {
       return;
     }
@@ -5826,7 +5837,7 @@ export class AIChatLogic extends Logic<
       connectionStatus: "starting",
     };
 
-    const session = this.createStreamSession({
+    const session = createStreamSession(this.ctx, {
       threadId,
       isConversationRestart: conversationRestart != null,
     });
@@ -5869,18 +5880,18 @@ export class AIChatLogic extends Logic<
       });
       if (
         preparedContextResult.kind === "interrupted" ||
-        !this.isActiveStreamSession(session)
+        !isActiveStreamSession(this.ctx, session)
       ) {
-        this.disposeSession(session);
+        disposeSession(this.ctx, session);
         return;
       }
       preparedReferenceContext = preparedContextResult.value;
     } catch (error) {
-      if (!this.isActiveStreamSession(session)) {
-        this.disposeSession(session);
+      if (!isActiveStreamSession(this.ctx, session)) {
+        disposeSession(this.ctx, session);
         return;
       }
-      this.disposeSession(session);
+      disposeSession(this.ctx, session);
       this.syncAgentActivityClock(previousAgentChat);
       this.setState({
         threadId: previousThreadId,
@@ -5969,7 +5980,7 @@ export class AIChatLogic extends Logic<
     } catch (error) {
       if (
         readStreamTermination(session) !== null ||
-        session.requestId !== this.latestStreamRequestId ||
+        session.requestId !== this.fields.latestStreamRequestId ||
         this.signal.aborted ||
         session.ownerViewSignal !== this.signal
       ) {
@@ -6006,261 +6017,8 @@ export class AIChatLogic extends Logic<
     }));
   }
 
-  private createStreamSession(params: {
-    threadId: string;
-    isConversationRestart: boolean;
-  }): ActiveChatStreamSession {
-    if (this.activeStreamSession) {
-      this.detachActiveStream();
-    } else {
-      this.stoppingStreamSession = null;
-    }
-    const session = createChatStreamSession({
-      requestId: ++this.latestStreamRequestId,
-      threadId: params.threadId,
-      ownerViewSignal: this.signal,
-      isConversationRestart: params.isConversationRestart,
-    });
-    this.activeStreamSession = session;
-    return session;
-  }
-
-  private isActiveStreamSession(session: ActiveChatStreamSession): boolean {
-    return (
-      this.activeStreamSession === session &&
-      readStreamTermination(session) === null &&
-      session.requestId === this.latestStreamRequestId &&
-      session.threadId === this.state.threadId &&
-      !this.signal.aborted &&
-      session.ownerViewSignal === this.signal
-    );
-  }
-
-  private ensureSessionActiveOrThrowStop(
-    session: ActiveChatStreamSession,
-  ): boolean {
-    const termination = readStreamTermination(session);
-    if (termination === "explicit-stop") {
-      throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
-    }
-    return (
-      termination !== "view-release" && this.isActiveStreamSession(session)
-    );
-  }
-
-  private canStoppedSessionUpdateView(
-    session: ActiveChatStreamSession,
-  ): boolean {
-    return (
-      this.stoppingStreamSession === session &&
-      readStreamTermination(session) === "explicit-stop" &&
-      session.requestId === this.latestStreamRequestId &&
-      !this.signal.aborted &&
-      session.ownerViewSignal === this.signal
-    );
-  }
-
-  private clearStreamSessionIfMatches(session: ActiveChatStreamSession): void {
-    if (this.activeStreamSession === session) {
-      this.activeStreamSession = null;
-    }
-    if (this.stoppingStreamSession === session) {
-      this.stoppingStreamSession = null;
-    }
-  }
-
-  private disposeSession(session: ActiveChatStreamSession): void {
-    this.closeProviderIteratorForSession(session);
-    disposeChatStreamSession(session);
-    this.clearStreamSessionIfMatches(session);
-  }
-
-  private captureStreamShutdownError(error: unknown): void {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "AI chat stream shutdown failed",
-        errorClass: "yellow",
-      },
-    });
-  }
-
-  private closeProviderIteratorForSession(
-    session: ActiveChatStreamSession,
-  ): void {
-    closeProviderIterator({
-      session,
-      onError: (error) => this.captureStreamShutdownError(error),
-    });
-  }
-
-  private async cancelExecutionDirect(executionId: string): Promise<void> {
-    try {
-      await this.deps.bgModules.aiExecutions.cancelExecution(executionId);
-    } catch (error) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "AI chat execution cancellation failed",
-          errorClass: "red",
-        },
-      });
-      if (!this.signal.aborted) {
-        const message = error instanceof Error ? error.message : String(error);
-        emitErrorToContentScript({
-          logger: this.deps.services.logger,
-          events: this.currentInputs.events,
-          message: `Failed to stop AI chat response: ${message}`,
-        });
-      }
-    }
-  }
-
-  private async cancelExecutionForSession(
-    session: ActiveChatStreamSession,
-    executionId: string,
-  ): Promise<void> {
-    if (session.cancelledExecutionId === executionId) {
-      return;
-    }
-    session.cancelledExecutionId = executionId;
-    await this.cancelExecutionDirect(executionId);
-  }
-
-  /**
-   * Detaches the active viewer stream without cancelling any submitted
-   * provider execution. Used on view cleanup and thread switches.
-   */
-  private detachActiveStream(): void {
-    this.latestStreamRequestId++;
-    const session = this.activeStreamSession;
-    this.activeStreamSession = null;
-    this.stoppingStreamSession = null;
-    this.setActiveProviderExecution(undefined);
-
-    if (session) {
-      session.termination = "view-release";
-      session.preservePartialResponse = false;
-      disposeChatStreamSession(session);
-      this.closeProviderIteratorForSession(session);
-    }
-
-    if (
-      this.state.isStreaming ||
-      this.state.streamingMarkdown != null ||
-      this.state.streamingReasoning != null ||
-      this.state.streamingStage != null
-    ) {
-      this.setState({
-        isStreaming: false,
-        streamingMarkdown: null,
-        streamingReasoning: null,
-        streamingStage: null,
-        ...(this.state.loadState === "running"
-          ? { loadState: "pristine" }
-          : {}),
-      });
-    }
-  }
-
-  async stopStream(options?: { preservePartialResponse?: boolean }) {
-    const session = this.activeStreamSession;
-    const shouldPreservePartialResponse =
-      options?.preservePartialResponse === true && this.state.isStreaming;
-
-    if (session == null && this.stoppingStreamSession != null) {
-      if (!shouldPreservePartialResponse) {
-        this.stoppingStreamSession = null;
-        this.latestStreamRequestId++;
-        this.setState({
-          isStreaming: false,
-          streamingMarkdown: null,
-          streamingReasoning: null,
-          streamingStage: null,
-        });
-      }
-      return;
-    }
-
-    const activeRunId = this.state.isStreaming ? this.state.run?.id : undefined;
-    const activeProviderExecutionId =
-      session?.providerExecutionId ?? this.activeProviderExecutionId;
-    const isPreparingSubmission =
-      this.state.isStreaming &&
-      !session?.streamStarted &&
-      !activeRunId &&
-      !activeProviderExecutionId;
-
-    this.activeStreamSession = null;
-    this.setActiveProviderExecution(undefined);
-
-    if (session) {
-      session.termination = "explicit-stop";
-      session.preservePartialResponse = shouldPreservePartialResponse;
-      this.stoppingStreamSession =
-        shouldPreservePartialResponse && !isPreparingSubmission
-          ? session
-          : null;
-      if (!shouldPreservePartialResponse) {
-        this.latestStreamRequestId++;
-      }
-    } else {
-      this.stoppingStreamSession = null;
-      this.latestStreamRequestId++;
-    }
-
-    if (isPreparingSubmission) {
-      const agentChat: AgentChatState = {
-        ...getAgentChatState(this.state),
-        connectionStatus: "idle",
-        activityCompletedAt: new Date().toISOString(),
-      };
-      this.syncAgentActivityClock(agentChat);
-      const messages = [...this.state.messages];
-      const assistantIndex = messages.length - 2;
-      if (
-        shouldPreservePartialResponse &&
-        !session?.isConversationRestart &&
-        messages[assistantIndex]
-      ) {
-        messages[assistantIndex] = {
-          ...messages[assistantIndex],
-          llmMessage: {
-            role: "assistant",
-            content: "",
-          },
-          error: USER_STOPPED_RESPONSE_MESSAGE,
-        };
-      }
-      this.setState({ ...agentChat, messages, loadState: "pristine" });
-    }
-
-    if (!shouldPreservePartialResponse || isPreparingSubmission) {
-      this.setState({
-        isStreaming: false,
-        streamingMarkdown: null,
-        streamingReasoning: null,
-        streamingStage: null,
-      });
-    }
-
-    if (session) {
-      disposeChatStreamSession(session);
-      this.closeProviderIteratorForSession(session);
-    }
-
-    if (activeProviderExecutionId) {
-      if (session) {
-        await this.cancelExecutionForSession(
-          session,
-          activeProviderExecutionId,
-        );
-      } else {
-        await this.cancelExecutionDirect(activeProviderExecutionId);
-      }
-    }
+  stopStream(options?: { preservePartialResponse?: boolean }) {
+    return stopStream(this.ctx, options);
   }
 
   private resolveContentEntityByAnyId(
@@ -6308,7 +6066,7 @@ export class AIChatLogic extends Logic<
       );
     }
 
-    const session = this.createStreamSession({
+    const session = createStreamSession(this.ctx, {
       threadId: requestOrMessages.threadId,
       isConversationRestart: Boolean(pendingMessages),
     });
@@ -6324,16 +6082,16 @@ export class AIChatLogic extends Logic<
     request: AIChatStreamRequest,
     pendingMessages?: ChatMessageEntity[],
   ) {
-    const isCurrentRequest = () => this.isActiveStreamSession(session);
+    const isCurrentRequest = () => isActiveStreamSession(this.ctx, session);
     const currentMessages = [...(pendingMessages ?? this.state.messages)];
     const streamingMessageIndex = currentMessages.length - 2;
     let streamingMessage = currentMessages[streamingMessageIndex];
     if (!streamingMessage) {
-      this.disposeSession(session);
+      disposeSession(this.ctx, session);
       throw new Error("Streaming message not found");
     }
     if (!isCurrentRequest()) {
-      this.disposeSession(session);
+      disposeSession(this.ctx, session);
       return;
     }
     let streamBuffer = new MarkdownStreamBuffer();
@@ -6350,7 +6108,7 @@ export class AIChatLogic extends Logic<
     let summarizeStarted = false;
     let executionAccepted = false;
     try {
-      if (!this.ensureSessionActiveOrThrowStop(session)) {
+      if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
         return;
       }
 
@@ -6376,7 +6134,7 @@ export class AIChatLogic extends Logic<
           !isCurrentRequest() &&
           !(
             session.preservePartialResponse &&
-            this.canStoppedSessionUpdateView(session) &&
+            canStoppedSessionUpdateView(this.ctx, session) &&
             request.threadId === this.state.threadId
           )
         ) {
@@ -6434,7 +6192,7 @@ export class AIChatLogic extends Logic<
       };
 
       const handleStreamEvent = (token: AIChatStreamEvent) => {
-        if (!this.ensureSessionActiveOrThrowStop(session)) {
+        if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
           return;
         }
 
@@ -6548,7 +6306,7 @@ export class AIChatLogic extends Logic<
         onEvent: handleStreamEvent,
       });
 
-      if (!this.ensureSessionActiveOrThrowStop(session)) {
+      if (!ensureSessionActiveOrThrowStop(this.ctx, session)) {
         return;
       }
 
@@ -6650,11 +6408,11 @@ export class AIChatLogic extends Logic<
       const canFinalizeStoppedView =
         wasStoppedByUser &&
         session.preservePartialResponse &&
-        this.canStoppedSessionUpdateView(session) &&
+        canStoppedSessionUpdateView(this.ctx, session) &&
         request.threadId === this.state.threadId;
       if (pendingMessages && !executionAccepted) {
         if (canFinalizeStoppedView) {
-          this.clearStreamSessionIfMatches(session);
+          clearStreamSessionIfMatches(this.ctx, session);
           this.setState({
             isStreaming: false,
             loadState: "success",
@@ -6864,11 +6622,11 @@ export class AIChatLogic extends Logic<
         void this.refreshProviderConnectionsAfterAuthFailure();
       }
     } finally {
-      this.disposeSession(session);
+      disposeSession(this.ctx, session);
     }
     if (
       readStreamTermination(session) !== "view-release" &&
-      session.requestId === this.latestStreamRequestId &&
+      session.requestId === this.fields.latestStreamRequestId &&
       !this.signal.aborted &&
       session.ownerViewSignal === this.signal &&
       !this.state.isStreaming
