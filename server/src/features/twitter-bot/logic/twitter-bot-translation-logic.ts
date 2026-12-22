@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   TranslateRepliesInput,
   TranslateTranscriptBlockGroupsInput,
@@ -296,13 +297,18 @@ async function translateTranscriptBlockGroupsIfNeeded(
   }
 }
 
-export class TwitterBotTranslationLogic {
-  constructor(private readonly openRouter: OpenRouterServiceInterface) {}
+export class TwitterBotTranslationLogic extends Logic<
+  { openRouter: OpenRouterServiceInterface },
+  Record<string, never>
+> {
+  constructor(deps: { openRouter: OpenRouterServiceInterface }) {
+    super({ deps, initialState: {} });
+  }
 
   translateReplies(params: TranslateRepliesInput): Promise<string[]> {
     return translateRepliesIfNeeded({
       ...params,
-      openRouter: this.openRouter,
+      openRouter: this.deps.openRouter,
     });
   }
 
@@ -311,7 +317,7 @@ export class TwitterBotTranslationLogic {
   ): Promise<TranscriptReplyBlockGroup[]> {
     return translateTranscriptBlockGroupsIfNeeded({
       ...params,
-      openRouter: this.openRouter,
+      openRouter: this.deps.openRouter,
     });
   }
 }

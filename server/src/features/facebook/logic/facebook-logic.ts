@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FacebookContentEntity } from "@app/common/features/page-interactions/types";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
@@ -93,17 +94,23 @@ async function getFacebookContentRowWithRetry(params: {
   return null;
 }
 
-export class FacebookLogic {
-  constructor(
-    private readonly deps: FunctionHandlerDeps,
-    private readonly contentEnrichment: FacebookContentEnrichmentCollaborators,
-  ) {}
+type FacebookLogicDeps = {
+  handler: FunctionHandlerDeps;
+  contentEnrichment: FacebookContentEnrichmentCollaborators;
+};
+
+export class FacebookLogic extends Logic<
+  FacebookLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: FacebookLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichFacebookContent(
     payload: EnrichFacebookContentInput,
   ): Promise<EnrichContentResult> {
-    const deps = this.deps;
-    const contentEnrichment = this.contentEnrichment;
+    const { handler: deps, contentEnrichment } = this.deps;
     const entityId = payload.entity_id?.trim();
     if (!entityId) {
       return {

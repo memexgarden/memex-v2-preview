@@ -40,7 +40,10 @@ export function createTwitterProfileEnrichmentLogic({
   imageAnalysis: Pick<ImageAnalysisLogic, "analyzeRemoteImageForIndexing">;
   twitter: Pick<TwitterLogic, "uploadTwitterProfileImageAsset">;
 }): TwitterProfileEnrichmentLogic {
-  const social = new SocialLogic(services.social, storage.social);
+  const social = new SocialLogic({
+    service: services.social,
+    storage: storage.social,
+  });
   const contentEntityPersistence = new ContentEntityPersistenceLogic({
     storage: { pageInteractions: storage.pageInteractions },
   });

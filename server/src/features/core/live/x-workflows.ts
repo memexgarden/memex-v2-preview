@@ -74,9 +74,15 @@ export function createTwitterBotWorkflow({
   const staleMs = Number(readEnv("TWITTER_BOT_PROCESSING_STALE_MS"));
   const backgroundTask = new EdgeRuntimeBackgroundTaskService();
 
-  const chapter = new TwitterBotChapterReplyLogic(services.openRouter);
-  const command = new TwitterBotMentionCommandLogic(services.openRouter);
-  const translation = new TwitterBotTranslationLogic(services.openRouter);
+  const chapter = new TwitterBotChapterReplyLogic({
+    openRouter: services.openRouter,
+  });
+  const command = new TwitterBotMentionCommandLogic({
+    openRouter: services.openRouter,
+  });
+  const translation = new TwitterBotTranslationLogic({
+    openRouter: services.openRouter,
+  });
   const summary = new TwitterBotSummaryReplyLogic({
     openRouter: services.openRouter,
     logTiming:

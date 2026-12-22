@@ -24,10 +24,10 @@ export async function enrichFacebookContent(
   deps: WrapperDeps,
   contentEnrichment: FacebookContentEnrichmentCollaborators,
 ): Promise<EnrichContentResult> {
-  return new FacebookLogicImplementation(
-    deps,
+  return new FacebookLogicImplementation({
+    handler: deps,
     contentEnrichment,
-  ).enrichFacebookContent(payload);
+  }).enrichFacebookContent(payload);
 }
 
 export const enrichFacebookContentOptions: WrapperOptions = {

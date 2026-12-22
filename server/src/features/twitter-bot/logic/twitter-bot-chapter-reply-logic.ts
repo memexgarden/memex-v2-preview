@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BuildChapterRepliesResult, ChapterReplyInput } from "./types";
 import { mapWithConcurrency } from "../utils/twitter-bot-map-with-concurrency";
 import type { StructuredVideoChapters } from "@app/common/features/page-interactions/types";
@@ -412,10 +413,15 @@ async function buildChapterReplies(
   };
 }
 
-export class TwitterBotChapterReplyLogic {
-  constructor(private readonly openRouter: OpenRouterServiceInterface) {}
+export class TwitterBotChapterReplyLogic extends Logic<
+  { openRouter: OpenRouterServiceInterface },
+  Record<string, never>
+> {
+  constructor(deps: { openRouter: OpenRouterServiceInterface }) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: ChapterReplyInput): Promise<BuildChapterRepliesResult> {
-    return buildChapterReplies({ ...params, openRouter: this.openRouter });
+    return buildChapterReplies({ ...params, openRouter: this.deps.openRouter });
   }
 }

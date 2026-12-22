@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
@@ -148,8 +149,13 @@ async function resolveTwitterBotDashboardViewer(
   };
 }
 
-export class TwitterBotDashboardViewerLogic {
-  constructor(private readonly deps: DashboardViewerDeps) {}
+export class TwitterBotDashboardViewerLogic extends Logic<
+  DashboardViewerDeps,
+  Record<string, never>
+> {
+  constructor(deps: DashboardViewerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: { tid: string | null | undefined; userId: string | null }) {
     return resolveTwitterBotDashboardViewer(this.deps, params);

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialImageAssetTransform,
   SocialRemoteImageAsset,
@@ -17,17 +18,21 @@ const DEFAULT_PROFILE_IMAGE_TRANSFORM: SocialImageAssetTransform = {
   quality: 80,
 };
 
-export class SocialLogic {
-  constructor(
-    private readonly service: SocialServiceInterface,
-    private readonly storage: SocialStorageInterface,
-  ) {}
+type SocialLogicDeps = {
+  service: SocialServiceInterface;
+  storage: SocialStorageInterface;
+};
+
+export class SocialLogic extends Logic<SocialLogicDeps, Record<string, never>> {
+  constructor(deps: SocialLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   hasStoredImageAssetPath(params: {
     assetPath: string;
     contentType?: string;
   }): Promise<boolean> {
-    return this.storage.hasImageAsset(params);
+    return this.deps.storage.hasImageAsset(params);
   }
 
   async uploadRemoteProfileImageAsset(params: {
@@ -35,9 +40,11 @@ export class SocialLogic {
     assetPath: string;
     processing?: SocialImageAssetProcessing;
   }): Promise<SocialRemoteImageAsset> {
-    const asset = await this.service.fetchRemoteImageAsset(params.sourceUrl);
+    const asset = await this.deps.service.fetchRemoteImageAsset(
+      params.sourceUrl,
+    );
 
-    await this.storage.uploadImageAsset({
+    await this.deps.storage.uploadImageAsset({
       assetPath: params.assetPath,
       bytes: asset.bytes,
       contentType: asset.contentType,
@@ -48,7 +55,7 @@ export class SocialLogic {
     }
 
     const processedAsset = {
-      bytes: await this.storage.downloadTransformedImageAsset({
+      bytes: await this.deps.storage.downloadTransformedImageAsset({
         assetPath: params.assetPath,
         transform:
           params.processing.transform ?? DEFAULT_PROFILE_IMAGE_TRANSFORM,
@@ -56,7 +63,7 @@ export class SocialLogic {
       contentType: "image/webp",
     };
 
-    await this.storage.uploadImageAsset({
+    await this.deps.storage.uploadImageAsset({
       assetPath: params.assetPath,
       bytes: processedAsset.bytes,
       contentType: processedAsset.contentType,

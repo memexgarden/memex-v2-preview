@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { User } from "@supabase/supabase-js";
 import type { SearchWorkflow } from "../../core/handlers/search-workflow-types";
 import type { UserInitializationWorkflow } from "../../core/handlers/types";
@@ -485,8 +486,13 @@ async function executeTwitterBotAccountClaim(
 }
 
 /** Owns placeholder-account migration and authenticated profile reconciliation. */
-export class TwitterBotAccountClaimLogic {
-  constructor(private readonly deps: TwitterBotClaimDeps) {}
+export class TwitterBotAccountClaimLogic extends Logic<
+  TwitterBotClaimDeps,
+  Record<string, never>
+> {
+  constructor(deps: TwitterBotClaimDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: {
     payload: ClaimTwitterBotAccountInput;

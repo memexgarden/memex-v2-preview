@@ -596,5 +596,5 @@ it("tries the chapters two times and then reports the last failure", async () =>
 });
 
 function createChapterLogic(openRouter: OpenRouter) {
-  return new TwitterBotChapterReplyLogic(openRouter);
+  return new TwitterBotChapterReplyLogic({ openRouter });
 }

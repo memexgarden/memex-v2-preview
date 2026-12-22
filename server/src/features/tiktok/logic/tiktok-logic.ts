@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   TiktokContentEntity,
@@ -187,16 +188,21 @@ async function persistTiktokImages(params: {
   return errors;
 }
 
-export class TiktokLogic implements TiktokEnrichmentWorkflow {
-  constructor(
-    private readonly deps: TiktokEnrichmentDeps & {
-      fetchVideoCoreData: (
-        videoId: string,
-        options?: GetTiktokVideoCoreDataOptions,
-      ) => Promise<TiktokContentEntity>;
-      selfHosted: boolean;
-    },
-  ) {}
+type TiktokLogicDeps = TiktokEnrichmentDeps & {
+  fetchVideoCoreData: (
+    videoId: string,
+    options?: GetTiktokVideoCoreDataOptions,
+  ) => Promise<TiktokContentEntity>;
+  selfHosted: boolean;
+};
+
+export class TiktokLogic
+  extends Logic<TiktokLogicDeps, Record<string, never>>
+  implements TiktokEnrichmentWorkflow
+{
+  constructor(deps: TiktokLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichTiktokContent(
     payload: EnrichTiktokContentInput,

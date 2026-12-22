@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
   TiktokContentEntity,
@@ -250,10 +251,15 @@ export function needsTiktokMediaAnalysis(
   ].some((image) => !asString(image.description));
 }
 
-export class TiktokVideoFetchLogic {
-  constructor(
-    private readonly deps: TiktokVideoFetchDeps & { isEmulator: boolean },
-  ) {}
+type TiktokVideoFetchLogicDeps = TiktokVideoFetchDeps & { isEmulator: boolean };
+
+export class TiktokVideoFetchLogic extends Logic<
+  TiktokVideoFetchLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: TiktokVideoFetchLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   private async uploadRemoteAsset(params: {
     sourceUrl: string;

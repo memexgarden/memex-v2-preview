@@ -31,7 +31,10 @@ export function buildUnavatarUrl(params: {
 function createSocialLogic(
   deps: Pick<FunctionHandlerDeps, "services" | "storage">,
 ): SocialLogic {
-  return new SocialLogic(deps.services.social, deps.storage.social);
+  return new SocialLogic({
+    service: deps.services.social,
+    storage: deps.storage.social,
+  });
 }
 
 export async function hasStoredImageAssetPath(params: {

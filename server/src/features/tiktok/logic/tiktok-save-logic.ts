@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
   TiktokContentEntity,
@@ -169,8 +170,13 @@ function getTiktokMediaEntryKey(entry: SocialPostMediaEntry): string | null {
   );
 }
 
-export class TiktokSaveLogic implements TiktokSaveWorkflow {
-  constructor(private readonly deps: { tiktok: TiktokServiceInterface }) {}
+export class TiktokSaveLogic
+  extends Logic<{ tiktok: TiktokServiceInterface }, Record<string, never>>
+  implements TiktokSaveWorkflow
+{
+  constructor(deps: { tiktok: TiktokServiceInterface }) {
+    super({ deps, initialState: {} });
+  }
 
   async getTiktokVideoCoreData(
     videoId: string,

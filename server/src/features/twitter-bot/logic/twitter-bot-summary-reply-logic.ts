@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { backendLogger } from "../../core/live/backend-logger";
 import { normalizeStructuredVideoSummary } from "@app/common/features/page-interactions/utils/video-summary-data";
 import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
@@ -194,12 +195,17 @@ async function buildSummaryReplies(
   };
 }
 
-export class TwitterBotSummaryReplyLogic {
-  constructor(
-    private readonly deps: Omit<SummaryReplyDeps, "logTiming"> & {
-      logTiming: boolean;
-    },
-  ) {}
+type TwitterBotSummaryReplyLogicDeps = Omit<SummaryReplyDeps, "logTiming"> & {
+  logTiming: boolean;
+};
+
+export class TwitterBotSummaryReplyLogic extends Logic<
+  TwitterBotSummaryReplyLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: TwitterBotSummaryReplyLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: SummaryReplyInput): Promise<BuildSummaryRepliesResult> {
     return buildSummaryReplies({

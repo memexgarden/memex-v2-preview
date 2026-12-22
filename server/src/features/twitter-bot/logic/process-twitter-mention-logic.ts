@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/twitter/utils/video-transcripts";
@@ -458,8 +459,13 @@ async function processTwitterMention(
   }
 }
 
-export class ProcessTwitterMentionLogic {
-  constructor(private readonly deps: TwitterBotMentionLogicDeps) {}
+export class ProcessTwitterMentionLogic extends Logic<
+  TwitterBotMentionLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: TwitterBotMentionLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     payload: ProcessTwitterMentionInput;
