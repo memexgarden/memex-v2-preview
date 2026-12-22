@@ -1,7 +1,7 @@
 /* oxlint-disable no-console -- CLI release script writes upload and publish status to stdout. */
 import { Effect } from "effect";
 import { execFileSync } from "node:child_process";
-import { readFile, stat } from "node:fs/promises";
+import { appendFile, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -529,6 +529,104 @@ export function checkAccessEffect(config, fetchImpl = fetch) {
   });
 }
 
+/**
+ * Uploads the package and publishes it. While Chrome still reviews an earlier
+ * version it uploads nothing, because replacing that version would restart its
+ * review. API v1 does not report the review state, so v1 always uploads.
+ */
+export function releaseEffect({ args, config, outputFile, fetchImpl = fetch }) {
+  const step = (run) =>
+    Effect.tryPromise({
+      try: (signal) =>
+        run((url, options) => fetchImpl(url, { ...options, signal })),
+      catch: (error) => error,
+    });
+
+  return Effect.gen(function* () {
+    if (config.apiVersion === "v2") {
+      const item = yield* checkAccessEffect(config, fetchImpl);
+      if (item?.submittedItemRevisionStatus?.state === "PENDING_REVIEW") {
+        console.log(
+          "::warning title=Extension not uploaded::Chrome is still reviewing an earlier version. The next release after the review uploads this one.",
+        );
+        if (outputFile) {
+          yield* step(() => appendFile(outputFile, "in_review=true\n"));
+        }
+        return;
+      }
+    }
+
+    const { apiVersion, extensionId, itemName } = config;
+    const zipPath = args.skipBuild
+      ? path.resolve(repoRoot, args.zipPath ?? DEFAULT_EXTENSION_ZIP_PATH)
+      : yield* Effect.try({
+          try: () => buildProductionExtensionPackage(),
+          catch: (error) => error,
+        });
+    const zipStats = yield* step(() => stat(zipPath));
+    console.log(
+      `Deploying ${path.relative(repoRoot, zipPath)} (${zipStats.size} bytes) to Chrome Web Store item ${extensionId} with API ${apiVersion}`,
+    );
+
+    const accessToken = yield* step((request) =>
+      getAccessToken(
+        {
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          refreshToken: config.refreshToken,
+        },
+        request,
+      ),
+    );
+    const uploadResponse = yield* step((request) =>
+      uploadPackage(
+        { accessToken, apiVersion, extensionId, itemName, zipPath },
+        request,
+      ),
+    );
+    console.log(`Upload response: ${JSON.stringify(uploadResponse)}`);
+
+    const uploadOutcome = yield* step(async () =>
+      assertUploadAccepted(uploadResponse, apiVersion),
+    );
+    if (uploadOutcome === "in_progress") {
+      const statusResponse = yield* step((request) =>
+        waitForAsyncUpload({ accessToken, itemName, fetchImpl: request }),
+      );
+      console.log(`Async upload status: ${JSON.stringify(statusResponse)}`);
+    }
+
+    if (!args.publish) {
+      console.log("Skipping publish because --no-publish was set.");
+      return;
+    }
+
+    const deployPercentage = args.deployPercentage;
+    const publishResponse = yield* step((request) =>
+      publishItem(
+        { accessToken, apiVersion, deployPercentage, extensionId, itemName },
+        request,
+      ),
+    );
+    console.log(`Publish response: ${JSON.stringify(publishResponse)}`);
+    yield* step(async () => assertPublishAccepted(publishResponse, apiVersion));
+
+    if (
+      apiVersion === "v2" &&
+      deployPercentage != null &&
+      deployPercentage !== ""
+    ) {
+      const rolloutResponse = yield* step((request) =>
+        setDeployPercentage(
+          { accessToken, itemName, deployPercentage },
+          request,
+        ),
+      );
+      console.log(`Rollout response: ${JSON.stringify(rolloutResponse)}`);
+    }
+  });
+}
+
 async function main() {
   const args = parseCliArgs();
   if (args.help) {
@@ -549,66 +647,9 @@ async function main() {
     return;
   }
 
-  const zipPath = args.skipBuild
-    ? path.resolve(repoRoot, args.zipPath ?? DEFAULT_EXTENSION_ZIP_PATH)
-    : buildProductionExtensionPackage();
-  const zipStats = await stat(zipPath);
-
-  console.log(
-    `Deploying ${path.relative(repoRoot, zipPath)} (${zipStats.size} bytes) to Chrome Web Store item ${config.extensionId} with API ${config.apiVersion}`,
+  await Effect.runPromise(
+    releaseEffect({ args, config, outputFile: process.env.GITHUB_OUTPUT }),
   );
-
-  const accessToken = await getAccessToken({
-    clientId: config.clientId,
-    clientSecret: config.clientSecret,
-    refreshToken: config.refreshToken,
-  });
-
-  const uploadResponse = await uploadPackage({
-    accessToken,
-    apiVersion: config.apiVersion,
-    extensionId: config.extensionId,
-    itemName: config.itemName,
-    zipPath,
-  });
-  console.log(`Upload response: ${JSON.stringify(uploadResponse)}`);
-
-  const uploadOutcome = assertUploadAccepted(uploadResponse, config.apiVersion);
-  if (uploadOutcome === "in_progress") {
-    const statusResponse = await waitForAsyncUpload({
-      accessToken,
-      itemName: config.itemName,
-    });
-    console.log(`Async upload status: ${JSON.stringify(statusResponse)}`);
-  }
-
-  if (!args.publish) {
-    console.log("Skipping publish because --no-publish was set.");
-    return;
-  }
-
-  const publishResponse = await publishItem({
-    accessToken,
-    apiVersion: config.apiVersion,
-    deployPercentage: args.deployPercentage,
-    extensionId: config.extensionId,
-    itemName: config.itemName,
-  });
-  console.log(`Publish response: ${JSON.stringify(publishResponse)}`);
-  assertPublishAccepted(publishResponse, config.apiVersion);
-
-  if (
-    config.apiVersion === "v2" &&
-    args.deployPercentage != null &&
-    args.deployPercentage !== ""
-  ) {
-    const rolloutResponse = await setDeployPercentage({
-      accessToken,
-      itemName: config.itemName,
-      deployPercentage: args.deployPercentage,
-    });
-    console.log(`Rollout response: ${JSON.stringify(rolloutResponse)}`);
-  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {

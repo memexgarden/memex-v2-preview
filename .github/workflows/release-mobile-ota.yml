@@ -133,13 +133,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Set up Expo and EAS
-        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # 8.2.1
-        with:
-          eas-version: latest
-          packager: pnpm
-          token: ${{ secrets.EXPO_TOKEN }}
-
       - name: Prepare update code-signing files
         id: signing
         env:
@@ -171,7 +164,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
         run: |
-          eas whoami
+          node client/touchpoints/mobile/scripts/run-eas-command.mjs whoami
           key=$(openssl pkey -in "$PRIVATE_KEY_PATH" -pubout)
           cert=$(openssl x509 -in client/touchpoints/mobile/certs/certificate.pem -pubkey -noout)
           if [ "$key" != "$cert" ]; then
