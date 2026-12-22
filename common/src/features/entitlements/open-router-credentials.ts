@@ -1,6 +1,6 @@
 import type { CommonDatabaseClient } from "@app/common/storage/database-client-types";
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/provider-runtime-service";
-import { maskOpenRouterApiKey } from "@app/common/features/users/settings-storage";
+import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
 import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";

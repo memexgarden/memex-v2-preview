@@ -8,10 +8,8 @@ import type { BackendServicesModules } from "../../core/services/types";
 import type { BackendStorageModules } from "../../core/storage/types";
 import { balanceFromRow } from "../utils/storage-results";
 import { AiProviderGatewayError } from "../utils/provider-gateway-contract";
-import {
-  applyOpenRouterCredentialStatusToSettings,
-  sanitizeUserSettingsForProfileCache,
-} from "@app/common/features/users/settings-storage";
+import { sanitizeUserSettingsForProfileCache } from "@app/common/features/users/settings-storage";
+import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/users/utils/open-router-key-status";
 import type {
   OpenRouterKeyAction,
   OpenRouterKeyChangeResult,

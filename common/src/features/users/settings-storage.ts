@@ -1,10 +1,6 @@
 import {
   SETTINGS_CONFIG,
-  type AIChatConfig,
-  type AIChatModelSource,
-  type ExternalAgentLaunchPreference,
   type InpageUiConfig,
-  type KindleImportConfig,
   type SearchResultDateFormatConfig,
   type UserSettings,
 } from "./types";
@@ -17,23 +13,6 @@ import {
   hydrateSocialIntegrationSettingsFromStorage,
   serializeSocialIntegrationSettingsForStorage,
 } from "./social-integration-settings-storage";
-import { normalizeAIThinkingLevel } from "@app/common/features/prompt-templates/types";
-import {
-  AI_RUNTIME_PROVIDERS,
-  createProviderRuntimeModelSelectionValue,
-  parseProviderRuntimeModelSelectionValue,
-  type AiProviderConnectionSummary,
-  type AiRuntimeModel,
-  type AiRuntimeProvider,
-} from "@app/common/features/ai-runtime/types";
-import type { OpenRouterCredentialStatus } from "@app/common/features/entitlements/types";
-import {
-  normalizeAIChatFavoriteModelIds,
-  normalizeAIChatModelSpeed,
-  normalizeAIChatSelectedModelsMode,
-  type AIChatSelectedModel,
-  type OpenRouterModelSummary,
-} from "@app/common/features/ai-chat/types";
 import { normalizeMcpConnectedProviders } from "./mcp-connections";
 import {
   normalizeResultTemplateSettings,
@@ -46,13 +25,21 @@ import {
   type StoredSettingsRecord,
 } from "./stored-settings-record";
 import {
+  hydrateAIChatSettings,
+  serializeAIChatSettingsConfig,
+} from "./utils/ai-chat-settings";
+import { hydrateKindleImportSettings } from "./utils/kindle-import-settings";
+import { normalizeOpenRouterApiKeyStatus } from "./utils/open-router-key-status";
+import {
   collectInpageUiConfigs,
   hydrateInpageUiSettings,
 } from "./inpage-ui-settings";
 
 export { normalizeActionRibbonOrder } from "./inpage-ui-settings";
-
-type StoredPromptTemplateModel = { id: string; name: string };
+export {
+  isOpenRouterKeyStatusConnection,
+  maskOpenRouterApiKey,
+} from "./utils/open-router-key-status";
 
 const PRESERVED_SETTINGS_KEYS = [
   "legacyFirebaseUid",
@@ -65,289 +52,12 @@ const SENSITIVE_SETTINGS_CONFIG_KEYS = {
   mcpServer: ["apiKey"],
 } as const;
 
-export function maskOpenRouterApiKey(apiKey: string): string | null {
-  const trimmed = apiKey.trim();
-  if (!trimmed) {
-    return null;
-  }
-
-  const openRouterPrefix = "sk-or-v1-";
-  if (trimmed.startsWith(openRouterPrefix)) {
-    return `${openRouterPrefix}${trimmed.slice(
-      openRouterPrefix.length,
-      openRouterPrefix.length + 5,
-    )}${"*".repeat(11)}`;
-  }
-
-  return `${trimmed.slice(0, 11)}${"*".repeat(11)}`;
-}
-
-/**
- * The shortlist is stored as model IDs only. Released builds may still write
- * catalog details into it, which are dropped here.
- */
-function normalizeSelectedModelIds(models: unknown[]): AIChatSelectedModel[] {
-  return models.flatMap((model) => {
-    const id = getStoredSettingsRecord(model)?.id;
-    return typeof id === "string" && id.trim() ? [{ id }] : [];
-  });
-}
-
-/** Settings entry that mirrors the saved OpenRouter key, not a runtime connection. */
-const OPENROUTER_KEY_STATUS_CONNECTION_ID = "openrouter";
-
-export function isOpenRouterKeyStatusConnection(connection: {
-  id: string;
-}): boolean {
-  return connection.id === OPENROUTER_KEY_STATUS_CONNECTION_ID;
-}
-
-function buildOpenRouterKeyStatusConnection(
-  status: AIChatConfig["openRouterApiKeyStatus"],
-): AiProviderConnectionSummary | null {
-  if (!status) {
-    return null;
-  }
-  return {
-    id: OPENROUTER_KEY_STATUS_CONNECTION_ID,
-    provider: "openrouter",
-    authMode: "api_key",
-    status: status.valid
-      ? "connected"
-      : status.invalidatedAt || status.errorMessage
-        ? "invalid"
-        : "pending",
-  };
-}
-
-export function applyOpenRouterCredentialStatusToSettings(
-  settings: UserSettings,
-  credential: OpenRouterCredentialStatus,
-): UserSettings {
-  const toTimestamp = (value: string | null): number | undefined => {
-    if (!value) {
-      return undefined;
-    }
-
-    const timestamp = Date.parse(value);
-    return Number.isFinite(timestamp) ? timestamp : undefined;
-  };
-
-  const validatedAt = toTimestamp(credential.validatedAt);
-  const invalidatedAt = toTimestamp(credential.invalidatedAt);
-  const openRouterApiKeyStatus: AIChatConfig["openRouterApiKeyStatus"] =
-    credential.configured
-      ? {
-          valid: credential.valid,
-          maskedKey: credential.keyHint,
-          ...(validatedAt != null ? { validatedAt } : {}),
-          ...(invalidatedAt != null ? { invalidatedAt } : {}),
-          ...(credential.errorMessage
-            ? { errorMessage: credential.errorMessage }
-            : {}),
-        }
-      : null;
-  const aiProviderConnections =
-    settings.aiChat.config.aiProviderConnections.filter(
-      (connection) => !isOpenRouterKeyStatusConnection(connection),
-    );
-  const openRouterKeyStatusConnection = buildOpenRouterKeyStatusConnection(
-    openRouterApiKeyStatus,
-  );
-  if (openRouterKeyStatusConnection) {
-    aiProviderConnections.push(openRouterKeyStatusConnection);
-  }
-
-  return {
-    ...settings,
-    aiChat: {
-      ...settings.aiChat,
-      config: {
-        ...settings.aiChat.config,
-        aiProviderConnections,
-        openRouterApiKeyStatus,
-      },
-    },
-  };
-}
-
-function normalizeStoredPromptTemplateModel(
-  value: unknown,
-): StoredPromptTemplateModel | null {
-  const record = getStoredSettingsRecord(value);
-  if (
-    typeof record?.id !== "string" ||
-    record.id.trim().length === 0 ||
-    typeof record.name !== "string" ||
-    record.name.trim().length === 0
-  ) {
-    return null;
-  }
-
-  return {
-    id: record.id,
-    name: record.name,
-  };
-}
-
 function getStoredStringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
 
   return value.filter((entry): entry is string => typeof entry === "string");
-}
-
-function normalizeOpenRouterApiKeyStatus(
-  value: unknown,
-  openRouterApiKey: string,
-): AIChatConfig["openRouterApiKeyStatus"] {
-  const record = getStoredSettingsRecord(value);
-  if (record && typeof record.valid === "boolean") {
-    const maskedKey =
-      typeof record.maskedKey === "string" && record.maskedKey.trim().length > 0
-        ? record.maskedKey
-        : null;
-    return {
-      valid: record.valid,
-      maskedKey,
-      ...(typeof record.validatedAt === "number" &&
-      Number.isFinite(record.validatedAt)
-        ? { validatedAt: record.validatedAt }
-        : {}),
-      ...(typeof record.invalidatedAt === "number" &&
-      Number.isFinite(record.invalidatedAt)
-        ? { invalidatedAt: record.invalidatedAt }
-        : {}),
-      ...(typeof record.errorMessage === "string" &&
-      record.errorMessage.trim().length > 0
-        ? { errorMessage: record.errorMessage }
-        : {}),
-    };
-  }
-
-  const maskedKey = maskOpenRouterApiKey(openRouterApiKey);
-  return maskedKey ? { valid: true, maskedKey } : null;
-}
-
-function normalizeAiRuntimeProvider(value: unknown): AiRuntimeProvider | null {
-  return typeof value === "string" &&
-    (AI_RUNTIME_PROVIDERS as readonly string[]).includes(value)
-    ? (value as AiRuntimeProvider)
-    : null;
-}
-
-export function normalizeAiProviderConnectionSummaries(
-  value: unknown,
-): AiProviderConnectionSummary[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const summaries: AiProviderConnectionSummary[] = [];
-  for (const entry of value) {
-    const record = getStoredSettingsRecord(entry);
-    const provider =
-      record?.provider === "openrouter"
-        ? "openrouter"
-        : normalizeAiRuntimeProvider(record?.provider);
-    const authMode =
-      record?.authMode === "subscription" || record?.authMode === "api_key"
-        ? record.authMode
-        : null;
-    const status =
-      record?.status === "pending" ||
-      record?.status === "connected" ||
-      record?.status === "reauthentication_required" ||
-      record?.status === "invalid" ||
-      record?.status === "revoked"
-        ? record.status
-        : null;
-
-    if (
-      typeof record?.id !== "string" ||
-      record.id.trim().length === 0 ||
-      !provider ||
-      !authMode ||
-      !status
-    ) {
-      continue;
-    }
-
-    summaries.push({
-      id: record.id,
-      provider,
-      authMode,
-      status,
-    });
-  }
-
-  return summaries;
-}
-
-function normalizeAiRuntimeModel(
-  value: unknown,
-  provider: AiRuntimeProvider,
-): AiRuntimeModel | null {
-  const record = getStoredSettingsRecord(value);
-  if (!record) return null;
-  const id = typeof record.id === "string" ? record.id.trim() : "";
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  if (!id || !name || record.provider !== provider) return null;
-
-  return {
-    id,
-    name,
-    provider,
-    isDefault: record.isDefault === true,
-    ...(record.usesProviderAccountDefault === true
-      ? { usesProviderAccountDefault: true }
-      : {}),
-    ...(typeof record.contextWindowTokens === "number" &&
-    Number.isFinite(record.contextWindowTokens) &&
-    record.contextWindowTokens > 0
-      ? { contextWindowTokens: record.contextWindowTokens }
-      : {}),
-    ...(typeof record.supportsThinking === "boolean"
-      ? { supportsThinking: record.supportsThinking }
-      : {}),
-  };
-}
-
-function normalizeAIChatModelSource(value: unknown): AIChatModelSource | null {
-  const record = getStoredSettingsRecord(value);
-  if (record?.type === "openrouter") {
-    return { type: "openrouter" };
-  }
-  if (
-    record?.type === "provider_runtime" &&
-    typeof record.connectionId === "string" &&
-    record.connectionId.trim().length > 0
-  ) {
-    return {
-      type: "provider_runtime",
-      connectionId: record.connectionId,
-    };
-  }
-  return null;
-}
-
-export function normalizeExternalAgentLaunchPreference(
-  value: unknown,
-): ExternalAgentLaunchPreference | null {
-  const record = getStoredSettingsRecord(value);
-  if (
-    (record?.provider === "codex" ||
-      record?.provider === "claude" ||
-      record?.provider === "grok") &&
-    (record.destination === "web" || record.destination === "desktop")
-  ) {
-    return {
-      provider: record.provider,
-      destination: record.destination,
-    };
-  }
-  return null;
 }
 
 function getStoredShortcut(value: unknown): [string, string] | undefined {
@@ -361,17 +71,6 @@ function getStoredShortcut(value: unknown): [string, string] | undefined {
   }
 
   return [value[0], value[1]];
-}
-
-function isKindleImportStatus(
-  value: unknown,
-): value is KindleImportConfig["status"] {
-  return (
-    value === "pristine" ||
-    value === "running" ||
-    value === "success" ||
-    value === "error"
-  );
 }
 
 function extractPersistedConfigs(
@@ -531,85 +230,8 @@ export function serializeUserSettingsForStorage(
 
   const storedAiChat = getStoredSettingsRecord(storedSettings.aiChat);
   if (storedAiChat) {
-    const persistedAiChatConfig = {
-      ...(getStoredSettingsRecord(storedAiChat.config) ??
-        SETTINGS_CONFIG.aiChat.config),
-    };
-    const providerRuntime = getStoredSettingsRecord(
-      persistedAiChatConfig.providerRuntime,
-    );
-    const runtimeConnections = getStoredSettingsRecord(
-      providerRuntime?.connections,
-    );
-    const source = getStoredSettingsRecord(
-      persistedAiChatConfig.selectedModelSource,
-    );
-    const existingChoice =
-      typeof persistedAiChatConfig.selectedModelId === "string"
-        ? parseProviderRuntimeModelSelectionValue(
-            persistedAiChatConfig.selectedModelId,
-          )
-        : null;
-    const selectedConnectionId =
-      typeof source?.connectionId === "string"
-        ? source.connectionId
-        : existingChoice?.connectionId
-          ? existingChoice.connectionId
-          : typeof providerRuntime?.connectionId === "string"
-            ? providerRuntime.connectionId
-            : null;
-    const selectedConnection = selectedConnectionId
-      ? getStoredSettingsRecord(runtimeConnections?.[selectedConnectionId])
-      : undefined;
-    const selectedProvider = normalizeAiRuntimeProvider(
-      selectedConnection?.provider,
-    );
-    const selectedModelId =
-      typeof selectedConnection?.selectedModelId === "string"
-        ? selectedConnection.selectedModelId
-        : null;
-    const chosenModelId = existingChoice?.modelId ?? selectedModelId;
-    if (source?.type === "provider_runtime" || existingChoice) {
-      if (existingChoice?.provider) {
-        persistedAiChatConfig.selectedModelId =
-          createProviderRuntimeModelSelectionValue(
-            existingChoice.provider,
-            existingChoice.modelId,
-          );
-      } else if (selectedProvider && chosenModelId) {
-        persistedAiChatConfig.selectedModelId =
-          createProviderRuntimeModelSelectionValue(
-            selectedProvider,
-            chosenModelId,
-          );
-      }
-      persistedAiChatConfig.selectedModelSource = null;
-    }
-    if (providerRuntime) {
-      persistedAiChatConfig.providerRuntime = {
-        ...providerRuntime,
-        connectionId: null,
-        connections: Object.fromEntries(
-          Object.entries(runtimeConnections ?? {}).map(
-            ([connectionId, value]) => [
-              connectionId,
-              {
-                ...getStoredSettingsRecord(value),
-                selectedModelId: null,
-              },
-            ],
-          ),
-        ),
-      };
-    }
-    delete persistedAiChatConfig.aiProviderConnections;
-    delete persistedAiChatConfig.selectedModelDetails;
-    if (Array.isArray(persistedAiChatConfig.selectedModels)) {
-      persistedAiChatConfig.selectedModels = normalizeSelectedModelIds(
-        persistedAiChatConfig.selectedModels,
-      );
-    }
-    configs[SETTINGS_CONFIG.aiChat.id] = persistedAiChatConfig;
+    configs[SETTINGS_CONFIG.aiChat.id] =
+      serializeAIChatSettingsConfig(storedAiChat);
   }
 
   const storedFeatureFlags = getStoredSettingsRecord(
@@ -769,195 +391,9 @@ export function hydrateUserSettingsFromStorage(
       ? storedXIntegrationConfig.enabled
       : SETTINGS_CONFIG.xIntegration.config.enabled;
 
-  const storedAIChatConfig = storedConfigs[SETTINGS_CONFIG.aiChat.id] as
-    | {
-        openRouterApiKey?: string;
-        openRouterApiKeyStatus?: unknown;
-        masterPrompt?: string;
-        selectedModels?: unknown[];
-        selectedModelsMode?: unknown;
-        selectedModelDetails?: unknown;
-        selectedModelId?: string | null;
-        selectedModelSource?: unknown;
-        selectedThinkingLevel?: unknown;
-        selectedSpeed?: unknown;
-        includeWebResults?: unknown;
-        favoriteModelIds?: unknown;
-        externalAgentLaunchPreference?: unknown;
-        aiProviderConnections?: unknown;
-        providerRuntime?: {
-          connectionId?: unknown;
-          connections?: unknown;
-        };
-        default_models?: {
-          chat?: unknown;
-        };
-        default_thinking_levels?: {
-          chat?: unknown;
-        };
-      }
-    | undefined;
-  const selectedModels: AIChatSelectedModel[] = Array.isArray(
-    storedAIChatConfig?.selectedModels,
-  )
-    ? normalizeSelectedModelIds(storedAIChatConfig.selectedModels)
-    : SETTINGS_CONFIG.aiChat.config.selectedModels;
-  const selectedModelDetails = Array.isArray(
-    storedAIChatConfig?.selectedModelDetails,
-  )
-    ? storedAIChatConfig.selectedModelDetails.filter(
-        (model): model is OpenRouterModelSummary => {
-          const record = getStoredSettingsRecord(model);
-          return (
-            typeof record?.id === "string" && typeof record.name === "string"
-          );
-        },
-      )
-    : undefined;
-  const selectedModelsMode = normalizeAIChatSelectedModelsMode({
-    storedConfig: storedAIChatConfig,
-  });
-  const openRouterApiKey =
-    storedAIChatConfig?.openRouterApiKey ??
-    SETTINGS_CONFIG.aiChat.config.openRouterApiKey;
-  const openRouterApiKeyStatus = normalizeOpenRouterApiKeyStatus(
-    storedAIChatConfig?.openRouterApiKeyStatus,
-    openRouterApiKey,
-  );
-  const masterPrompt =
-    typeof storedAIChatConfig?.masterPrompt === "string"
-      ? storedAIChatConfig.masterPrompt
-      : SETTINGS_CONFIG.aiChat.config.masterPrompt;
-  const selectedModelId =
-    typeof storedAIChatConfig?.selectedModelId === "string"
-      ? storedAIChatConfig.selectedModelId
-      : storedAIChatConfig?.selectedModelId === null
-        ? null
-        : SETTINGS_CONFIG.aiChat.config.selectedModelId;
-  const selectedModelSource = normalizeAIChatModelSource(
-    storedAIChatConfig?.selectedModelSource,
-  );
-  const selectedThinkingLevel =
-    normalizeAIThinkingLevel(storedAIChatConfig?.selectedThinkingLevel) ??
-    (storedAIChatConfig?.selectedThinkingLevel === null
-      ? null
-      : SETTINGS_CONFIG.aiChat.config.selectedThinkingLevel);
-  const selectedSpeed = normalizeAIChatModelSpeed(
-    storedAIChatConfig?.selectedSpeed,
-  );
-  const includeWebResults = storedAIChatConfig?.includeWebResults !== false;
-  const favoriteModelIds = normalizeAIChatFavoriteModelIds({
-    storedFavoriteModelIds: storedAIChatConfig?.favoriteModelIds,
-    selectedModels,
-    selectedModelsMode,
-  });
-  const externalAgentLaunchPreference = normalizeExternalAgentLaunchPreference(
-    storedAIChatConfig?.externalAgentLaunchPreference,
-  );
-  const normalizedAiProviderConnections =
-    normalizeAiProviderConnectionSummaries(
-      storedAIChatConfig?.aiProviderConnections,
-    );
-  const openRouterKeyStatusConnection = buildOpenRouterKeyStatusConnection(
-    openRouterApiKeyStatus,
-  );
-  const aiProviderConnections =
-    openRouterKeyStatusConnection &&
-    !normalizedAiProviderConnections.some(isOpenRouterKeyStatusConnection)
-      ? [...normalizedAiProviderConnections, openRouterKeyStatusConnection]
-      : normalizedAiProviderConnections;
-  const storedProviderRuntimeConnections = getStoredSettingsRecord(
-    storedAIChatConfig?.providerRuntime?.connections,
-  );
-  const providerRuntimeConnections: AIChatConfig["providerRuntime"]["connections"] =
-    {};
-  for (const [connectionId, value] of Object.entries(
-    storedProviderRuntimeConnections ?? {},
-  )) {
-    const connection = getStoredSettingsRecord(value);
-    const provider = normalizeAiRuntimeProvider(connection?.provider);
-    if (!connectionId.trim() || !connection || !provider) continue;
-    const availableModels = Array.isArray(connection.availableModels)
-      ? connection.availableModels
-          .map((model) => normalizeAiRuntimeModel(model, provider))
-          .filter((model): model is AiRuntimeModel => model != null)
-      : [];
-    providerRuntimeConnections[connectionId] = {
-      provider,
-      selectedModelId:
-        typeof connection.selectedModelId === "string"
-          ? connection.selectedModelId
-          : null,
-      availableModels,
-      modelsUpdatedAt:
-        typeof connection.modelsUpdatedAt === "number" &&
-        Number.isFinite(connection.modelsUpdatedAt)
-          ? connection.modelsUpdatedAt
-          : null,
-    };
-  }
-  const providerRuntime: AIChatConfig["providerRuntime"] = {
-    connectionId:
-      typeof storedAIChatConfig?.providerRuntime?.connectionId === "string"
-        ? storedAIChatConfig.providerRuntime.connectionId
-        : null,
-    connections: providerRuntimeConnections,
-  };
-  const hasStoredAIChatDefaultModels =
-    storedAIChatConfig?.default_models != null;
-  const storedAIChatDefaultModel = normalizeStoredPromptTemplateModel(
-    storedAIChatConfig?.default_models?.chat,
-  );
-  const defaultAIChatModel = hasStoredAIChatDefaultModels
-    ? storedAIChatDefaultModel
-    : selectedModelId
-      ? (() => {
-          const selectedModel = selectedModels.find(
-            (model) => model.id === selectedModelId,
-          );
-          return {
-            id: selectedModelId,
-            name: selectedModel?.name?.trim() || selectedModelId,
-          };
-        })()
-      : SETTINGS_CONFIG.aiChat.config.default_models.chat;
-  const defaultAIChatThinkingLevel =
-    normalizeAIThinkingLevel(
-      storedAIChatConfig?.default_thinking_levels?.chat,
-    ) ?? SETTINGS_CONFIG.aiChat.config.default_thinking_levels.chat;
   const featureFlagsConfig = normalizeFeatureFlagSettingsConfig(
     storedConfigs[SETTINGS_CONFIG.featureFlags.id],
   );
-  const storedKindleImportConfig = storedConfigs[
-    SETTINGS_CONFIG.kindleImport.id
-  ] as Partial<KindleImportConfig> | undefined;
-  const syncsPerDay =
-    typeof storedKindleImportConfig?.syncsPerDay === "number" &&
-    Number.isFinite(storedKindleImportConfig.syncsPerDay)
-      ? Math.max(
-          1,
-          Math.min(24, Math.round(storedKindleImportConfig.syncsPerDay)),
-        )
-      : SETTINGS_CONFIG.kindleImport.config.syncsPerDay;
-  const marketplaceDomain =
-    storedKindleImportConfig?.marketplaceDomain === null ||
-    typeof storedKindleImportConfig?.marketplaceDomain === "string"
-      ? storedKindleImportConfig.marketplaceDomain
-      : SETTINGS_CONFIG.kindleImport.config.marketplaceDomain;
-  const lastSyncAt =
-    storedKindleImportConfig?.lastSyncAt === null ||
-    typeof storedKindleImportConfig?.lastSyncAt === "string"
-      ? storedKindleImportConfig.lastSyncAt
-      : SETTINGS_CONFIG.kindleImport.config.lastSyncAt;
-  const status = isKindleImportStatus(storedKindleImportConfig?.status)
-    ? storedKindleImportConfig.status
-    : SETTINGS_CONFIG.kindleImport.config.status;
-  const errorMessage =
-    storedKindleImportConfig?.errorMessage === null ||
-    typeof storedKindleImportConfig?.errorMessage === "string"
-      ? storedKindleImportConfig.errorMessage
-      : SETTINGS_CONFIG.kindleImport.config.errorMessage;
-
   const inpageUiItems = hydrateInpageUiSettings(storedConfigs);
 
   const settings: UserSettings = {
@@ -1008,50 +444,14 @@ export function hydrateUserSettingsFromStorage(
       },
     },
     ...hydrateSocialIntegrationSettingsFromStorage(storedConfigs),
-    aiChat: {
-      ...SETTINGS_CONFIG.aiChat,
-      config: {
-        ...(SETTINGS_CONFIG.aiChat.config as AIChatConfig),
-        openRouterApiKey,
-        openRouterApiKeyStatus,
-        masterPrompt,
-        selectedModels,
-        selectedModelsMode,
-        ...(selectedModelDetails ? { selectedModelDetails } : {}),
-        selectedModelId,
-        selectedModelSource,
-        selectedThinkingLevel,
-        selectedSpeed,
-        includeWebResults,
-        favoriteModelIds,
-        externalAgentLaunchPreference,
-        aiProviderConnections,
-        providerRuntime,
-        default_models: {
-          chat: defaultAIChatModel,
-        },
-        default_thinking_levels: {
-          chat: defaultAIChatThinkingLevel,
-        },
-      },
-    },
+    aiChat: hydrateAIChatSettings(storedConfigs[SETTINGS_CONFIG.aiChat.id]),
     featureFlags: {
       ...SETTINGS_CONFIG.featureFlags,
       config: featureFlagsConfig,
     },
-    kindleImport: {
-      ...SETTINGS_CONFIG.kindleImport,
-      config: {
-        enabled:
-          storedKindleImportConfig?.enabled ??
-          SETTINGS_CONFIG.kindleImport.config.enabled,
-        syncsPerDay,
-        marketplaceDomain,
-        lastSyncAt,
-        status,
-        errorMessage,
-      },
-    },
+    kindleImport: hydrateKindleImportSettings(
+      storedConfigs[SETTINGS_CONFIG.kindleImport.id],
+    ),
     resultTemplates: {
       ...SETTINGS_CONFIG.resultTemplates,
       config: {

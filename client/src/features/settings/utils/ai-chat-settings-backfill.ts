@@ -1,11 +1,9 @@
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserSettings } from "@app/common/features/users/types";
-import {
-  maskOpenRouterApiKey,
-  normalizeAiProviderConnectionSummaries,
-  normalizeExternalAgentLaunchPreference,
-} from "@app/common/features/users/settings-storage";
+import { normalizeExternalAgentLaunchPreference } from "@app/common/features/users/utils/ai-chat-settings";
+import { normalizeAiProviderConnectionSummaries } from "@app/common/features/users/utils/ai-provider-connections";
+import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import {
   normalizeAIChatFavoriteModelIds,
   normalizeAIChatModelSpeed,

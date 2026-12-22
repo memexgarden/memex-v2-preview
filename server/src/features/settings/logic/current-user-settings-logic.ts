@@ -4,10 +4,10 @@ import {
   type UserSettings,
 } from "@app/common/features/users/types";
 import {
-  applyOpenRouterCredentialStatusToSettings,
   isOpenRouterKeyStatusConnection,
   sanitizeUserSettingsForProfileCache,
 } from "@app/common/features/users/settings-storage";
+import { applyOpenRouterCredentialStatusToSettings } from "@app/common/features/users/utils/open-router-key-status";
 import { getMcpConnectedProviders } from "@app/common/features/users/mcp-connections";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";

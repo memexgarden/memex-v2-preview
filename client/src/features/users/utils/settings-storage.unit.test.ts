@@ -2,17 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import {
-  applyOpenRouterCredentialStatusToSettings,
   getHideScrollbarsSetting,
   hydrateUserSettingsFromStorage,
-  maskOpenRouterApiKey,
-  normalizeAiProviderConnectionSummaries,
-  normalizeExternalAgentLaunchPreference,
   preserveSensitiveUserSettings,
   sanitizeOpenRouterApiKeyForClientSettings,
   sanitizeUserSettingsForProfileCache,
   serializeUserSettingsForStorage,
 } from "@app/common/features/users/settings-storage";
+import { normalizeExternalAgentLaunchPreference } from "@app/common/features/users/utils/ai-chat-settings";
+import { normalizeAiProviderConnectionSummaries } from "@app/common/features/users/utils/ai-provider-connections";
+import {
+  applyOpenRouterCredentialStatusToSettings,
+  maskOpenRouterApiKey,
+} from "@app/common/features/users/utils/open-router-key-status";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 
 const OPENROUTER_KEY = "sk-or-v1-abcdefghijk";
