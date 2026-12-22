@@ -185,7 +185,7 @@ function createEventBus<TArgs extends unknown[]>(): EventBus<TArgs> {
     addListener: (fn) => void fns.add(fn),
     removeListener: (fn) => void fns.delete(fn),
     emit: (...args) => {
-      for (const fn of [...fns]) fn(...args);
+      for (const fn of Array.from(fns)) fn(...args);
     },
   };
 }
