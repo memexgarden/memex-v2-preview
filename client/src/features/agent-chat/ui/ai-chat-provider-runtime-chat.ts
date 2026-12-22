@@ -35,6 +35,7 @@ import {
 import { extractPlainTextFromEditorNode } from "./chat-message-helpers";
 import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
   canStoppedSessionUpdateView,
@@ -58,11 +59,16 @@ export type AIChatProviderRuntimeChatContext = Pick<
   | "getSendableChatModelId"
   | "getSignal"
   | "getState"
+  | "hasExplicitChatModelSelection"
+  | "hasValidOpenRouterApiKey"
+  | "liveViewSource"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "loadSelectedModelMetadata"
   | "normalizeRuntimeReferenceId"
   | "resolveContentEntityByAnyId"
-  | "resolveProviderRuntimeConnectionId"
   | "setState"
   | "syncAgentActivityClock"
+  | "unavailableChatModelMessage"
 >;
 
 export async function runAgentChat(
@@ -80,7 +86,7 @@ export async function runAgentChat(
     name: "aiChatResolveProviderConnection",
     signal: session.viewSignal,
     deps: ctx.deps,
-    work: () => ctx.resolveProviderRuntimeConnectionId(),
+    work: () => resolveProviderRuntimeConnectionId(ctx),
   });
   if (connectionWait.kind === "interrupted") {
     if (readStreamTermination(session) === "explicit-stop") {

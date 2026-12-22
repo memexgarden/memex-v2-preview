@@ -61,14 +61,19 @@ export type AIChatStreamResponseContext = Pick<
   | "getSignal"
   | "getState"
   | "handleSendMessageError"
+  | "hasExplicitChatModelSelection"
+  | "hasValidOpenRouterApiKey"
   | "insufficientCreditsDisplayMessage"
+  | "liveViewSource"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "loadSelectedModelMetadata"
   | "normalizeRuntimeReferenceId"
   | "refreshProviderConnectionsAfterAuthFailure"
   | "resolveContentEntityByAnyId"
-  | "resolveProviderRuntimeConnectionId"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
   | "syncAgentActivityClock"
+  | "unavailableChatModelMessage"
 >;
 
 export async function performStream(

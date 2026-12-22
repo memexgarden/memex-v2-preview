@@ -80,9 +80,13 @@ export interface AIChatOperationContext {
   getLiveGlobalState: () => AIChatGlobalState;
   getSendableChatModelId: () => string;
   handleSendMessageError: (error: unknown, context?: string) => void;
+  hasExplicitChatModelSelection: () => boolean;
+  hasValidOpenRouterApiKey: () => boolean;
   insufficientCreditsDisplayMessage: () => string;
   isDebugAskAIEnabled: () => boolean;
   liveViewSource: () => AIChatViewSourceSnapshot;
+  loadOpenRouterFavoriteModelDetails: () => Promise<void>;
+  loadSelectedModelMetadata: (additionalModelIds?: string[]) => Promise<void>;
   normalizeRuntimeReferenceId: (
     referenceId: ContentEntity["id"],
   ) => ContentEntity["id"];
@@ -92,7 +96,6 @@ export interface AIChatOperationContext {
     id: string,
     contentEntities?: { [contentId: string]: CachedContentEntity },
   ) => ContentEntity | undefined;
-  resolveProviderRuntimeConnectionId: () => Promise<string>;
   selectedModelSelection: () => AIModelSelection;
   selectedSpeed: () => "fast" | "standard";
   selectedThinkingLevel: () => AIThinkingLevel;
@@ -102,5 +105,6 @@ export interface AIChatOperationContext {
     agentChat: AgentChatState,
     isStreaming?: boolean,
   ) => void;
+  unavailableChatModelMessage: () => string;
   waitForInitialization: () => Promise<void>;
 }
