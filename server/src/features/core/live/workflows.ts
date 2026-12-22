@@ -1,6 +1,5 @@
 import { createJevBoundary } from "./create-jev-evaluator";
 import {
-  getKindleClippingsLogic,
   getImageProxyLogic,
   createRailwayDeploymentWebhookWorkflow,
 } from "./workflow-logic-caches";
@@ -13,7 +12,6 @@ import {
   getConfiguredMemexWebAppOrigin,
   getDefaultMemexWebAppOrigin,
 } from "~/features/core/utils/web-app-origin";
-import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { OpenRouterApiError } from "~/features/open-router/types";
 import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
 import { UsersLogic } from "~/features/users/logic/users-logic";
@@ -27,16 +25,12 @@ import { AiIqService } from "~/features/ai-model-catalog/services/ai-iq-service"
 import { AnnotationEnrichmentLogic } from "~/features/annotations/logic/annotation-enrichment-logic";
 import { BlogLogic } from "~/features/blog/logic/blog-logic";
 import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
-import { EntitlementsStorage } from "~/features/entitlements/storage/entitlements-storage";
-import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { getEnv, isEmulator } from "~/features/core/utils/env";
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
 import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
 import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
-import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
 import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
-import { LinkedInLogic } from "~/features/linkedIn/logic/linkedin-logic";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
 import { StreamSearchLogic } from "~/features/search/logic/stream-search-logic";
@@ -47,7 +41,6 @@ import {
 import { SearchRetrievalLogic } from "~/features/search/logic/search-retrieval-logic";
 import { QdrantChunkIndexingLogicPlugin } from "~/features/search/logic/qdrant-chunk-indexing-logic-plugin";
 import { createSharingAccessWorkflow } from "~/features/sharing/utils/access";
-import { TwitterMediaBackfillLogic } from "~/features/twitter/logic/twitter-media-backfill-logic";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
 import { createContentApiWorkflow } from "./create-content-api-workflow";
 import { createMemexServicesWorkflow } from "./create-memex-services-workflow";
@@ -62,21 +55,8 @@ import {
 } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
 import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
-import { TranscriptionLogic } from "~/features/transcription/logic/transcription-logic";
 import { TranscriptionsLogic } from "~/features/transcriptions/logic/transcriptions-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
-import {
-  buildUnavatarUrl,
-  getSocialAvatarAssetPath,
-  hasStoredImageAssetPath,
-  uploadRemoteProfileImageAssetFromSources,
-} from "~/features/social/utils/profile-assets";
-import {
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
-  uploadRemoteImageWithRailwayFallback,
-} from "~/features/content-enrichment/utils/remote-image-storage";
-import { transcribeMediaUrlCandidatesWithBilling } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
 import { BooksLogic } from "~/features/books/logic/books-logic";
 import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/utils/transcribe-media-url-with-billing";
 import { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
@@ -130,6 +110,15 @@ import {
   getSharedSearchL1Cache,
   getSharedSearchSessionStore,
 } from "./search-process-state";
+import {
+  createImageAnalysisWorkflow,
+  createUploadImageWorkflow,
+} from "./create-image-workflows";
+import { createKindleClippingsWorkflow } from "./create-kindle-clippings-workflow";
+import { createLinkedInWorkflow } from "./create-linkedin-workflow";
+import { createMediaEnrichmentWorkflow } from "./create-media-enrichment-workflow";
+import { createSocialProfileAssetsWorkflow } from "./create-social-profile-assets-workflow";
+import { createTranscriptionWorkflow } from "./create-transcription-workflow";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -214,28 +203,6 @@ export type BackendWorkflows = Pick<
   | "xSyncWorkflow"
 >;
 
-export async function createV1SubscriberBackfillWorkflow(options: {
-  db: BackendDatabaseClient;
-  stripeSecretKey: string;
-}) {
-  const logger = new ConsoleLoggerService({ minLevel: "info" });
-  const { createStripeService } = await import("./backend-services.js");
-  const stripe = await createStripeService({
-    secretKey: options.stripeSecretKey,
-    logger,
-  });
-  const grant = new V1SubscriberGrantLogic({
-    storage: {
-      entitlements: new EntitlementsStorage({ db: options.db, logger }),
-    },
-    services: { stripe },
-  });
-  return {
-    listCustomerEmails: () => stripe.listCustomerEmails(),
-    grantV1Subscriber: grant.grantIfEligible.bind(grant),
-  };
-}
-
 export function createBackendWorkflows(
   deps: BackendLogicDeps & {
     imageUploadStorage?: ImagesStorageInterface;
@@ -263,22 +230,10 @@ export function createBackendWorkflows(
   const usersLogic = new UsersLogic({
     storage: { user: deps.storage.user },
   });
-  const imageAnalysisWorkflow = {
-    analyzeImage: imageAnalysis.analyzeImage.bind(imageAnalysis),
-    analyzeRemoteImageForIndexing:
-      imageAnalysis.analyzeRemoteImageForIndexing.bind(imageAnalysis),
-    analyzeTransformedStorageImage:
-      imageAnalysis.analyzeTransformedStorageImage.bind(imageAnalysis),
-    downloadTransformedStorageImage:
-      imageAnalysis.downloadTransformedStorageImage.bind(imageAnalysis),
-  };
+  const imageAnalysisWorkflow = createImageAnalysisWorkflow(imageAnalysis);
   const uploadStorage = deps.imageUploadStorage ?? storage.images;
   const prepareImageUpload = new PrepareImageUploadLogic({
     images: uploadStorage,
-  });
-  const uploadImage = new UploadImageLogic({
-    images: uploadStorage,
-    services,
   });
 
   const contentBilling = createContentBillingLogic({
@@ -326,16 +281,12 @@ export function createBackendWorkflows(
     },
   });
   const instagramContentData = createInstagramContentDataLogic(services);
-  const kindleClippings = getKindleClippingsLogic(services);
-  const linkedIn = new LinkedInLogic();
 
   const searchContentApi: SearchContentApiLogic["execute"] = (input, request) =>
     searchHandlers.searchWorkflow.searchContentApi(input, request);
-  const transcriptionWorkflow = new TranscriptionLogic({
-    credentials: storage.elevenLabsCredentials,
-    assertCanStartSaveStep:
-      contentBilling.assertCanStartSaveStep.bind(contentBilling),
-    chargeUsageBalance: contentBilling.chargeUsageBalance.bind(contentBilling),
+  const transcriptionWorkflow = createTranscriptionWorkflow({
+    storage,
+    contentBilling,
     selfHosted,
   });
   const getLibraryInvalidationListener = () =>
@@ -468,23 +419,10 @@ export function createBackendWorkflows(
       selfHosted,
     }),
     contentBillingWorkflow: createContentBillingWorkflow(contentBilling),
-    socialProfileAssetsWorkflow: {
-      buildUnavatarUrl,
-      getSocialAvatarAssetPath,
-      hasStoredImageAssetPath,
-      uploadRemoteProfileImageAssetFromSources,
-    },
-    mediaEnrichmentWorkflow: {
-      RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
-      RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
-      uploadRemoteImageWithRailwayFallback,
-      prepareTranscriptionCharge:
-        transcriptionWorkflow.prepareTranscriptionCharge.bind(
-          transcriptionWorkflow,
-        ),
-      transcribeMediaUrlWithBilling,
-      transcribeMediaUrlCandidatesWithBilling,
-    },
+    socialProfileAssetsWorkflow: createSocialProfileAssetsWorkflow(),
+    mediaEnrichmentWorkflow: createMediaEnrichmentWorkflow(
+      transcriptionWorkflow,
+    ),
     bookEnrichmentWorkflow: {
       enrichBook: ({ entity, services }) =>
         new BooksLogic(services.books).enrichBook(entity),
@@ -506,41 +444,12 @@ export function createBackendWorkflows(
     imageAnalysisWorkflow,
     imageProxyWorkflow: getImageProxyLogic(services.images),
     prepareImageUploadWorkflow: prepareImageUpload,
-    uploadImageWorkflow: (input, deps) =>
-      uploadImage.execute({
-        input,
-        userId: deps.userId,
-        saveContentEntity: (payload) =>
-          deps.sharingRuntimeWorkflow.saveContentEntity(payload, deps),
-        syncSearchContentUserIds: (contentId) =>
-          deps.searchWorkflow.syncSearchContentUserIds({
-            deps,
-            contentId,
-          }),
-      }),
-    kindleClippingsWorkflow: {
-      enrichBooks: (payload, deps) =>
-        kindleClippings.enrichBooks({
-          payload,
-          userId: deps.userId,
-          saveBatch: (batch) =>
-            deps.pageInteractionsRuntimeWorkflow.saveContentBatch({
-              payload: batch,
-              deps,
-            }),
-          logger: deps.services.logger,
-          backgroundTaskTracker: deps.backgroundTaskTracker,
-        }),
-    },
-    linkedInWorkflow: {
-      savePost: ({ url, waitForIndexing, deps }) =>
-        linkedIn.savePost({
-          url,
-          waitForIndexing,
-          saveContent: (input) =>
-            deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
-        }),
-    },
+    uploadImageWorkflow: createUploadImageWorkflow({
+      images: uploadStorage,
+      services,
+    }),
+    kindleClippingsWorkflow: createKindleClippingsWorkflow(services),
+    linkedInWorkflow: createLinkedInWorkflow(),
     mcpRuntimeWorkflow: createMcpRuntimeWorkflow({
       storage,
       contentBilling,
@@ -725,33 +634,8 @@ export function bindSearchHandlerWorkflows(
   };
 }
 
-export function createTwitterMediaBackfillWorkflow(
-  deps: Pick<
-    FunctionHandlerDeps,
-    | "db"
-    | "storage"
-    | "services"
-    | "contentBillingWorkflow"
-    | "mediaEnrichmentWorkflow"
-    | "mediaTranscriptionTimingLogs"
-    | "imageAnalysisWorkflow"
-  >,
-) {
-  const backfill = new TwitterMediaBackfillLogic({
-    storage: { twitter: deps.storage.twitter },
-    services: { twitter: deps.services.twitter },
-    analyzeImage: (path) =>
-      deps.imageAnalysisWorkflow.analyzeTransformedStorageImage({
-        path,
-      }),
-    transcribeMediaUrlCandidates: (params) =>
-      deps.mediaEnrichmentWorkflow.transcribeMediaUrlCandidatesWithBilling({
-        ...params,
-        deps,
-        transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
-      }),
-  });
-  return backfill.materialize.bind(backfill);
-}
-
 export { createNamedEntityIndexingWorkflow } from "./create-named-entity-indexing-workflow";
+export {
+  createTwitterMediaBackfillWorkflow,
+  createV1SubscriberBackfillWorkflow,
+} from "./create-backfill-workflows";
