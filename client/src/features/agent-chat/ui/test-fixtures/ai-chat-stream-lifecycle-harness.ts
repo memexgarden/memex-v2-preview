@@ -171,6 +171,11 @@ export async function setupChatStreamLifecycleTest(options?: {
   steerExecution?: (executionId: string, prompt: string) => Promise<void>;
   getThread?: (threadId: string) => Promise<ContentEntity[] | null>;
   deleteThread?: (threadId: string) => Promise<void>;
+  decideApproval?: (
+    executionId: string,
+    approvalId: string,
+    decision: unknown,
+  ) => Promise<void>;
   sharedLinks?: {
     list?: () => Promise<SharedLibraryEntryLinkListItem[]>;
     ensure?: (contentId: string) => Promise<SharedLibraryEntryLinkListItem>;
@@ -386,7 +391,13 @@ export async function setupChatStreamLifecycleTest(options?: {
         steerExecution: async (executionId: string, prompt: string) => {
           await options?.steerExecution?.(executionId, prompt);
         },
-        decideApproval: async () => undefined,
+        decideApproval: async (
+          executionId: string,
+          approvalId: string,
+          decision: unknown,
+        ) => {
+          await options?.decideApproval?.(executionId, approvalId, decision);
+        },
       },
     },
   });
