@@ -89,21 +89,29 @@ export const AgentChatThreadMessages = ({
                 editingMessageId={state.editingQueuedFollowUpId}
                 showAll={state.showAllQueuedFollowUps}
                 className={isSidebarDisplay ? "px-1.5 sm:px-3" : undefined}
-                onToggleShowAll={() => logic.toggleShowAllQueuedFollowUps()}
+                onToggleShowAll={() =>
+                  logic.followUpQueue.toggleShowAllQueuedFollowUps()
+                }
                 onSteer={(messageId) =>
-                  void logic
+                  void logic.followUpQueue
                     .steerQueuedFollowUpMessage(messageId)
                     .catch((error) =>
-                      logic.handleQueuedFollowUpSteeringError(error),
+                      logic.followUpQueue.handleQueuedFollowUpSteeringError(
+                        error,
+                      ),
                     )
                 }
-                onEdit={(messageId) => logic.beginQueuedFollowUpEdit(messageId)}
-                onCancelEdit={() => logic.cancelQueuedFollowUpEdit()}
+                onEdit={(messageId) =>
+                  logic.followUpQueue.beginQueuedFollowUpEdit(messageId)
+                }
+                onCancelEdit={() =>
+                  logic.followUpQueue.cancelQueuedFollowUpEdit()
+                }
                 onRemove={(messageId) =>
-                  logic.removeQueuedFollowUpMessage(messageId)
+                  logic.followUpQueue.removeQueuedFollowUpMessage(messageId)
                 }
                 onDrop={(event, targetId) =>
-                  logic.dropQueuedFollowUp(event, targetId)
+                  logic.followUpQueue.dropQueuedFollowUp(event, targetId)
                 }
               />
             }

@@ -247,9 +247,11 @@ const AIChatMessageComposerInput = ({
         isLastMessage ? state.queuedFollowUpMessages : undefined
       }
       onSteerQueuedFollowUpMessage={(messageId) =>
-        void logic
+        void logic.followUpQueue
           .steerQueuedFollowUpMessage(messageId)
-          .catch((error) => logic.handleQueuedFollowUpSteeringError(error))
+          .catch((error) =>
+            logic.followUpQueue.handleQueuedFollowUpSteeringError(error),
+          )
       }
       steeringQueuedFollowUpId={
         isLastMessage ? state.steeringQueuedFollowUpId : undefined
@@ -264,9 +266,11 @@ const AIChatMessageComposerInput = ({
       }
       runCanSteer={state.isStreaming && state.activeRunSupportsSteering}
       onAlternateSend={() =>
-        logic.sendFollowUpWhileRunning(Number(msg.id), true)
+        logic.followUpQueue.sendFollowUpWhileRunning(Number(msg.id), true)
       }
-      onEditLatestQueuedFollowUpMessage={() => logic.editLatestQueuedFollowUp()}
+      onEditLatestQueuedFollowUpMessage={() =>
+        logic.followUpQueue.editLatestQueuedFollowUp()
+      }
       hidePrimaryAction={viewProps.readOnly}
       placeholder={
         shouldShowEmptyUnifiedComposerTitle

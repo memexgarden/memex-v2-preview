@@ -79,7 +79,7 @@ async function setupStreaming(options?: {
   // The alternate send always queues the draft, as Mod+Enter does.
   const enqueue = (): string | null => {
     const queuedBefore = logic.state.queuedFollowUpMessages.length;
-    logic.sendFollowUpWhileRunning(draft.id, true);
+    logic.followUpQueue.sendFollowUpWhileRunning(draft.id, true);
     return logic.state.queuedFollowUpMessages.length > queuedBefore
       ? (logic.state.queuedFollowUpMessages.at(-1)?.id ?? null)
       : null;
@@ -109,7 +109,7 @@ describe("AIChatLogic follow-up queue", () => {
     const draft = test.logic.state.messages.at(-1);
     if (!draft) throw new Error("Expected a draft");
 
-    test.logic.sendFollowUpWhileRunning(draft.id, true);
+    test.logic.followUpQueue.sendFollowUpWhileRunning(draft.id, true);
     expect(test.logic.state.queuedFollowUpMessages).toEqual([]);
   });
 
@@ -121,26 +121,26 @@ describe("AIChatLogic follow-up queue", () => {
       ids.push(enqueue() ?? "");
     }
 
-    logic.dropQueuedFollowUp(
+    logic.followUpQueue.dropQueuedFollowUp(
       { preventDefault: () => {}, dataTransfer: { getData: () => ids[2] } },
       ids[0],
     );
     expect(queue()).toEqual(["three", "one", "two"]);
 
     const preventDefault = vi.fn();
-    logic.dropQueuedFollowUp(
+    logic.followUpQueue.dropQueuedFollowUp(
       { preventDefault, dataTransfer: { getData: () => ids[1] } },
       ids[2],
     );
     expect(preventDefault).toHaveBeenCalledTimes(1);
     expect(queue()).toEqual(["two", "three", "one"]);
 
-    logic.toggleShowAllQueuedFollowUps();
+    logic.followUpQueue.toggleShowAllQueuedFollowUps();
     expect(logic.state.showAllQueuedFollowUps).toBe(true);
-    logic.removeQueuedFollowUpMessage(ids[0]);
+    logic.followUpQueue.removeQueuedFollowUpMessage(ids[0]);
     expect(queue()).toEqual(["two", "three"]);
-    logic.removeQueuedFollowUpMessage(ids[2]);
-    logic.removeQueuedFollowUpMessage(ids[1]);
+    logic.followUpQueue.removeQueuedFollowUpMessage(ids[2]);
+    logic.followUpQueue.removeQueuedFollowUpMessage(ids[1]);
     expect(queue()).toEqual([]);
     expect(logic.state.showAllQueuedFollowUps).toBe(false);
   });
@@ -151,7 +151,7 @@ describe("AIChatLogic follow-up queue", () => {
     const queuedId = enqueue() ?? "";
     editor.type("thread draft");
 
-    logic.beginQueuedFollowUpEdit(queuedId);
+    logic.followUpQueue.beginQueuedFollowUpEdit(queuedId);
     expect(logic.state.editingQueuedFollowUpId).toBe(queuedId);
     expect(editor.text()).toBe("queued text");
 
@@ -168,12 +168,12 @@ describe("AIChatLogic follow-up queue", () => {
     expect(logic.state.editingQueuedFollowUpId).toBeNull();
     expect(editor.text()).toBe("thread draft");
 
-    expect(logic.editLatestQueuedFollowUp()).toBe(true);
+    expect(logic.followUpQueue.editLatestQueuedFollowUp()).toBe(true);
     expect(logic.state.showAllQueuedFollowUps).toBe(true);
     expect(editor.text()).toBe("changed text");
-    expect(logic.editLatestQueuedFollowUp()).toBe(false);
+    expect(logic.followUpQueue.editLatestQueuedFollowUp()).toBe(false);
     editor.type("not saved");
-    logic.cancelQueuedFollowUpEdit();
+    logic.followUpQueue.cancelQueuedFollowUpEdit();
     expect(queue()).toEqual(["changed text"]);
     expect(editor.text()).toBe("thread draft");
     expect(editor.focusCalls.length).toBeGreaterThan(0);
@@ -189,7 +189,7 @@ describe("AIChatLogic follow-up queue", () => {
     editor.type("steer this");
     enqueue();
 
-    await logic.steerNextQueuedFollowUpMessage();
+    await logic.followUpQueue.steerNextQueuedFollowUpMessage();
 
     expect(steered).toEqual([
       { executionId: stream.executionId, prompt: "steer this" },
@@ -207,7 +207,7 @@ describe("AIChatLogic follow-up queue", () => {
       });
     editor.type("steer this");
 
-    logic.sendFollowUpWhileRunning(draftId, false);
+    logic.followUpQueue.sendFollowUpWhileRunning(draftId, false);
     await vi.waitFor(() => expect(uiErrors).toHaveLength(1));
 
     expect(queue()).toEqual(["steer this"]);
@@ -235,7 +235,7 @@ describe("AIChatLogic follow-up queue", () => {
     });
     editor.type("queue this");
 
-    logic.sendFollowUpWhileRunning(draftId, true);
+    logic.followUpQueue.sendFollowUpWhileRunning(draftId, true);
 
     expect(queue()).toEqual(["queue this"]);
   });

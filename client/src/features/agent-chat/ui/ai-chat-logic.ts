@@ -37,6 +37,7 @@ import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
 import { createInitialAIChatState } from "../utils/ai-chat-initial-state";
 import { createAIChatModelSelectionActions } from "./ai-chat-model-selection-actions";
 import { createAIChatComposerActions } from "./ai-chat-composer-actions";
+import { createAIChatFollowUpQueueActions } from "./ai-chat-follow-up-queue-actions";
 import type {
   AIChatLogicFields,
   AIChatOperationContext,
@@ -52,19 +53,7 @@ import {
   applyPromptTemplate,
   continueReadOnlyThreadInNewThread,
 } from "./ai-chat-draft-actions";
-import {
-  beginQueuedFollowUpEdit,
-  cancelQueuedFollowUpEdit,
-  dropQueuedFollowUp,
-  editLatestQueuedFollowUp,
-  handleQueuedFollowUpSteeringError,
-  removeQueuedFollowUpMessage,
-  sendFollowUpWhileRunning,
-  sendNextQueuedFollowUpMessage,
-  steerNextQueuedFollowUpMessage,
-  steerQueuedFollowUpMessage,
-  toggleShowAllQueuedFollowUps,
-} from "./ai-chat-follow-up-queue";
+import { sendNextQueuedFollowUpMessage } from "./ai-chat-follow-up-queue";
 import {
   applyChatInputs,
   releaseChatView,
@@ -248,6 +237,7 @@ export class AIChatLogic extends Logic<
     waitForInitialization: (...args) =>
       waitForInitialization(this.ctx, ...args),
   };
+  readonly followUpQueue = createAIChatFollowUpQueueActions(this.ctx);
   readonly composer = createAIChatComposerActions(this.ctx);
   readonly modelSelection = createAIChatModelSelectionActions(this.ctx);
   private readonly shareButtonMutableRef: {
@@ -505,70 +495,6 @@ export class AIChatLogic extends Logic<
 
   cancelMessageEdit(messageId: string): void {
     return cancelMessageEdit(this.ctx, messageId);
-  }
-
-  /**
-   * Sends the follow-up draft while a reply streams, as T3 Code's composer
-   * does (ported from bb18f08c resolveComposerDispatchMode): it steers the
-   * running reply by default when the provider can take steering, and
-   * queues otherwise; the alternate send (Mod+Enter, Mod-click) does the
-   * other one, and always queues when the reply cannot be steered.
-   */
-  sendFollowUpWhileRunning(messageId: number, alternate: boolean): void {
-    return sendFollowUpWhileRunning(this.ctx, messageId, alternate);
-  }
-
-  steerNextQueuedFollowUpMessage(): Promise<void> {
-    return steerNextQueuedFollowUpMessage(this.ctx);
-  }
-
-  dropQueuedFollowUp(
-    event: {
-      preventDefault: () => void;
-      dataTransfer: { getData: (format: string) => string };
-    },
-    targetId: string,
-  ): void {
-    return dropQueuedFollowUp(this.ctx, event, targetId);
-  }
-
-  toggleShowAllQueuedFollowUps(): void {
-    return toggleShowAllQueuedFollowUps(this.ctx);
-  }
-
-  removeQueuedFollowUpMessage(messageId: string): void {
-    return removeQueuedFollowUpMessage(this.ctx, messageId);
-  }
-
-  /**
-   * Edits a queued follow-up in the composer, as T3 Code's
-   * useQueuedRunEdit beginEdit (bb18f08c): the thread draft is kept aside,
-   * the composer shows the queued message, and the queue row says it is
-   * being edited. Editing another message discards the first edit.
-   */
-  beginQueuedFollowUpEdit(messageId: string): void {
-    return beginQueuedFollowUpEdit(this.ctx, messageId);
-  }
-
-  /**
-   * T3 Code's edit-latest shortcut (Alt+ArrowUp at the start of the
-   * composer): edits the last queued message. False leaves the key to the
-   * editor.
-   */
-  editLatestQueuedFollowUp(): boolean {
-    return editLatestQueuedFollowUp(this.ctx);
-  }
-
-  cancelQueuedFollowUpEdit(): void {
-    return cancelQueuedFollowUpEdit(this.ctx);
-  }
-
-  steerQueuedFollowUpMessage(messageId: string): Promise<void> {
-    return steerQueuedFollowUpMessage(this.ctx, messageId);
-  }
-
-  handleQueuedFollowUpSteeringError(error: unknown): void {
-    return handleQueuedFollowUpSteeringError(this.ctx, error);
   }
 
   setSearchOpen(messageId: string, isOpen: boolean) {
