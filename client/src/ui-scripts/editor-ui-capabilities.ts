@@ -1,4 +1,7 @@
-import { MemexEditorContext } from "@/features/editor/ui/contexts";
+import {
+  MemexEditorContext,
+  MemexReferenceEmbedModeContext,
+} from "@/features/editor/ui/contexts";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import {
   getBrowserDeviceInfoSnapshot,
@@ -15,6 +18,7 @@ const TagPicker = lazySurface(
 
 export const editorUICapabilities: ExtUICapabilities["editor"] = {
   MemexEditorContext,
+  MemexReferenceEmbedModeContext,
   TagPicker,
   browserDeviceInfo: {
     subscribe: subscribeToBrowserDeviceInfo,

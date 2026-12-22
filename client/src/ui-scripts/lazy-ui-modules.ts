@@ -3,6 +3,8 @@ import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
 import { waitForNextPaint } from "@/utils/wait-for-next-paint";
 
 type MemexEditorModule = typeof import("@/features/editor/ui");
+type AnnotationEditorModule =
+  typeof import("@/features/annotations/ui/annotation-editor");
 type MemexStaticContentModule =
   typeof import("@/features/editor/ui/static-content");
 type SearchResultCardsModule =
@@ -90,17 +92,33 @@ export const lazyMemexStaticContent =
     () => import("@/features/editor/ui/static-content"),
   );
 
+/** The composer around the note editor. It loads the editor itself on mount. */
+export const lazyAnnotationEditor = createLazyUIModule<AnnotationEditorModule>(
+  "annotations/ui/annotation-editor/index.tsx",
+  () => import("@/features/annotations/ui/annotation-editor"),
+);
+
 /** The result cards render note and highlight content statically until editing. */
 export const lazySearchResultCards =
   createLazyUIModule<SearchResultCardsModule>(
     "search/ui/result-cards/index.tsx",
-    () => import("@/features/search/ui/result-cards"),
+    () =>
+      // An annotation card opens the annotation editor, so both load together.
+      Promise.all([
+        import("@/features/search/ui/result-cards"),
+        lazyAnnotationEditor.load(),
+      ]).then(([module]) => module),
   );
 
 /** The full search surface, also shown as a reference picker in a composer. */
 export const lazySearchContainer = createLazyUIModule<SearchContainerModule>(
   "search/ui/search-container/index.tsx",
-  () => import("@/features/search/ui/search-container"),
+  () =>
+    // Its annotation cards open the annotation editor, so both load together.
+    Promise.all([
+      import("@/features/search/ui/search-container"),
+      lazyAnnotationEditor.load(),
+    ]).then(([module]) => module),
 );
 
 /** The desktop tag picker popup opened from a result card. */
@@ -113,10 +131,12 @@ export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
 export const lazyNotesList = createLazyUIModule<NotesListModule>(
   "notes-list/ui/index.tsx",
   () =>
-    // The composer opens the tag picker, so both load together.
+    // The list shows these with its first frame or on a click, so all load
+    // together.
     Promise.all([
       import("@/features/notes-list/ui"),
       lazyTagPicker.load(),
+      lazyAnnotationEditor.load(),
     ]).then(([module]) => module),
 );
 

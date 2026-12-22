@@ -43,7 +43,8 @@ export function createPageHelperUICapabilities(
     "fullScreenOverlayRegistry" | "TagPicker"
   >,
 ): ExtUICapabilities {
-  const capabilities: Pick<ExtUICapabilities, "annotations" | "autoTagging"> & {
+  const capabilities: Pick<ExtUICapabilities, "autoTagging"> & {
+    annotations: Pick<ExtUICapabilities["annotations"], "colorUtils">;
     editor: Pick<ExtUICapabilities["editor"], "MemexEditorContext">;
     entitlements: Pick<
       ExtUICapabilities["entitlements"],

@@ -22,7 +22,6 @@ import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { DashboardActionBarLogic } from "../action-bar/logic";
 import { useDashboardActionBarLogicInputs } from "../action-bar/global-subscriptions";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { AnnotationEditorReferenceSearchProvider } from "@/features/annotations/ui/annotation-editor";
 import { UnifiedAskSearchSurfaceFrame } from "@/features/shared-composer/ui/unified-ask-search-surface-frame";
 import { buildAgentChatDraftTextCommand } from "../utils/dashboard-initial-editor-command";
 import { DashboardAddContentOverlay } from "../action-bar/lazy-overlays";
@@ -156,6 +155,7 @@ export const DashboardSearchSurface = ({
     hasMobileTopBar && isSurfaceActive,
   );
   const capabilities = useUICapabilities();
+  const { AnnotationEditorReferenceSearchProvider } = capabilities.annotations;
   const { SearchComponent } = capabilities.search;
   const { DashboardInitialEmptyStateContent } = capabilities.dashboard;
   const ownedLogicInputs2 = useDashboardActionBarLogicInputs(context);

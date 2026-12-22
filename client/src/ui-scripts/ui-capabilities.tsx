@@ -9,6 +9,7 @@ import {
 import type { SourceIcon } from "@/features/icons/source-icon";
 import type {
   MemexEditorContext,
+  MemexReferenceEmbedModeContext,
   MemexStaticContentProps,
 } from "@/features/editor/types";
 import type { SearchComponent as SearchComponentImplementation } from "@/features/search/ui/search-container";
@@ -56,6 +57,7 @@ import type {
   MobileRestorePurchaseBridgeResult,
   SelfHostedCreditPricesProps,
 } from "@/features/entitlements/types";
+import type { AnnotationEditorReferenceSearchProviderProps } from "@/features/annotations/types";
 import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
 import type { SaveNotificationProps } from "@/features/in-page-ui/types";
 import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
@@ -64,6 +66,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert } from "@/features/core/ui/coss/alert";
 import { LazyUIModuleLogic } from "./lazy-ui-module-logic";
 import {
+  lazyAnnotationEditor,
   lazyMemexEditor,
   lazyMemexStaticContent,
   lazySearchResultCards,
@@ -133,6 +136,7 @@ export type ExtUICapabilities = {
   browserDeviceInfo: ExtUICapabilities["editor"]["browserDeviceInfo"];
   editor: {
     MemexEditorContext: typeof MemexEditorContext;
+    MemexReferenceEmbedModeContext: typeof MemexReferenceEmbedModeContext;
     TagPicker: ComponentType<TagPickerProps>;
     browserDeviceInfo: {
       subscribe(listener: () => void): () => void;
@@ -266,6 +270,7 @@ export type ExtUICapabilities = {
     ResultsViewer: ComponentType<ComponentProps<typeof KindleResultsViewer>>;
   };
   annotations: {
+    AnnotationEditorReferenceSearchProvider: ComponentType<AnnotationEditorReferenceSearchProviderProps>;
     colorUtils: {
       hslToRgb: typeof hslToRgb;
       parseRgb: typeof parseRgb;
@@ -275,6 +280,18 @@ export type ExtUICapabilities = {
 };
 export const useUICapabilities = (): ExtUICapabilities =>
   useUIContext().uiCapabilities;
+/** A component from the capabilities: nothing while its code loads. */
+const suspendedCapability = <Props extends object>(
+  select: (capabilities: ExtUICapabilities) => ComponentType<Props>,
+): FC<Props> =>
+  function SuspendedCapability(props) {
+    const Component = select(useUICapabilities());
+    return (
+      <Suspense fallback={null}>
+        <Component {...props} />
+      </Suspense>
+    );
+  };
 export const useMemexEditorContext = () => {
   const { MemexEditorContext } = useUICapabilities().editor;
   return useContext(MemexEditorContext);
@@ -325,6 +342,11 @@ export const MemexEditor = lazyModuleComponent(
   "Failed to load the editor",
   (module) => module.MemexEditor,
 );
+export const AnnotationEditor = lazyModuleComponent(
+  lazyAnnotationEditor,
+  "Failed to load the note editor",
+  (module) => module.AnnotationEditor,
+);
 export const MemexEditorWithRuntime = lazyModuleComponent(
   lazyMemexEditor,
   "Failed to load the editor",
@@ -367,33 +389,15 @@ export const MemexReferenceChip = lazyModuleComponent(
   "Failed to load the editor",
   (module) => module.MemexReferenceChip,
 );
-export const InPageSidebar: typeof import("@/features/in-page-ui/ui/sidebar").Sidebar =
-  (props) => {
-    const Sidebar = useUICapabilities().inPageUi.Sidebar;
-    return (
-      <Suspense fallback={null}>
-        <Sidebar {...props} />
-      </Suspense>
-    );
-  };
-export const HighlightingTooltip: typeof import("@/features/in-page-ui/ui/highlighting-tooltip").HighlightingTooltip =
-  (props) => {
-    const Tooltip = useUICapabilities().inPageUi.HighlightingTooltip;
-    return (
-      <Suspense fallback={null}>
-        <Tooltip {...props} />
-      </Suspense>
-    );
-  };
-export const YouTubeInjection: typeof import("@/features/in-page-ui/ui/youtube-injections").YouTubeInjection =
-  (props) => {
-    const Injection = useUICapabilities().inPageUi.YouTubeInjection;
-    return (
-      <Suspense fallback={null}>
-        <Injection {...props} />
-      </Suspense>
-    );
-  };
+export const InPageSidebar = suspendedCapability(
+  (capabilities) => capabilities.inPageUi.Sidebar,
+);
+export const HighlightingTooltip = suspendedCapability(
+  (capabilities) => capabilities.inPageUi.HighlightingTooltip,
+);
+export const YouTubeInjection = suspendedCapability(
+  (capabilities) => capabilities.inPageUi.YouTubeInjection,
+);
 export const ResolvedImage: typeof import("@/features/image-support/ui/resolved-image").ResolvedImage =
   (props) => {
     const Component = useUICapabilities().imageSupport.ResolvedImage;
@@ -407,12 +411,6 @@ export type { SearchResultEntity } from "@/features/search/ui/search-container/l
 export type { SearchLogicDependencies } from "@/features/search/ui/search-container/search-logic-types";
 export type { SearchResultCardOverrides } from "@/features/search/ui/search-container/search-result-types";
 export const useObsidianCapabilities = () => useUICapabilities().obsidian;
-export const ResultTemplateEditor: typeof import("@/features/obsidian/ui/result-template-editor").ResultTemplateEditor =
-  (props) => {
-    const Component = useUICapabilities().obsidian.ResultTemplateEditor;
-    return (
-      <Suspense fallback={null}>
-        <Component {...props} />
-      </Suspense>
-    );
-  };
+export const ResultTemplateEditor = suspendedCapability(
+  (capabilities) => capabilities.obsidian.ResultTemplateEditor,
+);

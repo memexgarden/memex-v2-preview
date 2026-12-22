@@ -49,6 +49,7 @@ import {
   parseRgb,
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
+import { AnnotationEditorReferenceSearchProvider } from "@/features/annotations/ui/annotation-editor/reference-search-context";
 import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
@@ -410,6 +411,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultsViewer: KindleResultsViewer,
   },
   annotations: {
+    AnnotationEditorReferenceSearchProvider,
     colorUtils: {
       hslToRgb,
       parseRgb,
