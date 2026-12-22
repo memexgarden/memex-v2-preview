@@ -46,21 +46,11 @@ const DashboardViewsEditorHost = lazySurface(
     (await import("../routes/dashboard-views-editor-host"))
       .DashboardViewsEditorHost,
 );
-const OnboardingResumeOverlay = lazySurface(
-  async () =>
-    (await import("@/features/onboarding/ui/resume-overlay"))
-      .OnboardingResumeOverlay,
-);
-
-const SaveNotification = lazySurface(
-  async () =>
-    (await import("@/features/in-page-ui/ui/save-notification"))
-      .SaveNotification,
-);
 const DashboardSaveNotificationHost = () => {
   const uiContext = useUIContext();
   const globalState = useLogicState(uiContext.globalLogic);
   const saveNotification = globalState.saveNotification;
+  const { SaveNotification } = uiContext.uiCapabilities.inPageUi;
   if (!saveNotification) return null;
   return (
     <SaveNotification
@@ -218,7 +208,9 @@ export const DashboardInnerOverlays = ({
           onClose={fileDropLogic.closeDroppedKindleImport}
         />
       )}
-      {shouldShowOnboardingResumeOverlay ? <OnboardingResumeOverlay /> : null}
+      {shouldShowOnboardingResumeOverlay ? (
+        <uiContext.uiCapabilities.onboarding.ResumeOverlay />
+      ) : null}
       {dashboardContext !== "sidebar" ? (
         <SaveAnywherePrompt
           hasInstalledExtension={hasInstalledExtension}

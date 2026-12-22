@@ -39,7 +39,10 @@ export function createPageHelperUICapabilities(
 ): ExtUICapabilities {
   const capabilities: Pick<ExtUICapabilities, "annotations" | "autoTagging"> & {
     editor: Pick<ExtUICapabilities["editor"], "MemexEditorContext">;
-    inPageUi: Omit<ExtUICapabilities["inPageUi"], "Sidebar">;
+    inPageUi: Omit<
+      ExtUICapabilities["inPageUi"],
+      "Sidebar" | "SaveNotification"
+    >;
   } = {
     editor: { MemexEditorContext },
     inPageUi: {

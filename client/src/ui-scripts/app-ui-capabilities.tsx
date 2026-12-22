@@ -66,6 +66,17 @@ const AutoTaggingManagerOverlay = lazySurface(
     (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
 );
 
+const OnboardingResumeOverlay = lazySurface(
+  async () =>
+    (await import("@/features/onboarding/ui/resume-overlay"))
+      .OnboardingResumeOverlay,
+);
+const SaveNotification = lazySurface(
+  async () =>
+    (await import("@/features/in-page-ui/ui/save-notification"))
+      .SaveNotification,
+);
+
 const ViewsRoute = lazy(() =>
   import("@/features/app-runtime/views-route").then((module) => ({
     default: module.AppViewsRoute,
@@ -199,6 +210,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultCardFrame,
   },
   icons: { SourceIcon },
+  onboarding: { ResumeOverlay: OnboardingResumeOverlay },
   autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,
   inPageUi: {
@@ -207,6 +219,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     YouTubeInjection,
     fullScreenOverlayRegistry,
     TagPicker: LazyTagPicker,
+    SaveNotification,
   },
   imageSupport: {
     ResolvedImage,

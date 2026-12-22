@@ -15,3 +15,10 @@ export interface OnboardingGlobalLogicPluginState {
   isActiveOnboardingPage: boolean;
   currentUrl: string | null;
 }
+
+export interface OnboardingResumeOverlayProps {
+  showActivationIntro?: boolean;
+  suppressProgressCard?: boolean;
+  showPausedReminder?: boolean;
+  portalRoot?: HTMLElement;
+}

@@ -42,6 +42,8 @@ import type {
 import type { DashboardServices } from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
+import type { SaveNotificationProps } from "@/features/in-page-ui/types";
 import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
 import type { TagPickerProps } from "@/features/tag-picker/types";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -145,6 +147,7 @@ export type ExtUICapabilities = {
     };
     resolveSelectorHighlightColorValue: typeof resolveSelectorHighlightColorValue;
   };
+  onboarding: { ResumeOverlay: ComponentType<OnboardingResumeOverlayProps> };
   autoTagging: {
     ManagerOverlay: ComponentType<AutoTaggingManagerOverlayProps>;
   };
@@ -169,6 +172,7 @@ export type ExtUICapabilities = {
     >;
     fullScreenOverlayRegistry: FullScreenOverlayRegistry;
     TagPicker: ComponentType<TagPickerProps>;
+    SaveNotification: ComponentType<SaveNotificationProps>;
   };
   imageSupport: {
     ResolvedImage: typeof ResolvedImageComponent;

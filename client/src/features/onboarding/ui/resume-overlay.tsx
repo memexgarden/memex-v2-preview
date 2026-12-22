@@ -47,6 +47,7 @@ import {
   hasVisibleTutorialSubsteps,
   isOnDisplayTutorialPage,
 } from "./tutorial-display-step";
+import type { OnboardingResumeOverlayProps } from "../types";
 import { XIcon } from "@/features/icons";
 import {
   OnboardingOverlayCard,
@@ -54,13 +55,6 @@ import {
 } from "./onboarding-overlay-card";
 import { PausedReminderOverlayCard } from "./paused-reminder-overlay-card";
 import { renderInlineIconText } from "./tutorial-inline-icon-text";
-
-type Props = {
-  showActivationIntro?: boolean;
-  suppressProgressCard?: boolean;
-  showPausedReminder?: boolean;
-  portalRoot?: HTMLElement;
-};
 
 function getShortcutKeys(
   actions: typeof SETTINGS_CONFIG.shortcuts.actions,
@@ -78,7 +72,7 @@ function getShortcutKeys(
   return shortcut ? [...shortcut] : [];
 }
 
-export const OnboardingResumeOverlay: FC<Props> = ({
+export const OnboardingResumeOverlay: FC<OnboardingResumeOverlayProps> = ({
   showActivationIntro = false,
   suppressProgressCard = false,
   showPausedReminder = false,
