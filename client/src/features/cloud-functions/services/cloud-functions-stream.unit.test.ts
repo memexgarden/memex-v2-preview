@@ -71,11 +71,11 @@ describe("CloudFunctionsService.streamCall", () => {
     );
   });
 
-  it("refreshes a rejected session token one time", async () => {
+  it("refreshes a session token that the message names as invalid", async () => {
     const { service, authorizations } = setUpCloudFunctionsService({
       signedIn: true,
       replies: [
-        () => json({ message: "Invalid JWT" }, 401),
+        () => json({ message: "Invalid JWT" }, 403),
         streamOf([lines({ content: "a" })]),
       ],
     });
