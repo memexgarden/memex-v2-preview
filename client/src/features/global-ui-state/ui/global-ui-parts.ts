@@ -1,3 +1,4 @@
+import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
@@ -122,6 +123,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.entitlements.getCurrentEntitlements(...args),
     getDashboardUrlImportController: (...args) =>
       parts.urlImports.getDashboardUrlImportController(...args),
+    getExternalCurrentPage: (...args) =>
+      parts.hostUpdates.getExternalCurrentPage(...args),
     getRootReferencesFromContentReferences: (...args) =>
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
     getSavedEntityForUnsavedReference: (...args) =>
@@ -241,7 +244,11 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
     withTabBlocking: (...args) => parts.tabGuards.withTabBlocking(...args),
   };
-  const deps = { ...host, ...links };
+  const deps = {
+    ...host,
+    ...links,
+    annotationIdsAwaitingReadConfirmation: new Set<AnnotationEntity["id"]>(),
+  };
   const parts: GlobalUIParts = {
     overlays: new GlobalUIOverlayController(deps),
     saveNotification: new GlobalUISaveNotificationController(deps),

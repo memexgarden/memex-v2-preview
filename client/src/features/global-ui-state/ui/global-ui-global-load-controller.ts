@@ -14,6 +14,7 @@ type GlobalUIGlobalLoadControllerDeps = Pick<
   | "markDeferredLibraryResourcesPending"
   | "plugins"
   | "releaseDeferredBootBundle"
+  | "reportContentProcessingError"
   | "replaceLibraryResourceLoadState"
   | "restartRpcServer"
   | "services"
@@ -174,5 +175,17 @@ export class GlobalUIGlobalLoadController {
       this.deps.plugins.onboarding.refreshForCurrentPage(),
       this.deps.plugins.highlightAnchoring.rerenderHighlightsForCurrentState(),
     ]);
+  };
+
+  /** Runs the first global state load when the Logic initializes. */
+  initializeGlobalState = async (): Promise<void> => {
+    await this.refreshGlobalState().catch((error) => {
+      if (!this.signal.aborted) {
+        this.deps.reportContentProcessingError(
+          error,
+          "global-ui-state:initialize",
+        );
+      }
+    });
   };
 }

@@ -108,14 +108,14 @@ export class GlobalUITabGuardsController {
     }
   }
 
-  async withTabBlocking<T>(process: () => Promise<T>): Promise<T> {
+  withTabBlocking = async <T>(process: () => Promise<T>): Promise<T> => {
     this.beginTabBlocking();
     try {
       return await process();
     } finally {
       this.endTabBlocking();
     }
-  }
+  };
 
   runWithTabBlocking = async <T>(process: () => Promise<T>): Promise<T> => {
     return this.withTabBlocking(process);

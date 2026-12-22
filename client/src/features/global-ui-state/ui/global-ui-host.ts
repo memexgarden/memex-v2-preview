@@ -2,6 +2,7 @@ import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
+import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { BaseGlobalUILogic } from "./base-logic";
 import type {
   ExtUIDependencies,
@@ -31,6 +32,7 @@ import type { GlobalUIBackgroundListenersController } from "./global-ui-backgrou
 import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import type { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
 import type { GlobalUIPreferencesController } from "./global-ui-preferences-controller";
+import type { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controller";
 import type { GlobalUITabGuardsController } from "./global-ui-tab-guards-controller";
 import type { GlobalUIUserStateController } from "./global-ui-user-state-controller";
 import type { GlobalUIGlobalLoadController } from "./global-ui-global-load-controller";
@@ -57,14 +59,12 @@ export type GlobalUIHost = {
   setSharedState: (updates: Partial<ExtGlobalUIState>) => void;
   emitSharedEvent: (event: ExtUIEvent) => void;
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
-  annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
   executeTask: (
     name: TaskName<ExtGlobalUIState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
   shouldSubscribeToContentChanges: HostLogic["shouldSubscribeToContentChanges"];
   saveCurrentPage: HostLogic["saveCurrentPage"];
-  getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
   getInputs: () => ExtUIProps;
   getPageNoteLoad: HostLogic["getPageNoteLoad"];
   buildSourceContentUnsavedReferenceForNoteSave: HostLogic["buildSourceContentUnsavedReferenceForNoteSave"];
@@ -104,6 +104,7 @@ export type GlobalUILinks = {
   getContentProcessingSubscription: GlobalUIContentProcessingController["getContentProcessingSubscription"];
   getCurrentEntitlements: GlobalUIEntitlementsController["getCurrentEntitlements"];
   getDashboardUrlImportController: GlobalUIUrlImportsController["getDashboardUrlImportController"];
+  getExternalCurrentPage: GlobalUIHostUpdatesController["getExternalCurrentPage"];
   getRootReferencesFromContentReferences: GlobalUINotesLoadController["getRootReferencesFromContentReferences"];
   getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
   hasInFlightSourceContentSave: GlobalUINoteReferencesController["hasInFlightSourceContentSave"];
@@ -168,4 +169,8 @@ export type GlobalUILinks = {
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */
-export type GlobalUIPartDeps = GlobalUIHost & GlobalUILinks;
+export type GlobalUIPartDeps = GlobalUIHost &
+  GlobalUILinks & {
+    /** The notes whose read the parts wait to confirm. */
+    annotationIdsAwaitingReadConfirmation: Set<AnnotationEntity["id"]>;
+  };

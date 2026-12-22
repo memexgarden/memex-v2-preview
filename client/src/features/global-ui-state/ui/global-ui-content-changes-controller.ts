@@ -44,7 +44,7 @@ export class GlobalUIContentChangesController {
    * subscription based on auth state, subclass gating, tab visibility, and
    * user activity.
    */
-  refreshContentChangesSubscription(): void {
+  refreshContentChangesSubscription = (): void => {
     const userId = this.state.user?.id?.trim() || null;
     if (!userId || this.signal.aborted) {
       this.teardownContentChangesSubscription();
@@ -110,7 +110,7 @@ export class GlobalUIContentChangesController {
         }
         this.reportContentChangesError(error, "subscribe");
       });
-  }
+  };
 
   /**
    * Follows the signed-in user's content changes from the database, so a

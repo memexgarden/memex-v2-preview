@@ -1,4 +1,4 @@
-import type { ExtGlobalUIState } from "../types";
+import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
@@ -10,8 +10,8 @@ type GlobalUIHostUpdatesControllerDeps = Pick<
 
 /**
  * Applies the state updates that the host app sends: the auth and onboarding
- * state, the display state, the Kindle import prompts and the Twitter
- * notices.
+ * state, the display state, the external current page, the Kindle import
+ * prompts and the Twitter notices.
  */
 export class GlobalUIHostUpdatesController {
   constructor(private readonly deps: GlobalUIHostUpdatesControllerDeps) {}
@@ -19,6 +19,17 @@ export class GlobalUIHostUpdatesController {
   private get state() {
     return this.deps.getState();
   }
+
+  private externalCurrentPage: ExternalCurrentPage | null = null;
+
+  /** Set by a host whose own document is not the page the UI works on. */
+  setExternalCurrentPage = (page: ExternalCurrentPage | null): void => {
+    this.externalCurrentPage = page;
+  };
+
+  getExternalCurrentPage = (): ExternalCurrentPage | null => {
+    return this.externalCurrentPage;
+  };
 
   setCurrentUser = (user: ExtGlobalUIState["user"]): void => {
     this.deps.setSharedState({ user });
@@ -137,7 +148,9 @@ export class GlobalUIHostUpdatesController {
     this.deps.setSharedState({ user: { ...this.state.user, onboardingPath } });
   };
 
-  applyTrackedOnboardingPath(onboardingPath: OnboardingPathDoc | null): void {
+  applyTrackedOnboardingPath = (
+    onboardingPath: OnboardingPathDoc | null,
+  ): void => {
     if (!onboardingPath || !this.state.user) {
       return;
     }
@@ -148,5 +161,5 @@ export class GlobalUIHostUpdatesController {
         onboardingPath,
       },
     });
-  }
+  };
 }

@@ -50,12 +50,14 @@ export class GlobalUINoteReferencesController {
     };
   }
 
-  hasInFlightSourceContentSave(targetContentId: ContentEntity["id"]): boolean {
+  hasInFlightSourceContentSave = (
+    targetContentId: ContentEntity["id"],
+  ): boolean => {
     return (
       (this.inFlightSourceContentSaveCount.get(targetContentId) ?? 0) > 0 ||
       this.state.pendingSearchEntries[targetContentId]?.loadState === "running"
     );
-  }
+  };
 
   incrementInFlightSourceContentSave(
     targetContentId: ContentEntity["id"],

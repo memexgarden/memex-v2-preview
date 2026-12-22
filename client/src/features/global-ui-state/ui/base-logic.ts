@@ -3,36 +3,28 @@ import { createReader } from "@/features/core/logic/global-reader";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
 import type {
   LogicPluginFactories,
-  LogicPluginLifecycle,
   TaskName,
 } from "@app/common/features/core/logic/logic";
 import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highlight-user-bubbles";
 import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
+import type { ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
-import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
 import type {
-  AnnotationEntity,
   ContentEntity,
   ContentType,
 } from "@app/common/features/page-interactions/types";
-import type { Logic } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import type {
-  UIThemePreference,
-  UIThemeTarget,
-} from "@/utils/ui-theme-bootstrap";
-import {
-  resolveContentEntityByAnyId,
-  resolveCurrentContentEntity,
-  resolveUserLibraryIdByAnyId,
-} from "./content-entity-cache";
+import type { UIThemeTarget } from "@/utils/ui-theme-bootstrap";
+import { resolveCurrentContentEntity } from "./content-entity-cache";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
 import { cleanUpGlobalUIParts } from "./global-ui-parts-cleanup";
-import { createGlobalUIReaderMethods } from "./global-ui-reader-methods";
+import {
+  createGlobalUIReaderMethods,
+  createThemePreferenceReaderMethods,
+} from "./global-ui-reader-methods";
 import type {
   ExtUIDependencies,
   ExtUIPlugins,
@@ -45,10 +37,6 @@ import {
   createGlobalUIPluginFactories,
   type GlobalUIPluginHost,
 } from "./global-ui-plugin-factories";
-import type {
-  SaveNotificationState,
-  SaveNotificationTagPickerState,
-} from "../types";
 export type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
@@ -60,7 +48,6 @@ export type {
   CachedContentEntity,
   NormalizedContentReferences,
 } from "../types";
-import type { NormalizedContentReferences } from "../types";
 import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
 
 export {
@@ -90,9 +77,6 @@ export abstract class BaseGlobalUILogic<
     (progress) => (progress?.jobs.length ? progress : null),
   );
   readonly fullScreenOverlayStore = new FullScreenOverlayStore();
-  private annotationIdsAwaitingReadConfirmation = new Set<
-    AnnotationEntity["id"]
-  >();
   private readonly parts = createGlobalUIParts({
     services: this.deps.services,
     bgModules: this.deps.bgModules,
@@ -105,14 +89,11 @@ export abstract class BaseGlobalUILogic<
     emitSharedEvent: (event) => this.emitSharedEvent(event),
     reportContentProcessingError: (...args) =>
       this.reportContentProcessingError(...args),
-    annotationIdsAwaitingReadConfirmation:
-      this.annotationIdsAwaitingReadConfirmation,
     executeTask: (name, task) =>
       this.executeTask(name as TaskName<State>, task),
     shouldSubscribeToContentChanges: (...args) =>
       this.shouldSubscribeToContentChanges(...args),
     saveCurrentPage: (...args) => this.saveCurrentPage(...args),
-    getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
     getInputs: () => this.currentInputs,
     getPageNoteLoad: (...args) => this.getPageNoteLoad(...args),
     buildSourceContentUnsavedReferenceForNoteSave: (...args) =>
@@ -178,6 +159,8 @@ export abstract class BaseGlobalUILogic<
   readonly removePendingSearchEntry =
     this.parts.urlImports.removePendingSearchEntry;
   readonly importDashboardUrls = this.parts.urlImports.importDashboardUrls;
+  readonly clearWebsiteAuthentication =
+    this.parts.urlImports.clearWebsiteAuthentication;
   readonly loadPersistedUIState = this.parts.preferences.loadPersistedUIState;
   readonly toggleColorTheme = this.parts.preferences.toggleColorTheme;
   readonly registerReaderDocumentPagePart =
@@ -221,6 +204,10 @@ export abstract class BaseGlobalUILogic<
     this.parts.hostUpdates.applyPricingOnboardingCompletion;
   readonly setVisitedSharedLinks = this.parts.hostUpdates.setVisitedSharedLinks;
   readonly updateOnboardingPath = this.parts.hostUpdates.updateOnboardingPath;
+  readonly setExternalCurrentPage =
+    this.parts.hostUpdates.setExternalCurrentPage;
+  readonly getExternalCurrentPage =
+    this.parts.hostUpdates.getExternalCurrentPage;
   readonly handleBeforeUnload = this.parts.tabGuards.handleBeforeUnload;
   readonly runWithTabBlocking = this.parts.tabGuards.runWithTabBlocking;
   readonly checkExtensionValidity = this.parts.tabGuards.checkExtensionValidity;
@@ -296,12 +283,6 @@ export abstract class BaseGlobalUILogic<
     this,
     createGlobalUIReaderMethods({ parts: this.parts, plugins: this.plugins }),
   );
-  protected logicRegistry: Record<
-    string,
-    Logic<unknown, object, unknown, Record<string, LogicPluginLifecycle>>
-  > = {};
-  protected transientState: Record<string, unknown> = {};
-
   constructor({
     deps,
     initialState,
@@ -323,15 +304,15 @@ export abstract class BaseGlobalUILogic<
       setSharedState: (updates) => this.setSharedState(updates),
       events: this.events,
       plugins: this.plugins,
-      runWithTabBlocking: (...args) => this.runWithTabBlocking(...args),
-      loadLibraryResourcesIntoGlobalCache: (...args) =>
-        this.loadLibraryResourcesIntoGlobalCache(...args),
+      runWithTabBlocking: this.runWithTabBlocking,
+      loadLibraryResourcesIntoGlobalCache:
+        this.loadLibraryResourcesIntoGlobalCache,
       isActionAllowed: (...args) => this.isActionAllowed(...args),
-      checkExtensionValidity: () => this.checkExtensionValidity(),
-      deleteAnnotation: (...args) => this.deleteAnnotation(...args),
-      getExternalCurrentPage: () => this.getExternalCurrentPage(),
-      applyTrackedOnboardingPath: (...args) =>
-        this.parts.hostUpdates.applyTrackedOnboardingPath(...args),
+      checkExtensionValidity: this.checkExtensionValidity,
+      deleteAnnotation: this.deleteAnnotation,
+      getExternalCurrentPage: this.getExternalCurrentPage,
+      applyTrackedOnboardingPath:
+        this.parts.hostUpdates.applyTrackedOnboardingPath,
       getHighlightUserBubbleContext: () => this.getHighlightUserBubbleContext(),
       isPageReadyForStorageOps: () => {
         const readinessHost = this as {
@@ -383,12 +364,8 @@ export abstract class BaseGlobalUILogic<
     this.cleanupRpcServer = createRpcServer(this.deps.rpcTransport, this);
   }
 
-  protected async onInitialize(): Promise<void> {
-    await this.refreshGlobalState().catch((error) => {
-      if (!this.signal.aborted) {
-        this.reportContentProcessingError(error, "global-ui-state:initialize");
-      }
-    });
+  protected onInitialize(): Promise<void> {
+    return this.parts.globalLoad.initializeGlobalState();
   }
 
   protected async onCleanup() {
@@ -412,54 +389,20 @@ export abstract class BaseGlobalUILogic<
   }
 
   /** Re-evaluates the content-changes Realtime subscription of this tab. */
-  protected refreshContentChangesSubscription(): void {
-    this.parts.contentChanges.refreshContentChangesSubscription();
-  }
-
-  protected setUserEntitlementsState(
-    entitlements: UsageEntitlement | null,
-  ): void {
-    this.parts.entitlements.setUserEntitlementsState(entitlements);
-  }
-
-  protected withTabBlocking<T>(process: () => Promise<T>): Promise<T> {
-    return this.parts.tabGuards.withTabBlocking(process);
-  }
-
-  protected hasInFlightSourceContentSave(
-    targetContentId: ContentEntity["id"],
-  ): boolean {
-    return this.parts.noteReferences.hasInFlightSourceContentSave(
-      targetContentId,
-    );
-  }
-
-  private externalCurrentPage: ExternalCurrentPage | null = null;
-
-  /** Set by a host whose own document is not the page the UI works on. */
-  setExternalCurrentPage(page: ExternalCurrentPage | null): void {
-    this.externalCurrentPage = page;
-  }
-
-  getExternalCurrentPage(): ExternalCurrentPage | null {
-    return this.externalCurrentPage;
-  }
-
-  clearWebsiteAuthentication(): void {
-    this.parts.urlImports.dashboardUrlImportControllerInstance?.clear();
-    this.setSharedState({
-      user: null,
-      hasAuthSession: false,
-      savingContentEntityIds: {},
-    });
-  }
+  protected readonly refreshContentChangesSubscription =
+    this.parts.contentChanges.refreshContentChangesSubscription;
+  protected readonly setUserEntitlementsState =
+    this.parts.entitlements.setUserEntitlementsState;
+  protected readonly withTabBlocking = this.parts.tabGuards.withTabBlocking;
+  protected readonly hasInFlightSourceContentSave =
+    this.parts.noteReferences.hasInFlightSourceContentSave;
 
   getCurrentPageIcon = getCurrentPageIcon;
 
-  readonly themePreferenceReader: ThemePreferenceReader = createReader(this, {
-    setPreference: (preference: UIThemePreference) =>
-      this.setColorThemePreference(preference),
-  });
+  readonly themePreferenceReader: ThemePreferenceReader = createReader(
+    this,
+    createThemePreferenceReaderMethods(this.parts),
+  );
 
   protected getPageNoteLoad(
     _contentId: string,
@@ -474,7 +417,7 @@ export abstract class BaseGlobalUILogic<
     generateGlobalUIContentId({
       contentType,
       deps: this.deps,
-      externalCurrentPage: this.externalCurrentPage,
+      externalCurrentPage: this.getExternalCurrentPage(),
     });
 
   protected resolveCurrentContentEntity(): CachedContentEntity | undefined {

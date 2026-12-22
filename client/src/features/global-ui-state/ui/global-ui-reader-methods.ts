@@ -2,6 +2,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import type { GlobalUIHost } from "./global-ui-host";
 import type { GlobalUIParts } from "./global-ui-parts";
+import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 
 /** The methods that the reader of the global UI Logic gives to the UI. */
 export function createGlobalUIReaderMethods({
@@ -25,5 +26,13 @@ export function createGlobalUIReaderMethods({
       parts.publicProfiles.cachePublicUserProfile(profile),
     hydrateCurrentUserPublicProfile: () =>
       parts.publicProfiles.hydrateCurrentUserPublicProfile(),
+  };
+}
+
+/** The method that the theme preference reader gives to the UI. */
+export function createThemePreferenceReaderMethods(parts: GlobalUIParts) {
+  return {
+    setPreference: (preference: UIThemePreference) =>
+      parts.preferences.setColorThemePreference(preference),
   };
 }

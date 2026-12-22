@@ -154,4 +154,13 @@ export class GlobalUIUrlImportsController {
   ): SaveContentBulkImportProgressTrigger | undefined => {
     return this.getDashboardUrlImportController().getPendingTrigger(id);
   };
+
+  clearWebsiteAuthentication = (): void => {
+    this.dashboardUrlImportControllerInstance?.clear();
+    this.deps.setSharedState({
+      user: null,
+      hasAuthSession: false,
+      savingContentEntityIds: {},
+    });
+  };
 }

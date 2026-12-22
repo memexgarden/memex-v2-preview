@@ -100,7 +100,7 @@ export class GlobalUIEntitlementsController {
     return this.state.user?.entitlements ?? null;
   }
 
-  setUserEntitlementsState(entitlements: UsageEntitlement | null): void {
+  setUserEntitlementsState = (entitlements: UsageEntitlement | null): void => {
     const user = this.state.user;
     if (
       !user ||
@@ -114,7 +114,7 @@ export class GlobalUIEntitlementsController {
         entitlements: entitlements ?? undefined,
       },
     });
-  }
+  };
 
   syncEntitlementsState = async (
     entitlements: UsageEntitlement | null,
