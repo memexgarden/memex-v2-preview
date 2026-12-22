@@ -77,12 +77,21 @@ import {
   storeXSyncConnectProviderToken,
   storeXSyncConnectProviderTokenFromUrl,
 } from "../utils/x-sync-connect";
+import {
+  initializeUser,
+  type InitializeUserOptions,
+} from "../utils/initialize-user";
+import { UserInitializationPlugin } from "./user-initialization-plugin";
 declare const self: ServiceWorkerGlobalScope;
+type AuthBackgroundPlugins = {
+  userInitialization: UserInitializationPlugin;
+};
 export class AuthBackgroundLogic extends LogicWithRPC<
   Deps,
   AuthBackgroundState,
   AuthBackgroundEvent,
-  AuthBackgroundRemoteInterface
+  AuthBackgroundRemoteInterface,
+  AuthBackgroundPlugins
 > {
   private static USER_HYDRATION_TIMEOUT_MS = 15000;
   private static USER_DOC_RETRY_ATTEMPTS = 8;
@@ -101,74 +110,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   private currentUserRevalidationPromise: Promise<void> | null = null;
   private currentUserRevalidationUserId: string | null = null;
   private extensionOnboardingHandoffInProgress = false;
-  private pendingExplicitInitializationByUserId = new Map<
-    string,
-    Promise<InitializeUserFunctionOutput>
-  >();
-  async initializeUserFn(options?: {
-    accessToken?: string;
-    userId?: string;
-    providerId?: OAuthProviderId | null;
-    providerToken?: string | null;
-    sharedInviteKey?: string;
-    clientTimeZone?: string | null;
-  }): Promise<InitializeUserFunctionOutput> {
-    const currentUser = options?.userId
-      ? {
-          uid: options.userId,
-        }
-      : await this.deps.services.auth.getCurrentUser();
-    const clientTimeZone = options?.clientTimeZone ?? getClientTimeZone();
-    const result =
-      await this.deps.services.cloudFunctions.call<InitializeUserFunctionOutput>(
-        "initialize-user",
-        {
-          ...(currentUser?.uid
-            ? {
-                userId: currentUser.uid,
-              }
-            : {}),
-          ...(options?.providerId && options.providerToken
-            ? {
-                providerId: options.providerId,
-              }
-            : {}),
-          ...(options?.providerToken
-            ? {
-                providerToken: options.providerToken,
-              }
-            : {}),
-          ...(options?.sharedInviteKey
-            ? {
-                sharedInviteKey: options.sharedInviteKey,
-              }
-            : {}),
-          ...(clientTimeZone
-            ? {
-                clientTimeZone,
-              }
-            : {}),
-        },
-        {
-          accessToken: options?.accessToken,
-        },
-      );
-    if (
-      options?.providerId === "chatgpt" ||
-      options?.providerId === "claude" ||
-      options?.providerId === "grok"
-    ) {
-      // The profile must exist before the runtime can save its connection.
-      if (!this.deps.services.aiRuntime) {
-        throw new Error("Agent connection service is unavailable");
-      }
-      await this.deps.services.aiRuntime.listConnections();
-    }
-    return (
-      result ?? {
-        ok: true,
-      }
-    );
+  async initializeUserFn(
+    options?: InitializeUserOptions,
+  ): Promise<InitializeUserFunctionOutput> {
+    return initializeUser(this.deps.services, options);
   }
   async refreshIdToken() {
     return this.deps.services.auth.refreshIdToken();
@@ -183,45 +128,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       },
     );
     return result.session;
-  }
-  private async runExplicitUserInitialization(params: {
-    userId: string;
-    accessToken?: string;
-    providerId?: OAuthProviderId | null;
-    providerToken?: string | null;
-    sharedInviteKey?: string;
-    clientTimeZone?: string | null;
-  }): Promise<InitializeUserFunctionOutput> {
-    const inFlightInitialization =
-      this.pendingExplicitInitializationByUserId.get(params.userId);
-    if (inFlightInitialization) {
-      const result = await inFlightInitialization;
-      if (!params.sharedInviteKey || result.sharedInvite) {
-        return result;
-      }
-    }
-    const initialization = this.initializeUserFn({
-      userId: params.userId,
-      accessToken: params.accessToken,
-      providerId: params.providerId,
-      providerToken: params.providerToken,
-      sharedInviteKey: params.sharedInviteKey,
-      clientTimeZone: params.clientTimeZone,
-    });
-    this.pendingExplicitInitializationByUserId.set(
-      params.userId,
-      initialization,
-    );
-    try {
-      return await initialization;
-    } finally {
-      if (
-        this.pendingExplicitInitializationByUserId.get(params.userId) ===
-        initialization
-      ) {
-        this.pendingExplicitInitializationByUserId.delete(params.userId);
-      }
-    }
   }
   private async syncLinkedXProfile(
     providerToken: string | null | undefined,
@@ -264,7 +170,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         .catch(() => null);
       const isNewUser = isRecentlyCreatedAuthUser(authUser);
       if (!options?.skipUserInitialization) {
-        await this.runExplicitUserInitialization({
+        await this.plugins.userInitialization.initializeOnce({
           userId: authUser.uid,
           accessToken: refreshedSession?.accessToken,
         });
@@ -301,7 +207,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     if (completedSession.providerId === "twitter") {
       const authUser = providerAuthUser;
       if (authUser?.uid) {
-        await this.runExplicitUserInitialization({
+        await this.plugins.userInitialization.initializeOnce({
           userId: authUser.uid,
           accessToken: completedSession.accessToken,
           providerId: completedSession.providerId,
@@ -321,7 +227,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         completedSession.providerId === "grok") &&
       providerAuthUser?.uid
     ) {
-      await this.runExplicitUserInitialization({
+      await this.plugins.userInitialization.initializeOnce({
         userId: providerAuthUser.uid,
         accessToken: completedSession.accessToken,
         providerId: completedSession.providerId,
@@ -515,6 +421,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         pendingOAuthProvider: null,
         syncState: "pristine",
         migrationState: "idle",
+      },
+      plugins: {
+        userInitialization: (pluginDeps) =>
+          new UserInitializationPlugin(pluginDeps),
       },
     });
   }
@@ -869,7 +779,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
         const session = await this.deps.services.auth
           .refreshIdToken()
           .catch(() => null);
-        await this.runExplicitUserInitialization({
+        await this.plugins.userInitialization.initializeOnce({
           userId: authUser.uid,
           accessToken: session?.accessToken,
           providerId: webSubscriptionProviderId,
@@ -899,7 +809,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       if (authUser && !user) {
         try {
           const pendingInitialization =
-            this.pendingExplicitInitializationByUserId.get(authUser.uid);
+            this.plugins.userInitialization.getPending(authUser.uid);
           if (pendingInitialization) {
             await pendingInitialization;
           } else if (
@@ -909,7 +819,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
             const session = await this.deps.services.auth
               .refreshIdToken()
               .catch(() => null);
-            await this.runExplicitUserInitialization({
+            await this.plugins.userInitialization.initializeOnce({
               userId: authUser.uid,
               accessToken: session?.accessToken,
             });
@@ -1274,7 +1184,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
           const session = await this.deps.services.auth
             .refreshIdToken()
             .catch(() => null);
-          await this.runExplicitUserInitialization({
+          await this.plugins.userInitialization.initializeOnce({
             userId: existingAuthUser.uid,
             accessToken: session?.accessToken,
           });
@@ -1284,7 +1194,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       const session = await this.deps.services.auth
         .refreshIdToken()
         .catch(() => null);
-      await this.runExplicitUserInitialization({
+      await this.plugins.userInitialization.initializeOnce({
         userId: existingAuthUser.uid,
         accessToken: session?.accessToken,
       });
@@ -1311,7 +1221,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     const session = await this.deps.services.auth
       .refreshIdToken()
       .catch(() => null);
-    await this.runExplicitUserInitialization({
+    await this.plugins.userInitialization.initializeOnce({
       userId: authUser.uid,
       accessToken: session?.accessToken,
     });
@@ -1414,7 +1324,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     const session = await this.deps.services.auth
       .refreshIdToken()
       .catch(() => null);
-    const initialized = await this.runExplicitUserInitialization({
+    const initialized = await this.plugins.userInitialization.initializeOnce({
       userId: authUser.uid,
       accessToken: session?.accessToken,
       sharedInviteKey,
@@ -1466,7 +1376,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   ) {
     const isNewUser =
       method === "signup" || isRecentlyCreatedAuthUser(authUser);
-    await this.runExplicitUserInitialization({
+    await this.plugins.userInitialization.initializeOnce({
       userId: authUser.uid,
       accessToken: authUser.accessToken ?? undefined,
       clientTimeZone,
@@ -1599,7 +1509,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     const accessToken =
       convertedAuthUser.accessToken ??
       (await this.deps.services.auth.refreshIdToken()).accessToken;
-    await this.runExplicitUserInitialization({
+    await this.plugins.userInitialization.initializeOnce({
       userId: authUser.uid,
       accessToken,
       clientTimeZone,
@@ -1716,7 +1626,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     try {
       const authUser = await services.auth.loginWithOAuth(providerId, payload);
       const isNewUser = isRecentlyCreatedAuthUser(authUser);
-      await this.runExplicitUserInitialization({
+      await this.plugins.userInitialization.initializeOnce({
         userId: authUser.uid,
         accessToken: authUser.accessToken ?? undefined,
         providerId,
@@ -2064,7 +1974,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
               restoredSessionId,
             );
           }
-          await this.runExplicitUserInitialization({
+          await this.plugins.userInitialization.initializeOnce({
             userId: restored.user.uid,
             accessToken: restored.session.accessToken,
           });
