@@ -169,6 +169,9 @@ export function setupCoordinator(
     storage?: StorageAnswers;
     protocol?: Partial<ProviderProtocolSession>;
     capacity?: ExecutionCapacity;
+    /** Runs while the provider process starts, before the run is active. */
+    onProcessStart?: () => Promise<void>;
+    closeCredential?: () => Promise<void>;
   } = {},
 ) {
   const request = options.request ?? toolFreeRequest();
@@ -295,7 +298,10 @@ export function setupCoordinator(
         flush: record("flush"),
         confirmValidation: record("confirmValidation"),
         requireReauthentication: record("requireReauthentication"),
-        close: record("close"),
+        close: async () => {
+          log.push("credential.close");
+          await options.closeCredential?.();
+        },
       };
     },
     shutdown: () => void log.push("credential.shutdown"),
@@ -323,6 +329,7 @@ export function setupCoordinator(
     start: async (spec) => {
       log.push("process.start");
       if (spec.process.signal) signals.push(spec.process.signal);
+      await options.onProcessStart?.();
       const process = new ScriptedProcess(context, log);
       processes.push(process);
       // As the process executor does, an aborted run ends its process.

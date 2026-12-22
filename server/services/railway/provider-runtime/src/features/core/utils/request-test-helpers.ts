@@ -1,5 +1,11 @@
-import { ServerResponse, type IncomingMessage, type Server } from "node:http";
+import {
+  createServer,
+  ServerResponse,
+  type IncomingMessage,
+  type Server,
+} from "node:http";
 import { PassThrough, Readable } from "node:stream";
+import type { AuthenticatedRequest } from "./authenticated-request";
 
 /**
  * Gives a request of a signed-in user to the server's request listener without
@@ -46,4 +52,25 @@ export function sendRequest(
   });
   server.emit("request", request, response);
   return { response, chunks, finished };
+}
+
+/** Gives a request of user-1 to one route handler, and returns its answer. */
+export async function callRoute(
+  handle: (request: AuthenticatedRequest) => Promise<boolean>,
+  ...args: Parameters<typeof sendRequest> extends [Server, ...infer Rest]
+    ? Rest
+    : never
+) {
+  let handled = Promise.resolve(false);
+  const server = createServer((request, response) => {
+    handled = handle({
+      request,
+      response,
+      url: new URL(request.url!, "http://runtime.test"),
+      auth: { userId: "user-1", isServiceAuthenticated: false },
+    });
+  });
+  const { response, chunks } = sendRequest(server, ...args);
+  if (!(await handled)) return undefined;
+  return { status: response.statusCode, body: JSON.parse(chunks.join("")) };
 }
