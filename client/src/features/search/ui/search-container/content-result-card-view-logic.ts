@@ -1,7 +1,7 @@
-import type { SearchAnnotationResultLogic } from "./annotation-result-logic";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { EditorConfirmEditOptions } from "@/features/dashboard/editor-command-types";
-import type { MemexEditorRef } from "@/features/editor/ui";
+import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
+import type { MemexEditorRef } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
 type SearchContentResultCardViewInputs = {
@@ -14,10 +14,11 @@ type SearchContentResultCardViewInputs = {
 };
 
 type SearchContentResultCardViewDependencies = {
-  annotationLogic: Pick<
-    SearchAnnotationResultLogic,
-    "startEditingAnnotation" | "saveEditedAnnotation"
-  >;
+  openAnnotationEditor: () => void;
+  saveAnnotation: (
+    content: JSONContent,
+    options?: { saveAsPrivate?: boolean },
+  ) => Promise<void>;
   bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
   initialInputs: SearchContentResultCardViewInputs;
 };
@@ -82,7 +83,7 @@ export class SearchContentResultCardViewLogic extends Logic<
       return;
     }
     this.shouldFocusAnnotationEditorAtEnd = true;
-    this.deps.annotationLogic.startEditingAnnotation();
+    this.deps.openAnnotationEditor();
   };
 
   setAnnotationEditorRef = (params: {
@@ -139,7 +140,7 @@ export class SearchContentResultCardViewLogic extends Logic<
     }
     editor.confirmEdit();
     this.setShouldKeepSavedAnnotationExpanded(true);
-    await this.deps.annotationLogic.saveEditedAnnotation(content, {
+    await this.deps.saveAnnotation(content, {
       saveAsPrivate: options?.saveAsPrivate,
     });
   };

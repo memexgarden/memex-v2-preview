@@ -126,7 +126,11 @@ export function useSearchResultsVirtualLayout(
   ) => getVirtualItemSizeKey(virtualListItem, params);
   const { state: paginationBatchState } = useLogic({
     LogicClass: SearchGridPaginationBatchLogic,
-    deps: { paneLogic, errorHandling: params.errorHandling },
+    deps: {
+      pane: paneLogic,
+      setPendingBatch: paneLogic.setGridPaginationPendingResultBatch,
+      errorHandling: params.errorHandling,
+    },
     inputs: {
       detectedBatch,
       activeBatch,

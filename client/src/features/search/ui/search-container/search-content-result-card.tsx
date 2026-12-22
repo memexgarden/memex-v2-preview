@@ -25,10 +25,9 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import type { EditorConfirmEditOptions } from "@/features/dashboard/editor-command-types";
-import type { DashboardViewType } from "@/features/dashboard/utils/get-dashboard-view-state";
-import type { MemexEditorRef } from "@/features/editor/ui";
-import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
+import type { DashboardViewType } from "@/features/dashboard/types";
+import type { MemexEditorRef } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
@@ -40,7 +39,7 @@ export type SearchContentResultCardProps = ResultCardDataProps & {
   UniversalResultCardComponent: LoadedUniversalResultCardComponent;
   services: ExtUIContextType["services"];
   bgModules: ExtUIContextType["bgModules"];
-  globalLogic: ExtUIContextType<ContentScriptGlobalUILogic>["globalLogic"];
+  globalLogic: ExtUIContextType["globalLogic"];
   selectionController: SearchSelectionController;
   entity: SearchResultEntity;
   hydratedEntity?: ContentEntity;
@@ -242,7 +241,11 @@ export const SearchContentResultCard = ({
     : null;
   const { logic: cardViewLogic, state: cardViewState } = useLogic({
     LogicClass: SearchContentResultCardViewLogic,
-    deps: { annotationLogic: logic, bgModules },
+    deps: {
+      openAnnotationEditor: logic.startEditingAnnotation,
+      saveAnnotation: logic.saveEditedAnnotation,
+      bgModules,
+    },
     inputs: {
       contentEntityId: contentEntity.id,
       isAnnotation: contentEntity.type === "annotation",

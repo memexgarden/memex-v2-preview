@@ -12,7 +12,6 @@ import {
   getEffectiveSearchResultEntityForHeight,
 } from "./search-result-height-estimates";
 import type {
-  SearchResultsGridPaginationBatch,
   SearchResultsListItem,
   SearchResultsVirtualResultItem,
 } from "./search-result-types";
@@ -241,8 +240,7 @@ export const useSearchResultsPaneVirtualLayout = ({
     loadState,
     loadMoreState,
     shouldWaitForInitialVirtualResultMeasurements,
-    pendingBatch:
-      paneState.gridPaginationPendingResultBatch as SearchResultsGridPaginationBatch | null,
+    pendingBatch: paneState.gridPaginationPendingResultBatch,
     gridPaginationSkeletonCount: SEARCH_RESULT_LOADING_GRID_CARD_SPECS.length,
     navigationIndexByResultId,
     navigationScrollRequest,

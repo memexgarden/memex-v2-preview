@@ -25,7 +25,12 @@ export const useGridColumnDropdown = ({
 }: UseGridColumnDropdownInputs) => {
   const { logic: gridColumnDropdownLogic } = useLogic({
     LogicClass: SearchGridColumnDropdownLogic,
-    deps: { viewLogic: innerViewLogic, searchLogic: logic },
+    deps: {
+      dropdown: innerViewLogic,
+      gridColumnAnchor: innerViewLogic.gridColumnAnchor,
+      setIsGridColumnDropdownOpen: innerViewLogic.setIsGridColumnDropdownOpen,
+      setViewMode: logic.setViewMode,
+    },
     inputs: {
       viewMode: state.viewMode,
       isDropdownAvailable: shouldShowDashboardViewModeToggle,

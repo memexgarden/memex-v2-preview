@@ -1,15 +1,12 @@
-import type { SearchLogic } from "./logic";
 import { Logic } from "@app/common/features/core/logic/logic";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
+import type { DomHost } from "@/features/core/logic/dom-host";
 import type { ExtDependencies } from "@/types";
 import {
   getLoadedGridCardHeightModel,
   loadGridCardHeightModel,
 } from "./prepaint-text-height";
-import type {
-  SearchResultsGridPaginationBatch,
-  SearchResultsPaneViewLogic,
-} from "./search-results-pane-view-logic";
-import type { SearchComponentInnerViewLogic } from "./search-component-inner-view-logic";
+import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 
 type SearchGridColumnDropdownInputs = {
   viewMode: "list" | "grid";
@@ -18,30 +15,28 @@ type SearchGridColumnDropdownInputs = {
   flushSync: (update: () => void) => void;
 };
 
+interface SearchGridColumnDropdownDependencies {
+  /** Whether the dropdown is open, read at the time of each event. */
+  dropdown: Pick<
+    LogicStateStore<{ isGridColumnDropdownOpen: boolean }>,
+    "state"
+  >;
+  gridColumnAnchor: Pick<DomHost<HTMLButtonElement>, "getElement">;
+  setIsGridColumnDropdownOpen: (isOpen: boolean) => void;
+  setViewMode: (viewMode: "list" | "grid") => void;
+  initialInputs: SearchGridColumnDropdownInputs;
+}
+
 /** Opens and closes the grid column dropdown of the dashboard view-mode toggle. */
 export class SearchGridColumnDropdownLogic extends Logic<
-  {
-    viewLogic: Pick<
-      SearchComponentInnerViewLogic,
-      "gridColumnAnchor" | "state" | "setIsGridColumnDropdownOpen"
-    >;
-    searchLogic: Pick<SearchLogic, "setViewMode">;
-    initialInputs: SearchGridColumnDropdownInputs;
-  },
+  SearchGridColumnDropdownDependencies,
   Record<never, never>
 > {
   private closeTimer: number | null = null;
   private hasHoveredDropdown = false;
   private isGridModeButtonHovered = false;
 
-  constructor(deps: {
-    viewLogic: Pick<
-      SearchComponentInnerViewLogic,
-      "gridColumnAnchor" | "state" | "setIsGridColumnDropdownOpen"
-    >;
-    searchLogic: Pick<SearchLogic, "setViewMode">;
-    initialInputs: SearchGridColumnDropdownInputs;
-  }) {
+  constructor(deps: SearchGridColumnDropdownDependencies) {
     super({ deps, initialState: {} });
   }
 
@@ -75,7 +70,7 @@ export class SearchGridColumnDropdownLogic extends Logic<
   close = (): void => {
     this.clearCloseTimer();
     this.hasHoveredDropdown = false;
-    this.deps.viewLogic.setIsGridColumnDropdownOpen(false);
+    this.deps.setIsGridColumnDropdownOpen(false);
   };
 
   private scheduleClose(): void {
@@ -93,7 +88,7 @@ export class SearchGridColumnDropdownLogic extends Logic<
     if (!(target instanceof Element)) {
       return;
     }
-    const gridButton = this.deps.viewLogic.gridColumnAnchor.getElement();
+    const gridButton = this.deps.gridColumnAnchor.getElement();
     if (gridButton != null && gridButton.contains(target)) {
       this.clearCloseTimer();
       return;
@@ -112,7 +107,7 @@ export class SearchGridColumnDropdownLogic extends Logic<
     this.isGridModeButtonHovered = true;
     this.clearCloseTimer();
     if (this.currentInputs.viewMode === "grid") {
-      this.deps.viewLogic.setIsGridColumnDropdownOpen(true);
+      this.deps.setIsGridColumnDropdownOpen(true);
     }
   };
 
@@ -120,7 +115,7 @@ export class SearchGridColumnDropdownLogic extends Logic<
     this.isGridModeButtonHovered = false;
     if (
       this.currentInputs.viewMode === "grid" &&
-      this.deps.viewLogic.state.isGridColumnDropdownOpen
+      this.deps.dropdown.state.isGridColumnDropdownOpen
     ) {
       this.scheduleClose();
     }
@@ -129,12 +124,12 @@ export class SearchGridColumnDropdownLogic extends Logic<
   handleGridModeButtonClick = (): void => {
     if (this.currentInputs.viewMode === "grid") {
       this.currentInputs.flushSync(this.close);
-      this.deps.searchLogic.setViewMode("list");
+      this.deps.setViewMode("list");
       return;
     }
-    this.deps.searchLogic.setViewMode("grid");
+    this.deps.setViewMode("grid");
     if (this.isGridModeButtonHovered) {
-      this.deps.viewLogic.setIsGridColumnDropdownOpen(true);
+      this.deps.setIsGridColumnDropdownOpen(true);
     }
   };
 }
@@ -151,6 +146,19 @@ type SearchGridPaginationBatchInputs = {
 
 const IDLE_WARM_TIMEOUT_MS = 300;
 
+interface SearchGridPaginationBatchDependencies {
+  /** The batch that the pane holds back now. */
+  pane: Pick<
+    LogicStateStore<{
+      gridPaginationPendingResultBatch: SearchResultsGridPaginationBatch | null;
+    }>,
+    "state"
+  >;
+  setPendingBatch: (batch: SearchResultsGridPaginationBatch | null) => void;
+  errorHandling?: ExtDependencies["bgModules"]["errorHandling"];
+  initialInputs: SearchGridPaginationBatchInputs;
+}
+
 /**
  * Remembers the batch of grid results that a load-more appended, so the pane
  * can hold it back only when items still require DOM measurement. Also
@@ -158,28 +166,14 @@ const IDLE_WARM_TIMEOUT_MS = 300;
  * caches for upcoming items while the main thread is idle.
  */
 export class SearchGridPaginationBatchLogic extends Logic<
-  {
-    paneLogic: Pick<
-      SearchResultsPaneViewLogic,
-      "state" | "setGridPaginationPendingResultBatch"
-    >;
-    errorHandling?: ExtDependencies["bgModules"]["errorHandling"];
-    initialInputs: SearchGridPaginationBatchInputs;
-  },
+  SearchGridPaginationBatchDependencies,
   {
     isHeightModelReady: boolean;
   }
 > {
   private cancelPendingIdleWarm: (() => void) | null = null;
 
-  constructor(deps: {
-    paneLogic: Pick<
-      SearchResultsPaneViewLogic,
-      "state" | "setGridPaginationPendingResultBatch"
-    >;
-    errorHandling?: ExtDependencies["bgModules"]["errorHandling"];
-    initialInputs: SearchGridPaginationBatchInputs;
-  }) {
+  constructor(deps: SearchGridPaginationBatchDependencies) {
     super({
       deps,
       initialState: {
@@ -277,7 +271,7 @@ export class SearchGridPaginationBatchLogic extends Logic<
   }
 
   private get pendingBatch(): SearchResultsGridPaginationBatch | null {
-    return this.deps.paneLogic.state.gridPaginationPendingResultBatch;
+    return this.deps.pane.state.gridPaginationPendingResultBatch;
   }
 
   private doesBatchMatchResults(
@@ -296,7 +290,7 @@ export class SearchGridPaginationBatchLogic extends Logic<
     if (detectedBatch != null) {
       if (!shouldHoldActiveBatch) {
         if (current != null) {
-          this.deps.paneLogic.setGridPaginationPendingResultBatch(null);
+          this.deps.setPendingBatch(null);
         }
         return;
       }
@@ -306,13 +300,13 @@ export class SearchGridPaginationBatchLogic extends Logic<
       ) {
         return;
       }
-      this.deps.paneLogic.setGridPaginationPendingResultBatch(detectedBatch);
+      this.deps.setPendingBatch(detectedBatch);
       return;
     }
     if (current == null || this.doesBatchMatchResults(current)) {
       return;
     }
-    this.deps.paneLogic.setGridPaginationPendingResultBatch(null);
+    this.deps.setPendingBatch(null);
   }
 
   private releaseActiveBatch(): void {
@@ -325,7 +319,7 @@ export class SearchGridPaginationBatchLogic extends Logic<
       current?.batchKey === activeBatch.batchKey &&
       current.startIndex === activeBatch.startIndex
     ) {
-      this.deps.paneLogic.setGridPaginationPendingResultBatch(null);
+      this.deps.setPendingBatch(null);
     }
   }
 }
