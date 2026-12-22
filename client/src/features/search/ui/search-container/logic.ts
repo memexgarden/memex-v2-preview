@@ -3,10 +3,7 @@ import { SearchFilterFoldingLogic } from "./filter-folding-logic";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
-import {
-  ContentEntity,
-  FailedUrlInboxEntry,
-} from "@app/common/features/page-interactions/types";
+import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
 import { applyDashboardUrlImportEvent } from "./pending-search-entry-results";
@@ -18,7 +15,6 @@ import {
   getDashboardLoadBenchmark,
   timeDashboardLoad,
 } from "@/utils/dashboard-load-benchmark";
-import { parsePersistedGridColumnCount } from "./grid-layout";
 export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
   SEARCH_RESULTS_GRID_GAP_PX,
@@ -31,7 +27,6 @@ export {
   clampSearchResultsGridColumnCount,
   type SearchResultsGridLayout,
 } from "./grid-layout";
-import { type DashboardSearchStateCache } from "@/features/dashboard/state-cache";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage";
 import { SearchPerformanceTracker } from "./search-performance-tracker";
 import {
@@ -42,7 +37,6 @@ import {
 import type {
   SearchLogicEvents,
   SearchLogicState,
-  SearchFilterSearchMode,
   SearchNotesViewState,
   SearchLogicProps,
 } from "./search-logic-types";
@@ -52,10 +46,6 @@ import {
 } from "./search-logic-constants";
 import { getSearchEntityTitle } from "../../utils/search-result-entities";
 import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
-import {
-  isResultCardViewMode,
-  isDashboardFilterSidebarMode,
-} from "../../utils/search-initial-filter-state";
 import { shouldRefreshSearchInputs } from "../../utils/search-input-refresh";
 import {
   createInitialSearchState,
@@ -96,6 +86,7 @@ import { createSearchDashboardViews } from "./search-dashboard-views";
 import { createSearchQuerySubmission } from "./search-query-submission";
 import { createSearchStreamedSearch } from "./search-streamed-search";
 import { createSearchContentLoading } from "./search-content-loading";
+import { createSearchInitialUiState } from "./search-initial-ui-state";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -324,7 +315,7 @@ export class SearchLogic extends Logic<
     loadContent: (...args) => this.loadContent(...args),
     selection: () => this.selection,
     applyDashboardSearchCacheOverrides: (...args) =>
-      this.applyDashboardSearchCacheOverrides(...args),
+      this.initialLoad.applyDashboardSearchCacheOverrides(...args),
     filterUpdates: () => this.filterUpdates,
   });
   private readonly query = createSearchQuerySubmission({
@@ -363,7 +354,17 @@ export class SearchLogic extends Logic<
     scoped: () => this.scoped,
     postInitial: () => this.postInitial,
     streamed: () => this.streamed,
-    applyEntityEvent: (...args) => this.applyEntityEvent(...args),
+    applyEntityEvent: (...args) => this.initialLoad.applyEntityEvent(...args),
+  });
+  private readonly initialLoad = createSearchInitialUiState({
+    ...this.core,
+    runtime: this.runtime,
+    filterUpdates: () => this.filterUpdates,
+    persist: () => this.persist,
+    merges: () => this.merges,
+    mutations: () => this.mutations,
+    container: () => this.container,
+    streams: () => this.streams,
   });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
@@ -822,241 +823,6 @@ export class SearchLogic extends Logic<
   setDomainFilterQuery = this.filterOptions.setDomainFilterQuery;
   toggleDomainFilter = this.filterOptions.toggleDomainFilter;
 
-  private async applyDashboardSearchCacheOverrides(
-    dashboardSearchState: DashboardSearchStateCache,
-    options: { searchMode?: SearchFilterSearchMode } = {},
-  ): Promise<void> {
-    const query = dashboardSearchState.query;
-    const isVectorSearchRequired =
-      dashboardSearchState.searchMode === "hybrid" && query.trim() !== "";
-
-    this.setState({
-      searchMode: dashboardSearchState.searchMode,
-      searchDepthMode: "thorough",
-    });
-    await this.filterUpdates.applySearchFilterUpdates(
-      {
-        query,
-        draftQuery: query,
-        selectedIndex: undefined,
-        isVectorSearchRequired,
-        startDate: dashboardSearchState.filters.startDate,
-        endDate: dashboardSearchState.filters.endDate,
-        relativeTimeRange: dashboardSearchState.filters.relativeTimeRange,
-        contentTypes: dashboardSearchState.filters.contentTypes,
-        excludedContentTypes: dashboardSearchState.filters.excludedContentTypes,
-        selectedTagIds: dashboardSearchState.filters.selectedTagIds,
-        tagFilterMode: dashboardSearchState.filters.tagFilterMode,
-      },
-      {
-        searchMode: options.searchMode,
-      },
-    );
-  }
-
-  private async loadInitialUiState(): Promise<boolean> {
-    const signal = this.signal;
-    let didInitialize = false;
-    await this.executeTask("initLoad", async () => {
-      try {
-        const shouldForceClosedOnMobileDashboard =
-          this.currentInputs.displayContext === "dashboard" &&
-          this.currentInputs.dashboardViewType === "mobilePhone";
-        const [
-          _selectionInit,
-          isFiltersOpen,
-          persistedDashboardViewMode,
-          persistedGridMaxColumnCount,
-          persistedDashboardFilterSidebarMode,
-          persistedSelectedContentIds,
-        ] = await Promise.all([
-          this.currentInputs.selectionController?.initializeFromStorage() ??
-            Promise.resolve(),
-          this.currentInputs.displayContext === "dashboard"
-            ? Promise.resolve(
-                this.currentInputs.initialDashboardFilterSidebarState?.isOpen,
-              )
-            : this.deps.bgModules.settings.getLocalSetting(
-                "isSearchFiltersOpen",
-              ),
-          this.persist.shouldPersistDashboardResultViewMode()
-            ? this.deps.bgModules.dashboard.getPersistedValue(
-                DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
-              )
-            : Promise.resolve(null),
-          this.deps.bgModules.searchPersistence.getGridMaxColumnCount(),
-          this.currentInputs.displayContext === "dashboard"
-            ? Promise.resolve(
-                this.currentInputs.initialDashboardFilterSidebarState?.mode,
-              )
-            : Promise.resolve(null),
-          !this.currentInputs.selectionController
-            ? this.deps.bgModules.searchPersistence.getSelectedContentIds()
-            : Promise.resolve(null),
-        ]);
-        if (signal.aborted) {
-          return;
-        }
-
-        if (
-          !this.currentInputs.selectionController &&
-          Array.isArray(persistedSelectedContentIds)
-        ) {
-          this.setState({
-            selectedContentIds: persistedSelectedContentIds,
-          });
-        }
-
-        if (
-          !shouldForceClosedOnMobileDashboard &&
-          typeof isFiltersOpen === "boolean"
-        ) {
-          this.filterUpdates.notifyFiltersOpenChange(isFiltersOpen);
-          this.setState({ isFiltersOpen });
-        }
-
-        if (
-          this.currentInputs.displayContext === "dashboard" &&
-          this.currentInputs.persistDashboardViewMode !== false &&
-          isResultCardViewMode(persistedDashboardViewMode)
-        ) {
-          this.setState({
-            viewMode: persistedDashboardViewMode,
-          });
-        }
-
-        const gridMaxColumnCount = parsePersistedGridColumnCount(
-          persistedGridMaxColumnCount,
-        );
-        if (
-          gridMaxColumnCount != null &&
-          gridMaxColumnCount !== this.state.gridMaxColumnCount
-        ) {
-          this.setState({ gridMaxColumnCount });
-          // The dashboard's copy was missing or out of date, so the
-          // next first render takes this one.
-          if (
-            this.currentInputs.displayContext === "dashboard" &&
-            this.currentInputs.persistDashboardViewMode !== false &&
-            this.currentInputs.initialDashboardSearchState != null
-          ) {
-            this.persist.persistDashboardGridMaxColumnCount(gridMaxColumnCount);
-          }
-        }
-
-        if (this.currentInputs.displayContext === "dashboard") {
-          this.setState({
-            dashboardFilterSidebarMode: isDashboardFilterSidebarMode(
-              persistedDashboardFilterSidebarMode,
-            )
-              ? persistedDashboardFilterSidebarMode
-              : "locked",
-          });
-        }
-        didInitialize = true;
-      } catch (error) {
-        if (signal.aborted) {
-          return;
-        }
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-initial-preferences-load-failed",
-            errorClass: "yellow",
-          },
-        });
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not load your search preferences.",
-        });
-        throw error;
-      }
-    });
-    return didInitialize && !signal.aborted;
-  }
-
-  /**
-   * Loads the note presence of the shown results that changed on another
-   * touchpoint or on the server. Without ids every shown result reloads,
-   * its entity included; with ids the global logic already reloads those.
-   */
-  private refreshResultsChangedElsewhere(entityIds: Set<string> | null): void {
-    const signal = this.signal;
-    const results = this.state.filteredResults.filter(
-      (result) =>
-        !result.isFake && (entityIds == null || entityIds.has(result.id)),
-    );
-    if (results.length === 0) {
-      return;
-    }
-    const searchId = this.runtime.latestSearchId;
-    void Promise.all([
-      this.deps.bgModules.search.loadSearchResultNotePresence({
-        results,
-      }),
-      entityIds == null
-        ? this.deps.globalLogic.refreshContentEntities(
-            results.map((result) => result.id),
-          )
-        : undefined,
-    ])
-      .then(([notePresence]) => {
-        if (signal.aborted || searchId !== this.runtime.latestSearchId) {
-          return;
-        }
-        this.setState({
-          searchResultNotePresenceByContentEntityId: {
-            ...this.state.searchResultNotePresenceByContentEntityId,
-            ...notePresence,
-          },
-        });
-      })
-      .catch((error: unknown) => {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-results:refresh-changed-elsewhere",
-            errorClass: "yellow",
-          },
-        });
-      });
-  }
-
-  private applyEntityEvent = (event: {
-    type: "entityCreated" | "entityUpdated";
-    entity: ContentEntity;
-  }): void => {
-    if (event.type === "entityCreated") {
-      const shouldMergePendingPdfImport =
-        this.currentInputs.displayContext === "dashboard" &&
-        event.entity.type === "pdf" &&
-        this.state.filteredResults.some(
-          (result) =>
-            result.fakeType === "pending-pdf-import" &&
-            result.pendingPdfImport?.status === "uploading",
-        );
-      const nextResults = shouldMergePendingPdfImport
-        ? this.merges.mergeUpdatedEntityIntoResults(event.entity)
-        : this.merges.mergeCreatedEntityIntoResults(event.entity);
-      if (nextResults !== this.state.filteredResults) {
-        this.setState({ filteredResults: nextResults });
-      }
-      this.mutations.removePendingSearchEntriesForResultIds(
-        nextResults.map((result) => result.id),
-      );
-    } else {
-      const nextResults = this.merges.mergeUpdatedEntityIntoResults(
-        event.entity,
-      );
-      if (nextResults !== this.state.filteredResults) {
-        this.setState({ filteredResults: nextResults });
-      }
-    }
-  };
-
   protected async onInitialize(): Promise<void> {
     const signal = this.signal;
     if (this.runtime.summaryRequestOwner !== signal) {
@@ -1103,11 +869,13 @@ export class SearchLogic extends Logic<
     // Register saves before that work so a failure cannot leave the list unsubscribed.
     this.listen(this.currentInputs.events, (event) => {
       if (event.type === "contentEntitiesChanged") {
-        this.refreshResultsChangedElsewhere(new Set(event.entityIds));
+        this.initialLoad.refreshResultsChangedElsewhere(
+          new Set(event.entityIds),
+        );
         return;
       }
       if (event.type === "contentEntitiesResyncRequired") {
-        this.refreshResultsChangedElsewhere(null);
+        this.initialLoad.refreshResultsChangedElsewhere(null);
         return;
       }
       // A replayed save leaves its failed save in a new state, which
@@ -1123,7 +891,7 @@ export class SearchLogic extends Logic<
       }
 
       this.runtime.pendingEntityEvents?.push(event);
-      this.applyEntityEvent(event);
+      this.initialLoad.applyEntityEvent(event);
     });
     this.runtime.inputsReady = true;
 
@@ -1175,7 +943,7 @@ export class SearchLogic extends Logic<
     });
     const initialUiStateLoad = timeDashboardLoad(
       "search-logic:init-ui-state",
-      () => this.loadInitialUiState(),
+      () => this.initialLoad.loadInitialUiState(),
     );
 
     const [, didInitializeUiState] = await Promise.all([
@@ -1579,33 +1347,8 @@ export class SearchLogic extends Logic<
   selectResultEntity = this.view.selectResultEntity;
   setContainerWidth = this.container.setContainerWidth;
   setObservedContainerElement = this.container.setObservedContainerElement;
-
-  protected async onCleanup(): Promise<void> {
-    this.runtime.inputsReady = false;
-    this.deps.globalLogic.releaseDeferredBootBundle?.();
-    this.runtime.pendingExternalAgentRequest?.window?.close();
-    this.runtime.pendingExternalAgentRequest = null;
-    // Invalidate callbacks that are waiting for a paint or a background
-    // response before disposing this logic instance.
-    this.runtime.latestFilterSidebarSearchRequestId += 1;
-    this.runtime.latestNamedEntityFilterSearchRequestId += 1;
-    this.runtime.latestWebDomainFilterSearchRequestId += 1;
-    if (this.runtime.pendingTimeRangeSearchTimeout != null) {
-      window.clearTimeout(this.runtime.pendingTimeRangeSearchTimeout);
-      this.runtime.pendingTimeRangeSearchTimeout = null;
-    }
-    if (this.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-      window.clearTimeout(this.runtime.pendingNamedEntityFilterSearchTimeout);
-      this.runtime.pendingNamedEntityFilterSearchTimeout = null;
-    }
-    if (this.runtime.pendingWebDomainFilterSearchTimeout != null) {
-      window.clearTimeout(this.runtime.pendingWebDomainFilterSearchTimeout);
-      this.runtime.pendingWebDomainFilterSearchTimeout = null;
-    }
-    this.container.clearPendingContainerWidthUpdate();
-    this.runtime.unobserveContainerResize?.();
-    this.runtime.unobserveContainerResize = null;
-    await this.streams.abortActiveSearchStreams();
+  protected onCleanup(): Promise<void> {
+    return this.initialLoad.onCleanup();
   }
   recordUrlIngestionFailure(params: {
     url: string;
