@@ -14,6 +14,7 @@ import type {
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import type { AIChatLogicProps } from "../ai-chat-logic-types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
@@ -180,6 +181,8 @@ export async function setupChatStreamLifecycleTest(options?: {
     list?: () => Promise<SharedLibraryEntryLinkListItem[]>;
     ensure?: (contentId: string) => Promise<SharedLibraryEntryLinkListItem>;
   };
+  /** Inputs that replace the default inputs of the Logic. */
+  initialInputs?: Partial<AIChatLogicProps>;
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -458,6 +461,7 @@ export async function setupChatStreamLifecycleTest(options?: {
       displayContext: "dashboard",
       hasUser: true,
       hasAuthSession: true,
+      ...options?.initialInputs,
     },
   });
   await logic.initialize();
