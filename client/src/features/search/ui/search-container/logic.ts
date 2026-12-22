@@ -257,6 +257,7 @@ import { createSearchContainerWidth } from "./search-container-width";
 import { createSearchViewSettings } from "./search-view-settings";
 import { createSearchRelatedContent } from "./search-related-content";
 import { createSearchResultProcessing } from "./search-result-processing";
+import { createSearchScopedContentSet } from "./search-scoped-content-set";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -354,6 +355,12 @@ export class SearchLogic extends Logic<
     ...this.core,
     runtime: this.runtime,
     related: () => this.related,
+  });
+  private readonly scoped = createSearchScopedContentSet({
+    ...this.core,
+    runtime: this.runtime,
+    results: () => this.results,
+    loadContent: (...args) => this.loadContent(...args),
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -4312,172 +4319,8 @@ export class SearchLogic extends Logic<
       this.state.selectedContentIds,
     );
   }
-
-  private getScopedContentEntitySetResults(): ContentEntity[] {
-    return getScopedContentEntitySetCacheSnapshot(
-      { ...this.deps, ...this.currentInputs },
-      {
-        contentTypes: this.state.contentTypes,
-        excludedContentTypes: this.state.excludedContentTypes,
-        selectedTagIds: this.state.selectedTagIds,
-        tagFilterMode: this.state.tagFilterMode,
-        startDate: this.state.startDate,
-        endDate: this.state.endDate,
-        sortBy: this.state.sortBy,
-      },
-    ).entities;
-  }
-
-  private async loadScopedContentEntitySetFromCache(params: {
-    searchId: number;
-    offset: number;
-    mode: "replace" | "append";
-  }): Promise<void> {
-    const results = this.getScopedContentEntitySetResults();
-    const page = results.slice(
-      params.offset,
-      params.offset + DEFAULT_SEARCH_LIMIT,
-    );
-    const processed = this.results.processSearchResults(
-      page,
-      "",
-      params.searchId,
-    );
-    if (!processed || params.searchId !== this.runtime.latestSearchId) {
-      return;
-    }
-    const scopedReferences = getScopedContentEntityReferencesFromCache(
-      { ...this.deps, ...this.currentInputs },
-      page,
-    );
-
-    if (params.mode === "replace") {
-      this.setState({
-        filteredResults: processed.results,
-        snippets: processed.snippets,
-        selectedIndex: undefined,
-        canLoadMore: results.length > params.offset + page.length,
-        loadState: "success",
-        loadMoreState: "pristine",
-        annotationHydrationState: scopedReferences.hasAllReferences
-          ? "success"
-          : "partial-error",
-        searchResultReferencesByContentEntityId:
-          scopedReferences.referencesByContentEntityId,
-        errorMessage: null,
-      });
-      this.results.hydrateSearchResultOptionalData({
-        results: processed.results,
-        searchId: params.searchId,
-      });
-      return;
-    }
-
-    this.setState({
-      filteredResults: [...this.state.filteredResults, ...processed.results],
-      snippets: {
-        ...this.state.snippets,
-        ...processed.snippets,
-      },
-      canLoadMore: results.length > params.offset + page.length,
-      loadMoreState: "success",
-      annotationHydrationState: scopedReferences.hasAllReferences
-        ? this.state.annotationHydrationState
-        : "partial-error",
-      searchResultReferencesByContentEntityId: {
-        ...this.state.searchResultReferencesByContentEntityId,
-        ...scopedReferences.referencesByContentEntityId,
-      },
-    });
-    this.results.hydrateSearchResultOptionalData({
-      results: processed.results,
-      searchId: params.searchId,
-    });
-  }
-
-  patchScopedContentEntitySetFromCache = async (): Promise<void> => {
-    const contentEntitySet = this.currentInputs.contentEntitySet;
-    const scopedContentEntityIds = contentEntitySet?.ids;
-    if (
-      !contentEntitySet ||
-      !scopedContentEntityIds ||
-      contentEntitySet.updateMode !== "patch" ||
-      this.state.query.trim().length > 0
-    ) {
-      return;
-    }
-
-    if (
-      this.state.filteredResults.length === 0 &&
-      this.state.loadState !== "success"
-    ) {
-      await this.loadContent();
-      return;
-    }
-
-    if (scopedContentEntityIds.length === 0) {
-      if (
-        this.currentInputs.contentEntitySetLoadState === "running" ||
-        this.currentInputs.contentEntitySetLoadState === "pristine"
-      ) {
-        if (this.state.filteredResults.length > 0) {
-          return;
-        }
-        this.setState({
-          loadState: "running",
-          loadMoreState: "pristine",
-          errorMessage: null,
-        });
-        return;
-      }
-
-      this.setState({
-        filteredResults: [],
-        snippets: {},
-        selectedIndex: undefined,
-        canLoadMore: false,
-        loadState:
-          this.currentInputs.contentEntitySetLoadState === "error"
-            ? "error"
-            : "success",
-        loadMoreState: "pristine",
-        annotationHydrationState:
-          this.currentInputs.contentEntitySetLoadState === "error"
-            ? "idle"
-            : "success",
-        searchResultReferencesByContentEntityId: {},
-        errorMessage: null,
-      });
-      return;
-    }
-
-    const snapshot = getScopedContentEntitySetCacheSnapshot(
-      { ...this.deps, ...this.currentInputs },
-      {
-        contentTypes: this.state.contentTypes,
-        excludedContentTypes: this.state.excludedContentTypes,
-        selectedTagIds: this.state.selectedTagIds,
-        tagFilterMode: this.state.tagFilterMode,
-        startDate: this.state.startDate,
-        endDate: this.state.endDate,
-        sortBy: this.state.sortBy,
-      },
-    );
-
-    if (
-      snapshot.entities.length === 0 &&
-      !snapshot.hasAllEntities &&
-      this.state.filteredResults.length > 0
-    ) {
-      return;
-    }
-
-    await this.loadScopedContentEntitySetFromCache({
-      searchId: ++this.runtime.latestSearchId,
-      offset: 0,
-      mode: "replace",
-    });
-  };
+  patchScopedContentEntitySetFromCache =
+    this.scoped.patchScopedContentEntitySetFromCache;
 
   /**
    * `reuseSearchSession` marks a search that only changes the filters of
@@ -4585,7 +4428,7 @@ export class SearchLogic extends Logic<
             activeSearchNextOffset: undefined,
             errorMessage: null,
           });
-          await this.loadScopedContentEntitySetFromCache({
+          await this.scoped.loadScopedContentEntitySetFromCache({
             searchId,
             offset: 0,
             mode: "replace",
@@ -4648,7 +4491,7 @@ export class SearchLogic extends Logic<
         query.length === 0 &&
         this.state.selectedDomains.length === 0
       ) {
-        await this.loadScopedContentEntitySetFromCache({
+        await this.scoped.loadScopedContentEntitySetFromCache({
           searchId,
           offset: 0,
           mode: "replace",
@@ -4778,7 +4621,7 @@ export class SearchLogic extends Logic<
         query.length === 0 &&
         this.state.selectedDomains.length === 0
       ) {
-        await this.loadScopedContentEntitySetFromCache({
+        await this.scoped.loadScopedContentEntitySetFromCache({
           searchId,
           offset: this.state.filteredResults.length,
           mode: "append",
