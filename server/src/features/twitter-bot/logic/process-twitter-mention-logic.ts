@@ -8,7 +8,6 @@ import {
 import type {
   ProcessTwitterMentionDeps,
   TwitterBotMentionLogicDeps,
-  TwitterBotMentionWorkflows,
 } from "./types";
 import { isStaleProcessingMention } from "../utils/is-stale-processing-mention";
 import { schedulePostReplyFinalization } from "../utils/schedule-post-reply-finalization";
@@ -23,21 +22,18 @@ import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import { hasReadyYoutubeMediaReference } from "../utils/process-twitter-mention-helpers";
 import { normalizeString } from "../utils/normalize-string";
 import {
-  canSaveReplyContentEntity,
   ensureMentionTweetEntity,
   loadMentionTweetEntity,
   loadMentionTweetEntityByExternalId,
   saveReplyContentEntity,
-  startFirstMentionTargetTweetFastPath,
 } from "../utils/twitter-mention-content-entities";
 import { replyToAnnotateMention } from "../utils/twitter-mention-annotate-reply";
 import { normalizeErrorMessage } from "../utils/twitter-mention-error-message";
+import { replyToFirstMention } from "../utils/twitter-mention-first-reply";
+import { replyToIgnoredMention } from "../utils/twitter-mention-ignored-reply";
 import { createMentionReplyTiming } from "../utils/twitter-mention-reply-timing";
 import { buildAndPostTranscriptSourceThreads } from "../utils/twitter-mention-reply-threads";
-import {
-  attachTargetTweetContentEntityToUserWithRetry,
-  ensureValidUserLibraryId,
-} from "../utils/twitter-mention-library-entries";
+import { ensureValidUserLibraryId } from "../utils/twitter-mention-library-entries";
 import {
   createMentionRowFromPayload,
   getMentionShortCircuitResult,
@@ -45,14 +41,9 @@ import {
   resetStaleProcessingMention,
   tryClaimMentionForProcessing,
   updateMentionRow,
-  upsertMentionRow,
-  upsertRecoveredMentionRow,
 } from "../utils/twitter-mention-rows";
 import { getMissingTranscriptFailureReason } from "../utils/twitter-mention-media-status";
-import {
-  buildDashboardFooter,
-  getIgnoredIntentUsageReply,
-} from "../utils/twitter-mention-reply-text";
+import { buildDashboardFooter } from "../utils/twitter-mention-reply-text";
 
 async function ensureMentionAuthorTwitterProfileEntity(params: {
   deps: ProcessTwitterMentionDeps;
@@ -79,208 +70,6 @@ async function ensureMentionAuthorTwitterProfileEntity(params: {
     },
     params.userId,
   );
-}
-
-async function resolveFirstMentionRowForFinalization(params: {
-  deps: ProcessTwitterMentionDeps;
-  tweetId: string;
-  fallbackMentionRow: TwitterBotMentionRow;
-  mentionText: string;
-  inReplyToTweetId: string;
-  mentionTwitterUserId: string | null;
-  mentionTwitterHandle: string | null;
-  updates: Parameters<typeof updateMentionRow>[2];
-}): Promise<TwitterBotMentionRow> {
-  const currentMentionRow = await loadMentionRow(params.tweetId, params.deps);
-  if (currentMentionRow) {
-    if (currentMentionRow.id !== params.fallbackMentionRow.id) {
-      await updateMentionRow(currentMentionRow.id, params.deps, params.updates);
-    }
-    return currentMentionRow;
-  }
-
-  if (!params.mentionTwitterUserId || !params.mentionTwitterHandle) {
-    return params.fallbackMentionRow;
-  }
-
-  // Under heavier integration-test load the mention-row upsert can take
-  // longer to become visible than the happy-path request itself.
-  const retryUntil = Date.now() + 2_000;
-  while (Date.now() < retryUntil) {
-    await upsertMentionRow({
-      deps: params.deps,
-      tweetId: params.tweetId,
-      mentionText: params.mentionText,
-      inReplyToTweetId: params.inReplyToTweetId,
-      userId: null,
-      twitterUserId: params.mentionTwitterUserId,
-      twitterHandle: params.mentionTwitterHandle,
-    });
-
-    const recoveredMentionRow = await loadMentionRow(
-      params.tweetId,
-      params.deps,
-    );
-    if (recoveredMentionRow) {
-      await updateMentionRow(
-        recoveredMentionRow.id,
-        params.deps,
-        params.updates,
-      );
-      return recoveredMentionRow;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-
-  return params.fallbackMentionRow;
-}
-
-async function finalizeFirstMentionReply(params: {
-  deps: ProcessTwitterMentionDeps;
-  tweetId: string;
-  mentionId: string;
-  status: TwitterBotMentionRow["status"];
-  targetContentEntityId?: string | null;
-  replyTweetId?: string | null;
-  replyText?: string | null;
-  replyPostedAt: number;
-  userPromise: Promise<
-    Awaited<ReturnType<TwitterBotMentionWorkflows["getOrCreateUser"]>>
-  >;
-  mentionRecovery?: {
-    mentionText: string;
-    inReplyToTweetId: string;
-    twitterUserId: string;
-    twitterHandle: string;
-    intent?: TwitterBotMentionIntent;
-    replyThreadTweetIds?: string[];
-    failureReason?: string | null;
-  };
-}): Promise<void> {
-  let userReadyAt: number | undefined;
-  let targetLibraryAttachedAt: number | undefined;
-  let replyLibraryAttachedAt: number | undefined;
-  let userInitSucceeded = false;
-  let targetLibraryAttached = false;
-  let replyLibraryAttached = false;
-  let mentionId = params.mentionId;
-  let replyLibraryId: string | null = null;
-
-  let mentionRow = await loadMentionRow(params.tweetId, params.deps);
-  if (
-    !mentionRow &&
-    params.mentionRecovery?.mentionText &&
-    params.mentionRecovery?.twitterUserId &&
-    params.mentionRecovery?.twitterHandle
-  ) {
-    await upsertMentionRow({
-      deps: params.deps,
-      tweetId: params.tweetId,
-      mentionText: params.mentionRecovery.mentionText,
-      inReplyToTweetId: params.mentionRecovery.inReplyToTweetId,
-      userId: null,
-      twitterUserId: params.mentionRecovery.twitterUserId,
-      twitterHandle: params.mentionRecovery.twitterHandle,
-    });
-
-    mentionRow = await loadMentionRow(params.tweetId, params.deps);
-    if (mentionRow) {
-      await updateMentionRow(mentionRow.id, params.deps, {
-        intent: params.mentionRecovery.intent,
-        status: params.status,
-        reply_thread_tweet_ids:
-          params.mentionRecovery.replyThreadTweetIds ?? [],
-        failure_reason: params.mentionRecovery.failureReason ?? null,
-      });
-    }
-  }
-  if (mentionRow) {
-    mentionId = mentionRow.id;
-  }
-
-  const user = await params.userPromise;
-  userInitSucceeded = true;
-  userReadyAt = Date.now();
-
-  await updateMentionRow(mentionId, params.deps, {
-    user_id: user.id,
-    status: params.status,
-  });
-
-  let targetLibraryId: string | null = null;
-  if (params.targetContentEntityId) {
-    const targetAttachResult =
-      await attachTargetTweetContentEntityToUserWithRetry({
-        deps: params.deps,
-        userId: user.id,
-        contentEntityId: params.targetContentEntityId,
-      });
-    targetLibraryId = targetAttachResult.libraryId;
-    targetLibraryAttached = true;
-    targetLibraryAttachedAt = Date.now();
-
-    await updateMentionRow(mentionId, params.deps, {
-      user_id: user.id,
-      status: params.status,
-      target_user_library_id: targetLibraryId,
-    });
-  }
-
-  if (params.replyTweetId && params.replyText) {
-    const replySaveResult = await saveReplyContentEntity({
-      deps: params.deps,
-      tweetId: params.replyTweetId,
-      text: params.replyText,
-      userId: user.id,
-    });
-    if (replySaveResult) {
-      replyLibraryAttached = true;
-      replyLibraryAttachedAt = Date.now();
-      replyLibraryId = replySaveResult.libraryId;
-
-      if (targetLibraryId) {
-        await params.deps.storage.pageInteractions.saveUserLibraryReference({
-          userId: user.id,
-          sourceLibraryId: replySaveResult.libraryId,
-          targetLibraryId,
-        });
-      }
-
-      await updateMentionRow(mentionId, params.deps, {
-        user_id: user.id,
-        status: params.status,
-        target_user_library_id: targetLibraryId,
-        reply_user_library_id: replySaveResult.libraryId,
-      });
-    } else if (!canSaveReplyContentEntity(params.replyTweetId)) {
-      replyLibraryAttached = true;
-    }
-  } else {
-    replyLibraryAttached = true;
-  }
-
-  if (params.mentionRecovery) {
-    const recoveredMentionRow = await upsertRecoveredMentionRow({
-      deps: params.deps,
-      tweetId: params.tweetId,
-      mentionText: params.mentionRecovery.mentionText,
-      inReplyToTweetId: params.mentionRecovery.inReplyToTweetId,
-      userId: user.id,
-      twitterUserId: params.mentionRecovery.twitterUserId,
-      twitterHandle: params.mentionRecovery.twitterHandle,
-      intent: params.mentionRecovery.intent,
-      status: params.status,
-      replyThreadTweetIds: params.mentionRecovery.replyThreadTweetIds,
-      failureReason: params.mentionRecovery.failureReason,
-      targetUserLibraryId: targetLibraryId,
-      replyUserLibraryId: replyLibraryId,
-    });
-
-    if (recoveredMentionRow) {
-      mentionId = recoveredMentionRow.id;
-    }
-  }
 }
 
 async function processTwitterMention(
@@ -464,204 +253,36 @@ async function processTwitterMention(
       if (parsedCommand.intent !== "ignored") {
         intent = parsedCommand.intent;
       } else {
-        const shouldReplyWithUsageGuidance = !initialMentionUserId;
-        let ignoredReplyTweetIds: string[] = [];
-        let ignoredMentionUserId = initialMentionUserId;
-
-        if (
-          !mentionRow.user_id &&
-          shouldReplyWithUsageGuidance &&
-          mentionTwitterUserId &&
-          mentionTwitterHandle &&
-          typeof timing.replyPostedAt === "number"
-        ) {
-          const mentionUser = await deps.mentionWorkflows.getOrCreateUser({
-            twitterUserId: mentionTwitterUserId,
-            twitterHandle: mentionTwitterHandle,
-            twitterName: mentionTwitterName,
-          });
-          ignoredMentionUserId = mentionUser.id;
-          const usageReplyText = getIgnoredIntentUsageReply(
-            deps.mentionConfig.botHandle,
-          );
-          const usageReply =
-            await instrumentedDeps.services.twitterBot.createPost({
-              text: usageReplyText,
-              inReplyToTweetId: mentionRow.tweet_id,
-            });
-          ignoredReplyTweetIds = [usageReply.id];
-          schedulePostReplyFinalization(
-            finalizeFirstMentionReply({
-              deps: instrumentedDeps,
-              tweetId,
-              mentionId: mentionRow.id,
-              status: "ignored",
-              replyTweetId: ignoredReplyTweetIds[0] ?? null,
-              replyText: usageReplyText,
-              replyPostedAt: timing.replyPostedAt,
-              userPromise: Promise.resolve(mentionUser),
-              mentionRecovery: {
-                mentionText,
-                inReplyToTweetId: targetTweetId,
-                twitterUserId: mentionTwitterUserId,
-                twitterHandle: mentionTwitterHandle,
-                intent,
-                replyThreadTweetIds: ignoredReplyTweetIds,
-                failureReason: null,
-              },
-            }),
-            {
-              tweetId,
-              mentionId: mentionRow.id,
-              backendSentry: instrumentedDeps.services.backendSentry,
-              backgroundTask: deps.backgroundTask,
-            },
-          );
-        }
-
-        await updateMentionRow(mentionRow.id, instrumentedDeps, {
+        return await replyToIgnoredMention({
+          deps: instrumentedDeps,
+          tweetId,
+          mentionRow,
           intent,
-          status: "ignored",
-          user_id: ignoredMentionUserId,
-          reply_user_library_id: null,
-          reply_thread_tweet_ids: ignoredReplyTweetIds,
-          failure_reason: null,
+          mentionText,
+          targetTweetId,
+          initialMentionUserId,
+          mentionTwitterUserId,
+          mentionTwitterHandle,
+          mentionTwitterName,
+          timing,
         });
-
-        return {
-          processed: true,
-          status: "ignored",
-          ...(ignoredReplyTweetIds.length > 0
-            ? {
-                replyTweetIds: ignoredReplyTweetIds,
-              }
-            : {}),
-        };
       }
     }
 
     if (!initialMentionUserId) {
-      if (!mentionTwitterUserId || !mentionTwitterHandle) {
-        throw new Error(
-          "Missing twitter user identity for first-mention fast path",
-        );
-      }
-
-      const userPromise = deps.mentionWorkflows.getOrCreateUser({
-        twitterUserId: mentionTwitterUserId,
-        twitterHandle: mentionTwitterHandle,
-        twitterName: mentionTwitterName,
-      });
-      const replyFooter = buildDashboardFooter(mentionTwitterHandle);
-      timing.targetTweetSaveStartedAt = Date.now();
-      const targetTweetFastPathPromise = startFirstMentionTargetTweetFastPath({
+      return await replyToFirstMention({
         deps: instrumentedDeps,
-        tweetId: targetTweetId,
-      }).then((targetTweet) => {
-        timing.transcriptAvailableAt = Date.now();
-        return targetTweet;
-      });
-      const [command, fastPathTargetTweet] = await Promise.all([
-        commandPromise,
-        targetTweetFastPathPromise,
-      ]);
-
-      let enrichedTargetTweetEntity = fastPathTargetTweet.enrichedTweetEntity;
-      let transcriptGroups = extractTwitterVideoTranscriptGroups(
-        enrichedTargetTweetEntity.media,
-      );
-      let hasReadyYoutubeMedia = hasReadyYoutubeMediaReference(
-        enrichedTargetTweetEntity.media,
-      );
-
-      if (!transcriptGroups.length && !hasReadyYoutubeMedia) {
-        await updateMentionRow(mentionRow.id, instrumentedDeps, {
-          intent,
-          status: "failed",
-          reply_thread_tweet_ids: [],
-          failure_reason: getMissingTranscriptFailureReason(
-            enrichedTargetTweetEntity.media,
-          ),
-        });
-        return {
-          processed: true,
-          status: "failed",
-        };
-      }
-
-      const { replyTweetIds, firstReplyText } =
-        await buildAndPostTranscriptSourceThreads({
-          deps: instrumentedDeps,
-          mentionTweetId: mentionRow.tweet_id,
-          intent,
-          targetContentEntityId: fastPathTargetTweet.contentEntityId,
-          enrichedTweetEntity: enrichedTargetTweetEntity,
-          transcriptGroups,
-          footer: replyFooter,
-          outputLanguage: command.outputLanguage,
-          billingContext: command.billingContext,
-        });
-      timing.replyGeneratedAt = Date.now();
-      timing.replyPostedAt = Date.now();
-      const replyText = firstReplyText;
-
-      await updateMentionRow(mentionRow.id, instrumentedDeps, {
+        tweetId,
+        mentionRow,
         intent,
-        status: "replied",
-        reply_thread_tweet_ids: replyTweetIds,
-        failure_reason: null,
+        mentionText,
+        targetTweetId,
+        mentionTwitterUserId,
+        mentionTwitterHandle,
+        mentionTwitterName,
+        commandPromise,
+        timing,
       });
-      const mentionRowForFinalization =
-        await resolveFirstMentionRowForFinalization({
-          deps: instrumentedDeps,
-          tweetId,
-          fallbackMentionRow: mentionRow,
-          mentionText,
-          inReplyToTweetId: targetTweetId,
-          mentionTwitterUserId,
-          mentionTwitterHandle,
-          updates: {
-            intent,
-            status: "replied",
-            reply_thread_tweet_ids: replyTweetIds,
-            failure_reason: null,
-          },
-        });
-      if (typeof timing.replyPostedAt === "number") {
-        schedulePostReplyFinalization(
-          finalizeFirstMentionReply({
-            deps: instrumentedDeps,
-            tweetId,
-            mentionId: mentionRowForFinalization.id,
-            status: "replied",
-            targetContentEntityId: fastPathTargetTweet.contentEntityId,
-            replyTweetId: replyTweetIds[0] ?? null,
-            replyText,
-            replyPostedAt: timing.replyPostedAt,
-            userPromise,
-            mentionRecovery: {
-              mentionText,
-              inReplyToTweetId: targetTweetId,
-              twitterUserId: mentionTwitterUserId ?? "",
-              twitterHandle: mentionTwitterHandle ?? "",
-              intent,
-              replyThreadTweetIds: replyTweetIds,
-              failureReason: null,
-            },
-          }),
-          {
-            tweetId,
-            mentionId: mentionRowForFinalization.id,
-            backendSentry: instrumentedDeps.services.backendSentry,
-            backgroundTask: deps.backgroundTask,
-          },
-        );
-      }
-      return {
-        processed: true,
-        status: "replied",
-        replyTweetIds,
-      };
     }
 
     timing.targetTweetSaveStartedAt = Date.now();
