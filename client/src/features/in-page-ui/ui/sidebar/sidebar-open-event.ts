@@ -92,6 +92,7 @@ export async function openSidebarForRequest(
           globalLogic: deps.globalLogic,
           bgModules: deps.bgModules,
           events: deps.getInputs().events,
+          uiCapabilities: deps.getInputs().uiCapabilities,
         },
         deps.agentChatProviderGate.start(),
       ),

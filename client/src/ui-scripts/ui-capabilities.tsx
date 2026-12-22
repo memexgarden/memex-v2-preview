@@ -86,8 +86,9 @@ import type { HighlightingTooltip as HighlightingTooltipComponent } from "@/feat
 import type { YouTubeInjection as YouTubeInjectionComponent } from "@/features/in-page-ui/ui/youtube-injections";
 import type { FullScreenOverlayRegistry } from "@/features/core/ui/full-screen-overlay-context";
 import type { AgentChatViewProps } from "@/features/agent-chat/ui/agent-chat-view-props";
+import type { hasConnectedAIProvider } from "@/features/ai-runtime/types";
 import type {
-  hasConnectedAIProvider,
+  checkAISubscriptionSetupIfMissing,
   showAISubscriptionSetupIfMissing,
 } from "@/features/ai-runtime/ui/provider-connection-required";
 import type {
@@ -250,6 +251,7 @@ export type ExtUICapabilities = {
   };
   aiRuntime: {
     hasConnectedAIProvider: typeof hasConnectedAIProvider;
+    checkAISubscriptionSetupIfMissing: typeof checkAISubscriptionSetupIfMissing;
     showAISubscriptionSetupIfMissing: typeof showAISubscriptionSetupIfMissing;
   };
   agentChat: {

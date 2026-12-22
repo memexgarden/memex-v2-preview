@@ -12,9 +12,10 @@ import {
   preloadSettingsUIModule,
 } from "@/features/settings/preload-ui";
 import {
-  hasConnectedAIProvider,
+  checkAISubscriptionSetupIfMissing,
   showAISubscriptionSetupIfMissing,
 } from "@/features/ai-runtime/ui/provider-connection-required";
+import { hasConnectedAIProvider } from "@/features/ai-runtime/types";
 import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "@/features/search/storage";
 import {
   SearchSelectionController,
@@ -322,6 +323,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
   },
   aiRuntime: {
     hasConnectedAIProvider,
+    checkAISubscriptionSetupIfMissing,
     showAISubscriptionSetupIfMissing,
   },
   agentChat: {

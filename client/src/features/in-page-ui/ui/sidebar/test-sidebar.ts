@@ -60,17 +60,7 @@ export function createSidebar(inputs: SidebarInputs = {}) {
   });
   const settings = structuredClone(SETTINGS_CONFIG) as unknown as {
     inpageUi: { id: string; localConfig?: Record<string, unknown> }[];
-    aiChat: { config: { aiProviderConnections?: unknown[] } };
   };
-  // A connected provider, as the settings refresh gives it.
-  settings.aiChat.config.aiProviderConnections = [
-    {
-      id: "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
-      provider: "codex",
-      authMode: "subscription",
-      status: "connected",
-    },
-  ];
   const globalState = {
     isMobile: false,
     deviceInfo: undefined as unknown,
@@ -93,7 +83,6 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     state: {
       settings,
       settingsLoadState: "success",
-      aiProviderConnectionsLoadState: "success",
     },
     subscribe: vi.fn(() => () => {}),
     updateSidebarModeLocalConfig: vi.fn(
@@ -151,7 +140,14 @@ export function createSidebar(inputs: SidebarInputs = {}) {
     mobileActionSidebarBridge,
     runtimeConfig: { isWebApp: false },
   };
-  const uiCapabilities = { dashboard: { preloadSettings: vi.fn() } };
+  const uiCapabilities = {
+    dashboard: { preloadSettings: vi.fn() },
+    aiRuntime: {
+      checkAISubscriptionSetupIfMissing: vi.fn(async () => ({
+        status: "connected",
+      })),
+    },
+  };
   const deps = {
     services,
     storage: {},
