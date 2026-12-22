@@ -301,8 +301,8 @@ async function setupShortsPage(
       ...contentScriptDeps,
       bgModules,
     });
-    // The app side runs no Shorts click listener of its own.
-    appServices.youtubeShorts.dispose();
+    // The app side does not start the site logic, so it runs no Shorts click
+    // listener of its own.
     const globalLogic = new OptionsScriptGlobalUILogic({
       services: appServices,
       bgModules,
@@ -348,9 +348,10 @@ async function setupShortsPage(
     notifications.push(event);
   });
   services.youtubeShorts.attachEvents(uiEvents);
+  await services.siteLogics.initialize();
 
   onTestFinished(async () => {
-    services.youtubeShorts.dispose();
+    await services.siteLogics.cleanup();
     unregisterPageBridge();
     unregisterBackground();
     pageTransport.destroy();
@@ -516,14 +517,21 @@ describe("YouTube Shorts content script", () => {
     expect(openWindow).not.toHaveBeenCalled();
   });
 
-  it("stops listening to clicks after dispose()", async () => {
+  it("listens to clicks again only after a restart", async () => {
     renderCapturedShortsDom();
     const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
-    page.youtubeShorts.dispose();
+    const stopped = page.youtubeShorts.cleanup();
 
     click("shorts-like-btn");
 
+    await stopped;
     expect(page.postgrest.requests).toEqual([]);
     expect(page.notifications).toEqual([]);
+
+    await page.youtubeShorts.initialize();
+    click("shorts-like-btn");
+    await vi.waitFor(() =>
+      expect(page.statuses()).toEqual(["saving", "success"]),
+    );
   });
 });

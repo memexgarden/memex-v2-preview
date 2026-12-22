@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { YoutubeShortsSaveType } from "@app/common/features/page-interactions/constants";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
 import { generateUUID } from "@app/common/utils/generate-uuid";
@@ -46,23 +47,29 @@ const NON_BOOKMARK_TOGGLE_SELECTOR = [
 const BOOKMARK_ARIA_LABEL_PATTERN = /^(Save|Bookmark)\b/i;
 const BOOKMARK_EXCLUDED_ARIA_LABEL_PATTERN = /^(Saved|Remove)\b/i;
 
-export class YoutubeShortsContentScriptLogic {
-  private events?: EventEmitter<ExtUIEvent>;
+export class YoutubeShortsContentScriptLogic extends Logic<
+  ContentScriptServicesDeps,
+  Record<string, never>
+> {
+  private uiEvents?: EventEmitter<ExtUIEvent>;
   private pendingSaves = new Set<string>();
 
-  constructor(private deps: ContentScriptServicesDeps) {
-    const hostname = deps.window.location.hostname.toLowerCase();
+  constructor(deps: ContentScriptServicesDeps) {
+    super({ deps, initialState: {} });
+  }
+
+  protected override async onInitialize(): Promise<void> {
+    const hostname = this.deps.window.location.hostname.toLowerCase();
     if (hostname === "youtube.com" || hostname.endsWith(".youtube.com")) {
-      deps.document.addEventListener("click", this.handleClick, true);
+      this.deps.document.addEventListener("click", this.handleClick, {
+        capture: true,
+        signal: this.signal,
+      });
     }
   }
 
   attachEvents(events: EventEmitter<ExtUIEvent>): void {
-    this.events = events;
-  }
-
-  dispose(): void {
-    this.deps.document.removeEventListener("click", this.handleClick, true);
+    this.uiEvents = events;
   }
 
   private getCurrentShortsUrl(): string | null {
@@ -168,7 +175,7 @@ export class YoutubeShortsContentScriptLogic {
 
         const pendingRequest = { id: generateUUID(), url };
         saveRequest = pendingRequest;
-        this.events?.emitDetached({
+        this.uiEvents?.emitDetached({
           type: "showSaveNotification",
           notificationType: "youtubeShorts",
           status: "saving",
@@ -182,7 +189,7 @@ export class YoutubeShortsContentScriptLogic {
             }),
           catch: (error) => error,
         });
-        this.events?.emitDetached({
+        this.uiEvents?.emitDetached({
           type: "showSaveNotification",
           notificationType: "youtubeShorts",
           status: "success",
@@ -203,7 +210,7 @@ export class YoutubeShortsContentScriptLogic {
     saveRequest: { id: string; url: string } | undefined,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      this.events?.emitDetached({
+      this.uiEvents?.emitDetached({
         type: "showSaveNotification",
         notificationType: "youtubeShorts",
         status: "error",
@@ -227,6 +234,7 @@ export class YoutubeShortsContentScriptLogic {
         });
         return;
       }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,

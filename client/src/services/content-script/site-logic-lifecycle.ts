@@ -36,12 +36,7 @@ export function getSiteLogics(
     services.tiktok,
     services.linkedin,
     services.facebook,
-    {
-      initialize: async () => {},
-      cleanup: async () => {
-        services.youtubeShorts.dispose();
-      },
-    },
+    services.youtubeShorts,
   ].filter((logic) => logic !== undefined);
 }
 
