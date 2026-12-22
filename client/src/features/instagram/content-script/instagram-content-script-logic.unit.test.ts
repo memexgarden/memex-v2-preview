@@ -23,9 +23,11 @@ it("emits an interaction for each Like click while it runs", async () => {
     document,
   } as ContentScriptServicesDeps);
   const saved: unknown[] = [];
-  logic.events.listen(({ interaction }) => {
-    saved.push(interaction);
-  });
+  const listen = () =>
+    logic.events.listen(({ interaction }) => {
+      saved.push(interaction);
+    });
+  listen();
   const like = {
     saveType: "like",
     url: "https://www.instagram.com/p/ABC123/",
@@ -44,6 +46,8 @@ it("emits an interaction for each Like click while it runs", async () => {
   clickLike();
   expect(saved).toEqual([like]);
 
+  // A stop removes the listeners of the events, so the owner listens again.
+  listen();
   await logic.initialize();
   clickLike();
   expect(saved).toEqual([like, like]);
