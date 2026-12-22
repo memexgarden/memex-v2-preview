@@ -358,6 +358,55 @@ describe("KindleClippingsToolLandingLogic reads after the page closes", () => {
   });
 });
 
+describe("KindleClippingsToolLandingLogic restart during a refresh", () => {
+  async function restartDuringFailedRefresh(
+    secondRead: (
+      persistence: ReturnType<typeof createPersistence>["persistence"],
+    ) => void,
+  ) {
+    const { persistence } = createPersistence({
+      lastImportState: storedImportState({
+        bookMetadata: parseKindleClippingsText(CLIPPINGS_TEXT).books,
+        bookMetadataEnrichmentStatus: "not-requested",
+      }),
+    });
+    const { logic, enrichBooks } = createLandingLogic({ persistence });
+    const enrichment = deferred<never>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    const started = logic.initialize();
+    await settled();
+    expect(logic.state.status).toBe("enriching");
+    const cleanup = logic.cleanup();
+    secondRead(persistence);
+    const restarted = logic.initialize();
+    enrichment.reject(new Error("Google Books quota"));
+    await started.catch(() => undefined);
+    await cleanup;
+    await restarted;
+    await settled();
+    return logic;
+  }
+
+  it("ends the enriching status when the read of the restart fails", async () => {
+    const logic = await restartDuringFailedRefresh((persistence) => {
+      persistence.getLastImportState.mockRejectedValueOnce(
+        new Error("Storage unavailable"),
+      );
+    });
+
+    expect(logic.state.status).toBe("success");
+  });
+
+  it("ends the enriching status when the restart finds no stored import", async () => {
+    const logic = await restartDuringFailedRefresh((persistence) => {
+      persistence.getLastImportState.mockResolvedValueOnce(null);
+    });
+
+    expect(logic.state.status).toBe("success");
+  });
+});
+
 describe("createKindleClippingBookEnricher", () => {
   it("asks once per title and authors and maps the metadata back to each book", async () => {
     const parsed = parseKindleClippingsText(CLIPPINGS_TEXT);

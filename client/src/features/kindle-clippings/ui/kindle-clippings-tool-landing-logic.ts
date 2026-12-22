@@ -329,12 +329,13 @@ export class KindleClippingsToolLandingLogic extends Logic<
           status: "success",
         });
       } catch (enrichmentError) {
+        // A restart takes this state change, so it ends the enriching status.
+        this.setState({ status: "success" });
         if (signal.aborted) return;
         this.deps.services.logger.warn(
           "Failed to refresh restored Kindle clipping book metadata",
           { error: enrichmentError },
         );
-        this.setState({ status: "success" });
         throw enrichmentError;
       }
     });
