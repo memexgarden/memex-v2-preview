@@ -69,6 +69,7 @@ export class SearchLogic extends Logic<
       void this.deps.bgModules.searchPerformance
         .recordSearchPerformanceEvent(event)
         .catch((error: unknown) => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failure is reported also when the page has closed.
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
