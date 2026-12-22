@@ -3,7 +3,7 @@ import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import type { AuthPageRuntimeConfig } from "./runtime";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
+import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import { withConnectInstanceApproval } from "./connect-instance-sign-in";
 import { getOAuthOptions } from "./oauth-callback-options";
 import { isEmulator } from "@/utils/env";

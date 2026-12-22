@@ -3,10 +3,10 @@ import {
   isAuthSessionMissing,
 } from "@/features/auth/utils/auth-form-errors";
 import { isRecentlyCreatedAuthUser } from "@/features/auth/utils/recently-created-auth-user";
-import type { AuthSuccessPayload } from "./logic";
 import type {
   AuthPageLogicDependencies,
   AuthPageLogicState,
+  AuthSuccessPayload,
 } from "./logic-types";
 
 /** Finishes the sign-in page for a user who has a session, after the extension sync. */

@@ -1,6 +1,6 @@
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import type { SupportedMobileOAuthProvider } from "@/features/auth/ui/mobile-oauth-bridge";
-import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
+import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
 import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";

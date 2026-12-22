@@ -1,4 +1,4 @@
-import type { AuthOAuthMode } from "@/features/auth/ui/logic";
+import type { AuthOAuthMode } from "@/features/auth/ui/logic-types";
 import type { HostEnvironment } from "@/features/ui-environment/types";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/ui/mobile-oauth-bridge";

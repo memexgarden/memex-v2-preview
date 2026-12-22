@@ -9,7 +9,7 @@ import { toError } from "@/features/auth/utils/to-error";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { PendingMobileOAuthRequest } from "./auth-page-logic-types";
-import type { AuthSuccessPayload } from "./logic";
+import type { AuthSuccessPayload } from "./logic-types";
 import { resolveMobileOAuthResult } from "./mobile-oauth-result";
 
 /** The request that waits for the native app. The Logic owns it. */

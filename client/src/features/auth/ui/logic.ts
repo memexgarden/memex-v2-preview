@@ -1,7 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import type { UserDoc } from "@app/common/features/users/types";
 import {
   formatAuthError,
   isAuthSessionMissing,
@@ -30,30 +29,10 @@ import {
 import type {
   AuthPageLogicState,
   AuthPageLogicDependencies,
+  AuthPageMode,
+  AuthSuccessPayload,
   SubscriptionLoginRun,
 } from "./logic-types";
-
-type AuthMode = "login" | "signup" | "forgot-password";
-type AuthRecoveryMode = "recovery";
-/** A self-hosted instance without an admin account creates that account first. */
-type AuthCreateAdminMode = "create-admin";
-export type AuthPageMode = AuthMode | AuthRecoveryMode | AuthCreateAdminMode;
-export type AuthOAuthMode = "redirect" | "mobile-bridge";
-export type AuthMigrationState = "idle" | "migrating" | "complete" | "error";
-export type AuthPreflightStage =
-  | "checking-auth"
-  | "syncing-extension"
-  | "completing-existing-session"
-  | "ready";
-
-export interface MobileOAuthBridge {
-  requestOAuth(providerId: OAuthProviderId): Promise<AuthSuccessPayload | void>;
-}
-
-export interface AuthSuccessPayload {
-  isNewUser?: boolean;
-  user?: UserDoc | null;
-}
 
 export class AuthPageLogic extends Logic<
   {
@@ -480,6 +459,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("resetPassword", async () => {
       this.setState({ error: null });
       try {
@@ -510,6 +490,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("signIn", async () => {
       this.setState({ error: null });
       const { email, password } = this.state;
@@ -549,6 +530,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("signIn", async () => {
       this.setState({ error: null });
       try {

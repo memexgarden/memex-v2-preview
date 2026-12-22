@@ -6,7 +6,7 @@ import {
   replaceHostedOAuthPopup,
 } from "@/features/auth/ui/hosted-oauth-popup";
 import { toError } from "@/features/auth/utils/to-error";
-import type { AuthSuccessPayload } from "./logic";
+import type { AuthSuccessPayload } from "./logic-types";
 import type { AuthPageRuntimeConfig } from "./runtime";
 
 const HOSTED_OAUTH_POPUP_POLL_INTERVAL_MS = 250;

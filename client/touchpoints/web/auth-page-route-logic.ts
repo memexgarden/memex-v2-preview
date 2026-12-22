@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/options-script/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
+import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
 import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";

@@ -12,14 +12,29 @@ import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
 } from "@/features/auth/services/types";
-import type {
-  AuthPageMode,
-  AuthOAuthMode,
-  AuthMigrationState,
-  AuthPreflightStage,
-  MobileOAuthBridge,
-  AuthSuccessPayload,
-} from "./logic";
+import type { UserDoc } from "@app/common/features/users/types";
+
+type AuthMode = "login" | "signup" | "forgot-password";
+type AuthRecoveryMode = "recovery";
+/** A self-hosted instance without an admin account creates that account first. */
+type AuthCreateAdminMode = "create-admin";
+export type AuthPageMode = AuthMode | AuthRecoveryMode | AuthCreateAdminMode;
+export type AuthOAuthMode = "redirect" | "mobile-bridge";
+type AuthMigrationState = "idle" | "migrating" | "complete" | "error";
+type AuthPreflightStage =
+  | "checking-auth"
+  | "syncing-extension"
+  | "completing-existing-session"
+  | "ready";
+
+interface MobileOAuthBridge {
+  requestOAuth(providerId: OAuthProviderId): Promise<AuthSuccessPayload | void>;
+}
+
+export interface AuthSuccessPayload {
+  isNewUser?: boolean;
+  user?: UserDoc | null;
+}
 
 export interface AuthPageLogicState {
   mode: AuthPageMode;

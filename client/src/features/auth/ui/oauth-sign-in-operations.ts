@@ -10,10 +10,10 @@ import {
 } from "@/features/auth/utils/auth-form-errors";
 import { captureLoginHashInFrame } from "@/features/auth/utils/capture-login-hash-in-frame";
 import type { SubscriptionLoginProvider } from "@/features/auth/utils/subscription-login-provider";
-import type { AuthSuccessPayload } from "./logic";
 import type {
   AuthPageLogicDependencies,
   AuthPageLogicState,
+  AuthSuccessPayload,
 } from "./logic-types";
 
 type SetState = (updates: Partial<AuthPageLogicState>) => void;
