@@ -1,7 +1,9 @@
 import type { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
+import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
 import type {
   ImageAnalysisWorkflow,
+  PrepareImageUploadWorkflow,
   UploadImageWorkflow,
 } from "~/features/images/types";
 
@@ -17,6 +19,12 @@ export function createImageAnalysisWorkflow(
     downloadTransformedStorageImage:
       imageAnalysis.downloadTransformedStorageImage.bind(imageAnalysis),
   };
+}
+
+export function createPrepareImageUploadWorkflow(
+  images: ConstructorParameters<typeof PrepareImageUploadLogic>[0]["images"],
+): PrepareImageUploadWorkflow {
+  return new PrepareImageUploadLogic({ images });
 }
 
 export function createUploadImageWorkflow({

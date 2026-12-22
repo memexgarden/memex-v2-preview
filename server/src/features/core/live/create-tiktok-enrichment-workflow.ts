@@ -1,7 +1,10 @@
 import { TiktokLogic } from "~/features/tiktok/logic/tiktok-logic";
-import type { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
+import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
 import type { TiktokEnrichmentWorkflow } from "~/features/tiktok/types";
-import type { FunctionHandlerDeps } from "../handlers/types";
+import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/utils/transcribe-media-url-with-billing";
+import { isEmulator } from "~/features/core/utils/env";
+import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
+import type { BackendWorkflows } from "./types";
 
 type SiblingWorkflows = Pick<
   FunctionHandlerDeps,
@@ -43,4 +46,27 @@ export function createTiktokEnrichmentWorkflow({
         selfHosted,
       }).enrichTiktokContent(payload, userId),
   };
+}
+
+export function createTiktokVideoFetchLogic(
+  deps: BackendLogicDeps,
+  workflows: BackendWorkflows,
+): TiktokVideoFetchLogic {
+  return new TiktokVideoFetchLogic({
+    services: deps.services,
+    storage: deps.storage,
+    imageAnalysisWorkflow: workflows.imageAnalysisWorkflow,
+    socialProfileAssetsWorkflow: workflows.socialProfileAssetsWorkflow,
+    transcribeMediaUrl: (input) =>
+      transcribeMediaUrlWithBilling({
+        ...input,
+        deps: {
+          ...deps,
+          ...workflows,
+          // The function compiler only includes workflows it sees by name.
+          mediaEnrichmentWorkflow: workflows.mediaEnrichmentWorkflow,
+        },
+      }),
+    isEmulator: isEmulator(),
+  });
 }

@@ -10,11 +10,10 @@ import { AiBillingLogic } from "~/features/ai-billing/logic/ai-billing-logic";
 import { AiProviderGatewayLogic } from "~/features/ai-billing/logic/ai-provider-gateway-logic";
 import { AnnotationEnrichmentLogic } from "~/features/annotations/logic/annotation-enrichment-logic";
 import { BlogLogic } from "~/features/blog/logic/blog-logic";
-import { getEnv, isEmulator } from "~/features/core/utils/env";
+import { getEnv } from "~/features/core/utils/env";
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
 import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
-import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
@@ -31,10 +30,7 @@ import {
   type StripePriceIds,
 } from "~/features/entitlements/utils/billing-catalog";
 import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
-import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
-import { TranscriptionsLogic } from "~/features/transcriptions/logic/transcriptions-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
-import { transcribeMediaUrlWithBilling } from "~/features/media-transcription/utils/transcribe-media-url-with-billing";
 import { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
@@ -72,7 +68,10 @@ import {
   createYoutubeTranscriptWorkflow,
 } from "./create-youtube-workflows";
 import { createSocialSaveWorkflow } from "./create-social-save-workflow";
-import { createTiktokEnrichmentWorkflow } from "./create-tiktok-enrichment-workflow";
+import {
+  createTiktokEnrichmentWorkflow,
+  createTiktokVideoFetchLogic,
+} from "./create-tiktok-enrichment-workflow";
 import { createTwitterWorkflow } from "./create-twitter-workflow";
 import { createMcpRuntimeWorkflow } from "./create-mcp-runtime-workflow";
 import { createSearchRuntimeWorkflow } from "./create-search-runtime-workflow";
@@ -90,6 +89,7 @@ import {
 } from "./search-process-state";
 import {
   createImageAnalysisWorkflow,
+  createPrepareImageUploadWorkflow,
   createUploadImageWorkflow,
 } from "./create-image-workflows";
 import { createKindleClippingsWorkflow } from "./create-kindle-clippings-workflow";
@@ -99,7 +99,10 @@ import {
   createVideoSummaryWorkflow,
 } from "./create-media-enrichment-workflow";
 import { createSocialProfileAssetsWorkflow } from "./create-social-profile-assets-workflow";
-import { createTranscriptionWorkflow } from "./create-transcription-workflow";
+import {
+  createTranscriptionWorkflow,
+  createTranscriptionsWorkflow,
+} from "./create-transcription-workflow";
 import {
   createAiChatWorkflow,
   createAiModelCatalogWorkflow,
@@ -151,9 +154,6 @@ export function createBackendWorkflows(
   const usersLogic = new UsersLogic({ storage: { user: storage.user } });
   const imageAnalysisWorkflow = createImageAnalysisWorkflow(imageAnalysis);
   const uploadStorage = deps.imageUploadStorage ?? storage.images;
-  const prepareImageUpload = new PrepareImageUploadLogic({
-    images: uploadStorage,
-  });
 
   const contentBilling = createContentBillingLogic({
     storage,
@@ -337,7 +337,7 @@ export function createBackendWorkflows(
     }),
     imageAnalysisWorkflow,
     imageProxyWorkflow: getImageProxyLogic(services.images),
-    prepareImageUploadWorkflow: prepareImageUpload,
+    prepareImageUploadWorkflow: createPrepareImageUploadWorkflow(uploadStorage),
     uploadImageWorkflow: createUploadImageWorkflow({
       images: uploadStorage,
       services,
@@ -417,14 +417,11 @@ export function createBackendWorkflows(
     }),
     tiktokSaveWorkflow: new TiktokSaveLogic({ tiktok: services.tiktok }),
     transcriptionWorkflow,
-    transcriptionsWorkflow: new TranscriptionsLogic({
+    transcriptionsWorkflow: createTranscriptionsWorkflow({
       storage,
       services,
       getServerTimestamp: deps.getServerTimestamp,
-      contentBillingWorkflow: {
-        chargeUsageBalance:
-          contentBilling.chargeUsageBalance.bind(contentBilling),
-      },
+      contentBilling,
     }),
     viewReadAccessWorkflow: viewReadAccess,
     viewsWorkflow: createViewsWorkflow({
@@ -443,23 +440,7 @@ export function createBackendWorkflows(
     }),
   };
 
-  const tiktokVideoFetch = new TiktokVideoFetchLogic({
-    services,
-    storage,
-    imageAnalysisWorkflow,
-    socialProfileAssetsWorkflow: workflows.socialProfileAssetsWorkflow,
-    transcribeMediaUrl: (input) =>
-      transcribeMediaUrlWithBilling({
-        ...input,
-        deps: {
-          ...deps,
-          ...workflows,
-          // The function compiler only includes workflows it sees by name.
-          mediaEnrichmentWorkflow: workflows.mediaEnrichmentWorkflow,
-        },
-      }),
-    isEmulator: isEmulator(),
-  });
+  const tiktokVideoFetch = createTiktokVideoFetchLogic(deps, workflows);
   const searchHandlers = bindSearchHandlerWorkflows(deps, workflows);
   return searchHandlers;
 }
