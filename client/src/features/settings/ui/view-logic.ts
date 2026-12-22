@@ -18,7 +18,7 @@ import {
   applyHideScrollbars,
   observeHideScrollbars,
   readAppliedHideScrollbars,
-} from "@/features/ui-scrollbars/preference";
+} from "@/features/core/utils/hide-scrollbars";
 import {
   isSettingsSearchShortcut,
   revealSearchTarget,
