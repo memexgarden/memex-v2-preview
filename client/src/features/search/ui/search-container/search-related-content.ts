@@ -41,10 +41,8 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
     searchId: number;
   }): Promise<void> => {
-    if (
-      ctx.getSignal().aborted ||
-      params.searchId !== ctx.runtime.latestSearchId
-    ) {
+    const signal = ctx.getSignal();
+    if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
       return;
     }
 
@@ -111,7 +109,9 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     try {
       await ctx.hydrateMissingTagEntities(entities, params.searchId);
     } catch (error) {
-      // Rule W: a failure is reported also when the page has closed.
+      if (signal.aborted) {
+        return;
+      }
       ctx.deps.services.logger.error(
         "Failed to hydrate tag entities for streamed annotation context",
         { error },
@@ -123,10 +123,8 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     annotationEntities: ContentEntity[];
     searchId: number;
   }): Promise<void> => {
-    if (
-      ctx.getSignal().aborted ||
-      params.searchId !== ctx.runtime.latestSearchId
-    ) {
+    const signal = ctx.getSignal();
+    if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
       return;
     }
 
@@ -144,7 +142,9 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
         params.searchId,
       );
     } catch (error) {
-      // Rule W: a failure is reported also when the page has closed.
+      if (signal.aborted) {
+        return;
+      }
       ctx.deps.services.logger.error(
         "Failed to hydrate tag entities for search annotations",
         { error },

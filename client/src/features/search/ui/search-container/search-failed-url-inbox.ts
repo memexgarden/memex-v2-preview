@@ -126,12 +126,12 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         });
         return;
       }
-      // Rule W: the retry that the user started must finish also when the page has closed.
       const importedEntity =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the retry that the user started must finish also when the page has closed.
         await ctx.deps.bgModules.pageInteractions.retryFailedUrlInboxEntry({
           id: params.id,
         });
-      // Rule W: the shared cache gets the imported item also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache gets the imported item also when the page has closed.
       ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
       ctx.merges().removePendingSearchEntriesForUrl(params.url);
       ctx.merges().removePendingSearchEntryResult({
@@ -176,7 +176,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           { normalizedUrl: id },
         );
       }
-      // Rule W: the shared pending imports must match the deleted entry also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared pending imports must match the deleted entry also when the page has closed.
       ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(id);
       ctx.setState({
         failedUrlInboxEntries: ctx
@@ -189,7 +189,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           ),
       });
     } catch (error) {
-      // Rule W: a failure is reported also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete finishes also when the page has closed, so its failure is still reported.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -198,7 +198,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           errorClass: "yellow",
         },
       });
-      // Rule W: the user must learn that the delete failed, also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that the delete failed, also when the page has closed.
       ctx.getInputs().events.emitDetached({
         type: "showError",
         errorCategory: "red",

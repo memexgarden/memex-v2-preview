@@ -97,8 +97,9 @@ export class SearchModeToggleLogic extends Logic<
       return;
     }
     const requestId = this.startAskAgentLaunch();
-    void Promise.resolve()
-      .then(() => onAskSelected())
+    // An async function, so an error that the callback throws rejects too.
+    const askSelected = async () => onAskSelected();
+    void askSelected()
       .then((didOpenAgent) => {
         this.completeAskAgentLaunch(requestId, didOpenAgent === true);
       })

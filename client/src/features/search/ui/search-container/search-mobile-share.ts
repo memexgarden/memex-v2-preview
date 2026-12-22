@@ -38,16 +38,15 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
           payload =
             await ctx.deps.bgModules.searchPersistence.getPendingMobileSharePayload();
         } catch (error) {
-          // Rule W: a failure is reported also when the page has closed.
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search:read-mobile-share",
-              errorClass: "yellow",
-            },
-          });
           if (!signal.aborted) {
+            ctx.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search:read-mobile-share",
+                errorClass: "yellow",
+              },
+            });
             ctx.getInputs().events.emitDetached({
               type: "showError",
               errorCategory: "yellow",
@@ -66,8 +65,8 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
   const removePendingMobileSharePayload = async (): Promise<void> => {
     let failure: { error: unknown } | undefined;
     const removePromise = pendingMobileShareRemoval.then(async () => {
-      // Rule W: the consumed share is removed also when the page has closed, or it is imported again.
       const removal =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the consumed share is removed also when the page has closed, or it is imported again.
         ctx.deps.bgModules.searchPersistence.removePendingMobileSharePayload();
       await ctx.executeTask("removeMobileShare", async () => {
         await removal;
@@ -179,7 +178,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
           await ctx.deps.bgModules.auth.getCurrentAuthUser()
         )?.uid;
       } catch (error) {
-        // Rule W: a failure is reported also when the page has closed.
+        if (ctx.getSignal().aborted) return;
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -227,7 +226,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
         });
       },
     }).catch((error) => {
-      // Rule W: a failure is reported also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import of the user's share finishes also when the page has closed, so its failure is still reported.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -252,9 +251,9 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
     if (rawPayload !== undefined) {
       await removePendingMobileSharePayload();
     }
-    // Rule W: the consumed share leaves the URL also when the page has closed, or a reload imports it again.
     const nextSearch = query.toString();
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the consumed share leaves the URL also when the page has closed, or a reload imports it again.
     window.history.replaceState(window.history.state, "", nextUrl);
   };
 

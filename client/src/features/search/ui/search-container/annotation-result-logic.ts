@@ -283,6 +283,7 @@ export class SearchAnnotationResultLogic extends Logic<
         const saveNote = await preparedSave;
         await saveNote();
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's edit is saved also after cleanup, so its failure is still reported.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

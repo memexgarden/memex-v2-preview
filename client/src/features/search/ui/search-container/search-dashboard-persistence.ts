@@ -132,7 +132,7 @@ export function createSearchDashboardPersistence(
     void ctx.deps.bgModules.dashboard
       .persistBootSearchParams(canReplay ? replayParams : null)
       .catch((error: unknown) => {
-        // Rule W: a failure is reported also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the boot request is stored for the next page load also after cleanup, so its failure is still reported.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -149,7 +149,7 @@ export function createSearchDashboardPersistence(
     void ctx.deps.bgModules.dashboard
       .persistStateCachePatch({ search: { gridMaxColumnCount } })
       .catch((error: unknown) => {
-        // Rule W: a failure is reported also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's column limit is saved also after cleanup, so its failure is still reported.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

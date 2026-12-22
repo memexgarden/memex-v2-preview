@@ -84,10 +84,8 @@ export function createSearchResultProcessing(
     referencedEntities?: ContentEntity[];
     searchId: number;
   }): void => {
-    if (
-      ctx.getSignal().aborted ||
-      params.searchId !== ctx.runtime.latestSearchId
-    ) {
+    const signal = ctx.getSignal();
+    if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
       return;
     }
 
@@ -105,7 +103,9 @@ export function createSearchResultProcessing(
       ],
       params.searchId,
     ).catch((error) => {
-      // Rule W: a failure is reported also when the page has closed.
+      if (signal.aborted) {
+        return;
+      }
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -114,7 +114,6 @@ export function createSearchResultProcessing(
           errorClass: "yellow",
         },
       });
-      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.services.logger.error(
         "Failed to hydrate tag entities for search results",
         { error },

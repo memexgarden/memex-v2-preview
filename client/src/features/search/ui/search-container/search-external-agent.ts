@@ -133,8 +133,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
   const addContentIdsToAi = async (contentIds: string[]) => {
     const { displayContext, dashboardViewType } = ctx.getInputs();
     if (displayContext === "dashboard" && dashboardViewType === "mobilePhone") {
-      await addContentIdsToAgentChat(contentIds);
-      return;
+      return addContentIdsToAgentChat(contentIds);
     }
     const prompt = buildMemexContentHandoffPrompt(contentIds);
     if (!prompt) {
@@ -170,7 +169,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
           routing: "last-active-editor",
         });
       } catch (error) {
-        // Rule W: a failure is reported also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user adds this item to the AI chat, so a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -179,7 +178,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             errorClass: "yellow",
           },
         });
-        // Rule W: the user must learn that adding the item failed, also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that adding the item failed, also when the page has closed.
         ctx.getInputs().events.emitDetached({
           type: "showError",
           errorCategory: "yellow",
@@ -269,7 +268,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
       try {
         // Host detection must not depend on a temporarily unavailable composer.
         if (await ctx.deps.bgModules.chatgptComposer.hasHostConnection()) {
-          // Rule W: the reference that the user asked for is added also when the page has closed.
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the reference that the user asked for is added also when the page has closed.
           await ctx.deps.bgModules.chatgptComposer.addReference({
             kind: "search",
             id: `search:${JSON.stringify(searchScope)}`,
@@ -284,7 +283,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
           return true;
         }
       } catch (error) {
-        // Rule W: a failure is reported also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user adds this search to the chat, so a failure of any step is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -293,7 +292,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             errorClass: "yellow",
           },
         });
-        // Rule W: the user must learn that adding the search failed, also when the page has closed.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that adding the search failed, also when the page has closed.
         ctx.getInputs().events.emitDetached({
           type: "showError",
           errorCategory: "yellow",

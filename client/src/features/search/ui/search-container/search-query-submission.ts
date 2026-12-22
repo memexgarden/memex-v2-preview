@@ -156,7 +156,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
         .mobileShare()
         .importSharedUrls(importableQueryUrls)
         .catch((error) => {
-          // Rule W: a failure is reported also when the page has closed.
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes also when the page has closed, so its failure is still logged.
           ctx.deps.services.logger.error("Failed to import shared URLs", {
             error,
           });

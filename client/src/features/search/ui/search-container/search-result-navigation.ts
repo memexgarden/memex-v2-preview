@@ -7,7 +7,7 @@ import type { SearchResultGridNavigationItem } from "./search-logic-types";
 /** What the result navigation reads and changes in the SearchLogic. */
 export interface SearchResultNavigationContext extends Pick<
   SearchLogicCore,
-  "deps" | "getState" | "setState"
+  "deps" | "getSignal" | "getState" | "setState"
 > {
   readonly resultList: () => Pick<SearchResultList, "getAllResults">;
   readonly selection: () => Pick<SearchResultSelection, "selectRangeBetween">;
@@ -152,8 +152,11 @@ export function createSearchResultNavigation(
       return;
     }
 
+    const signal = ctx.getSignal();
     void ctx.loadMore().catch((error) => {
-      // Rule W: a failure before the stream starts is logged; stream errors after cleanup are ignored.
+      if (signal.aborted) {
+        return;
+      }
       ctx.deps.services.logger.error(
         "Failed to load more search results from grid navigation",
         { error },

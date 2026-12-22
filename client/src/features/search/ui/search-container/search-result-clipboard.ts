@@ -111,7 +111,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
         (entity) => hydratedEntitiesById.get(entity.id) ?? entity,
       );
     } catch (error) {
-      // Rule W: a failure is reported also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the copy that the user started finishes also when the page has closed, so its missing fields are still reported.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -120,7 +120,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
           errorClass: "yellow",
         },
       });
-      // Rule W: the user must learn that the copy is not complete, also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that the copy is not complete, also when the page has closed.
       ctx.getInputs().events.emitDetached({
         type: "showError",
         errorCategory: "yellow",
@@ -168,7 +168,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
         },
       );
     } catch (error) {
-      // Rule W: a failure is reported also when the page has closed.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the copy that the user started finishes also when the page has closed, so its failure is still logged.
       ctx.deps.services.logger.error("Failed to copy selected results", {
         error,
       });
