@@ -1,7 +1,7 @@
 import type {
   DiagnosticCapabilities,
   DiagnosticQuery,
-} from "../production-diagnostics/contracts.js";
+} from "./production-diagnostics-contracts.ts";
 
 export interface DiagnosticsGatewayClientConfig {
   url: URL;

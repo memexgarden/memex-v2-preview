@@ -1,12 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 
 import { assertLocalTestTarget } from "../../../common/src/features/testing/database.ts";
-import type { DiagnosticFilter } from "../src/production-diagnostics/contracts.js";
+import type { DiagnosticFilter } from "./production-diagnostics-contracts.ts";
 import {
   optionalDiagnosticsGateway,
   queryProductionDiagnostics,
   readDiagnosticCapabilities,
-} from "../src/production-worker/diagnostics-gateway.js";
+} from "./production-diagnostics-gateway.ts";
 
 const diagnosticRelations: Record<string, string> = {
   content_entities: "content_entities",
