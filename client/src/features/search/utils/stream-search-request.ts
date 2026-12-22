@@ -18,6 +18,17 @@ export async function withExperimentalCoverageRanking(
   };
 }
 
+/** A dashboard or shared search without a signed-in user. */
+export function isAnonymousDashboardStreamSearch(
+  params: SearchBackgroundContentInput,
+  user: { uid: string } | null,
+): boolean {
+  return (
+    !user &&
+    Boolean(params.twitterBotDashboardTid?.trim() || params.publicToken?.trim())
+  );
+}
+
 /** A signed-in user's own lexical search, without a shared or demo scope. */
 export function isDirectAuthenticatedLexicalSearch(
   params: SearchBackgroundContentInput,

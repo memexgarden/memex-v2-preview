@@ -140,24 +140,34 @@ describe("search content", () => {
     },
   );
 
-  it("stops the collected stream with the signal of the RPC caller", async () => {
-    const { client, streamCalls } = await createSearchBackgroundHarness({
-      stream: fromEvents([resultsEvent()]),
-    });
-    const caller = new AbortController();
-    await client.search({ signal: caller.signal }).searchContent({
-      query: "apple",
-      searchMode: "lexical",
-    });
-    caller.abort();
-    expect(streamCalls[0].options.signal.aborted).toBe(true);
-  });
+  it.each([
+    { user: USER, params: { searchMode: "lexical" as const } },
+    { user: null, params: { publicToken: "shared" } },
+  ])(
+    "stops the collected stream with the signal of the RPC caller ($params)",
+    async ({ user, params }) => {
+      const { client, streamCalls } = await createSearchBackgroundHarness({
+        user,
+        stream: fromEvents([resultsEvent()]),
+      });
+      const caller = new AbortController();
+      await client
+        .search({ signal: caller.signal })
+        .searchContent({ query: "apple", ...params });
+      caller.abort();
+      expect(streamCalls[0].options.signal.aborted).toBe(true);
+    },
+  );
 
   it("asks the search function and gives its tags the signed-in owner", async () => {
     const { client, functionCalls, streamCalls } =
       await createSearchBackgroundHarness({
         functions: {
-          search: { results: [first], referencedTags: [compactTag] },
+          search: {
+            results: [first],
+            referencedTags: [compactTag],
+            meta: { offset: 5, limit: 10, returnedCount: 1 },
+          },
         },
       });
     const params = {
@@ -190,7 +200,9 @@ describe("search content", () => {
       relevanceThreshold: 3,
       includeNotes: true,
       includeChunkContext: true,
+      twitterBotDashboardTid: "dashboard",
       demoSlug: "demo",
+      publicToken: "shared",
     } as unknown as Parameters<
       SearchBackgroundRemoteInterface["searchContent"]
     >[0];
@@ -213,6 +225,7 @@ describe("search content", () => {
       referencedTags: [{ id: TAG_ID, user_id: USER.uid }],
       chunkContextsByResultId: {},
       chunkMatchContextsByResultId: {},
+      meta: { offset: 5, limit: 10, returnedCount: 1 },
     });
   });
 

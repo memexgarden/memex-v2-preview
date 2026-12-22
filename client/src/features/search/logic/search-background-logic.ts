@@ -1,4 +1,3 @@
-import { recordDashboardSearchActivity } from "../utils/dashboard-search-warm-up";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { CommonAppDependencies } from "@/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -6,10 +5,8 @@ import {
   DEFAULT_SEARCH_FILTERS,
   DEFAULT_SEARCH_LIMIT,
 } from "@app/common/features/search/logic/constants";
-import { getSearchResultPageSize } from "@app/common/features/search/utils";
 import { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { hydrateCompactTagEntities } from "@app/common/features/page-interactions/utils/compact-tag";
 import type {
   NamedEntityFeedbackType,
   NamedEntityFilterCursor,
@@ -24,92 +21,23 @@ import type {
 } from "./types";
 import { LogicWithRPC } from "../../web-extension-rpc/stateful-logic/logic";
 import type {
-  SearchContentInput,
   SearchContentRawOutput,
-  SearchResultEntity,
   SearchStreamEvent,
 } from "@app/common/features/cloud-functions/services/types";
-import type {
-  CreateViewInput,
-  CreateViewOutput,
-  DeleteSharedViewLinkInput,
-  DeleteSharedViewLinkOutput,
-  DeleteViewInput,
-  DeleteViewOutput,
-  GetViewInput,
-  GetViewOutput,
-  JoinViewInput,
-  JoinViewOutput,
-  ListViewsInput,
-  ListViewsOutput,
-  ShareViewInput,
-  ShareViewOutput,
-  UpdateViewInput,
-  UpdateViewOutput,
-} from "@app/common/features/views/types";
-import type {
-  ClaimSharedResourceInviteInput,
-  ClaimSharedResourceInviteOutput,
-  CreateSharedLibraryEntryInviteInput,
-  CreateSharedLibraryEntryInviteOutput,
-  EnsureSharedLibraryEntryLinkInput,
-  EnsureSharedLibraryEntryLinkOutput,
-  CreateSharedSearchScopeInput,
-  CreateSharedSearchScopeOutput,
-  DeleteSharedResourceGrantInput,
-  DeleteSharedResourceGrantOutput,
-  DeleteSharedLibraryEntryLinkInput,
-  DeleteSharedLibraryEntryLinkOutput,
-  DeleteSharedSearchLinkInput,
-  DeleteSharedSearchLinkOutput,
-  DeleteVisitedSharedSearchLinkInput,
-  DeleteVisitedSharedSearchLinkOutput,
-  UpdateSharedSearchLinkMetadataInput,
-  UpdateSharedSearchLinkMetadataOutput,
-  UpdateVisitedSharedSearchLinkAliasInput,
-  UpdateVisitedSharedSearchLinkAliasOutput,
-  ExecuteSharedSearchInput,
-  ExecuteSharedSearchOutput,
-  GetSharedResourceInput,
-  GetSharedResourceOutput,
-  GetSharedSearchScopeInput,
-  GetSharedSearchScopeOutput,
-  ListSharedLibraryEntryLinksInput,
-  ListSharedLibraryEntryLinksOutput,
-  ListSharedNoteSourcesForContentInput,
-  ListSharedNoteSourcesForContentOutput,
-  ListSharedResourceGrantsInput,
-  ListSharedResourceGrantsOutput,
-  ListSharedSearchLinksInput,
-  ListSharedSearchLinksOutput,
-  ListVisitedSharedSearchLinksInput,
-  ListVisitedSharedSearchLinksOutput,
-  ResolveSharedInviteInput,
-  ResolveSharedInviteOutput,
-  UpdateSharedLibraryEntryLinkMetadataInput,
-  UpdateSharedLibraryEntryLinkMetadataOutput,
-  UpdateSharedLibraryEntryLinkPermissionInput,
-  UpdateSharedLibraryEntryLinkPermissionOutput,
-} from "@app/common/features/sharing/types";
+import { collectStreamedSearch } from "../utils/collect-streamed-search";
+import { loadSearchResultsRelatedContent } from "../utils/load-search-results-related-content";
 import {
-  buildSearchResultProjection,
-  buildSearchMeta,
-  PreparedSearchStreamLogic,
-  SearchRequestPreparationLogic,
-  type PreparedSearchRequest,
-} from "@app/common/features/search/logic";
-import { SearchResultsRelatedContentBackgroundLogic } from "./search-results-related-content-background-logic";
+  buildSearchFunctionInput,
+  toSearchContentOutput,
+} from "../utils/search-function-request";
+import { createSharedLinkRequests } from "../utils/shared-link-requests";
+import { streamSearchContent } from "../utils/stream-search-content";
 import {
-  buildStreamSearchFunctionInput,
+  isAnonymousDashboardStreamSearch,
   isDirectAuthenticatedLexicalSearch,
-  isDirectClientSearch,
-  shouldPrepareStreamSearchOnClient,
   withExperimentalCoverageRanking,
 } from "../utils/stream-search-request";
-import {
-  getChunkContextsFromStreamResults,
-  getChunkMatchContextsFromStreamResults,
-} from "../utils/stream-chunk-contexts";
+import { createViewRequests } from "../utils/view-requests";
 
 export interface SearchLogicState {
   loadState: TaskState;
@@ -132,6 +60,50 @@ export class SearchBackgroundLogic extends LogicWithRPC<
 > {
   private unsubscribeFromAuthState: (() => void) | null = null;
   private warmUpSearchPromise: Promise<void> | null = null;
+
+  private readonly sharedLinkRequests = createSharedLinkRequests(this.deps);
+  private readonly viewRequests = createViewRequests(this.deps);
+
+  createSharedSearchScope = this.sharedLinkRequests.createSharedSearchScope;
+  ensureSharedLibraryEntryLink =
+    this.sharedLinkRequests.ensureSharedLibraryEntryLink;
+  createSharedLibraryEntryInvite =
+    this.sharedLinkRequests.createSharedLibraryEntryInvite;
+  claimSharedResourceInvite = this.sharedLinkRequests.claimSharedResourceInvite;
+  resolveSharedInvite = this.sharedLinkRequests.resolveSharedInvite;
+  getSharedResource = this.sharedLinkRequests.getSharedResource;
+  executeSharedSearch = this.sharedLinkRequests.executeSharedSearch;
+  getSharedSearchScope = this.sharedLinkRequests.getSharedSearchScope;
+  listSharedSearchLinks = this.sharedLinkRequests.listSharedSearchLinks;
+  listSharedLibraryEntryLinks =
+    this.sharedLinkRequests.listSharedLibraryEntryLinks;
+  listSharedNoteSourcesForContent =
+    this.sharedLinkRequests.listSharedNoteSourcesForContent;
+  listSharedResourceGrants = this.sharedLinkRequests.listSharedResourceGrants;
+  listVisitedSharedSearchLinks =
+    this.sharedLinkRequests.listVisitedSharedSearchLinks;
+  deleteSharedSearchLink = this.sharedLinkRequests.deleteSharedSearchLink;
+  deleteSharedLibraryEntryLink =
+    this.sharedLinkRequests.deleteSharedLibraryEntryLink;
+  deleteSharedResourceGrant = this.sharedLinkRequests.deleteSharedResourceGrant;
+  updateSharedSearchLinkMetadata =
+    this.sharedLinkRequests.updateSharedSearchLinkMetadata;
+  updateSharedLibraryEntryLinkMetadata =
+    this.sharedLinkRequests.updateSharedLibraryEntryLinkMetadata;
+  updateSharedLibraryEntryLinkPermission =
+    this.sharedLinkRequests.updateSharedLibraryEntryLinkPermission;
+  deleteVisitedSharedSearchLink =
+    this.sharedLinkRequests.deleteVisitedSharedSearchLink;
+  updateVisitedSharedSearchLinkAlias =
+    this.sharedLinkRequests.updateVisitedSharedSearchLinkAlias;
+  createView = this.viewRequests.createView;
+  updateView = this.viewRequests.updateView;
+  deleteView = this.viewRequests.deleteView;
+  getView = this.viewRequests.getView;
+  joinView = this.viewRequests.joinView;
+  listViews = this.viewRequests.listViews;
+  shareView = this.viewRequests.shareView;
+  deleteSharedViewLink = this.viewRequests.deleteSharedViewLink;
 
   remoteInterface: SearchBackgroundRemoteInterface = {
     searchContent: this.searchContent,
@@ -313,39 +285,8 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       };
     }
 
-    return new SearchResultsRelatedContentBackgroundLogic({
-      loadSearchRelatedAnnotationsForResults: (requestParams) =>
-        this.deps.storage.pageInteractions.loadSearchRelatedAnnotationsForResults(
-          requestParams,
-          {
-            projection: buildSearchResultProjection({}),
-          },
-        ),
-      getReferencesForUserLibraryEntry: (userId, userLibraryId) =>
-        this.deps.storage.pageInteractions.getReferencesForUserLibraryEntry(
-          userId,
-          userLibraryId,
-        ),
-      getReferencedContentForUserLibraryEntry: (userId, userLibraryId) =>
-        this.deps.storage.pageInteractions.getReferencedContentForUserLibraryEntry(
-          userId,
-          userLibraryId,
-        ),
-      getContentEntitiesByIds: (ids, options) =>
-        this.deps.storage.pageInteractions.getContentEntitiesByIds(
-          ids,
-          options,
-        ),
-      getDirectContentEntitiesByIds: (ids, options) =>
-        this.deps.storage.pageInteractions.getDirectContentEntitiesByIds(
-          ids,
-          options,
-        ),
-      getNamedEntityAssociationsForContent: (requestParams) =>
-        this.deps.storage.pageInteractions.getNamedEntityAssociationsForContent(
-          requestParams,
-        ),
-    }).enrichSearchResultsRelatedContent({
+    return loadSearchResultsRelatedContent({
+      storage: this.deps.storage.pageInteractions,
       userId: user.uid,
       results: params.results,
       includeTags: params.includeTags,
@@ -469,14 +410,8 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     };
   }
 
-  private async resolveExperimentalCoverageRankingInput(
-    params: SearchBackgroundContentInput,
-  ): Promise<SearchBackgroundContentInput> {
-    return withExperimentalCoverageRanking(
-      params,
-      async () =>
-        (await this.deps.getExperimentalCoverageRankingEnabled?.()) === true,
-    );
+  private async isCoverageRankingEnabled(): Promise<boolean> {
+    return (await this.deps.getExperimentalCoverageRankingEnabled?.()) === true;
   }
 
   /**
@@ -486,56 +421,26 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   async searchContent(
     params: SearchBackgroundContentInput,
   ): Promise<SearchContentRawOutput> {
-    const resolvedParams =
-      await this.resolveExperimentalCoverageRankingInput(params);
+    const resolvedParams = await withExperimentalCoverageRanking(params, () =>
+      this.isCoverageRankingEnabled(),
+    );
     const user = await this.deps.services.auth.getCurrentUser();
-    if (this.shouldUseAnonymousDashboardStreamSearch(resolvedParams, user)) {
-      return this.collectStreamedSearchContent(resolvedParams);
+    if (isAnonymousDashboardStreamSearch(resolvedParams, user)) {
+      return collectStreamedSearch({
+        events: this.streamSearchContent(resolvedParams),
+        params: resolvedParams,
+      });
     }
     if (isDirectAuthenticatedLexicalSearch(resolvedParams, user)) {
-      return this.collectStreamedSearchContent(resolvedParams);
+      return collectStreamedSearch({
+        events: this.streamSearchContent(resolvedParams),
+        params: resolvedParams,
+      });
     }
 
     const response = (await this.deps.services.cloudFunctions.callFunction(
       "search",
-      {
-        query: params.query,
-        searchSessionId: params.searchSessionId,
-        searchMode: params.searchMode,
-        enableExperimentalCoverageRanking:
-          resolvedParams.enableExperimentalCoverageRanking,
-        rewriteQuery: params.rewriteQuery,
-        forceFullQueryProcessing: params.forceFullQueryProcessing,
-        debugSearchRetrieval: params.debugSearchRetrieval,
-        raw: true,
-        enableRerank: params.enableRerank,
-        rerankWindow: params.rerankWindow,
-        includeFields: params.includeFields,
-        excludeFields: params.excludeFields,
-        tag: params.tag,
-        tagMatchStrategy: params.tagMatchStrategy,
-        dateFrom: params.dateFrom,
-        dateTo: params.dateTo,
-        tag_ids: params.tag_ids,
-        contentTypes: params.contentTypes,
-        siteDomains: params.siteDomains,
-        contentEntityIds: params.contentEntityIds,
-        namedEntityIds: params.namedEntityIds,
-        viewIds: params.viewIds,
-        scopeExpression: params.scopeExpression,
-        includeUserLibrary: params.includeUserLibrary,
-        timeRange: params.timeRange,
-        dateBasis: params.dateBasis,
-        sortBy: params.sortBy,
-        offset: params.offset,
-        limit: params.limit,
-        relevanceThreshold: params.relevanceThreshold,
-        includeNotes: params.includeNotes,
-        includeChunkContext: params.includeChunkContext,
-        twitterBotDashboardTid: params.twitterBotDashboardTid,
-        demoSlug: params.demoSlug,
-        publicToken: params.publicToken,
-      },
+      buildSearchFunctionInput(params, resolvedParams),
       {
         skipJwtCheck: params.demoSlug != null,
       },
@@ -555,505 +460,21 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       throw new Error(response.error);
     }
 
-    return {
-      results: response.results || [],
-      extraEntities: response.extraEntities || [],
-      referencesByResultId: response.referencesByResultId || {},
-      referencedEntities: response.referencedEntities || [],
-      referencedTags: hydrateCompactTagEntities(
-        response.referencedTags,
-        user?.uid,
-      ),
-      chunkContextsByResultId: response.chunkContextsByResultId || {},
-      chunkMatchContextsByResultId: response.chunkMatchContextsByResultId || {},
-      meta: response.meta,
-      upgradeOptions: response.upgradeOptions,
-    };
-  }
-
-  async createSharedSearchScope(
-    params: CreateSharedSearchScopeInput,
-  ): Promise<CreateSharedSearchScopeOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "create-shared-search-scope",
-      params,
-    );
-  }
-
-  async ensureSharedLibraryEntryLink(
-    params: EnsureSharedLibraryEntryLinkInput,
-  ): Promise<EnsureSharedLibraryEntryLinkOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "ensure-shared-library-entry-link",
-      params,
-    );
-  }
-
-  async createSharedLibraryEntryInvite(
-    params: CreateSharedLibraryEntryInviteInput,
-  ): Promise<CreateSharedLibraryEntryInviteOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "create-shared-library-entry-invite",
-      params,
-    );
-  }
-
-  async claimSharedResourceInvite(
-    params: ClaimSharedResourceInviteInput,
-  ): Promise<ClaimSharedResourceInviteOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "claim-shared-resource-invite",
-      params,
-    );
-  }
-
-  async resolveSharedInvite(
-    params: ResolveSharedInviteInput,
-  ): Promise<ResolveSharedInviteOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "resolve-shared-invite",
-      params,
-    );
-  }
-
-  async getSharedResource(
-    params: GetSharedResourceInput,
-  ): Promise<GetSharedResourceOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "get-shared-resource",
-      params,
-    );
-  }
-
-  async executeSharedSearch(
-    params: ExecuteSharedSearchInput,
-  ): Promise<ExecuteSharedSearchOutput> {
-    const [user, response] = await Promise.all([
-      this.deps.services.auth.getCurrentUser(),
-      this.deps.services.cloudFunctions.callFunction(
-        "execute-shared-search",
-        params,
-      ),
-    ]);
-    return {
-      ...response,
-      referencedTags: hydrateCompactTagEntities(
-        response.referencedTags,
-        user?.uid,
-      ),
-    };
-  }
-
-  async getSharedSearchScope(
-    params: GetSharedSearchScopeInput,
-  ): Promise<GetSharedSearchScopeOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "get-shared-search-scope",
-      params,
-    );
-  }
-
-  async listSharedSearchLinks(
-    params: ListSharedSearchLinksInput,
-  ): Promise<ListSharedSearchLinksOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "list-shared-search-links",
-      params,
-    );
-  }
-
-  async listSharedLibraryEntryLinks(
-    params: ListSharedLibraryEntryLinksInput,
-  ): Promise<ListSharedLibraryEntryLinksOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "list-shared-library-entry-links",
-      params,
-    );
-  }
-
-  async listSharedNoteSourcesForContent(
-    params: ListSharedNoteSourcesForContentInput,
-  ): Promise<ListSharedNoteSourcesForContentOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "list-shared-note-sources-for-content",
-      params,
-    );
-  }
-
-  async listSharedResourceGrants(
-    params: ListSharedResourceGrantsInput,
-  ): Promise<ListSharedResourceGrantsOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "list-shared-resource-grants",
-      params,
-    );
-  }
-
-  async listVisitedSharedSearchLinks(
-    params: ListVisitedSharedSearchLinksInput,
-  ): Promise<ListVisitedSharedSearchLinksOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "list-visited-shared-search-links",
-      params,
-      { captureError: true },
-    );
-  }
-
-  async deleteSharedSearchLink(
-    params: DeleteSharedSearchLinkInput,
-  ): Promise<DeleteSharedSearchLinkOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "delete-shared-search-link",
-      params,
-    );
-  }
-
-  async deleteSharedLibraryEntryLink(
-    params: DeleteSharedLibraryEntryLinkInput,
-  ): Promise<DeleteSharedLibraryEntryLinkOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "delete-shared-library-entry-link",
-      params,
-    );
-  }
-
-  async deleteSharedResourceGrant(
-    params: DeleteSharedResourceGrantInput,
-  ): Promise<DeleteSharedResourceGrantOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "delete-shared-resource-grant",
-      params,
-    );
-  }
-
-  async updateSharedSearchLinkMetadata(
-    params: UpdateSharedSearchLinkMetadataInput,
-  ): Promise<UpdateSharedSearchLinkMetadataOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "update-shared-search-link-metadata",
-      params,
-    );
-  }
-
-  async updateSharedLibraryEntryLinkMetadata(
-    params: UpdateSharedLibraryEntryLinkMetadataInput,
-  ): Promise<UpdateSharedLibraryEntryLinkMetadataOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "update-shared-library-entry-link-metadata",
-      params,
-    );
-  }
-
-  async updateSharedLibraryEntryLinkPermission(
-    params: UpdateSharedLibraryEntryLinkPermissionInput,
-  ): Promise<UpdateSharedLibraryEntryLinkPermissionOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "update-shared-library-entry-link-permission",
-      params,
-    );
-  }
-
-  async deleteVisitedSharedSearchLink(
-    params: DeleteVisitedSharedSearchLinkInput,
-  ): Promise<DeleteVisitedSharedSearchLinkOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "delete-visited-shared-search-link",
-      params,
-    );
-  }
-
-  async updateVisitedSharedSearchLinkAlias(
-    params: UpdateVisitedSharedSearchLinkAliasInput,
-  ): Promise<UpdateVisitedSharedSearchLinkAliasOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "update-visited-shared-search-link-alias",
-      params,
-    );
-  }
-
-  async createView(params: CreateViewInput): Promise<CreateViewOutput> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-    return this.deps.storage.views.createView(user.uid, params);
-  }
-
-  async updateView(params: UpdateViewInput): Promise<UpdateViewOutput> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-    return this.deps.storage.views.updateView(user.uid, params);
-  }
-
-  async deleteView(params: DeleteViewInput): Promise<DeleteViewOutput> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-    return this.deps.storage.views.deleteView(user.uid, params);
-  }
-
-  async getView(params: GetViewInput): Promise<GetViewOutput> {
-    return this.deps.services.cloudFunctions.callFunction("get-view", params, {
-      skipJwtCheck: true,
-    });
-  }
-
-  async joinView(params: JoinViewInput): Promise<JoinViewOutput> {
-    return this.deps.services.cloudFunctions.callFunction("join-view", params);
-  }
-
-  async listViews(params: ListViewsInput): Promise<ListViewsOutput> {
-    void params;
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return { views: [], tagEntities: [] };
-    }
-    return this.deps.storage.views.listViews(user.uid);
-  }
-
-  async shareView(params: ShareViewInput): Promise<ShareViewOutput> {
-    return this.deps.services.cloudFunctions.callFunction("share-view", params);
-  }
-
-  async deleteSharedViewLink(
-    params: DeleteSharedViewLinkInput,
-  ): Promise<DeleteSharedViewLinkOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "delete-shared-view-link",
-      params,
-    );
-  }
-
-  private shouldUseAnonymousDashboardStreamSearch(
-    params: SearchBackgroundContentInput,
-    user: { uid: string } | null,
-  ): boolean {
-    return (
-      !user &&
-      Boolean(
-        params.twitterBotDashboardTid?.trim() || params.publicToken?.trim(),
-      )
-    );
-  }
-
-  private async collectStreamedSearchContent(
-    params: SearchBackgroundContentInput,
-  ): Promise<SearchContentRawOutput> {
-    let results: SearchResultEntity[] = [];
-    let meta: SearchContentRawOutput["meta"] | undefined;
-    let referencesByResultId: SearchContentRawOutput["referencesByResultId"] =
-      {};
-    let referencedEntities: SearchContentRawOutput["referencedEntities"] = [];
-    let referencedTags: SearchContentRawOutput["referencedTags"] = [];
-    let chunkContextsByResultId: SearchContentRawOutput["chunkContextsByResultId"] =
-      {};
-    let chunkMatchContextsByResultId: SearchContentRawOutput["chunkMatchContextsByResultId"] =
-      {};
-
-    for await (const event of this.streamSearchContent(params)) {
-      if (event.type === "results") {
-        results = event.results;
-        referencesByResultId = event.referencesByResultId || {};
-        referencedEntities = event.referencedEntities || [];
-        referencedTags = event.referencedTags || [];
-        chunkContextsByResultId =
-          event.chunkContextsByResultId ??
-          getChunkContextsFromStreamResults(event.results);
-        chunkMatchContextsByResultId =
-          event.chunkMatchContextsByResultId ??
-          getChunkMatchContextsFromStreamResults(event.results);
-        continue;
-      }
-
-      if (event.type === "browse_tags") {
-        referencedTags = event.tags;
-        continue;
-      }
-      if (event.type === "browse_references") {
-        referencedEntities = event.referencedEntities;
-        referencesByResultId = event.referencesByResultId;
-        continue;
-      }
-      if (
-        event.type === "browse_detail_error" &&
-        event.detail !== "note_presence"
-      ) {
-        throw new Error(
-          `Could not load library card details (${event.detail})`,
-        );
-      }
-      if (event.type === "chunk_contexts") {
-        const incomingMatchContexts = event.chunkMatchContextsByResultId;
-        const incomingChunkContexts = event.chunkContextsByResultId;
-        if (incomingMatchContexts) {
-          const nextMatchContexts = {
-            ...chunkMatchContextsByResultId,
-          };
-          const nextChunkContexts = { ...chunkContextsByResultId };
-          for (const [resultId, matches] of Object.entries(
-            incomingMatchContexts,
-          )) {
-            if (matches == null) {
-              continue;
-            }
-            nextMatchContexts[resultId] = matches;
-            if (
-              incomingChunkContexts?.[resultId] == null &&
-              matches[0] != null
-            ) {
-              nextChunkContexts[resultId] = matches[0];
-            }
-          }
-          chunkMatchContextsByResultId = nextMatchContexts;
-          chunkContextsByResultId = nextChunkContexts;
-        }
-        if (incomingChunkContexts) {
-          const nextChunkContexts = { ...chunkContextsByResultId };
-          for (const [resultId, context] of Object.entries(
-            incomingChunkContexts,
-          )) {
-            if (context != null) {
-              nextChunkContexts[resultId] = context;
-            }
-          }
-          chunkContextsByResultId = nextChunkContexts;
-        }
-        if (incomingMatchContexts || incomingChunkContexts) {
-          results = results.map((result) => {
-            const nextChunkMatches = incomingMatchContexts?.[result.id];
-            const nextChunkContext =
-              incomingChunkContexts?.[result.id] ?? nextChunkMatches?.[0];
-            if (nextChunkMatches == null && nextChunkContext == null) {
-              return result;
-            }
-            return {
-              ...result,
-              ...(nextChunkContext != null
-                ? { searchChunkContext: nextChunkContext }
-                : {}),
-              ...(nextChunkMatches != null
-                ? { searchChunkMatches: nextChunkMatches }
-                : {}),
-            };
-          });
-        }
-        continue;
-      }
-
-      if (event.type === "complete") {
-        meta = event.meta;
-      }
-    }
-
-    return {
-      results,
-      extraEntities: [],
-      referencesByResultId,
-      referencedEntities,
-      referencedTags,
-      chunkContextsByResultId,
-      chunkMatchContextsByResultId,
-      meta:
-        meta ??
-        buildSearchMeta({
-          offset: params.offset ?? 0,
-          limit: params.limit ?? getSearchResultPageSize(params.query),
-          returnedCount: results.length,
-        }),
-    };
+    return toSearchContentOutput(response, user?.uid);
   }
 
   async *streamSearchContent(
     params: SearchBackgroundContentInput,
   ): AsyncIterableIterator<SearchStreamEvent> {
-    const signal = this.rpcSignal;
-    const resolvedParams =
-      await this.resolveExperimentalCoverageRankingInput(params);
-    if (signal.aborted) {
-      return;
-    }
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (signal.aborted) {
-      return;
-    }
-    if (user && shouldPrepareStreamSearchOnClient(resolvedParams, user)) {
-      const prepared = await new SearchRequestPreparationLogic({
-        userId: user.uid,
-        getTagIdsByName: (resolvedUserId, tagNames) =>
-          this.deps.storage.pageInteractions.getTagIdsByName(
-            resolvedUserId,
-            tagNames,
-          ),
-      }).prepareSearchRequestBase(resolvedParams);
-      if (signal.aborted) {
-        return;
-      }
-
-      if (isDirectClientSearch(prepared)) {
-        const {
-          requiresServerSideSearchPrep: _requiresServerSideSearchPrep,
-          ...directPrepared
-        } = prepared;
-
-        const streamLogic = new PreparedSearchStreamLogic({
-          executePreparedSearch: (nextPrepared, options) => {
-            const executeSearch =
-              nextPrepared.searchMode === "lexical"
-                ? this.deps.storage.pageInteractions.lexicalSearch
-                : this.deps.storage.pageInteractions.hybridSearch;
-
-            return executeSearch(nextPrepared.searchParams, {
-              user_id: nextPrepared.userId,
-              projection: nextPrepared.projection,
-              includeExtraEntities: options?.includeExtraEntities,
-              includeNotes: resolvedParams.includeNotes,
-              libraryBrowseCursor: resolvedParams.libraryBrowseCursor ?? null,
-            });
-          },
-        });
-        for await (const event of streamLogic.streamPreparedSearchEvents(
-          directPrepared,
-        )) {
-          yield event;
-        }
-        return;
-      }
-    }
-
-    recordDashboardSearchActivity();
-    const { stream } =
-      await this.deps.services.cloudFunctions.streamJsonCall<SearchStreamEvent>(
-        "stream-search",
-        buildStreamSearchFunctionInput(resolvedParams),
-        {
-          signal,
-          skipJwtCheck: resolvedParams.demoSlug != null,
-        },
-      );
-
-    for await (const event of stream) {
-      if (event.type === "results" && event.referencedTags != null) {
-        yield {
-          ...event,
-          referencedTags: hydrateCompactTagEntities(
-            event.referencedTags,
-            user?.uid,
-          ),
-        };
-        continue;
-      }
-      if (event.type === "browse_tags") {
-        yield {
-          ...event,
-          tags: hydrateCompactTagEntities(event.tags, user?.uid),
-        };
-        continue;
-      }
-      yield event;
-    }
+    // The signal of this call comes from the receiver that the RPC transport
+    // supplies, so this method reads it from its own `this`.
+    yield* streamSearchContent({
+      params,
+      signal: this.rpcSignal,
+      services: this.deps.services,
+      storage: this.deps.storage,
+      isCoverageRankingEnabled: () => this.isCoverageRankingEnabled(),
+    });
   }
 
   async warmUpSearch(): Promise<void> {

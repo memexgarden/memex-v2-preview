@@ -72,6 +72,28 @@ describe("related content of search results", () => {
     ]);
   });
 
+  it("gives no tags to a caller that asks only for the notes", async () => {
+    const { client } = await createSearchBackgroundHarness({
+      storage: {
+        "pageInteractions.loadSearchRelatedAnnotationsForResults": {
+          annotationEntities: [],
+          referencedEntities: [],
+          referencesByContentEntityId: {},
+        },
+        "pageInteractions.getReferencesForUserLibraryEntry": references({
+          contentEntities: [note],
+          tagEntities: [compactTag],
+        }),
+      },
+    });
+    const related = await client.search.enrichSearchResultsRelatedContent({
+      results: [first],
+      includeNotes: true,
+    });
+    expect(related.referencedTags).toEqual([]);
+    expect(related.referencesByContentEntityId[first.id]?.tagIds).toEqual([]);
+  });
+
   it("loads only the references of a chat thread that the results do not have", async () => {
     const thread = {
       id: "f3c9a7f0-3e0f-4f6d-9a52-2e1b7c1d5e05",

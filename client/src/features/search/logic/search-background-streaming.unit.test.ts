@@ -49,14 +49,16 @@ describe("streamed search over RPC", () => {
 
   it("sends no request when the caller aborts during the account lookup", async () => {
     const lookup = Promise.withResolvers<{ uid: string } | null>();
-    let isWaiting = false;
+    const lookupStart = Promise.withResolvers<void>();
+    let isInitialized = false;
     const { client, streamCalls, storageCalls } =
       await createSearchBackgroundHarness({
         getCurrentUser: () => {
-          if (!isWaiting) {
-            isWaiting = true;
+          if (!isInitialized) {
+            isInitialized = true;
             return Promise.resolve(USER);
           }
+          lookupStart.resolve();
           return lookup.promise;
         },
       });
@@ -64,12 +66,14 @@ describe("streamed search over RPC", () => {
     const events = collect(
       client.search({ signal: caller.signal }).streamSearchContent({
         query: "apple",
+        searchMode: "lexical",
       }),
     );
-    await Promise.resolve();
+    await lookupStart.promise;
     caller.abort();
     lookup.resolve(USER);
     expect(await events).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve));
     expect(streamCalls).toEqual([]);
     expect(storageCalls).toEqual([]);
   });
