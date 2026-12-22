@@ -242,6 +242,12 @@ import {
   getInitialScopedContentEntitySetState,
 } from "../../utils/scoped-content-entity-set-cache";
 import { computeSearchResultSnippets } from "../../utils/search-result-snippets";
+import type {
+  SearchLogicCore,
+  SearchLogicDeps,
+  SearchLogicPlugins,
+} from "./search-logic-core";
+import { createSearchSourceParams } from "./search-source-params";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -254,14 +260,50 @@ export { DEFAULT_SEARCH_RELEVANCE_THRESHOLD };
 export { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY };
 
 export class SearchLogic extends Logic<
-  SearchLogicIdentityDependencies & { initialInputs: SearchLogicProps },
+  SearchLogicDeps,
   SearchLogicState,
   SearchLogicEvents,
-  {
-    confirmation: ConfirmationDialogLogic;
-    filterFolding: SearchFilterFoldingLogic;
-  }
+  SearchLogicPlugins
 > {
+  /** Search performance telemetry: no state, no await on the search path. */
+  private readonly searchPerformance = new SearchPerformanceTracker({
+    ...this.deps.services.searchPerformanceConfig,
+    getState: () => this.state,
+    getInputs: () => this.currentInputs,
+    getSignal: () => this.signal,
+    subscribe: (listener) => this.subscribe(listener),
+    send: (event) => {
+      void this.deps.bgModules.searchPerformance
+        .recordSearchPerformanceEvent(event)
+        .catch((error: unknown) => {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-performance:record-failed",
+              errorClass: "yellow",
+            },
+          });
+        });
+    },
+  });
+  private readonly core: SearchLogicCore = {
+    deps: this.deps,
+    events: this.events,
+    plugins: this.plugins,
+    searchPerformance: this.searchPerformance,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getSignal: () => this.signal,
+    getInputs: () => this.currentInputs,
+    executeTask: (name, task) => this.executeTask(name, task),
+    listen: (emitter, listener) => this.listen(emitter, listener),
+    registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+    subscribe: (listener) => this.subscribe(listener),
+  };
+  private readonly source = createSearchSourceParams({
+    ...this.core,
+  });
   private inputsReady = false;
   private pendingScopeRefresh = false;
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
@@ -295,11 +337,7 @@ export class SearchLogic extends Logic<
     return this.containerElementBinding.callback;
   }
 
-  constructor(
-    deps: SearchLogicIdentityDependencies & {
-      initialInputs: SearchLogicProps;
-    },
-  ) {
+  constructor(deps: SearchLogicDeps) {
     super({
       deps,
       initialState: createInitialSearchState({
@@ -514,7 +552,7 @@ export class SearchLogic extends Logic<
     }
     const canReplay =
       this.currentInputs.sharedSearchScope == null &&
-      this.getTwitterBotDashboardTid() == null &&
+      this.source.getTwitterBotDashboardTid() == null &&
       this.state.relativeTimeRange === "all-time" &&
       params.namedEntityIds == null &&
       params.contentEntityIds == null &&
@@ -611,12 +649,6 @@ export class SearchLogic extends Logic<
     }
 
     this.setState({ isSelectionViewActive });
-  }
-
-  private getTwitterBotDashboardTid(): string | undefined {
-    return this.currentInputs.twitterBotDashboardViewer?.status === "active"
-      ? this.currentInputs.twitterBotDashboardViewer.twitterHandle
-      : undefined;
   }
 
   private syncContainerResizeObserver() {
@@ -721,84 +753,6 @@ export class SearchLogic extends Logic<
         this.setContainerWidth(nextWidth);
       }
     }, CONTAINER_WIDTH_RESIZE_DEBOUNCE_MS);
-  }
-
-  private withTwitterBotDashboardTid<T extends object>(
-    params: T,
-  ): T & { twitterBotDashboardTid?: string } {
-    const twitterBotDashboardTid = this.getTwitterBotDashboardTid();
-    return twitterBotDashboardTid
-      ? {
-          ...params,
-          twitterBotDashboardTid,
-        }
-      : params;
-  }
-
-  private getActivePageScopeContentEntityId(): string | undefined {
-    if (this.state.selectedContentScope !== "page") {
-      return undefined;
-    }
-    const trimmed = this.currentInputs.pageScopeContentEntityId?.trim();
-    return trimmed ? trimmed : undefined;
-  }
-
-  private getAllContentSearchSourceParams():
-    | {
-        viewIds?: string[];
-        includeUserLibrary?: boolean;
-      }
-    | undefined {
-    if (this.state.selectedViewId) {
-      return undefined;
-    }
-
-    if (this.state.selectedContentScope === "page") {
-      return { includeUserLibrary: false };
-    }
-
-    const selectedSources = getDashboardContentScopeSources(
-      this.state.selectedContentScope,
-    );
-    const sourceParams: {
-      viewIds?: string[];
-      includeUserLibrary?: boolean;
-    } = {};
-    if (selectedSources.includes("library")) {
-      sourceParams.includeUserLibrary = true;
-    }
-    if (selectedSources.includes("views")) {
-      const viewIds = this.state.availableViews
-        .map((view) => view.id.trim())
-        .filter((viewId) => viewId.length > 0);
-      if (viewIds.length > 0) {
-        sourceParams.viewIds = viewIds;
-      }
-    }
-    return Object.keys(sourceParams).length > 0 ? sourceParams : undefined;
-  }
-
-  private hasExplicitEmptyDashboardSourceFilter(): boolean {
-    if (this.state.selectedViewId) {
-      return false;
-    }
-
-    if (this.state.selectedContentScope === "page") {
-      return this.getActivePageScopeContentEntityId() == null;
-    }
-
-    const selectedSources = getDashboardContentScopeSources(
-      this.state.selectedContentScope,
-    );
-    if (selectedSources.includes("library")) {
-      return false;
-    }
-
-    const hasAvailableViews = this.state.availableViews.length > 0;
-    const hasSelectedViews =
-      selectedSources.includes("views") && hasAvailableViews;
-
-    return !hasSelectedViews;
   }
 
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
@@ -1539,14 +1493,14 @@ export class SearchLogic extends Logic<
       this.initialSearchSettled &&
       this.currentInputs.displayContext === "dashboard" &&
       this.state.selectedContentScope === "views" &&
-      this.hasExplicitEmptyDashboardSourceFilter();
+      this.source.hasExplicitEmptyDashboardSourceFilter();
     this.setState({ availableViews });
     this.applyUnresolvedDashboardViewDeepLink(availableViews);
 
     if (
       hadEmptyViewsScope &&
       this.state.selectedViewId == null &&
-      !this.hasExplicitEmptyDashboardSourceFilter()
+      !this.source.hasExplicitEmptyDashboardSourceFilter()
     ) {
       void this.loadContent({ performance: "filter-change" }).catch(
         (error: unknown) => {
@@ -2359,7 +2313,7 @@ export class SearchLogic extends Logic<
             this.warmUpSearchInFlight ||
             this.activeSearchStreams.size > 0 ||
             this.currentInputs.sharedSearchScope != null ||
-            this.getTwitterBotDashboardTid() != null,
+            this.source.getTwitterBotDashboardTid() != null,
           this.triggerDashboardSearchWarmUp,
         ),
       );
@@ -3255,7 +3209,7 @@ export class SearchLogic extends Logic<
       endDate: this.state.endDate,
     });
     const scopedContentEntityIds = this.currentInputs.contentEntitySet?.ids;
-    const sourceParams = this.getAllContentSearchSourceParams();
+    const sourceParams = this.source.getAllContentSearchSourceParams();
     const searchMode = this.state.searchMode;
 
     return {
@@ -3471,28 +3425,6 @@ export class SearchLogic extends Logic<
   private activeSearchStreams = new Set<AsyncIterator<SearchStreamEvent>>();
   private pendingAnnotationHydrationCount = 0;
   private hasAnnotationHydrationError = false;
-  /** Search performance telemetry: no state, no await on the search path. */
-  private readonly searchPerformance = new SearchPerformanceTracker({
-    ...this.deps.services.searchPerformanceConfig,
-    getState: () => this.state,
-    getInputs: () => this.currentInputs,
-    getSignal: () => this.signal,
-    subscribe: (listener) => this.subscribe(listener),
-    send: (event) => {
-      void this.deps.bgModules.searchPerformance
-        .recordSearchPerformanceEvent(event)
-        .catch((error: unknown) => {
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search-performance:record-failed",
-              errorClass: "yellow",
-            },
-          });
-        });
-    },
-  });
   private pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null =
     null;
   private pendingNamedEntityFilterSearchTimeout: ReturnType<
@@ -4870,7 +4802,7 @@ export class SearchLogic extends Logic<
     includeUserLibrary?: boolean;
     searchMode?: SearchLogicState["searchMode"];
   }): AsyncIterableIterator<SearchStreamEvent> {
-    const scopedParams = this.withTwitterBotDashboardTid(params);
+    const scopedParams = this.source.withTwitterBotDashboardTid(params);
 
     if (this.currentInputs.sharedSearchScope) {
       return this.createSharedSearchEventFallback({
@@ -6142,7 +6074,7 @@ export class SearchLogic extends Logic<
         ? DEFAULT_SEARCH_LIMIT
         : getSearchResultPageSize(runtimeQuery);
       const activePageScopeContentEntityId =
-        this.getActivePageScopeContentEntityId();
+        this.source.getActivePageScopeContentEntityId();
       const isPageScope = activePageScopeContentEntityId != null;
       const shouldUseLexicalSearchMode =
         isPageScope || this.state.searchMode === "lexical";
@@ -6153,9 +6085,9 @@ export class SearchLogic extends Logic<
           ? [activePageScopeContentEntityId]
           : undefined);
       const hasExplicitEmptySourceFilter =
-        this.hasExplicitEmptyDashboardSourceFilter();
+        this.source.hasExplicitEmptyDashboardSourceFilter();
       const allContentSearchSourceParams =
-        this.getAllContentSearchSourceParams();
+        this.source.getAllContentSearchSourceParams();
       const scopeExpression = isPageScope
         ? undefined
         : buildPostViewFilterScopeExpression({
@@ -6358,7 +6290,7 @@ export class SearchLogic extends Logic<
     if (this.currentInputs.contentEntitySet?.ids.length === 0) {
       return;
     }
-    if (this.hasExplicitEmptyDashboardSourceFilter()) {
+    if (this.source.hasExplicitEmptyDashboardSourceFilter()) {
       return;
     }
 
@@ -6376,7 +6308,7 @@ export class SearchLogic extends Logic<
         ? DEFAULT_SEARCH_LIMIT
         : getSearchResultPageSize(runtimeQuery);
       const activePageScopeContentEntityId =
-        this.getActivePageScopeContentEntityId();
+        this.source.getActivePageScopeContentEntityId();
       const isPageScope = activePageScopeContentEntityId != null;
       const shouldUseLexicalSearchMode =
         isPageScope || this.state.searchMode === "lexical";
@@ -6386,7 +6318,7 @@ export class SearchLogic extends Logic<
           ? [activePageScopeContentEntityId]
           : undefined);
       const allContentSearchSourceParams =
-        this.getAllContentSearchSourceParams();
+        this.source.getAllContentSearchSourceParams();
       const scopeExpression = isPageScope
         ? undefined
         : buildPostViewFilterScopeExpression({
@@ -6467,7 +6399,7 @@ export class SearchLogic extends Logic<
 
   private submitCurrentQuery = async (): Promise<void> => {
     if (
-      this.getActivePageScopeContentEntityId() != null ||
+      this.source.getActivePageScopeContentEntityId() != null ||
       this.state.searchMode === "lexical"
     ) {
       await this.loadContent();
@@ -7498,7 +7430,7 @@ export class SearchLogic extends Logic<
         ? DEFAULT_SEARCH_LIMIT
         : getSearchResultPageSize(query);
       const activePageScopeContentEntityId =
-        this.getActivePageScopeContentEntityId();
+        this.source.getActivePageScopeContentEntityId();
       const isPageScope = activePageScopeContentEntityId != null;
       const requestContentEntityIds =
         this.currentInputs.contentEntitySet?.ids ??
@@ -7506,7 +7438,7 @@ export class SearchLogic extends Logic<
           ? [activePageScopeContentEntityId]
           : undefined);
       const allContentSearchSourceParams =
-        this.getAllContentSearchSourceParams();
+        this.source.getAllContentSearchSourceParams();
       const scopeExpression =
         isPageScope || this.state.selectedViewId
           ? undefined
