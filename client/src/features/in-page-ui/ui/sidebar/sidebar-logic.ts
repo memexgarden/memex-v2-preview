@@ -48,6 +48,16 @@ import {
   resetSidebarDashboardQueue,
 } from "./sidebar-dashboard-events";
 import {
+  cleanupSidebarResize,
+  createSidebarResizeFrame,
+  resizeSidebarFromKeyboard,
+  resizeSidebarFromTouch,
+  resizeSidebarToClientX,
+  startSidebarResize,
+  stopSidebarResize,
+  type SidebarResizeDeps,
+} from "./sidebar-resize";
+import {
   handleSidebarUIEvent,
   type SidebarUIEventDeps,
 } from "./sidebar-ui-events";
@@ -93,9 +103,7 @@ export class SidebarLogic extends Logic<
     Mode,
     "default" | "hidden"
   > | null = null;
-  private pendingResizeWidth: number | null = null;
-  private resizeAnimationFrameId: number | null = null;
-  private restoreResizeStyles: (() => void) | null = null;
+  private resizeFrame = createSidebarResizeFrame();
   private dashboardQueue = createSidebarDashboardQueue();
   private pendingActionRibbonOrder: ActionRibbonItemId[] | null = null;
   private actionRibbonDrag: ActionRibbonDrag | null = null;
@@ -481,7 +489,7 @@ export class SidebarLogic extends Logic<
     this.pendingTagPickerRequest = null;
     this.cancelRibbonClose();
     this.cancelShortcutSaveRibbonClose();
-    this.cleanupResizeInteraction();
+    cleanupSidebarResize(this.resizeDeps());
     resetSidebarDashboardQueue(this.dashboardQueue);
     this.setState({ initialDashboardEventBatch: undefined });
     this.pendingActionRibbonOrder = null;
@@ -548,155 +556,37 @@ export class SidebarLogic extends Logic<
     }
   };
 
-  private cleanupResizeInteraction = () => {
-    const wasResizing = this.state.isResizing;
-    document.removeEventListener("mousemove", this.resize, true);
-    document.removeEventListener("mouseup", this.stopResizing, true);
-    document.removeEventListener("touchmove", this.resizeTouch, true);
-    document.removeEventListener("touchend", this.stopResizing, true);
-    document.removeEventListener("touchcancel", this.stopResizing, true);
-    this.cancelPendingResizeWidth();
-    this.restoreResizeStyles?.();
-    this.restoreResizeStyles = null;
-    this.setState({ isResizing: false });
-    if (wasResizing) {
-      this.currentInputs.onResizeEnd?.(this.state.width);
-    }
-  };
-
-  private cancelPendingResizeWidth = () => {
-    if (this.resizeAnimationFrameId != null) {
-      window.cancelAnimationFrame(this.resizeAnimationFrameId);
-      this.resizeAnimationFrameId = null;
-    }
-    this.pendingResizeWidth = null;
-  };
-
-  private commitPendingResizeWidth = () => {
-    const width = this.pendingResizeWidth;
-    this.pendingResizeWidth = null;
-    if (typeof width === "number") {
-      this.setState({ width });
-    }
-  };
-
-  private flushPendingResizeWidth = () => {
-    if (this.resizeAnimationFrameId != null) {
-      window.cancelAnimationFrame(this.resizeAnimationFrameId);
-      this.resizeAnimationFrameId = null;
-    }
-    this.commitPendingResizeWidth();
-  };
-
-  private resizeFromClientX = (clientX: number) => {
-    const minWidth = SIDEBAR_MIN_WIDTH;
-
-    const newWidth = window.innerWidth - clientX;
-    if (
-      newWidth >= minWidth &&
-      newWidth <= (this.currentInputs.maxWidth ?? 1200)
-    ) {
-      this.scheduleResizeWidthUpdate(newWidth);
-    }
-  };
-
-  private scheduleResizeWidthUpdate = (width: number) => {
-    this.pendingResizeWidth = width;
-    if (this.resizeAnimationFrameId != null) {
-      return;
-    }
-
-    this.resizeAnimationFrameId = window.requestAnimationFrame(() => {
-      this.resizeAnimationFrameId = null;
-      this.commitPendingResizeWidth();
-    });
-  };
+  private resizeDeps(): SidebarResizeDeps {
+    return {
+      frame: this.resizeFrame,
+      globalLogic: this.deps.globalLogic,
+      getState: () => this.state,
+      setState: (patch) => this.setState(patch),
+      getInputs: () => this.currentInputs,
+      listeners: {
+        resize: this.resize,
+        resizeTouch: this.resizeTouch,
+        stopResizing: this.stopResizing,
+      },
+    };
+  }
 
   resize = (e: MouseEvent) => {
-    this.resizeFromClientX(e.clientX);
+    resizeSidebarToClientX(this.resizeDeps(), e.clientX);
   };
 
   resizeTouch = (e: TouchEvent) => {
-    const touch = e.touches[0] ?? e.changedTouches[0];
-    if (!touch) {
-      return;
-    }
-
-    e.preventDefault();
-    this.resizeFromClientX(touch.clientX);
+    resizeSidebarFromTouch(this.resizeDeps(), e);
   };
 
-  stopResizing = async () => {
-    this.flushPendingResizeWidth();
-    const resizedWidth = this.state.width;
-    const shouldPersistWidth =
-      this.state.isResizing && typeof resizedWidth === "number";
-
-    this.cleanupResizeInteraction();
-
-    if (
-      !shouldPersistWidth ||
-      this.currentInputs.onHostLayoutUpdate ||
-      this.deps.globalLogic.checkExtensionValidity()
-    ) {
-      return;
-    }
-
-    await this.deps.globalLogic.plugins.settings.updateSidebarModeLocalConfig({
-      sidebarWidth: resizedWidth,
-    });
-  };
+  stopResizing = () => stopSidebarResize(this.resizeDeps());
 
   resizeFromKeyboard = (event: { key: string; preventDefault(): void }) => {
-    const min = SIDEBAR_MIN_WIDTH;
-    const max = this.currentInputs.maxWidth ?? 1200;
-    const width = Math.min(
-      max,
-      this.state.width ?? this.currentInputs.initialWidth ?? min,
-    );
-    const requested: Record<string, number> = {
-      ArrowLeft: width + 24,
-      ArrowRight: width - 24,
-      Home: min,
-      End: max,
-    };
-    if (!Object.hasOwn(requested, event.key)) return;
-    event.preventDefault();
-    const next = Math.min(max, Math.max(min, requested[event.key]));
-    if (next === width) return;
-    this.currentInputs.onResizeStart?.();
-    this.setState({ width: next });
-    this.currentInputs.onResizeEnd?.(next);
+    resizeSidebarFromKeyboard(this.resizeDeps(), event);
   };
 
   startResizing = () => {
-    if (this.state.isResizing) {
-      return;
-    }
-
-    document.addEventListener("mousemove", this.resize, true);
-    document.addEventListener("mouseup", this.stopResizing, true);
-    document.addEventListener("touchmove", this.resizeTouch, {
-      capture: true,
-      passive: false,
-    });
-    document.addEventListener("touchend", this.stopResizing, true);
-    document.addEventListener("touchcancel", this.stopResizing, true);
-    this.currentInputs.onResizeStart?.();
-    const bodyStyle = document.body.style;
-    const previousStyles = ["cursor", "user-select"].map((property) => ({
-      property,
-      value: bodyStyle.getPropertyValue(property),
-      priority: bodyStyle.getPropertyPriority(property),
-    }));
-    this.restoreResizeStyles = () => {
-      for (const { property, value, priority } of previousStyles) {
-        bodyStyle.setProperty(property, value, priority);
-      }
-    };
-    bodyStyle.cursor = "ew-resize";
-    bodyStyle.userSelect = "none";
-    this.setState({ isResizing: true });
+    startSidebarResize(this.resizeDeps());
   };
 
   setMode = async (
