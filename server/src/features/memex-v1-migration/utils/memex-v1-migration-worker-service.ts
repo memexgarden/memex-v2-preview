@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { invokeDirectFunction } from "../../cloud-functions/utils/direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../cloud-functions/utils/registry";
 import { createAdminDatabaseClient } from "../../core/database/admin-database-client";
@@ -13,22 +11,20 @@ import { createObjectStorageService } from "../../core/live/object-storage";
 import { createConfiguredBackendStorage as createBackendStorage } from "../../core/live/setup-storage";
 import { createBackendWorkflows } from "../../core/live/workflows";
 import { getEnv } from "../../core/utils/env";
-import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
-import { toCommonJson } from "../../core/utils/to-common-json";
 import {
   BackendSentryService,
   type BackendSentryServiceInterface,
 } from "../../error-handling/services/backend-sentry-service";
-import { uploadImage } from "../../images/handlers/upload-image";
 import { getLinkedInPostSaveData } from "../../linkedIn/handlers/get-linkedin-post-data";
 import { fetchPublicWebPageContent } from "../../page-interactions/utils/fetch-public-url-content";
 import { MemexV1MigrationProgressStorage } from "../storage/memex-v1-migration-progress-storage";
-import { removeUnavailableAnnotationImageReferences } from "./annotation-images";
+import {
+  type AnnotationPersistenceFailure,
+  persistAnnotations,
+} from "./annotation-import";
 import { persistContent, stageContentRequests } from "./content-import";
 import {
   MEMEX_V1_FIREBASE_PROJECT_ID,
-  type MemexV1AnnotationImage,
-  type MemexV1ProjectedAnnotation,
   type MemexV1Projection,
 } from "./contracts";
 import { createDatabaseWriteLimitedFetch } from "./database-write-limited-fetch";
@@ -41,9 +37,6 @@ import {
   createItemsStillProcessingError,
   isContentProcessingPending,
   MIGRATION_SAVE_CONCURRENCY,
-  type MigrationItemPayload,
-  saveAnnotationIdentity,
-  saveMigrationItem,
 } from "./migration-item-save";
 import {
   deferForContentProcessing,
@@ -52,12 +45,10 @@ import {
   updateRun,
 } from "./migration-lease";
 import {
-  checkpointItem,
   contentManifestProgress,
   loadProgress,
   loadRequests,
   persistProgress,
-  recordItemFailure,
 } from "./migration-progress";
 import type {
   MigrationRun,
@@ -70,8 +61,8 @@ import {
   MemexV1FirestoreSource,
   parseMemexV1ServiceAccount,
 } from "./source";
-import { convertSvgAnnotationImageToWebp } from "./svg-annotation-image-conversion";
 import { persistContentTagRelationships, persistTags } from "./tag-import";
+import { loadUserOwnedContentIds } from "./user-owned-content-ids";
 
 export type MemexV1WorkerResult = {
   claimed: number;
@@ -201,11 +192,6 @@ export type MemexV1SampleMigrationResult = {
     selectorReferencesParent: boolean;
   } | null;
   annotationFailure: string | null;
-};
-
-type AnnotationPersistenceFailure = {
-  annotationId: string;
-  message: string;
 };
 
 function retryDelayMilliseconds(failureCount: number): number {
@@ -1046,14 +1032,14 @@ export class MemexV1MigrationWorkerService {
 
     let annotationFailure: string | null = null;
     if (resolvedContentIds.has(selectedAnnotation.parentContentId)) {
-      const annotationFailures = await this.persistAnnotations(
+      const annotationFailures = await persistAnnotations(this.context, {
         run,
-        sampleProjection,
+        projection: sampleProjection,
         resolvedTagIds,
         resolvedContentIds,
-        null,
-        { continueOnError: true },
-      );
+        workerId: null,
+        options: { continueOnError: true },
+      });
       annotationFailure = annotationFailures[0]?.message ?? null;
     } else {
       annotationFailure = "The annotation parent content failed to import";
@@ -1211,419 +1197,6 @@ export class MemexV1MigrationWorkerService {
     };
   }
 
-  private async persistAnnotations(
-    run: MigrationRun,
-    projection: MemexV1Projection,
-    resolvedTagIds: Map<string, string>,
-    resolvedContentIds: Map<string, string>,
-    workerId: string | null,
-    options: {
-      continueOnError?: boolean;
-      persistProgress?: boolean;
-      retryItemIds?: ReadonlySet<string>;
-    } = {},
-  ): Promise<AnnotationPersistenceFailure[]> {
-    const tagIdsByAnnotation = new Map<string, string[]>();
-    for (const relationship of projection.annotationTagRelationships) {
-      const tagId = resolvedTagIds.get(relationship.tagId);
-      if (!tagId) continue;
-      const tagIds = tagIdsByAnnotation.get(relationship.annotationId) ?? [];
-      tagIds.push(tagId);
-      tagIdsByAnnotation.set(relationship.annotationId, tagIds);
-    }
-    const deps = this.context.createFunctionDeps(run.destination_user_id);
-    const durable = Boolean(workerId || options.persistProgress);
-    const failures: AnnotationPersistenceFailure[] = [];
-    let pendingError: Error | null = null;
-    if (durable) {
-      await this.context.progressStorage.seedRequests(
-        projection.annotations.map((annotation) => ({
-          id: randomUUID(),
-          user_id: run.destination_user_id,
-          source: "memex-v1-migration",
-          migration_run_id: run.id,
-          migration_item_id: annotation.id,
-          migration_item_kind: "annotation",
-          original_payload: {},
-          content_type: "annotation",
-          overall_status: "queued",
-          current_stage: "fetch",
-          fetch_status: "pending",
-          fetch_attempts: 0,
-        })),
-        workerId ?? undefined,
-      );
-      await runBoundaryEffect(loadRequests(this.context, run.id));
-      for (const itemId of options.retryItemIds ?? []) {
-        this.context.progress.itemFailures.delete(itemId);
-      }
-    }
-    const mediaAnnotations = projection.annotations.filter(
-      (annotation) =>
-        annotation.images?.length &&
-        resolvedContentIds.has(annotation.parentContentId),
-    );
-    const existingAnnotations = await this.loadUserOwnedContentIds({
-      userId: run.destination_user_id,
-      contentIds: mediaAnnotations.map((annotation) => annotation.id),
-    });
-    // Create missing annotation identities before uploading their images.
-    // Completion is recorded only after the final canonical relationship save.
-    for (const annotation of mediaAnnotations) {
-      if (existingAnnotations.has(annotation.id)) continue;
-      await renewLease(this.context, run.id, workerId);
-      await saveAnnotationIdentity(annotation, deps);
-    }
-    if (workerId)
-      await updateRun(this.context, run.id, { stage: "v1_annotation_images" });
-    const uniqueImages = new Map(
-      mediaAnnotations.flatMap((annotation) =>
-        (annotation.images ?? []).map(
-          (image) => [image.id, { image, annotation }] as const,
-        ),
-      ),
-    );
-    const imagePayload = ({
-      image,
-      annotation,
-    }: {
-      image: MemexV1AnnotationImage;
-      annotation: MemexV1ProjectedAnnotation;
-    }): MigrationItemPayload => ({
-      data: {
-        id: image.id,
-        type: "image",
-        asset_id: image.id,
-        is_reference: true,
-        created_at: Date.parse(annotation.createdAt),
-        updated_at: Date.parse(annotation.updatedAt),
-      },
-      skipBilling: true,
-      waitForEnrichment: false,
-      waitForIndexing: false,
-    });
-    if (durable && uniqueImages.size) {
-      await this.context.progressStorage.seedRequests(
-        [...uniqueImages.values()].map((item) => ({
-          id: randomUUID(),
-          user_id: run.destination_user_id,
-          source: "memex-v1-migration",
-          migration_run_id: run.id,
-          migration_item_id: `image:${item.image.id}`,
-          migration_item_kind: "image",
-          content_type: "image",
-          original_payload: toCommonJson(imagePayload(item)),
-          overall_status: "queued",
-        })),
-        workerId ?? undefined,
-      );
-      await runBoundaryEffect(loadRequests(this.context, run.id));
-    }
-    const imageFailures = new Map<string, string>();
-    await mapWithConcurrency({
-      items: [...uniqueImages.values()],
-      concurrency: 5,
-      mapper: async (item) => {
-        const itemId = `image:${item.image.id}`;
-        const request = this.context.progress.requests.get(itemId);
-        if (
-          durable &&
-          request?.migration_completed_at &&
-          !request.migration_error
-        )
-          return;
-        try {
-          await renewLease(this.context, run.id, workerId);
-          const asset = item.image.sourceUrl
-            ? await deps.services.images.fetchRemoteImageAsset(
-                item.image.sourceUrl,
-              )
-            : await this.context.source.readAnnotationImage(
-                item.image.sourceId,
-              );
-          const uploadAsset =
-            asset.contentType === "image/svg+xml"
-              ? await convertSvgAnnotationImageToWebp(asset)
-              : asset;
-          await uploadImage(
-            {
-              id: item.image.id,
-              bytesBase64: Buffer.from(uploadAsset.bytes).toString("base64"),
-              mimeType: uploadAsset.contentType,
-              skipContentEntitySave: true,
-            },
-            deps,
-          );
-          await saveMigrationItem(this.context, {
-            run,
-            itemId,
-            kind: "image",
-            deps,
-            durable,
-            waitForExistingProcessing: false,
-            payload: imagePayload(item),
-          });
-          if (durable) {
-            this.context.progress.itemFailures.delete(itemId);
-            checkpointItem(this.context, itemId, null, item.image.id);
-          }
-        } catch (error) {
-          if (error instanceof MigrationLeaseLostError) {
-            this.context.lease.error = error;
-            return;
-          }
-          if (isContentProcessingPending(error)) {
-            pendingError = error;
-            return;
-          }
-          const message = getMigrationErrorMessage(error);
-          imageFailures.set(item.image.id, message);
-          recordItemFailure(this.context, run, itemId, error);
-        }
-      },
-    });
-    if (this.context.lease.error) throw this.context.lease.error;
-    if (durable) await persistProgress(this.context, run.id);
-    if (pendingError) throw pendingError;
-    if (workerId)
-      await updateRun(this.context, run.id, {
-        stage: "v1_annotation_relationships",
-      });
-    for (const batch of chunks(
-      projection.annotations,
-      MIGRATION_SAVE_CONCURRENCY,
-    )) {
-      await mapWithConcurrency({
-        items: batch,
-        concurrency: MIGRATION_SAVE_CONCURRENCY,
-        mapper: async (annotation) => {
-          if (this.context.lease.error) return;
-          const hasFailedImage = annotation.images?.some((image) =>
-            Boolean(
-              this.context.progress.requests.get(`image:${image.id}`)
-                ?.migration_error,
-            ),
-          );
-          if (
-            durable &&
-            this.context.progress.completedAnnotations.has(annotation.id) &&
-            (!annotation.images?.length ||
-              (
-                this.context.progress.requests.get(annotation.id)
-                  ?.result_payload as {
-                  annotationImageMappingVersion?: number;
-                } | null
-              )?.annotationImageMappingVersion === 1) &&
-            !hasFailedImage
-          )
-            return;
-          try {
-            const availableImages = (annotation.images ?? []).filter(
-              (image) => !imageFailures.has(image.id),
-            );
-            const unavailableReferenceIds = new Set(
-              (annotation.images ?? [])
-                .filter((image) => imageFailures.has(image.id))
-                .flatMap((image) => [
-                  image.id,
-                  ...(image.selectorId ? [image.selectorId] : []),
-                ]),
-            );
-            const targetContentId = resolvedContentIds.get(
-              annotation.parentContentId,
-            );
-            if (!targetContentId) {
-              throw new Error(
-                `Could not resolve migrated content for annotation ${annotation.sourceId}`,
-              );
-            }
-            const selectorMetadata =
-              annotation.selector?.metadata &&
-              typeof annotation.selector.metadata === "object" &&
-              !Array.isArray(annotation.selector.metadata)
-                ? annotation.selector.metadata
-                : {};
-            await saveMigrationItem(this.context, {
-              run,
-              itemId: annotation.id,
-              kind: "annotation",
-              deps,
-              durable,
-              reprocess: Boolean(
-                annotation.images?.length ||
-                options.retryItemIds?.has(annotation.id),
-              ),
-              payload: {
-                data: {
-                  id: annotation.id,
-                  type: "annotation",
-                  private: true,
-                  external_id: annotation.externalId,
-                  content: removeUnavailableAnnotationImageReferences(
-                    annotation.content as JSONContent,
-                    unavailableReferenceIds,
-                  ),
-                  text: annotation.text,
-                  tag_ids: [
-                    ...new Set(tagIdsByAnnotation.get(annotation.id) ?? []),
-                  ],
-                  created_at: Date.parse(annotation.createdAt),
-                  updated_at: Date.parse(annotation.updatedAt),
-                  migration_source: {
-                    project_id: MEMEX_V1_FIREBASE_PROJECT_ID,
-                    collection: "personalAnnotation",
-                    source_id: annotation.sourceId,
-                  },
-                } as ContentEntity,
-                relatedContentIds: [
-                  targetContentId,
-                  ...(annotation.selector ? [annotation.selector.id] : []),
-                  ...availableImages.flatMap((image) => [
-                    image.id,
-                    ...(image.selectorId ? [image.selectorId] : []),
-                  ]),
-                ],
-                unsavedReferences: [
-                  ...(annotation.selector
-                    ? [
-                        {
-                          clientReferenceId: annotation.selector.id,
-                          relationship_type: "selector" as const,
-                          entity: {
-                            ...selectorMetadata,
-                            id: annotation.selector.id,
-                            type: "selector",
-                            target_id: targetContentId,
-                            created_at: Date.parse(annotation.createdAt),
-                            updated_at: Date.parse(annotation.updatedAt),
-                            unsaved: true,
-                          } as ContentEntity & {
-                            unsaved: true;
-                          },
-                        },
-                      ]
-                    : []),
-                  ...availableImages.flatMap((image) =>
-                    image.selectorId
-                      ? [
-                          {
-                            clientReferenceId: image.selectorId,
-                            relationship_type: "selector" as const,
-                            entity: {
-                              id: image.selectorId,
-                              type: "selector" as const,
-                              selector_type: "video_screenshot" as const,
-                              target_id: targetContentId,
-                              image_id: image.id,
-                              start_time: image.startTime!,
-                              created_at: Date.parse(annotation.createdAt),
-                              updated_at: Date.parse(annotation.updatedAt),
-                              unsaved: true as const,
-                            },
-                          },
-                        ]
-                      : [],
-                  ),
-                ],
-                skipBilling: true,
-                waitForEnrichment: true,
-                waitForIndexing: false,
-              },
-            });
-            const expectedReferenceTargetIds = new Set([
-              targetContentId,
-              ...(annotation.selector ? [annotation.selector.id] : []),
-              ...availableImages.flatMap((image) => [
-                image.id,
-                ...(image.selectorId ? [image.selectorId] : []),
-              ]),
-            ]);
-            const { data: outgoingReferences, error: readError } =
-              await this.context.db
-                .from("content_entities_relationships")
-                .select("target_id")
-                .eq("source_id", annotation.id)
-                .eq("relationship_type", "reference");
-            if (readError) throw readError;
-            const staleTargetIds = [
-              ...new Set(
-                (outgoingReferences ?? [])
-                  .map((relationship) => relationship.target_id?.trim())
-                  .filter(
-                    (targetId): targetId is string =>
-                      Boolean(targetId) &&
-                      !expectedReferenceTargetIds.has(targetId),
-                  ),
-              ),
-            ];
-            if (staleTargetIds.length > 0) {
-              const { error: deleteError } = await this.context.db
-                .from("content_entities_relationships")
-                .delete()
-                .eq("source_id", annotation.id)
-                .eq("relationship_type", "reference")
-                .in("target_id", staleTargetIds);
-              if (deleteError) throw deleteError;
-            }
-            if (durable) {
-              const request = this.context.progress.requests.get(annotation.id);
-              if (request && annotation.images?.length)
-                await this.context.progressStorage.markAnnotationImagesMapped(
-                  request,
-                );
-              this.context.progress.completedAnnotations.add(annotation.id);
-              this.context.progress.itemFailures.delete(annotation.id);
-              checkpointItem(this.context, annotation.id, null, annotation.id);
-            }
-          } catch (error) {
-            if (error instanceof MigrationLeaseLostError) {
-              this.context.lease.error = error;
-              return;
-            }
-            if (isContentProcessingPending(error)) {
-              pendingError = error;
-              return;
-            }
-            if (durable) {
-              recordItemFailure(this.context, run, annotation.id, error);
-            }
-            if (options.continueOnError) {
-              failures.push({
-                annotationId: annotation.id,
-                message: getMigrationErrorMessage(error),
-              });
-            } else if (!durable) {
-              throw error;
-            }
-          }
-        },
-      });
-      if (this.context.lease.error) throw this.context.lease.error;
-      if (durable) await persistProgress(this.context, run.id);
-      await renewLease(this.context, run.id, workerId);
-      if (pendingError) throw pendingError;
-    }
-    return failures;
-  }
-
-  private async loadUserOwnedContentIds(params: {
-    userId: string;
-    contentIds: string[];
-  }): Promise<Set<string>> {
-    const existingIds = new Set<string>();
-    for (const batch of chunks(params.contentIds, 250)) {
-      if (batch.length === 0) continue;
-      const { data, error } = await this.context.db
-        .from("user_content_entities")
-        .select("content_id")
-        .eq("user_id", params.userId)
-        .in("content_id", batch);
-      if (error) throw error;
-      for (const row of data ?? []) existingIds.add(row.content_id);
-    }
-    return existingIds;
-  }
-
   async repairMissingAnnotationParents(
     runId: string,
     options: {
@@ -1722,7 +1295,7 @@ export class MemexV1MigrationWorkerService {
       const id = this.context.progress.completedContent.get(item.contentId);
       return id ? [id] : [];
     });
-    const ownedContentIds = await this.loadUserOwnedContentIds({
+    const ownedContentIds = await loadUserOwnedContentIds(this.context, {
       userId: run.destination_user_id,
       contentIds: [...targetParentIds, ...mappedParentIds],
     });
@@ -1830,10 +1403,13 @@ export class MemexV1MigrationWorkerService {
           request?.content_entity_id;
         return id ? [id] : [];
       });
-      const ownedCreatedParentIds = await this.loadUserOwnedContentIds({
-        userId: run.destination_user_id,
-        contentIds: createdParentIds,
-      });
+      const ownedCreatedParentIds = await loadUserOwnedContentIds(
+        this.context,
+        {
+          userId: run.destination_user_id,
+          contentIds: createdParentIds,
+        },
+      );
       for (const item of parentItemsToImport) {
         const request = this.context.progress.requests.get(item.contentId);
         const id =
@@ -1891,18 +1467,18 @@ export class MemexV1MigrationWorkerService {
     const retryItemIds = new Set(readyAnnotationIds);
     let failures: AnnotationPersistenceFailure[] = [];
     try {
-      failures = await this.persistAnnotations(
+      failures = await persistAnnotations(this.context, {
         run,
-        retryProjection,
+        projection: retryProjection,
         resolvedTagIds,
-        resolvedParentIds,
-        null,
-        {
+        resolvedContentIds: resolvedParentIds,
+        workerId: null,
+        options: {
           continueOnError: true,
           persistProgress: true,
           retryItemIds,
         },
-      );
+      });
     } catch (error) {
       if (!isContentProcessingPending(error)) throw error;
     }
@@ -1948,7 +1524,7 @@ export class MemexV1MigrationWorkerService {
       snapshot,
       destinationUserId: run.destination_user_id,
     });
-    const existingAnnotationIds = await this.loadUserOwnedContentIds({
+    const existingAnnotationIds = await loadUserOwnedContentIds(this.context, {
       userId: run.destination_user_id,
       contentIds: [
         ...projection.annotations.map((annotation) => annotation.id),
@@ -1979,7 +1555,7 @@ export class MemexV1MigrationWorkerService {
       tags: projection.tags.filter((tag) => repairTagIds.has(tag.id)),
       annotationTagRelationships,
     };
-    const existingParentIds = await this.loadUserOwnedContentIds({
+    const existingParentIds = await loadUserOwnedContentIds(this.context, {
       userId: run.destination_user_id,
       contentIds: [
         ...new Set(annotations.map((annotation) => annotation.parentContentId)),
@@ -1988,7 +1564,7 @@ export class MemexV1MigrationWorkerService {
     const resolvedContentIds = new Map(
       [...existingParentIds].map((contentId) => [contentId, contentId]),
     );
-    const ownedMappedParentIds = await this.loadUserOwnedContentIds({
+    const ownedMappedParentIds = await loadUserOwnedContentIds(this.context, {
       userId: run.destination_user_id,
       contentIds: [
         ...new Set(
@@ -2067,14 +1643,14 @@ export class MemexV1MigrationWorkerService {
     let failures: AnnotationPersistenceFailure[] = [];
     let retries = 0;
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      failures = await this.persistAnnotations(
+      failures = await persistAnnotations(this.context, {
         run,
-        pendingProjection,
+        projection: pendingProjection,
         resolvedTagIds,
         resolvedContentIds,
-        null,
-        { continueOnError: true, persistProgress: true },
-      );
+        workerId: null,
+        options: { continueOnError: true, persistProgress: true },
+      });
       if (failures.length === 0) break;
       retries += 1;
       const failedIds = new Set(
@@ -2230,13 +1806,13 @@ export class MemexV1MigrationWorkerService {
       workerId,
     });
     await updateRun(this.context, run.id, { stage: "v1_annotations" });
-    await this.persistAnnotations(
+    await persistAnnotations(this.context, {
       run,
       projection,
-      tagIds,
+      resolvedTagIds: tagIds,
       resolvedContentIds,
       workerId,
-    );
+    });
     await updateRun(this.context, run.id, { stage: "v1_content_tags" });
     await persistContentTagRelationships(this.context, {
       run,
