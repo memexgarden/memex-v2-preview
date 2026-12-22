@@ -4,7 +4,6 @@ import type {
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import { mapFacebookMediaAssetIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
 import { decodeUrl } from "@app/common/utils/url-encoding";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
 import {
@@ -16,23 +15,12 @@ import {
   isUnsupportedFacebookStoryUrl,
 } from "@app/common/utils/url-utils/facebook-url";
 import type { WrapperDeps } from "@shared/wrapper.ts";
+import { getFacebookTranscriptSourceUrl } from "../utils/facebook-assets";
 
 type FacebookApiObject = Record<string, unknown>;
 
 export const FACEBOOK_STORY_UNSUPPORTED_ERROR =
   "Facebook Stories are not supported at this point";
-
-export const getFacebookAvatarAssetPath = (authorId: string): string =>
-  `avatars/facebook/${authorId}`;
-
-export const getFacebookMediaAssetPath = (assetId: string): string =>
-  getGlobalImageAssetStoragePath(assetId);
-
-export function getFacebookTranscriptSourceUrl(
-  video: Pick<VideoMediaEntry, "audio_url" | "original_url">,
-): string | undefined {
-  return video.audio_url?.trim() || video.original_url?.trim() || undefined;
-}
 
 const asObject = (value: unknown): FacebookApiObject | null =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -189,23 +177,6 @@ export function resolveFacebookSourceUrl(
   }
 
   throw new Error("Facebook source URL is required");
-}
-
-export async function uploadRemoteAsset(params: {
-  deps: WrapperDeps;
-  sourceUrl: string;
-  assetPath: string;
-}): Promise<{ bytes: Uint8Array; contentType: string }> {
-  const asset = await params.deps.services.facebook.fetchRemoteAsset(
-    params.sourceUrl,
-  );
-  await params.deps.storage.facebook.uploadImageAsset({
-    assetPath: params.assetPath,
-    bytes: asset.bytes,
-    contentType: asset.contentType,
-  });
-
-  return asset;
 }
 
 function getImageSourceUrls(result: FacebookApiObject): string[] {
