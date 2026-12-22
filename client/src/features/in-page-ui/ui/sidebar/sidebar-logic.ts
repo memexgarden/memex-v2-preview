@@ -1,7 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import { sleep } from "@/utils/sleep";
 import {
   SIDEBAR_MIN_WIDTH,
   type ActionRibbonPointerEvent,
@@ -23,7 +22,6 @@ import {
   cancelSidebarRibbonClose,
   closeSidebarRibbonNow,
   createSidebarRibbonClose,
-  getRibbonRestoreMode,
   revealShortcutSaveRibbon,
   scheduleSidebarRibbonClose,
   type SidebarRibbonCloseDeps,
@@ -31,6 +29,13 @@ import {
 import { saveAskAiDisplayEffect } from "./ask-ai-display-save";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import { changeSidebarMode } from "./sidebar-mode-change";
+import {
+  closeSidebarTagPicker,
+  requestTagPicker,
+  showRequestedTagPicker,
+  type SidebarTagPickerDeps,
+  type SidebarTagPickerRequest,
+} from "./sidebar-tag-picker-request";
 import {
   isMobileActionSidebarRuntime,
   createSidebarInitialState,
@@ -108,10 +113,7 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
   private hasConnected = false;
   private connectionRequest: LatestRequest | null = null;
   private connectionSignal = this.signal;
-  private pendingTagPickerRequest: {
-    targetElement?: HTMLElement;
-    signal: AbortSignal;
-  } | null = null;
+  private tagPicker: SidebarTagPickerRequest = { pending: null };
   private ribbonClose = createSidebarRibbonClose();
   private resizeFrame = createSidebarResizeFrame();
   private dashboardQueue = createSidebarDashboardQueue();
@@ -365,7 +367,7 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
     this.connected = false;
     this.connectionRequest?.cancel();
     this.connectionRequest = null;
-    this.pendingTagPickerRequest = null;
+    this.tagPicker.pending = null;
     this.cancelRibbonClose();
     cancelShortcutSaveRibbonClose(this.ribbonClose);
     cleanupSidebarResize(this.resizeDeps());
@@ -530,43 +532,25 @@ export class SidebarLogic extends Logic<SidebarLogicDeps, SidebarLogicState> {
     await toggle;
   };
 
-  openTagPicker = async (options?: { targetElement?: HTMLElement }) => {
-    this.pendingTagPickerRequest = {
-      targetElement: options?.targetElement,
+  private tagPickerDeps(): SidebarTagPickerDeps & { signal: AbortSignal } {
+    return {
+      ...this.access,
       signal: this.connectionSignal,
+      tagPicker: this.tagPicker,
+      ribbonClose: this.ribbonClose,
+      globalLogic: this.deps.globalLogic,
+      setMode: this.setMode,
     };
-    if (
-      this.state.mode === "default" &&
-      !this.deps.globalLogic.state.isMobile
-    ) {
-      this.setMode("ribbon");
-    }
-    await this.executeTask("openTagPicker", async () => {
-      await sleep(0);
-      const request = this.pendingTagPickerRequest;
-      if (request == null || request.signal.aborted) {
-        return;
-      }
-      this.setState({
-        isTagPickerOpen: true,
-        tagPickerTargetElement: request.targetElement,
-      });
-    });
+  }
+
+  openTagPicker = async (options?: { targetElement?: HTMLElement }) => {
+    const deps = this.tagPickerDeps();
+    requestTagPicker(deps, options);
+    await this.executeTask("openTagPicker", () => showRequestedTagPicker(deps));
   };
 
   closeTagPicker = (options?: { keepRibbonOpen?: boolean }) => {
-    this.pendingTagPickerRequest = null;
-    this.setState({
-      isTagPickerOpen: false,
-      tagPickerTargetElement: undefined,
-    });
-    if (
-      !options?.keepRibbonOpen &&
-      this.state.mode === "ribbon" &&
-      !this.deps.globalLogic.state.isMobile
-    ) {
-      this.setMode(getRibbonRestoreMode(this.ribbonClose));
-    }
+    closeSidebarTagPicker(this.tagPickerDeps(), options);
   };
 
   openAutoTaggingManager = () => {
