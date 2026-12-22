@@ -21,7 +21,9 @@ export const MCP_TOOL_DEFINITION_PATHS = Object.freeze([
   "common/src/features/agent-actions/purposes.ts",
   "server/src/features/mcp-server/utils/constants.ts",
   "server/src/features/mcp-server/logic/mcp-server-logic.ts",
+  "server/src/features/mcp-server/utils/mcp-backend-actions.ts",
   "server/src/features/mcp-server/utils/memex-app-html.ts",
+  "server/src/features/mcp-server/utils/memex-app-logo.ts",
   "server/src/features/mcp-server/utils/register-memex-app.ts",
   "server/src/features/mcp-server/utils/register-tools-from-catalog.ts",
 ]);
