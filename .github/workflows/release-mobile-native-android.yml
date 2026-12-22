@@ -153,6 +153,12 @@ jobs:
 
       - name: Run native mobile E2E suite on Android Emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          E2E_NAMESPACE: ${{ env.E2E_NS }}
+          E2E_MOBILE_PLATFORM: android
+          E2E_MOBILE_PROVIDER: testing/e2e/mobile/ci-device-provider.ts
+          E2E_MOBILE_APP_ID: garden.memex.mobile
+          E2E_MOBILE_APP_PATH: ${{ github.workspace }}/.cache/e2e/${{ env.E2E_NS }}-app/android/memex.apk
         with:
           api-level: 36
           target: google_apis
@@ -163,13 +169,8 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            E2E_NAMESPACE="$E2E_NS" \
-            E2E_MOBILE_PLATFORM=android \
-            E2E_MOBILE_PROVIDER=testing/e2e/mobile/ci-device-provider.ts \
-            E2E_MOBILE_APP_ID=garden.memex.mobile \
-            E2E_MOBILE_APP_PATH="$PWD/.cache/e2e/${E2E_NS}-app/android/memex.apk" \
-            pnpm run test:e2e:mobile
+          # The action runs each line in its own shell, so the settings are in env.
+          script: pnpm run test:e2e:mobile
 
       - name: Upload Android E2E artifacts on failure
         if: ${{ failure() }}
