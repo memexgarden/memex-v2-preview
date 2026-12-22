@@ -1,4 +1,3 @@
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
 import type {
   CurrentUserBootResult,
   Deps,
@@ -29,10 +28,6 @@ import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic"
 import type { UserDoc } from "@app/common/features/users/types";
 import { timeDashboardLoad } from "@/utils/dashboard-load-benchmark";
 import {
-  LANDING_DEMO_DEFAULT_SLUG,
-  isDemoUserId,
-} from "@app/common/features/demo-mode/types";
-import {
   getClientTimeZone,
   isRecentlyCreatedAuthUser,
 } from "../utils/auth-user-checks";
@@ -47,6 +42,15 @@ import {
   initializeUser,
   type InitializeUserOptions,
 } from "../utils/initialize-user";
+import {
+  ensureAnonymousUser,
+  ensureAnonymousUserForSharedInvite,
+} from "../utils/anonymous-sign-in";
+import {
+  createLandingDemoSession,
+  ensureLandingDemoUser,
+  startLandingDemoConversionOnboarding,
+} from "../utils/landing-demo-sign-in";
 import { CurrentUserPlugin } from "./current-user-plugin";
 import { commitCurrentUser } from "../utils/commit-current-user";
 import { getCurrentUser, refreshCurrentUser } from "../utils/get-current-user";
@@ -106,13 +110,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async createLandingDemoSession(params: {
     slug: string;
   }): Promise<AuthSessionPayload> {
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "create-landing-demo-session",
-      {
-        slug: params.slug,
-      },
-    );
-    return result.session;
+    return createLandingDemoSession(this.operationContext(), params);
   }
   /**
    * `skipUserInitialization` is for a runtime that only receives a session
@@ -564,174 +562,25 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async refreshCurrentUser(openIfNotLoggedIn = false) {
     return refreshCurrentUser(this.operationContext(), openIfNotLoggedIn);
   }
-  private async ensureAnonymousUserWithMetadata(
-    userMetadata?: Record<string, string | number | boolean | null>,
-  ): Promise<UserDoc | null> {
-    const existingAuthUser = await this.deps.services.auth.getCurrentUser();
-    if (existingAuthUser) {
-      const existingUser = await this.getCurrentUser(false);
-      if (existingUser) {
-        if (existingAuthUser.isAnonymous) {
-          const session = await this.deps.services.auth
-            .refreshIdToken()
-            .catch(() => null);
-          await this.plugins.userInitialization.initializeOnce({
-            userId: existingAuthUser.uid,
-            accessToken: session?.accessToken,
-          });
-        }
-        return existingUser;
-      }
-      const session = await this.deps.services.auth
-        .refreshIdToken()
-        .catch(() => null);
-      await this.plugins.userInitialization.initializeOnce({
-        userId: existingAuthUser.uid,
-        accessToken: session?.accessToken,
-      });
-      const initializedUser = await waitForUserDoc(
-        this.operationContext(),
-        existingAuthUser,
-      );
-      if (initializedUser) {
-        await commitCurrentUser(this.operationContext(), {
-          user: initializedUser,
-          authUserId: existingAuthUser.uid,
-        });
-      }
-      return initializedUser;
-    }
-    const authUser = await this.deps.services.auth.signInAnonymously(
-      userMetadata
-        ? {
-            userMetadata,
-          }
-        : undefined,
-    );
-    const session = await this.deps.services.auth
-      .refreshIdToken()
-      .catch(() => null);
-    await this.plugins.userInitialization.initializeOnce({
-      userId: authUser.uid,
-      accessToken: session?.accessToken,
-    });
-    const user =
-      (await readUserDoc(this.operationContext(), authUser)) ??
-      (await waitForUserDoc(this.operationContext(), authUser));
-    await commitCurrentUser(this.operationContext(), {
-      user,
-      authUserId: authUser.uid,
-    });
-    return user;
-  }
   async ensureAnonymousUser(): Promise<UserDoc | null> {
-    return this.ensureAnonymousUserWithMetadata();
+    return ensureAnonymousUser(this.operationContext());
   }
   async ensureLandingDemoUser(): Promise<UserDoc> {
-    const existingAuthUser = await this.deps.services.auth.getCurrentUser();
-    if (
-      existingAuthUser &&
-      !existingAuthUser.isAnonymous &&
-      !isDemoUserId(existingAuthUser.uid)
-    ) {
-      const existingUser = await this.getCurrentUser(false);
-      if (!existingUser) {
-        throw new Error("Current user profile is unavailable");
-      }
-      return existingUser;
-    }
-    const authUser = isDemoUserId(existingAuthUser?.uid)
-      ? existingAuthUser!
-      : await this.deps.services.auth.loginWithCustomToken(
-          await this.createLandingDemoSession({
-            slug: LANDING_DEMO_DEFAULT_SLUG,
-          }),
-        );
-    const user =
-      (await readUserDoc(this.operationContext(), authUser)) ??
-      (await waitForUserDoc(this.operationContext(), authUser));
-    if (!user) {
-      throw new Error("Landing demo user profile is unavailable");
-    }
-    await commitCurrentUser(this.operationContext(), {
-      user,
-      authUserId: user.id,
-    });
-    return user;
+    return ensureLandingDemoUser(this.operationContext());
   }
   async startLandingDemoConversionOnboarding(params: {
     expectedUserId: string;
   }): Promise<UserDoc> {
-    const expectedUserId = params.expectedUserId.trim();
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!expectedUserId || authUser?.uid !== expectedUserId) {
-      throw new Error("Landing demo conversion user does not match");
-    }
-    if (authUser.isAnonymous) {
-      throw new Error("Landing demo user must sign up before onboarding");
-    }
-    const user = await this.deps.storage.user.getUser(authUser.uid);
-    if (!user) {
-      throw new Error("Landing demo conversion profile is unavailable");
-    }
-    const onboardingPath = createInitialOnboardingPath();
-    await this.deps.storage.user.updateUser(authUser.uid, {
-      onboardingPath,
-    });
-    const convertedUser: UserDoc = {
-      ...user,
-      onboardingPath,
-    };
-    await commitCurrentUser(this.operationContext(), {
-      user: convertedUser,
-      authUserId: authUser.uid,
-    });
-    return convertedUser;
+    return startLandingDemoConversionOnboarding(
+      this.operationContext(),
+      params,
+    );
   }
   async ensureAnonymousUserForSharedInvite(params: { key: string }): Promise<{
     user: UserDoc | null;
     sharedInvite: ResolveSharedInviteOutput;
   }> {
-    const sharedInviteKey = params.key.trim();
-    if (!sharedInviteKey) {
-      throw new Error("Shared invite key is required");
-    }
-    const existingAuthUser = await this.deps.services.auth.getCurrentUser();
-    const authUser =
-      existingAuthUser ?? (await this.deps.services.auth.signInAnonymously());
-    const session = await this.deps.services.auth
-      .refreshIdToken()
-      .catch(() => null);
-    const initialized = await this.plugins.userInitialization.initializeOnce({
-      userId: authUser.uid,
-      accessToken: session?.accessToken,
-      sharedInviteKey,
-    });
-    if (!initialized.sharedInvite) {
-      throw new Error("Shared invite could not be opened");
-    }
-    const user =
-      this.plugins.currentUser.user?.id === authUser.uid
-        ? this.plugins.currentUser.user
-        : null;
-    this.events.emitDetached({
-      type: "authStateChanged",
-      user,
-      hasAuthSession: true,
-    });
-    void withUserHydrationTimeout(
-      hydrateCurrentUser(this.operationContext(), authUser),
-      "Shared invite anonymous user hydration",
-    ).catch((error) => {
-      this.deps.services.logger.error(
-        "Failed to hydrate anonymous shared invite user",
-        { error },
-      );
-    });
-    return {
-      user,
-      sharedInvite: initialized.sharedInvite,
-    };
+    return ensureAnonymousUserForSharedInvite(this.operationContext(), params);
   }
   async authWithEmailAndPassword(
     email: string,
