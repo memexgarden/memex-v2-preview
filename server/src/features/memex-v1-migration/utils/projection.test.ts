@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
+import { projectMemexV1Snapshot } from "./projection";
 import {
   buildMemexV1DryRunReport,
-  projectMemexV1Snapshot,
   selectRepresentativeProjection,
-} from "./projection";
+} from "./projection-report";
 import { MemexV1FirestoreSource } from "./source";
 import { TestMigrationBackend } from "./test-migration-backend";
 import {
