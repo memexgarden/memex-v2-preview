@@ -1,8 +1,4 @@
-import {
-  combinePageNotes,
-  loadPageNoteSources,
-  type PageNoteLoad,
-} from "./page-note-load";
+import { type PageNoteLoad } from "./page-note-load";
 import { areNormalizedContentReferencesEqual } from "./reference-equality";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
@@ -63,7 +59,6 @@ import { fileToBase64 } from "@/features/images/utils/file-to-base64";
 import type {
   AnnotationEntity,
   ContentEntity,
-  ContentReferences,
   SelectorEntity,
   TagEntity,
   ContentType,
@@ -130,7 +125,6 @@ import {
 } from "@/features/ui-environment/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/logic-plugin/registry";
-import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
 import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
@@ -160,7 +154,6 @@ export type {
   SaveNotificationTagPickerState,
 } from "../types";
 import {
-  getReferenceCacheKeysForEntity,
   getCachedReferencesForEntity,
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,
@@ -385,8 +378,6 @@ export abstract class BaseGlobalUILogic<
     annotationIdsAwaitingReadConfirmation:
       this.annotationIdsAwaitingReadConfirmation,
     ensureValidContext: (...args) => this.ensureValidContext(...args),
-    getRootReferencesFromContentReferences: (...args) =>
-      this.getRootReferencesFromContentReferences(...args),
     executeTask: (name, task) =>
       this.executeTask(name as TaskName<State>, task),
     getDashboardUrlImportController: (...args) =>
@@ -400,6 +391,7 @@ export abstract class BaseGlobalUILogic<
     setUserState: (...args) => this.setUserState(...args),
     getInputs: () => this.currentInputs,
     isAskAiDebugEnabled: (...args) => this.isAskAiDebugEnabled(...args),
+    getPageNoteLoad: (...args) => this.getPageNoteLoad(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -447,6 +439,9 @@ export abstract class BaseGlobalUILogic<
     this.parts.editors.hasPendingEditorCommands;
   readonly registerEditor = this.parts.editors.registerEditor;
   readonly waitForEditor = this.parts.editors.waitForEditor;
+  readonly loadNotesForContentId = this.parts.notesLoad.loadNotesForContentId;
+  readonly loadAnnotationRepliesForContentIds =
+    this.parts.notesLoad.loadAnnotationRepliesForContentIds;
   readonly releaseDeferredBootBundle =
     this.parts.boot.releaseDeferredBootBundle;
   readonly loadLibraryResourcesIntoGlobalCache =
@@ -1764,473 +1759,11 @@ export abstract class BaseGlobalUILogic<
     return true;
   }
 
-  private getRootReferencesFromContentReferences(params: {
-    references: ContentReferences;
-    contentId: string;
-  }): ContentEntityReference[] {
-    return (
-      params.references.referencesByContentEntityId?.[params.contentId]
-        ?.contentEntityIds ??
-      toContentEntityReferences(
-        params.references.rootReferenceIds ??
-          params.references.contentEntities.map((entity) => entity.id),
-      )
-    );
-  }
-
-  private filterReferencesForSharedResource(
-    references: ContentEntityReference[],
-    sharedResourceId: string,
-  ): ContentEntityReference[] {
-    return references.filter((reference) =>
-      reference.sharedResourceIds?.includes(sharedResourceId),
-    );
-  }
-
-  private addSharedResourceIdToReferences(
-    references: ContentEntityReference[],
-    sharedResourceId: string,
-  ): ContentEntityReference[] {
-    return references.map((reference) => ({
-      ...reference,
-      sharedResourceIds: [
-        ...new Set([...(reference.sharedResourceIds ?? []), sharedResourceId]),
-      ],
-    }));
-  }
-
-  private getSharedNoteSourceWriterUserIds(
-    referencesList: ContentReferences[],
-    sharedResourceId: string,
-  ): Set<string> | null {
-    for (const references of referencesList) {
-      const source = references.sharedNoteSources?.find(
-        (candidate) => candidate.sharedResourceId === sharedResourceId,
-      );
-      if (source == null) {
-        continue;
-      }
-
-      return new Set([
-        source.ownerUserId,
-        ...source.participants
-          .filter(
-            (participant) =>
-              participant.role === "owner" || participant.role === "writer",
-          )
-          .map((participant) => participant.userId),
-      ]);
-    }
-
-    return null;
-  }
-
-  private getSharedResourceRootReferences(params: {
-    ownReferences: ContentReferences;
-    sharedReferences: ContentReferences;
-    contentId: string;
-    sharedResourceId: string;
-  }): ContentEntityReference[] {
-    const sharedRootReferences = this.filterReferencesForSharedResource(
-      this.getRootReferencesFromContentReferences({
-        references: params.sharedReferences,
-        contentId: params.contentId,
-      }),
-      params.sharedResourceId,
-    );
-    const writerUserIds = this.getSharedNoteSourceWriterUserIds(
-      [params.ownReferences, params.sharedReferences],
-      params.sharedResourceId,
-    );
-    if (writerUserIds == null) {
-      return sharedRootReferences;
-    }
-
-    const contentEntitiesById = new Map(
-      [
-        ...params.ownReferences.contentEntities,
-        ...params.sharedReferences.contentEntities,
-      ].map((entity) => [entity.id, entity]),
-    );
-    const ownSharedRootReferences = this.getRootReferencesFromContentReferences(
-      {
-        references: params.ownReferences,
-        contentId: params.contentId,
-      },
-    )
-      .filter((reference) => {
-        if (reference.sharedResourceIds?.includes(params.sharedResourceId)) {
-          return true;
-        }
-
-        const entity = contentEntitiesById.get(reference.id);
-        return (
-          entity?.type === "annotation" &&
-          entity.user_id != null &&
-          writerUserIds.has(entity.user_id)
-        );
-      })
-      .map((reference) => ({
-        ...reference,
-        sharedResourceIds: [
-          ...new Set([
-            ...(reference.sharedResourceIds ?? []),
-            params.sharedResourceId,
-          ]),
-        ],
-      }));
-
-    return mergeContentEntityReferences(
-      sharedRootReferences,
-      ownSharedRootReferences,
-    );
-  }
-
   protected getPageNoteLoad(
     _contentId: string,
     _force?: boolean,
   ): PageNoteLoad | undefined {
     return undefined;
-  }
-
-  async loadNotesForContentId(
-    contentId: string,
-    force?: boolean,
-    publicToken?: string | null,
-    sharedResourceId?: string,
-    publicNoteId?: string,
-  ): Promise<ContentReferences | void> {
-    const targetEntity = resolveCachedContentEntityByAnyId(
-      this.state,
-      contentId,
-    );
-    const isAnnotationTarget = targetEntity?.type === "annotation";
-    const resolvedPublicToken =
-      publicToken === null
-        ? undefined
-        : (publicToken ?? this.state.publicTokenByContentEntityId[contentId]);
-    const referenceCacheKey =
-      sharedResourceId && !isAnnotationTarget
-        ? buildSharedNotesReferenceKey({
-            sharedResourceId,
-            contentId,
-          })
-        : contentId;
-    const currentStatus =
-      this.state.notesLoadStateByContentEntityId[referenceCacheKey];
-    if (
-      currentStatus === "running" ||
-      (!force && currentStatus === "success") ||
-      !this.ensureValidContext()
-    ) {
-      return;
-    }
-
-    const getRootReferenceIds = () => {
-      const keys = new Set([
-        ...getReferenceCacheKeysForEntity(this.state, referenceCacheKey),
-        ...getReferenceCacheKeysForEntity(this.state, contentId),
-      ]);
-      return [...keys].flatMap((key) =>
-        getContentEntityReferenceIds(
-          this.state.referencesByContentEntityId[key]?.contentEntityIds,
-        ),
-      );
-    };
-    const originalIds = new Set(getRootReferenceIds());
-    const optimisticIds = [...originalIds].filter((id) => {
-      const entity = this.state.contentEntities[id];
-      return entity?.type === "annotation" && entity.unsaved === true;
-    });
-    const getLocallyCreatedAnnotationReferenceIds = () =>
-      new Set([
-        ...this.annotationIdsAwaitingReadConfirmation,
-        ...optimisticIds,
-        ...getRootReferenceIds().filter(
-          (id) =>
-            !originalIds.has(id) &&
-            this.state.contentEntities[id]?.type === "annotation",
-        ),
-      ]);
-
-    this.setSharedState({
-      notesLoadStateByContentEntityId: {
-        ...this.state.notesLoadStateByContentEntityId,
-        [referenceCacheKey]: "running",
-      },
-    });
-
-    const policy =
-      !sharedResourceId &&
-      !publicNoteId &&
-      !resolvedPublicToken &&
-      !isAnnotationTarget
-        ? this.getPageNoteLoad(contentId, force)
-        : undefined;
-    try {
-      if (isAnnotationTarget) {
-        const references =
-          await this.deps.bgModules.pageInteractions.getReferencesForContentId({
-            contentId,
-            publicNoteId,
-            publicToken: resolvedPublicToken,
-            sharedResourceId,
-            mode: "annotation-relationships",
-          });
-        this.parts.contentCache.mergeContentReferencesIntoCache({
-          references,
-          loadStateKeys: [referenceCacheKey],
-        });
-        return references;
-      } else if (
-        resolvedPublicToken ||
-        publicNoteId ||
-        (sharedResourceId != null && this.state.user == null)
-      ) {
-        const references =
-          await this.deps.bgModules.pageInteractions.getReferencesForContentId({
-            contentId,
-            publicNoteId,
-            publicToken: resolvedPublicToken,
-            sharedResourceId,
-            mode: "content-notes",
-            includeRelationships: true,
-          });
-        const rootReferences = this.getRootReferencesFromContentReferences({
-          references,
-          contentId,
-        });
-        const scopedRootReferences = sharedResourceId
-          ? this.addSharedResourceIdToReferences(
-              rootReferences,
-              sharedResourceId,
-            )
-          : rootReferences;
-
-        this.parts.contentCache.mergeContentReferencesIntoCache({
-          references,
-          referenceCacheKey: contentId,
-          rootReferences: scopedRootReferences,
-          mergeRootReferences: true,
-        });
-
-        if (sharedResourceId && !isAnnotationTarget) {
-          this.parts.contentCache.mergeContentReferencesIntoCache({
-            references,
-            referenceCacheKey,
-            rootReferences: scopedRootReferences,
-            preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
-            loadStateKeys: [referenceCacheKey],
-          });
-          return references;
-        }
-
-        this.setSharedState({
-          notesLoadStateByContentEntityId: {
-            ...this.state.notesLoadStateByContentEntityId,
-            [referenceCacheKey]: "success",
-          },
-        });
-        return references;
-      }
-
-      const sources = await loadPageNoteSources(
-        policy,
-        (noteAuthorScope) =>
-          this.deps.bgModules.pageInteractions.getReferencesForContentId({
-            contentId,
-            sharedResourceId,
-            mode: "content-notes",
-            noteAuthorScope,
-            includeRelationships: true,
-          }),
-        (references) => {
-          this.parts.contentCache.clearAnnotationsConfirmedByOwnReferences({
-            references,
-            contentId,
-          });
-          this.parts.contentCache.mergeContentReferencesIntoCache({
-            references,
-            referenceCacheKey: contentId,
-            preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
-          });
-        },
-        (references) =>
-          this.parts.contentCache.mergeContentReferencesIntoCache({
-            references,
-            referenceCacheKey: contentId,
-            mergeRootReferences: true,
-          }),
-      );
-      if (this.signal.aborted || !sources || (policy && !policy.isCurrent()))
-        return;
-      const { ownReferences, sharedReferences } = sources;
-
-      if (sharedResourceId && !isAnnotationTarget) {
-        const selectedSharedRootReferences =
-          this.getSharedResourceRootReferences({
-            ownReferences,
-            sharedReferences,
-            contentId,
-            sharedResourceId,
-          });
-        this.parts.contentCache.mergeContentReferencesIntoCache({
-          references: sharedReferences,
-          referenceCacheKey,
-          rootReferences: selectedSharedRootReferences,
-          preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
-          loadStateKeys: [referenceCacheKey],
-        });
-      }
-
-      this.setSharedState({
-        notesLoadStateByContentEntityId: {
-          ...this.state.notesLoadStateByContentEntityId,
-          [referenceCacheKey]: "success",
-        },
-      });
-
-      return combinePageNotes(ownReferences, sharedReferences);
-    } catch (error) {
-      if (this.signal.aborted || (policy && !policy.isCurrent())) return;
-      this.setSharedState({
-        notesLoadStateByContentEntityId: {
-          ...this.state.notesLoadStateByContentEntityId,
-          [referenceCacheKey]: "error",
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.events,
-        message: "Error loading notes via cache: " + (error as Error).message,
-      });
-      throw error;
-    }
-  }
-
-  async loadAnnotationRepliesForContentIds(
-    annotationsOrIds: Array<string | AnnotationEntity>,
-    force?: boolean,
-    sourceContext?: {
-      publicToken?: string;
-      sharedResourceId?: string;
-    },
-  ): Promise<Record<string, ContentReferences> | void> {
-    const uniqueAnnotationIds = [
-      ...new Set(
-        annotationsOrIds.map((item) =>
-          typeof item === "string" ? item : item.id,
-        ),
-      ),
-    ]
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
-    if (uniqueAnnotationIds.length === 0) {
-      return;
-    }
-
-    if (!this.ensureValidContext()) {
-      return;
-    }
-
-    const idsToLoad = uniqueAnnotationIds.filter((annotationId) => {
-      const currentStatus =
-        this.state.notesLoadStateByContentEntityId[annotationId];
-      return (
-        force || (currentStatus !== "running" && currentStatus !== "success")
-      );
-    });
-    if (idsToLoad.length === 0) {
-      return;
-    }
-
-    this.setSharedState({
-      notesLoadStateByContentEntityId: {
-        ...this.state.notesLoadStateByContentEntityId,
-        ...Object.fromEntries(
-          idsToLoad.map((annotationId) => [
-            annotationId,
-            "running" as TaskState,
-          ]),
-        ),
-      },
-    });
-
-    const signal = this.signal;
-    try {
-      const publicToken =
-        sourceContext?.publicToken ??
-        this.state.publicTokenByContentEntityId[idsToLoad[0]];
-      const shouldUseCloudFunctionPerAnnotation =
-        publicToken != null ||
-        (this.state.user == null && sourceContext?.sharedResourceId != null);
-
-      if (shouldUseCloudFunctionPerAnnotation) {
-        const relationshipReferences = await Promise.all(
-          idsToLoad.map((annotationId) =>
-            this.deps.bgModules.pageInteractions.getReferencesForContentId({
-              contentId: annotationId,
-              publicToken:
-                sourceContext?.publicToken ??
-                this.state.publicTokenByContentEntityId[annotationId],
-              sharedResourceId: sourceContext?.sharedResourceId,
-              mode: "annotation-relationships",
-            }),
-          ),
-        );
-
-        const repliesByAnnotationId: Record<string, ContentReferences> = {};
-        for (let index = 0; index < relationshipReferences.length; index += 1) {
-          const annotationId = idsToLoad[index];
-          const references = relationshipReferences[index];
-          this.parts.contentCache.mergeContentReferencesIntoCache({
-            references,
-            loadStateKeys: [annotationId],
-          });
-          repliesByAnnotationId[annotationId] = references;
-        }
-
-        return repliesByAnnotationId;
-      }
-
-      if (signal.aborted) return;
-      const references =
-        await this.deps.bgModules.pageInteractions.getReferencesForContentId({
-          contentId: idsToLoad[0],
-          contentIds: idsToLoad,
-          publicToken,
-          sharedResourceId: sourceContext?.sharedResourceId,
-          mode: "annotation-relationships",
-        });
-
-      this.parts.contentCache.mergeContentReferencesIntoCache({
-        references,
-        loadStateKeys: idsToLoad,
-      });
-
-      return Object.fromEntries(
-        idsToLoad.map((annotationId) => [annotationId, references]),
-      );
-    } catch (error) {
-      this.setSharedState({
-        notesLoadStateByContentEntityId: {
-          ...this.state.notesLoadStateByContentEntityId,
-          ...Object.fromEntries(
-            idsToLoad.map((annotationId) => [
-              annotationId,
-              "error" as TaskState,
-            ]),
-          ),
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.events,
-        message:
-          "Error loading annotation replies: " + (error as Error).message,
-      });
-      throw error;
-    }
   }
 
   private setupBackgroundListeners() {

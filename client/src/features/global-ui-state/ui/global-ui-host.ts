@@ -18,6 +18,7 @@ import type { GlobalUIPublicProfilesController } from "./global-ui-public-profil
 import type { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 import type { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
 import type { GlobalUIEditorsController } from "./global-ui-editors-controller";
+import type { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -43,7 +44,6 @@ export type GlobalUIHost = {
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
   annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
   ensureValidContext: HostLogic["ensureValidContext"];
-  getRootReferencesFromContentReferences: HostLogic["getRootReferencesFromContentReferences"];
   executeTask: (
     name: TaskName<ExtGlobalUIState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
@@ -57,6 +57,7 @@ export type GlobalUIHost = {
   setUserState: HostLogic["setUserState"];
   getInputs: () => ExtUIProps;
   isAskAiDebugEnabled: HostLogic["isAskAiDebugEnabled"];
+  getPageNoteLoad: HostLogic["getPageNoteLoad"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -65,12 +66,15 @@ export type GlobalUILinks = {
   applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
+  clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
+  getRootReferencesFromContentReferences: GlobalUINotesLoadController["getRootReferencesFromContentReferences"];
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
+  mergeContentReferencesIntoCache: GlobalUIContentCacheController["mergeContentReferencesIntoCache"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];

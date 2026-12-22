@@ -12,6 +12,7 @@ import { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load
 import { GlobalUIBootController } from "./global-ui-boot-controller";
 import { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
 import { GlobalUIEditorsController } from "./global-ui-editors-controller";
+import { GlobalUINotesLoadController } from "./global-ui-notes-load-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -28,6 +29,7 @@ export type GlobalUIParts = {
   boot: GlobalUIBootController;
   entitlements: GlobalUIEntitlementsController;
   editors: GlobalUIEditorsController;
+  notesLoad: GlobalUINotesLoadController;
 };
 
 /**
@@ -45,17 +47,23 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     cachePublicUserProfiles: (...args) =>
       parts.publicProfiles.cachePublicUserProfiles(...args),
+    clearAnnotationsConfirmedByOwnReferences: (...args) =>
+      parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
     confirmCachedUserSession: (...args) =>
       parts.currentUserLoad.confirmCachedUserSession(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
     getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
+    getRootReferencesFromContentReferences: (...args) =>
+      parts.notesLoad.getRootReferencesFromContentReferences(...args),
     hideFullScreenOverlay: (...args) =>
       parts.overlays.hideFullScreenOverlay(...args),
     loadCurrentUserState: (...args) =>
       parts.currentUserLoad.loadCurrentUserState(...args),
     loadCurrentUserStateFromBootBundle: (...args) =>
       parts.currentUserLoad.loadCurrentUserStateFromBootBundle(...args),
+    mergeContentReferencesIntoCache: (...args) =>
+      parts.contentCache.mergeContentReferencesIntoCache(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
     requestUpgradeFlow: (...args) =>
@@ -100,6 +108,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     boot: new GlobalUIBootController(deps),
     entitlements: new GlobalUIEntitlementsController(deps),
     editors: new GlobalUIEditorsController(deps),
+    notesLoad: new GlobalUINotesLoadController(deps),
   };
   return parts;
 }
