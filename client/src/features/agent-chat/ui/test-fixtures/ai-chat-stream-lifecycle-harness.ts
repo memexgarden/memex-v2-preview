@@ -168,6 +168,8 @@ export async function setupChatStreamLifecycleTest(options?: {
   removeOpenRouterApiKey?: () => Promise<UserSettings>;
   onRefreshSettings?: () => void;
   steerExecution?: (executionId: string, prompt: string) => Promise<void>;
+  getThread?: (threadId: string) => Promise<ContentEntity[] | null>;
+  deleteThread?: (threadId: string) => Promise<void>;
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -198,6 +200,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   const streams = createCallQueue<ControlledExecutionStream>();
   const cancelledExecutionIds: string[] = [];
   const getThreadCalls: string[] = [];
+  const deletedThreadIds: string[] = [];
   let executionCounter = 0;
 
   const rpcTransport = new DirectRpcTransport();
@@ -272,6 +275,7 @@ export async function setupChatStreamLifecycleTest(options?: {
           threadId: string,
         ): Promise<ContentEntity[] | null> => {
           getThreadCalls.push(threadId);
+          if (options?.getThread) return options.getThread(threadId);
           return (
             options?.persistedThreadEntities ?? [
               buildPersistedSteveJobsThread(),
@@ -280,6 +284,10 @@ export async function setupChatStreamLifecycleTest(options?: {
           );
         },
         getThreads: async () => [],
+        deleteThread: async (threadId: string) => {
+          deletedThreadIds.push(threadId);
+          await options?.deleteThread?.(threadId);
+        },
         prepareProviderRuntimeReferences(
           this: { rpcContext?: RpcContext },
           input: ProviderOwnedChatSourcePreparationInput,
@@ -449,6 +457,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     streams,
     cancelledExecutionIds,
     getThreadCalls,
+    deletedThreadIds,
     defaultPreparationOutput,
     sendSteveJobsPrompt: (messageId = 1) =>
       logic.sendMessage(messageId, {
