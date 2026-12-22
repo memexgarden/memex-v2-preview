@@ -50,6 +50,7 @@ import {
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
 import { AnnotationEditorReferenceSearchProvider } from "@/features/annotations/ui/annotation-editor/reference-search-context";
+import { startLandingDemoSignup } from "@/features/demo-mode/config";
 import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
@@ -351,10 +352,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     preloadSettings: preloadSettingsUI,
     ViewsRoute,
     ImportProgressButton,
-    startLandingDemoSignup: async (userId) =>
-      (await import("@/features/demo-mode/config")).startLandingDemoSignup(
-        userId,
-      ),
+    startLandingDemoSignup,
     postWebViewReady: () => postMobileWebViewReady("dashboard"),
     services: dashboardServices,
     getPageLocalStorage: getDashboardPageLocalStorage,
