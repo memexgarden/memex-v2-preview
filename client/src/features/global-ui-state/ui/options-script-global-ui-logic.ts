@@ -11,11 +11,11 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import {
   BaseGlobalUILogic,
-  getBaseGlobalUIInitialState,
   resolveCurrentContentEntity,
   type CachedContentEntity,
   type ExtGlobalUIState,
 } from "./base-logic";
+import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
 import type {
   ExtUIProps,
   ExtUIDependencies,

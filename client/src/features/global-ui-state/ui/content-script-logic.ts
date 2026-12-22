@@ -5,11 +5,8 @@ import { getUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
 import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highlight-user-bubbles";
 import type { ContentScriptEvent } from "@/content-script/events";
-import {
-  BaseGlobalUILogic,
-  getBaseGlobalUIInitialState,
-  type CachedContentEntity,
-} from "./base-logic";
+import { BaseGlobalUILogic, type CachedContentEntity } from "./base-logic";
+import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
 import { getUnsavedContentEntitySaveData } from "../utils/content-entity-save";
 import type {
   ContentScriptGlobalUIState,
@@ -66,6 +63,7 @@ import {
   classifyCurrentWebPage,
   formatSavePageErrorMessage,
   getImageFileName,
+  getPendingSearchEntryUrl,
   resolveViewerRouteTargetEntity,
   SAVE_ENTITLEMENTS_REFRESH_DELAY_MS,
   resolveCurrentPageUrl,
@@ -145,15 +143,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     });
   }
 
-  private getPendingSearchEntryUrl(entity: ContentEntity): string {
-    return (
-      entity.url ??
-      getContentEntityUrl(entity, this.deps.services.runtimeConfig) ??
-      this.deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
-      window.location.href
-    );
-  }
-
   private resolveCurrentPageUrl(
     currentContentEntity: CachedContentEntity,
   ): string {
@@ -177,7 +166,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     errorMessage?: string,
   ): void {
     this.setPendingSearchEntry(entity.id, {
-      url: this.getPendingSearchEntryUrl(entity),
+      url: getPendingSearchEntryUrl(entity, this.deps.services),
       loadState,
       ...(errorMessage != null ? { errorMessage } : {}),
     });

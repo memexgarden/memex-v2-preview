@@ -4,6 +4,8 @@ import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-
 import { classifyPublicWebContent } from "@app/common/features/page-interactions/public-web-detection";
 import { parseSharedLinkUrl } from "@app/common/features/sharing/shared-link-url";
 import { isMemexUrl } from "@/utils/memex-url-utils";
+import { getContentEntityUrl } from "@/utils/page-interactions";
+import type { ExtUIDependencies } from "./global-ui-logic-types";
 
 export const YOUTUBE_SAVE_CURRENT_PAGE_TIMEOUT_MS = 60_000;
 export const YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_TIMEOUT_MS = 5_000;
@@ -94,6 +96,22 @@ export function classifyCurrentWebPage(params: {
     pageUrl: params.pageUrl,
     html,
   });
+}
+
+/** The URL of a pending search entry for a content entity that the page saves. */
+export function getPendingSearchEntryUrl(
+  entity: ContentEntity,
+  services: Pick<
+    ExtUIDependencies["services"],
+    "runtimeConfig" | "globalUIBrowser"
+  >,
+): string {
+  return (
+    entity.url ??
+    getContentEntityUrl(entity, services.runtimeConfig) ??
+    services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
+    window.location.href
+  );
 }
 
 export function resolveCurrentPageUrl(params: {
