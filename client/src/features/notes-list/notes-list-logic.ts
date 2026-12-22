@@ -18,9 +18,12 @@ import {
   copyAnnotationExportToClipboard,
   type AnnotationExportFormat,
 } from "@/utils/annotation-export";
-import type { ExtUIContextType } from "@/ui-scripts/types";
 import { DEFAULT_NOTES_EDITOR_ID } from "./editor-ids";
-import type { NotesListState, NotesListProps } from "./logic-types";
+import type {
+  NotesListDependencies,
+  NotesListState,
+  NotesListProps,
+} from "./logic-types";
 import type {
   AnnotationRelatedAnnotationsFilter,
   NotesListSourceContext,
@@ -30,6 +33,11 @@ import {
   getSourceSelectionFromContext,
   hasSourceContextChanged,
 } from "./source-selection";
+import type { NotesListOperationCore } from "./ui/notes-list-operation-core";
+import {
+  retryNotesListUnsavedNotes,
+  saveNotesListNote,
+} from "./ui/notes-list-note-save";
 import {
   hasCachedSharedSourceNotes,
   hasCachedUserNotes,
@@ -38,11 +46,6 @@ import {
 } from "./utils/notes-list-content-cache";
 
 const EXPORT_COPIED_FEEDBACK_DURATION_MS = 2500;
-
-export type NotesListDependencies = Pick<
-  ExtUIContextType,
-  "services" | "globalLogic" | "bgModules" | "storage"
->;
 
 export class NotesListLogic extends Logic<
   NotesListDependencies & { initialInputs: NotesListProps },
@@ -62,6 +65,21 @@ export class NotesListLogic extends Logic<
   private initializedPublicTokenSource: string | null = null;
   private exportCopiedFeedbackTimeout: ReturnType<typeof setTimeout> | null =
     null;
+  private readonly operations: NotesListOperationCore = {
+    deps: this.deps,
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    setState: (state) => this.setState(state),
+    getInputs: () => this.currentInputs,
+    executeTask: (name, task) => this.executeTask(name, task),
+    resolveContentEntity: (id) => this.resolveContentEntityByAnyId(id),
+    getSelectedSharedResourceId: () => this.getSelectedSharedResourceId(),
+    getSelectedSharedNoteSource: () => this.getSelectedSharedNoteSource(),
+    getWritableSelectedSharedResourceId: () =>
+      this.getWritableSelectedSharedResourceId(),
+    getSelectedReferenceCacheKey: () => this.getSelectedReferenceCacheKey(),
+    setEditMode: (id, mode) => this.setEditMode(id, mode),
+  };
 
   private getResolvedContentEntityId = (): string => {
     return (
@@ -606,13 +624,6 @@ export class NotesListLogic extends Logic<
     return selectedSharedResourceId;
   };
 
-  private getWritableSelectedSharedReferenceCacheKey = ():
-    string | undefined => {
-    return this.getWritableSelectedSharedResourceId() != null
-      ? this.getSelectedReferenceCacheKey()
-      : undefined;
-  };
-
   setSourceDropdownOpen = (isOpen: boolean) => {
     this.setState({ isSourceDropdownOpen: isOpen });
   };
@@ -646,38 +657,8 @@ export class NotesListLogic extends Logic<
     );
   };
 
-  retryUnsavedNotes = async (
-    noteIds: AnnotationEntity["id"][],
-  ): Promise<void> => {
-    if (
-      noteIds.length === 0 ||
-      this.state.unsavedNotesRetryState === "running"
-    ) {
-      return;
-    }
-
-    let failure: { error: unknown } | undefined;
-    await this.executeTask("unsavedNotesRetry", async () => {
-      const result = await this.deps.globalLogic
-        .retryUnsavedAnnotationSaves(noteIds)
-        .catch((error) => {
-          failure = { error };
-          throw error;
-        });
-      this.setState({
-        succeededUnsavedNoteRetryIds: {
-          ...this.state.succeededUnsavedNoteRetryIds,
-          ...Object.fromEntries(
-            result.succeeded.map((noteId) => [noteId, true]),
-          ),
-        },
-      });
-      if (result.failed.length > 0) {
-        throw new Error("Some notes could not be saved.");
-      }
-    });
-    if (failure) throw failure.error;
-  };
+  retryUnsavedNotes = (noteIds: AnnotationEntity["id"][]) =>
+    retryNotesListUnsavedNotes(this.operations, noteIds);
 
   private clearExportCopiedFeedbackTimeout = () => {
     if (this.exportCopiedFeedbackTimeout == null) {
@@ -930,145 +911,8 @@ export class NotesListLogic extends Logic<
     return copied;
   };
 
-  saveNote = async (props: {
-    id?: string;
-    onNewNoteId?: (noteId: AnnotationEntity["id"]) => void;
-    saveAsPrivate?: boolean;
-  }) => {
-    const contentEntity = this.resolveContentEntityByAnyId(
-      this.currentInputs.contentEntityId,
-    );
-
-    if (!contentEntity) {
-      throw new Error("No content data found");
-    }
-
-    const exists =
-      (contentEntity as ContentEntity & { unsaved?: boolean }).unsaved ===
-      false;
-
-    if (contentEntity.type === "web" && !exists) {
-      const isAllowed = this.deps.globalLogic.isActionAllowed({
-        showPricingModal: true,
-      });
-      if (!isAllowed) {
-        return;
-      }
-    }
-    const selectedSharedResourceIdForSave =
-      contentEntity.type === "annotation"
-        ? undefined
-        : this.getSelectedSharedResourceId();
-    const selectedSharedSourceForSave =
-      selectedSharedResourceIdForSave != null
-        ? this.getSelectedSharedNoteSource()
-        : undefined;
-    const shouldSaveLocallyFromReadOnlySharedSource =
-      selectedSharedResourceIdForSave != null &&
-      selectedSharedSourceForSave?.currentUserRole === "viewer";
-    if (shouldSaveLocallyFromReadOnlySharedSource) {
-      this.setState({
-        selectedSource: { type: "my" },
-        selectedSharedSourceNotesLoadState: "pristine",
-      });
-    }
-    const sharedResourceIdForSave =
-      shouldSaveLocallyFromReadOnlySharedSource ||
-      contentEntity.type === "annotation"
-        ? undefined
-        : this.getWritableSelectedSharedResourceId();
-    const sharedReferenceCacheKeyForSave =
-      contentEntity.type === "annotation"
-        ? undefined
-        : this.getWritableSelectedSharedReferenceCacheKey();
-    const referenceCacheKeyForSave =
-      contentEntity.type === "annotation"
-        ? contentEntity.id
-        : sharedReferenceCacheKeyForSave != null
-          ? sharedReferenceCacheKeyForSave
-          : undefined;
-    let existingId: string | undefined;
-    let noteId = props.id;
-    if (props.id) {
-      this.setEditMode(props.id, "view");
-      existingId = this.deps.globalLogic.state.contentEntities?.[props.id]?.id;
-    } else {
-      noteId = await this.deps.globalLogic.generateContentId("annotation");
-      props.onNewNoteId?.(noteId);
-    }
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note save reads the editor content also after the notes list closes.
-    const activeEditorId = this.deps.globalLogic.getActiveEditor();
-    const content = activeEditorId?.getEditorJSONState();
-    const isEmpty = activeEditorId?.isEmpty();
-    if (isEmpty) {
-      return;
-    }
-    if (!content) {
-      return;
-    }
-
-    if (activeEditorId?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
-      activeEditorId?.clearContent();
-    }
-
-    const isAnnotationReply = contentEntity.type === "annotation";
-
-    if (isAnnotationReply) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
-      await this.deps.globalLogic.saveNoteToPage(
-        content,
-        contentEntity.id,
-        noteId,
-        !!existingId,
-        {
-          referenceCacheKey: referenceCacheKeyForSave,
-          skipAutoSourceReference: true,
-          ...(props.saveAsPrivate === true ? { private: true } : {}),
-        },
-      );
-    } else if (
-      sharedResourceIdForSave != null ||
-      referenceCacheKeyForSave != null
-    ) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
-      await this.deps.globalLogic.saveNoteToPage(
-        content,
-        contentEntity.id,
-        noteId,
-        !!existingId,
-        {
-          sharedResourceId: sharedResourceIdForSave,
-          referenceCacheKey: referenceCacheKeyForSave,
-          ...(props.saveAsPrivate === true ? { private: true } : {}),
-        },
-      );
-      if (sharedResourceIdForSave != null) {
-        this.setState({
-          selectedSource: {
-            type: "sharedResource",
-            sharedResourceId: sharedResourceIdForSave,
-          },
-        });
-      }
-    } else {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
-      await this.deps.globalLogic.saveNoteToPage(
-        content,
-        contentEntity.id,
-        noteId,
-        !!existingId,
-        props.saveAsPrivate === true ? { private: true } : undefined,
-      );
-    }
-    if (this.signal.aborted) return noteId;
-    this.deps.globalLogic.setActiveEditorId(null);
-
-    const editor = this.deps.globalLogic.getEditor(DEFAULT_NOTES_EDITOR_ID);
-    if (editor) {
-      editor.focus();
-    }
-    return noteId;
-  };
+  saveNote = (props: Parameters<typeof saveNotesListNote>[1]) =>
+    saveNotesListNote(this.operations, props);
 
   cancelNoteEdit = (id?: string) => {
     if (id) {

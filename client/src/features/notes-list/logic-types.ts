@@ -49,3 +49,8 @@ export interface NotesListProps extends Omit<
   sourceContext?: NotesListSourceContext;
   forceLoadRequestKey?: number;
 }
+
+export type NotesListDependencies = Pick<
+  ExtUIContextType,
+  "services" | "globalLogic" | "bgModules" | "storage"
+>;
