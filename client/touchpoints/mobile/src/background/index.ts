@@ -65,7 +65,7 @@ export function setupBackgrounds(
     globalUI: new GlobalUIBackgroundLogic({
       shellThemeStorage: storage.shellTheme,
     }).remoteInterface,
-    mobileContentScriptCache,
+    mobileContentScriptCache: mobileContentScriptCache.remoteInterface,
     welcome: welcome.remoteInterface,
     ...(mobileInstance && {
       mobileInstance: new MobileInstanceBackgroundLogic(mobileInstance)

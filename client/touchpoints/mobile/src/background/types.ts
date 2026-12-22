@@ -1,6 +1,6 @@
 import type { AuthBackgroundRemoteInterface } from "~/features/auth/logic/auth-background-logic";
 import type { GlobalUIBackgroundRemoteInterface } from "~/features/global-ui-state/logic/global-ui-background-logic";
-import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/mobile-content-script-background-logic";
+import type { MobileContentScriptBackgroundRemoteInterface } from "~/features/mobile-content-script-cache/logic/types";
 import type {
   LinkSaveQueueRemoteInterface,
   MobileInstanceBackgroundRemoteInterface,

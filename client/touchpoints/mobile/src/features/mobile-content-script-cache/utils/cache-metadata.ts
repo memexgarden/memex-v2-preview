@@ -4,7 +4,10 @@ import type {
   MobileContentScriptManifest,
   MobileContentScriptStageCacheMetadata,
 } from "../types";
-import { MOBILE_CONTENT_SCRIPT_PROTOCOL_VERSION } from "./runtime-manifest";
+import {
+  MOBILE_CONTENT_SCRIPT_PROTOCOL_VERSION,
+  isCompatibleMetadata,
+} from "./runtime-manifest";
 import { getFirstStageManifest } from "./stage-manifest";
 
 /** The drawer stage of the runtime a page runs. */
@@ -158,4 +161,29 @@ export function withDrawerSource(
     throw new Error("Mobile sidebar runtime changed during drawer download");
   }
   return { ...envelope, current, previous };
+}
+
+const APP_ACTIVE_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+
+export function isFresh(
+  lastCheckedAt: number | undefined,
+  now: number,
+): boolean {
+  return (
+    typeof lastCheckedAt === "number" &&
+    now - lastCheckedAt < APP_ACTIVE_REFRESH_INTERVAL_MS
+  );
+}
+
+/** The newest cached runtime that this app version can run from its stored source. */
+export function findReadyMetadata(
+  envelope: MobileContentScriptCacheEnvelope,
+  appVersion: string,
+): MobileContentScriptCacheMetadata | undefined {
+  return [envelope.current, envelope.previous].find(
+    (metadata): metadata is MobileContentScriptCacheMetadata =>
+      metadata != null &&
+      isCompatibleMetadata({ metadata, appVersion }) &&
+      hasStoredSource(metadata),
+  );
 }

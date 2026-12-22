@@ -1,8 +1,6 @@
 import { calculateSha256Base64, calculateSha256Hex } from "~/utils/sha256";
-import {
-  MobileContentScriptBackgroundLogic,
-  type MobileContentScriptBackgroundDeps,
-} from "../mobile-content-script-background-logic";
+import { MobileContentScriptBackgroundLogic } from "../mobile-content-script-background-logic";
+import type { MobileContentScriptBackgroundDeps } from "../types";
 import { MobileContentScriptStorage } from "../../storage/mobile-content-script-storage";
 import type { MobileContentScriptManifest } from "../../types";
 
@@ -205,7 +203,7 @@ export function openCache(
             sourceFileStorage: disk.fileStorage,
           }),
         };
-  const cache = new MobileContentScriptBackgroundLogic(deps);
+  const cache = new MobileContentScriptBackgroundLogic(deps).remoteInterface;
   const readyVersions: string[] = [];
   const unsubscribe = cache.subscribe((version) => readyVersions.push(version));
   return { cache, server, disk, clock, errors, readyVersions, unsubscribe };

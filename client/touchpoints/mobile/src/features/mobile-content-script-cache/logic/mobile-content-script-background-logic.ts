@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { MobileContentScriptStorageInterface } from "../storage/types";
 import type {
   MobileContentScriptCacheEnvelope,
@@ -14,9 +15,11 @@ import type {
 import {
   createDirectRuntimeMetadata,
   createRuntimeMetadata,
+  findReadyMetadata,
   getCachedDrawerTarget,
   getNetworkDrawerTarget,
   hasStoredSource,
+  isFresh,
   matchesManifest,
   selectRuntimeMetadata,
   withCachedDrawer,
@@ -49,23 +52,27 @@ import {
 } from "../utils/runtime-manifest";
 import { getFirstStageManifest } from "../utils/stage-manifest";
 
-export type {
+export class MobileContentScriptBackgroundLogic extends Logic<
   MobileContentScriptBackgroundDeps,
-  MobileContentScriptBackgroundRemoteInterface,
-} from "./types";
+  Record<string, never>
+> {
+  readonly remoteInterface: MobileContentScriptBackgroundRemoteInterface = {
+    initialize: this.ensureCacheLoaded.bind(this),
+    refreshIfStale: this.refreshIfStale.bind(this),
+    getReadySource: this.getReadySource.bind(this),
+    getReadyRuntime: this.getReadyRuntime.bind(this),
+    getReadyRuntimeVersion: this.getReadyRuntimeVersion.bind(this),
+    ensureStageReady: this.ensureStageReady.bind(this),
+    getReadyStageSource: this.getReadyStageSource.bind(this),
+    getDrawerChunksSource: this.getDrawerChunksSource.bind(this),
+    subscribe: (listener) => {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    },
+  };
 
-const APP_ACTIVE_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
-
-function isFresh(lastCheckedAt: number | undefined, now: number): boolean {
-  return (
-    typeof lastCheckedAt === "number" &&
-    now - lastCheckedAt < APP_ACTIVE_REFRESH_INTERVAL_MS
-  );
-}
-
-export class MobileContentScriptBackgroundLogic implements MobileContentScriptBackgroundRemoteInterface {
   private readonly listeners = new Set<MobileContentScriptCacheListener>();
-  private initializePromise: Promise<void> | null = null;
+  private cacheLoadPromise: Promise<void> | null = null;
   private refreshPromise: Promise<void> | null = null;
   private envelopeWrites: Promise<void> = Promise.resolve();
   // Network-only mode has no disk, so it keeps the sources in memory.
@@ -81,22 +88,24 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
   // network-only mode have no disk cache.
   private readonly chunkState = createDrawerChunkState();
 
-  constructor(private readonly deps: MobileContentScriptBackgroundDeps) {}
+  constructor(deps: MobileContentScriptBackgroundDeps) {
+    super({ deps, initialState: {} });
+  }
 
-  async initialize(): Promise<void> {
+  private async ensureCacheLoaded(): Promise<void> {
     if (this.deps.mode === "network-only") {
       return undefined;
     }
-    if (!this.initializePromise) {
-      this.initializePromise = this.loadInitialCache().catch((error) => {
+    if (!this.cacheLoadPromise) {
+      this.cacheLoadPromise = this.loadInitialCache().catch((error) => {
         this.capture("initialize", error);
         throw error;
       });
     }
-    return this.initializePromise;
+    return this.cacheLoadPromise;
   }
 
-  async refreshIfStale(
+  private async refreshIfStale(
     reason: MobileContentScriptRefreshReason,
   ): Promise<void> {
     if (this.deps.mode === "network-only") {
@@ -113,7 +122,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
       return this.refreshPromise;
     }
 
-    await this.initialize();
+    await this.ensureCacheLoaded();
     if (
       (reason === "app-active" || reason === "page-open") &&
       isFresh(this.envelope.lastCheckedAt, (this.deps.now ?? Date.now)())
@@ -133,18 +142,18 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
     await this.refreshPromise;
   }
 
-  async getReadySource(): Promise<string | null> {
+  private async getReadySource(): Promise<string | null> {
     return (await this.getReadyRuntime())?.source ?? null;
   }
 
-  async getReadyRuntime(): Promise<{
+  private async getReadyRuntime(): Promise<{
     source: string;
     version: string;
   } | null> {
     if (this.deps.mode === "network-only") {
       return getNetworkRuntime(this.networkRuntime);
     }
-    await this.initialize();
+    await this.ensureCacheLoaded();
     let cacheChanged: boolean;
     do {
       const envelope = this.envelope;
@@ -178,13 +187,13 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
     return null;
   }
 
-  async getReadyRuntimeVersion(): Promise<string | null> {
+  private async getReadyRuntimeVersion(): Promise<string | null> {
     if (this.deps.mode === "network-only") {
       return this.networkRuntime.manifest?.version ?? null;
     }
-    await this.initialize();
+    await this.ensureCacheLoaded();
     if (!this.readyRuntimeVersion) {
-      this.setReadyMetadataFromEnvelope(this.envelope, false);
+      this.restoreReadyMetadata();
     }
     return this.readyRuntimeVersion;
   }
@@ -194,7 +203,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
    * source. `drawer` prepares the drawer script and its entry chunks for the
    * page's runtime version. Network-only mode keeps the sources in memory.
    */
-  async ensureStageReady(
+  private async ensureStageReady(
     stage: MobileContentScriptStage,
     runtimeVersion?: string,
   ): Promise<void> {
@@ -222,7 +231,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
    * script for the page's chunk registry. The website view names the ids:
    * each counts once, unknown ids fail, and the script has a size limit.
    */
-  async getDrawerChunksSource(
+  private async getDrawerChunksSource(
     requestedChunkIds: string[],
     runtimeVersion?: string,
   ): Promise<string> {
@@ -265,7 +274,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
         runtimeVersion,
       );
     }
-    await this.initialize();
+    await this.ensureCacheLoaded();
     return getCachedDrawerTarget(this.getStageMetadata(runtimeVersion));
   }
 
@@ -305,7 +314,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
    * Reads the stage source and any drawer entry chunks from memory or
    * storage. Returns null if a source is missing.
    */
-  async getReadyStageSource(
+  private async getReadyStageSource(
     stage: MobileContentScriptStage,
     runtimeVersion?: string,
   ): Promise<string | null> {
@@ -337,7 +346,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
     if (this.deps.mode === "network-only") {
       return getNetworkDrawerSource(this.networkRuntime, runtimeVersion);
     }
-    await this.initialize();
+    await this.ensureCacheLoaded();
     const drawer = this.getStageMetadata(runtimeVersion)?.drawer;
     if (!drawer) {
       return null;
@@ -349,13 +358,6 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
       delete drawer.sourceFileUri;
     }
     return source;
-  }
-
-  subscribe(listener: MobileContentScriptCacheListener): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
   }
 
   private async refreshNetworkOnly(): Promise<void> {
@@ -407,7 +409,7 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
       this.capture("load-initial-cache:storage-read", error);
       this.envelope = {};
     }
-    this.setReadyMetadataFromEnvelope(this.envelope, false);
+    this.restoreReadyMetadata();
   }
 
   private async refreshCached(): Promise<void> {
@@ -521,18 +523,11 @@ export class MobileContentScriptBackgroundLogic implements MobileContentScriptBa
     );
   }
 
-  private setReadyMetadataFromEnvelope(
-    envelope: MobileContentScriptCacheEnvelope,
-    notify: boolean,
-  ): void {
-    const candidate = [envelope.current, envelope.previous].find(
-      (metadata): metadata is MobileContentScriptCacheMetadata =>
-        metadata != null &&
-        this.isCompatibleMetadata(metadata) &&
-        hasStoredSource(metadata),
-    );
-    if (candidate) {
-      this.setReadyMetadata(candidate, notify);
+  private restoreReadyMetadata(): void {
+    const { appVersion } = this.deps;
+    const metadata = findReadyMetadata(this.envelope, appVersion);
+    if (metadata) {
+      this.setReadyMetadata(metadata, false);
     }
   }
 
