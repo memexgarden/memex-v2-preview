@@ -8,7 +8,11 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
-import { mapImageContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
+import {
+  isUuidString,
+  mapImageContentIdDeterministic,
+} from "@app/common/features/page-interactions/id-policy";
+import { generateUUID } from "@app/common/utils/generate-uuid";
 import type {
   PdfDocumentRendererProps,
   PdfRendererContext,
@@ -17,7 +21,7 @@ import {
   type EmbedPdfImageSnapshot,
   renderEmbedPdfAreaSnapshot,
 } from "./pdf-area-snapshot";
-import { getPdfAnnotationSelectorIdForPersistence } from "./embedpdf-selector-ids";
+import { getAnnotationMemexSelectorId } from "./embedpdf-selector-ids";
 import {
   getPdfExternalId,
   nativeAnnotationToSelectors,
@@ -28,6 +32,21 @@ import {
   getPdfTextMarkupType,
   isTextMarkupAnnotation,
 } from "./embedpdf-annotation-kinds";
+
+function getPdfAnnotationSelectorIdForPersistence(
+  annotation: PdfAnnotationObject,
+): string {
+  const memexSelectorId = getAnnotationMemexSelectorId(annotation);
+  if (memexSelectorId) {
+    return memexSelectorId;
+  }
+
+  if (isUuidString(annotation.id)) {
+    return annotation.id;
+  }
+
+  return generateUUID();
+}
 
 function getInkStrokesFromSelectors(selectors: Selector[]): PdfDrawingStroke[] {
   return selectors.flatMap((selector) => {

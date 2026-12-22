@@ -1,6 +1,4 @@
 import type { PdfAnnotationObject } from "@embedpdf/models";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { EmbedPdfAnnotationSelectionReader } from "./pdf-renderer-types";
 
@@ -27,21 +25,6 @@ export function getPdfAnnotationSelectorId(
   annotation: PdfAnnotationObject,
 ): string {
   return getAnnotationMemexSelectorId(annotation) ?? annotation.id;
-}
-
-export function getPdfAnnotationSelectorIdForPersistence(
-  annotation: PdfAnnotationObject,
-): string {
-  const memexSelectorId = getAnnotationMemexSelectorId(annotation);
-  if (memexSelectorId) {
-    return memexSelectorId;
-  }
-
-  if (isUuidString(annotation.id)) {
-    return annotation.id;
-  }
-
-  return generateUUID();
 }
 
 export function getDirectEmbedPdfSelectorIdCandidates(
