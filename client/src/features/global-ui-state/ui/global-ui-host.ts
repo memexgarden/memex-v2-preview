@@ -8,9 +8,11 @@ import type {
   ExtUIPlugins,
 } from "./base-logic";
 import type { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
+import type { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import type { GlobalUIContentCacheController } from "./global-ui-content-cache-controller";
 import type { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
 import type { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
+import type { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -36,7 +38,6 @@ export type GlobalUIHost = {
   getActiveEditor: HostLogic["getActiveEditor"];
   reportContentProcessingError: HostLogic["reportContentProcessingError"];
   requestUpgradeFlow: HostLogic["requestUpgradeFlow"];
-  trackContentProcessing: HostLogic["trackContentProcessing"];
   annotationIdsAwaitingReadConfirmation: HostLogic["annotationIdsAwaitingReadConfirmation"];
   cachePublicUserProfiles: HostLogic["cachePublicUserProfiles"];
   ensureValidContext: HostLogic["ensureValidContext"];
@@ -56,7 +57,9 @@ export type GlobalUILinks = {
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
+  showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
   stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];
+  trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */

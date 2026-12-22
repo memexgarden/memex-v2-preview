@@ -5,6 +5,7 @@ import { GlobalUIContentCacheController } from "./global-ui-content-cache-contro
 import { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
 import { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
 import { GlobalUIContentChangesController } from "./global-ui-content-changes-controller";
+import { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -14,6 +15,7 @@ export type GlobalUIParts = {
   bulkImport: GlobalUIBulkImportProgressController;
   bulkImportCache: GlobalUIBulkImportCacheController;
   contentChanges: GlobalUIContentChangesController;
+  contentProcessing: GlobalUIContentProcessingController;
 };
 
 /**
@@ -33,8 +35,12 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
     setSaveContentBulkImportPollState: (...args) =>
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
+    showFullScreenOverlay: (...args) =>
+      parts.overlays.showFullScreenOverlay(...args),
     stopSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.stopSaveContentBulkImportPolling(...args),
+    trackContentProcessing: (...args) =>
+      parts.contentProcessing.trackContentProcessing(...args),
   };
   const deps = { ...host, ...links };
   const parts: GlobalUIParts = {
@@ -44,6 +50,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     bulkImport: new GlobalUIBulkImportProgressController(deps),
     bulkImportCache: new GlobalUIBulkImportCacheController(deps),
     contentChanges: new GlobalUIContentChangesController(deps),
+    contentProcessing: new GlobalUIContentProcessingController(deps),
   };
   return parts;
 }
