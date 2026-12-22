@@ -48,6 +48,32 @@ function summarizeAiProviderConnection(
   };
 }
 
+/** The summary of each connection that is not revoked. */
+export function summarizeRuntimeConnections(
+  connections: AiRuntimeConnection[],
+): AiProviderConnectionSummary[] {
+  return connections
+    .filter((connection) => connection.status !== "revoked")
+    .map(summarizeAiProviderConnection);
+}
+
+/**
+ * Joins the runtime connections of the settings with the live ones. A live
+ * connection replaces a saved one.
+ */
+export function joinRuntimeConnections(
+  settings: UserSettings,
+  liveConnections: AiProviderConnectionSummary[],
+): AiProviderConnectionSummary[] {
+  return [
+    ...new Map(
+      [...getAiRuntimeConnectionSummaries(settings), ...liveConnections].map(
+        (connection) => [connection.id, connection],
+      ),
+    ).values(),
+  ];
+}
+
 /** Replaces the summary of the connection, or puts a new one first. */
 export function upsertAiProviderConnectionSummary(
   currentConnections: AiProviderConnectionSummary[],
