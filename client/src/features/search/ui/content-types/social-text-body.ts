@@ -4,10 +4,8 @@ import type {
   SearchSnippet,
 } from "../search-container/logic";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import {
-  estimateTweetTextLineCount,
-  mergeSnippetTimestampsFromChunkMatches,
-} from "../result-cards/utils/top-level-helpers";
+import { estimateTweetTextLineCount } from "../result-cards/utils/top-level-helpers";
+import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/result-card-match-snippets";
 import type { ResultCardTextBodyLayout } from "../result-cards/utils/text-body-layout";
 import { describeListRowMarkdownTextBody } from "../result-cards/utils/markdown-text-body-layout";
 import {

@@ -19,7 +19,7 @@ import { formatDateTime } from "../result-cards/utils/format-search-result-date"
 import {
   buildSocialMediaPreviewItems,
   SocialMediaPreviewGrid,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-media-preview-grid";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describeVideoTextBodyForView } from "./list-text-body-layouts";
 import { SocialAuthorHeader } from "./social-author-header";

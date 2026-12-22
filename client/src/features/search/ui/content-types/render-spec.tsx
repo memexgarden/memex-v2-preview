@@ -11,7 +11,7 @@ import type {
   ResultCardResolvedProps,
   ResultCardShrinkMode,
   UniversalResultCardResolvedProps,
-} from "../result-cards";
+} from "../result-cards/result-card-types";
 import {
   SHRUNK_TEXT_LINES_WITH_MEDIA,
   SHRUNK_TEXT_LINES_WITHOUT_MEDIA,

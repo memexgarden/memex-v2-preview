@@ -1,4 +1,4 @@
-import type { SearchResultScopedCache } from "./index";
+import type { SearchResultScopedCache } from "./search-result-scoped-cache";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";

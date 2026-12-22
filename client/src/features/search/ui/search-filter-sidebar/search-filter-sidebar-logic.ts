@@ -1,8 +1,4 @@
 import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
-import {
-  getSpecialTagTypeFromTag,
-  type SpecialTagType,
-} from "@app/common/features/page-interactions/constants";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -11,14 +7,13 @@ import type {
   FilterSidebarGroupKey,
   FilterSectionKey,
   SearchFilterRelativeTimeRange,
-  SearchFilterRelativeTimeUnit,
 } from "../search-container/filter-sidebar-model";
 import {
   buildCustomSearchFilterRelativeTimeRange,
   parseCustomSearchFilterRelativeTimeRange,
 } from "../search-container/filter-sidebar-model";
 import type { TagPickerSearchHandle } from "@/features/tag-picker/types";
-import type { SearchFilterSidebarContentProps } from "./index";
+import type { SearchFilterSidebarContentProps } from "./search-filter-sidebar-types";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { ResourcePickerRow } from "@/features/resource-picker/ui";
 import {
@@ -35,32 +30,10 @@ import {
   type ViewListScope,
   X_POST_SAVE_TYPE_FILTERS,
 } from "./search-filter-sidebar-helpers";
-
-export {
-  getDomainRowId,
-  getNamedEntityRowId,
-  isLibraryResourceLoading,
-  X_POST_SAVE_TYPE_FILTERS,
-  type ViewListScope,
-};
+import type { SearchFilterSidebarLogicState } from "./search-filter-sidebar-logic-state";
+import { getXPostRefinementTagIds } from "./x-post-refinement-tag-ids";
 
 let nextFilterSidebarId = 0;
-
-type XPostRefinementTagIds = Partial<Record<SpecialTagType, string>>;
-
-export function getXPostRefinementTagIds(
-  tagEntitiesById: Record<string, TagEntity>,
-): XPostRefinementTagIds {
-  const entities = Object.values(tagEntitiesById);
-  const ids: XPostRefinementTagIds = {};
-  for (const { type } of X_POST_SAVE_TYPE_FILTERS) {
-    const tag = entities.find(
-      (entity) => getSpecialTagTypeFromTag(entity) === type,
-    );
-    if (tag != null) ids[type] = tag.id;
-  }
-  return ids;
-}
 
 type SearchFilterSidebarLogicDependencies = FrontendLogicProps & {
   initialInputs: SearchFilterSidebarLogicProps;
@@ -69,30 +42,6 @@ type SearchFilterSidebarLogicDependencies = FrontendLogicProps & {
 
 export interface SearchFilterSidebarLogicProps {
   props: SearchFilterSidebarContentProps;
-}
-
-export interface SearchFilterSidebarLogicState {
-  cachedXPostRefinementTagIds: XPostRefinementTagIds;
-  isRelativeTimeRangeOpen: boolean;
-  relativeTimeRangeButtonElement: HTMLButtonElement | null;
-  /** Button width measured when the menu opens; the menu matches it. */
-  relativeTimeRangeMenuWidth: number;
-  isCustomRelativeTimeRangeOpen: boolean;
-  customRelativeTimeAmount: string;
-  customRelativeTimeUnit: SearchFilterRelativeTimeUnit;
-  viewListScope: ViewListScope;
-  isViewsListExpanded: boolean;
-  areSelectedViewsExpanded: boolean;
-  isFavouritesSearchOpen: boolean;
-  favouritesQuery: string;
-  /** The favourites "add" menu or popout is open, so the My Library row keeps its plus visible. */
-  isFavouritesAddPinned: boolean;
-  isViewsSearchOpen: boolean;
-  viewsQuery: string;
-  /** The rows the arrow keys reached in the Views, Domains and Named Entities search fields. */
-  highlightedViewId?: string;
-  highlightedDomain?: string;
-  highlightedNamedEntityId?: string;
 }
 
 export class SearchFilterSidebarLogic extends Logic<

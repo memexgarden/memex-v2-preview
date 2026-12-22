@@ -10,7 +10,7 @@ import type {
   SearchResultsListItem,
   SearchResultsVirtualItem,
   SearchResultsVirtualResultItem,
-} from "./index";
+} from "./search-result-types";
 
 export function observeVirtualItemHeightOnce(
   paneLogic: SearchResultsPaneViewLogic,

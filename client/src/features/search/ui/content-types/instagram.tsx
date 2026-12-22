@@ -17,12 +17,12 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { normalizeInstagramMediaEntries } from "@/features/instagram/utils/media";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";
+import { buildSocialMediaPreviewItems } from "../result-cards/utils/social-media-preview-grid";
 import {
-  buildSocialMediaPreviewItems,
   getInstagramAvatarUrl,
   getInstagramMediaUrl,
-  renderMatchSnippetDescriptions,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-asset-urls";
+import { renderMatchSnippetDescriptions } from "../result-cards/utils/result-card-match-snippets";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { ProfileCardContent } from "./profile-card";

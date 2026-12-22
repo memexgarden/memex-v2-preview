@@ -3,7 +3,7 @@ import type {
   SearchSnippet,
 } from "../search-container/logic";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/top-level-helpers";
+import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/result-card-match-snippets";
 import {
   RESULT_CARD_TEXT_BODY_HORIZONTAL_INSET_PX,
   type ResultCardTextBodyLayout,

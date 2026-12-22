@@ -6,7 +6,7 @@ import {
   isTimestampSearchSnippet,
   MAX_VISIBLE_MATCH_SNIPPETS,
   mergeSnippetTimestampsFromChunkMatches,
-} from "./top-level-helpers";
+} from "./result-card-match-snippets";
 import {
   RESULT_CARD_TEXT_BODY_HORIZONTAL_INSET_PX,
   type ResultCardTextBodyLayout,

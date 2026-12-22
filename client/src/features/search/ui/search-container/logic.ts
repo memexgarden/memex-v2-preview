@@ -12,7 +12,7 @@ import {
   areStringArraysEqual,
 } from "./navigation-equality";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sidebar";
+import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sidebar/search-filter-sidebar-types";
 import { getAnnotationTitle } from "../utils/safe-content";
 import {
   dispatchMobileSharedImports,
@@ -130,7 +130,6 @@ export {
   SEARCH_RESULTS_GRID_MAX_COLUMNS,
   SEARCH_RESULTS_GRID_MIN_CARD_WIDTH_PX,
   SEARCH_RESULTS_GRID_MIN_COLUMNS,
-  SEARCH_RESULTS_LIST_CARD_MAX_WIDTH_PX,
   calculateSearchResultsGridLayout,
   clampSearchResultsGridColumnCount,
   type SearchResultsGridLayout,

@@ -3,7 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
 import type { SearchFilterFoldingState } from "../search-container/filter-folding-logic";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { SearchFilterSidebarContentProps } from "./index";
+import type { SearchFilterSidebarContentProps } from "./search-filter-sidebar-types";
 
 export interface TagsFilterSectionDependencies extends FrontendLogicProps {
   filterFolding: LogicStateStore<SearchFilterFoldingState>;

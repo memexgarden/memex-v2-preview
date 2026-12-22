@@ -15,11 +15,9 @@ import type {
   MemexEditorContext,
   MemexStaticContentProps,
 } from "@/features/editor/types";
-import type {
-  SearchComponent as SearchComponentImplementation,
-  SearchComponentProps,
-  SearchResultCardOverrides,
-} from "@/features/search/ui/search-container";
+import type { SearchComponent as SearchComponentImplementation } from "@/features/search/ui/search-container";
+import type { SearchComponentProps } from "@/features/search/ui/search-container/search-component-props";
+import type { SearchResultCardOverrides } from "@/features/search/ui/search-container/search-result-types";
 import type {
   DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
   SearchLogicDependencies,
@@ -377,7 +375,7 @@ export type {
   SearchLogicDependencies,
   SearchResultEntity,
 } from "@/features/search/ui/search-container/logic";
-export type { SearchResultCardOverrides } from "@/features/search/ui/search-container";
+export type { SearchResultCardOverrides } from "@/features/search/ui/search-container/search-result-types";
 export const useObsidianCapabilities = () => useUICapabilities().obsidian;
 export const ResultTemplateEditor: typeof import("@/features/obsidian/ui/result-template-editor").ResultTemplateEditor =
   (props) => {

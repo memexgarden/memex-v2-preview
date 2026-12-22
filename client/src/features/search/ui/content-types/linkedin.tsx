@@ -2,155 +2,37 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import type { ResultCardViewMode } from "../result-cards/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
-import { type ReactNode } from "react";
-import { type SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import { LoadingRowSkeleton } from "../result-cards/loading-row-skeleton";
 import { ResultCardMediaSlot } from "../result-cards/media-slot";
-import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   ContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import {
   getGlobalImageAssetPath,
   getPublicAssetUrl,
   getPublicImageUrl,
 } from "@/utils/image-url";
-import { useContext } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
-import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";
 import { resolveEntityFromCache } from "../result-cards/logic";
 import { ResultCardReferenceContent } from "../result-cards/search-result-details";
-import { HighlightedText } from "../result-cards/utils";
-import { PlainTextContent } from "../result-cards/utils/plain-text-content";
 import { describeLinkedInPostTextBodyForView } from "./list-text-body-layouts";
 import {
-  getLinkedInPostProfileAvatarUrl,
-  getLinkedInStoredAuthorAvatarUrl,
-} from "./linkedin-avatar-urls";
-import {
-  formatDateTime,
-  formatSearchResultDate,
-} from "../result-cards/utils/format-search-result-date";
-import {
   buildSocialMediaPreviewItems,
-  QuotedTweetExpansionContext,
   SocialMediaPreviewGrid,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-media-preview-grid";
 import { RowMediaPlaceholder } from "./annotation";
 import { ImageWithLoading } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
-import { SocialAuthorHeader } from "./social-author-header";
+import {
+  LinkedInContent,
+  QuotedLinkedInPostCard,
+} from "./linkedin-post-content";
 export {
   LinkedInProfileContent,
   renderLinkedInProfileResultCardContent,
 } from "./linkedin-profile";
-const MAX_VISIBLE_MATCH_SNIPPETS = 3;
-const mergeSnippetTimestampsFromChunkMatches = (params: {
-  snippets?: SearchSnippet[];
-  chunkMatches?: SearchResultEntity["searchChunkMatches"];
-}): SearchSnippet[] => {
-  const directSnippets = params.snippets ?? [];
-  const chunkDerivedSnippets = extractSnippetsFromChunkMatches(
-    params.chunkMatches,
-    MAX_VISIBLE_MATCH_SNIPPETS,
-  ) as SearchSnippet[];
-  if (directSnippets.length === 0) {
-    return chunkDerivedSnippets;
-  }
-  if (!chunkDerivedSnippets.some(isTimestampSearchSnippet)) {
-    return directSnippets;
-  }
-  return directSnippets.map((snippet, index) => {
-    if (isTimestampSearchSnippet(snippet)) {
-      return snippet;
-    }
-    const exactTimestampMatch = chunkDerivedSnippets.find(
-      (candidate) =>
-        isTimestampSearchSnippet(candidate) && candidate.text === snippet,
-    );
-    if (exactTimestampMatch) {
-      return exactTimestampMatch;
-    }
-    const indexedCandidate = chunkDerivedSnippets[index];
-    if (
-      indexedCandidate != null &&
-      isTimestampSearchSnippet(indexedCandidate) &&
-      indexedCandidate.text === snippet
-    ) {
-      return indexedCandidate;
-    }
-    return snippet;
-  });
-};
-const renderMatchSnippetDescriptions = (params: {
-  snippets?: SearchSnippet[];
-  query?: string;
-  chunkMatches?: SearchResultEntity["searchChunkMatches"];
-  shouldShrink?: boolean;
-  renderLatex?: boolean;
-  maxVisibleSnippets?: number;
-  clampRowsToOneLine?: boolean;
-}): React.ReactNode | null => {
-  const displaySnippets = mergeSnippetTimestampsFromChunkMatches({
-    snippets: params.snippets,
-    chunkMatches: params.chunkMatches,
-  });
-  if (!displaySnippets.length) {
-    return null;
-  }
-  return displaySnippets
-    .slice(0, params.maxVisibleSnippets ?? MAX_VISIBLE_MATCH_SNIPPETS)
-    .map((snippet, index) => (
-      <div
-        key={index}
-        data-match-snippet-preview={index === 0 ? "true" : undefined}
-        data-line-clamp={params.clampRowsToOneLine ? "1" : undefined}
-        className={cn(
-          "text-base text-muted-foreground block relative py-2 px-3 bg-card",
-          "wrap-anywhere break-words",
-          "not-last:mb-3",
-          cn(
-            params.shouldShrink && index === 0 && "max-h-50 overflow-hidden",
-            (params.clampRowsToOneLine ? 1 : undefined) != null &&
-              "flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap",
-          ),
-        )}
-      >
-        {isTimestampSearchSnippet(snippet) ? (
-          <Badge className={cn("shrink-0", undefined)}>
-            {formatSecondsToHHMMSS(snippet.offset)}
-          </Badge>
-        ) : null}
-        <span
-          className={cn(
-            "whitespace-pre-line",
-            "wrap-anywhere break-words",
-            params.clampRowsToOneLine && "block min-w-0 truncate",
-          )}
-        >
-          <HighlightedText
-            text={isTimestampSearchSnippet(snippet) ? snippet.text : snippet}
-            query={params.query ?? ""}
-            renderLatex={params.renderLatex}
-          />
-        </span>
-      </div>
-    ));
-};
-const isTimestampSearchSnippet = (
-  snippet: SearchSnippet,
-): snippet is {
-  text: string;
-  offset: number;
-} => typeof snippet !== "string";
 const getLinkedInMediaUrl = (
   assetId: string,
   runtimeConfig: ContentTypeRenderParams["runtimeConfig"],
@@ -166,222 +48,6 @@ const getLinkedInQuotePostContentId = (
 ): string | undefined => {
   const quotePostContentId = entity.quote_post?.trim();
   return quotePostContentId ? quotePostContentId : undefined;
-};
-const STABLE_LINKEDIN_QUOTE_NOOP = () => {};
-type ShrinkableTextBodyRenderProps = {
-  textBodyRef?: React.Ref<HTMLDivElement>;
-  isTextBodyClamped?: boolean;
-  isPreviewCollapsed?: boolean;
-  collapsedTextLines?: number;
-};
-export const LinkedInContent = ({
-  entity,
-  query = "",
-  snippets = [],
-  chunkMatches,
-  shouldResolveImages,
-  viewMode,
-  searchResultDateFormat,
-  isCompact = false,
-  bgModules,
-  textBodyRef,
-  isTextBodyClamped,
-  collapsedTextLines,
-  runtimeConfig,
-}: {
-  entity: LinkedInContentEntity;
-  query?: string;
-  snippets?: SearchSnippet[];
-  chunkMatches?: SearchResultEntity["searchChunkMatches"];
-  shouldResolveImages?: boolean;
-  viewMode?: ResultCardViewMode;
-  searchResultDateFormat?: SearchResultDateFormatConfig;
-  isCompact?: boolean;
-  bgModules?: ExtUIContextType["bgModules"];
-  runtimeConfig: ContentTypeRenderParams["runtimeConfig"];
-} & ShrinkableTextBodyRenderProps) => {
-  const matchDescriptions = renderMatchSnippetDescriptions({
-    snippets,
-    query,
-    chunkMatches,
-    shouldShrink: isCompact,
-  });
-  const authorName =
-    entity.author_name?.trim() || entity.author_handle?.trim() || "LinkedIn";
-  const authorHandle = entity.author_handle?.trim();
-  const publishedAt =
-    typeof entity.published_at === "number" &&
-    Number.isFinite(entity.published_at)
-      ? entity.published_at
-      : undefined;
-  const formattedPublishedDate =
-    publishedAt != null
-      ? formatSearchResultDate(publishedAt, searchResultDateFormat)
-      : undefined;
-  const storedAuthorAvatarUrl = getLinkedInStoredAuthorAvatarUrl(
-    authorHandle,
-    runtimeConfig,
-  );
-  const storedProfileAvatarUrl = getLinkedInPostProfileAvatarUrl(
-    entity,
-    runtimeConfig,
-  );
-  const authorImageUrls = [
-    storedAuthorAvatarUrl,
-    storedProfileAvatarUrl,
-    entity.author_avatar_url,
-  ].filter(
-    (url, index, urls): url is string => !!url && urls.indexOf(url) === index,
-  );
-  return (
-    <>
-      <SocialAuthorHeader
-        authorImageUrl={authorImageUrls[0]}
-        authorImageFallbackUrl={authorImageUrls[1]}
-        authorImageFallbackUrls={authorImageUrls.slice(2)}
-        authorName={authorName}
-        authorHandle={authorHandle}
-        metadataParts={[authorHandle, formattedPublishedDate]}
-        platformIcon="linkedin"
-        showAvatarPlatformBadge={false}
-        query={query}
-        shouldResolveImages={shouldResolveImages}
-        viewMode={viewMode}
-        bgModules={bgModules}
-      />
-      <div className="result-card-text-section">
-        {matchDescriptions ? (
-          <div
-            className={cn(
-              "min-w-0",
-              isTextBodyClamped === true &&
-                collapsedTextLines != null &&
-                "line-clamp-(--shrinkable-text-body-10) max-h-(--shrinkable-text-max-height) text-ellipsis",
-            )}
-            style={
-              {
-                "--shrinkable-text-body-10": collapsedTextLines,
-                "--shrinkable-text-max-height":
-                  collapsedTextLines != null
-                    ? `calc(${collapsedTextLines} * 1.7em + 0.35em)`
-                    : undefined,
-              } as React.CSSProperties
-            }
-            ref={textBodyRef}
-            data-testid="shrinkable-text-body"
-            data-is-clamped={isTextBodyClamped === true ? "true" : undefined}
-            data-line-clamp={collapsedTextLines?.toString()}
-          >
-            {matchDescriptions}
-          </div>
-        ) : entity.text ? (
-          <div
-            className={cn(
-              "min-w-0",
-              isTextBodyClamped === true &&
-                collapsedTextLines != null &&
-                cn(
-                  "line-clamp-(--shrinkable-text-body-10)",
-                  "max-h-(--shrinkable-text-max-height)",
-                  "text-ellipsis",
-                ),
-            )}
-            style={
-              {
-                "--shrinkable-text-body-10": collapsedTextLines,
-                "--shrinkable-text-max-height":
-                  collapsedTextLines != null
-                    ? `calc(${collapsedTextLines} * 1.7em + 0.35em)`
-                    : undefined,
-              } as React.CSSProperties
-            }
-            ref={textBodyRef}
-            data-testid="shrinkable-text-body"
-            data-is-clamped={isTextBodyClamped === true ? "true" : undefined}
-            data-line-clamp={collapsedTextLines?.toString()}
-          >
-            {
-              <div
-                className={cn(
-                  "text-base text-muted-foreground block overflow-visible",
-                  "wrap-anywhere break-words",
-                  cn(isCompact === false && "block overflow-visible"),
-                )}
-                data-result-card-description="true"
-              >
-                {<PlainTextContent text={entity.text} query={query} />}
-              </div>
-            }
-          </div>
-        ) : null}
-      </div>
-    </>
-  );
-};
-const QuotedLinkedInPostCard = ({
-  entity,
-  query,
-  shouldResolveImages,
-  media,
-  runtimeConfig,
-  NestedResultCard,
-  ...cardDataProps
-}: {
-  entity: LinkedInContentEntity;
-  query: string;
-  shouldResolveImages?: boolean;
-  media: React.ReactNode;
-  runtimeConfig: ContentTypeRenderParams["runtimeConfig"];
-  NestedResultCard: ContentTypeRenderParams["NestedResultCard"];
-} & ContentTypeRenderParams["cardDataProps"]) => {
-  const expansionLogic = useContext(QuotedTweetExpansionContext);
-  const { shouldExpandQuotedTweet } = useLogicState(expansionLogic);
-  return (
-    <div data-testid="linkedin-quoted-post-card">
-      <NestedResultCard
-        key={shouldExpandQuotedTweet ? "expanded" : "collapsed"}
-        {...cardDataProps}
-        entity={entity as SearchResultEntity}
-        onClick={STABLE_LINKEDIN_QUOTE_NOOP}
-        disableActions
-        hideMetadataFooter
-        alignContentToStart
-        disableClickToExpand
-        disableExpandControls
-        forceExpanded={shouldExpandQuotedTweet}
-        forceShrinkable
-        shrinkMode="text-body"
-        collapsedTextLines={SHRUNK_TEXT_LINES_WITH_MEDIA}
-        shrinkMeasurementKey={[
-          entity.id,
-          "quoted-linkedin",
-          entity.updated_at ?? "",
-          query.trim(),
-        ].join("|")}
-        media={shouldExpandQuotedTweet ? media : null}
-      >
-        {({
-          isCompact,
-          textBodyRef,
-          isTextBodyClamped,
-          collapsedTextLines,
-        }) => (
-          <LinkedInContent
-            entity={entity}
-            query={query}
-            shouldResolveImages={shouldResolveImages}
-            isCompact={isCompact}
-            bgModules={cardDataProps.bgModules}
-            searchResultDateFormat={cardDataProps.searchResultDateFormat}
-            textBodyRef={textBodyRef}
-            isTextBodyClamped={isTextBodyClamped}
-            collapsedTextLines={collapsedTextLines}
-            runtimeConfig={runtimeConfig}
-          />
-        )}
-      </NestedResultCard>
-    </div>
-  );
 };
 export const renderLinkedInResultCardContent = (
   params: ContentTypeRenderParams,

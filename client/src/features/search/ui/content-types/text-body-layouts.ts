@@ -3,7 +3,7 @@ import type {
   SearchResultEntity,
   SearchSnippet,
 } from "../search-container/logic";
-import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/top-level-helpers";
+import { mergeSnippetTimestampsFromChunkMatches } from "../result-cards/utils/result-card-match-snippets";
 import { describeClampedMarkdownTextBody } from "../result-cards/utils/markdown-text-body-layout";
 import { describeSnippetTextBody } from "../result-cards/utils/snippet-text-body-layout";
 import {

@@ -2,7 +2,7 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import { type SocialMediaPreviewItem } from "../result-cards/utils/top-level-helpers";
+import { type SocialMediaPreviewItem } from "../result-cards/utils/social-media-preview-grid";
 import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import { LoadingRowSkeleton } from "../result-cards/loading-row-skeleton";
 import { ResultCardMediaSlot } from "../result-cards/media-slot";
@@ -25,12 +25,14 @@ import {
 } from "../result-cards/utils/format-search-result-date";
 import {
   buildSocialMediaPreviewItems,
+  SocialMediaPreviewGrid,
+} from "../result-cards/utils/social-media-preview-grid";
+import {
   getFacebookMediaUrl,
   getRedditMediaUrl,
   getTwitterMediaUrl,
-  hasTwitterQuoteReference,
-  SocialMediaPreviewGrid,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-asset-urls";
+import { hasTwitterQuoteReference } from "../result-cards/utils/top-level-helpers";
 import { RowMediaPlaceholder, TweetAuthorMediaPlaceholder } from "./annotation";
 import { QuotedTweetCard } from "./quoted-tweet-card";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";

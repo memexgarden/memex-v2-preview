@@ -7,7 +7,7 @@ import type {
   SearchResultsVirtualGridPaginationSkeletonItem,
   SearchResultsVirtualItem,
   SearchResultsVirtualResultItem,
-} from "./index";
+} from "./search-result-types";
 
 const SKELETON_KEY_PREFIX = "grid-pagination-skeleton";
 

@@ -1,7 +1,7 @@
 import {
   SocialMediaPreviewGrid,
   type SocialMediaPreviewItem,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-media-preview-grid";
 import { ExtUIContextType } from "@/ui-scripts/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
