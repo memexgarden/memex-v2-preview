@@ -1,52 +1,25 @@
+import { isPersistedContentEntityType } from "@app/common/features/page-interactions/types";
 import type {
-  SearchContentInput,
-  SearchContentRawOutput,
-  SearchIncludeNotesOption,
-} from "@app/common/features/cloud-functions/services/types";
-import {
-  isPersistedContentEntityType,
-  parsePersistedContentEntityTypes,
-  type PersistedContentEntityType,
-} from "@app/common/features/page-interactions/types";
-import type { Database } from "@app/common/storage/database.types";
-import type {
-  ExecuteSharedSearchInput,
-  GetSharedResourceInput,
-  GetSharedSearchScopeInput,
   ResolveSharedInviteOutput,
   SharedResourceAccessMode,
   SharedResourceGrantRole,
   SharedLibraryEntryContentType,
   SharedResourceType,
   SharedSearchScopeDefinition,
-  SharedSearchScopeRefinement,
 } from "@app/common/features/sharing/types";
 import { hashSecretToken } from "@app/common/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import {
-  DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE,
-  getEffectiveSharedResourceGrantRole,
-  isPublicSharedResourceAccessMode,
-} from "../../core/utils/sharing-access";
 import { normalizeSharedLibraryEntryContentType } from "./sharing-utils-helpers";
-
-export {
-  DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE,
-  getEffectiveSharedResourceGrantRole,
-  isPublicSharedResourceAccessMode,
-};
-
-type SharedResourceRow =
-  Database["public"]["Tables"]["shared_resources"]["Row"];
-
-type SharedGrantRow =
-  Database["public"]["Tables"]["shared_resource_grants"]["Row"];
-
-type SharedLibraryEntryRow = {
-  id: string;
-  content_id: string;
-  content_type: string;
-};
+import type {
+  SharedResourceGrantRow,
+  SharedResourceRow,
+} from "./sharing-helpers";
+import {
+  assertSharedLibraryEntryResource,
+  assertSharedSearchResource,
+  assertSharedViewResource,
+  assertSupportedSharedResource,
+} from "./shared-resource-assertions";
 
 type PublicSharedInviteOutput = Extract<
   ResolveSharedInviteOutput,
@@ -77,36 +50,6 @@ export type PublicSharedAccessContext =
       viewId: string;
     };
 
-const DEFAULT_LIMIT = 30;
-const MAX_LIMIT = 100;
-
-function normalizeStringArray(values?: string[]): string[] | undefined {
-  if (!values?.length) {
-    return undefined;
-  }
-
-  const normalized = values
-    .map((value) => value?.trim())
-    .filter((value): value is string => Boolean(value));
-
-  return normalized.length ? [...new Set(normalized)] : undefined;
-}
-
-function normalizePersistedContentTypeArray(
-  values?: readonly unknown[],
-): PersistedContentEntityType[] | undefined {
-  if (!values?.length) {
-    return undefined;
-  }
-
-  const normalized = parsePersistedContentEntityTypes({
-    values,
-    fieldName: "contentTypes",
-  });
-
-  return normalized.length ? normalized : undefined;
-}
-
 export function normalizeInviteEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -119,403 +62,13 @@ export function normalizeInviteEmails(emails?: string[]): string[] {
   return [...new Set(emails.map(normalizeInviteEmail).filter(Boolean))];
 }
 
-function normalizeLimit(value?: number): number | undefined {
-  if (!Number.isFinite(value)) {
-    return undefined;
-  }
-
-  const normalized = Math.trunc(value!);
-  if (normalized <= 0) {
-    return undefined;
-  }
-
-  return Math.min(normalized, MAX_LIMIT);
-}
-
-function normalizeOffset(value?: number): number | undefined {
-  if (!Number.isFinite(value)) {
-    return undefined;
-  }
-
-  const normalized = Math.trunc(value!);
-  return normalized >= 0 ? normalized : undefined;
-}
-
-function normalizeTimeRange(timeRange?: {
-  start?: number;
-  end?: number;
-}): { start?: number; end?: number } | undefined {
-  if (!timeRange) {
-    return undefined;
-  }
-
-  const start =
-    typeof timeRange.start === "number" && Number.isFinite(timeRange.start)
-      ? timeRange.start
-      : undefined;
-  const end =
-    typeof timeRange.end === "number" && Number.isFinite(timeRange.end)
-      ? timeRange.end
-      : undefined;
-
-  if (start == null && end == null) {
-    return undefined;
-  }
-
-  return { start, end };
-}
-
-export function normalizeSharedSearchDefinition(
-  definition: SharedSearchScopeDefinition,
-): SharedSearchScopeDefinition {
-  const query = definition.query?.trim();
-
-  return {
-    query: query ? query : undefined,
-    tag_ids: normalizeStringArray(definition.tag_ids),
-    tagMatchStrategy: definition.tagMatchStrategy,
-    contentTypes: normalizePersistedContentTypeArray(definition.contentTypes),
-    timeRange: normalizeTimeRange(definition.timeRange),
-    sortBy: definition.sortBy,
-    limit: normalizeLimit(definition.limit),
-    includeNotes: definition.includeNotes,
-    includeFields: normalizeStringArray(definition.includeFields),
-    excludeFields: normalizeStringArray(definition.excludeFields),
-  };
-}
-
-function normalizeSharedSearchRefinement(
-  refinement?: SharedSearchScopeRefinement,
-): SharedSearchScopeRefinement | undefined {
-  if (!refinement) {
-    return undefined;
-  }
-
-  return {
-    tag_ids: normalizeStringArray(refinement.tag_ids),
-    contentTypes: normalizePersistedContentTypeArray(refinement.contentTypes),
-    timeRange: normalizeTimeRange(refinement.timeRange),
-    sortBy: refinement.sortBy,
-    limit: normalizeLimit(refinement.limit),
-    offset: normalizeOffset(refinement.offset),
-    includeNotes: refinement.includeNotes,
-  };
-}
-
-function areAllValuesContained(params: {
-  requested?: string[];
-  allowed?: string[];
-}): boolean {
-  const { requested, allowed } = params;
-  if (!requested?.length || !allowed?.length) {
-    return !requested?.length;
-  }
-
-  const allowedSet = new Set(allowed);
-  return requested.every((value) => allowedSet.has(value));
-}
-
-function resolveTimeRange(params: {
-  base?: SharedSearchScopeDefinition["timeRange"];
-  refinement?: SharedSearchScopeRefinement["timeRange"];
-}): SharedSearchScopeDefinition["timeRange"] {
-  const { base, refinement } = params;
-  if (!base) {
-    return refinement;
-  }
-  if (!refinement) {
-    return base;
-  }
-
-  if (
-    (base.start != null &&
-      refinement.start != null &&
-      refinement.start < base.start) ||
-    (base.end != null && refinement.end != null && refinement.end > base.end)
-  ) {
-    throw new Error("Refinement time range cannot widen the shared scope");
-  }
-
-  if (base.start != null && refinement.start == null) {
-    throw new Error("Refinement time range cannot remove the shared start");
-  }
-  if (base.end != null && refinement.end == null) {
-    throw new Error("Refinement time range cannot remove the shared end");
-  }
-
-  return refinement;
-}
-
-function resolveTagFilters(params: {
-  base: SharedSearchScopeDefinition;
-  refinement?: SharedSearchScopeRefinement;
-}): Pick<SearchContentInput, "tag_ids" | "tagMatchStrategy"> {
-  const baseTagIds = params.base.tag_ids;
-  const refinementTagIds = params.refinement?.tag_ids;
-
-  if (!baseTagIds?.length) {
-    return {
-      tag_ids: refinementTagIds,
-      tagMatchStrategy: refinementTagIds?.length ? "AND" : undefined,
-    };
-  }
-
-  if (!refinementTagIds?.length) {
-    return {
-      tag_ids: baseTagIds,
-      tagMatchStrategy: params.base.tagMatchStrategy ?? "AND",
-    };
-  }
-
-  if ((params.base.tagMatchStrategy ?? "AND") === "OR") {
-    if (
-      !areAllValuesContained({
-        requested: refinementTagIds,
-        allowed: baseTagIds,
-      })
-    ) {
-      throw new Error(
-        "Refinement tags must stay within the shared OR tag scope",
-      );
-    }
-
-    return {
-      tag_ids: refinementTagIds,
-      tagMatchStrategy: "OR",
-    };
-  }
-
-  if (
-    !areAllValuesContained({
-      requested: baseTagIds,
-      allowed: refinementTagIds,
-    })
-  ) {
-    throw new Error("Refinement tags cannot remove shared required tags");
-  }
-
-  return {
-    tag_ids: [...new Set([...baseTagIds, ...refinementTagIds])],
-    tagMatchStrategy: "AND",
-  };
-}
-
-function resolveContentTypes(params: {
-  base?: PersistedContentEntityType[];
-  refinement?: PersistedContentEntityType[];
-}): PersistedContentEntityType[] | undefined {
-  const { base, refinement } = params;
-
-  if (!base?.length) {
-    return refinement;
-  }
-
-  if (!refinement?.length) {
-    return base;
-  }
-
-  if (!areAllValuesContained({ requested: refinement, allowed: base })) {
-    throw new Error("Refinement content types cannot exceed the shared scope");
-  }
-
-  return refinement;
-}
-
-function excludePrivateNotes(
-  includeNotes: SearchIncludeNotesOption | undefined,
-): SearchIncludeNotesOption | undefined {
-  if (!includeNotes) {
-    return includeNotes;
-  }
-
-  return {
-    ...(includeNotes === true ? { personal: true } : includeNotes),
-    excludePrivate: true,
-  };
-}
-
-export function buildSharedSearchInput(params: {
-  definition: SharedSearchScopeDefinition;
-  refinement?: SharedSearchScopeRefinement;
-}): SearchContentInput {
-  const definition = normalizeSharedSearchDefinition(params.definition);
-  const refinement = normalizeSharedSearchRefinement(params.refinement);
-
-  if (definition.includeNotes !== true && refinement?.includeNotes === true) {
-    throw new Error("Refinement cannot enable notes for this shared scope");
-  }
-
-  const limit =
-    definition.limit != null && refinement?.limit != null
-      ? Math.min(definition.limit, refinement.limit)
-      : (refinement?.limit ?? definition.limit ?? DEFAULT_LIMIT);
-
-  return {
-    query: definition.query,
-    tag_ids: resolveTagFilters({ base: definition, refinement }).tag_ids,
-    tagMatchStrategy: resolveTagFilters({ base: definition, refinement })
-      .tagMatchStrategy,
-    contentTypes: resolveContentTypes({
-      base: definition.contentTypes,
-      refinement: refinement?.contentTypes,
-    }),
-    timeRange: resolveTimeRange({
-      base: definition.timeRange,
-      refinement: refinement?.timeRange,
-    }),
-    sortBy: refinement?.sortBy ?? definition.sortBy,
-    limit,
-    offset: refinement?.offset ?? 0,
-    includeNotes: excludePrivateNotes(
-      refinement?.includeNotes ?? definition.includeNotes,
-    ),
-    includeFields: definition.includeFields,
-    excludeFields: definition.excludeFields,
-  };
-}
-
-async function loadActiveGrant(params: {
-  deps: FunctionHandlerDeps;
-  sharedResourceId: string;
-  granteeUserId: string;
-}): Promise<SharedGrantRow | null> {
-  return params.deps.storage.sharing.getActiveGrant({
-    sharedResourceId: params.sharedResourceId,
-    granteeUserId: params.granteeUserId,
-  });
-}
-
-function assertSupportedSharedResource(
-  sharedResource: SharedResourceRow,
-): asserts sharedResource is SharedResourceRow & {
-  resource_type: SharedResourceType;
-  access_mode: SharedResourceAccessMode;
-} {
-  if (
-    sharedResource.resource_type !== "search_scope" &&
-    sharedResource.resource_type !== "library_entry" &&
-    sharedResource.resource_type !== "view"
-  ) {
-    throw new Error("Unsupported shared resource type");
-  }
-  if (
-    sharedResource.access_mode !== "granted" &&
-    sharedResource.access_mode !== "public_link" &&
-    sharedResource.access_mode !== "public_link_contribute"
-  ) {
-    throw new Error("Unsupported shared resource access mode");
-  }
-}
-
-function assertSharedSearchResource(
-  sharedResource: SharedResourceRow,
-): asserts sharedResource is SharedResourceRow & {
-  resource_type: "search_scope";
-  access_mode: SharedResourceAccessMode;
-  metadata: SharedSearchScopeDefinition;
-} {
-  if (sharedResource.resource_type !== "search_scope") {
-    throw new Error("Unsupported shared resource type");
-  }
-}
-
-function assertSharedLibraryEntryResource(
-  sharedResource: SharedResourceRow,
-): asserts sharedResource is SharedResourceRow & {
-  resource_type: "library_entry";
-  access_mode: SharedResourceAccessMode;
-  resource_id: string;
-} {
-  if (sharedResource.resource_type !== "library_entry") {
-    throw new Error("Unsupported shared resource type");
-  }
-
-  if (typeof sharedResource.resource_id !== "string") {
-    throw new Error("Shared library entry is missing its resource anchor");
-  }
-}
-
-function assertSharedViewResource(
-  sharedResource: SharedResourceRow,
-): asserts sharedResource is SharedResourceRow & {
-  resource_type: "view";
-  access_mode: SharedResourceAccessMode;
-  view_id: string;
-} {
-  if (sharedResource.resource_type !== "view") {
-    throw new Error("Unsupported shared resource type");
-  }
-
-  if (typeof sharedResource.view_id !== "string") {
-    throw new Error("Shared view is missing its resource anchor");
-  }
-}
-
-async function authorizeSharedResourceAccess(params: {
-  deps: FunctionHandlerDeps;
-  sharedResource: SharedResourceRow;
-  token?: string;
-  allowPublicLibraryEntryRoute?: boolean;
-}): Promise<void> {
-  const { deps, sharedResource, token } = params;
-
-  const requireActiveGrant = async (): Promise<void> => {
-    if (!deps.userId) {
-      throw new Error("Authentication required for this shared search");
-    }
-    if (deps.userId === sharedResource.owner_user_id) {
-      return;
-    }
-
-    const grant = await loadActiveGrant({
-      deps,
-      sharedResourceId: sharedResource.id,
-      granteeUserId: deps.userId,
-    });
-
-    if (!grant) {
-      throw new Error("Shared search access not granted");
-    }
-
-    return;
-  };
-
-  if (sharedResource.access_mode === "granted") {
-    await requireActiveGrant();
-    return;
-  }
-
-  if (params.allowPublicLibraryEntryRoute) {
-    await createMissingPublicSharedGrantForRequester({
-      deps,
-      sharedResource,
-    });
-    return;
-  }
-
-  if (!token) {
-    await requireActiveGrant();
-    return;
-  }
-
-  const tokenHash = await hashSecretToken(deps.services.crypto, token);
-  if (
-    !sharedResource.public_token_hash ||
-    tokenHash !== sharedResource.public_token_hash
-  ) {
-    throw new Error("Invalid shared search token");
-  }
-
-  await createMissingPublicSharedGrantForRequester({
-    deps,
-    sharedResource,
-  });
-}
-
 type PublicSharedResourceDeps = {
   storage: Pick<FunctionHandlerDeps["storage"], "sharing">;
   services: Pick<FunctionHandlerDeps["services"], "crypto">;
 };
+
+export type SharedAccessDeps = PublicSharedResourceDeps &
+  Pick<FunctionHandlerDeps, "userId">;
 
 async function resolvePublicSharedResourceByToken(params: {
   publicToken: string;
@@ -560,11 +113,11 @@ async function resolvePublicSharedResourceByToken(params: {
   };
 }
 
-async function createMissingPublicSharedGrantForRequester(params: {
+export async function createMissingPublicSharedGrantForRequester(params: {
   deps: Pick<PublicSharedResourceDeps, "storage"> &
     Pick<FunctionHandlerDeps, "userId">;
   sharedResource: SharedResourceRow;
-}): Promise<SharedGrantRow | null> {
+}): Promise<SharedResourceGrantRow | null> {
   if (!params.deps.userId) {
     return null;
   }
@@ -616,7 +169,7 @@ async function createMissingPublicSharedGrantForRequester(params: {
 export async function ensurePublicSharedGrantForToken(params: {
   publicToken?: string;
   deps: FunctionHandlerDeps;
-}): Promise<SharedGrantRow | null> {
+}): Promise<SharedResourceGrantRow | null> {
   const publicToken = params.publicToken?.trim();
   if (!publicToken) {
     throw new Error("A valid public link token is required");
@@ -741,69 +294,9 @@ export async function resolvePublicSharedInvite(params: {
   };
 }
 
-export async function resolveSharedResourceAccess(params: {
-  input: GetSharedResourceInput;
-  deps: FunctionHandlerDeps;
-}): Promise<{
-  sharedResource: SharedResourceRow & {
-    resource_type: SharedResourceType;
-    access_mode: SharedResourceAccessMode;
-  };
-  ownerUserId: string;
-}> {
-  let sharedResource: SharedResourceRow | null = null;
-
-  if (params.input.sharedResourceId) {
-    sharedResource = await params.deps.storage.sharing.getSharedResourceById(
-      params.input.sharedResourceId,
-    );
-  } else if (params.input.token) {
-    const tokenHash = await hashSecretToken(
-      params.deps.services.crypto,
-      params.input.token,
-    );
-    sharedResource =
-      await params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-        tokenHash,
-      );
-  } else if (params.input.libraryEntryId) {
-    sharedResource =
-      await params.deps.storage.sharing.getPublicSharedLibraryEntryResourceByLibraryEntryId(
-        params.input.libraryEntryId,
-      );
-  } else {
-    throw new Error(
-      "A shared resource identifier, library entry, or token is required",
-    );
-  }
-
-  if (!sharedResource) {
-    if (params.input.token && !params.input.sharedResourceId) {
-      throw new Error("Invalid shared resource token");
-    }
-    throw new Error("Shared resource not found");
-  }
-
-  assertSupportedSharedResource(sharedResource);
-  await authorizeSharedResourceAccess({
-    deps: params.deps,
-    sharedResource,
-    token: params.input.token,
-    allowPublicLibraryEntryRoute:
-      params.input.libraryEntryId != null &&
-      params.input.sharedResourceId == null &&
-      params.input.token == null,
-  });
-
-  return {
-    sharedResource,
-    ownerUserId: sharedResource.owner_user_id,
-  };
-}
-
 export async function resolvePublicSharedAccessContext(params: {
   publicToken?: string;
-  deps: PublicSharedResourceDeps & Pick<FunctionHandlerDeps, "userId">;
+  deps: SharedAccessDeps;
 }): Promise<PublicSharedAccessContext> {
   const publicToken = params.publicToken?.trim();
   if (!publicToken) {
@@ -864,91 +357,6 @@ export async function resolvePublicSharedAccessContext(params: {
   };
 }
 
-export async function resolveSharedSearchAccess(params: {
-  input: ExecuteSharedSearchInput | GetSharedSearchScopeInput;
-  deps: FunctionHandlerDeps;
-}): Promise<{
-  sharedResource: SharedResourceRow & {
-    resource_type: "search_scope";
-    access_mode: SharedResourceAccessMode;
-    metadata: SharedSearchScopeDefinition;
-  };
-  searchInput: SearchContentInput;
-  ownerUserId: string;
-}> {
-  const { sharedResource, ownerUserId } = await resolveSharedResourceAccess({
-    input: params.input,
-    deps: params.deps,
-  });
-  assertSharedSearchResource(sharedResource);
-
-  return {
-    sharedResource,
-    ownerUserId,
-    searchInput: buildSharedSearchInput({
-      definition: sharedResource.metadata,
-      refinement:
-        "refinement" in params.input ? params.input.refinement : undefined,
-    }),
-  };
-}
-
-export async function resolveSharedLibraryEntryAccess(params: {
-  input: GetSharedResourceInput;
-  deps: FunctionHandlerDeps;
-}): Promise<{
-  sharedResource: SharedResourceRow & {
-    resource_type: "library_entry";
-    access_mode: SharedResourceAccessMode;
-    resource_id: string;
-  };
-  ownerUserId: string;
-  ownerLibraryEntryId: string;
-  libraryEntry: SharedLibraryEntryRow;
-  contentType: SharedLibraryEntryContentType;
-}> {
-  const { sharedResource, ownerUserId } = await resolveSharedResourceAccess({
-    input: params.input,
-    deps: params.deps,
-  });
-  assertSharedLibraryEntryResource(sharedResource);
-
-  const contentEntity =
-    await params.deps.storage.sharing.getShareableContentEntityById({
-      ownerUserId,
-      contentEntityId: sharedResource.resource_id,
-    });
-
-  if (!contentEntity) {
-    throw new Error("Shared library entry not found");
-  }
-
-  const contentType = normalizeSharedLibraryEntryContentType(
-    contentEntity.content_type,
-  );
-  const ownerLibraryEntryId =
-    await params.deps.storage.sharing.getUserLibraryEntryIdForContentId({
-      userId: ownerUserId,
-      contentEntityId: contentEntity.id,
-    });
-  if (!ownerLibraryEntryId) {
-    throw new Error("Shared library entry not found");
-  }
-  const libraryEntry: SharedLibraryEntryRow = {
-    id: ownerLibraryEntryId,
-    content_id: contentEntity.id,
-    content_type: contentEntity.content_type,
-  };
-
-  return {
-    sharedResource,
-    ownerUserId,
-    ownerLibraryEntryId,
-    libraryEntry,
-    contentType,
-  };
-}
-
 export async function isContentIdWithinSharedLibraryEntryReadScope(params: {
   deps: Pick<PublicSharedResourceDeps, "storage">;
   rootContentEntityId: string;
@@ -969,16 +377,6 @@ export async function isContentIdWithinSharedLibraryEntryReadScope(params: {
     });
 
   return referenceContentIds.includes(params.requestedContentId);
-}
-
-export function isSearchContentOutput(
-  value: unknown,
-): value is SearchContentRawOutput {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  return Array.isArray((value as SearchContentRawOutput).results);
 }
 
 export const DEFAULT_SHARED_RESOURCE_TYPE: SharedResourceType = "search_scope";

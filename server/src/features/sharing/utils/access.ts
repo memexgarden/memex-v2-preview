@@ -1,5 +1,5 @@
+import { buildSharedSearchInput } from "./shared-search-definition";
 import {
-  buildSharedSearchInput,
   ensurePublicSharedGrantForToken,
   isContentIdWithinSharedLibraryEntryReadScope,
   resolvePublicSharedAccessContext,
