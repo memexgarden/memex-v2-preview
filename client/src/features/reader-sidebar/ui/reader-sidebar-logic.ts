@@ -435,6 +435,7 @@ export class ReaderSidebarLogic extends Logic<
     selectedSegments: TranscriptSegment[] = [],
   ) => {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- The file split only moved the copy format out; the change to Effect is a separate change. Follow-up: memex-ey6t.
     await this.executeTask("copy", async () => {
       const content = this.state.content;
 
