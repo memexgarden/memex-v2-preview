@@ -153,7 +153,7 @@ export function createSearchResultNavigation(
     }
 
     void ctx.loadMore().catch((error) => {
-      // Rule W: a failure is reported also when the page has closed.
+      // Rule W: a failure before the stream starts is logged; stream errors after cleanup are ignored.
       ctx.deps.services.logger.error(
         "Failed to load more search results from grid navigation",
         { error },
