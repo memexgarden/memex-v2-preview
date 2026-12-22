@@ -176,6 +176,16 @@ import {
   resolveNamedEntityScopedContentEntityIds,
   type DynamicDatabaseRpc,
 } from "./named-entity-storage";
+import {
+  getCanonicalTagsForContentIds,
+  getContentEntitiesByIds,
+  getDirectContentEntitiesByIds,
+  getNonPrivateContentEntitiesByIds,
+  getContentEntitiesByRpc,
+  filterContentIdsByTags,
+  attachCanonicalTagsToEntities,
+  SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID,
+} from "./content-entity-query-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -612,36 +622,6 @@ type SearchResultNotePresenceRpcRow = {
   others_have_references: boolean;
   others_have_replies: boolean;
 };
-const SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID = new Set([
-  "twitter",
-  "twitterProfile",
-  "instagram",
-  "instagramProfile",
-  "linkedin",
-  "linkedinProfile",
-  "linkedinCompany",
-  "substackPublication",
-  "youtubeChannel",
-  "tiktok",
-  "rumble",
-  "rumbleChannel",
-  "reddit",
-  "subreddit",
-  "facebook",
-  "youtube",
-  "youtubeShorts",
-  "pdf",
-  "book",
-  "audiobook",
-] as const);
-
-/**
- * Row type returned by the get_content_entities RPC function.
- * Returns JSONB payload (ContentEntity shape).
- */
-interface GetContentEntitiesRow {
-  payload: CommonJson;
-}
 
 interface UserLibraryReferenceRow {
   source_library_id: string;
@@ -1253,86 +1233,10 @@ export class PageInteractionsStorage {
 
   getUserId = getUserId;
 
-  private filterContentIdsByTags = async (
-    userIds: string[],
-    tag_ids: string[],
-    _mode: "OR" | "AND",
-  ): Promise<string[]> => {
-    if (tag_ids.length === 0) return [];
-    const normalizedUserIds = [
-      ...new Set(userIds.filter((id) => isUuidString(id))),
-    ];
-    if (normalizedUserIds.length === 0) return [];
-    const { data, error } = await this.deps.storage.rpc(
-      "get_content_ids_by_tags",
-      {
-        p_tag_ids: tag_ids,
-        p_user_ids: normalizedUserIds,
-        p_match_strategy: _mode,
-      },
-    );
-    if (error) throw error;
-    return (data ?? []).map((row) => row.content_id);
-  };
-
-  async getCanonicalTagsForContentIds(
-    userId: string,
-    contentIds: string[],
-    sourceUserIds?: string[],
-  ): Promise<
-    Map<string, { tagIds: string[]; tagRatings: Record<string, number | null> }>
-  > {
-    const uniqueContentIds = [...new Set(contentIds.filter(isUuidString))];
-    if (uniqueContentIds.length === 0) return new Map();
-    const normalizedSourceUserIds = [
-      ...new Set((sourceUserIds ?? []).filter(isUuidString)),
-    ];
-
-    const { data, error } = await this.deps.storage.rpc(
-      "get_accessible_content_entity_tags",
-      {
-        p_user_id: userId,
-        p_content_entity_ids: uniqueContentIds,
-        p_source_user_ids:
-          normalizedSourceUserIds.length > 0
-            ? normalizedSourceUserIds
-            : undefined,
-      },
-    );
-
-    if (error) throw error;
-
-    const tagsByContentId = new Map<
-      string,
-      { tagIds: string[]; tagRatings: Record<string, number | null> }
-    >();
-    for (const row of data ?? []) {
-      tagsByContentId.set(row.content_entity_id, {
-        tagIds: row.tag_ids,
-        tagRatings: row.tag_ratings as Record<string, number | null>,
-      });
-    }
-    return tagsByContentId;
-  }
-
-  private async attachCanonicalTagsToEntities(
-    userId: string,
-    entities: ContentEntity[],
-  ): Promise<ContentEntity[]> {
-    const contentIds = entities.map((entity) => entity.id).filter(isUuidString);
-    const tagsByContentId = await this.getCanonicalTagsForContentIds(
-      userId,
-      contentIds,
-    );
-
-    return entities.map((entity) => {
-      const contentId = entity.id;
-      return {
-        ...entity,
-        tag_ids: tagsByContentId.get(contentId)?.tagIds ?? [],
-        tag_ratings: tagsByContentId.get(contentId)?.tagRatings ?? {},
-      } as ContentEntity;
-    });
+  getCanonicalTagsForContentIds(
+    ...args: OperationArgs<typeof getCanonicalTagsForContentIds>
+  ) {
+    return getCanonicalTagsForContentIds(this.deps.storage, ...args);
   }
 
   private async resolveCanonicalSearchFilters(params: {
@@ -2598,47 +2502,6 @@ export class PageInteractionsStorage {
     );
   }
 
-  /**
-   * Helper method to fetch content entities using the new get_content_entities RPC.
-   * Returns entities as JSONB payloads (already in ContentEntity shape).
-   */
-  private async getContentEntitiesByRpc(
-    userId: string,
-    entityIds?: string[],
-    contentTypes?: string[],
-    includeSelectors?: boolean,
-    options: NormalizeContentEntityOptions = {},
-  ): Promise<ContentEntity[]> {
-    const requestedEntityIds = entityIds ?? [];
-    const sanitizedEntityIds = requestedEntityIds.filter((id) =>
-      isUuidString(id),
-    );
-
-    if (requestedEntityIds.length > 0 && sanitizedEntityIds.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await this.deps.storage.rpc(
-      "get_content_entities",
-      {
-        p_user_id: userId,
-        p_entity_ids: requestedEntityIds.length > 0 ? sanitizedEntityIds : [],
-        p_content_types: contentTypes ?? [],
-        p_include_selectors: includeSelectors ?? false,
-      },
-    );
-
-    if (error) {
-      throw error;
-    }
-
-    const rows = (data ?? []) as GetContentEntitiesRow[];
-    const entities = rows
-      .map((row) => asContentEntity(row.payload, options))
-      .filter((entity): entity is ContentEntity => entity != null);
-    return this.attachCanonicalTagsToEntities(userId, entities);
-  }
-
   private async getLightweightReferencedContentEntities(
     entityIds: string[],
   ): Promise<ContentEntity[]> {
@@ -2835,7 +2698,8 @@ export class PageInteractionsStorage {
       return undefined;
     }
 
-    const entities = await this.getContentEntitiesByRpc(
+    const entities = await getContentEntitiesByRpc(
+      this.deps.storage,
       userId,
       [entityId],
       ["web"],
@@ -2866,7 +2730,8 @@ export class PageInteractionsStorage {
       return undefined;
     }
 
-    const entities = await this.getContentEntitiesByRpc(
+    const entities = await getContentEntitiesByRpc(
+      this.deps.storage,
       userId,
       [entityId],
       undefined,
@@ -4752,7 +4617,7 @@ export class PageInteractionsStorage {
       tagId,
     });
 
-    const entities = await this.getContentEntitiesByRpc(userId, [
+    const entities = await getContentEntitiesByRpc(this.deps.storage, userId, [
       contentEntityId,
     ]);
     return entities[0];
@@ -4782,7 +4647,7 @@ export class PageInteractionsStorage {
       tagId,
     });
 
-    const entities = await this.getContentEntitiesByRpc(userId, [
+    const entities = await getContentEntitiesByRpc(this.deps.storage, userId, [
       contentEntityId,
     ]);
     return entities[0];
@@ -6441,7 +6306,8 @@ export class PageInteractionsStorage {
       return { contentEntities: [], tagEntities: [] };
     }
 
-    const referencedEntities = await this.getContentEntitiesByRpc(
+    const referencedEntities = await getContentEntitiesByRpc(
+      this.deps.storage,
       userId,
       referencedContentIds,
       undefined,
@@ -6897,7 +6763,9 @@ export class PageInteractionsStorage {
     }
 
     const annotationEntities = (
-      await this.getContentEntitiesByRpc(userId, annotationIds, ["annotation"])
+      await getContentEntitiesByRpc(this.deps.storage, userId, annotationIds, [
+        "annotation",
+      ])
     ).filter(
       (entity): entity is AnnotationEntity => entity.type === "annotation",
     );
@@ -6929,7 +6797,8 @@ export class PageInteractionsStorage {
 
     const referencedEntities =
       referencedContentIds.length > 0
-        ? await this.getContentEntitiesByRpc(
+        ? await getContentEntitiesByRpc(
+            this.deps.storage,
             userId,
             referencedContentIds,
             undefined,
@@ -7128,7 +6997,8 @@ export class PageInteractionsStorage {
 
     const referencedEntities =
       referencedContentIds.length > 0
-        ? await this.getContentEntitiesByRpc(
+        ? await getContentEntitiesByRpc(
+            this.deps.storage,
             userId,
             referencedContentIds,
             undefined,
@@ -7268,7 +7138,8 @@ export class PageInteractionsStorage {
       };
     }
     // Fetch chat thread entities using new RPC (includes tag_ids in payload)
-    const threadEntities = await this.getContentEntitiesByRpc(
+    const threadEntities = await getContentEntitiesByRpc(
+      this.deps.storage,
       userId,
       chatThreadContentIds,
       ["chatThread"],
@@ -7400,7 +7271,8 @@ export class PageInteractionsStorage {
       return null;
     }
 
-    const entities = await this.getContentEntitiesByRpc(
+    const entities = await getContentEntitiesByRpc(
+      this.deps.storage,
       userId,
       [libraryEntry.content_id],
       undefined,
@@ -7438,176 +7310,13 @@ export class PageInteractionsStorage {
     return (youtubeEntity as unknown as YoutubeContentEntity) ?? null;
   };
 
-  getContentEntitiesByIds = async (
-    contentIds: string[],
-    options: {
-      user_id: string;
-      includeHtml?: boolean;
-      includeSelectors?: boolean;
-    },
-  ): Promise<ContentEntity[]> => {
-    const userId = await this.getUserId(options);
-    if (contentIds.length === 0) {
-      return [];
-    }
+  getContentEntitiesByIds = this.withDb(getContentEntitiesByIds);
 
-    const entities = await this.getContentEntitiesByRpc(
-      userId,
-      contentIds,
-      undefined,
-      options?.includeSelectors,
-      {
-        includeHtml: options?.includeHtml,
-        includeSelectors: options?.includeSelectors,
-      },
-    );
+  getDirectContentEntitiesByIds = this.withDb(getDirectContentEntitiesByIds);
 
-    // Maintain original order
-    const entityMap = new Map<string, ContentEntity>();
-    for (const entity of entities) {
-      entityMap.set(entity.id, entity);
-    }
-    return contentIds
-      .map((id) => entityMap.get(id))
-      .filter((entity): entity is ContentEntity => entity != null);
-  };
-
-  getDirectContentEntitiesByIds = async (
-    contentEntityIds: string[],
-    options: {
-      user_id: string;
-      includeHtml?: boolean;
-      includeSelectors?: boolean;
-      includeTags?: boolean;
-    },
-  ): Promise<ContentEntity[]> => {
-    const userId = await this.getUserId(options);
-    if (contentEntityIds.length === 0) {
-      return [];
-    }
-
-    const sanitizedContentEntityIds = [
-      ...new Set(contentEntityIds.filter((id) => isUuidString(id))),
-    ];
-    if (sanitizedContentEntityIds.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await this.deps.storage
-      .from("content_entities")
-      .select(
-        "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
-      )
-      .in("id", sanitizedContentEntityIds);
-
-    if (error) {
-      throw error;
-    }
-
-    const accessibleEntities = (data ?? []).filter((row) => {
-      if (row.user_id === userId) {
-        return true;
-      }
-
-      if (
-        options?.includeSelectors === true &&
-        row.user_id == null &&
-        row.type === "selector"
-      ) {
-        return true;
-      }
-
-      return (
-        row.user_id == null &&
-        SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID.has(
-          row.type as
-            | "twitter"
-            | "twitterProfile"
-            | "linkedinCompany"
-            | "youtubeChannel"
-            | "tiktok"
-            | "reddit"
-            | "subreddit"
-            | "facebook"
-            | "youtube"
-            | "pdf"
-            | "book"
-            | "audiobook",
-        )
-      );
-    });
-
-    const entityById = new Map(
-      accessibleEntities.map((row) => {
-        const timestamps = mapTimestamps(row);
-        const entity = normalizeContentEntityForUi(
-          {
-            ...((row.metadata as Record<string, unknown>) ?? {}),
-            status: row.lifecycle_status ?? undefined,
-            id: row.id,
-            type: row.type,
-            external_id: row.external_id,
-            user_id: row.user_id,
-            created_at: timestamps.created_at,
-            updated_at: timestamps.updated_at,
-            tag_ids: [],
-          } as unknown as ContentEntity,
-          {
-            includeHtml: options?.includeHtml,
-          },
-        );
-
-        return [entity.id, entity];
-      }),
-    );
-
-    const entities = contentEntityIds
-      .map((id) => entityById.get(id))
-      .filter((entity): entity is ContentEntity => entity != null);
-
-    return options.includeTags === true
-      ? this.attachCanonicalTagsToEntities(userId, entities)
-      : entities;
-  };
-
-  getNonPrivateContentEntitiesByIds = async (
-    contentEntityIds: string[],
-    options: {
-      user_id: string;
-      includeHtml?: boolean;
-    },
-  ): Promise<ContentEntity[]> => {
-    const userId = await this.getUserId(options);
-    const sanitizedContentEntityIds = [
-      ...new Set(contentEntityIds.filter((id) => isUuidString(id))),
-    ];
-    if (sanitizedContentEntityIds.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await this.deps.storage.rpc(
-      "get_non_private_content_entities_by_ids",
-      {
-        p_user_id: userId,
-        p_entity_ids: sanitizedContentEntityIds,
-      },
-    );
-
-    if (error) {
-      throw error;
-    }
-
-    const entityById = new Map(
-      ((data ?? []) as GetContentEntitiesRow[])
-        .map((row) => asContentEntity(row.payload, options))
-        .filter((entity): entity is ContentEntity => entity != null)
-        .map((entity) => [entity.id, entity]),
-    );
-
-    return contentEntityIds
-      .map((id) => entityById.get(id))
-      .filter((entity): entity is ContentEntity => entity != null);
-  };
+  getNonPrivateContentEntitiesByIds = this.withDb(
+    getNonPrivateContentEntitiesByIds,
+  );
 
   getContentEntities = async (
     userId: string,
@@ -7615,7 +7324,7 @@ export class PageInteractionsStorage {
   ): Promise<ContentEntity[]> => {
     if (Array.isArray(params)) {
       if (params.length === 0) return [];
-      return this.getContentEntitiesByRpc(userId, params);
+      return getContentEntitiesByRpc(this.deps.storage, userId, params);
     }
 
     const filterParams = params as {
@@ -7640,7 +7349,8 @@ export class PageInteractionsStorage {
 
     let contentIdsFilter: string[] | undefined;
     if (tag_ids && tag_ids.length > 0) {
-      contentIdsFilter = await this.filterContentIdsByTags(
+      contentIdsFilter = await filterContentIdsByTags(
+        this.deps.storage,
         [userId],
         tag_ids,
         "OR",
@@ -7686,7 +7396,11 @@ export class PageInteractionsStorage {
     );
     if (contentIds.length === 0) return [];
 
-    const entities = await this.getContentEntitiesByRpc(userId, contentIds);
+    const entities = await getContentEntitiesByRpc(
+      this.deps.storage,
+      userId,
+      contentIds,
+    );
 
     // Maintain original order from query
     const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
@@ -7871,7 +7585,8 @@ export class PageInteractionsStorage {
     );
 
     if (args.filters.tag_ids.length > 0 && contentIds.length > 0) {
-      const tagFilteredIds = await this.filterContentIdsByTags(
+      const tagFilteredIds = await filterContentIdsByTags(
+        this.deps.storage,
         [userId],
         args.filters.tag_ids,
         "OR",
@@ -7884,7 +7599,11 @@ export class PageInteractionsStorage {
     // Limit after tag filtering
     contentIds = contentIds.slice(0, args.limit);
 
-    const entities = await this.getContentEntitiesByRpc(userId, contentIds);
+    const entities = await getContentEntitiesByRpc(
+      this.deps.storage,
+      userId,
+      contentIds,
+    );
 
     // Maintain original order
     const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
@@ -8085,7 +7804,8 @@ export class PageInteractionsStorage {
       }
 
       if (directEntities.length > 0) {
-        const taggedDirectEntities = await this.attachCanonicalTagsToEntities(
+        const taggedDirectEntities = await attachCanonicalTagsToEntities(
+          this.deps.storage,
           userId,
           directEntities,
         );
@@ -8582,7 +8302,8 @@ export class PageInteractionsStorage {
 
     const fetchedExtraEntities =
       referencedContentIds.size > 0
-        ? await this.getContentEntitiesByRpc(
+        ? await getContentEntitiesByRpc(
+            this.deps.storage,
             params.user_id,
             [...referencedContentIds],
             undefined,
@@ -9108,7 +8829,8 @@ export class PageInteractionsStorage {
         seenScoreResultEntityIds.add(result.entity.id);
         return true;
       });
-    const taggedEntities = await this.attachCanonicalTagsToEntities(
+    const taggedEntities = await attachCanonicalTagsToEntities(
+      this.deps.storage,
       params.user_id,
       results.map((result) => result.entity),
     );
