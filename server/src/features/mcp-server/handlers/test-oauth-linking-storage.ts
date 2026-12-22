@@ -13,7 +13,11 @@ type OAuthRefreshTokenRow =
 type OAuthConsentRow =
   Database["public"]["Tables"]["mcp_oauth_consents"]["Row"];
 
-function sha256Base64Url(value: string): string {
+type RuntimeMcpToken = NonNullable<
+  Awaited<ReturnType<McpServerStorageInterface["getRuntimeMcpTokenByHash"]>>
+>;
+
+export function sha256Base64Url(value: string): string {
   return createHash("sha256").update(value).digest("base64url");
 }
 
@@ -27,6 +31,7 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
   readonly codes = new Map<string, OAuthAuthorizationCodeRow>();
   readonly accessTokens = new Map<string, OAuthAccessTokenRow>();
   readonly refreshTokens = new Map<string, OAuthRefreshTokenRow>();
+  readonly runtimeTokens = new Map<string, RuntimeMcpToken>();
 
   async createClient(
     client: Pick<
@@ -293,7 +298,9 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
     return [];
   }
 
-  async getRuntimeMcpTokenByHash() {
-    return null;
+  async getRuntimeMcpTokenByHash(
+    tokenHash: string,
+  ): Promise<RuntimeMcpToken | null> {
+    return this.runtimeTokens.get(tokenHash) ?? null;
   }
 }

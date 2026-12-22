@@ -14,7 +14,7 @@ import { InMemoryMcpOAuthStorage } from "./test-oauth-linking-storage";
 export const HOSTED_ORIGIN = "https://memex.garden";
 export const SELF_HOSTED_ORIGIN = "https://memex.example.com";
 const FUNCTIONS_INTERNAL_ORIGIN = "http://always-on-functions.internal";
-const TEST_USER_ID = "user-11111111-1111-4111-8111-111111111111";
+export const TEST_USER_ID = "user-11111111-1111-4111-8111-111111111111";
 export const VALID_SESSION_TOKEN = "valid-memex-session-jwt";
 
 export function createPkcePair(
@@ -152,9 +152,14 @@ function createSelfHostedGatewayConfig(
   } as unknown as SelfHostedServerConfig;
 }
 
-export function createTestHarness(storage = new InMemoryMcpOAuthStorage()) {
+export function createTestHarness(
+  storage = new InMemoryMcpOAuthStorage(),
+  validSessionTokens?: Map<string, string>,
+) {
   const dispatchMcpServer = async (request: Request): Promise<Response> => {
-    const logic = new McpServerLogic(createMcpDeps({ request, storage }));
+    const logic = new McpServerLogic(
+      createMcpDeps({ request, storage, validSessionTokens }),
+    );
     return logic.execute(undefined);
   };
 
