@@ -1,7 +1,7 @@
 import type {
   ContentChangesRealtimeServiceInterface,
   ContentProcessingRealtimeServiceInterface,
-  PageInteractionsServicesInterface,
+  PageInteractionsServiceInterface,
 } from "@/features/page-interactions/services/types";
 import type { AppAuthServiceInterface } from "@/features/auth/services/types";
 import type { SharedServices } from "../shared/types";
@@ -21,7 +21,7 @@ import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-
 
 export type BackgroundServices = SharedServices &
   CommonClientServices & {
-    pageInteractions: PageInteractionsServicesInterface;
+    pageInteractions: PageInteractionsServiceInterface;
     contentProcessingRealtime: ContentProcessingRealtimeServiceInterface;
     contentChangesRealtime: ContentChangesRealtimeServiceInterface;
     auth: AppAuthServiceInterface;

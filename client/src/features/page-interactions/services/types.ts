@@ -28,7 +28,7 @@ export interface CurrentWindowTabImportPreview {
   unsupportedTabs: UnsupportedCurrentWindowTabImportPreview[];
 }
 
-export interface PageInteractionsServicesInterface {
+export interface PageInteractionsServiceInterface {
   getPageEntityDataFromTab(
     tabId: number,
   ): Promise<Partial<PageEntity | SubstackPostEntity>>;
