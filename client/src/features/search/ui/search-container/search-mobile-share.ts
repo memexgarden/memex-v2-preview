@@ -38,6 +38,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
           payload =
             await ctx.deps.bgModules.searchPersistence.getPendingMobileSharePayload();
         } catch (error) {
+          // Rule W: a failure is reported also when the page has closed.
           ctx.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -65,6 +66,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
   const removePendingMobileSharePayload = async (): Promise<void> => {
     let failure: { error: unknown } | undefined;
     const removePromise = pendingMobileShareRemoval.then(async () => {
+      // Rule W: the consumed share is removed also when the page has closed, or it is imported again.
       const removal =
         ctx.deps.bgModules.searchPersistence.removePendingMobileSharePayload();
       await ctx.executeTask("removeMobileShare", async () => {
@@ -85,6 +87,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
 
   /** Imports what the mobile share sheet left in the URL, window or storage. */
   const consumeMobileSharedUrls = async (): Promise<void> => {
+    const signal = ctx.getSignal();
     const query = new URLSearchParams(window.location.search);
     const shareNonce = query.get("mobile_share_nonce")?.trim() ?? "";
     const sharedItems = query
@@ -177,6 +180,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
           await ctx.deps.bgModules.auth.getCurrentAuthUser()
         )?.uid;
       } catch (error) {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -224,6 +228,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
         });
       },
     }).catch((error) => {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -248,6 +253,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
     if (rawPayload !== undefined) {
       await removePendingMobileSharePayload();
     }
+    if (signal.aborted) return;
     const nextSearch = query.toString();
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     window.history.replaceState(window.history.state, "", nextUrl);
