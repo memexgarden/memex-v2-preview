@@ -130,7 +130,6 @@ export function showDeleteAccountConfirmation(
 }
 
 export function focusDeleteAccountConfirmationInput(
-  ctx: unknown,
   element: HTMLInputElement | null,
 ) {
   element?.focus();

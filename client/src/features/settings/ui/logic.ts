@@ -374,10 +374,7 @@ export class SettingsLogic<
     this.ctx,
     showDeleteAccountConfirmation,
   );
-  focusDeleteAccountConfirmationInput = bindOp(
-    this.ctx,
-    focusDeleteAccountConfirmationInput,
-  );
+  focusDeleteAccountConfirmationInput = focusDeleteAccountConfirmationInput;
   hideDeleteAccountConfirmation = bindOp(
     this.ctx,
     hideDeleteAccountConfirmation,
