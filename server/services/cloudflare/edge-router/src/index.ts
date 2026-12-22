@@ -15,6 +15,11 @@ import {
   resolvePublicGatewayRoute,
 } from "@app/common/features/self-hosting/public-gateway-routes";
 import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/runtime-config";
+import { withStoredAssetHeaders } from "./features/edge-router/utils/stored-asset-headers";
+import {
+  isUpstreamTimeoutError,
+  resolveUpstreamTimeoutMs,
+} from "./features/edge-router/utils/upstream-timeout";
 import { checkCoreServicesHealth } from "./health-monitor";
 import { createHealthMonitorHttpService } from "./features/core/live/create-health-monitor-http-service";
 import { answerLegacyApiRequest, upgradeLegacyApiRequest } from "./legacy-api";
@@ -154,104 +159,6 @@ const setClientLocationHeaders = (request: Request, headers: Headers): void => {
   if ("continent" in cf && typeof cf.continent === "string" && cf.continent) {
     headers.set(CLIENT_CONTINENT_HEADER, cf.continent);
   }
-};
-
-const UPSTREAM_TIMEOUT_AUTH_MS = 10_000;
-const UPSTREAM_TIMEOUT_STANDARD_MS = 30_000;
-const UPSTREAM_TIMEOUT_LONG_RUNNING_MS = 120_000;
-
-const isWebSocketUpgradeRequest = (request: Request): boolean =>
-  request.headers.get("upgrade")?.toLowerCase() === "websocket";
-
-const resolveUpstreamTimeoutMs = (
-  request: Request,
-  env: Env,
-  upstreamPath: string,
-  upstreamOrigin: string,
-  incomingPathname: string,
-): number | undefined => {
-  if (isWebSocketUpgradeRequest(request)) {
-    return undefined;
-  }
-  if (
-    isPublicGatewayPathAtOrBelow(
-      upstreamPath,
-      MEMEX_PUBLIC_ENDPOINT_PATHS.authApi,
-    )
-  ) {
-    return UPSTREAM_TIMEOUT_AUTH_MS;
-  }
-  if (
-    isPublicGatewayPathAtOrBelow(
-      upstreamPath,
-      MEMEX_PUBLIC_ENDPOINT_PATHS.rest,
-    ) ||
-    isPublicGatewayPathAtOrBelow(
-      upstreamPath,
-      MEMEX_PUBLIC_ENDPOINT_PATHS.storage,
-    ) ||
-    isPublicGatewayPathAtOrBelow(
-      incomingPathname,
-      MEMEX_PUBLIC_ENDPOINT_PATHS.media,
-    )
-  ) {
-    return UPSTREAM_TIMEOUT_STANDARD_MS;
-  }
-  if (
-    isPublicGatewayPathAtOrBelow(
-      upstreamPath,
-      MEMEX_PUBLIC_ENDPOINT_PATHS.functions,
-    ) ||
-    isPublicGatewayPathAtOrBelow(
-      upstreamPath,
-      MEMEX_PUBLIC_ENDPOINT_PATHS.realtime,
-    ) ||
-    upstreamOrigin === env.TRANSCRIPTION_ORIGIN ||
-    upstreamOrigin === env.PROVIDER_RUNTIME_ORIGIN
-  ) {
-    return UPSTREAM_TIMEOUT_LONG_RUNNING_MS;
-  }
-  return UPSTREAM_TIMEOUT_STANDARD_MS;
-};
-
-// Storage keeps the type the uploader declared, and these routes share the app
-// origin, so only inert media types render inline.
-const INLINE_ASSET_MIME_TYPE =
-  /^(?:image\/(?:avif|bmp|gif|jpeg|png|webp|x-icon|vnd\.microsoft\.icon)|(?:audio|video)\/[a-z0-9.+-]+)$/;
-const SVG_MIME_TYPE = "image/svg+xml";
-const FALLBACK_ASSET_MIME_TYPE = "application/octet-stream";
-const ASSET_CONTENT_SECURITY_POLICY =
-  "default-src 'none'; style-src 'unsafe-inline'; sandbox";
-
-const withStoredAssetHeaders = (response: Response): Response => {
-  const headers = new Headers(response.headers);
-  const mimeType =
-    headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
-  headers.set("content-security-policy", ASSET_CONTENT_SECURITY_POLICY);
-  headers.set("x-content-type-options", "nosniff");
-  if (!INLINE_ASSET_MIME_TYPE.test(mimeType)) {
-    headers.set(
-      "content-type",
-      mimeType === SVG_MIME_TYPE ? mimeType : FALLBACK_ASSET_MIME_TYPE,
-    );
-    // Keeps the file name of a requested download.
-    if (!/^attachment\b/i.test(headers.get("content-disposition") ?? "")) {
-      headers.set("content-disposition", "attachment");
-    }
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-};
-
-const isUpstreamTimeoutError = (error: unknown): boolean => {
-  if (typeof error === "object" && error !== null && "name" in error) {
-    return error.name === "TimeoutError" || error.name === "AbortError";
-  }
-  return false;
 };
 
 const proxyRequest = async (
