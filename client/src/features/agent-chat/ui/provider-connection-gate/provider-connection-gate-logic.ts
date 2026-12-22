@@ -186,6 +186,7 @@ export class ProviderConnectionGateLogic extends Logic<
             await this.deps.bgModules.aiExecutions.cancelSubscription(id);
             this.pendingSubscriptionCancellations.delete(id);
           } catch (error) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the close itself cancels the sign-in, so a failed cancellation is reported also when the gate has closed.
             this.deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -413,6 +414,7 @@ export class ProviderConnectionGateLogic extends Logic<
         "Could not verify the authorization code right now. Check the code and try again.",
       );
       if (formatted.shouldCapture) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sent the code, so its failure is reported also when the gate has closed.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -433,6 +435,7 @@ export class ProviderConnectionGateLogic extends Logic<
   private async connectSubscription(
     provider: AiRuntimeProvider,
   ): Promise<void> {
+    const signal = this.signal;
     const attemptId = this.connectionAttemptId;
     this.setState({ connectionState: "running", error: null });
     try {
@@ -441,7 +444,7 @@ export class ProviderConnectionGateLogic extends Logic<
           provider,
         },
       );
-      if (this.signal.aborted || attemptId !== this.connectionAttemptId) {
+      if (signal.aborted || attemptId !== this.connectionAttemptId) {
         await this.deps.bgModules.aiExecutions.cancelSubscription(ceremony.id);
         return;
       }
@@ -451,12 +454,12 @@ export class ProviderConnectionGateLogic extends Logic<
       });
 
       let latestCeremony = ceremony;
+      // oxlint-disable-next-line architecture/logic-signal -- The check above guards this call: the wait that the rule sees is the cancellation in its branch, which returns.
       for await (const update of this.deps.bgModules.aiExecutions.streamSubscription(
         ceremony.id,
         { timeoutMs: 0 },
       )) {
-        if (this.signal.aborted || attemptId !== this.connectionAttemptId)
-          return;
+        if (signal.aborted || attemptId !== this.connectionAttemptId) return;
         latestCeremony = update;
         this.setState({
           ceremonies: {
@@ -466,7 +469,7 @@ export class ProviderConnectionGateLogic extends Logic<
         });
       }
 
-      if (this.signal.aborted || attemptId !== this.connectionAttemptId) return;
+      if (signal.aborted || attemptId !== this.connectionAttemptId) return;
       if (latestCeremony.status !== "completed") {
         throw new Error(
           latestCeremony.error ??
@@ -475,7 +478,7 @@ export class ProviderConnectionGateLogic extends Logic<
       }
 
       await this.currentInputs.onConnected();
-      if (this.signal.aborted || attemptId !== this.connectionAttemptId) return;
+      if (signal.aborted || attemptId !== this.connectionAttemptId) return;
       this.setState({ connectionState: "success" });
     } catch (error) {
       const formatted = formatProviderConnectionError(
@@ -493,7 +496,7 @@ export class ProviderConnectionGateLogic extends Logic<
           },
         });
       }
-      if (this.signal.aborted || attemptId !== this.connectionAttemptId) return;
+      if (signal.aborted || attemptId !== this.connectionAttemptId) return;
       this.setState({
         connectionState: "error",
         error: formatted.message,

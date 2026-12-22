@@ -192,6 +192,7 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         : null;
     const createdAt = getNowIso(data.created_at);
 
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
     await this.deps.storage.persistThreadState({
       userId,
       threadId: data.id,
@@ -201,6 +202,7 @@ export class ThreadPersistencePlugin extends LogicPlugin<
       idempotencyKey: generateUUID(),
     });
     if (sanitizedData.messages.length > 0) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
       await this.deps.storage.persistThreadMessages({
         userId,
         threadId: data.id,
@@ -209,9 +211,11 @@ export class ThreadPersistencePlugin extends LogicPlugin<
     }
 
     void isUpdate;
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
     await this.deps.storage.clearThreadRelationships(data.id);
 
     if (selectorContentId != null && summaryExternalId != null) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
       await this.deps.storage.upsertSummarySelector({
         id: selectorContentId,
         userId,
@@ -220,6 +224,7 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         createdAt,
         updatedAt: now,
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
       await this.deps.storage.upsertUserContentEntityLink({
         id: selectorContentId,
         userId,
@@ -254,6 +259,7 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         : []),
     ];
     if (relationshipRows.length > 0) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the chat must finish also after cleanup.
       await this.deps.storage.upsertRelationships(relationshipRows);
     }
 
@@ -265,11 +271,13 @@ export class ThreadPersistencePlugin extends LogicPlugin<
   async deleteThread(threadId: string): Promise<void> {
     await this.deps.getCurrentUserId();
     try {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deletion of the chat must finish also after cleanup.
       await this.deps.cloudFunctions.callFunction("delete-content-entity", {
         kind: "chatThread",
         threadId,
       });
     } catch (error) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed deletion of the chat is reported also after cleanup.
       this.deps.errorHandling.captureError(error, {
         context: "agent-chat:delete-thread",
         errorClass: "red",
