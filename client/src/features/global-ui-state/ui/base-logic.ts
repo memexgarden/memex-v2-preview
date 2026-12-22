@@ -35,6 +35,7 @@ import {
 } from "./content-entity-cache";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
+import { cleanUpGlobalUIParts } from "./global-ui-parts-cleanup";
 import type {
   ExtUIDependencies,
   ExtUIPlugins,
@@ -431,55 +432,14 @@ export abstract class BaseGlobalUILogic<
   }
 
   protected async onCleanup() {
-    this.parts.boot.deferredBootBundlePending = false;
-    this.parts.boot.deferredLibraryResourcesPending = false;
-    this.parts.boot.deferredBootBundleCachedUserId = null;
-    this.parts.boot.deferredBootBundleOptions = undefined;
-    const resolveRelease = this.parts.boot.resolveDeferredBootRelease;
-    this.parts.boot.resolveDeferredBootRelease = null;
-    this.parts.boot.deferredBootReleasePromise = null;
-    resolveRelease?.();
-    this.parts.overlays.clearFullScreenOverlayCloseTimer();
-    this.fullScreenOverlayStore.setState(null);
-    this.parts.saveNotification.clearSaveNotificationTimers();
-    for (const requestId of this.parts.saveNotification.feedSaveRequests.keys()) {
-      this.parts.saveNotification.releaseFeedSaveRequest(requestId);
-    }
-    this.parts.bulkImport.stopSaveContentBulkImportPolling();
-    this.parts.urlImports.dashboardUrlImportControllerInstance?.clear();
-    for (const subscription of this.parts.contentProcessing.contentProcessingSubscriptions.values()) {
-      if (subscription.retryId) {
-        clearTimeout(subscription.retryId);
-      }
-      void this.deps.bgModules.pageInteractions.unsubscribeFromContentProcessingRealtime(
-        {
-          subscriptionId: subscription.subscriptionId,
-        },
-      );
-    }
-    this.parts.contentProcessing.contentProcessingSubscriptions.clear();
-    this.parts.contentChanges.teardownContentChangesSubscription();
-
-    this.cleanupRpcServer?.();
-    this.parts.backgroundListeners.unsubscribeBgListeners?.();
-    this.parts.backgroundListeners.unsubscribeVisibilityListener?.();
-    this.parts.overlays.cleanUpEscapeListeners?.();
-    this.parts.preferences.unsubscribeResizeListener?.();
-    this.parts.preferences.unsubscribeSystemThemeListener?.();
-    this.parts.preferences.unsubscribeMobileShellThemeListener?.();
-    this.parts.overlays.unsubscribeMobileDashboardBackListener?.();
-    this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
-      this.handleBeforeUnload,
-    );
-
+    cleanUpGlobalUIParts({
+      parts: this.parts,
+      fullScreenOverlayStore: this.fullScreenOverlayStore,
+      bgModules: this.deps.bgModules,
+      services: this.deps.services,
+      cleanupRpcServer: () => this.cleanupRpcServer?.(),
+    });
     this.cleanupRpcServer = undefined;
-    this.parts.backgroundListeners.unsubscribeBgListeners = null;
-    this.parts.backgroundListeners.unsubscribeVisibilityListener = null;
-    this.parts.overlays.cleanUpEscapeListeners = null;
-    this.parts.preferences.unsubscribeResizeListener = null;
-    this.parts.preferences.unsubscribeSystemThemeListener = null;
-    this.parts.preferences.unsubscribeMobileShellThemeListener = null;
-    this.parts.overlays.unsubscribeMobileDashboardBackListener = null;
   }
 
   /**
