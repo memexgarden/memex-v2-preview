@@ -22,7 +22,7 @@ import type {
   ShapeSelector,
   TextQuoteSelector,
   TextRegionSelector,
-} from "@/features/annotations/types/api";
+} from "@/features/annotations/types";
 import type {
   DrawingSelectorEntity,
   ImageSelectorEntity,

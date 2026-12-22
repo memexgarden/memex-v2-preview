@@ -4,7 +4,7 @@ import type {
   DocumentManagerCapability,
   PluginRegistry,
 } from "@embedpdf/react-pdf-viewer";
-import type { HighlightElement } from "@/features/annotations/highlighter";
+import type { HighlightElement } from "@/features/annotations/types";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import {
   buildEmbedPdfAnnotationSyncPatch,

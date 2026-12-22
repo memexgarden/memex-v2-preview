@@ -4,7 +4,7 @@ import type {
   Rect,
   SearchResult,
 } from "@embedpdf/models";
-import type { TextRegionSelector } from "@/features/annotations/types/api";
+import type { TextRegionSelector } from "@/features/annotations/types";
 import {
   normalizePdfSearchQuery,
   PDF_PAGE_COORDINATE_SYSTEM,

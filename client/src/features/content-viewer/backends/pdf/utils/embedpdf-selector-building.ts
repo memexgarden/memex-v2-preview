@@ -1,4 +1,4 @@
-import type { Selector } from "@/features/annotations/types/api";
+import type { Selector } from "@/features/annotations/types";
 import type {
   DrawingSelectorEntity,
   ImageContentEntity,
