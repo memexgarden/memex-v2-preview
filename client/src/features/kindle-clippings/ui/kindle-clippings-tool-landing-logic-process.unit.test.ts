@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { KindleClippingBookMetadata } from "@app/common/features/kindle-clippings/types";
 import {
   ATOMIC_KEY,
   CLIPPINGS_TEXT,
@@ -7,6 +8,7 @@ import {
   createLandingLogic,
   createPersistence,
   deferred,
+  enrichedMetadata,
   fileList,
   settled,
   textFile,
@@ -168,6 +170,38 @@ describe("KindleClippingsToolLandingLogic processText", () => {
       ATOMIC_KEY,
     ]);
     expect(logic.state.selectedBookKey).toBe(ATOMIC_KEY);
+  });
+
+  it("uses the book that the user selects during the enrichment of a parse", async () => {
+    const { logic, enrichBooks } = createLandingLogic();
+    const enrichment = deferred<KindleClippingBookMetadata[]>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    const processed = logic.processText(CLIPPINGS_TEXT);
+    await settled();
+    expect(logic.state.status).toBe("enriching");
+    logic.setSelectedBookKey(ATOMIC_KEY);
+    enrichment.resolve(enrichedMetadata(logic.state.parsed!));
+    await processed;
+
+    expect(logic.state.selectedBookKey).toBe(ATOMIC_KEY);
+    expect(logic.state.books[0].publisher).toBe("Farrar, Straus and Giroux");
+  });
+
+  it("uses the query that the user types during the enrichment of a parse", async () => {
+    const { logic, enrichBooks } = createLandingLogic();
+    const enrichment = deferred<KindleClippingBookMetadata[]>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    const processed = logic.processText(CLIPPINGS_TEXT);
+    await settled();
+    logic.setQuery("systems");
+    enrichment.resolve(enrichedMetadata(logic.state.parsed!));
+    await processed;
+
+    expect(logic.state.visibleBooks.map((book) => book.clientBookKey)).toEqual([
+      ATOMIC_KEY,
+    ]);
   });
 
   it("reports a failed save of the parse time", async () => {
@@ -367,6 +401,72 @@ describe("KindleClippingsToolLandingLogic onEnrichChange", () => {
     );
     expect(saved).toHaveLength(1);
     expect(saved[0].notice).toBe(ENRICHMENT_NOTICE);
+  });
+
+  it("saves the enrichment choice and logs the failure after the page closes", async () => {
+    const { persistence, saved } = createPersistence();
+    const { logic, enrichBooks, warn } = createLandingLogic({ persistence });
+    await logic.initialize();
+    logic.onEnrichChange(false);
+    await logic.processText(CLIPPINGS_TEXT);
+    expect(saved.at(-1)?.shouldEnrich).toBe(false);
+    saved.length = 0;
+    const enrichment = deferred<never>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    logic.onEnrichChange(true);
+    await logic.cleanup();
+    enrichment.reject(new Error("Google Books quota"));
+    await settled();
+
+    expect(warn).toHaveBeenCalledWith(
+      "Failed to enrich Kindle clipping books",
+      { error: new Error("Google Books quota") },
+    );
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      shouldEnrich: true,
+      notice: ENRICHMENT_NOTICE,
+    });
+  });
+
+  it("uses the book that the user selects during the enrichment", async () => {
+    const { persistence, saved } = createPersistence();
+    const { logic, enrichBooks } = createLandingLogic({ persistence });
+    logic.onEnrichChange(false);
+    await logic.processText(CLIPPINGS_TEXT);
+    const enrichment = deferred<KindleClippingBookMetadata[]>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    logic.onEnrichChange(true);
+    logic.setSelectedBookKey(ATOMIC_KEY);
+    enrichment.resolve(enrichedMetadata(logic.state.parsed!));
+    await settled();
+
+    expect(logic.state.selectedBookKey).toBe(ATOMIC_KEY);
+    expect(logic.state.books[0].publisher).toBe("Farrar, Straus and Giroux");
+    expect(saved.at(-1)?.selectedBookKey).toBe(ATOMIC_KEY);
+  });
+
+  it("drops the enrichment result when the user starts over during the enrichment", async () => {
+    const { logic, enrichBooks } = createLandingLogic();
+    logic.onEnrichChange(false);
+    await logic.processText(CLIPPINGS_TEXT);
+    const enrichment = deferred<KindleClippingBookMetadata[]>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    logic.onEnrichChange(true);
+    const parsed = logic.state.parsed!;
+    logic.onNewClick();
+    enrichment.resolve(enrichedMetadata(parsed));
+    await settled();
+
+    expect(logic.state).toMatchObject({
+      status: "pristine",
+      parsed: null,
+      books: [],
+      bookMetadataEnrichmentStatus: "not-requested",
+    });
   });
 
   it("returns to the plain book metadata when the enrichment turns off", async () => {
