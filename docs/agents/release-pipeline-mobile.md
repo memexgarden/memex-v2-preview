@@ -34,7 +34,7 @@ Android on Linux, and never uses EAS Build. `eas env:exec production` only
 loads the production `EXPO_PUBLIC_*` variables.
 
 1. Check the secrets and the store release notes
-   (`check-release-notes.mjs --validate`), then set the versions.
+   (`check-release-notes.mjs --validate`). Android also sets the versions here.
 2. **Release build check.** Start an isolated E2E backend, build a Release app
    of the same commit and run the native E2E suite with
    `testing/e2e/mobile/ci-device-provider.ts`. A device `.ipa` cannot run in
@@ -44,7 +44,7 @@ loads the production `EXPO_PUBLIC_*` variables.
    free one is too slow for the simulator. It is billed per minute, so the
    organization's GitHub Actions budget must allow it. Free runners build the
    test app before it and the store app after it.
-3. Build the signed store app: `fastlane/build-ios-release.sh` for the `.ipa`
+3. Set the iOS version, then build the signed store app: `fastlane/build-ios-release.sh` for the `.ipa`
    and `fastlane/build-android-release.sh` for the `.aab`.
 4. Submit with fastlane (`client/touchpoints/mobile/fastlane/Fastfile`):
    - `fastlane ios release` uploads the `.ipa`, submits it for review with

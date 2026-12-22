@@ -13,6 +13,9 @@ inputs:
   stripe-secret-key:
     description: Stripe test key of the test backend.
     default: ""
+  prebuilt:
+    description: '"true" when the caller already unpacked .cache/e2e/_build. The action then never builds.'
+    default: "false"
 runs:
   using: composite
   steps:
@@ -43,7 +46,21 @@ runs:
       shell: bash
       run: echo "key=e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-$(node testing/e2e/scripts/backend-namespace.mjs build-key)" >> "$GITHUB_OUTPUT"
 
+    # Without this check a wrong build would be rebuilt on the paid runner.
+    - name: Check the prebuilt E2E backend and web app
+      if: ${{ inputs.prebuilt == 'true' }}
+      shell: bash
+      env:
+        KEY: ${{ steps.e2e_build_key.outputs.key }}
+      run: |
+        built=$(node testing/e2e/scripts/backend-namespace.mjs build-key --built | tail -n 1)
+        if [ "e2e-build-${RUNNER_OS}-${RUNNER_ARCH}-$built" != "$KEY" ]; then
+          echo "::error::The prebuilt E2E build has the hashes $built, but the commit needs $KEY."
+          exit 1
+        fi
+
     - name: Build and cache E2E backend and web app
+      if: ${{ inputs.prebuilt != 'true' }}
       uses: ./.github/actions/test-build
       with:
         key: ${{ steps.e2e_build_key.outputs.key }}

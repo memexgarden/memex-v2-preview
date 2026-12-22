@@ -78,13 +78,13 @@ jobs:
       - name: Build iOS Release simulator app
         run: |
           node testing/e2e/mobile/scripts/build-app.mjs "$E2E_NS" ios
-          tar -czf memex-test-app.tgz -C ".cache/e2e/${E2E_NS}-app/ios" Memex.app
+          tar -czf memex-test-build.tgz .cache/e2e/_build ".cache/e2e/${E2E_NS}-app/ios/Memex.app"
 
-      - name: Hand the test app to the test job
+      - name: Hand the test app and backend to the test job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-test-app-${{ inputs.sha }}
-          path: memex-test-app.tgz
+          path: memex-test-build.tgz
           overwrite: true
           retention-days: 3
 
@@ -107,23 +107,25 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
+      - name: Get the test app and backend
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ios-test-app-${{ inputs.sha }}
+
+      - name: Unpack the test app and backend
+        run: tar -xzf memex-test-build.tgz && rm memex-test-build.tgz
+
       - name: Start the test backend
         uses: ./.github/actions/ios-e2e-stack
         with:
+          prebuilt: "true"
           namespace: ${{ env.E2E_NS }}
           port-offset: ${{ env.E2E_PORT_OFFSET }}
           openrouter-api-key: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           stripe-secret-key: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
 
-      - name: Get the test app
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ios-test-app-${{ inputs.sha }}
-
       - name: Verify iOS Release simulator app
         run: |
-          mkdir -p ".cache/e2e/${E2E_NS}-app/ios"
-          tar -xzf memex-test-app.tgz -C ".cache/e2e/${E2E_NS}-app/ios"
           E2E_NAMESPACE="$E2E_NS" \
           E2E_MOBILE_PLATFORM=ios \
           E2E_MOBILE_PROVIDER=testing/e2e/mobile/ci-device-provider.ts \
