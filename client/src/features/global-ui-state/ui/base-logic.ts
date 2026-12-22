@@ -166,10 +166,7 @@ import {
   subscribeToBrowserDeviceInfo,
 } from "@/features/ui-environment/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
-import {
-  resolveOnboardingSubstepIdForAction,
-  resolveOnboardingSubstepIdsForPendingSelectors,
-} from "@/features/onboarding/logic-plugin/registry";
+import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/logic-plugin/registry";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
 import {
   getCanonicalContentEntityId,
@@ -183,6 +180,10 @@ import {
 } from "./cache-equality";
 import { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import { createGlobalUIParts } from "./global-ui-parts";
+import {
+  createGlobalUIPluginFactories,
+  type GlobalUIPluginHost,
+} from "./global-ui-plugin-factories";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
   createMobileShellColorThemeChangedMessage,
@@ -765,193 +766,37 @@ export abstract class BaseGlobalUILogic<
     deps: Dependencies & { initialInputs: Props };
     initialState: State;
   }) {
-    let getHost: () => BaseGlobalUILogic<
-      Dependencies,
-      State,
-      EventType,
-      RemoteInterface,
-      Plugins,
-      Props
-    >;
-    const annotationService = deps.services.annotations;
+    let host: GlobalUIPluginHost;
     super({
       deps,
       initialState,
-      plugins: {
-        settings: () =>
-          new SettingsGlobalLogicPlugin({
-            logger: deps.services.logger,
-            getUser: () => getHost().state.user,
-            updateUserSettings: (settings) => {
-              if (!getHost().state.user) {
-                return;
-              }
-              getHost().setState({
-                user: { ...getHost().state.user, settings },
-              } as Partial<State>);
-            },
-            auth: deps.bgModules.auth,
-            errorHandling: deps.bgModules.errorHandling,
-            settings: deps.bgModules.settings,
-            aiExecutions: deps.bgModules.aiExecutions,
-            keyboardShortcuts: deps.services.keyboardShortcuts,
-            browserLocation: deps.services.browserLocation,
-            events: {
-              emitDetached: (event) =>
-                getHost().events.emitDetached(event as EventType),
-            },
-            isPageReadyForStorageOps: () => {
-              const readinessHost = getHost() as ReturnType<typeof getHost> & {
-                isPageReadyForStorageOps?: () => boolean;
-              };
-              return readinessHost.isPageReadyForStorageOps?.() ?? true;
-            },
-          }),
-        tags: () =>
-          new TagsGlobalLogicPlugin({
-            logger: deps.services.logger,
-            getContentIdForUrl,
-            resolveTagOnboardingSubstep: (url) =>
-              resolveOnboardingSubstepIdForAction({
-                action: "tag-page",
-                url,
-              }),
-            getGlobalState: () => ({
-              currentContentEntity: getHost().state.currentContentEntity,
-              contentEntities: getHost().state.contentEntities,
-            }),
-            setContentEntities: (contentEntities) => {
-              getHost().setState({
-                contentEntities,
-              } as Partial<State>);
-            },
-            withTabBlocking: (process) => getHost().runWithTabBlocking(process),
-            loadLibraryResourcesIntoGlobalCache: (options) =>
-              getHost().loadLibraryResourcesIntoGlobalCache(options),
-            isActionAllowed: (options) => getHost().isActionAllowed(options),
-            isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
-            pageInteractions: deps.bgModules.pageInteractions,
-            folders: deps.bgModules.tagPicker,
-            browserLocation: deps.services.browserLocation,
-            captureError: (error, context, errorClass = "yellow") => {
-              deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: { context, errorClass },
-              });
-            },
-            events: {
-              emitDetached: (event) =>
-                getHost().events.emitDetached(event as EventType),
-            },
-          }),
-        views: () =>
-          new ViewsGlobalLogicPlugin({
-            getTagsState: () => getHost().plugins.tags.state,
-            cacheTagEntities: (tagEntities) =>
-              getHost().plugins.tags.cacheTagEntities(tagEntities),
-            loadLibraryResourcesIntoGlobalCache: (options) =>
-              getHost().loadLibraryResourcesIntoGlobalCache(options),
-            events: {
-              emitDetached: (event) =>
-                getHost().events.emitDetached(event as EventType),
-            },
-          }),
-        autoTagging: () =>
-          new AutoTaggingGlobalLogicPlugin({
-            pageInteractions: deps.bgModules.pageInteractions,
-          }),
-        highlightAnchoring: () =>
-          new HighlightAnchoringGlobalLogicPlugin({
-            services: { logger: deps.services.logger },
-            getGlobalState: () => ({
-              currentContentEntity: getHost().state.currentContentEntity,
-              contentEntities: getHost().state.contentEntities,
-              referencesByContentEntityId:
-                getHost().state.referencesByContentEntityId,
-              publicUserProfilesById: getHost().state.publicUserProfilesById,
-              user: getHost().state.user,
-              settings: getHost().plugins.settings.state,
-            }),
-            annotations: {
-              renderHighlights: (selectors) =>
-                annotationService.renderHighlights(
-                  selectors.map((selector) => ({
-                    ...selector,
-                    hoverContext: getHost().getHighlightUserBubbleContext(),
-                  })),
-                ),
-              renderOneHighlight: (...args) =>
-                annotationService.renderOneHighlight(...args),
-              renderHighlightRange: (...args) =>
-                annotationService.renderHighlightRange(...args),
-              styleHighlights: (...args) =>
-                annotationService.styleHighlights(...args),
-              applyColorToHighlight: (...args) =>
-                annotationService.applyColorToHighlight(...args),
-              findHighlightsByContentId: (selectorId, searchRoot) =>
-                annotationService.findHighlightsByContentId(
-                  selectorId,
-                  searchRoot,
-                ),
-              removeHighlights: (highlights) =>
-                annotationService.removeHighlights(highlights),
-              createHighlightSelector: (...args) =>
-                annotationService.createHighlightSelector(...args),
-              setHighlightFocus: (...args) =>
-                annotationService.setHighlightFocus(...args),
-              selectHighlight: (...args) =>
-                annotationService.selectHighlight(...args),
-              scrollToHighlights: (highlights) =>
-                annotationService.scrollToHighlights(highlights),
-              refreshHighlightColor: (...args) =>
-                annotationService.refreshHighlightColor(...args),
-            },
-            pageInteractions: deps.bgModules.pageInteractions,
-            webExtension: deps.services.webExtension,
-            errorHandling: deps.bgModules.errorHandling,
-            runtimeConfig: deps.services.runtimeConfig,
-            buildFlags: deps.services.buildFlags,
-            browser: deps.services.annotationBrowser,
-            events: {
-              listen: (listener) => getHost().events.listen(listener as never),
-              emitDetached: (event) =>
-                getHost().events.emitDetached(event as EventType),
-            },
-            updateContentEntity: (entity) => {
-              getHost().setState({
-                contentEntities: {
-                  ...getHost().state.contentEntities,
-                  [entity.id]: entity,
-                },
-              } as Partial<State>);
-            },
-            deleteAnnotation: (id) => getHost().deleteAnnotation(id),
-            isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
-          }),
-        onboarding: () =>
-          new OnboardingGlobalLogicPlugin({
-            logger: deps.services.logger,
-            events: {
-              listen: (listener) => getHost().events.listen(listener as never),
-            },
-            onboarding: deps.bgModules.onboarding,
-            getCurrentUrl: () =>
-              getHost().getExternalCurrentPage()?.url ??
-              (deps.services.globalUIBrowser.hasWindow()
-                ? deps.services.globalUIBrowser.getCurrentUrl()
-                : ""),
-            getUserOnboardingPath: () => {
-              const user = getHost().state.user;
-              return user ? (user.onboardingPath ?? null) : undefined;
-            },
-            getCurrentUserId: () => getHost().state.user?.id,
-            applyTrackedOnboardingPath: (onboardingPath) =>
-              getHost().applyTrackedOnboardingPath(onboardingPath),
-          }),
-      } as LogicPluginFactories<Dependencies, Plugins>,
+      plugins: createGlobalUIPluginFactories({
+        deps,
+        getHost: () => host,
+      }) as LogicPluginFactories<Dependencies, Plugins>,
     });
-    getHost = () => this;
+    host = {
+      getState: () => this.state,
+      setSharedState: (updates) => this.setSharedState(updates),
+      events: this.events,
+      plugins: this.plugins,
+      runWithTabBlocking: (...args) => this.runWithTabBlocking(...args),
+      loadLibraryResourcesIntoGlobalCache: (...args) =>
+        this.loadLibraryResourcesIntoGlobalCache(...args),
+      isActionAllowed: (...args) => this.isActionAllowed(...args),
+      checkExtensionValidity: () => this.checkExtensionValidity(),
+      deleteAnnotation: (...args) => this.deleteAnnotation(...args),
+      getExternalCurrentPage: () => this.getExternalCurrentPage(),
+      applyTrackedOnboardingPath: (...args) =>
+        this.applyTrackedOnboardingPath(...args),
+      getHighlightUserBubbleContext: () => this.getHighlightUserBubbleContext(),
+      isPageReadyForStorageOps: () => {
+        const readinessHost = this as {
+          isPageReadyForStorageOps?: () => boolean;
+        };
+        return readinessHost.isPageReadyForStorageOps?.() ?? true;
+      },
+    };
   }
 
   protected abstract getHighlightUserBubbleContext(): HighlightUserBubbleContext;
