@@ -1,4 +1,5 @@
 /* oxlint-disable no-console -- CLI release script writes upload and publish status to stdout. */
+import { Effect } from "effect";
 import { execFileSync } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -490,25 +491,42 @@ export async function setDeployPercentage(params, fetchImpl = fetch) {
   return requestJson(url, options, fetchImpl);
 }
 
-export async function checkAccess(config, fetchImpl = fetch) {
-  if (config.apiVersion !== "v2") {
-    throw new Error("--check-access needs Chrome Web Store API v2");
+export function buildAccessCheckRequest({ accessToken, config }) {
+  if (config.apiVersion === "v2") {
+    return buildFetchStatusRequest({ accessToken, itemName: config.itemName });
   }
-  const accessToken = await getAccessToken(
-    {
-      clientId: config.clientId,
-      clientSecret: config.clientSecret,
-      refreshToken: config.refreshToken,
+  return {
+    url: `${V1_API_ROOT}/items/${encodeURIComponent(config.extensionId)}?projection=DRAFT`,
+    options: {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
     },
-    fetchImpl,
-  );
-  const { url, options } = buildFetchStatusRequest({
-    accessToken,
-    itemName: config.itemName,
+  };
+}
+
+/** Signs in and reads the item, which proves the credentials can reach it. */
+export function checkAccessEffect(config, fetchImpl = fetch) {
+  return Effect.gen(function* () {
+    const accessToken = yield* Effect.tryPromise({
+      try: () =>
+        getAccessToken(
+          {
+            clientId: config.clientId,
+            clientSecret: config.clientSecret,
+            refreshToken: config.refreshToken,
+          },
+          fetchImpl,
+        ),
+      catch: (error) => error,
+    });
+    const { url, options } = buildAccessCheckRequest({ accessToken, config });
+    return yield* Effect.tryPromise({
+      try: (signal) => requestJson(url, { ...options, signal }, fetchImpl),
+      catch: (error) => error,
+    });
   });
-  const status = await requestJson(url, options, fetchImpl);
-  console.log(`Chrome Web Store access confirmed: ${JSON.stringify(status)}`);
-  return status;
 }
 
 async function main() {
@@ -526,7 +544,8 @@ async function main() {
   }
 
   if (args.checkAccess) {
-    await checkAccess(config);
+    const item = await Effect.runPromise(checkAccessEffect(config));
+    console.log(`Chrome Web Store access confirmed: ${JSON.stringify(item)}`);
     return;
   }
 

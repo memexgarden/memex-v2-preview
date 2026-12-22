@@ -180,6 +180,16 @@ jobs:
           fi
           echo "Update signing key matches its certificate"
 
+      # eas update exports this bundle before it uploads it.
+      - name: Build the production update bundle (${{ matrix.platform }})
+        if: ${{ inputs.rehearsal }}
+        working-directory: client/touchpoints/mobile
+        env:
+          EXPO_MOBILE_APP_PLATFORM: ${{ matrix.platform }}
+          EXPO_PUBLIC_USE_PRODUCTION_BACKEND: "1"
+          PLATFORM: ${{ matrix.platform }}
+        run: pnpm exec expo export --platform "$PLATFORM" --output-dir "$RUNNER_TEMP/update-$PLATFORM"
+
       - name: Publish EAS update (${{ matrix.platform }})
         if: ${{ !inputs.rehearsal }}
         env:

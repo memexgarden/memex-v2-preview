@@ -47,8 +47,9 @@ Mobile releases and the local mobile review are in
 It schedules every target, each on its own, and runs each job up to its publish
 step. In place of each publish step it makes a read-only check of the
 credentials: the backend dry run signs in to the Railway MCP and builds every
-service archive, the stores and Expo are read, release repositories get a
-`git push --dry-run` and npm gets `npm publish --dry-run`. A rehearsal changes
+service archive, the stores and Expo are read, the update bundle is exported
+and release repositories get a `git push --dry-run`. `npm publish --dry-run`
+checks the SDK package but not the npm trusted publisher. A rehearsal changes
 no store, repository, deployment or ledger entry.
 
 To pause automatic releases, disable the Release workflow
