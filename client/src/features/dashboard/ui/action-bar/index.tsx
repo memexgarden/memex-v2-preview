@@ -11,7 +11,7 @@ import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flag
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { useFeatureFlag } from "@/features/feature-flags/ui";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
+import { TagPicker, useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { isDashboardImportProgressFinished } from "../../import-progress-model";
 import {
   DashboardActionBarLogic,
@@ -30,8 +30,6 @@ import {
   DashboardKindleInstallOverlay,
   DashboardAgentPluginSetupOverlay,
   DashboardKindleImportStartingOverlay,
-  AutoTaggingManagerOverlay,
-  TagPicker,
 } from "../../action-bar/lazy-overlays";
 import { PuzzleIcon, XIcon } from "@/features/icons";
 import { DashboardActionBarAccountActions } from "./dashboard-action-bar-account-actions";
@@ -80,7 +78,7 @@ export const DashboardActionBar = ({
   const shortcutSettings =
     settingsState.settings?.shortcuts ?? SETTINGS_CONFIG.shortcuts;
   const dashboardImportProgress = useDashboardImportProgress(globalLogic);
-  const { kindleImport } = useUICapabilities();
+  const { autoTagging, kindleImport } = useUICapabilities();
   const canUseKindleImport = useFeatureFlag(KINDLE_IMPORT_FEATURE_FLAG_ID);
   const isAuthenticated = userId != null;
   const shouldShowPrimaryActionButton =
@@ -441,7 +439,7 @@ export const DashboardActionBar = ({
           <DashboardKindleImportStartingOverlay logic={logic} state={state} />
         )}
         {state.isAutoTaggingManagerOpen && (
-          <AutoTaggingManagerOverlay
+          <autoTagging.ManagerOverlay
             isOpen={state.isAutoTaggingManagerOpen}
             initialCreateRule
             renderAsBottomSheet={isMobile}

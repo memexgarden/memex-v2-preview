@@ -50,7 +50,7 @@ import {
 import { AutoTaggingRuleList } from "./rule-list";
 import { TagSelector } from "./tag-selector";
 import { ReadOnlyTagList } from "./read-only-rule-conditions";
-import type { AutoTaggingTagPickerRenderer } from "./tag-picker-renderer";
+import type { AutoTaggingManagerOverlayProps } from "../types";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   ConfirmationDialog,
@@ -77,17 +77,7 @@ function formatRuleLastUpdated(value: AutoTaggingRuleEntity["updated_at"]) {
   }).format(date);
 }
 
-export const AutoTaggingManagerOverlay: FC<{
-  isOpen: boolean;
-  inline?: boolean;
-  initialCreateRule?: boolean;
-  initialRuleId?: string | null;
-  initialAddTagId?: string | null;
-  renderAsBottomSheet?: boolean;
-  portalContainer?: Element | DocumentFragment;
-  renderTagPicker: AutoTaggingTagPickerRenderer;
-  onClose: () => void;
-}> = ({
+export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
   isOpen,
   inline = false,
   initialCreateRule = false,

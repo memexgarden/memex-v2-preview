@@ -7,7 +7,7 @@ import { NoteEditorFooterLogic } from "../note-editor-footer-logic";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
-import { TagPicker } from "@/features/tag-picker/ui";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-action-tooltip";
 import {

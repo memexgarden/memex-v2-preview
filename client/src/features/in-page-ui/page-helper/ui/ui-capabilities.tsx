@@ -5,6 +5,7 @@ import {
   parseRgb,
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
+import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
 
 const HighlightingTooltip = lazy(() =>
@@ -16,6 +17,11 @@ const YouTubeInjection = lazy(() =>
   import("@/features/in-page-ui/ui/youtube-injections").then((module) => ({
     default: module.YouTubeInjection,
   })),
+);
+// The tag picker opens it from a tag's menu.
+const AutoTaggingManagerOverlay = lazySurface(
+  async () =>
+    (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
 );
 
 /**
@@ -31,7 +37,7 @@ export function createPageHelperUICapabilities(
     "fullScreenOverlayRegistry" | "TagPicker"
   >,
 ): ExtUICapabilities {
-  const capabilities: Pick<ExtUICapabilities, "annotations"> & {
+  const capabilities: Pick<ExtUICapabilities, "annotations" | "autoTagging"> & {
     editor: Pick<ExtUICapabilities["editor"], "MemexEditorContext">;
     inPageUi: Omit<ExtUICapabilities["inPageUi"], "Sidebar">;
   } = {
@@ -41,6 +47,7 @@ export function createPageHelperUICapabilities(
       YouTubeInjection,
       ...overlays,
     },
+    autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
     annotations: { colorUtils: { hslToRgb, parseRgb, rgbToHsl } },
   };
   return capabilities as ExtUICapabilities;

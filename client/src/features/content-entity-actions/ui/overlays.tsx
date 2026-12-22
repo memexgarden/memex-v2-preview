@@ -20,7 +20,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { TagPicker } from "@/features/tag-picker/ui";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,

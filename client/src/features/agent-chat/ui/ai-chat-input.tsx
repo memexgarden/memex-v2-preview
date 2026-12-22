@@ -17,10 +17,7 @@ import { ReferenceActionTooltip } from "@/features/shared-composer/ui/reference-
 import { EditorVoiceInputTrigger } from "@/features/voice-input/ui/editor-voice-input";
 import { AIChatComposerVoiceFooter } from "./composer-voice-footer";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import {
-  InlineReferenceSearchComponent,
-  InlineTagPickerComponent,
-} from "./inline-composer-pickers";
+import { SearchComponent, TagPicker } from "@/ui-scripts/ui-capabilities";
 import { AtSignIcon, GlobeIcon, HashIcon } from "@/features/icons";
 import { AIChatInputModelSelector } from "./ai-chat-input-model-selector";
 import { AIChatInputPrimaryAction } from "./ai-chat-input-primary-action";
@@ -120,7 +117,7 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
         </LazyTooltip>
         {!props.readOnly && props.isSearchOpen && (
           <Suspense fallback={null}>
-            <InlineReferenceSearchComponent
+            <SearchComponent
               displayContext={"overlay-select"}
               editorInstanceId={props.editorId}
               maxExpandedResultCardHeight={"80vh"}
@@ -185,7 +182,7 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
         </LazyTooltip>
         {!props.readOnly && props.isTagPickerOpen && (
           <Suspense fallback={null}>
-            <InlineTagPickerComponent
+            <TagPicker
               targetRef={composerState.addTagButtonElement}
               onSelect={(tag) => {
                 props.onTagPickerToggle?.(false);

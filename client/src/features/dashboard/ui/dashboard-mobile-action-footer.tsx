@@ -14,9 +14,8 @@ import { DashboardUpdateButton } from "./dashboard-update-button";
 import { MOBILE_GLASS_TOP_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import {
-  AutoTaggingManagerOverlay,
-  TagPicker,
   DashboardAddContentOverlay,
   DashboardAddContentMenuPopout,
   DashboardImportProgressPopout,
@@ -35,6 +34,7 @@ export const DashboardMobileActionFooter = (props: {
   setTrailingHostElement: (element: HTMLDivElement | null) => void;
 }) => {
   const context = useUIContext();
+  const { autoTagging } = context.uiCapabilities;
   const { setLeadingHostElement, setTrailingHostElement } = props;
   const ownedLogicInputs3 = useDashboardActionBarLogicInputs(context);
   const { logic, state } = useLogic({
@@ -147,7 +147,7 @@ export const DashboardMobileActionFooter = (props: {
         <DashboardAddContentOverlay isMobile logic={logic} state={state} />
       )}
       {state.isAutoTaggingManagerOpen && (
-        <AutoTaggingManagerOverlay
+        <autoTagging.ManagerOverlay
           isOpen={state.isAutoTaggingManagerOpen}
           initialCreateRule
           renderAsBottomSheet

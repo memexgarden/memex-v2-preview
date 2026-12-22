@@ -47,13 +47,18 @@ import {
 } from "@/features/annotations/utils/color-utils";
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
-import { lazyMemexEditor } from "./lazy-ui-modules";
+import { lazyMemexEditor, lazySearchContainer } from "./lazy-ui-modules";
 import { editorUICapabilities } from "./editor-ui-capabilities";
 
 const ReferenceSearchOverlaySurface = lazySurface(
   async () =>
     (await import("@/features/app-runtime/ui/reference-search-overlay"))
       .AppReferenceSearchOverlaySurface,
+);
+
+const AutoTaggingManagerOverlay = lazySurface(
+  async () =>
+    (await import("@/features/auto-tagging/ui")).AutoTaggingManagerOverlay,
 );
 
 const ViewsRoute = lazy(() =>
@@ -98,8 +103,7 @@ const YouTubeInjection = lazy(() =>
 // Not suspending, so the dashboard's initial search surface renders at once
 // instead of tripping React's 300 ms Suspense fallback throttle.
 const SearchComponent = lazySurface(
-  async () =>
-    (await import("@/features/search/ui/search-container")).SearchComponent,
+  async () => (await lazySearchContainer.load()).SearchComponent,
 );
 export const preloadSearchComponent = (): Promise<void> =>
   SearchComponent.preload();
@@ -179,6 +183,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultCardFrame,
   },
   icons: { SourceIcon },
+  autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,
   inPageUi: {
     Sidebar,

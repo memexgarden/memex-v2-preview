@@ -21,7 +21,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
-import { TagPicker } from "@/features/tag-picker/ui";
+import { TagPicker } from "@/ui-scripts/ui-capabilities";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { AddContentTagSelectorLogic } from "./add-content-tag-selector-logic";
 import type { DashboardActionBarLogic } from "../../action-bar/logic";

@@ -34,6 +34,7 @@ import type { PageLocalStorageInterface } from "@/features/dashboard/storage/typ
 import type { DashboardServices } from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
 import type { TagPickerProps } from "@/features/tag-picker/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert } from "@/features/core/ui/coss/alert";
@@ -47,7 +48,6 @@ import {
 import type { OpenSearchResult } from "@/features/search/ui/search-container/types";
 import type { BrowserDeviceInfo } from "@/features/ui-environment/device-info";
 import type { resolveSelectorHighlightColorValue } from "@/features/annotation-colors/highlight-colors";
-import type { TagPicker } from "@/features/tag-picker/ui";
 import type { ResolvedImage as ResolvedImageComponent } from "@/features/image-support/ui/resolved-image";
 import type { useResolvedImageCandidateWithBgModules as useResolvedImageCandidateWithBgModulesImplementation } from "@/features/image-support/ui/use-resolved-image-candidate";
 import type { isDirectUiSafeImageUrl } from "@/features/image-support/allowed-remote-image-hosts";
@@ -129,13 +129,16 @@ export type ExtUICapabilities = {
   browserDeviceInfo: ExtUICapabilities["editor"]["browserDeviceInfo"];
   editor: {
     MemexEditorContext: typeof MemexEditorContext;
-    TagPicker: typeof TagPicker;
+    TagPicker: ComponentType<TagPickerProps>;
     browserDeviceInfo: {
       subscribe(listener: () => void): () => void;
       getSnapshot(): BrowserDeviceInfo;
       getServerSnapshot(): BrowserDeviceInfo;
     };
     resolveSelectorHighlightColorValue: typeof resolveSelectorHighlightColorValue;
+  };
+  autoTagging: {
+    ManagerOverlay: ComponentType<AutoTaggingManagerOverlayProps>;
   };
   search: {
     dashboardSearchViewModeStorageKey: typeof DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY;
@@ -316,6 +319,10 @@ export const MemexStaticContent = (
   }
   const StaticContentComponent = module.MemexStaticContent;
   return <StaticContentComponent {...props} />;
+};
+export const TagPicker: FC<TagPickerProps> = (props) => {
+  const TagPicker = useUICapabilities().editor.TagPicker;
+  return <TagPicker {...props} />;
 };
 export const SearchComponent: FC<SearchComponentProps> = (props) => {
   const SearchComponent = useUICapabilities().search.SearchComponent;

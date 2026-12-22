@@ -12,9 +12,9 @@ import { CHAT_TYPOGRAPHY_STYLE } from "@/features/shared-composer/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import {
-  loadInlineReferenceSearchComponent,
-  loadInlineTagPickerComponent,
-} from "./inline-composer-pickers";
+  lazySearchContainer,
+  lazyTagPicker,
+} from "@/ui-scripts/lazy-ui-modules";
 import { AgentChatPromptTemplates } from "./agent-chat-prompt-templates";
 import { AgentChatShareDropdown } from "./agent-chat-share-dropdown";
 import {
@@ -164,8 +164,8 @@ export const AgentChatView: FC<AgentChatViewProps> = (
 
     const timeoutId = window.setTimeout(() => {
       void Promise.all([
-        loadInlineReferenceSearchComponent(),
-        loadInlineTagPickerComponent(),
+        lazySearchContainer.load(),
+        lazyTagPicker.load(),
       ]).catch((error) => {
         context.bgModules.errorHandling.events.emitDetached({
           type: "captureError",

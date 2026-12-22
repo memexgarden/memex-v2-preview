@@ -7,6 +7,8 @@ type MemexStaticContentModule =
   typeof import("@/features/editor/ui/static-content");
 type SearchResultCardsModule =
   typeof import("@/features/search/ui/result-cards");
+type SearchContainerModule =
+  typeof import("@/features/search/ui/search-container");
 type TagPickerModule = typeof import("@/features/tag-picker/ui");
 type ContentEntityTagPickerOverlayModule =
   typeof import("@/features/content-entity-actions/overlays");
@@ -86,6 +88,12 @@ export const lazySearchResultCards =
     () => import("@/features/search/ui/result-cards"),
   );
 
+/** The full search surface, also shown as a reference picker in a composer. */
+export const lazySearchContainer = createLazyUIModule<SearchContainerModule>(
+  "search/ui/search-container/index.tsx",
+  () => import("@/features/search/ui/search-container"),
+);
+
 /** The desktop tag picker popup opened from a result card. */
 export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
   "tag-picker/ui/index.tsx",
@@ -96,7 +104,12 @@ export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
 export const lazyContentEntityTagPickerOverlay =
   createLazyUIModule<ContentEntityTagPickerOverlayModule>(
     "content-entity-actions/overlays.tsx",
-    () => import("@/features/content-entity-actions/overlays"),
+    () =>
+      // The overlay shows the tag picker at once, so both load together.
+      Promise.all([
+        import("@/features/content-entity-actions/overlays"),
+        lazyTagPicker.load(),
+      ]).then(([module]) => module),
   );
 
 /** The desktop action menu opened from a result card. */
