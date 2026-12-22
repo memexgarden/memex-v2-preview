@@ -2,7 +2,6 @@ import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmat
 import { SearchFilterFoldingLogic } from "./filter-folding-logic";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
@@ -37,16 +36,9 @@ import {
 import type {
   SearchLogicEvents,
   SearchLogicState,
-  SearchNotesViewState,
   SearchLogicProps,
 } from "./search-logic-types";
-import {
-  PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS,
-  DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX,
-} from "./search-logic-constants";
-import { getSearchEntityTitle } from "../../utils/search-result-entities";
-import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
-import { shouldRefreshSearchInputs } from "../../utils/search-input-refresh";
+import { PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS } from "./search-logic-constants";
 import {
   createInitialSearchState,
   getInitialDashboardSearchState,
@@ -87,6 +79,7 @@ import { createSearchQuerySubmission } from "./search-query-submission";
 import { createSearchStreamedSearch } from "./search-streamed-search";
 import { createSearchContentLoading } from "./search-content-loading";
 import { createSearchInitialUiState } from "./search-initial-ui-state";
+import { createSearchInputSync } from "./search-input-sync";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -366,6 +359,21 @@ export class SearchLogic extends Logic<
     container: () => this.container,
     streams: () => this.streams,
   });
+  private readonly inputs = createSearchInputSync({
+    ...this.core,
+    runtime: this.runtime,
+    loadTriggers: () => this.loadTriggers,
+    filterOptions: () => this.filterOptions,
+    views: () => this.views,
+    query: () => this.query,
+    mobileShare: () => this.mobileShare,
+    container: () => this.container,
+    postInitial: () => this.postInitial,
+    load: () => this.load,
+    scoped: () => this.scoped,
+    filterActions: () => this.filterActions,
+    view: () => this.view,
+  });
   getContainerElementRef(
     ref: { current: HTMLDivElement | null },
     isSurfaceActive: boolean | undefined,
@@ -405,413 +413,8 @@ export class SearchLogic extends Logic<
     this.mobileShare.removePendingMobileSharePayload;
   reportResultCardsPreloadFailure =
     this.persist.reportResultCardsPreloadFailure;
-
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
-    if (shouldRefreshSearchInputs(previous, this.currentInputs)) {
-      this.runtime.pendingScopeRefresh = true;
-    }
-    this.loadTriggers.refreshChangedSearchScope();
-    this.reactToChangedInputs(previous);
-  }
-
-  private initialInputsApplied = false;
-  private lastAppliedSearchDefinition: string | null = null;
-  private lastAppliedSearchDefinitionSeedId: number | null = null;
-  private lastAppliedQuerySeed: SearchLogicProps["externalQuerySeed"] = null;
-  private lastFilterSidebarHoverOpenRequestKey: number | undefined;
-  private lastFilterSidebarToggleRequestKey: number | undefined;
-  private lastHideNotesKey: number | undefined;
-  private lastEmittedViewMode: {
-    viewMode: SearchLogicState["viewMode"];
-    callback: SearchLogicProps["onViewModeChange"];
-  } | null = null;
-  private lastEmittedSearchDefinition: string | null = null;
-  private lastEmittedNotesViewState: {
-    callback: SearchLogicProps["onNotesViewStateChange"];
-    key: string;
-  } | null = null;
-  private lastNotesViewContentEntity: unknown = undefined;
-  private lastObservedLoadMoreState: Pick<
-    SearchLogicState,
-    "canLoadMore" | "loadMoreState"
-  > | null = null;
-
-  /** Mount-time handling of the inputs that `reactToChangedInputs` follows. */
-  private applyInitialInputs(): void {
-    this.initialInputsApplied = true;
-    const inputs = this.currentInputs;
-    this.lastFilterSidebarHoverOpenRequestKey =
-      inputs.externalFilterSidebarHoverOpenRequestKey;
-    this.lastFilterSidebarToggleRequestKey =
-      inputs.externalFilterSidebarToggleRequestKey;
-    this.lastHideNotesKey = inputs.externalHideNotesKey;
-    this.registerCleanup(this.subscribe(() => this.notifyStateObservers()));
-    this.registerCleanup(
-      this.subscribe(
-        this.filterOptions.loadNamedEntityFilterOptionsWhenVisible,
-      ),
-    );
-    this.registerCleanup(
-      this.plugins.filterFolding.subscribe(
-        this.filterOptions.loadNamedEntityFilterOptionsWhenVisible,
-      ),
-    );
-    // Initial session hydration does not replace an established account.
-    let previousUserId = this.deps.globalLogic.state.user?.id ?? null;
-    let previousHasAuthSession =
-      this.deps.globalLogic.state.hasAuthSession ?? null;
-    this.registerCleanup(
-      this.deps.globalLogic.subscribe(() => {
-        const nextUserId = this.deps.globalLogic.state.user?.id ?? null;
-        const nextHasAuthSession =
-          this.deps.globalLogic.state.hasAuthSession ?? null;
-        const userChanged =
-          (previousUserId !== null && nextUserId !== previousUserId) ||
-          (previousHasAuthSession === true && nextHasAuthSession === false) ||
-          (previousHasAuthSession === false &&
-            (nextHasAuthSession === true ||
-              (previousUserId === null && nextUserId !== null)));
-        previousUserId = nextUserId;
-        previousHasAuthSession = nextHasAuthSession;
-        if (userChanged) {
-          this.runtime.summaryRequest.cancel();
-          if (this.state.selectSummaryState === "running") {
-            this.setState({
-              selectSummaryState: "pristine",
-              selectSummaryError: null,
-            });
-          }
-        }
-        // The notes view title comes from the cached entity, so a cache
-        // write that replaces that entity notifies the observers again.
-        const contentEntityId = this.state.notesContentViewId;
-        if (
-          contentEntityId != null &&
-          this.deps.globalLogic.state.contentEntities[contentEntityId] !==
-            this.lastNotesViewContentEntity
-        ) {
-          this.notifyStateObservers();
-        }
-      }),
-    );
-    this.syncAvailableViews(inputs.availableViews ?? []);
-    this.patchScopedContentEntitySetIfNeeded();
-    if (inputs.initialQuery !== undefined) {
-      this.setQuery(inputs.initialQuery);
-    }
-    this.applyInitialSearchDefinition();
-    this.applyExternalSearchDefinitionSeed();
-    this.notifyStateObservers();
-    this.applyExternalQuerySeed();
-    void this.consumeMobileSharedUrls();
-    const handleMobileShare = () => {
-      void this.consumeMobileSharedUrls();
-    };
-    window.addEventListener(MOBILE_SHARE_EVENT_NAME, handleMobileShare);
-    this.registerCleanup(() =>
-      window.removeEventListener(MOBILE_SHARE_EVENT_NAME, handleMobileShare),
-    );
-  }
-
-  private triggerDashboardSearchWarmUp = async (): Promise<void> => {
-    const signal = this.signal;
-    if (
-      signal.aborted ||
-      this.runtime.warmUpSearchInFlight ||
-      this.currentInputs.displayContext !== "dashboard"
-    ) {
-      return;
-    }
-    if (typeof this.deps.bgModules.search.warmUpSearch !== "function") {
-      return;
-    }
-    this.runtime.warmUpSearchInFlight = true;
-    try {
-      await this.deps.bgModules.search.warmUpSearch();
-      if (signal.aborted) {
-        return;
-      }
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-dashboard-warm-up-failed",
-          errorClass: "yellow",
-        },
-      });
-    } finally {
-      this.runtime.warmUpSearchInFlight = false;
-    }
-  };
-
-  private reactToChangedInputs(previous: Readonly<SearchLogicProps>): void {
-    // Changes before initialization are covered by `applyInitialInputs`.
-    if (!this.initialInputsApplied) {
-      return;
-    }
-    const inputs = this.currentInputs;
-    if (
-      previous.controlledFilterSidebarState != null &&
-      previous.controlledFilterSidebarState.isOpen !==
-        inputs.controlledFilterSidebarState?.isOpen
-    ) {
-      this.container.holdContainerWidthForSidebarTransition();
-      if (inputs.controlledFilterSidebarState?.isOpen === true) {
-        this.postInitial.releaseDeferredFilterSidebarData();
-      }
-    }
-    if (previous.availableViews !== inputs.availableViews) {
-      this.syncAvailableViews(inputs.availableViews ?? []);
-    }
-    if (
-      previous.contentEntitySet?.key !== inputs.contentEntitySet?.key ||
-      previous.contentEntitySet?.updateMode !==
-        inputs.contentEntitySet?.updateMode ||
-      previous.contentEntitySet?.ids.join("\0") !==
-        inputs.contentEntitySet?.ids.join("\0") ||
-      previous.contentEntitySetLoadState !== inputs.contentEntitySetLoadState ||
-      previous.contentEntitySetEntityReadinessKey !==
-        inputs.contentEntitySetEntityReadinessKey
-    ) {
-      this.patchScopedContentEntitySetIfNeeded();
-    }
-    this.applyFilterSidebarRequests();
-    if (previous.initialQuery !== inputs.initialQuery) {
-      if (inputs.initialQuery !== undefined) {
-        this.setQuery(inputs.initialQuery);
-      }
-    }
-    if (previous.initialSearchDefinition !== inputs.initialSearchDefinition) {
-      this.applyInitialSearchDefinition();
-    }
-    this.applyExternalSearchDefinitionSeed();
-    this.handlePageContentScopeChange(previous);
-    this.notifyStateObservers();
-    this.applyExternalQuerySeed();
-    this.applyHideNotesRequest();
-  }
-
-  private handlePageContentScopeChange(
-    previous: Readonly<SearchLogicProps>,
-  ): void {
-    const previousPageId =
-      previous.pageScopeContentEntityId?.trim() || undefined;
-    const nextPageId =
-      this.currentInputs.pageScopeContentEntityId?.trim() || undefined;
-    const previousDefaultScope = previous.defaultSearchContentScope;
-    const nextDefaultScope = this.currentInputs.defaultSearchContentScope;
-
-    if (
-      previousPageId === nextPageId &&
-      previousDefaultScope === nextDefaultScope
-    ) {
-      return;
-    }
-
-    if (this.state.selectedContentScope === "page") {
-      if (nextPageId == null) {
-        this.setState({
-          selectedContentScope: this.runtime.lastNonPageContentScope,
-        });
-        void this.loadContent();
-      } else if (nextPageId !== previousPageId) {
-        void this.loadContent();
-      }
-      return;
-    }
-
-    if (
-      nextDefaultScope === "page" &&
-      !this.runtime.hasUserChangedContentScope &&
-      this.state.selectedViewId == null &&
-      nextPageId != null
-    ) {
-      this.setState({
-        selectedContentScope: "page",
-      });
-      void this.loadContent();
-    }
-  }
-
-  private patchScopedContentEntitySetIfNeeded(): void {
-    if (this.currentInputs.contentEntitySet?.updateMode !== "patch") {
-      return;
-    }
-    void this.patchScopedContentEntitySetFromCache().catch(() => undefined);
-  }
-
-  private isDashboardFilterSidebarLocked(): boolean {
-    const inputs = this.currentInputs;
-    if (inputs.displayContext !== "dashboard") {
-      return false;
-    }
-    const dashboardViewType = inputs.dashboardViewType ?? "desktop";
-    const isSingleColumnDashboard =
-      dashboardViewType === "mobilePhone" ||
-      (dashboardViewType === "mobileTablet" &&
-        inputs.dashboardOrientation === "portrait");
-    const availableWidth =
-      inputs.dashboardViewportWidth == null
-        ? this.state.containerWidth
-        : Math.min(inputs.dashboardViewportWidth, this.state.containerWidth);
-    if (
-      isSingleColumnDashboard ||
-      availableWidth < DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX
-    ) {
-      return false;
-    }
-    return this.state.dashboardFilterSidebarMode === "locked";
-  }
-
-  private applyFilterSidebarRequests(): void {
-    const inputs = this.currentInputs;
-    const hoverOpenRequestKey = inputs.externalFilterSidebarHoverOpenRequestKey;
-    if (
-      hoverOpenRequestKey != null &&
-      this.lastFilterSidebarHoverOpenRequestKey !== hoverOpenRequestKey
-    ) {
-      this.lastFilterSidebarHoverOpenRequestKey = hoverOpenRequestKey;
-      if (
-        inputs.controlledFilterSidebarState == null &&
-        !this.isDashboardFilterSidebarLocked()
-      ) {
-        this.openFilters();
-      }
-    }
-    const toggleRequestKey = inputs.externalFilterSidebarToggleRequestKey;
-    if (
-      toggleRequestKey != null &&
-      this.lastFilterSidebarToggleRequestKey !== toggleRequestKey
-    ) {
-      this.lastFilterSidebarToggleRequestKey = toggleRequestKey;
-      if (
-        inputs.controlledFilterSidebarState == null &&
-        this.isDashboardFilterSidebarLocked()
-      ) {
-        this.toggleFilters();
-      }
-    }
-  }
-
-  private applyInitialSearchDefinition(): void {
-    const definition = this.currentInputs.initialSearchDefinition;
-    if (definition == null) {
-      return;
-    }
-    const serializedDefinition = JSON.stringify(definition);
-    if (this.lastAppliedSearchDefinition === serializedDefinition) {
-      return;
-    }
-    this.lastAppliedSearchDefinition = serializedDefinition;
-    void this.setSearchDefinition(definition);
-  }
-
-  private applyExternalSearchDefinitionSeed(): void {
-    const seed = this.currentInputs.externalSearchDefinitionSeed;
-    if (seed == null || this.lastAppliedSearchDefinitionSeedId === seed.id) {
-      return;
-    }
-    this.lastAppliedSearchDefinitionSeedId = seed.id;
-    void this.setSearchDefinition(seed.definition);
-  }
-
-  private applyExternalQuerySeed(): void {
-    const seed = this.currentInputs.externalQuerySeed;
-    if (seed == null || this.lastAppliedQuerySeed === seed) {
-      return;
-    }
-    this.lastAppliedQuerySeed = seed;
-    this.setQuery(seed.query);
-  }
-
-  private applyHideNotesRequest(): void {
-    const hideNotesKey = this.currentInputs.externalHideNotesKey;
-    if (hideNotesKey == null) {
-      return;
-    }
-    if (this.lastHideNotesKey == null) {
-      this.lastHideNotesKey = hideNotesKey;
-      return;
-    }
-    if (this.lastHideNotesKey !== hideNotesKey) {
-      this.lastHideNotesKey = hideNotesKey;
-      this.hideNotes();
-    }
-  }
-
-  /**
-   * Tells the parent about state it follows: the view mode, the shareable
-   * search definition and the inline notes view. Runs after each state
-   * change and when the callbacks or the entities change.
-   */
-  private notifyStateObservers(): void {
-    const inputs = this.currentInputs;
-    const state = this.state;
-    if (
-      this.lastObservedLoadMoreState?.canLoadMore !== state.canLoadMore ||
-      this.lastObservedLoadMoreState.loadMoreState !== state.loadMoreState
-    ) {
-      this.lastObservedLoadMoreState = {
-        canLoadMore: state.canLoadMore,
-        loadMoreState: state.loadMoreState,
-      };
-      if (state.loadMoreState !== "running") {
-        this.runtime.hasPendingLoadMoreRequest = false;
-      }
-    }
-    if (
-      this.lastEmittedViewMode?.viewMode !== state.viewMode ||
-      this.lastEmittedViewMode.callback !== inputs.onViewModeChange
-    ) {
-      this.lastEmittedViewMode = {
-        viewMode: state.viewMode,
-        callback: inputs.onViewModeChange,
-      };
-      inputs.onViewModeChange?.(state.viewMode);
-    }
-    if (inputs.onSearchDefinitionChange != null) {
-      const definition = getSearchCurrentSharedDefinition(state);
-      const serializedDefinition = JSON.stringify(definition);
-      if (this.lastEmittedSearchDefinition !== serializedDefinition) {
-        this.lastEmittedSearchDefinition = serializedDefinition;
-        inputs.onSearchDefinitionChange(definition);
-      }
-    }
-    const onNotesViewStateChange = inputs.onNotesViewStateChange;
-    if (onNotesViewStateChange != null) {
-      const contentEntityId = state.notesContentViewId;
-      const contentEntity =
-        contentEntityId != null
-          ? this.deps.globalLogic.state.contentEntities[contentEntityId]
-          : undefined;
-      this.lastNotesViewContentEntity = contentEntity;
-      const notesViewState: SearchNotesViewState | null =
-        contentEntityId == null
-          ? null
-          : {
-              contentEntityId,
-              title:
-                contentEntity != null
-                  ? getSearchEntityTitle(contentEntity)
-                  : undefined,
-              canNavigateBack: state.notesContentViewStack.length > 1,
-            };
-      const key = JSON.stringify(notesViewState);
-      if (
-        this.lastEmittedNotesViewState?.callback !== onNotesViewStateChange ||
-        this.lastEmittedNotesViewState.key !== key
-      ) {
-        this.lastEmittedNotesViewState = {
-          callback: onNotesViewStateChange,
-          key,
-        };
-        onNotesViewStateChange(notesViewState);
-      }
-    }
+    return this.inputs.onInputsChange(previous);
   }
   consumeMobileSharedUrls = this.mobileShare.consumeMobileSharedUrls;
   tryTriggerLoadMore = this.loadTriggers.tryTriggerLoadMore;
@@ -839,7 +442,7 @@ export class SearchLogic extends Logic<
           : {}),
       });
     }
-    this.applyInitialInputs();
+    this.inputs.applyInitialInputs();
     // The element's ref is not set again when this Logic restarts.
     this.container.syncContainerResizeObserver();
     const benchmark = getDashboardLoadBenchmark();
@@ -910,7 +513,7 @@ export class SearchLogic extends Logic<
             this.runtime.activeSearchStreams.size > 0 ||
             this.currentInputs.sharedSearchScope != null ||
             this.source.getTwitterBotDashboardTid() != null,
-          this.triggerDashboardSearchWarmUp,
+          this.inputs.triggerDashboardSearchWarmUp,
         ),
       );
     }
