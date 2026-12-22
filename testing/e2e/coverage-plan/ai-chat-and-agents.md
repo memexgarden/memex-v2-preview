@@ -9,14 +9,14 @@ subscription auth, credentials, keep-alive, executions) and the "provider
 connection required" flow (`client/src/features/ai-runtime/ui/provider-connection-required.ts`).
 
 Older notes: `testing/test-flows/02-ask-ai.md` (reference-addition and
-reference-processing matrix). Its IDs `ASK-CHAT-*`, `ASK-REF-UI-*`,
-`ASK-REF-PROC-*` are mapped below where they still apply. Its "fake
-`streamChat` boundary" no longer exists: chat now goes through
+reference-processing matrix). IDs `ASK-CHAT-*`, `ASK-REF-UI-*`,
+`ASK-REF-PROC-*` are mapped below where they apply. Its "fake
+`streamChat` boundary" is gone: chat goes through
 `bgModules.aiExecutions.startExecution/streamExecution` to the provider
 runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts`,
 `server/services/railway/provider-runtime/src/server.ts`).
 
-## How the AI path works today (facts the tests depend on)
+## How the AI path works today (facts for the tests)
 
 - Send: `agent-chat/ui/ai-chat-logic.ts` → `aiExecutions.startExecution` →
   provider runtime `POST /executions` → the runtime spawns a provider CLI as a
@@ -34,12 +34,12 @@ runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts
   - connections: `ai_runtime_connections` (`provider, auth_mode, status, credential_ciphertext, credential_hint, last_error, validated_at`); task model choices: `ai_runtime_task_preferences`;
   - OpenRouter key: settings (`bgModules.settings.saveOpenRouterApiKey/removeOpenRouterApiKey`);
   - prompt templates: `user_prompt_templates` (`id, user_id, data, deleted_at`), mirrored in IndexedDB `memex-prompt-templates`.
-- Credits: Memex does not pay for chat models. A custom model needs the user's
-  own subscription or OpenRouter key
+- Credits: Memex pays for no chat model. A custom model needs the user's
+  subscription or OpenRouter key
   (`server/src/features/ai-billing/utils/provider-gateway-contract.ts`).
 - The PGlite E2E app (`testing/e2e/pglite/start-app.ts`) has no provider
   runtime (`PROVIDER_RUNTIME_URL` = app origin) and rejects every outbound
-  request (`External E2E request`). **No AI chat workflow can run there.** AI
+  request (`External E2E request`). **No AI chat workflow runs there.** AI
   black-box scenarios need the native launcher stack
   (`server/launcher/services.mjs:738` starts `provider-runtime`) in an
   isolated namespace, with outbound network to the provider.
@@ -53,18 +53,18 @@ product E2E. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
 provider only in app business-logic integration tests and requires real
 captures for provider adapter tests. Three layers, each with its tradeoff:
 
-| Option                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | What it proves                                                                                 | Cost / risk                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. Live provider in black-box E2E. A real API key from an untracked local env file (proposal: `.env.e2e.local` → `E2E_OPENROUTER_API_KEY`, cheapest model; optional `E2E_ANTHROPIC_API_KEY`). The key is entered through the "Connect your AI provider" UI by a fixture-free test step or by a fixture when the connection is not under test.                                                                                                                                                        | The whole user path, real wire format, real persistence.                                       | Costs money per run, needs network, answer text is non-deterministic, provider outages fail the run (recorded as provider failure, never retried into green). Assert structure, not wording.                                             |
-| B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`client/src/features/ai-runtime/services/index.ts`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
-| C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                                                         | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
+| Option                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | What it proves                                                                                 | Cost / risk                                                                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Live provider in black-box E2E. A real API key from an untracked local env file (proposal: `.env.e2e.local` → `E2E_OPENROUTER_API_KEY`, cheapest model; optional `E2E_ANTHROPIC_API_KEY`). The key is entered through the "Connect your AI provider" UI by a fixture-free test step or by a fixture when the connection is not under test.                                                                                                                              | The whole user path, real wire format, real persistence.                                       | Costs money per run, needs network, answer text is non-deterministic, provider outages fail the run (recorded as provider failure, never retried into green). Assert structure, not wording.                                             |
+| B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`AiRuntimeClientService`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
+| C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                               | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
 
 Recommendation: A for a small P0 smoke set (one Ask per surface, stop, error
 when no provider), B for every provider adapter and the subscription token
-refresh, C only if Oliver approves the composition-root hook; until then the
-deterministic chat rules ride on A with structural assertions.
+refresh, C only if Oliver approves the composition-root hook. Until then A
+covers the deterministic chat rules with structural assertions.
 
-What is deterministic under A (assert exactly): new `chatThread` entity and
+Deterministic under A (assert exactly): new `chatThread` entity and
 link; `chat_thread_messages` user row with the typed prompt text and
 `sequence` order; one assistant row for the run with non-empty `content`;
 `chat_thread_executions.status` and `ai_runtime_executions.status`
@@ -73,8 +73,7 @@ contains the submitted reference ids; `content_entities_relationships` thread
 → reference; visible thread title in history after reload. Not deterministic:
 assistant wording, length, citations, timing, which tools the agent calls.
 Allowed soft content check: the answer about a real page mentions a proper
-noun taken from that page's real title (record as warning, not failure, if
-the model paraphrases).
+noun from that page's real title (a paraphrase is a warning, not a failure).
 
 ---
 

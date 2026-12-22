@@ -95,8 +95,8 @@ Utility functions shared by features in one workspace belong in that workspace's
 ### Layout of `src/`
 
 Every source file lives in a feature directory under `src/features/`. The only
-exception is an ambient declaration file (`*.d.ts`). Do not add other files or
-directories at the top of `src/`. The entry point of each client runtime (web,
+exception is an ambient declaration file (`*.d.ts`). Add nothing else at the top
+of `src/`. The entry point of each client runtime (web,
 extension, mobile, Obsidian) lives outside `src/`, in
 `client/touchpoints/<runtime>/`.
 
@@ -114,9 +114,8 @@ The frontend's live composition roots are the factories in
 `features/app-runtime/`. With the test root, they are the only frontend
 modules that construct Storage, Service, and Logic instances across features.
 
-Product code that two features need does not go in `core`. Name a shared
-feature for it. Each feature may import a shared feature, and a shared feature
-imports only `core`.
+Product code that two features need goes in a named shared feature, not in
+`core`. Each feature may import it, and it imports only `core`.
 
 Put useful tests beside their code as `<file>.test.ts`; no file needs a paired
 test. Cross-feature tests and shared fixtures live in `features/core/tests/`.
@@ -386,19 +385,18 @@ keeps separate requests and paging state for `currentPage` and `allChats`.
 
 ## Backend function handlers
 
-Backend function handlers are transport entrypoints. New handlers should validate and
-normalize their input, apply transport-level authentication when required,
-delegate to a backend Logic entrypoint, and map the result to the transport
-response. Business logic belongs in backend Logic classes, while external calls
-and persistence remain in Service and Storage classes.
+Backend function handlers are transport entrypoints. A new handler validates and
+normalizes its input, authenticates at transport level when required, calls a
+backend Logic, and maps the result to the transport response. Business logic
+belongs in backend Logic classes, external calls in Services, and persistence
+in Storage.
 
 A handler takes no Storage, and no Service except a Core Service. Keep
 handlers in the feature that owns the operation.
 
-Business logic that already exists inside a handler breaks this rule, and a
-review reports it as legacy debt. A normal coding task does not have to
-refactor that structure only to correct it. Put new business logic, and
-business logic that a change rewrites, behind a backend Logic class.
+Business logic that already exists inside a handler is legacy debt, and a review
+reports it. A normal coding task does not have to refactor it. Put new or
+rewritten business logic behind a backend Logic class.
 
 ## Access decisions
 
@@ -409,17 +407,16 @@ or a usage limit stopped the read, it fails with an error that says the
 service is unavailable. It does not catch the failure and return `null`,
 `false`, or an empty list.
 
-A client follows the same rule. It ends access only on an answer from the
-backend that says so, and never on a status alone, because a proxy can answer
-with any status. After any other failure the user stays signed in, an open
-page and an open socket stay open, and data on the device stays.
+A client follows the same rule. It ends access only when the backend's answer
+says so, never on a status alone, because a proxy can answer with any status.
+After any other failure the user stays signed in, open pages and sockets stay
+open, and data on the device stays.
 
 ## Logging
 
-Write diagnostic output through the logger Core Service. Do not call `console`,
-except in the console logger and in command-line scripts, whose output is for
-the person who runs them. Memex's lint still permits `console.warn` and
-`console.error`.
+Write diagnostic output through the logger Core Service. Only the console logger
+and command-line scripts, whose output is for the person who runs them, call
+`console`. Memex's lint still permits `console.warn` and `console.error`.
 
 - Keep the message constant and put the details in fields:
   `logger.warn("Readiness check failed", { error })`. Entries with one message

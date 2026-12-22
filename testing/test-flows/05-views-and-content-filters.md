@@ -2,14 +2,14 @@
 
 ### Coverage model
 
-Views and filters need four complementary layers:
+Views and filters need four layers:
 
-1. **View-management interactions:** Create, edit, select, share, and delete views through the UI, stopping at the typed views boundary.
-2. **Configuration normalization and persistence:** Store and reload every supported `ViewScopeV1` expression/default without changing its meaning.
-3. **View and filter execution:** Seed a compact synthetic content corpus in the real test database, execute saved scopes and transient filters, and assert exact ordered result IDs.
-4. **Result presentation:** Render the same expected result set in supported list/grid and preview configurations without changing membership, order, or available actions.
+1. **View-management interactions:** Create, edit, select, share, and delete views in the UI, up to the typed views boundary.
+2. **Configuration normalization and persistence:** Store and reload every supported `ViewScopeV1` expression/default with the same meaning.
+3. **View and filter execution:** Seed a compact synthetic corpus in the real test database, run saved scopes and transient filters, and assert exact ordered result IDs.
+4. **Result presentation:** Render the same expected set in supported list/grid and preview configurations with the same membership, order, and actions.
 
-Synthetic entities are appropriate here because the behavior under test is filtering over controlled attributes, not upstream ingestion. Use production entity types and real database/tag/search relationships; do not replace search/view storage with in-memory arrays.
+Synthetic entities are appropriate here: the test covers filtering over controlled attributes, not ingestion. Use production entity types and real database/tag/search relationships, not in-memory arrays for search/view storage.
 
 ```mermaid
 flowchart LR
@@ -176,7 +176,7 @@ At minimum, record exact expected aliases for:
 - owner versus collaborator versus public visitor versus unrelated user
 - date ascending and descending across at least one timestamp tie
 
-Generate these expectations from declarative fixture metadata in one registry, but do not use the production filter implementation to calculate expected sets; doing so would reproduce the same bug in setup and assertion.
+Generate these expectations from declarative fixture metadata in one registry, never with the production filter implementation, which would put the same bug in setup and assertion.
 
 ### Shared views/filter test infrastructure to extract
 
@@ -190,4 +190,4 @@ Generate these expectations from declarative fixture metadata in one registry, b
 - list/grid render assertions that enumerate every value in `SEARCH_FILTER_CONTENT_TYPES`
 - access-context helpers for owner, collaborator, public visitor, and unrelated user
 
-Current implementation anchors include saved-view types under `common/src/features/views/`, view UI under `client/src/features/views/`, dashboard state under `client/src/features/dashboard/state-cache.ts`, filter UI under `client/src/features/search/ui/search-filter-sidebar/`, search filters under `common/src/features/search/types.ts`, and execution/storage under `server/src/features/views/` and the shared search/storage layers. Update these anchors if ownership moves; keep flow IDs and fixture aliases stable.
+Implementation anchors: `common/src/features/views/` (saved-view types), `client/src/features/views/` (view UI), `client/src/features/dashboard/` (dashboard state cache), `client/src/features/search/ui/search-filter-sidebar/` (filter UI), `common/src/features/search/types.ts` (search filters), `server/src/features/views/` and the shared search/storage layers (execution and storage). If ownership moves, update them, but keep flow IDs and fixture aliases.

@@ -10,7 +10,7 @@ hash routes `#auth`, `#instances`, `#help`) and the mobile shell
 (`client/touchpoints/mobile/src/features/{welcome,auth,entitlements}`).
 
 Written 2026-12-08 for the Dec 2026 test round (Oliver approved implementation
-without a review stop). Mapping only; no tests written here.
+without a review stop). It maps tests and contains none.
 
 ## Facts the scenarios rest on (checked in code)
 
@@ -21,25 +21,23 @@ without a review stop). Mapping only; no tests written here.
   (`display_name`, `memex_handle`, `bio`).
 - Password length: Better Auth default 8–128 (`session-account.mjs:58`), so the
   boundary cases are 7 and 8 characters.
-- Password reset on localhost: Memex Auth has no email sender configured, so
+- Password reset on localhost: Memex Auth has no email sender, so
   `/recover` returns `email_delivery_disabled` "Password reset email is
   unavailable on this instance. Contact your Memex administrator."
-  (`server/services/railway/auth/sessions.mjs:200`). The success path cannot run
-  locally without an email sender.
+  (`sessions.mjs:200`). The success path needs an email sender.
 - All user settings (highlight colours, date format, shortcuts, in-page UI,
   integrations toggles, AI master prompt, feature flags, MCP API key, mobile
   app seen) persist in `user_profiles.settings` through
   `SettingsBackgroundLogic.updateSettings` →
   `storage.user.setUserSettings` (`client/src/features/settings/logic/settings-background-logic.ts`).
-  The MCP API key is `settings.mcpServer.config.apiKey`
-  (`SettingsBackgroundLogic`). OpenRouter key and X developer
-  credentials go through cloud functions `manage-openrouter-key`,
-  `manage-x-developer-credentials`.
+  The MCP API key is `settings.mcpServer.config.apiKey`. The cloud functions
+  `manage-openrouter-key` and `manage-x-developer-credentials` store the
+  OpenRouter key and X developer credentials.
 - Theme is per browser origin: localStorage keys `memex-ext-ui-theme` and
-  `ui-theme` (`client/src/utils/ui-theme-bootstrap.ts:12-13`); not stored on
+  `ui-theme` (`ui-theme-bootstrap.ts:12-13`); not stored on
   the server.
 - Settings is a dashboard overlay route (`DashboardRoute 'settings'` with
-  optional `settingsSearchQuery`, `client/src/features/dashboard/event-router.ts`),
+  optional `settingsSearchQuery`, in the dashboard event router),
   opened from the account menu. Pages: General (empty, hidden), Appearance,
   Keyboard shortcuts, In-page UI, AI Models, MCP server, Integrations, Account,
   Billing, Search & activity, Beta Features
@@ -49,15 +47,15 @@ without a review stop). Mapping only; no tests written here.
 - The local launcher runs the self-hosted runtime (`MEMEX_SELF_HOSTED_RUNTIME:
 'native'`, `server/launcher/services.mjs:501`), so `/admin` and
   `/api/admin/*` exist on localhost. Admin access needs the user's email in
-  `MEMEX_ADMIN_EMAILS` (`server/src/features/self-hosting/runtime/admin-runtime.ts:83`).
-- Stripe: `server/.env.local` holds a Stripe test-mode key and webhook secret;
-  CI/test env files hold `dummy`. Whether an e2e namespace loads `.env.local`
-  is for the harness agent to confirm.
+  `MEMEX_ADMIN_EMAILS` (`runtime/admin-runtime.ts:83`).
+- Stripe: `server/.env.local` holds a test-mode key and webhook secret; CI/test
+  env files hold `dummy`. The harness agent confirms if an e2e namespace loads
+  `.env.local`.
 - Anonymous users are created by `ensureAnonymousUser` on the `/read`,
   `/summarize`, `/transcribe` tool routes, shared invites, and the extension
   tutorial (`TutorialBackgroundLogic`). The auth page then offers
   "Sign up to keep your notes".
-- Recent regressions worth a test: callbacks accepting sign-ins this browser
+- Recent regressions to test: callbacks accepting sign-ins this browser
   did not start (`a26748569`, `2c1822a47`), hosted popup origin (`df16cc3a9`),
   OAuth connector consent and denial (`9939a6956`), mobile auth
   (`bec6e6f03`), Beta Features visibility for admins (`8d99a4706`).
@@ -278,7 +276,7 @@ Stability: stable for the questionnaire; unstable for the extension tutorial ste
 ### Workflow: extension-tutorial-steps
 
 - Intent: learn saving, tagging, highlighting and asking AI on real pages.
-- Entry point(s): onboarding "Next feature" → tutorial URL; extension step highlights (`common/src/features/onboarding/flow-definitions.ts`: save-page-web, tag-page-web, annotation-web-highlight, ask-ai-about-sections-web, summarize-youtube, save-tweet …).
+- Entry point(s): onboarding "Next feature" → tutorial URL; extension step highlights (`flow-definitions.ts` in `common`: save-page-web, tag-page-web, annotation-web-highlight, ask-ai-about-sections-web, summarize-youtube, save-tweet …).
 - Starting state: new account, extension installed.
 - Acceptance: each completed step disappears and is recorded in `onboarding_path.progress`; saved page row exists (overlaps add-content area).
 - Layer: black-box E2E (extension) for web page steps; social steps belong to the social area.
@@ -358,7 +356,7 @@ Stability: stable; Integrations X sync and Kindle parts are unstable (flagged fe
 
 ### Workflow: hide-scrollbars
 
-- Intent: hide scrollbars in the UI (`view-logic.ts:204`).
+- Intent: hide scrollbars in the UI (`SettingsViewLogic`).
 - Acceptance: persisted in `settings` (hideScrollbars), survives reload.
 - Layer: black-box E2E (web).
 - Priority: P2

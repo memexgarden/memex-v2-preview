@@ -1,22 +1,21 @@
 # Coverage plan: notes, editor, tagging and sharing
 
-Area owner: mapping subagent, Dec 2026 test round. Read-only map; no tests
-written. Scope folders (`client/src/features/`): `annotations`, `editor`,
-`editor-copy`, `clipboard`, `emoji-picker`, `tag-picker`, `manage-tags`,
-`auto-tagging`, `sharing`, `cancellation`.
+Area owner: mapping subagent, Dec 2026 test round. Read-only map, no tests.
+Scope folders (`client/src/features/`): `annotations`, `editor`, `editor-copy`,
+`clipboard`, `emoji-picker`, `tag-picker`, `manage-tags`, `auto-tagging`,
+`sharing`, `cancellation`.
 
-Cross-folder note: most note and highlight UI lives outside `annotations/`.
-The sidebar notes list is `client/src/features/notes-list/`, the selection
-tooltip is `client/src/features/in-page-ui/ui/highlighting-tooltip/`, the
-YouTube buttons are `client/src/features/in-page-ui/ui/youtube-injections/`,
-the view share dialog is in `client/src/features/views/ui/index.tsx`, and the
-chat share button is in `client/src/features/agent-chat/ui/index.tsx`. The
-workflows below are listed under the feature they belong to by intent
-(`annotations`, `sharing`); the coordinator should deduplicate against the
-`notes-list`, `in-page-ui`, `views` and `agent-chat` plans and pick one owner
-per workflow in `black-box-coverage.json`.
+Cross-folder note: most note and highlight UI lives outside `annotations/`, in
+`client/src/features/`: the sidebar notes list (`notes-list/`), the selection
+tooltip (`in-page-ui/ui/highlighting-tooltip/`), the YouTube buttons
+(`in-page-ui/ui/youtube-injections/`), the view share dialog
+(`views/ui/index.tsx`) and the chat share button (`agent-chat/ui/index.tsx`).
+The workflows below are under the feature of their intent (`annotations`,
+`sharing`). The coordinator removes duplicates with the `notes-list`,
+`in-page-ui`, `views` and `agent-chat` plans and picks one owner per workflow in
+`black-box-coverage.json`.
 
-Shared persistence facts used in Acceptance lines:
+Persistence facts for the Acceptance lines:
 
 - Notes and highlights are written by the SQL function
   `save_annotation_with_relationships` (baseline migration
@@ -24,10 +23,8 @@ Shared persistence facts used in Acceptance lines:
   `content_entities` (the annotation and its new selector entities),
   `user_content_entities`, `content_entities_relationships` (annotation →
   page / selector / references) and `user_content_entity_tags`.
-  Client entry: `saveNoteToPage` in
-  `client/src/features/global-ui-state/ui/base-logic.ts:9409`; delete:
-  `deleteAnnotation` (`base-logic.ts:9905`) → background
-  `pageInteractions.deleteAnnotation`
+  Client entry: `saveNoteToPage` of `BaseGlobalUILogic`; delete: its
+  `deleteAnnotation` → background `pageInteractions.deleteAnnotation`
   (`PageInteractionsBackgroundLogic`).
 - Note privacy: SQL function `set_annotation_private`.
 - Tags and tag folders: `user_tags`; tag ↔ content: `user_content_entity_tags`.
@@ -39,7 +36,7 @@ Shared persistence facts used in Acceptance lines:
   `set_view_public` inserts/deletes a `shared_resources` row
   (`baseline.sql:30708`).
 - Tag picker favourites / last-used list: browser storage only
-  (`client/src/features/tag-picker/storage/preferences.ts`), not the database.
+  (`tag-picker/storage/preferences.ts`).
 
 Surfaces abbreviations: **web** = web app (dashboard `/`, reader `/read/*`,
 views `/views/*`, invite `/invite`), **ext** = Chrome extension in-page UI and

@@ -15,16 +15,14 @@ WebView and an OAuth overlay. All native-to-web traffic goes through
 ## How the three layers split
 
 1. **Web at phone width (web black-box, `@e2e-dev/web`).** Everything the web
-   app renders by itself. Important: the phone layout (`viewType:
+   app renders by itself. The phone layout (`viewType:
 'mobilePhone'`, bottom sheets instead of menus) needs a touch device or
-   `?mobilePreview=1` (`client/src/utils/dashboard-view-state.ts:53`,
-   `client/src/features/ui-environment/device-info.ts:55`). `@e2e-dev/web`
-   only narrows the viewport and does not emulate touch
-   (`node_modules/e2e/docs/web.mdx` "Limits"), so web scenarios must open
-   routes with `?mobilePreview=1` at a 390×844 viewport. Both
-   `/mobile-saved-page/` and `/mobile-sidebar/` cannot be tested on the web:
-   they only work with the native bridge (`window.ReactNativeWebView`) and
-   host environment the shell injects.
+   `?mobilePreview=1` (`dashboard-view-state.ts:53`, `device-info.ts:55`).
+   `@e2e-dev/web` only narrows the viewport and does not emulate touch
+   (`node_modules/e2e/docs/web.mdx` "Limits"), so web scenarios must open routes
+   with `?mobilePreview=1` at a 390×844 viewport. Both `/mobile-saved-page/` and
+   `/mobile-sidebar/` cannot be tested on the web: they need the native bridge
+   (`window.ReactNativeWebView`) and host environment from the shell.
 2. **Native shell (`@e2e-dev/mobile` on a simulator or emulator).** Share
    intent, the shell's WebViews and their bridge, native sign-in, the saved
    screen, the in-app browser chrome, the Android back button, instance
@@ -33,8 +31,8 @@ WebView and an OAuth overlay. All native-to-web traffic goes through
    `testing/e2e/mobile/**/*.e2e.ts`).
 3. **Integration (`vitest`, mobile workspace or client).** Bridge message
    correlation, trust checks (which WebView may send which message), deep-link
-   normalization, save-queue state machine, update decision logic. These are
-   timing- and message-shape risks a device run cannot pin down cheaply.
+   normalization, save-queue state machine, update decision logic: timing and
+   message-shape risks that a device run cannot cheaply pin down.
 
 ## What runs on this Mac (checked 2026-12-08, read-only)
 
@@ -52,8 +50,8 @@ WebView and an OAuth overlay. All native-to-web traffic goes through
   holds only `web`), and there is no `test:e2e:mobile` script. The template
   has both (`@e2e-dev/mobile` 0.13.1, `"test:e2e:mobile": "e2e run --config
 e2e.mobile.config.ts"`); Memex has the template's `e2e.mobile.config.ts`
-  and `testing/e2e/mobile.config.ts` but not the dependency. This is a
-  template-sync gap; adding the devDependency is the first prerequisite.
+  and `testing/e2e/mobile.config.ts` but not the dependency. Close this
+  template-sync gap first: add the devDependency.
   `agent-device` is not on PATH (it comes with `@e2e-dev/mobile`).
 - The template config throws unless `E2E_MOBILE_PLATFORM`,
   `E2E_MOBILE_PROVIDER` and `E2E_MOBILE_APP_ID` are set. For local runs we
@@ -77,17 +75,15 @@ e2e.mobile.config.ts"`); Memex has the template's `e2e.mobile.config.ts`
   needed during the run, which suits black-box runs better than a dev-client
   build.
 - The baked-in web origin is `http://<host>:<EXPO_PUBLIC_MEMEX_WEB_PORT or
-default>` (`src/features/welcome/ui/mobile-web-app-url.ts:131`). An isolated
-  stack runs on `--port-offset`, so either build with
-  `EXPO_PUBLIC_MEMEX_WEB_PORT` set to the test stack's web port, or (better,
-  no rebuild per namespace) point the app at the stack through the
-  **self-hosted instance picker** on the sign-in page: the shell accepts
-  `http://localhost:<port>` and `http://127.0.0.1:<port>`
-  (`common/src/features/self-hosting/endpoints.ts:77`), stores it in boot KV
-  (`src/storage/backend-instance.ts`) and reloads. The instance picker itself
-  is a workflow under test (see `instance-switch`), so for other scenarios the
-  fixture may only use it as setup once per run, never inside the test that
-  asserts it.
+default>` (`mobile-web-app-url.ts:131`). An isolated stack runs on
+  `--port-offset`, so either build with `EXPO_PUBLIC_MEMEX_WEB_PORT` set to the
+  test stack's web port, or (better, no rebuild per namespace) point the app at
+  the stack through the **self-hosted instance picker** on the sign-in page: the
+  shell accepts `http://localhost:<port>` and `http://127.0.0.1:<port>`
+  (`normalizeMemexInstanceOriginInput`), stores it in the boot KV (backend
+  instance) and reloads. The instance picker itself is a workflow under test
+  (see `instance-switch`), so for other scenarios the fixture may only use it as
+  setup once per run, never inside the test that asserts it.
 - iOS simulators share the Mac's network, so `localhost:<port>` works.
   Android emulators need `adb reverse tcp:<port> tcp:<port>` for each stack
   port (web, API, auth) so `localhost` resolves; that belongs in the local
@@ -101,8 +97,8 @@ default>` (`src/features/welcome/ui/mobile-web-app-url.ts:131`). An isolated
   through the accessibility tree is the main unknown. All P0 native
   scenarios depend on it. First task of the implementation: a one-test spike
   that launches the app, reads the web sign-in form by role, and taps a
-  button inside the dashboard WebView. If WebView content is not reachable,
-  stop and report before writing more native scenarios.
+  button inside the dashboard WebView. If it cannot reach WebView content,
+  stop and report before more native scenarios.
 
 ---
 
@@ -620,9 +616,8 @@ RN 0.88 upgrade 2026-12-01; expo-router replaced by direct root mounting
   link is ignored; cold-start link waits for `hasResolvedInitialAppLink`
   before the dashboard mounts.
 - Cases: cold start with link; warm link; malformed link → dashboard root.
-- Layer: unit/integration for normalization (existing
-  `src/features/welcome/services/native-app-links.test.ts` — extend) +
-  one black-box E2E (mobile) cold-start link.
+- Layer: unit/integration for normalization (extend the unit tests of the native
+  app links) + one black-box E2E (mobile) cold-start link.
 - Real data needed: none.
 - Blockers: none beyond the spike.
 - Priority: P2

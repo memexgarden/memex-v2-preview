@@ -1,19 +1,18 @@
 # Coverage plan: adding content and viewing it
 
-Area owner: test round Dec 2026. Read-only mapping; written 2026-12-08 from the
-`release/20261206` checkout (with other agents' uncommitted edits in the tree).
+Area owner: test round Dec 2026. Read-only mapping of 2026-12-08, from the
+`release/20261206` checkout with other agents' uncommitted edits.
 
 Scope folders (`client/src/features/`): save-outbox, content-extraction,
 cloud-functions, content-viewer, reader-sidebar, transcript-display, video,
 youtube, browser-pdf-viewer, pdf-metadata, images, image-support,
 image-compression, media-transcription, arxiv, svg-renderer. The add-content
 entry points live in folders other plans may also map (dashboard, search,
-in-page-ui, mobile touchpoint); they are listed here once, in
-"Add-content entry points", and the coordinator decides which manifest key
-owns them.
+in-page-ui, mobile touchpoint). "Add-content entry points" lists them, and the
+coordinator decides which manifest key owns them.
 
-Stability note: git history of every scope folder starts at 2026-11-22 (the
-`frontend/`→`client/` rename), so commit counts only show the last two weeks.
+Stability note: the `frontend/`→`client/` rename on 2026-11-22 starts the git
+history of each scope folder, so commit counts show only two weeks.
 content-viewer (15 commits, viewer isolation hardened 11-30/12-01),
 reader-sidebar (12, X video transcript fix 11-24) and media-transcription (8,
 X video action button fix 11-23) move fastest.
@@ -25,18 +24,18 @@ X video action button fix 11-23) move fastest.
 Source of truth: `common/src/features/page-interactions/types.ts:61-94`
 (`WebContentType`, `InternalContentType`), the enrichment switch in
 `server/src/features/content-enrichment/logic/content-enrichment.ts:715-905`,
-and `SPECIAL_VIEWER_CONTENT_TYPES` in `client/src/utils/open-in-viewer.ts:9`.
-EPUB is **not** a supported type: no client or server code accepts it; the
-dashboard file picker accepts `application/pdf,.pdf,image/*` only
-(`client/src/features/dashboard/ui/overlays/dashboard-file-drop-overlay.tsx:141`).
+and `SPECIAL_VIEWER_CONTENT_TYPES` in `utils/open-in-viewer.ts:9`.
+EPUB is **not** a supported type: no code accepts it. The dashboard file
+picker accepts `application/pdf,.pdf,image/*` only
+(`dashboard-file-drop-overlay.tsx:141`).
 
-Provider legend: **free-net** = direct public fetch, needs internet only;
+Legend: **free-net** = direct public fetch over the internet;
 **social** = social provider adapter (`server/src/features/social-content/utils/provider-config.ts`,
 mode `memex` needs `MEMEX_SOCIAL_API_KEY`, mode `socialcrawl` needs
-`SOCIALCRAWL_API_KEY`; both paid external APIs); **OR** = OpenRouter (paid,
+`SOCIALCRAWL_API_KEY`; both paid); **OR** = OpenRouter (paid,
 `OPENROUTER_API_KEY`); **STT** = media transcription worker
-(`server/src/features/media-transcription/workers/server.mjs`, runs locally on
-the background-workers port but calls xAI / Groq speech-to-text, paid).
+(`media-transcription/workers/server.mjs`, runs locally on the
+background-workers port but calls paid xAI / Groq speech-to-text).
 
 | Type                                       | How a user adds it                                                | Save/fetch                                                                         | Enrichment                                                                                         | Viewer (`/read?contentId=`)                                           |
 | ------------------------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -157,7 +156,7 @@ Stability: stable (web Add URL and file upload), unstable for mobile share (2026
 ### Workflow: upload-pdf-file
 
 - Intent: add a local PDF.
-- Entry point(s): `Add` → "Add PDFs and images" (`action-bar/index.tsx:217`) → file input "Choose PDF or image files" (`dashboard-file-drop-overlay.tsx:140`); handler `uploadDroppedFiles` (`dashboard/logic.ts:625`) → `importPdfToLibrary` (`client/src/utils/import-pdf-to-library.ts`).
+- Entry point(s): `Add` → "Add PDFs and images" (`action-bar/index.tsx:217`) → file input "Choose PDF or image files" (`dashboard-file-drop-overlay.tsx:140`); handler `uploadDroppedFiles` (`dashboard/logic.ts:625`) → `importPdfToLibrary` (`import-pdf-to-library.ts`).
 - Starting state: account with credits; a real public PDF file on disk (e.g. an arXiv paper downloaded once, provenance recorded).
 - Steps: choose file → wait for pending card → card shows title.
 - Acceptance: pending PDF card appears, then a PDF card whose title comes from the PDF's own metadata/first page; reload keeps it. Persisted: `content_entities` `type='pdf'` with fingerprint `external_id`, source object in object storage, `user_content_entities` row, `pdf_ingestion_jobs` row for the entity.
@@ -252,7 +251,7 @@ Stability: stable (web Add URL and file upload), unstable for mobile share (2026
 - Starting state: signed-in mobile app.
 - Steps: share a Safari/Chrome page URL to Memex.
 - Acceptance: Memex shows completion; item appears in the library; persisted entity for the user.
-- Cases: URL; text containing a URL; sign-in changed since queued → "Your sign-in changed. Sign in to the account that saved this link, then retry." (`save-queue.ts:288`) + retry; offline then retry.
+- Cases: URL; text containing a URL; sign-in changed since queued → "Your sign-in changed. Sign in to the account that saved this link, then retry." (save queue) + retry; offline then retry.
 - Layer: black-box E2E (mobile) via `e2e.mobile.config.ts` / simulator device tools.
 - Real data needed: public article.
 - Blockers: simulator share-sheet automation; mobile shell recently redesigned.
@@ -354,7 +353,7 @@ Stability: stable architecture; providers unstable on localhost (keys)
 
 ## content-viewer (client/src/features/content-viewer)
 
-Surfaces: web route `/read?contentId=<id>[&selectorId=]` (`client/src/utils/open-in-viewer.ts:55-123`), opened from library cards; extension and mobile (mobile adds a viewer query param, PDFs excluded)
+Surfaces: web route `/read?contentId=<id>[&selectorId=]` (`utils/open-in-viewer.ts:55-123`), opened from library cards; extension and mobile (mobile adds a viewer query param, PDFs excluded)
 Stability: unstable (viewer isolation and page bridge reworked 2026-11-30 and 2026-12-01; 15 commits in two weeks)
 
 ### Workflow: read-saved-web-page

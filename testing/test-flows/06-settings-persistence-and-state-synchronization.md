@@ -2,14 +2,14 @@
 
 ### Coverage model
 
-Settings tests must prove the complete propagation contract, not only that a control changes or a storage method is called:
+Settings tests must prove the complete propagation contract, not only a control change or a storage call:
 
 1. **Interaction layer:** a settings control produces the correct typed setting update and immediate local UI state.
 2. **Persistence layer:** the update is serialized to the correct device-local, origin-local, or account-scoped store and can be read back after the writer is gone.
 3. **Synchronization layer:** an accepted update or external storage change updates the owning global state exactly once and reaches every subscribed runtime that shares that setting's scope.
 4. **Application layer:** consumers apply the new value to behavior, not merely to a settings object.
 
-Keep interaction tests fast by stopping at the settings/background interface. Test serialization, durable storage, background events, global-state hydration, and subscriber propagation separately. Retain a small real-browser suite that crosses all boundaries.
+Keep interaction tests fast: stop at the settings/background interface. Test serialization, durable storage, background events, global-state hydration, and subscriber propagation separately. Keep a small real-browser suite across all boundaries.
 
 ```text
 settings control
@@ -22,11 +22,11 @@ settings control
     -> every in-scope subscriber applies the value
 ```
 
-The persisted value is the authority after a successful write. A locally optimistic value must be reconciled with the returned normalized value, rolled back or marked failed when persistence fails, and must never overwrite a newer external value through a write-back loop.
+The persisted value is the authority after a successful write. A locally optimistic value must be reconciled with the returned normalized value, rolled back or marked failed when persistence fails, and never overwrite a newer external value through a write-back loop.
 
 ### Exhaustive settings registry
 
-Build a test registry from the production settings definitions rather than maintaining a hand-selected list. Every `SETTINGS_CONFIG` entry and every separately keyed local preference must map to exactly one registry row. CI should fail when a production setting has no row or a stale row refers to a removed setting.
+Build a test registry from the production settings definitions, not a hand-selected list. Every `SETTINGS_CONFIG` entry and separately keyed local preference maps to one registry row. CI fails when a production setting has no row or a row refers to a removed setting.
 
 Each row must record:
 
@@ -164,4 +164,4 @@ Use declarative selectors on each settings control and applied consumer: `data-t
 - dedicated secret-leak assertions for events, caches, logs, snapshots, and browser-accessible storage
 - an exhaustive action-policy matrix builder derived from `SPECIAL_TAG_TYPES` and `INSTAGRAM_SAVE_TYPES`, shared by settings, X, Instagram, and browser suites
 
-Current implementation anchors are `client/src/features/settings/logic/settings-background-logic.ts` (`SettingsBackgroundLogic` persistence and `settingsChanged` events), `client/src/features/settings/logic-plugin/index.ts` (`SettingsGlobalLogicPlugin` hydration and global-state updates), `client/src/features/settings/ui/logic.ts` (X/Instagram settings toggles), `client/src/features/settings/storage/local-settings.ts` (`chrome.storage.local` settings), `common/src/features/users/settings-storage.ts` (account-setting serialization/hydration/sanitization), `common/src/features/page-interactions/constants.ts` (exhaustive interaction types), `client/src/features/twitter/ui/logic.ts` and `client/src/features/instagram/ui/logic.ts` (settings gates), both site content scripts (native-action detection), `client/src/features/global-ui-state/ui/base-logic.ts` (global state and mirrored theme handling), and the other feature-specific preference/storage classes listed in the registry above. Existing focused tests cover pieces of these classes; the registry and scenario IDs define the missing exhaustive, cross-store, cross-context contract.
+Current implementation anchors are `client/src/features/settings/logic/settings-background-logic.ts` (`SettingsBackgroundLogic` persistence and `settingsChanged` events), `SettingsGlobalLogicPlugin` (hydration and global-state updates), `client/src/features/settings/ui/logic.ts` (X/Instagram settings toggles), `client/src/features/settings/storage/local-settings.ts` (`chrome.storage.local` settings), `common/src/features/users/` (account-setting serialization/hydration/sanitization), `common/src/features/page-interactions/constants.ts` (exhaustive interaction types), `client/src/features/twitter/ui/logic.ts` and `client/src/features/instagram/ui/logic.ts` (settings gates), both site content scripts (native-action detection), `BaseGlobalUILogic` (global state and mirrored theme handling), and the other feature-specific preference/storage classes listed in the registry above. Focused tests cover pieces of these classes; the registry and scenario IDs define the missing exhaustive, cross-store, cross-context contract.

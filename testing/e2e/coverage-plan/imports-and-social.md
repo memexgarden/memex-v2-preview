@@ -1,6 +1,6 @@
 # Coverage plan: imports, exports and social-platform integrations
 
-Area owner: mapping subagent, Dec 2026 test round. Read-only map; no tests written.
+Area owner: mapping subagent, Dec 2026 test round. Read-only map, no tests.
 Scope: `client/src/features/{kindle-clippings, kindle-import, substack-import,
 substack2markdown, obsidian, social, twitter, twitter-bot, reddit, linkedin,
 instagram, facebook, tiktok, user-data-migration}`, the Obsidian touchpoint
@@ -8,43 +8,44 @@ instagram, facebook, tiktok, user-data-migration}`, the Obsidian touchpoint
 twitter-bot, kindle-clippings, reddit, linkedIn, instagram, tiktok, facebook,
 social-content}`.
 
-## Facts that decide the test layer for this whole area
+## Facts that decide the test layer for this area
 
 1. **Server-side social acquisition is off on a local stack.** Every X, Reddit,
-   LinkedIn, Instagram, TikTok, Facebook and YouTube post/profile fetch goes
-   through the social-provider adapter
+   LinkedIn, Instagram, TikTok, Facebook and YouTube post/profile fetch uses the
+   social-provider adapter
    (`server/src/features/social-content/utils/provider-config.ts`,
    `resolveSocialContentProviderConfig`). The native launcher writes
    `MEMEX_SOCIAL_PROVIDER_MODE=disabled` (`server/launcher/config.mjs:404`). The
    per-platform services throw "must be supplied by the configured
-   social-provider adapter" (`server/src/features/{tiktok,instagram,facebook,reddit,twitter}/services/*-service.ts`).
+   social-provider adapter"
+   (`server/src/features/{tiktok,instagram,facebook,reddit,twitter}/services/*-service.ts`).
    Enabling it needs `MEMEX_SOCIAL_API_KEY` (Memex Social API on Railway) or
-   `SOCIALCRAWL_API_KEY` (paid). So on localhost a feed save creates the
-   content row and its interaction tag, but title/body/media enrichment fails.
-   Content-level assertions (title, author, text) for these platforms belong
-   in **provider adapter replay** tests, or in a live E2E only if Oliver
-   provides a social-provider key for the test namespace (open question 1).
-2. **Captured real responses already exist** and are the replay base:
+   `SOCIALCRAWL_API_KEY` (paid). So a local feed save creates the content row
+   and its interaction tag, but enrichment (title/body/media) fails.
+   Content-level assertions (title, author, text) for these platforms belong in
+   **provider adapter replay** tests, or in a live E2E only if Oliver provides a
+   social-provider key for the test namespace (open question 1).
+2. **Captured real responses exist** as the replay base:
    `server/src/features/twitter/testing/` (tweets 2033205282717741395,
    2038284524535316686, twttrapi gz captures, a profile),
    `server/src/features/reddit/testing/` (posts 1r46b4r, 1n7e3n9, r/PKMS about),
    `server/src/features/linkedIn/testing/` (post HTML with and without a quote,
    transcription), `server/src/features/tiktok/testing/` (post 7603570874620382478
    with cover, avatar, VTT subtitle, OpenRouter recording),
-   `server/src/features/books/services/testing/fixtures/` (Open Library). No
-   Instagram or Facebook captures exist yet. Note: `profile-andrewyang.json`
+   `server/src/features/books/services/testing/fixtures/` (Open Library). None
+   exist for Instagram or Facebook. Note: `profile-andrewyang.json`
    (a former US presidential candidate) and the Open Library fixture
-   `mindfck-inside-cambridge-analytica` are politically adjacent; new
-   scenarios should not use them (open question 3).
-3. **The site scripts only run on the real third-party hosts** (`isUrlOnDomain`
-   / hostname checks in each content script). A fabricated host page is
-   forbidden by `testing/e2e/AGENTS.md`, so extension black-box tests need
-   the real site. Logged-out public pages work for Reddit only. X, LinkedIn,
-   Instagram, Facebook and TikTok inject or listen on controls that appear
-   only when signed in (like/bookmark/repost buttons, LinkedIn's post control
-   menu, TikTok's context menu, Facebook's reel menu). Those need a dedicated
-   test account per platform (open question 2), or stay at the replay layer.
-4. **Several flows need a third-party sign-in that cannot run on localhost:**
+   `mindfck-inside-cambridge-analytica` are politically adjacent; do not use
+   them in new scenarios (open question 3).
+3. **The site scripts run only on the real hosts** (`isUrlOnDomain` / hostname
+   checks in each content script). `testing/e2e/AGENTS.md` forbids fabricated
+   host pages, so extension black-box tests need the real site. Logged-out pages
+   work for Reddit only. X, LinkedIn, Instagram, Facebook and TikTok inject or
+   listen on controls that appear only when signed in (like/bookmark/repost
+   buttons, LinkedIn's post control menu, TikTok's context menu, Facebook's reel
+   menu). Those need a test account per platform (open question 2), or stay at
+   the replay layer.
+4. **Several flows need a third-party sign-in, not possible locally:**
    Amazon (Kindle Notebook sync), X OAuth (X sync "Connect X", bot account
    claim), Memex V1 Firebase (user data migration), Obsidian Desktop (plugin).
 
@@ -104,7 +105,7 @@ lazy loading; no behaviour churn).
 
 ## kindle-import (client/src/features/kindle-import)
 
-Surfaces: web + extension Settings → Integrations → "Kindle" section ("Kindle highlights" sync button), only when the user has feature flag `kindleImport` (`common/src/features/feature-flags/index.ts:26`, `settings/ui/pages/integrations.tsx:806`); dashboard action bar alerts and overlays ("Install Kindle importer", "Kindle import is starting", `dashboard/action-bar/integration-overlays.tsx`); extension content scripts on Amazon Kindle Notebook (`read.amazon.*/notebook`): sync button, login-complete overlay with "Sync frequency" and "Start first sync" (`kindle-import/ui/content-script/*`); background alarm `memex-kindle-import-sync` for periodic syncs.
+Surfaces: web + extension Settings → Integrations → "Kindle" section ("Kindle highlights" sync button), only when the user has feature flag `kindleImport` (`settings/ui/pages/integrations.tsx:806`); dashboard action bar alerts and overlays ("Install Kindle importer", "Kindle import is starting", `dashboard/action-bar/integration-overlays.tsx`); extension content scripts on Amazon Kindle Notebook (`read.amazon.*/notebook`): sync button, login-complete overlay with "Sync frequency" and "Start first sync" (`kindle-import/ui/content-script/*`); background alarm `memex-kindle-import-sync` for periodic syncs.
 Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parser.ts`) which changes without notice.
 
 ### Workflow: kindle-setup-without-extension
@@ -151,7 +152,7 @@ Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parse
 
 ## substack-import (client/src/features/substack-import) and substack2markdown (client/src/features/substack2markdown)
 
-Surfaces: none reachable. `SubstackImportBackgroundLogic.importFromUrl` runs when the extension receives `START_SUBSTACK_IMPORT` (`common/src/features/web-extension-api/command-bridge-protocol.ts:37`), but nothing in `client/` or the website sends it: `startSubstackImportFlow` and `sendStartImportCommand` have no caller. There is no Substack **export file** (zip/CSV) import anywhere in the repo. `substack2markdown` is a vendored library (`browser.js`, `LICENSE`).
+Surfaces: none reachable. `SubstackImportBackgroundLogic.importFromUrl` runs when the extension receives `START_SUBSTACK_IMPORT` (`command-bridge-protocol.ts:37`), but nothing in `client/` or the website sends it: `startSubstackImportFlow` and `sendStartImportCommand` have no caller. There is no Substack **export file** (zip/CSV) import anywhere in the repo. `substack2markdown` is a vendored library (`browser.js`, `LICENSE`).
 Stability: not-applicable (no user entry point) for substack-import; not-applicable (vendored library) for substack2markdown.
 
 ### Workflow: import-substack-publication (planned only if an entry point is added)
@@ -200,7 +201,7 @@ Stability: stable (last changes: token callback hardening, object storage move).
 
 ---
 
-## social (client/src/features/social)
+## social (client)
 
 Surfaces: none of its own; `utils/social-link-display.ts` formats social profile links for `profile-card`.
 Stability: not-applicable (internal helper; behaviour shows through the profile card, covered in that area). Unit tests for username parsing per platform if wanted.
