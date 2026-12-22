@@ -5,6 +5,8 @@ import { waitForNextPaint } from "@/utils/wait-for-next-paint";
 type MemexEditorModule = typeof import("@/features/editor/ui");
 type AnnotationEditorModule =
   typeof import("@/features/annotations/ui/annotation-editor");
+type ShareDisplayNameGateModule =
+  typeof import("@/features/user-profile/ui/share-display-name-gate");
 type MemexStaticContentModule =
   typeof import("@/features/editor/ui/static-content");
 type SearchResultCardsModule =
@@ -127,6 +129,13 @@ export const lazyTagPicker = createLazyUIModule<TagPickerModule>(
   () => import("@/features/tag-picker/ui"),
 );
 
+/** The dialog that asks for a display name before a share. */
+export const lazyShareDisplayNameGate =
+  createLazyUIModule<ShareDisplayNameGateModule>(
+    "user-profile/ui/share-display-name-gate/index.tsx",
+    () => import("@/features/user-profile/ui/share-display-name-gate"),
+  );
+
 /** The notes of a content entity. */
 export const lazyNotesList = createLazyUIModule<NotesListModule>(
   "notes-list/ui/index.tsx",
@@ -137,6 +146,7 @@ export const lazyNotesList = createLazyUIModule<NotesListModule>(
       import("@/features/notes-list/ui"),
       lazyTagPicker.load(),
       lazyAnnotationEditor.load(),
+      lazyShareDisplayNameGate.load(),
     ]).then(([module]) => module),
 );
 

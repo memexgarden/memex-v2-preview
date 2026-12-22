@@ -47,6 +47,7 @@ import type {
   SearchShareModalProps,
 } from "@/features/sharing/types";
 import type { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
+import type { ShareDisplayNameGateOverlayProps } from "@/features/user-profile/ui/share-display-name-gate/types";
 import type { AgentPluginSetupProps } from "@/features/external-agent-handoff/types";
 import type {
   AiSearchSetupProps,
@@ -144,6 +145,9 @@ export type ExtUICapabilities = {
       getServerSnapshot(): BrowserDeviceInfo;
     };
     resolveSelectorHighlightColorValue: typeof resolveSelectorHighlightColorValue;
+  };
+  userProfile: {
+    ShareDisplayNameGateOverlay: ComponentType<ShareDisplayNameGateOverlayProps>;
   };
   sharing: {
     SearchShareModal: ComponentType<SearchShareModalProps>;

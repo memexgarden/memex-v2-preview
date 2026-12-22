@@ -62,6 +62,7 @@ import {
   lazySearchContainer,
   lazySelfHostingAdminPage,
   lazyServerUpdateNotice,
+  lazyShareDisplayNameGate,
 } from "./lazy-ui-modules";
 import { editorUICapabilities } from "./editor-ui-capabilities";
 
@@ -97,6 +98,10 @@ const ChatThreadShareDropdownContent = lazySurface(
       .ChatThreadShareDropdownContent,
 );
 
+const ShareDisplayNameGateOverlay = lazySurface(
+  async () =>
+    (await lazyShareDisplayNameGate.load()).ShareDisplayNameGateOverlay,
+);
 const AgentPluginSetup = lazySurface(
   async () => (await lazyAgentPluginSetup.load()).AppAgentPluginSetup,
 );
@@ -288,6 +293,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ResultCardFrame,
   },
   icons: { SourceIcon },
+  userProfile: { ShareDisplayNameGateOverlay },
   sharing: {
     SearchShareModal,
     ChatThreadShareDropdownContent,
