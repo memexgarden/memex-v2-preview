@@ -7,13 +7,8 @@ import type {
   NotesSidebarSection,
 } from "@/features/notes-list/types";
 import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/editor-ids";
-import type {
-  AnnotationEntity,
-  ContentEntity,
-  ContentEntityReference,
-  SelectorEntity,
-} from "@app/common/features/page-interactions/types";
-import { resolveContentEntityByAnyId } from "@/features/global-ui-state/ui/base-logic";
+import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
+import { getRootContentEntityIdForNotesOpen } from "../utils/notes-root-content-entity";
 import type {
   DashboardNotesRequest,
   DashboardSelectorNotesRequest,
@@ -468,8 +463,14 @@ export class DashboardLogic extends Logic<
       return;
     }
 
-    const rootContentEntityId =
-      this.getRootContentEntityIdForNotesOpen(contentEntityId);
+    const rootContentEntityId = getRootContentEntityIdForNotesOpen(
+      {
+        contentEntities: this.deps.globalLogic?.state.contentEntities ?? {},
+        referencesByContentEntityId:
+          this.deps.globalLogic?.state.referencesByContentEntityId ?? {},
+      },
+      contentEntityId,
+    );
     const isOpeningNestedAnnotation = rootContentEntityId !== contentEntityId;
     const notesContentStack = isOpeningNestedAnnotation
       ? [rootContentEntityId, contentEntityId]
@@ -576,130 +577,6 @@ export class DashboardLogic extends Logic<
     }
 
     params.openSearch();
-  };
-
-  private getRootContentEntityIdForNotesOpen = (
-    contentEntityId: string,
-  ): string => {
-    const contentEntity = this.resolveCachedContentEntity(contentEntityId);
-    if (contentEntity?.type !== "annotation") {
-      return contentEntityId;
-    }
-
-    return (
-      this.getAnnotationRootReferenceId(contentEntity, new Set()) ??
-      contentEntityId
-    );
-  };
-
-  private resolveCachedContentEntity = (
-    contentEntityId: string,
-  ): ContentEntity | null => {
-    return (
-      resolveContentEntityByAnyId(
-        {
-          contentEntities: this.deps.globalLogic?.state.contentEntities ?? {},
-        },
-        contentEntityId,
-      ) ?? null
-    );
-  };
-
-  private getReferenceCacheKeysForEntity = (contentEntityId: string) => {
-    const keys = new Set<string>();
-    const addKey = (key?: string) => {
-      if (key?.trim()) {
-        keys.add(key);
-      }
-    };
-
-    addKey(contentEntityId);
-
-    const contentEntities = this.deps.globalLogic?.state.contentEntities ?? {};
-    const entity = resolveContentEntityByAnyId(
-      { contentEntities },
-      contentEntityId,
-    );
-
-    addKey(entity?.id);
-
-    return [...keys];
-  };
-
-  private getCachedReferencesForEntity = (
-    contentEntityId: string,
-  ):
-    | {
-        contentEntityIds: ContentEntityReference[];
-      }
-    | undefined => {
-    const referencesByContentEntityId =
-      this.deps.globalLogic?.state.referencesByContentEntityId ?? {};
-
-    for (const key of this.getReferenceCacheKeysForEntity(contentEntityId)) {
-      const references = referencesByContentEntityId[key];
-      if (references) {
-        return references;
-      }
-    }
-
-    return undefined;
-  };
-
-  private getAnnotationRootReferenceId = (
-    annotation: AnnotationEntity,
-    visitedAnnotationIds: Set<string>,
-  ): string | undefined => {
-    if (visitedAnnotationIds.has(annotation.id)) {
-      return undefined;
-    }
-    visitedAnnotationIds.add(annotation.id);
-
-    const cachedReferenceIds =
-      this.getCachedReferencesForEntity(annotation.id)
-        ?.contentEntityIds.filter((reference) => reference.type !== "reply")
-        .map((reference) => reference.id) ?? [];
-    const referenceIds = [
-      ...new Set([
-        ...cachedReferenceIds,
-        ...(annotation.reference_content_ids ?? []),
-      ]),
-    ];
-
-    for (const referenceId of referenceIds) {
-      const rootReferenceId = this.resolveRootReferenceCandidate(
-        referenceId,
-        visitedAnnotationIds,
-      );
-      if (rootReferenceId != null) {
-        return rootReferenceId;
-      }
-    }
-
-    return undefined;
-  };
-
-  private resolveRootReferenceCandidate = (
-    referenceId: string,
-    visitedAnnotationIds: Set<string>,
-  ): string | undefined => {
-    const referencedEntity = this.resolveCachedContentEntity(referenceId);
-    if (!referencedEntity) {
-      return undefined;
-    }
-
-    if (referencedEntity.type === "annotation") {
-      return this.getAnnotationRootReferenceId(
-        referencedEntity as AnnotationEntity,
-        visitedAnnotationIds,
-      );
-    }
-
-    if (referencedEntity.type === "selector") {
-      return (referencedEntity as SelectorEntity).target_id;
-    }
-
-    return referencedEntity.id;
   };
 
   private incrementNotesForceLoadRequestKey = (
