@@ -81,21 +81,25 @@ export class LatexFormulaLogic extends Logic<
     if (this.latexRenderer.isLatexRendererReady()) {
       return;
     }
+    const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     void this.executeTask("preload", async () => {
       try {
         await this.latexRenderer.preloadLatexRenderer();
       } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Load LaTeX renderer",
-            errorClass: "red",
-          },
-        });
+        if (!signal.aborted) {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Load LaTeX renderer",
+              errorClass: "red",
+            },
+          });
+        }
         throw error;
       }
-      if (this.signal.aborted) return;
+      if (signal.aborted) return;
       this.updateFormula();
     });
   }
