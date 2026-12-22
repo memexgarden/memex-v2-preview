@@ -26,6 +26,7 @@ import type { GlobalUINoteReferencesController } from "./global-ui-note-referenc
 import type { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import type { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
+import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -55,7 +56,6 @@ export type GlobalUIHost = {
     name: TaskName<ExtGlobalUIState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
-  getDashboardUrlImportController: HostLogic["getDashboardUrlImportController"];
   shouldSubscribeToContentChanges: HostLogic["shouldSubscribeToContentChanges"];
   getErrorCode: HostLogic["getErrorCode"];
   saveCurrentPage: HostLogic["saveCurrentPage"];
@@ -91,12 +91,15 @@ export type GlobalUILinks = {
   clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
   collectReferencedSelectorsFromReferenceIds: GlobalUINoteReferencesController["collectReferencedSelectorsFromReferenceIds"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
+  createSaveContentBulkImportJobId: GlobalUIBulkImportProgressController["createSaveContentBulkImportJobId"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
+  ensureCreditsOrPromptUpgrade: GlobalUIEntitlementsController["ensureCreditsOrPromptUpgrade"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   executeSaveNoteToPageRequest: GlobalUINoteSaveRequestController["executeSaveNoteToPageRequest"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
   getContentProcessingSubscription: GlobalUIContentProcessingController["getContentProcessingSubscription"];
   getCurrentEntitlements: GlobalUIEntitlementsController["getCurrentEntitlements"];
+  getDashboardUrlImportController: GlobalUIUrlImportsController["getDashboardUrlImportController"];
   getRootReferencesFromContentReferences: GlobalUINotesLoadController["getRootReferencesFromContentReferences"];
   getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
   hasInFlightSourceContentSave: GlobalUINoteReferencesController["hasInFlightSourceContentSave"];
@@ -117,6 +120,7 @@ export type GlobalUILinks = {
   rollbackOptimisticNoteCache: GlobalUIOptimisticNotesController["rollbackOptimisticNoteCache"];
   savePage: GlobalUIPageSaveController["savePage"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
+  setEntitySaving: GlobalUIPageSaveController["setEntitySaving"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
   showOutOfCreditsOverlay: GlobalUIEntitlementsController["showOutOfCreditsOverlay"];
@@ -126,6 +130,8 @@ export type GlobalUILinks = {
   showUpgradeStatusOverlay: GlobalUIOverlayController["showUpgradeStatusOverlay"];
   showUpgradeSuccessOverlay: GlobalUIOverlayController["showUpgradeSuccessOverlay"];
   startCurrentUserBootBundle: GlobalUICurrentUserLoadController["startCurrentUserBootBundle"];
+  startOptimisticSaveContentBulkImportProgress: GlobalUIBulkImportProgressController["startOptimisticSaveContentBulkImportProgress"];
+  startSaveContentBulkImportProgress: GlobalUIBulkImportProgressController["startSaveContentBulkImportProgress"];
   stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];
   takeLibraryBootBundle: GlobalUICurrentUserLoadController["takeLibraryBootBundle"];
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];

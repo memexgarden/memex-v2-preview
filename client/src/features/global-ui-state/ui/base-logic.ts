@@ -1,5 +1,4 @@
 import { type PageNoteLoad } from "./page-note-load";
-import { DashboardUrlImportController } from "./dashboard-url-import-controller";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
@@ -32,7 +31,6 @@ import type {
   ContentEntity,
   ContentType,
   ImageContentEntity,
-  FailedUrlInboxEntry,
 } from "@app/common/features/page-interactions/types";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type { Logic } from "@app/common/features/core/logic/logic";
@@ -53,10 +51,7 @@ import {
   AutoTaggingGlobalLogicPlugin,
   type AutoTaggingGlobalLogicPluginState,
 } from "@/features/auto-tagging/logic-plugin";
-import {
-  detectContentType,
-  getContentIdForUrl,
-} from "@app/common/features/page-interactions/utils";
+import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
 import type { IconKeys, IconSource } from "@/features/icons/types";
 import {
   HighlightAnchoringGlobalLogicPlugin,
@@ -330,8 +325,6 @@ export abstract class BaseGlobalUILogic<
     ensureValidContext: (...args) => this.ensureValidContext(...args),
     executeTask: (name, task) =>
       this.executeTask(name as TaskName<State>, task),
-    getDashboardUrlImportController: (...args) =>
-      this.getDashboardUrlImportController(...args),
     shouldSubscribeToContentChanges: (...args) =>
       this.shouldSubscribeToContentChanges(...args),
     getErrorCode: (...args) => this.getErrorCode(...args),
@@ -405,6 +398,14 @@ export abstract class BaseGlobalUILogic<
   readonly saveNoteToPage = this.parts.annotationSaveQueue.saveNoteToPage;
   readonly setNotePrivate = this.parts.noteActions.setNotePrivate;
   readonly deleteAnnotation = this.parts.noteActions.deleteAnnotation;
+  readonly setPendingSearchEntry = this.parts.urlImports.setPendingSearchEntry;
+  readonly removePendingSearchEntry =
+    this.parts.urlImports.removePendingSearchEntry;
+  readonly importDashboardUrls = this.parts.urlImports.importDashboardUrls;
+  readonly removePendingUrlImportByFailedInboxId =
+    this.parts.urlImports.removePendingUrlImportByFailedInboxId;
+  readonly getPendingUrlImportTrigger =
+    this.parts.urlImports.getPendingUrlImportTrigger;
   readonly loadUnsavedAnnotationSavesFromLocalStorage =
     this.parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage;
   readonly retryUnsavedAnnotationSaves =
@@ -481,57 +482,6 @@ export abstract class BaseGlobalUILogic<
   > = {};
   private activeBlockingProcesses = 0;
   protected transientState: Record<string, unknown> = {};
-  private dashboardUrlImportControllerInstance: DashboardUrlImportController | null =
-    null;
-
-  private getDashboardUrlImportController(): DashboardUrlImportController {
-    if (!this.dashboardUrlImportControllerInstance) {
-      this.dashboardUrlImportControllerInstance =
-        new DashboardUrlImportController({
-          bgModules: this.deps.bgModules,
-          getSignal: () => this.signal,
-          getCachedContentEntity: (id) => this.state.contentEntities[id],
-          addContentEntitiesToCache: (entities) =>
-            this.addContentEntitiesToCache(entities),
-          setPendingSearchEntry: (id, entry) =>
-            this.setPendingSearchEntry(id, entry),
-          removePendingSearchEntry: (id) => this.removePendingSearchEntry(id),
-          setEntitySaving: (entityId, saving) =>
-            this.parts.pageSave.setEntitySaving(entityId, saving),
-          loadAutoTaggingRules: () =>
-            this.plugins.autoTagging.loadRulesIntoCache(),
-          ensureTagEntitiesLoaded: (tagIds) =>
-            this.plugins.tags.ensureTagEntitiesLoaded(tagIds),
-          emitSharedEvent: (event) => this.emitSharedEvent(event),
-          createBulkImportJobId: (trigger) =>
-            this.parts.bulkImport.createSaveContentBulkImportJobId(trigger),
-          startOptimisticBulkImportProgress: (params) =>
-            this.parts.bulkImport.startOptimisticSaveContentBulkImportProgress(
-              params,
-            ),
-          startBulkImportProgress: (params) =>
-            this.parts.bulkImport.startSaveContentBulkImportProgress(params),
-          removeCancelledBulkImportProgress: (jobId) => {
-            const progress = this.state.saveContentBulkImportProgress;
-            if (!jobId || !progress) return;
-            const jobs = progress.jobs.filter((job) => job.id !== jobId);
-            this.setSharedState({
-              saveContentBulkImportProgress: jobs.length ? { jobs } : null,
-            });
-            this.parts.bulkImportCache.persistSaveContentBulkImportProgressCache();
-          },
-          ensureCreditsOrPromptUpgrade: (params) =>
-            this.ensureCreditsOrPromptUpgrade(params),
-          showOutOfCreditsOverlay: () =>
-            this.parts.entitlements.showOutOfCreditsOverlay(),
-          reportProcessingError: (error, step) =>
-            this.reportContentProcessingError(error, step),
-          recordUrlImportFailure: (params) =>
-            this.recordDashboardUrlImportFailure(params),
-        });
-    }
-    return this.dashboardUrlImportControllerInstance;
-  }
   private askAiDebugPreference = false;
 
   private normalizeThemePreference(
@@ -658,71 +608,6 @@ export abstract class BaseGlobalUILogic<
 
   protected runContentEntitySaveProcess =
     this.parts.pageSave.runContentEntitySaveProcess;
-
-  setPendingSearchEntry(id: string, entry: PendingSearchEntry): void {
-    this.setSharedState({
-      pendingSearchEntries: {
-        ...this.state.pendingSearchEntries,
-        [id]: entry,
-      },
-    });
-  }
-
-  removePendingSearchEntry(id: string): void {
-    if (!(id in this.state.pendingSearchEntries)) {
-      return;
-    }
-
-    const nextEntries = { ...this.state.pendingSearchEntries };
-    delete nextEntries[id];
-
-    this.setSharedState({
-      pendingSearchEntries: nextEntries,
-    });
-  }
-
-  private async recordDashboardUrlImportFailure(params: {
-    url: string;
-    normalizedUrl: string;
-    source: FailedUrlInboxEntry["source"];
-    failureCode?: string;
-    failureMessage: string;
-    expectedUserId?: string;
-  }): Promise<FailedUrlInboxEntry> {
-    return this.deps.bgModules.pageInteractions.upsertFailedUrlInboxEntry({
-      url: params.url,
-      normalized_url: params.normalizedUrl,
-      content_type: detectContentType(params.url),
-      source: params.source,
-      failure_code: params.failureCode,
-      failure_message: params.failureMessage,
-      ...(params.expectedUserId !== undefined
-        ? { expectedUserId: params.expectedUserId }
-        : {}),
-    });
-  }
-
-  importDashboardUrls = async (
-    params: {
-      tagIds?: string[];
-      source?: FailedUrlInboxEntry["source"];
-      trigger?: SaveContentBulkImportProgressTrigger;
-    } & (
-      | { urls: [string]; expectedUserId?: string }
-      | { urls: string[]; expectedUserId?: undefined }
-    ),
-  ): Promise<void> =>
-    this.getDashboardUrlImportController().importDashboardUrls(params);
-
-  removePendingUrlImportByFailedInboxId(id: string): void {
-    this.getDashboardUrlImportController().removePendingByFailedInboxId(id);
-  }
-
-  getPendingUrlImportTrigger(
-    id: string,
-  ): SaveContentBulkImportProgressTrigger | undefined {
-    return this.getDashboardUrlImportController().getPendingTrigger(id);
-  }
 
   private getErrorCode(error: unknown): string | undefined {
     if (!error || typeof error !== "object") {
@@ -893,7 +778,7 @@ export abstract class BaseGlobalUILogic<
       this.parts.saveNotification.releaseFeedSaveRequest(requestId);
     }
     this.parts.bulkImport.stopSaveContentBulkImportPolling();
-    this.dashboardUrlImportControllerInstance?.clear();
+    this.parts.urlImports.dashboardUrlImportControllerInstance?.clear();
     for (const subscription of this.parts.contentProcessing.contentProcessingSubscriptions.values()) {
       if (subscription.retryId) {
         clearTimeout(subscription.retryId);
@@ -1081,7 +966,8 @@ export abstract class BaseGlobalUILogic<
     const cachedIds = uniqueIds.filter(
       (id) => this.state.contentEntities[id] != null,
     );
-    const urlImportController = this.getDashboardUrlImportController();
+    const urlImportController =
+      this.parts.urlImports.getDashboardUrlImportController();
     const unknownIds = urlImportController.hasRunningPendingImports()
       ? uniqueIds.filter((id) => this.state.contentEntities[id] == null)
       : [];
@@ -1426,7 +1312,7 @@ export abstract class BaseGlobalUILogic<
   }
 
   clearWebsiteAuthentication(): void {
-    this.dashboardUrlImportControllerInstance?.clear();
+    this.parts.urlImports.dashboardUrlImportControllerInstance?.clear();
     this.setSharedState({
       user: null,
       hasAuthSession: false,

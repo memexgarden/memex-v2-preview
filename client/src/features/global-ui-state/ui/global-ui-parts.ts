@@ -19,6 +19,7 @@ import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request
 import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
 import { GlobalUINoteActionsController } from "./global-ui-note-actions-controller";
 import { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
+import { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -42,6 +43,7 @@ export type GlobalUIParts = {
   annotationSaveQueue: GlobalUIAnnotationSaveQueueController;
   noteActions: GlobalUINoteActionsController;
   backgroundListeners: GlobalUIBackgroundListenersController;
+  urlImports: GlobalUIUrlImportsController;
 };
 
 /**
@@ -77,8 +79,12 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.noteReferences.collectReferencedSelectorsFromReferenceIds(...args),
     confirmCachedUserSession: (...args) =>
       parts.currentUserLoad.confirmCachedUserSession(...args),
+    createSaveContentBulkImportJobId: (...args) =>
+      parts.bulkImport.createSaveContentBulkImportJobId(...args),
     decrementInFlightSourceContentSave: (...args) =>
       parts.noteReferences.decrementInFlightSourceContentSave(...args),
+    ensureCreditsOrPromptUpgrade: (...args) =>
+      parts.entitlements.ensureCreditsOrPromptUpgrade(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
     executeSaveNoteToPageRequest: (...args) =>
@@ -88,6 +94,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentProcessing.getContentProcessingSubscription(...args),
     getCurrentEntitlements: (...args) =>
       parts.entitlements.getCurrentEntitlements(...args),
+    getDashboardUrlImportController: (...args) =>
+      parts.urlImports.getDashboardUrlImportController(...args),
     getRootReferencesFromContentReferences: (...args) =>
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
     getSavedEntityForUnsavedReference: (...args) =>
@@ -127,6 +135,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     savePage: (...args) => parts.pageSave.savePage(...args),
     setCurrentUserPublicProfileHydratedUserId: (...args) =>
       parts.publicProfiles.setCurrentUserPublicProfileHydratedUserId(...args),
+    setEntitySaving: (...args) => parts.pageSave.setEntitySaving(...args),
     setSaveContentBulkImportPollState: (...args) =>
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
     showFullScreenOverlay: (...args) =>
@@ -145,6 +154,10 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.overlays.showUpgradeSuccessOverlay(...args),
     startCurrentUserBootBundle: (...args) =>
       parts.currentUserLoad.startCurrentUserBootBundle(...args),
+    startOptimisticSaveContentBulkImportProgress: (...args) =>
+      parts.bulkImport.startOptimisticSaveContentBulkImportProgress(...args),
+    startSaveContentBulkImportProgress: (...args) =>
+      parts.bulkImport.startSaveContentBulkImportProgress(...args),
     stopSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.stopSaveContentBulkImportPolling(...args),
     takeLibraryBootBundle: (...args) =>
@@ -178,6 +191,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     annotationSaveQueue: new GlobalUIAnnotationSaveQueueController(deps),
     noteActions: new GlobalUINoteActionsController(deps),
     backgroundListeners: new GlobalUIBackgroundListenersController(deps),
+    urlImports: new GlobalUIUrlImportsController(deps),
   };
   return parts;
 }
