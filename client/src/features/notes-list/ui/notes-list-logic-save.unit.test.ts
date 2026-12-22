@@ -352,6 +352,38 @@ describe("NotesListLogic notes export", () => {
     expect(logic.state.isExportCopied).toBe(false);
   });
 
+  it("shows the copy feedback of a second export for its full time", async () => {
+    const { logic } = await setupNotesListLogicTest();
+    vi.useFakeTimers();
+
+    await logic.exportVisibleNotes("markdown", notes);
+    vi.advanceTimersByTime(2000);
+    await logic.exportVisibleNotes("markdown", notes);
+    vi.advanceTimersByTime(600);
+
+    expect(logic.state.isExportCopied).toBe(true);
+    vi.advanceTimersByTime(1900);
+    expect(logic.state.isExportCopied).toBe(false);
+  });
+
+  it("copies the parent page of a note before its text", async () => {
+    const { logic, clipboard } = await setupNotesListLogicTest({
+      globalState: {
+        user: { id: "user-1" },
+        contentEntities: { "page-1": buildPageEntity("page-1") },
+        referencesByContentEntityId: {
+          "note-1": { contentEntityIds: [{ id: "page-1" }] },
+        },
+      },
+    });
+
+    await logic.exportVisibleNotes("markdown", notes.slice(0, 1));
+
+    expect(clipboard.copyText.mock.calls).toEqual([
+      ["Article page-1\nhttps://en.wikipedia.org/wiki/page-1\nFirst"],
+    ]);
+  });
+
   it("copies the notes as HTML or as rich text", async () => {
     const { logic, clipboard } = await setupNotesListLogicTest();
 
