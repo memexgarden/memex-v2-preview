@@ -333,6 +333,45 @@ describe("SettingsGlobalLogicPlugin loads", () => {
     });
   });
 
+  it("keeps the loaded model lists but reports no failed list after cleanup", async () => {
+    const stored = defaultSettings();
+    stored.aiChat.config.aiProviderConnections = [
+      connectionSummary("c1"),
+      connectionSummary("c2"),
+    ];
+    const { plugin, deps } = createSettingsPlugin({
+      user: { id: "user-1", settings: stored },
+    });
+    await plugin.initialize();
+    await plugin.loadSettings();
+    const failure = new Error("models failed");
+    deps.aiExecutions.listConnectionModels.mockImplementation(
+      async (connectionId: string) => {
+        if (connectionId === "c2") throw failure;
+        return [{ id: "m-a", name: "Alpha" }];
+      },
+    );
+    const save = Promise.withResolvers<void>();
+    deps.settings.updateSettings.mockImplementationOnce(async (settings) => {
+      await save.promise;
+      return settings;
+    });
+
+    const load = plugin.loadMissingProviderRuntimeModels();
+    await vi.waitFor(() =>
+      expect(deps.settings.updateSettings).toHaveBeenCalledTimes(1),
+    );
+    const cleanup = plugin.cleanup();
+    save.resolve();
+
+    await expect(load).rejects.toBe(failure);
+    await cleanup;
+    expect(
+      Object.keys(lastSaved(deps).aiChat.config.providerRuntime.connections),
+    ).toEqual(["c1"]);
+    expect(deps.errorHandling.events.emitDetached).not.toHaveBeenCalled();
+  });
+
   it("loads the X sync status", async () => {
     const { plugin, deps, setUser } = createSettingsPlugin();
     await plugin.initialize();

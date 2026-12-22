@@ -112,15 +112,17 @@ export async function loadMissingProviderRuntimeModels({
       },
     });
   }
-  for (const error of errors) {
-    deps.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "load-provider-runtime-models",
-        errorClass: "yellow",
-      },
-    });
+  if (!signal.aborted) {
+    for (const error of errors) {
+      deps.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "load-provider-runtime-models",
+          errorClass: "yellow",
+        },
+      });
+    }
   }
   if (errors.length > 0) throw errors[0];
 }
