@@ -621,8 +621,7 @@
         "client/touchpoints/sdk/**",
         "client/touchpoints/self-hosting/**",
         "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-        "**/{__tests__,tests,testing}/**",
-        "**/services/test.{ts,tsx}"
+        "**/{__tests__,tests,testing}/**"
       ],
       "rules": {
         "memex-logic/no-legacy-logic-api": "error",
@@ -641,9 +640,7 @@
         "client/touchpoints/sdk/**",
         "client/touchpoints/self-hosting/**",
         "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
-        "**/{__tests__,tests,testing}/**",
-        "**/services/test.{ts,tsx}",
-        "**/services/**/tests.{ts,tsx}"
+        "**/{__tests__,tests,testing}/**"
       ],
       "rules": {
         "stack/no-effect-runner": "error"
@@ -659,8 +656,7 @@
         "client/touchpoints/self-hosting/**",
         "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
         "**/{__tests__,tests,testing}/**",
-        "**/services/test.{ts,tsx}",
-        "common/src/features/core/**",
+        "common/src/features/core/logic/**",
         "client/src/features/core/logic/**",
         "client/touchpoints/mobile/src/features/core/logic/use-native-logic.ts"
       ],
@@ -679,7 +675,6 @@
         "client/touchpoints/self-hosting/**",
         "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
         "**/{__tests__,tests,testing}/**",
-        "**/services/test.{ts,tsx}",
         "client/src/features/core/logic/observe-resize.ts",
         "client/src/features/core/ui/{coss,registry,project-registry,vendor}/**"
       ],
@@ -698,7 +693,6 @@
         "client/touchpoints/self-hosting/**",
         "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
         "**/{__tests__,tests,testing}/**",
-        "**/services/test.{ts,tsx}",
         "client/{src,touchpoints/mobile/src}/features/core/logic/**"
       ],
       "rules": {
@@ -717,7 +711,6 @@
         "client/touchpoints/self-hosting/**",
         "**/*.{test,tests,spec}.{js,mjs,cjs,ts,jsx,tsx}",
         "**/{__tests__,tests,testing}/**",
-        "**/services/test.{ts,tsx}",
         "client/touchpoints/mobile/**"
       ],
       "rules": {
@@ -871,9 +864,10 @@
       }
     },
     {
-      "files": [
-        "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
-        "client/src/features/icons/{icon,provider}.tsx"
+      "files": ["client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}"],
+      "excludeFiles": [
+        "client/src/features/core/ui/components/{context-sidebar,contextual-actions,copy-button,date-time-picker,feature-flag,full-screen-overlay,inline-error-box,lazy-emoji-picker,profile-card,resource-picker,result-card-frame,search-select-overlay,shared-composer,transcript-display,view-options-list}/**",
+        "client/src/features/core/ui/components/theme-preference-switch.tsx"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -1002,11 +996,10 @@
       }
     },
     {
-      "files": [
-        "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
-        "client/src/features/icons/{icon,provider}.tsx"
-      ],
+      "files": ["client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}"],
       "excludeFiles": [
+        "client/src/features/core/ui/components/{context-sidebar,contextual-actions,copy-button,date-time-picker,feature-flag,full-screen-overlay,inline-error-box,lazy-emoji-picker,profile-card,resource-picker,result-card-frame,search-select-overlay,shared-composer,transcript-display,view-options-list}/**",
+        "client/src/features/core/ui/components/theme-preference-switch.tsx",
         "client/src/features/core/ui/components/{responsive-menu,responsive-select}/**",
         "client/src/features/help/ui/memex-menu-overlay.tsx",
         "client/touchpoints/web/website/features/landing-page-chrome/ui/index.tsx",
@@ -1097,9 +1090,10 @@
       }
     },
     {
-      "files": [
-        "client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}",
-        "client/src/features/icons/{icon,provider}.tsx"
+      "files": ["client/src/features/core/ui/components/**/*.{js,jsx,ts,tsx}"],
+      "excludeFiles": [
+        "client/src/features/core/ui/components/{context-sidebar,contextual-actions,copy-button,date-time-picker,feature-flag,full-screen-overlay,inline-error-box,lazy-emoji-picker,profile-card,resource-picker,result-card-frame,search-select-overlay,shared-composer,transcript-display,view-options-list}/**",
+        "client/src/features/core/ui/components/theme-preference-switch.tsx"
       ],
       "rules": {
         "memex-ui/no-native-control": "off",
