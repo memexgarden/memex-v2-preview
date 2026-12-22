@@ -38,6 +38,13 @@ import {
   loadNotesNamedEntitiesForInputs,
   type NotesNamedEntitiesLoadCore,
 } from "./ui/notes-list-named-entities-load";
+import {
+  markNotesRenderModelRevealedIn,
+  type NotesRenderModelKeys,
+  type NotesRenderModelRevealCore,
+  type NotesRenderModelRevealParams,
+  syncNotesRenderModelReveal,
+} from "./ui/notes-list-render-model-reveal";
 const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
 
 export type NotesListViewLogicDependencies = {
@@ -67,9 +74,16 @@ export class NotesListViewLogic extends Logic<
   private unobserveHeaderResize: (() => void) | null = null;
   private autoFocusedNewNoteEditorKey: string | null = null;
   private lastNotifiedSourceContextKey: string | null = null;
-  private revealedNotesRenderModelKeys = new Set<string>();
-  /** The selection whose notes show now, whatever their load state. */
-  private shownNotesRenderKey: string | null = null;
+  /** What the notes render model reveal in `ui/` reads and writes through. */
+  private readonly renderModel: NotesRenderModelRevealCore = {
+    reveal: {
+      shownNotesRenderKey: null,
+      revealedNotesRenderModelKeys: new Set<string>(),
+    },
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+  };
   /** What the named entity load in `ui/` reads and writes through. */
   private readonly namedEntities: NotesNamedEntitiesLoadCore = {
     bgModules: this.deps.bgModules,
@@ -264,73 +278,11 @@ export class NotesListViewLogic extends Logic<
     });
   };
 
-  syncNotesRenderModel = (params: {
-    notesRenderModelKey: string;
-    notesRenderKey: string;
-  }): (() => void) => {
-    const { notesRenderModelKey, notesRenderKey } = params;
-    // Notes that already show stay when only their load state changes, so
-    // the list does not fall back to its loading state.
-    const showsSameNotes =
-      this.state.notesRenderModelReadyKey != null &&
-      this.shownNotesRenderKey === notesRenderKey;
-    if (
-      showsSameNotes ||
-      this.revealedNotesRenderModelKeys.has(notesRenderModelKey)
-    ) {
-      this.showNotesRenderModel(params);
-      return () => undefined;
-    }
+  syncNotesRenderModel = (params: NotesRenderModelKeys): (() => void) =>
+    syncNotesRenderModelReveal(this.renderModel, params);
 
-    this.shownNotesRenderKey = null;
-    this.setState({ notesRenderModelReadyKey: null });
-    const browserWindow = this.currentInputs.browserWindow;
-    if (!browserWindow) {
-      return () => undefined;
-    }
-    if (typeof browserWindow.requestAnimationFrame === "function") {
-      const frameId = browserWindow.requestAnimationFrame(() => {
-        this.showNotesRenderModel(params);
-      });
-      return () => browserWindow.cancelAnimationFrame(frameId);
-    }
-    const timeoutId = browserWindow.setTimeout(() => {
-      this.showNotesRenderModel(params);
-    }, 0);
-    return () => browserWindow.clearTimeout(timeoutId);
-  };
-
-  private showNotesRenderModel(params: {
-    notesRenderModelKey: string;
-    notesRenderKey: string;
-  }): void {
-    this.shownNotesRenderKey = params.notesRenderKey;
-    this.setState({ notesRenderModelReadyKey: params.notesRenderModelKey });
-  }
-
-  markNotesRenderModelRevealed = (params: {
-    isNotesRenderModelReady: boolean;
-    notesRenderModelKey: string;
-    notesLoadState: string | undefined;
-    selectedNotesSourceLoadIntentKey: string;
-  }): void => {
-    if (
-      !params.isNotesRenderModelReady ||
-      (params.notesLoadState !== "success" && params.notesLoadState !== "error")
-    ) {
-      return;
-    }
-    if (
-      this.state.lastRevealedNotesSourceLoadIntentKey !==
-      params.selectedNotesSourceLoadIntentKey
-    ) {
-      this.setState({
-        lastRevealedNotesSourceLoadIntentKey:
-          params.selectedNotesSourceLoadIntentKey,
-      });
-    }
-    this.revealedNotesRenderModelKeys.add(params.notesRenderModelKey);
-  };
+  markNotesRenderModelRevealed = (params: NotesRenderModelRevealParams): void =>
+    markNotesRenderModelRevealedIn(this.renderModel, params);
 
   getNotesContentEntitySetUpdateMode = (params: {
     noteCount: number;
