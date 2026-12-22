@@ -204,7 +204,10 @@ async function runProviderRuntimeChat(
     sourcePreparation.sources,
     sourcePreparation.annotations,
   );
-  if (!ensureSessionActiveOrThrowStop(ctx, session)) {
+  if (
+    !ensureSessionActiveOrThrowStop(ctx, session) ||
+    ctx.getSignal().aborted
+  ) {
     return;
   }
   const executionId = generateUUID();
