@@ -1,5 +1,3 @@
-import { PageTheme } from "./detect-light-dark";
-
 // HSL color conversion utilities for neon effect
 export function rgbToHsl(
   r: number,
@@ -70,37 +68,6 @@ export function hslToRgb(
   return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
 }
 
-export function getContrastColor(
-  colorValue: string,
-  pageTheme: PageTheme,
-): string {
-  const rgb = parseRgb(colorValue);
-  if (!rgb) {
-    return getComputedStyle(document.documentElement)
-      .getPropertyValue("--foreground")
-      .trim();
-  }
-
-  const { r, g, b } = rgb;
-  const shouldDarken = pageTheme === "light";
-
-  if (shouldDarken) {
-    // Darken by reducing each component by 30% for better contrast on light pages
-    const darkerR = Math.max(0, Math.floor(r * 0.7));
-    const darkerG = Math.max(0, Math.floor(g * 0.7));
-    const darkerB = Math.max(0, Math.floor(b * 0.7));
-    return `rgb(${darkerR}, ${darkerG}, ${darkerB})`;
-  } else {
-    // Create a neon bright version for dark pages by significantly increasing brightness and saturation
-    const [h, s, l] = rgbToHsl(r, g, b);
-    // Clamp lightness to 80% through 100% and saturation to 90% through 100%.
-    const brightL = Math.min(100, Math.max(80, l + 40));
-    const brightS = Math.min(100, Math.max(90, s + 20));
-    const [brightR, brightG, brightB] = hslToRgb(h, brightS, brightL);
-    return `rgb(${brightR}, ${brightG}, ${brightB})`;
-  }
-}
-
 export function parseRgb(
   colorValue: string,
 ): { r: number; g: number; b: number } | null {
@@ -156,7 +123,7 @@ export function parseRgb(
   return null;
 }
 
-export function getLuminance(r: number, g: number, b: number): number {
+function getLuminance(r: number, g: number, b: number): number {
   const a = [r, g, b].map((v) => {
     v /= 255;
     return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);

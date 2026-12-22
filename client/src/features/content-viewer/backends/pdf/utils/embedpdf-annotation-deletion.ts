@@ -5,16 +5,11 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type {
-  EmbedPdfAnnotationSelectionReader,
   PdfRendererContext,
   PdfRendererRef,
   PendingEmbedPdfTextMarkupRecolor,
 } from "./pdf-renderer-types";
-import {
-  getMemexPdfSelectorTarget,
-  getPdfAnnotationSelectorId,
-  getSelectedMemexPdfSelectorIds,
-} from "./embedpdf-selector-ids";
+import { getMemexPdfSelectorTarget } from "./embedpdf-selector-ids";
 import { reportPdfViewerError } from "./pdf-viewer-error-report";
 
 type PdfSelectorDeletionContext = {
@@ -46,51 +41,6 @@ function removePdfSelectorFromViewerState(params: {
   selectorId: string;
 }): void {
   params.context.globalLogic.removeViewerSelectorFromCache(params.selectorId);
-}
-
-export async function deleteSelectedMemexPdfSelectors(params: {
-  annotation: EmbedPdfAnnotationSelectionReader;
-  documentId: string;
-  context: PdfSelectorDeletionContext;
-}): Promise<boolean> {
-  const selectorIds = getSelectedMemexPdfSelectorIds({
-    annotation: params.annotation,
-    contentEntities: {
-      ...params.context.globalLogic.state.contentEntities,
-      ...params.context.globalLogic.state.contentEntities,
-    },
-  });
-  if (selectorIds.length === 0) {
-    return false;
-  }
-
-  const selectorIdSet = new Set(selectorIds);
-  const annotationsToDelete = params.annotation
-    .getAnnotations()
-    .filter((annotation) =>
-      selectorIdSet.has(getPdfAnnotationSelectorId(annotation.object)),
-    )
-    .map((annotation) => ({
-      pageIndex: annotation.object.pageIndex,
-      id: annotation.object.id,
-    }));
-
-  if (annotationsToDelete.length > 0) {
-    params.annotation.deleteAnnotations(annotationsToDelete, params.documentId);
-  }
-
-  for (const selectorId of selectorIds) {
-    removePdfSelectorFromViewerState({
-      context: params.context,
-      selectorId,
-    });
-    await params.context.bgModules.pageInteractions.deleteSelector({
-      selectorContentId: selectorId,
-    });
-  }
-
-  params.context.events.emitDetached({ type: "rerenderHighlights" });
-  return true;
 }
 
 /**

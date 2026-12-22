@@ -25,19 +25,10 @@ export const pdfViewerBackend: ViewerBackend<
   resolveDocument: resolvePdfViewerDocument,
   DocumentRenderer: PdfDocumentRenderer,
 };
-
-export { PdfDocumentRenderer } from "./ui/renderer";
-export { resolvePdfViewerDocument, type PdfViewerDocument } from "./resolve";
-export {
-  createPdfDocumentPagePart,
-  type PdfDocumentPagePartDeps,
-} from "./page-part";
+export { type PdfViewerDocument } from "./resolve";
 export {
   PDF_EDIT_SHAPE_TOOLS,
   PDF_EDIT_TEXT_TOOLS,
-  PDF_NAVIGATE_TOOL,
   PdfToolsSheet,
-  type PdfEditToolConfig,
   type PdfToolsSheetColorOption,
-  type PdfToolsSheetProps,
 } from "./tools-sheet";

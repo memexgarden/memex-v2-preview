@@ -9,14 +9,12 @@ const LANDING_DEMO_WEB_CONTENT_IDS = new Set([
 ]);
 export const LANDING_DEMO_WEB_SOURCE_URL =
   "https://www.slatestarcodexabridged.com/Meditations-On-Moloch";
-export const LANDING_DEMO_YOUTUBE_CONTENT_IDS = new Set([
+const LANDING_DEMO_YOUTUBE_CONTENT_IDS = new Set([
   "8c1c50bc-9c32-5105-9782-fbde8d0db227",
   "aa8974e1-936a-5f44-a8f3-c4b5c9df5dc8",
 ]);
-export const LANDING_DEMO_YOUTUBE_CONTENT_ID =
-  "8c1c50bc-9c32-5105-9782-fbde8d0db227";
 export const LANDING_DEMO_YOUTUBE_VIDEO_ID = "jM-b5-uD6jU";
-export const LANDING_DEMO_YOUTUBE_SOURCE_URL = `https://www.youtube.com/watch?v=${LANDING_DEMO_YOUTUBE_VIDEO_ID}`;
+const LANDING_DEMO_YOUTUBE_SOURCE_URL = `https://www.youtube.com/watch?v=${LANDING_DEMO_YOUTUBE_VIDEO_ID}`;
 
 export function getStaticDemoWebViewerHtml(params: {
   contentId?: string | null;

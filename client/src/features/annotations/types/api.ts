@@ -1,45 +1,3 @@
-import type { ClientAnnotationData } from "./shared";
-
-/**
- * Type definitions for objects returned from the Hypothesis API.
- *
- * The canonical reference is the API documentation at
- * https://h.readthedocs.io/en/latest/api-reference/
- */
-
-/**
- * Metadata specifying how to call an API route.
- */
-export type RouteMetadata = {
-  /** HTTP method */
-  method: string;
-  /** URL template */
-  url: string;
-  /** Description of API route */
-  desc: string;
-};
-
-/** A nested map of API route name to route metadata. */
-export type RouteMap = { [key: string]: RouteMap | RouteMetadata };
-
-/**
- * Structure of the API index response (`/api`).
- */
-export type IndexResponse = {
-  links: RouteMap;
-};
-
-/**
- * Structure of the Hypothesis links response (`/api/links`).
- *
- * This is a map of link name (eg. "account.settings") to URL. The URL may
- * include ":"-prefixed placeholders/variables.
- */
-export type LinksResponse = Record<string, string>;
-
-/** A date and time in ISO format (eg. "2024-12-09T07:17:52+00:00") */
-export type ISODateTime = string;
-
 /**
  * Selector which indicates the time range within a video or audio file that
  * an annotation refers to.
@@ -89,7 +47,7 @@ export type RangeSelector = {
  * Selector which identifies the Content Document within an EPUB that an
  * annotation was made in.
  */
-export type EPUBContentSelector = {
+type EPUBContentSelector = {
   type: "EPUBContentSelector";
 
   /**
@@ -134,7 +92,7 @@ export type PageSelector = {
   label?: string;
 };
 
-export type RectShape = {
+type RectShape = {
   type: "rect";
   left: number;
   top: number;
@@ -142,13 +100,13 @@ export type RectShape = {
   right: number;
 };
 
-export type PointShape = {
+type PointShape = {
   type: "point";
   x: number;
   y: number;
 };
 
-export type Shape = RectShape | PointShape;
+type Shape = RectShape | PointShape;
 
 /**
  * Selector which identifies a region of the document defined by a shape.
@@ -217,9 +175,9 @@ export type ShapeSelector = {
   text?: string;
 };
 
-export type PdfPageCoordinateSpace = "pdf-page";
-export type PdfPageCoordinateOrigin = "top-left" | "bottom-left";
-export type PdfPageCoordinateUnits = "points";
+type PdfPageCoordinateSpace = "pdf-page";
+type PdfPageCoordinateOrigin = "top-left" | "bottom-left";
+type PdfPageCoordinateUnits = "points";
 
 export type PdfPagePoint = {
   x: number;
@@ -234,14 +192,14 @@ export type PdfPageRect = {
   };
 };
 
-export type PdfPageGeometryBase = {
+type PdfPageGeometryBase = {
   pageIndex: number;
   coordinateSpace: PdfPageCoordinateSpace;
   origin: PdfPageCoordinateOrigin;
   units: PdfPageCoordinateUnits;
 };
 
-export type PageTextPositionSelector = {
+type PageTextPositionSelector = {
   type: "PageTextPositionSelector";
   ranges: Array<{
     pageIndex: number;
@@ -326,260 +284,3 @@ export type Selector =
   | PageShapeSelector
   | InkSelector
   | PageObjectSelector;
-
-/**
- * An entry in the `target` field of an annotation which identifies the document
- * and region of the document that it refers to.
- */
-export type Target = {
-  /** URI of the document */
-  source: string;
-  /** Region of the document */
-  selector?: Selector[];
-  /** Text description of the selection, for when the selection itself is not text. */
-  description?: string;
-};
-
-export type UserInfo = {
-  display_name: string | null;
-};
-
-export type Mention = {
-  /** Current userid for the user that was mentioned */
-  userid: string;
-  /** Current username for the user that was mentioned */
-  username: string;
-  /** Current display name for the user that was mentioned */
-  display_name: string | null;
-  /** Link to the user profile, if applicable */
-  link: string | null;
-  /** The user description/bio */
-  description: string | null;
-  /** The date when the user joined, in ISO format */
-  joined: ISODateTime | null;
-
-  /**
-   * The userid at the moment the mention was created.
-   * If the user changes their username later, this can be used to match the
-   * right mention tag in the annotation text.
-   */
-  original_userid: string;
-};
-
-/**
- * Represents an annotation as returned by the h API.
- * API docs: https://h.readthedocs.io/en/latest/api-reference/#tag/annotations
- */
-export type APIAnnotationData = {
-  /**
-   * The server-assigned ID for the annotation. This is only set once the
-   * annotation has been saved to the backend.
-   */
-  id?: string;
-
-  references?: string[];
-  created: string;
-  flagged?: boolean;
-  group: string;
-  updated: string;
-  tags: string[];
-  text: string;
-  uri: string;
-  user: string;
-  hidden: boolean;
-
-  document: {
-    title: string;
-  };
-
-  permissions: {
-    read: string[];
-    update: string[];
-    delete: string[];
-  };
-
-  /**
-   * The document and region this annotation refers to.
-   *
-   * The Hypothesis API structure allows for multiple targets, but the h
-   * server only supports one target per annotation.
-   */
-  target: Target[];
-
-  moderation?: {
-    flagCount: number;
-  };
-
-  links: {
-    /**
-     * A "bouncer" URL that takes the user to see the annotation in context
-     */
-    incontext?: string;
-
-    /** URL to view the annotation by itself. */
-    html?: string;
-  };
-
-  user_info?: UserInfo;
-
-  /**
-   * An opaque object that contains metadata about the current context,
-   * provided by the embedder via the `annotationMetadata` config.
-   *
-   * The Hypothesis LMS app uses this field to attach information about the
-   * current assignment, course etc. to annotations.
-   */
-  metadata?: object;
-
-  /**
-   * List of unique users that were mentioned in the annotation text.
-   * This prop will be present only if `at_mentions` is enabled.
-   */
-  mentions?: Mention[];
-
-  /** The list of actions current user can perform over this annotation */
-  actions?: Array<"moderate" | string>;
-};
-
-/**
- * Augmented annotation including what's returned by `h` API + client-internal
- * properties
- */
-export type Annotation = ClientAnnotationData & APIAnnotationData;
-
-/**
- * An annotation which has been saved to the backend and assigned an ID.
- */
-export type SavedAnnotation = Annotation & { id: string };
-
-export type Profile = {
-  userid: string | null;
-  preferences: {
-    show_sidebar_tutorial?: boolean;
-  };
-  features: Record<string, boolean>;
-  user_info?: UserInfo;
-};
-
-export type GroupType = "private" | "restricted" | "open";
-
-export type Organization = {
-  name: string;
-  logo: string;
-  id: string;
-  default?: boolean;
-};
-
-export type GroupScopes = {
-  enforced: boolean;
-  uri_patterns: string[];
-};
-
-export type Group = {
-  /** The "pubid" of the group, unique per authority. */
-  id: string;
-  /** Fully-qualified ID with authority. */
-  groupid?: string;
-  type: GroupType;
-  /**
-   * Note: This field is nullable in the API, but we assign a default organization in the client.
-   */
-  organization: Organization;
-  scopes: GroupScopes | null;
-  links: {
-    html?: string;
-  };
-  pre_moderated: boolean;
-
-  // Properties not present on API objects, but added in the client.
-  logo: string;
-  isMember: boolean;
-  isScopedToUri: boolean;
-  name: string;
-  canLeave: boolean;
-};
-
-/**
- * All Groups have an `id`, which is a server-assigned identifier. This is the
- * primary field used to identify a Group.
- *
- * In some cases, specifically LMS, it is necessary for an outside service to
- * be able to specify its own identifier. This gets stored in the `groupid`
- * field of a Group. Only some Groups have a `groupid`.
- *
- * A `GroupIdentifier` accepts either form.
- */
-export type GroupIdentifier = NonNullable<Group["id"] | Group["groupid"]>;
-
-/**
- * Generic type for endpoints that return paginated lists of items.
- */
-export type PaginatedResponse<Item> = {
-  meta: {
-    page: {
-      total: number;
-    };
-  };
-  data: Item[];
-};
-
-export type GroupMember = {
-  authority: string;
-  userid: string;
-  username: string;
-  display_name: string | null;
-  roles: string[];
-  actions: string[];
-  created: string;
-  updated: string;
-};
-
-/**
- * Response to a GET /api/groups/{id}/members api call
- */
-export type GroupMembers = PaginatedResponse<GroupMember>;
-
-/**
- * Query parameters for an `/api/search` API call.
- *
- * This type currently includes params that we've actually used.
- *
- * See https://h.readthedocs.io/en/latest/api-reference/#tag/annotations/paths/~1search/get
- * for the complete list and usage of each.
- */
-export type SearchQuery = {
-  limit?: number;
-  uri?: string[];
-  group?: string;
-  order?: string;
-  references?: string;
-  search_after?: string;
-  sort?: string;
-  /** Undocument param that causes replies to be returned in a separate `replies` field. */
-  _separate_replies?: boolean;
-};
-
-/**
- * Response to an `/api/search` API call.
- *
- * See https://h.readthedocs.io/en/latest/api-reference/#tag/annotations/paths/~1search/get
- */
-export type SearchResponse = {
-  total: number;
-  rows: Annotation[];
-
-  /** Undocumented property that is populated if `_separate_replies` query param was specified. */
-  replies?: Annotation[];
-};
-
-/**
- * Body of request to moderate an annotation via `/api/annotation/{id}/moderation`
- */
-export type AnnotationModeration = {
-  /**
-   * The annotation's current updated time, used to check if the annotation has
-   * changed since it was loaded. If it has, the server will return a 409
-   * Conflict response.
-   */
-  annotation_updated: ISODateTime;
-};

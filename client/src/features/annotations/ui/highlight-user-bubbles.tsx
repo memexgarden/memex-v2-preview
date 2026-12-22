@@ -35,20 +35,6 @@ export type HighlightUserBubbleContext = Pick<
   Pick<Partial<ExtUIContextProviderProps>, "shadowRoot" | "uiCapabilities"> & {
     app: App;
   };
-export const getHighlightUserAvatarFallbackColor = (userId: string): string => {
-  void userId;
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue("--muted")
-    .trim();
-};
-export const getHighlightUserAvatarFallbackTextColor = (
-  userId: string,
-): string => {
-  void userId;
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue("--foreground")
-    .trim();
-};
 const getUserAvatarInitial = (user: HighlightHoverUser): string =>
   user.name?.trim().split(/\s+/)[0]?.charAt(0).toUpperCase() || "?";
 export type HighlightUserBubblesMountParams = {

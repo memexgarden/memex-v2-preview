@@ -164,7 +164,7 @@ function getAccessibleShadowRoot(
   }
 }
 
-export function findPdfViewerToolbarEnd(
+function findPdfViewerToolbarEnd(
   root: SearchRoot,
   chromeDomApi?: ShadowRootServiceInterface,
   diagnostics?: ProbeLogger,
@@ -221,7 +221,7 @@ export function findPdfViewerToolbarEnd(
   return null;
 }
 
-export function injectBrowserPdfViewerToolbarButton({
+function injectBrowserPdfViewerToolbarButton({
   doc = document,
   chromeDomApi,
   diagnostics,

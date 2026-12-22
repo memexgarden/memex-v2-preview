@@ -10,7 +10,7 @@ import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-
 import type { OptionsContextType } from "@/options-script/types";
 import type { ContentViewerFilesStorageInterface } from "./storage";
 
-export interface ViewerAdapterCapabilities {
+interface ViewerAdapterCapabilities {
   textHighlights: boolean;
   areaHighlights: boolean;
 }
@@ -116,12 +116,12 @@ export type PdfToolbarTool = {
   active: boolean;
 };
 
-export type PdfToolbarZoomPreset = {
+type PdfToolbarZoomPreset = {
   name: string;
   value: string | number;
 };
 
-export type PdfToolbarSearchState = {
+type PdfToolbarSearchState = {
   query: string;
   total: number;
   activeResultIndex: number;
@@ -133,12 +133,12 @@ export type PdfToolbarSearchState = {
   consecutive: boolean;
 };
 
-export type PdfToolbarPageSettingsState = {
+type PdfToolbarPageSettingsState = {
   spreadMode: "none" | "odd" | "even";
   scrollStrategy: "vertical" | "horizontal";
 };
 
-export type PdfToolbarHistoryState = {
+type PdfToolbarHistoryState = {
   canUndo: boolean;
   canRedo: boolean;
 };
@@ -202,13 +202,6 @@ export interface ViewerBackend<
   ): Promise<ViewerDocumentResolution<TEntity, TDocument>>;
   DocumentRenderer: ComponentType<ViewerBackendRenderProps<TEntity, TDocument>>;
 }
-
-export type ViewerAdapter<
-  TEntity extends ContentEntity = ContentEntity,
-  TDocument = unknown,
-  TPageInteractions extends object = PageInteractionsBackgroundRemoteInterface,
-  TServices extends object | undefined = undefined,
-> = ViewerBackend<TEntity, TDocument, TPageInteractions, TServices>;
 
 type ViewerBridgePluginKey =
   | "settings"

@@ -1,6 +1,6 @@
 const STORAGE_KEY = "memex:show-embedpdf-native-menu-bar";
 
-export class PdfNativeMenuPreferenceStorage {
+class PdfNativeMenuPreferenceStorage {
   constructor(private readonly localStorage: Storage) {}
 
   isEnabled(): boolean {

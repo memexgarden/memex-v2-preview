@@ -5,10 +5,10 @@ const STORAGE_KEY = "memex:reader-notes-width";
  * skeleton and the reader page lay out the column with it before the sidebar
  * loads, so the column keeps one width for every document type.
  */
-export const READER_NOTES_WIDTH_CSS_VAR = "--memex-reader-notes-width";
-export const READER_NOTES_MIN_WIDTH = 410;
+const READER_NOTES_WIDTH_CSS_VAR = "--memex-reader-notes-width";
+const READER_NOTES_MIN_WIDTH = 410;
 export const READER_NOTES_DEFAULT_WIDTH = 410;
-export const READER_NOTES_MAX_WIDTH = 720;
+const READER_NOTES_MAX_WIDTH = 720;
 
 export function getReaderNotesMaxWidth(viewportWidth: number): number {
   return Math.max(
@@ -17,10 +17,7 @@ export function getReaderNotesMaxWidth(viewportWidth: number): number {
   );
 }
 
-export function clampReaderNotesWidth(
-  width: number,
-  viewportWidth: number,
-): number {
+function clampReaderNotesWidth(width: number, viewportWidth: number): number {
   if (!Number.isFinite(width)) {
     return READER_NOTES_DEFAULT_WIDTH;
   }
@@ -31,7 +28,7 @@ export function clampReaderNotesWidth(
   );
 }
 
-export class ReaderNotesWidthStorage {
+class ReaderNotesWidthStorage {
   constructor(private readonly localStorage: Storage) {}
 
   read(): number | null {

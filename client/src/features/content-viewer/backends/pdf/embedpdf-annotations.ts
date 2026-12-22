@@ -10,23 +10,19 @@ import {
   type PdfAnnotationObject,
   type PdfHighlightAnnoObject,
   type Rect,
-  type SearchResult,
 } from "@embedpdf/models";
 import type {
   InkSelector,
   PageObjectSelector,
   PageSelector,
   PageShapeSelector,
-  PageTextPositionSelector,
   PdfPagePoint,
   PdfPageRect,
   Selector,
   ShapeSelector,
-  TextPositionSelector,
   TextQuoteSelector,
   TextRegionSelector,
 } from "@/features/annotations/types/api";
-import { mapUserTextSelectorContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import type {
   DrawingSelectorEntity,
   ImageSelectorEntity,
@@ -34,8 +30,6 @@ import type {
   SelectorEntity,
   TextSelectorEntity,
 } from "@app/common/features/page-interactions/types";
-
-const PDF_SEARCH_QUERY_MAX_LENGTH = 300;
 export const PDF_PAGE_COORDINATE_SYSTEM = {
   coordinateSpace: "pdf-page",
   origin: "top-left",
@@ -45,15 +39,15 @@ const PDF_PRINT_FLAGS: PdfAnnotationFlagName[] = ["print"];
 const PDF_TEXT_MARKUP_OPACITY = 1;
 const PDF_SHAPE_STROKE_OPACITY = 1;
 const PDF_INK_OPACITY = 1;
-export const PDF_INK_HIGHLIGHTER_OPACITY = 0.35;
+const PDF_INK_HIGHLIGHTER_OPACITY = 0.35;
 
-export type EmbedPdfFormattedSelection = {
+type EmbedPdfFormattedSelection = {
   pageIndex: number;
   rect: Rect;
   segmentRects: Rect[];
 };
 
-export type EmbedPdfSelectionDocumentState = {
+type EmbedPdfSelectionDocumentState = {
   selection: {
     start: { page: number; index: number };
     end: { page: number; index: number };
@@ -73,7 +67,7 @@ export type EmbedPdfTextSelectionData = {
 export type NativePdfAnnotationKind =
   "highlight" | "underline" | "strikeout" | "squiggly";
 
-export type NativePdfAnnotationStyle = {
+type NativePdfAnnotationStyle = {
   selectorId: string;
   colorValue: string;
   annotationKind?: NativePdfAnnotationKind;
@@ -108,12 +102,6 @@ function isTextRegionSelector(
   descriptor: Selector,
 ): descriptor is TextRegionSelector {
   return descriptor.type === "TextRegionSelector";
-}
-
-function isPageTextPositionSelector(
-  descriptor: Selector,
-): descriptor is PageTextPositionSelector {
-  return descriptor.type === "PageTextPositionSelector";
 }
 
 function isPageShapeSelector(
@@ -283,73 +271,12 @@ function getRenderablePdfSelectorDescriptors(
   ];
 }
 
-export function getMemexPdfTextSelectorQuote(
-  selector: TextSelectorEntity,
-): string {
+function getMemexPdfTextSelectorQuote(selector: TextSelectorEntity): string {
   const quoteSelector = getMemexSelectorDescriptors(selector).find(
     (descriptor): descriptor is TextQuoteSelector =>
       descriptor.type === "TextQuoteSelector",
   );
   return quoteSelector?.exact?.trim() || selector.quote?.trim() || "";
-}
-
-export function getMemexPdfTextSelectorPageIndex(
-  selector: TextSelectorEntity,
-): number | null {
-  const descriptors = getMemexSelectorDescriptors(selector);
-  const pageSelector = descriptors.find(
-    (descriptor): descriptor is PageSelector =>
-      descriptor.type === "PageSelector" &&
-      typeof descriptor.index === "number",
-  );
-  if (pageSelector) {
-    return pageSelector.index;
-  }
-
-  const textRegionSelector = descriptors.find(isTextRegionSelector);
-  const textRegion = textRegionSelector?.regions.find(
-    (region) => typeof region.pageIndex === "number",
-  );
-  if (textRegion) {
-    return textRegion.pageIndex;
-  }
-
-  return typeof selector.page_number === "number"
-    ? selector.page_number - 1
-    : null;
-}
-
-export function getMemexPdfTextSelectorPositionRange(
-  selector: TextSelectorEntity,
-): { start?: number; end?: number } {
-  const descriptors = getMemexSelectorDescriptors(selector);
-  const pageIndex = getMemexPdfTextSelectorPageIndex(selector);
-  const pagePositionSelector = descriptors.find(isPageTextPositionSelector);
-  const pagePositionRange = pagePositionSelector?.ranges.find(
-    (range) => pageIndex == null || range.pageIndex === pageIndex,
-  );
-  if (pagePositionRange) {
-    return {
-      start: pagePositionRange.start,
-      end: pagePositionRange.end,
-    };
-  }
-
-  const positionSelector = descriptors.find(
-    (descriptor): descriptor is TextPositionSelector =>
-      descriptor.type === "TextPositionSelector",
-  );
-
-  return {
-    start:
-      typeof positionSelector?.start === "number"
-        ? positionSelector.start
-        : selector.start,
-    end:
-      typeof positionSelector?.end === "number"
-        ? positionSelector.end
-        : selector.end,
-  };
 }
 
 export function normalizePdfSearchQuery(value: string): string {
@@ -360,37 +287,6 @@ export function normalizePdfSearchQuery(value: string): string {
     .trim();
 }
 
-function trimPdfSearchQuery(value: string): string {
-  return value.length > PDF_SEARCH_QUERY_MAX_LENGTH
-    ? value.slice(0, PDF_SEARCH_QUERY_MAX_LENGTH).trim()
-    : value;
-}
-
-export function getMemexPdfTextSelectorSearchQueries(
-  selector: TextSelectorEntity,
-): string[] {
-  const quote = getMemexPdfTextSelectorQuote(selector);
-  if (!quote) {
-    return [];
-  }
-
-  const normalizedQuote = normalizePdfSearchQuery(quote);
-  const lineQueries = quote
-    .split(/[\r\n]+/)
-    .map(normalizePdfSearchQuery)
-    .filter((line) => line.length >= 12)
-    .sort((a, b) => b.length - a.length);
-
-  return [
-    trimPdfSearchQuery(quote.trim()),
-    trimPdfSearchQuery(normalizedQuote),
-    ...lineQueries.map(trimPdfSearchQuery),
-  ].filter(
-    (query, index, queries) =>
-      query.length > 0 && queries.indexOf(query) === index,
-  );
-}
-
 export function getPdfExternalId(entity: PdfContentEntity): string {
   return (
     entity.external_id ??
@@ -398,116 +294,6 @@ export function getPdfExternalId(entity: PdfContentEntity): string {
     entity.url ??
     entity.id
   );
-}
-
-export function getSinglePageSelectionOffsets(
-  data: EmbedPdfTextSelectionData,
-): { pageIndex?: number; start?: number; end?: number } {
-  const selection = data.selectionState.selection;
-  if (!selection || selection.start.page !== selection.end.page) {
-    return {};
-  }
-
-  const slice = data.selectionState.slices[selection.start.page];
-  if (!slice) {
-    return {};
-  }
-
-  return {
-    pageIndex: selection.start.page,
-    start: slice.start,
-    end: slice.start + slice.count,
-  };
-}
-
-export function selectionToSelectors(
-  data: EmbedPdfTextSelectionData,
-): Selector[] {
-  const firstSelection = data.formattedSelection[0];
-  if (!firstSelection) {
-    return [];
-  }
-
-  const pageIndexes = [
-    ...new Set(data.formattedSelection.map((selection) => selection.pageIndex)),
-  ];
-  const { pageIndex, start, end } = getSinglePageSelectionOffsets(data);
-
-  return [
-    {
-      type: "TextQuoteSelector",
-      exact: data.selectedText,
-    },
-    ...(pageIndex != null && start != null && end != null
-      ? [
-          {
-            type: "PageTextPositionSelector",
-            ranges: [
-              {
-                pageIndex,
-                start,
-                end,
-              },
-            ],
-          } satisfies PageTextPositionSelector,
-        ]
-      : []),
-    {
-      type: "PageSelector",
-      index: firstSelection.pageIndex,
-    },
-    {
-      type: "TextRegionSelector",
-      regions: pageIndexes.map((pageIndex) => ({
-        ...PDF_PAGE_COORDINATE_SYSTEM,
-        pageIndex,
-        rects: data.formattedSelection
-          .filter((selection) => selection.pageIndex === pageIndex)
-          .flatMap((selection) => selection.segmentRects),
-      })),
-    },
-  ];
-}
-
-export async function buildMemexPdfTextSelectorFromEmbedPdfSelection(params: {
-  data: EmbedPdfTextSelectionData;
-  entity: PdfContentEntity;
-  userId: string;
-  targetId?: string | null;
-  color?: number;
-}): Promise<TextSelectorEntity> {
-  const selectors = selectionToSelectors(params.data);
-  if (selectors.length === 0 || !params.data.selectedText) {
-    throw new Error("No EmbedPDF text selection found");
-  }
-
-  const firstSelection = params.data.formattedSelection[0];
-  const { start, end } = getSinglePageSelectionOffsets(params.data);
-  const pageNumber = firstSelection.pageIndex + 1;
-  const externalId = getPdfExternalId(params.entity);
-  const selectorId = await mapUserTextSelectorContentIdDeterministic({
-    externalId,
-    quote: params.data.selectedText,
-    pageNumber,
-    start,
-    end,
-  });
-  const now = Date.now();
-
-  return {
-    id: selectorId,
-    target_id: params.targetId ?? params.entity.id,
-    type: "selector",
-    selector_type: "text_selector",
-    external_id: externalId,
-    quote: params.data.selectedText,
-    color: params.color ?? 1,
-    position: {
-      selectors,
-    },
-    created_at: now,
-    updated_at: now,
-  };
 }
 
 function getBoundingRect(rects: PdfPageRect[]): PdfPageRect | null {
@@ -828,7 +614,7 @@ function buildPageObjectAnnotation(params: {
   ];
 }
 
-export function selectorsToNativeAnnotations(params: {
+function selectorsToNativeAnnotations(params: {
   selectors: Selector[];
   style: NativePdfAnnotationStyle;
 }): PdfAnnotationObject[] {
@@ -1083,33 +869,4 @@ export function nativeAnnotationToSelectors(
   }
 
   return [pageSelector];
-}
-
-export function buildEmbedPdfHighlightAnnotationFromSearchResult(params: {
-  selector: TextSelectorEntity;
-  colorValue: string;
-  result: SearchResult;
-}): PdfHighlightAnnoObject | null {
-  const rect = getBoundingRect(params.result.rects);
-  if (!rect) {
-    return null;
-  }
-
-  return {
-    id: params.selector.id,
-    created: new Date(params.selector.created_at ?? Date.now()),
-    modified: new Date(params.selector.updated_at ?? Date.now()),
-    flags: PDF_PRINT_FLAGS,
-    type: PdfAnnotationSubtype.HIGHLIGHT,
-    blendMode: PdfBlendMode.Multiply,
-    strokeColor: params.colorValue,
-    opacity: PDF_TEXT_MARKUP_OPACITY,
-    pageIndex: params.result.pageIndex,
-    rect,
-    segmentRects: params.result.rects,
-    contents: getMemexPdfTextSelectorQuote(params.selector),
-    custom: {
-      memexSelectorId: params.selector.id,
-    },
-  };
 }

@@ -7,8 +7,6 @@ import {
   type WebDocumentRendererProps,
 } from "./logic";
 
-export { buildWebViewerSrcDoc } from "./viewer-document-html";
-
 export const WebDocumentRenderer = (props: WebDocumentRendererProps) => {
   const { logic, state } = useLogic({
     LogicClass: WebDocumentRendererLogic,

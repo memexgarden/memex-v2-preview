@@ -60,7 +60,7 @@ export type PdfViewerResolveParams = ViewerBackendResolveParams<
   PdfViewerServices
 >;
 
-export function isLocalFilePdfUrl(url: string): boolean {
+function isLocalFilePdfUrl(url: string): boolean {
   return url.startsWith("file://");
 }
 

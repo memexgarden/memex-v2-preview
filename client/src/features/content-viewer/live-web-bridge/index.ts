@@ -21,16 +21,15 @@ export const VIEWER_CONTENT_BRIDGE_CONFIG_GLOBAL =
   "__memexViewerContentBridgeConfig";
 export const VIEWER_CONTENT_RUNTIME_PATH = "/viewer-content-runtime.js";
 export const VIEWER_SOURCE_URL_META_NAME = "memex-source-url";
-export const VIEWER_CONTENT_BRIDGE_MESSAGE_SOURCE =
-  "memex-viewer-content-bridge";
-export const VIEWER_CONTENT_BRIDGE_READY_MESSAGE_TYPE =
+const VIEWER_CONTENT_BRIDGE_MESSAGE_SOURCE = "memex-viewer-content-bridge";
+const VIEWER_CONTENT_BRIDGE_READY_MESSAGE_TYPE =
   "memex:viewer-content-bridge-ready";
 /**
  * The frame's document is going away (`pagehide`). The parent then stops
  * serving the frame: a document the frame navigates to is not the page the
  * viewer opened.
  */
-export const VIEWER_CONTENT_BRIDGE_LEAVING_MESSAGE_TYPE =
+const VIEWER_CONTENT_BRIDGE_LEAVING_MESSAGE_TYPE =
   "memex:viewer-content-bridge-leaving";
 export const VIEWER_CONTENT_BRIDGE_SYNC_MODULE = "viewer-content-bridge-sync";
 export const VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT =
@@ -55,7 +54,7 @@ export type ViewerContentBridgeConfig = {
   applyDocumentTheme?: boolean;
 };
 
-export type ViewerContentBridgeReadyMessage = {
+type ViewerContentBridgeReadyMessage = {
   source: typeof VIEWER_CONTENT_BRIDGE_MESSAGE_SOURCE;
   type: typeof VIEWER_CONTENT_BRIDGE_READY_MESSAGE_TYPE;
   frameId: string;
@@ -138,7 +137,7 @@ export function applyViewerContentBridgeStateUpdate<
   }
 }
 
-export function isViewerContentBridgeReadyMessage(
+function isViewerContentBridgeReadyMessage(
   value: unknown,
 ): value is ViewerContentBridgeReadyMessage {
   return (

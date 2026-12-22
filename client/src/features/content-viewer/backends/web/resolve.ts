@@ -25,18 +25,18 @@ export type WebViewerPageInteractions = Pick<
   "createPageFromData" | "saveContentEntity"
 >;
 
-export type WebViewerSnapshotDocument = {
+type WebViewerSnapshotDocument = {
   mode: "snapshot";
   html: string | null;
 };
 
-export type WebViewerPageMetadata = {
+type WebViewerPageMetadata = {
   title?: string;
   faviconUrl?: string;
   imageUrl?: string;
 };
 
-export type WebViewerLiveProxyDocument = {
+type WebViewerLiveProxyDocument = {
   mode: "live-proxy";
   sourceUrl: string;
   proxyFrameUrl: string;
@@ -52,13 +52,13 @@ type PageLikeViewerEntity = Extract<
   { type: "web" | "substack" | "claude" }
 >;
 
-export function getWebViewerProxyBaseUrl(
+function getWebViewerProxyBaseUrl(
   runtimeConfig: ImageUrlRuntimeConfig,
 ): string {
   return runtimeConfig.apiBaseUrl;
 }
 
-export function buildLiveWebViewerProxyFrameUrl(
+function buildLiveWebViewerProxyFrameUrl(
   sourceUrl: string,
   runtimeConfig: ImageUrlRuntimeConfig,
 ): string {

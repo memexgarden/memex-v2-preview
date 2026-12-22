@@ -28,7 +28,7 @@ function eraseViewerBackendSpecificTypes<
   return backend as unknown as GenericViewerBackend;
 }
 
-export const viewerBackends: readonly GenericViewerBackend[] = [
+const viewerBackends: readonly GenericViewerBackend[] = [
   eraseViewerBackendSpecificTypes(pdfViewerBackend),
   eraseViewerBackendSpecificTypes(youtubeViewerBackend),
   eraseViewerBackendSpecificTypes(webViewerBackend),
@@ -42,7 +42,7 @@ export type ViewerBackendResolution = {
   detectedContentType: string | null;
 };
 
-export async function selectViewerBackend(
+async function selectViewerBackend(
   context: ViewerBackendSelectionContext,
 ): Promise<GenericViewerBackend> {
   let fallbackBackend: GenericViewerBackend | null = null;

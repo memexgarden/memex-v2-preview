@@ -10,14 +10,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import {
   buildEmbedPdfAnnotationsFromMemexSelector,
-  buildEmbedPdfHighlightAnnotationFromSearchResult,
-  getMemexPdfTextSelectorPageIndex,
-  getMemexPdfTextSelectorPositionRange,
-  getMemexPdfTextSelectorQuote,
-  getMemexPdfTextSelectorSearchQueries,
   nativeAnnotationToSelectors,
-  selectionToSelectors,
-  selectorsToNativeAnnotations,
 } from "./embedpdf-annotations";
 import {
   highlightAnnotation,
@@ -33,21 +26,9 @@ const PAGE_SPACE = {
   units: "points",
 } as const;
 
-type SelectorDescriptor = Parameters<
-  typeof selectorsToNativeAnnotations
->[0]["selectors"][number];
-
-function toNative(
-  selector: SelectorDescriptor,
-  style: { opacity?: number; strokeWidth?: number } = {},
-): PdfAnnotationObject {
-  const [annotation, ...others] = selectorsToNativeAnnotations({
-    selectors: [selector],
-    style: { selectorId: SELECTOR_ID, colorValue: "#FDFF95", ...style },
-  });
-  expect(others).toEqual([]);
-  return annotation!;
-}
+type SelectorDescriptor = ReturnType<
+  typeof nativeAnnotationToSelectors
+>[number];
 
 function imageSelector(selectors: SelectorDescriptor[]): ImageSelectorEntity {
   return {
@@ -58,6 +39,15 @@ function imageSelector(selectors: SelectorDescriptor[]): ImageSelectorEntity {
     description: "A figure",
     position: { selectors },
   } as unknown as ImageSelectorEntity;
+}
+
+function toNative(selector: SelectorDescriptor): PdfAnnotationObject {
+  const [annotation, ...others] = buildEmbedPdfAnnotationsFromMemexSelector({
+    selector: imageSelector([selector]),
+    colorValue: "#FDFF95",
+  });
+  expect(others).toEqual([]);
+  return annotation!;
 }
 
 /** A shape in PDF user space: the origin is the bottom left of the page. */
@@ -144,17 +134,14 @@ describe("native PDF annotations of Memex selectors", () => {
   });
 
   it("pads the bounds of a line with its stroke width", () => {
-    const annotation = toNative(
-      {
-        type: "PageShapeSelector",
-        ...PAGE_SPACE,
-        pageIndex: 0,
-        shape: { type: "line", start: { x: 5, y: 40 }, end: { x: 25, y: 10 } },
-      },
-      { strokeWidth: 2 },
-    );
+    const annotation = toNative({
+      type: "PageShapeSelector",
+      ...PAGE_SPACE,
+      pageIndex: 0,
+      shape: { type: "line", start: { x: 5, y: 40 }, end: { x: 25, y: 10 } },
+    });
 
-    expect(annotation.rect).toEqual(rect(3, 8, 24, 34));
+    expect(annotation.rect).toEqual(rect(1, 6, 28, 38));
   });
 
   it("keeps ink strokes through EmbedPDF", () => {
@@ -252,8 +239,8 @@ describe("native PDF annotations of Memex selectors", () => {
   });
 
   it("draws one annotation per page with the bounds of its rectangles", () => {
-    const annotations = selectorsToNativeAnnotations({
-      selectors: [
+    const annotations = buildEmbedPdfAnnotationsFromMemexSelector({
+      selector: imageSelector([
         {
           type: "TextRegionSelector",
           regions: [
@@ -266,8 +253,8 @@ describe("native PDF annotations of Memex selectors", () => {
             { ...PAGE_SPACE, pageIndex: 3, rects: [] },
           ],
         },
-      ],
-      style: { selectorId: SELECTOR_ID, colorValue: "#FDFF95" },
+      ]),
+      colorValue: "#FDFF95",
     });
 
     expect(annotations.map(({ id, rect }) => ({ id, rect }))).toEqual([
@@ -349,137 +336,5 @@ describe("native PDF annotations of Memex selectors", () => {
       strokeWidth: 3,
       opacity: 0.8,
     });
-  });
-});
-
-describe("Memex PDF text selectors", () => {
-  it("reads the page from the page selector, the region and the page number", () => {
-    expect(
-      getMemexPdfTextSelectorPageIndex(
-        textSelector({
-          position: { selectors: [{ type: "PageSelector", index: 7 }] },
-        }),
-      ),
-    ).toBe(7);
-    expect(getMemexPdfTextSelectorPageIndex(textSelector())).toBe(2);
-    expect(
-      getMemexPdfTextSelectorPageIndex(
-        textSelector({ position: undefined, page_number: 5 }),
-      ),
-    ).toBe(4);
-  });
-
-  it("uses the text position on the page of the selector first", () => {
-    const pageRanges = {
-      type: "PageTextPositionSelector",
-      ranges: [
-        { pageIndex: 1, start: 1, end: 2 },
-        { pageIndex: 2, start: 30, end: 40 },
-      ],
-    };
-    const documentPosition = {
-      type: "TextPositionSelector",
-      start: 300,
-      end: 400,
-    };
-    const page = { type: "PageSelector", index: 2 };
-
-    expect(
-      getMemexPdfTextSelectorPositionRange(
-        textSelector({
-          position: { selectors: [page, documentPosition, pageRanges] },
-        }),
-      ),
-    ).toEqual({ start: 30, end: 40 });
-    expect(
-      getMemexPdfTextSelectorPositionRange(
-        textSelector({ position: { selectors: [page, documentPosition] } }),
-      ),
-    ).toEqual({ start: 300, end: 400 });
-    expect(
-      getMemexPdfTextSelectorPositionRange(
-        textSelector({ position: undefined, start: 3, end: 4 }),
-      ),
-    ).toEqual({ start: 3, end: 4 });
-  });
-
-  it("searches for the whole quote, then for its long lines", () => {
-    const selector = textSelector({
-      quote: "short\nA line of text\nThe longest li\u00adne of the text",
-    });
-
-    expect(getMemexPdfTextSelectorQuote(selector)).toBe(selector.quote);
-    expect(getMemexPdfTextSelectorSearchQueries(selector)).toEqual([
-      "short\nA line of text\nThe longest li\u00adne of the text",
-      "short A line of text The longest line of the text",
-      "The longest line of the text",
-      "A line of text",
-    ]);
-  });
-
-  it("limits a search query to 300 characters", () => {
-    expect(
-      getMemexPdfTextSelectorSearchQueries(
-        textSelector({ quote: "a".repeat(400) }),
-      ),
-    ).toEqual(["a".repeat(300)]);
-  });
-
-  it("draws the highlight of a search result", () => {
-    expect(
-      buildEmbedPdfHighlightAnnotationFromSearchResult({
-        selector: textSelector(),
-        colorValue: "#A7E8FF",
-        result: {
-          pageIndex: 6,
-          rects: [rect(0, 0, 10, 10), rect(10, 10, 10, 10)],
-        } as Parameters<
-          typeof buildEmbedPdfHighlightAnnotationFromSearchResult
-        >[0]["result"],
-      }),
-    ).toMatchObject({
-      type: PdfAnnotationSubtype.HIGHLIGHT,
-      pageIndex: 6,
-      rect: rect(0, 0, 20, 20),
-      strokeColor: "#A7E8FF",
-      contents: "Attention is all you need",
-    });
-  });
-
-  it("describes a selection over two pages without a page text position", () => {
-    const selectors = selectionToSelectors({
-      formattedSelection: [
-        {
-          pageIndex: 1,
-          rect: rect(0, 0, 5, 5),
-          segmentRects: [rect(0, 0, 5, 5)],
-        },
-        {
-          pageIndex: 2,
-          rect: rect(0, 0, 6, 6),
-          segmentRects: [rect(0, 0, 6, 6)],
-        },
-      ],
-      highlightRects: {},
-      boundingRects: [],
-      selectedTextParts: [],
-      selectedText: "two pages",
-      selectionState: {
-        selection: { start: { page: 1, index: 0 }, end: { page: 2, index: 3 } },
-        slices: { 1: { start: 0, count: 5 } },
-      },
-    });
-
-    expect(selectors).toEqual([
-      { type: "TextQuoteSelector", exact: "two pages" },
-      { type: "PageSelector", index: 1 },
-      {
-        type: "TextRegionSelector",
-        regions: [
-          { ...PAGE_SPACE, pageIndex: 1, rects: [rect(0, 0, 5, 5)] },
-          { ...PAGE_SPACE, pageIndex: 2, rects: [rect(0, 0, 6, 6)] },
-        ],
-      },
-    ]);
   });
 });

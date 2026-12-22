@@ -43,10 +43,10 @@ memex-highlight.hypothesis-shape-highlight {
 
 `;
 
-export const INLINE_YOUTUBE_THEME_OVERRIDE_STYLES_ID =
+const INLINE_YOUTUBE_THEME_OVERRIDE_STYLES_ID =
   "memex-inline-youtube-theme-overrides";
 
-export const INLINE_YOUTUBE_THEME_OVERRIDE_STYLES = `
+const INLINE_YOUTUBE_THEME_OVERRIDE_STYLES = `
 html,
 body,
 .memex-youtube-demo-surface {
@@ -174,7 +174,7 @@ function stripExecutableStoredHtmlRoot(
  * allow-scripts"`) with a nonce-restricted CSP that allows only the injected
  * page helper runtime to run.
  */
-export function stripExecutableStoredHtml(document: Document): void {
+function stripExecutableStoredHtml(document: Document): void {
   stripExecutableStoredHtmlRoot(document);
 }
 
