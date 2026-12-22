@@ -151,6 +151,30 @@ describe("SidebarLogic action ribbon reorder", () => {
     expect(first.style.transform).toBe("");
   });
 
+  it("puts the dragged button back when the sidebar disconnects during a drag", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+    const [first] = ribbonButtons(visibleOrder);
+    const pointer = { button: 0, pointerId: 7, currentTarget: first };
+    sidebar.logic.pointerDownActionRibbonItem(
+      { ...pointer, clientX: 10 },
+      visibleOrder[0],
+      [...DEFAULT_ACTION_RIBBON_ORDER],
+      visibleOrder,
+    );
+    sidebar.logic.pointerMoveActionRibbonItem({ ...pointer, clientX: 70 });
+    expect(first.style.position).toBe("relative");
+
+    sidebar.logic.disconnect();
+
+    expect(first.style.position).toBe("");
+    expect(first.style.transform).toBe("");
+    sidebar.logic.endActionRibbonItemPointer({ ...pointer, clientX: 70 });
+    expect(
+      sidebar.bgModules.settings.updateActionRibbonOrder,
+    ).not.toHaveBeenCalled();
+  });
+
   it("ignores a press of another button and a move of another pointer", async () => {
     const sidebar = createSidebar();
     await sidebar.logic.initialize();
