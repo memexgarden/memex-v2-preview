@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ResolvedImageCandidateChange } from "@/features/image-support/types";
+import type { ResolvedImageCandidateChange } from "../types";
 
 interface CachedImageLogicDependencies {
   candidateSourcesKey: string;

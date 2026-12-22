@@ -12,7 +12,7 @@ import { TwitterProfileContentEntity } from "@app/common/features/page-interacti
 import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
 import { getPublicAssetUrl } from "@/utils/image-url";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ProfileCardContent } from "./profile-card";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";

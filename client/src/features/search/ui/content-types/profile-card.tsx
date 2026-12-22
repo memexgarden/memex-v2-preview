@@ -11,7 +11,7 @@ import { extractSnippetsFromChunkMatches } from "../../utils";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { SocialAuthorHeader } from "./social-author-header";
 const MAX_VISIBLE_MATCH_SNIPPETS = 3;
 const mergeSnippetTimestampsFromChunkMatches = (params: {

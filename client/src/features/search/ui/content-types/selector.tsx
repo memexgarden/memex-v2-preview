@@ -31,7 +31,7 @@ import {
 } from "../result-cards/search-result-details";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { HighlightedText } from "../result-cards/utils";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { FileTextIcon, GlobeIcon } from "@/features/icons";
 
 const ReferenceHeaderFaviconLoadingFallback = () => (

@@ -28,7 +28,7 @@ import {
 } from "../../../utils";
 import { SearchResultEntity } from "../../search-container/logic";
 import { SearchSnippet } from "../../search-container/search-logic-types";
-import { CachedImage } from "../../content-types/image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { isCollectionReferenceId } from "./annotation-reference-helpers";
 import {
   BookmarkIcon,

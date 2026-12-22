@@ -10,14 +10,14 @@ import {
   getAnnotationResultContentReadinessKey,
   shouldShowResultCardUnsortedPill,
 } from "./utils/top-level-helpers";
-import { type CachedImageSourceMode } from "../content-types/image";
+import { type CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 import type { ResultCardActions, ResultCardViewMode } from "./logic-state";
 import { type BookTitleSectionVisibility } from "./constants";
 import { ResultCardObserver } from "./result-card-observer-and-tags";
 import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { ExtUIContextType } from "@/ui-scripts/types";
-export type { CachedImageSourceMode } from "../content-types/image";
+export type { CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 export { TwitterProfileClaimCard } from "../content-types/twitter-profile-claim-card";
 export { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 export { LoadingRowSkeleton } from "./loading-row-skeleton";

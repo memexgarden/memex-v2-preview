@@ -6,7 +6,7 @@ import { PlayIcon } from "@/features/icons";
 import { ExtUIContextType } from "@/ui-scripts/types";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import type { MouseEvent } from "react";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 
 export const VideoPlayIndicator = () => (
   <OverlayButton

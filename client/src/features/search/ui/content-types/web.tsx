@@ -18,7 +18,8 @@ import {
   getStoredWebPreviewAssetContentId,
   trimNonEmptyString,
 } from "../result-cards/utils/top-level-helpers";
-import { CachedImage, ImageWithLoading } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
+import { ImageWithLoading } from "./image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { ResultCardMediaSkeleton } from "./result-card-skeletons";
 import { describePlainTextBodyForView } from "./list-text-body-layouts";

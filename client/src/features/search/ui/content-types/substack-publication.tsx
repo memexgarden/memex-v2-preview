@@ -14,7 +14,7 @@ import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { extractSnippetsFromChunkMatches } from "../../utils";
 import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describePlainTextBodyForView } from "./list-text-body-layouts";
 import { RssIcon } from "@/features/icons";

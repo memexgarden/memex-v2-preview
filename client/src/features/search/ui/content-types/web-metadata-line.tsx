@@ -9,7 +9,7 @@ import {
   getFaviconCandidateSources,
 } from "../../utils";
 import { trimNonEmptyString } from "../result-cards/utils/top-level-helpers";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 
 export const ResultCardTitleRow = ({
   icon,
