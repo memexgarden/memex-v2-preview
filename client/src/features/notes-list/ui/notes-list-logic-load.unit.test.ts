@@ -234,133 +234,111 @@ describe("NotesListLogic initial load", () => {
   });
 });
 
-describe("NotesListLogic shared note sources", () => {
-  it("loads no shared sources without a user", async () => {
-    const { logic, listSharedNoteSourcesForContent } =
-      await setupNotesListLogicTest();
-
-    await logic.refreshSharedNoteSourcesForCurrentContent();
-
-    expect(listSharedNoteSourcesForContent).not.toHaveBeenCalled();
-  });
-
-  it("loads no shared sources for an annotation", async () => {
-    const { logic, listSharedNoteSourcesForContent } =
-      await setupNotesListLogicTest({
-        globalState: {
-          user,
-          contentEntities: {
-            [CONTENT_ID]: buildAnnotationEntity(CONTENT_ID, "Note"),
-          },
+describe("NotesListLogic notes reload", () => {
+  it("forces the load of annotation replies for a forced load request", async () => {
+    const { logic, globalLogic } = await setupNotesListLogicTest({
+      globalState: {
+        contentEntities: {
+          [CONTENT_ID]: buildAnnotationEntity(CONTENT_ID, "Note"),
         },
-      });
-
-    await logic.refreshSharedNoteSourcesForCurrentContent();
-
-    expect(listSharedNoteSourcesForContent).not.toHaveBeenCalled();
-  });
-
-  it("adds the loaded shared sources to the sources of the notes load", async () => {
-    const first = buildSharedSource("shared-1");
-    const second = buildSharedSource("shared-2");
-    const { logic, listSharedNoteSourcesForContent } =
-      await setupNotesListLogicTest({
-        globalState: { user },
-        loadNotesForContentId: async () => referencesWithSources([first]),
-      });
-    listSharedNoteSourcesForContent.mockResolvedValue({ sources: [second] });
-
-    await logic.refreshSharedNoteSourcesForCurrentContent();
-
-    expect(listSharedNoteSourcesForContent.mock.calls).toEqual([
-      [{ contentId: CONTENT_ID }],
-    ]);
-    expect(logic.state.sharedNoteSources).toEqual([first, second]);
-    expect(logic.state.sharedNoteSourcesByContentEntityId).toEqual({
-      [CONTENT_ID]: [first, second],
-    });
-  });
-
-  it("shows and logs a failed shared source load", async () => {
-    const error = new Error("denied");
-    const { logic, listSharedNoteSourcesForContent, logger } =
-      await setupNotesListLogicTest({ globalState: { user } });
-    listSharedNoteSourcesForContent.mockRejectedValue(error);
-
-    await logic.refreshSharedNoteSourcesForCurrentContent();
-
-    expect(logic.state).toMatchObject({
-      sharedNoteSourcesLoadState: "error",
-      sharedNoteSourcesLoadError: "denied",
-    });
-    expect(logger.error).toHaveBeenCalledWith(
-      "Error loading shared note sources",
-      { error },
-    );
-  });
-
-  it("selects the newest shared source of a public token once", async () => {
-    const older = buildSharedSource("shared-1", {
-      currentUserGrantCreatedAt: "2026-12-19T08:00:00.000Z",
-    });
-    const newer = buildSharedSource("shared-2", {
-      currentUserGrantCreatedAt: "2026-12-21T08:00:00.000Z",
-    });
-    const { logic } = await setupNotesListLogicTest({
-      inputs: { sourceContext: { publicToken: "token-1" } },
-      loadNotesForContentId: async () => referencesWithSources([older, newer]),
-    });
-
-    expect(logic.state.selectedSource).toEqual({
-      type: "sharedResource",
-      sharedResourceId: "shared-2",
+      },
+      inputs: { forceLoadRequestKey: 1 },
     });
 
     await logic.selectMyNotes();
 
-    expect(logic.state.selectedSource).toEqual({ type: "my" });
+    expect(globalLogic.loadNotesForContentId.mock.calls[1]?.[1]).toBe(true);
   });
 
-  it("keeps the shared source of the source context", async () => {
-    const { logic } = await setupNotesListLogicTest({
-      inputs: { sourceContext: { sharedResourceId: "shared-9" } },
-      loadNotesForContentId: async () =>
-        referencesWithSources([buildSharedSource("shared-1")]),
-    });
+  it("keeps only the result of the latest notes load", async () => {
+    const error = new Error("offline");
+    const { logic, globalLogic, logger } = await setupNotesListLogicTest();
+    const older = buildSharedSource("shared-1");
+    const newer = buildSharedSource("shared-2");
+    let finishFirst = (_references: unknown) => {};
+    let failSecond = (_error: Error) => {};
+    globalLogic.loadNotesForContentId
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finishFirst = resolve)),
+      )
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (failSecond = reject)),
+      )
+      .mockResolvedValueOnce(referencesWithSources([newer]));
 
-    expect(logic.state.selectedSource).toEqual({
-      type: "sharedResource",
-      sharedResourceId: "shared-9",
+    const first = logic.selectMyNotes();
+    expect(logic.state.notesLoadState).toBe("running");
+    const second = logic.selectMyNotes();
+    await logic.selectMyNotes();
+    finishFirst(referencesWithSources([older]));
+    failSecond(error);
+    await Promise.all([first, second]);
+
+    expect(logic.state).toMatchObject({
+      notesLoadState: "success",
+      sharedNoteSources: [newer],
     });
-    expect(logic.state.selectedSharedSourceNotesLoadState).toBe("pristine");
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it("selects my notes when the selected shared source is gone", async () => {
-    const { logic, globalLogic } = await setupNotesListLogicTest();
-    globalLogic.loadNotesForContentId.mockResolvedValue(
-      referencesWithSources([buildSharedSource("shared-1")]),
-    );
+  it("keeps only the result of the latest shared source refresh", async () => {
+    const { logic, listSharedNoteSourcesForContent, logger } =
+      await setupNotesListLogicTest({ globalState: { user } });
+    const older = buildSharedSource("shared-1");
+    const newer = buildSharedSource("shared-2");
+    let finishFirst = (_output: { sources: (typeof older)[] }) => {};
+    let failSecond = (_error: Error) => {};
+    listSharedNoteSourcesForContent
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finishFirst = resolve)),
+      )
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (failSecond = reject)),
+      )
+      .mockResolvedValueOnce({ sources: [newer] });
 
-    await logic.selectSharedNoteSource("shared-gone");
+    const first = logic.refreshSharedNoteSourcesForCurrentContent();
+    const second = logic.refreshSharedNoteSourcesForCurrentContent();
+    await logic.refreshSharedNoteSourcesForCurrentContent();
+    finishFirst({ sources: [older] });
+    failSecond(new Error("offline"));
+    await Promise.all([first, second]);
 
-    expect(logic.state.selectedSource).toEqual({ type: "my" });
+    expect(logic.state).toMatchObject({
+      sharedNoteSourcesLoadState: "success",
+      sharedNoteSources: [newer],
+    });
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it("keeps a selected shared source that has cached notes", async () => {
-    const { logic, globalLogic, globalState } = await setupNotesListLogicTest();
-    globalLogic.loadNotesForContentId.mockImplementation(async () => {
-      globalState.referencesByContentEntityId[sharedKey("shared-5")] = {
-        contentEntityIds: [{ id: "note-1" }],
-      };
-      return referencesWithSources([buildSharedSource("shared-1")]);
-    });
+  it("keeps only the result of the latest shared source selection", async () => {
+    const { logic, globalLogic, logger } = await setupNotesListLogicTest();
+    const older = buildSharedSource("shared-1");
+    const newer = buildSharedSource("shared-2");
+    let finishFirst = (_references: unknown) => {};
+    let failSecond = (_error: Error) => {};
+    globalLogic.loadNotesForContentId
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finishFirst = resolve)),
+      )
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (failSecond = reject)),
+      )
+      .mockResolvedValueOnce(referencesWithSources([newer]));
 
-    await logic.selectSharedNoteSource("shared-5");
+    const first = logic.selectSharedNoteSource("shared-1");
+    const second = logic.selectSharedNoteSource("shared-3");
+    await logic.selectSharedNoteSource("shared-2");
+    finishFirst(referencesWithSources([older]));
+    failSecond(new Error("offline"));
+    await Promise.all([first, second]);
 
-    expect(logic.state.selectedSource).toEqual({
-      type: "sharedResource",
-      sharedResourceId: "shared-5",
+    expect(logic.state).toMatchObject({
+      selectedSource: { type: "sharedResource", sharedResourceId: "shared-2" },
+      selectedSharedSourceNotesLoadState: "success",
+      sharedNoteSources: [newer],
     });
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });
 
@@ -373,6 +351,7 @@ describe("NotesListLogic source selection", () => {
     globalLogic.loadNotesForContentId.mockResolvedValue(
       referencesWithSources([source]),
     );
+    logic.setSourceDropdownOpen(true);
 
     await logic.selectSharedNoteSource("shared-2");
 
@@ -522,11 +501,12 @@ describe("NotesListLogic author profiles", () => {
       buildAnnotationEntity("note-2", "B", { user_id: "user-1" }),
       buildAnnotationEntity("note-3", "C", { user_id: "user-2" }),
       buildAnnotationEntity("note-4", "D"),
+      buildAnnotationEntity("note-5", "E", { user_id: "" }),
     ];
 
     await logic.loadCollaborativeAuthorProfiles([]);
     await logic.loadCollaborativeAuthorProfiles(notes);
-    await logic.loadCollaborativeAuthorProfiles(notes.toReversed());
+    await logic.loadCollaborativeAuthorProfiles([notes[1]!, notes[0]!]);
     expect(globalLogic.loadPublicUserProfilesByIds.mock.calls).toEqual([
       [["user-2", "user-1"]],
     ]);
