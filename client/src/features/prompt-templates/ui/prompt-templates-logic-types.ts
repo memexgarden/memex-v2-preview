@@ -82,6 +82,11 @@ export type PromptTemplatesLogicProps = Omit<
   keyof PromptTemplatesLogicIdentityDependencies | "globalState"
 >;
 
+export type PromptTemplatesLogicDeps =
+  PromptTemplatesLogicIdentityDependencies & {
+    initialInputs: PromptTemplatesLogicProps;
+  };
+
 /** Only `settings` is read, so render can pass a narrowly subscribed value. */
 export type SettingsPluginState = Pick<
   PromptTemplatesLogicIdentityDependencies["globalLogic"]["plugins"]["settings"]["state"],

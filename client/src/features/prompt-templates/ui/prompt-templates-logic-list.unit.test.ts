@@ -99,6 +99,7 @@ describe("PromptTemplatesLogic drag", () => {
     startDrag(logic, "a", 10);
     pointer("pointermove", 45);
     await logic.cleanup();
+    await logic.initialize();
     pointer("pointerup");
     expect(promptTemplates.savePromptTemplate).not.toHaveBeenCalled();
   });
