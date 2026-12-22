@@ -19,8 +19,8 @@ import {
   buildUploadRequest,
   checkAccessEffect,
   parseCliArgs,
+  releaseEffect,
   resolveConfig,
-  uploadUnlessInReviewEffect,
   validateDeployPercentage,
   waitForAsyncUpload,
 } from "./chrome-web-store.mjs";
@@ -354,53 +354,56 @@ test("checkAccessEffect signs in and reads the item without uploading", async ()
   ]);
 });
 
-test("uploadUnlessInReviewEffect leaves a version in review alone", async (t) => {
+test("releaseEffect uploads and publishes unless a version is in review", async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), "chrome-web-store-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   t.mock.method(console, "log", () => {});
+  const zipPath = path.join(directory, "extension.zip");
+  await writeFile(zipPath, "zip");
 
-  async function release(name, submittedState, env = {}) {
-    const outputFile = path.join(directory, name);
+  async function release(submittedState, env) {
+    const outputFile = path.join(directory, "output");
     await writeFile(outputFile, "");
-    let uploads = 0;
-    const item = {
-      publishedItemRevisionStatus: { state: "PUBLISHED" },
-      submittedItemRevisionStatus: submittedState && { state: submittedState },
-    };
+    const calls = [];
     await Effect.runPromise(
-      uploadUnlessInReviewEffect({
+      releaseEffect({
+        args: parseCliArgs(["--publish", "--skip-build", "--zip", zipPath], {}),
         config: resolveConfig({ ...BASE_ENV, ...env }),
-        upload: async () => {
-          uploads += 1;
-        },
         outputFile,
-        fetchImpl: async (url) => ({
-          ok: true,
-          status: 200,
-          statusText: "OK",
-          text: async () =>
-            JSON.stringify(url === TOKEN_URL ? { access_token: "tok" } : item),
-        }),
+        fetchImpl: async (url, { signal }) => {
+          assert.ok(signal instanceof AbortSignal || url === TOKEN_URL);
+          const body = {
+            access_token: "tok",
+            uploadState: url.includes("upload") ? "SUCCEEDED" : undefined,
+            state: "PENDING_REVIEW",
+            status: ["OK"],
+            submittedItemRevisionStatus: submittedState && {
+              state: submittedState,
+            },
+          };
+          calls.push(/[:/](upload|publish)\b/.exec(url)?.[1] ?? "read");
+          return {
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            text: async () => JSON.stringify(body),
+          };
+        },
       }),
     );
-    return { uploads, output: await readFile(outputFile, "utf8") };
+    return {
+      writes: calls.filter((call) => call !== "read"),
+      output: await readFile(outputFile, "utf8"),
+    };
   }
 
   const v2 = { CHROME_WEB_STORE_PUBLISHER_ID: "pub-1" };
-  assert.deepEqual(await release("pending", "PENDING_REVIEW", v2), {
-    uploads: 0,
+  const released = { writes: ["upload", "publish"], output: "" };
+  assert.deepEqual(await release("PENDING_REVIEW", v2), {
+    writes: [],
     output: "in_review=true\n",
   });
-  assert.deepEqual(await release("rejected", "REJECTED", v2), {
-    uploads: 1,
-    output: "",
-  });
-  assert.deepEqual(await release("none", undefined, v2), {
-    uploads: 1,
-    output: "",
-  });
-  assert.deepEqual(await release("v1", "PENDING_REVIEW"), {
-    uploads: 1,
-    output: "",
-  });
+  assert.deepEqual(await release("REJECTED", v2), released);
+  assert.deepEqual(await release(undefined, v2), released);
+  assert.deepEqual(await release("PENDING_REVIEW", {}), released);
 });
