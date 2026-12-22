@@ -2,7 +2,7 @@ import type {
   AutoTaggingAiPromptApplyTo,
   AutoTaggingConditionExpression,
 } from "@app/common/features/auto-tagging/types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type {
   AutoTagContentContext,
   AutoTagRuleRow,

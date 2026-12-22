@@ -1,6 +1,8 @@
-import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
-import type { NamedEntityKind } from "@app/common/features/named-entities/types";
-import type { NamedEntityQueryMention } from "@app/common/features/named-entities/query";
+import type {
+  NamedEntitySearchEvidence,
+  NamedEntityKind,
+  NamedEntityQueryMention,
+} from "@app/common/features/named-entities/types";
 import type {
   FunctionHandlerDeps,
   SearchRequest,
@@ -12,10 +14,10 @@ import type {
   TypeSafeQuestions,
 } from "../../typesafe/services/types";
 import type { SearchRewriteResult } from "../../open-router/types";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
 import type { QdrantFilter } from "../types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { ViewExpression } from "@app/common/features/views/types";
 import type { SearchDateBasis } from "@app/common/features/search/types";
 import type {

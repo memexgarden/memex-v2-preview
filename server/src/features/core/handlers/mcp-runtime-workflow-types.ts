@@ -8,7 +8,7 @@ import type {
   MemexActionCard,
   ExecuteMemexActionInput,
   ExecuteMemexActionOutput,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/agent-actions/types";
 import type { SharedLibraryEntryLinkOperations } from "../../sharing/types";
 import type { FeatureFlagOperations } from "../../feature-flags/types";
 import type { SearchContentApiLogicInterface } from "../../search/logic/types";

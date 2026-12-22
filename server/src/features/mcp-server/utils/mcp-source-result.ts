@@ -1,8 +1,8 @@
 import type {
   ExecuteMemexActionOutput,
   MemexActionDefinition,
-} from "@app/common/features/agent-actions";
-import { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "@app/common/features/ai-runtime/citations";
+} from "@app/common/features/agent-actions/types";
+import { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "@app/common/features/ai-runtime/types";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
   type AiRuntimeSourceRegistrationEnvelope,

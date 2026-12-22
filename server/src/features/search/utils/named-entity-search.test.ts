@@ -1,4 +1,4 @@
-import type { NamedEntityQueryMention } from "@app/common/features/named-entities/query";
+import type { NamedEntityQueryMention } from "@app/common/features/named-entities/types";
 import { Effect } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { resolveQueryNamedEntitiesEffect } from "./named-entity-search";

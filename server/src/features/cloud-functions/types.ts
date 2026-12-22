@@ -1,7 +1,7 @@
 import type {
   ExecuteMemexActionInput,
   ExecuteMemexActionOutput,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/agent-actions/types";
 import type {
   GetContentInput,
   GetContentOutput,

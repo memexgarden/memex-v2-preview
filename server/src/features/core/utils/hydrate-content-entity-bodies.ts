@@ -1,5 +1,7 @@
-import type { ContentBodyHydrationOptions } from "@app/common/features/content-bodies/types";
-import { isContentBodyRef } from "@app/common/features/content-bodies/utils";
+import {
+  type ContentBodyHydrationOptions,
+  isContentBodyRef,
+} from "@app/common/features/content-bodies/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeWebContentEntities } from "@app/common/features/page-interactions/utils/normalize-web-content-entity";
 import type { BackendStorageModules } from "../types";

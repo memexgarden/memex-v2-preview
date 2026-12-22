@@ -4,7 +4,7 @@ import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-ru
 import {
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/model-selection";
+} from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 
 interface TaskPreferenceDeps {

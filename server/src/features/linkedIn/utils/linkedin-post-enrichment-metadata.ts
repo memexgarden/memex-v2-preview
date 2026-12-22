@@ -5,7 +5,7 @@ import type {
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { RecoverableEnrichContentOutput } from "../../core/utils/deferred-enrichment";
 

@@ -3,7 +3,7 @@ import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import {
   type PersistedContentEntityType,
   isPersistedContentEntityType,
-} from "@app/common/features/page-interactions/content-entity-types";
+} from "@app/common/features/content-entity-types/types";
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { EMBED_MODEL } from "./constants";

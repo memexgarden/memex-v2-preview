@@ -4,7 +4,7 @@ import type {
   TiktokContentEntity,
   VideoMediaEntry,
 } from "../../page-interactions/types";
-import { isTranscriptBodyRef } from "../../content-bodies/utils";
+import { isTranscriptBodyRef } from "../../content-bodies/types";
 
 type LegacyTiktokShape = {
   media?: unknown;

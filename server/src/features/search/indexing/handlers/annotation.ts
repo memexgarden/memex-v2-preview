@@ -1,4 +1,4 @@
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import {
   buildEmbeddingGenerationIssue,

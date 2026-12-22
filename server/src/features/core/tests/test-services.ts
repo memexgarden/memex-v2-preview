@@ -19,7 +19,7 @@ export { TestStripeService, type TestStripeServiceOptions };
 import type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
-} from "../../entitlements/utils/revenuecat";
+} from "../../entitlements/services/types";
 import type { ScraperServiceInterface } from "../../scrapers/types";
 import type {
   BookMetadataPatch,

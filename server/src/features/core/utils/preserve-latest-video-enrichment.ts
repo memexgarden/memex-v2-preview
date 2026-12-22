@@ -2,7 +2,7 @@ import type {
   MediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 
 export function preserveLatestVideoEnrichment<T extends MediaEntry>(params: {
   latestMedia: readonly MediaEntry[];

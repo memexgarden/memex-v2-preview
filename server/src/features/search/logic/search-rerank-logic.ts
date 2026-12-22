@@ -1,28 +1,28 @@
 import { isAiProviderGatewayErrorCode } from "@app/common/features/entitlements/ai-billing";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  SearchRerankCandidateSummary,
-  SearchRerankRequest,
-  SearchRerankProfile,
-  SearchRerankModelSelection,
+import {
+  type SearchRerankCandidateSummary,
+  type SearchRerankRequest,
+  type SearchRerankProfile,
+  type SearchRerankModelSelection,
+  OPENROUTER_RERANK_MODEL,
+  OPENROUTER_RERANK_FALLBACK_MODEL,
 } from "./types";
 import { toRerankPromptCandidates } from "../utils/rerank-prompt-candidates";
-import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
+import {
+  createProviderRuntimeModelSelectionValue,
+  type AiRuntimeProvider,
+} from "@app/common/features/ai-runtime/types";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   AIProviderConnectionRequiredError,
   isAIProviderConnectionRequiredError,
   type AiRuntimeConnection,
   type AiRuntimeModel,
-  type AiRuntimeProvider,
 } from "@app/common/features/ai-runtime";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { SearchRerankLogicDeps } from "../utils/search-rerank-helpers";
-import {
-  OPENROUTER_RERANK_MODEL,
-  OPENROUTER_RERANK_FALLBACK_MODEL,
-} from "./types";
 
 export const MAX_RERANK_WINDOW = 100;
 const RERANK_TIMEOUT_MS = 10_000;

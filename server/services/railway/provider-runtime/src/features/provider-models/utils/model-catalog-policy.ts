@@ -3,8 +3,8 @@ import type {
   AiRuntimeConnection,
   AiRuntimeJsonObject,
   AiRuntimeModel,
-  AiRuntimeProvider,
 } from "@app/common/features/ai-runtime";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   MODEL_PRICING_URL,
   type ModelPrice,

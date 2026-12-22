@@ -3,7 +3,7 @@ import type {
   SaveContentBatchOutput,
   SaveContentItemInput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { SpecialTagType } from "@app/common/features/page-interactions/constants";
+import type { SpecialTagType } from "@app/common/features/content-tags/types";
 
 export type XAuth =
   | { kind: "oauth2"; accessToken: string }

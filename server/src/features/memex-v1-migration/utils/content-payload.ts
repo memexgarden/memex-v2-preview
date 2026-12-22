@@ -8,11 +8,6 @@ import { toCommonJson } from "../../core/utils/to-common-json";
 import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../../page-interactions/utils/save-content-entity-shared";
 import type { MigrationProcessingRequestSeed } from "../storage/memex-v1-migration-progress-storage";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  SaveContentInput,
-  SaveContentItemInput,
-  SaveContentUrlInput,
-} from "../../page-interactions/utils/save-content-entity-shared";
 import {
   MEMEX_V1_FIREBASE_PROJECT_ID,
   type MemexV1ProjectedContent,
@@ -20,6 +15,11 @@ import {
 import { normalizeMemexV1ContentUrlForSave } from "./normalize-content-url-for-save";
 import type { MemexV1StoredWebHtmlServiceInterface } from "../types";
 import type { ContentProcessingStorageInterface } from "../../content-processing/storage/types";
+import type {
+  SaveContentInput,
+  SaveContentItemInput,
+  SaveContentUrlInput,
+} from "@app/common/features/page-interactions/cloud-functions/types";
 
 export function contentPayloadForItem(
   item: MemexV1ProjectedContent,

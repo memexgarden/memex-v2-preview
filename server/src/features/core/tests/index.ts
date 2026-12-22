@@ -21,8 +21,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   MEMEX_API_KEY_HEADER,
   MEMEX_API_KEY_QUERY_PARAM,
-  MEMEX_PUBLIC_ENDPOINT_PATHS,
 } from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/types";
 import { withMemexApiRequests } from "@app/common/features/self-hosting/api-client-fetch";
 import type { BackendDatabase } from "~/features/core/database/database";
 

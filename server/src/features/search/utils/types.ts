@@ -17,13 +17,13 @@ import type {
   ReferencesByResultId,
 } from "@app/common/features/cloud-functions/services/types";
 import type { SearchServerTiming } from "@app/common/features/search/performance-types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type {
   ContentEntity,
   TagEntity,
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
-import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
+import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/types";
 import type {
   SearchResultProjection,
   PreparedSearchRequest,

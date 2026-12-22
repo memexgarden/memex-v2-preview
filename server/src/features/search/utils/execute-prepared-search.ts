@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
+import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/types";
 import type {
   ContentEntity,
   TagEntity,

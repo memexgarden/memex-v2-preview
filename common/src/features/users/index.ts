@@ -1,4 +1,4 @@
-import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat";
+import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/types";
 
 /** The Postgres function that returns the signed-in user's boot data in one read. */
 export const CURRENT_USER_BOOT_BUNDLE_RPC =

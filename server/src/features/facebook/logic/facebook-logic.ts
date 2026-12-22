@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FacebookContentEntity } from "@app/common/features/page-interactions/types";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {

@@ -1,20 +1,20 @@
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import { isPersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { SearchQualityWarning } from "@app/common/features/cloud-functions/services/types";
 import type {
   SearchSessionRankedList,
   SearchSessionWriter,
 } from "./search-session-store";
-import type { SearchSessionStoreInterface } from "./types";
-import type { SearchFlowContext } from "./prepare-search-flow";
-import type { rerankSearchResultPage } from "./rerank-search-page";
-import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
-import type { selectSearchPageCandidates } from "./select-search-page-candidates";
 import {
+  type SearchSessionStoreInterface,
   SEARCH_SESSION_PAYLOAD_V2,
   type SearchSessionSnapshotPayloadV2,
   type MemorySearchSession,
 } from "./types";
+import type { SearchFlowContext } from "./prepare-search-flow";
+import type { rerankSearchResultPage } from "./rerank-search-page";
+import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
+import type { selectSearchPageCandidates } from "./select-search-page-candidates";
 
 /** Stores a reranked candidate block in the session that later pages read. */
 export function publishRerankedBlock({

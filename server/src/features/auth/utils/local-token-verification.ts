@@ -1,7 +1,5 @@
-import {
-  MEMEX_PUBLIC_ENDPOINT_PATHS,
-  normalizeMemexPublicOrigin,
-} from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/types";
+import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
 import { createPublicKey } from "node:crypto";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";

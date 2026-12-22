@@ -9,7 +9,7 @@ import { parseWebVttTranscript } from "../utils/parse-webvtt-transcript";
 import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type {
   TiktokVideoFetchDeps,
   GetTiktokVideoCoreDataOptions,

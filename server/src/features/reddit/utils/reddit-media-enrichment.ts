@@ -5,7 +5,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { getRedditTranscriptSourceUrl } from "@app/common/features/reddit/utils/media";
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
-import { transcriptRefHasSegments } from "@app/common/features/content-bodies/utils";
+import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { RedditContentEnrichmentCollaborators } from "./content-enrichment";

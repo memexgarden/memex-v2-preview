@@ -33,7 +33,7 @@ import type {
   JevEvaluationLogicDeps,
   JevEvaluationLogicInterface,
 } from "../../typesafe/types";
-import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/storage";
+import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
 
 export type SearchContentIndexingOperation<
   Method extends

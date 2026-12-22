@@ -1,4 +1,4 @@
-import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/entitlements/constants";
+import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { AutoTaggingAiPromptApplyTo } from "@app/common/features/auto-tagging/types";
 import type { AutoTagContentContext } from "../storage/auto-tagging-storage";
 import { pickMetadataText } from "./content-context";

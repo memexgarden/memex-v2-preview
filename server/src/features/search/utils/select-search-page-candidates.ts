@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
-import { isPersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { SearchFlowContext } from "./prepare-search-flow";

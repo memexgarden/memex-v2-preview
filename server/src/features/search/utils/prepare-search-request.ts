@@ -1,7 +1,6 @@
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import { Effect } from "effect";
 import {
-  type NamedEntityQueryMention,
   normalizeNamedEntityQueryMentions,
   NAMED_ENTITY_QUERY_POLICY_VERSION,
 } from "@app/common/features/named-entities/query";
@@ -59,6 +58,7 @@ import type {
   SearchContentInput,
   SearchRewriteMetadata,
 } from "../logic/types";
+import type { NamedEntityQueryMention } from "@app/common/features/named-entities/types";
 
 /**
  * The preparation of a keyword-mode search, which skips query rewriting and

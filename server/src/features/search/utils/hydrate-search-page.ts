@@ -9,7 +9,7 @@ import type {
   SearchResultProjection,
   PreparedSearchRequest,
 } from "@app/common/features/search/logic";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type {
   SearchRetrievalDebug,
   SearchIncludeNotesOption,

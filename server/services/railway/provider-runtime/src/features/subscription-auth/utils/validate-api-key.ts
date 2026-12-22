@@ -1,4 +1,4 @@
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   type CompatibleApiProvider,
   isCompatibleApiProvider,

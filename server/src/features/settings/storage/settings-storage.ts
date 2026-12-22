@@ -1,5 +1,5 @@
 import type { UserSettings } from "@app/common/features/users/types";
-import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/constants";
+import { DEFAULT_AI_CHAT_SELECTED_MODEL_IDS } from "@app/common/features/ai-chat/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 
 export class SettingsStorage {

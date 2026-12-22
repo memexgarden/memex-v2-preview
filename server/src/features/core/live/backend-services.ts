@@ -16,7 +16,7 @@ import { XTwitterBotService } from "../../twitter-bot/services/x-twitter-bot-ser
 import { InstanceAuthSharingInviteService } from "../../sharing/services/instance-auth-sharing-invite-service";
 import type { AirtableServiceInterface } from "../../airtable/types";
 import { createLazyStripeService } from "./stripe-lazy-proxy";
-import type { RevenueCatServiceInterface } from "../../entitlements/utils/revenuecat";
+import type { RevenueCatServiceInterface } from "../../entitlements/services/types";
 import type { ScraperServiceInterface } from "../../scrapers/types";
 import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
 import type { RumbleServiceInterface } from "../../rumble/types";
@@ -73,7 +73,7 @@ import {
   MemexV1FirestoreSource,
   parseMemexV1ServiceAccount,
 } from "../../memex-v1-migration/utils/source";
-import { MEMEX_V1_FIREBASE_PROJECT_ID } from "../../memex-v1-migration/utils/contracts";
+import { MEMEX_V1_FIREBASE_PROJECT_ID } from "../../memex-v1-migration/types";
 import { resolveSocialContentProviderConfig } from "../../social-content/utils/provider-config";
 import { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
 import { wrapLinkedInService } from "../../social-content/utils/linkedin";

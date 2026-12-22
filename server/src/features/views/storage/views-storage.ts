@@ -6,13 +6,13 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/constants";
 import type {
   ViewRelevanceClassification,
   ViewRow,
   SharedResourceRow,
   SharedResourceGrantRow,
 } from "./types";
+import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 
 // views-logic.ts is over the size limit. Remove this line when its import
 // can name the types file.

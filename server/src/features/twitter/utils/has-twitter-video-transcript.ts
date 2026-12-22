@@ -1,5 +1,5 @@
 import type { VideoMediaEntry } from "@app/common/features/page-interactions/types";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import { hasResolvedTwitterVideoTranscript } from "@app/common/features/twitter/utils/media";
 
 // A stored transcript is held in object storage and only referenced by

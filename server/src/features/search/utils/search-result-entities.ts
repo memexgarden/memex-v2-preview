@@ -6,8 +6,8 @@ import type {
 import type { SearchResultProjection } from "@app/common/features/search/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import { normalizeTiktokMediaEntries } from "@app/common/features/tiktok/utils/media";
+import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/types";
 import {
-  normalizeTwitterMediaEntries,
   extractTwitterVideoMediaEntries,
   extractTwitterImageMediaEntries,
 } from "@app/common/features/twitter/utils/media";

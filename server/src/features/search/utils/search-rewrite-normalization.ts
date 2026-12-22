@@ -2,7 +2,7 @@ import { normalizeNamedEntityQueryMentions } from "@app/common/features/named-en
 import {
   isPersistedContentEntityType,
   PERSISTED_CONTENT_ENTITY_TYPES,
-} from "@app/common/features/page-interactions/content-entity-types";
+} from "@app/common/features/content-entity-types/types";
 import type { ContentType } from "@app/common/features/page-interactions/types";
 import type {
   SearchAnchorGroup,

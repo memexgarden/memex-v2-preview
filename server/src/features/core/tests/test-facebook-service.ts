@@ -1,4 +1,4 @@
-import type { FacebookServiceInterface } from "../../facebook/services/facebook-service";
+import type { FacebookServiceInterface } from "../../facebook/types";
 import {
   loadFacebookPostFixture,
   loadFacebookReelFixture,

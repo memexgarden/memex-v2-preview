@@ -1,7 +1,7 @@
 import {
   isPersistedContentEntityType,
   type PersistedContentEntityType,
-} from "@app/common/features/page-interactions/content-entity-types";
+} from "@app/common/features/content-entity-types/types";
 import type { ViewExpression } from "@app/common/features/views/types";
 
 export type SearchSessionFilterInput = {

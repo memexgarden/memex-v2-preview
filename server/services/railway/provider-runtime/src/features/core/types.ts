@@ -22,9 +22,9 @@ export type {
   AiRuntimeConnection,
   AiRuntimeJsonObject,
   AiRuntimeJsonValue,
-  AiRuntimeProvider,
   AiRuntimeSourcePacket,
 } from "@app/common/features/ai-runtime";
+export type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 
 interface ProviderRuntimeStorage {
   aiRuntime: AiRuntimeStorage;

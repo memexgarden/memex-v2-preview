@@ -1,8 +1,6 @@
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import {
-  ContentProcessingPendingError,
-  markContentProcessingStageRunning,
-} from "../../content-processing/utils/processing-requests";
+import { ContentProcessingPendingError } from "../../content-processing/types";
+import { markContentProcessingStageRunning } from "../../content-processing/utils/processing-requests";
 import { waitForContentProcessingStage } from "../../content-processing/utils/wait-for-content-processing-stage";
 import { createContentProcessingRequest } from "../../content-processing/utils/create-content-processing-request";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -12,10 +10,8 @@ import {
   saveContentEntityWithProcessingRequest,
 } from "../../page-interactions/handlers/save-content-entity";
 import { getReturnedContentEntityId } from "../../page-interactions/utils/get-returned-content-entity-id";
-import {
-  SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY,
-  type SaveContentItemInput,
-} from "../../page-interactions/utils/save-content-entity-shared";
+import { SAVE_CONTENT_BULK_IMPORT_DEFAULT_CONCURRENCY } from "../../page-interactions/utils/save-content-entity-shared";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { withForcedRetryProcessing } from "../../page-interactions/utils/with-forced-retry-processing";
 import { resumeContentIndexing } from "../../search/handlers/index-content";
 import { annotationTextBeforeRelationships } from "./annotation-images";

@@ -1,4 +1,4 @@
-import { isSpecialTagType } from "@app/common/features/page-interactions/constants";
+import { isSpecialTagType } from "@app/common/features/content-tags/types";
 import type { XSyncFeed } from "../types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 

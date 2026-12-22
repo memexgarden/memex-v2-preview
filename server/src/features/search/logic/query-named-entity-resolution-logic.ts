@@ -1,11 +1,13 @@
-import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
 import {
   NAMED_ENTITY_QUERY_POLICY_VERSION,
   normalizeNamedEntityQueryMentions,
-  type NamedEntityQueryMention,
   type NamedEntityRetrievalPlan,
   type ResolvedNamedEntityQueryEntity,
 } from "@app/common/features/named-entities/query";
+import {
+  normalizeNamedEntityText,
+  type NamedEntityQueryMention,
+} from "@app/common/features/named-entities/types";
 import type { SearchAnchorGroup } from "@app/common/features/search/types";
 
 import type {

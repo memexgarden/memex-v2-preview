@@ -1,19 +1,19 @@
-import {
-  compileMemexMcpTarget,
-  MEMEX_ACTION_CATALOG,
-} from "@app/common/features/agent-actions";
 import type {
   ExecuteMemexActionInput,
   ExecuteMemexActionOutput,
-  MemexActionExecutor,
-  MemexActionExecutorRegistry,
   MemexActionId,
+} from "@app/common/features/agent-actions/types";
+import {
+  compileMemexMcpTarget,
+  MEMEX_ACTION_CATALOG,
+  type MemexActionExecutor,
+  type MemexActionExecutorRegistry,
 } from "@app/common/features/agent-actions";
 import type {
   CloudFunctionMap,
   CloudFunctionName,
 } from "@app/common/features/cloud-functions/services/types";
-import { PERSISTED_CONTENT_ENTITY_TYPES } from "@app/common/features/page-interactions/content-entity-types";
+import { PERSISTED_CONTENT_ENTITY_TYPES } from "@app/common/features/content-entity-types/types";
 import type { EnsureTagOnContentsResult } from "../../agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { McpRuntimeContext } from "../types";

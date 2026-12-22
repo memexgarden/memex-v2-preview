@@ -1,6 +1,8 @@
 import { Effect } from "effect";
-import type { NamedEntityQueryMention } from "@app/common/features/named-entities/query";
-import type { NamedEntityKind } from "@app/common/features/named-entities/types";
+import type {
+  NamedEntityQueryMention,
+  NamedEntityKind,
+} from "@app/common/features/named-entities/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchAnchorGroup } from "@app/common/features/search/types";
 import { getEnv } from "../../core/utils/env";
@@ -10,7 +12,7 @@ import {
 } from "../logic/query-named-entity-resolution-logic";
 import { hasJevKeyEffect } from "./has-jev-key";
 import { getRequestScopedPageInteractionsStorage } from "./search-retrieval-access";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { FeatureFlagAccessError } from "../../feature-flags/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchContentInput } from "../logic/types";

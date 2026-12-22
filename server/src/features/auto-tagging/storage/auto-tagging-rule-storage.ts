@@ -4,7 +4,7 @@ import {
   isAutoTaggingConditionExpression,
   normalizeRelevanceRubric,
 } from "@app/common/features/auto-tagging/types";
-import { isPersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import {
   toRecord,
   normalizeStringIds,

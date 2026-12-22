@@ -4,14 +4,14 @@ import type {
   AiRuntimeConnection,
   AiRuntimeExecutionSpeed,
   AiRuntimeModel,
-  AiRuntimeProvider,
   AiRuntimeTaskSelection,
 } from "@app/common/features/ai-runtime";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/providers";
 import {
+  type AiRuntimeProvider,
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/model-selection";
+} from "@app/common/features/ai-runtime/types";
+import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/providers";
 import type {
   AiRuntimeStorageInterface,
   AiRuntimeTaskSelectionContext,

@@ -1,6 +1,6 @@
 import type { Json } from "@app/common/storage/database.types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import { getSchema } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";

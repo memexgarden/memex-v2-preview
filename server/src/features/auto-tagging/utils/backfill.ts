@@ -9,7 +9,7 @@ import type {
   SweepAutoTaggingBackfillInput,
   SweepAutoTaggingBackfillOutput,
 } from "@app/common/features/auto-tagging/types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
+import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { AutoTagRuleRow } from "../storage/auto-tagging-storage";
 import type { AutoTaggingStorageInterface } from "../storage/types";

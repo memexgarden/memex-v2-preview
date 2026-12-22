@@ -3,7 +3,7 @@ import type {
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/youtube/utils/localized-metadata";
-import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
+import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import { getFacebookTranscriptSourceUrl } from "./facebook-assets";

@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { type ZodRawShape } from "zod";
+import type { ZodRawShape } from "zod";
 import {
   getMemexAction,
   getMemexActionApprovalMode,
@@ -9,12 +9,12 @@ import {
   listMemexRuntimeMcpTools,
   MCP_PURPOSE_DISCOVERY_TOOL,
   MEMEX_ACTION_PURPOSES,
+  type MemexActionPurposeDefinition,
 } from "@app/common/features/agent-actions";
 import type {
   MemexActionDefinition,
   MemexActionId,
-  MemexActionPurposeDefinition,
-} from "@app/common/features/agent-actions";
+} from "@app/common/features/agent-actions/types";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,

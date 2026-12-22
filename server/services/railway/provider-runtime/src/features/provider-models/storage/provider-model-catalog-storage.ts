@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   parseAiIqCatalog,
   type AiIqCatalog,

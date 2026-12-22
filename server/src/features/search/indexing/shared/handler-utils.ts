@@ -3,7 +3,7 @@ import type {
   IndexingHandlerResult,
   PendingEmbedding,
 } from "./types";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { triggerRegisteredFunctionBestEffort } from "../../../cloud-functions/utils/internal-invoke";
 import {
   buildEmbeddingGenerationIssue,
