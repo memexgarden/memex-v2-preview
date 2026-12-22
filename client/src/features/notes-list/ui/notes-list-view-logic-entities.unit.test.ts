@@ -139,7 +139,7 @@ describe("NotesListViewLogic named entities", () => {
   });
 
   it("starts no second load while the first load of the content runs", async () => {
-    const answer = Promise.withResolvers<NamedEntityAssociation[]>();
+    const answer = Promise.withResolvers<undefined>();
     const { search, calls } = entitySearch(() => answer.promise);
     const { logic } = await setupNotesListViewLogicTest({
       inputs: entityInputs(search),
@@ -148,7 +148,7 @@ describe("NotesListViewLogic named entities", () => {
     logic.setSelectedSidebarSection("namedEntities");
     logic.syncInitialSidebarSection();
     logic.setSelectedSidebarSection("namedEntities");
-    answer.resolve([]);
+    answer.resolve(undefined);
     await expect
       .poll(() => logic.state.namedEntityAssociationsLoadState)
       .toBe("success");
@@ -211,6 +211,62 @@ describe("NotesListViewLogic named entities", () => {
           },
         },
       ]);
+  });
+
+  it("loads the named entities again when the tab opens after a failure", async () => {
+    let failures = 1;
+    const { search, calls } = entitySearch(async () => {
+      if (failures-- > 0) throw new Error("Search worker stopped");
+      return [association];
+    });
+    const { logic } = await setupNotesListViewLogicTest({
+      inputs: entityInputs(search),
+    });
+    logic.setSelectedSidebarSection("namedEntities");
+    await expect
+      .poll(() => logic.state.namedEntityAssociationsLoadState)
+      .toBe("error");
+
+    logic.setSelectedSidebarSection("notes");
+    logic.setSelectedSidebarSection("namedEntities");
+    await expect
+      .poll(() => logic.state.namedEntityAssociationsLoadState)
+      .toBe("success");
+
+    expect(calls).toHaveLength(2);
+    expect(logic.state.loadedNamedEntityAssociationsByContentId).toEqual({
+      [CONTENT_ID]: [association],
+    });
+  });
+
+  it("keeps the named entities of earlier content", async () => {
+    const { search } = entitySearch(async (params) =>
+      params.results[0]!.id === CONTENT_ID ? [association] : [],
+    );
+    const { logic, initialInputs } = await setupNotesListViewLogicTest({
+      inputs: entityInputs(search),
+    });
+    logic.setSelectedSidebarSection("namedEntities");
+    await expect
+      .poll(() => logic.state.namedEntityAssociationsLoadState)
+      .toBe("success");
+
+    logic.receiveInputs({
+      ...initialInputs,
+      ...entityInputs(search),
+      contentEntityId: "content-2",
+      resolvedContentEntityId: "content-2",
+      resolvedContentEntity: buildPageEntity("content-2"),
+    });
+    logic.setSelectedSidebarSection("namedEntities");
+    await expect
+      .poll(() => logic.state.namedEntityAssociationsLoadState)
+      .toBe("success");
+
+    expect(logic.state.loadedNamedEntityAssociationsByContentId).toEqual({
+      [CONTENT_ID]: [association],
+      "content-2": [],
+    });
   });
 
   it("does not report a named entity load that fails after close", async () => {
