@@ -13,6 +13,7 @@ import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import type { GlobalUICachedBulkImportProgressState } from "@/features/global-ui-state/storage/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import type {
   KindleImportBackgroundEvent,
   KindleImportBackgroundState,
@@ -141,6 +142,7 @@ async function setupImportProgressTest(options?: {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,

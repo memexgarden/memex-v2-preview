@@ -16,9 +16,7 @@ import {
   isAuthorizedNewImageLink,
   isSelectorIdOfPage,
   reserveCreationId,
-  type ResolvedMobileSidebarPageScope,
 } from "../../page-bridge/page-scope";
-import type { PageHelperScopeAccess } from "../../page-bridge/scoped-modules";
 import {
   boundedHtml,
   hasAliasFields,
@@ -33,6 +31,10 @@ import {
   withoutFields,
 } from "../../page-bridge/scoped-module-sanitizers";
 import { ENTITY_ALIAS_FIELDS } from "../../page-bridge/state-sync";
+import type {
+  ResolvedMobileSidebarPageScope,
+  PageHelperScopeAccess,
+} from "../../types";
 
 type GlobalLogic = OptionsContextType["globalLogic"];
 type OnboardingTracker = Pick<

@@ -7,6 +7,7 @@ import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
+import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ContentViewerFilesStorageInterface } from "./storage";
 
@@ -88,6 +89,8 @@ export interface ViewerBackendRenderProps<
   TDocument = unknown,
 > {
   context: OptionsContextType;
+  /** The bridge to the content frame of the web viewer. */
+  pageBridgeRuntime: PageBridgeRuntime;
   resolvedDocument: ViewerResolvedDocument<TEntity, TDocument>;
   mobileYoutubeReader?: boolean;
   onDocumentRendered?: () => void;

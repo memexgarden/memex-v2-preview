@@ -3,7 +3,12 @@ import {
   useAudioRecordingShortcutKeys,
   getRecordingActionTooltip,
 } from "../recording-trigger";
-import { useSyncExternalStore, type ComponentProps } from "react";
+import {
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   subscribeToBrowserDeviceInfo,
   getBrowserDeviceInfoSnapshot,
@@ -13,10 +18,15 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
+import type { MemexEditorRef } from "@/features/editor/types";
+import { useLogic } from "@/features/core/logic/use-logic";
+import { useUIContext } from "@/ui-scripts/context-provider";
 import type {
-  EditorVoiceInputLogicState,
   EditorVoiceInputController,
-} from "./logic";
+  EditorVoiceInputLogicProps,
+  EditorVoiceInputLogicState,
+} from "../../types";
+import { EditorVoiceInputPlugin } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   ArrowRightIcon,
@@ -26,18 +36,13 @@ import {
 } from "@/features/icons";
 
 export { EditorVoiceInputPlugin } from "./logic";
-export type {
-  EditorVoiceInputController,
-  EditorVoiceInputLogicProps,
-  EditorVoiceInputLogicState,
-} from "./logic";
 function formatVoiceRecordingDuration(durationMs: number): string {
   const durationSeconds = Math.floor(durationMs / 1000);
   const minutes = Math.floor(durationSeconds / 60);
   const seconds = durationSeconds % 60;
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
-export interface EditorVoiceInputControlProps {
+interface EditorVoiceInputControlProps {
   logic: EditorVoiceInputLogicState;
   voiceInputLogic: EditorVoiceInputController;
   allowSend?: boolean;
@@ -244,7 +249,7 @@ export const EditorVoiceInputFooter = ({
   }
   return null;
 };
-export const EditorVoiceInputControl = ({
+const EditorVoiceInputControl = ({
   logic,
   voiceInputLogic,
   allowSend = false,
@@ -265,3 +270,45 @@ export const EditorVoiceInputControl = ({
       tooltip={triggerTooltip}
     />
   );
+
+/**
+ * The voice input of a note editor. The caller places the control: the
+ * recording button, or the footer while the voice input is expanded.
+ */
+export const EditorVoiceInput = ({
+  editorRef,
+  triggerSize,
+  triggerTooltip,
+  children,
+}: Pick<EditorVoiceInputControlProps, "triggerSize" | "triggerTooltip"> & {
+  editorRef: RefObject<MemexEditorRef | null>;
+  children: (voiceInput: {
+    isExpanded: boolean;
+    control: ReactNode;
+  }) => ReactNode;
+}) => {
+  const { services, bgModules, globalLogic } = useUIContext();
+  const inputs: EditorVoiceInputLogicProps = {
+    voiceCaptureService: services.voiceCapture,
+    mediaTranscription: bgModules.mediaTranscription,
+    browserFile: services.browserFile,
+    editorRef,
+    modelSelection: { kind: "auto" },
+  };
+  const { logic, state } = useLogic({
+    LogicClass: EditorVoiceInputPlugin,
+    deps: { globalReader: globalLogic.reader, bgModules },
+    inputs,
+  });
+  return children({
+    isExpanded: state.isExpanded,
+    control: (
+      <EditorVoiceInputControl
+        logic={state}
+        voiceInputLogic={logic}
+        triggerSize={triggerSize}
+        triggerTooltip={triggerTooltip}
+      />
+    ),
+  });
+};

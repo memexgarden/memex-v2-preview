@@ -1,7 +1,11 @@
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { GlobalReader } from "@/features/core/logic/global-reader";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import type {
+  LogicPluginLifecycle,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import type {
   ListViewsOutput,
@@ -61,4 +65,18 @@ export interface ViewsRouteProps extends Omit<ExtUIContextType, "globalState"> {
   onEditSharingIdentity?: () => void;
   openRequest?: ViewsRouteOpenRequest | null;
   onOpenRequestHandled?: (request: ViewsRouteOpenRequest) => void;
+}
+
+/** The views plugin of the global UI Logic, as other features use it. */
+export interface ViewsGlobalPluginInterface
+  extends LogicPluginLifecycle, LogicStateStore<ViewsGlobalLogicPluginState> {
+  readonly reader: ViewsReader;
+  applyViewerBridgeSnapshot(update: Partial<ViewsGlobalLogicPluginState>): void;
+  setCachedLibraryViews(
+    views: ViewListItem[],
+    loadState: TaskState,
+    loadError?: string | null,
+  ): void;
+  setCachedViews(views: ViewListItem[]): void;
+  loadViewsIntoCache(options?: { force?: boolean }): Promise<ListViewsOutput>;
 }

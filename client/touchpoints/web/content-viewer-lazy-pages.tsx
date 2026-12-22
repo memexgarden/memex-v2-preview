@@ -6,7 +6,7 @@ export const ContentViewerLoadingShell = lazy(() =>
   })),
 );
 export const ContentViewerPage = lazy(() =>
-  import("@/features/content-viewer/ui/page").then((m) => ({
-    default: m.ContentViewerPage,
+  import("@/features/app-runtime/ui/content-viewer-page").then((m) => ({
+    default: m.AppContentViewerPage,
   })),
 );

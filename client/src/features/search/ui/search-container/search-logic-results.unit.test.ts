@@ -11,6 +11,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import mzhVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
@@ -254,6 +255,7 @@ async function createSearchLogicHarness(options?: {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,

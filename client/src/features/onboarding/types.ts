@@ -1,4 +1,8 @@
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import type {
+  LogicPluginLifecycle,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 
 export const CHROME_WEBSTORE_DOWNLOAD_URL =
   "https://chromewebstore.google.com/detail/memex/jafcdndekgfbdajgmkiogbjackacckdp";
@@ -21,4 +25,16 @@ export interface OnboardingResumeOverlayProps {
   suppressProgressCard?: boolean;
   showPausedReminder?: boolean;
   portalRoot?: HTMLElement;
+}
+
+/** The onboarding plugin of the global UI Logic, as other features use it. */
+export interface OnboardingGlobalPluginInterface
+  extends
+    LogicPluginLifecycle,
+    LogicStateStore<OnboardingGlobalLogicPluginState> {
+  applyViewerBridgeSnapshot(
+    update: Partial<OnboardingGlobalLogicPluginState>,
+  ): void;
+  /** Re-evaluates the current page after the signed-in user's onboarding state changed. */
+  refreshForCurrentPage(): Promise<void>;
 }

@@ -1,6 +1,14 @@
 import type { ReactNode } from "@/features/core/logic/react-types";
+import type { LogicPluginLifecycle } from "@app/common/features/core/logic/logic";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
+import type {
+  AnnotationEntity,
+  SelectorEntity,
+  TextSelectorEntity,
+} from "@app/common/features/page-interactions/types";
 import type { App } from "@/features/core/types";
 import type { MemexEditorProps } from "@/features/editor/types";
+import type { JSONContent } from "@tiptap/core";
 import type { ExtUIContextProviderProps } from "@/ui-scripts/context-provider";
 
 import type { HighlightElement } from "./highlighter";
@@ -55,3 +63,36 @@ export type AnnotationEditorReferenceSearchProviderProps = {
     MemexEditorProps["onReferenceSearchStateChange"]
   >;
 };
+
+/** The highlights plugin of the global UI Logic, as other features use it. */
+export interface HighlightAnchoringGlobalPluginInterface
+  extends
+    LogicPluginLifecycle,
+    LogicStateStore<HighlightAnchoringGlobalLogicPluginState> {
+  applyViewerBridgeSnapshot(
+    update: Partial<HighlightAnchoringGlobalLogicPluginState>,
+  ): void;
+  setRenderedHighlights(
+    renderedHighlights: HighlightAnchoringGlobalLogicPluginState["renderedHighlights"],
+  ): void;
+  clearRenderedHighlights(): void;
+  rerenderHighlightsForCurrentState(): Promise<void>;
+  renderHighlights(
+    selectors: SelectorEntity[],
+    options?: { allowTextChunkSelectors?: boolean; reconcilePage?: boolean },
+  ): Promise<void>;
+  addHighlight(
+    selection: Selection | Range,
+    shouldRender?: boolean,
+    color?: number,
+    content?: JSONContent,
+  ): Promise<TextSelectorEntity | null>;
+  removeHighlight(selectorId: string): void;
+  selectHighlight(selectorId: string, searchRoot?: ParentNode): Range | null;
+  clearHighlightSelection(selectorId?: string): void;
+  anchorAndScrollToSelector(contentId: string): Promise<void>;
+  findAnnotationBySelectorId(selectorId: string): AnnotationEntity | null;
+  findAnnotationsBySelectorId(selectorId: string): AnnotationEntity[];
+  resolveSelectorColor(selector: SelectorEntity): string;
+  refreshHighlightColors(): void;
+}

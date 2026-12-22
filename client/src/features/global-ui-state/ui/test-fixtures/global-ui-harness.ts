@@ -14,6 +14,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
@@ -129,6 +130,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
     services,
     bgModules,
     rpcTransport: logicRpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     ...(options?.pageHelperMode ? { pageHelperMode: true } : {}),
     initialInputs: {
       closeTab: () => {},

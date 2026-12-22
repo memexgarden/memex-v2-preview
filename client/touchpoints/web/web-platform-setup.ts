@@ -25,6 +25,7 @@ import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/dire
 import { createRpcServer, createRpcClient } from "@/features/web-extension-rpc";
 import { setupWebUIServices } from "./web-ui-services";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";
@@ -444,6 +445,7 @@ async function createWebPlatformContext(
     services: uiServices,
     bgModules: bgModulesRpcClient,
     rpcTransport: bgToUiTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       initialTheme,
       initialThemePreference,

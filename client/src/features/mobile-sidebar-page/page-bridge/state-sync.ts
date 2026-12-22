@@ -18,8 +18,8 @@ import {
   isAuthorizedNewImageLink,
   isInPageScope,
   isSelectorIdOfPage,
-  type ResolvedMobileSidebarPageScope,
 } from "./page-scope";
+import type { ResolvedMobileSidebarPageScope } from "../types";
 
 type GlobalLogic = OptionsContextType["globalLogic"];
 

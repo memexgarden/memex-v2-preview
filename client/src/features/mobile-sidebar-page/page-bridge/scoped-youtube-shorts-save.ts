@@ -1,15 +1,13 @@
 import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import { isYoutubeShortsSaveType } from "@app/common/features/page-interactions/constants";
-import {
-  isSameSiteUrl,
-  type ResolvedMobileSidebarPageScope,
-} from "./page-scope";
+import { isSameSiteUrl } from "./page-scope";
 import {
   reject,
   requireObject,
   requireString,
 } from "./scoped-module-sanitizers";
+import type { ResolvedMobileSidebarPageScope } from "../types";
 
 export function saveYoutubeShortFromFeedEffect(
   deps: {

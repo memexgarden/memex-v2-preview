@@ -31,6 +31,7 @@ export interface AuthOperationContext {
   optionsScriptRpcClient: Deps["optionsScriptRpcClient"];
   extensionSessionLinkStorage: Deps["extensionSessionLinkStorage"];
   extensionBrowser: Deps["extensionBrowser"];
+  getActiveBackendProfile: Deps["getActiveBackendProfile"];
   isWebApp: Deps["isWebApp"];
   isObsidian: Deps["isObsidian"];
   disableExtensionAuthSync: Deps["disableExtensionAuthSync"];

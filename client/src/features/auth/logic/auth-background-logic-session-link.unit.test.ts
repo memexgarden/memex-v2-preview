@@ -11,10 +11,7 @@ import {
 import { setupExtensionSessionLinkNavigation } from "../utils/extension-session-link-navigation";
 
 const origin = "http://127.0.0.1:54321";
-const activeProfile = vi.hoisted(() => vi.fn());
-vi.mock("@/features/self-hosting/extension/backend-profiles", () => ({
-  getActiveBackendProfile: activeProfile,
-}));
+const activeProfile = vi.fn();
 
 let navigate: (details: {
   frameId: number;
@@ -29,7 +26,6 @@ setupExtensionSessionLinkNavigation({
 });
 const visit = async (tabId: number, url: string) => {
   navigate({ frameId: 0, tabId, url });
-  // The first import of the profile module takes more than a microtask.
   await vi.waitFor(() => expect(activeProfile).toHaveBeenCalled());
   await vi.dynamicImportSettled();
   await settle();
@@ -42,7 +38,11 @@ const finished: OnboardingPathDoc = {
 const entry = (path: string) => `${origin}${path}?extensionOnboarding=1`;
 
 async function start(options: AuthBackgroundTestOptions = {}) {
-  const t = createAuthBackground({ sessionLink: true, ...options });
+  const t = createAuthBackground({
+    getActiveBackendProfile: activeProfile,
+    sessionLink: true,
+    ...options,
+  });
   await t.logic.initialize();
   await t.logic.waitForSync().catch(() => undefined);
   await vi.dynamicImportSettled();
@@ -93,7 +93,10 @@ describe("AuthBackgroundLogic sign-in link", () => {
   });
 
   it("signs in through the link when there is no session", async () => {
-    const t = createAuthBackground({ sessionLink: true });
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      sessionLink: true,
+    });
     t.server.linkedSession = { user: authUser("a") };
     await t.logic.initialize();
     await t.logic.waitForSync();
@@ -122,7 +125,10 @@ describe("AuthBackgroundLogic sign-in link", () => {
   });
 
   it("reports a failed run, and recovers on the next one", async () => {
-    const t = createAuthBackground({ sessionLink: true });
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      sessionLink: true,
+    });
     t.failures.set("auth.restoreLinkedExtensionSession", new Error("offline"));
     await t.logic.initialize();
     await expect(t.logic.waitForSync()).rejects.toThrow("offline");
@@ -153,7 +159,11 @@ describe("AuthBackgroundLogic sign-in link", () => {
     vi.stubGlobal("window", {
       location: { origin, href: `${origin}/`, pathname: "/", search: "" },
     });
-    const t = createAuthBackground({ isWebApp: true, sessionLink: true });
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+    });
     t.server.linkedSession = { user: authUser("a") };
     await t.logic.initialize();
     expect((await t.logic.getCurrentAuthUser())?.uid).toBe("a");
@@ -162,7 +172,11 @@ describe("AuthBackgroundLogic sign-in link", () => {
     vi.stubGlobal("window", {
       location: { ...window.location, origin: "http://localhost:5173" },
     });
-    const other = createAuthBackground({ isWebApp: true, sessionLink: true });
+    const other = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+    });
     await other.logic.initialize();
     expect(other.trace).toEqual(["cache.remove", "event null false"]);
   });

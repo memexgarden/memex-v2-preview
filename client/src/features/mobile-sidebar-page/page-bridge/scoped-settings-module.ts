@@ -3,11 +3,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc";
 import type { OptionsContextType } from "@/options-script/types";
-import {
-  getSiteButtonSite,
-  isSameSiteUrl,
-  type ResolvedMobileSidebarPageScope,
-} from "./page-scope";
+import { getSiteButtonSite, isSameSiteUrl } from "./page-scope";
 import { getPageVisibleSettings } from "./state-sync";
 import {
   isPlainObject,
@@ -16,6 +12,7 @@ import {
   requireStringList,
   toModule,
 } from "./scoped-module-sanitizers";
+import type { ResolvedMobileSidebarPageScope } from "../types";
 
 type GlobalLogic = OptionsContextType["globalLogic"];
 

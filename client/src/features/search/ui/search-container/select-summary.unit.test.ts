@@ -17,6 +17,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types
 import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { SearchPerformanceBackgroundRemoteInterface } from "@/features/search-performance/logic/types";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
@@ -217,6 +218,7 @@ async function setupTest(options?: { initialUser?: UserDoc }) {
     services,
     bgModules,
     rpcTransport,
+    createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,

@@ -11,13 +11,13 @@ import type { ExtUIEvent } from "@/ui-scripts/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { MobileSidebarPageBridge } from "../page-bridge";
-import {
-  createPageScope,
-  isInPageScope,
-  type MobileSidebarPageScope,
-  type ResolvedMobileSidebarPageScope,
-} from "../page-bridge/page-scope";
-import type { MobileSidebarLayout, MobileSidebarPageRuntime } from "../types";
+import { createPageScope, isInPageScope } from "../page-bridge/page-scope";
+import type {
+  MobileSidebarLayout,
+  MobileSidebarPageRuntime,
+  MobileSidebarPageScope,
+  ResolvedMobileSidebarPageScope,
+} from "../types";
 import {
   readNativeMessage,
   type SidebarCommand,

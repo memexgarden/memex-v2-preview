@@ -10,7 +10,7 @@ import {
 export const WebDocumentRenderer = (props: WebDocumentRendererProps) => {
   const { logic, state } = useLogic({
     LogicClass: WebDocumentRendererLogic,
-    deps: {},
+    deps: { pageBridgeRuntime: props.pageBridgeRuntime },
     inputs: {
       context: props.context,
       resolvedDocument: props.resolvedDocument,

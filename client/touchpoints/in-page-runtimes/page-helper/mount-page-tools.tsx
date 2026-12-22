@@ -5,6 +5,7 @@ import {
   UIFrontendAppProvider,
 } from "@/ui-scripts/frontend-app-runtime";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import { createPageHelperBackground } from "./create-page-helper-background";
 import { createPageHelperUICapabilities } from "@/features/in-page-ui/page-helper/ui/ui-capabilities";
 import { fullScreenOverlayRegistry } from "@/features/app-runtime/full-screen-overlay-registry";
@@ -104,6 +105,7 @@ export async function mountPageHelperTools(
     services,
     bgModules,
     rpcTransport: options.transport,
+    createPluginFactories: createGlobalUIPluginFactories,
     pageHelperMode: true,
     initialInputs: {
       unmountContentScript: options.unmountContentScript,

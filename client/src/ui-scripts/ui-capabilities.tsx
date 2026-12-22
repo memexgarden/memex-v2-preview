@@ -68,6 +68,8 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import { LazyUIModuleLogic } from "./lazy-ui-module-logic";
 import {
   lazyAnnotationEditor,
+  lazyAnnotationVoiceInput,
+  lazyEditorVoiceInput,
   lazyMarkdownContent,
   lazyMemexEditor,
   lazyMemexStaticContent,
@@ -342,6 +344,7 @@ function lazyModuleComponent<Module, Props extends object>(
     return <Component {...props} />;
   };
 }
+const VOICE_INPUT_LOAD_ERROR = "Failed to load the voice input";
 export const MemexEditor = lazyModuleComponent(
   lazyMemexEditor,
   "Failed to load the editor",
@@ -393,6 +396,26 @@ export const MarkdownContent = lazyModuleComponent(
   lazyMarkdownContent,
   "Failed to load the markdown text",
   (module) => module.MarkdownContent,
+);
+export const EditorVoiceInput = lazyModuleComponent(
+  lazyEditorVoiceInput,
+  VOICE_INPUT_LOAD_ERROR,
+  (module) => module.EditorVoiceInput,
+);
+export const EditorVoiceInputTrigger = lazyModuleComponent(
+  lazyEditorVoiceInput,
+  VOICE_INPUT_LOAD_ERROR,
+  (module) => module.EditorVoiceInputTrigger,
+);
+export const EditorVoiceInputFooter = lazyModuleComponent(
+  lazyEditorVoiceInput,
+  VOICE_INPUT_LOAD_ERROR,
+  (module) => module.EditorVoiceInputFooter,
+);
+export const AnnotationVoiceInput = lazyModuleComponent(
+  lazyAnnotationVoiceInput,
+  VOICE_INPUT_LOAD_ERROR,
+  (module) => module.AnnotationVoiceInput,
 );
 export const MemexReferenceChip = lazyModuleComponent(
   lazyMemexEditor,

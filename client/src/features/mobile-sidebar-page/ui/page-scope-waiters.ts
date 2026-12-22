@@ -1,8 +1,8 @@
+import { PAGE_SCOPE_WAIT_MS } from "./logic-constants";
 import type {
   MobileSidebarPageScope,
   ResolvedMobileSidebarPageScope,
-} from "../page-bridge/page-scope";
-import { PAGE_SCOPE_WAIT_MS } from "./logic-constants";
+} from "../types";
 
 /** A call that waits for its document's scope to resolve. */
 export interface PageScopeWaiter {

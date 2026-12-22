@@ -6,43 +6,21 @@ import { getContentIdForUrl } from "@app/common/features/page-interactions/utils
 import { HighlightAnchoringGlobalLogicPlugin } from "@/features/annotations/global-logic-plugin";
 import { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin";
 import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { ExtGlobalUIState } from "../types";
-import type { BaseGlobalUILogic } from "./base-logic";
-import type { ExtUIDependencies, ExtUIPlugins } from "./global-ui-logic-types";
-import type { GlobalUIHostUpdatesController } from "./global-ui-host-updates-controller";
-
-type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
-
-/** What the global plugins read from and call on BaseGlobalUILogic. */
-export type GlobalUIPluginHost = {
-  getState(): ExtGlobalUIState;
-  setSharedState(updates: Partial<ExtGlobalUIState>): void;
-  events: {
-    emitDetached(event: ExtUIEvent): void;
-    listen(listener: (event: ExtUIEvent) => void): () => void;
-  };
-  plugins: ExtUIPlugins;
-  runWithTabBlocking: HostLogic["runWithTabBlocking"];
-  loadLibraryResourcesIntoGlobalCache: HostLogic["loadLibraryResourcesIntoGlobalCache"];
-  isActionAllowed: HostLogic["isActionAllowed"];
-  checkExtensionValidity: HostLogic["checkExtensionValidity"];
-  deleteAnnotation: HostLogic["deleteAnnotation"];
-  getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
-  applyTrackedOnboardingPath: GlobalUIHostUpdatesController["applyTrackedOnboardingPath"];
-  getHighlightUserBubbleContext: HostLogic["getHighlightUserBubbleContext"];
-  isPageReadyForStorageOps(): boolean;
-};
+import type {
+  GlobalUIPluginFactories,
+  GlobalUIPluginFactoryParams,
+} from "./global-ui-plugin-host";
 
 /**
- * The factories of the global plugins of BaseGlobalUILogic. The Logic gives
- * them to its constructor, so the plugins keep their lifecycle. A plugin reads
- * the Logic through `getHost` only after the Logic is constructed.
+ * The factories of the global plugins of BaseGlobalUILogic. The composition
+ * gives this function to the Logic, and the Logic calls it in its constructor,
+ * so the plugins keep their lifecycle. A plugin reads the Logic through
+ * `getHost` only after the Logic is constructed.
  */
-export function createGlobalUIPluginFactories(params: {
-  deps: ExtUIDependencies;
-  getHost: () => GlobalUIPluginHost;
-}) {
+export function createGlobalUIPluginFactories(
+  params: GlobalUIPluginFactoryParams,
+): GlobalUIPluginFactories {
   const { deps, getHost } = params;
   const annotationService = deps.services.annotations;
   return {

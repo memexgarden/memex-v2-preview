@@ -5,9 +5,9 @@ import {
   addLoadedPageItems,
   getPageIdentity,
   isEntityOfPage,
-  type MobileSidebarPageScope,
 } from "../page-bridge/page-scope";
 import { buildUnsavedPageEntity } from "./page-entity-helpers";
+import type { MobileSidebarPageScope } from "../types";
 
 type GlobalLogic = OptionsContextType["globalLogic"];
 type PageInteractions = OptionsContextType["bgModules"]["pageInteractions"];

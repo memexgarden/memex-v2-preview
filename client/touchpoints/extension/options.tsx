@@ -34,6 +34,7 @@ import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import { ContentViewerFilesStorage } from "@/features/content-viewer/storage";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import { ErrorBox } from "@/features/in-page-ui/ui/error-box";
 import { OptionsContextProvider } from "@/options-script/context-provider";
 import { OptionsContextType } from "@/options-script/types";
@@ -148,7 +149,12 @@ const App = ({
   };
   const { logic: globalLogic, state: globalState } = useLogic({
     LogicClass: OptionsScriptGlobalUILogic,
-    deps: { services, bgModules, rpcTransport },
+    deps: {
+      services,
+      bgModules,
+      rpcTransport,
+      createPluginFactories: createGlobalUIPluginFactories,
+    },
     inputs: inputs1,
   });
 

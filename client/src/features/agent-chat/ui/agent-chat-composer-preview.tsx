@@ -9,7 +9,10 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { AIChatLogic } from "./ai-chat-logic";
-import type { AIChatLogicProps } from "./ai-chat-logic-types";
+import type {
+  AIChatLogicIdentityDependencies,
+  AIChatLogicProps,
+} from "./ai-chat-logic-types";
 import type { AIChatInputProps } from "./ai-chat-input-props";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import { AIChatInput } from "./ai-chat-input";
@@ -35,7 +38,8 @@ type AgentChatComposerPreviewProps = Pick<
   | "disableVoiceInput"
   | "showBeforeInitialDisplayReady"
 > &
-  Pick<AIChatLogicProps, "buildReferenceRuntime">;
+  Pick<AIChatLogicProps, "buildReferenceRuntime"> &
+  Pick<AIChatLogicIdentityDependencies, "createVoiceInputs">;
 
 const DEFAULT_AGENT_CHAT_PREVIEW_MODELS: AIChatSelectedModel[] =
   DEFAULT_AI_CHAT_SELECTED_MODEL_IDS.map((id) => ({ id }));
@@ -65,6 +69,7 @@ export const AgentChatComposerPreview = forwardRef<
       globalLogic: context.globalLogic,
       bgModules: context.bgModules,
       storage: context.storage,
+      createVoiceInputs: props.createVoiceInputs,
     },
     inputs: logicInputs1,
   });

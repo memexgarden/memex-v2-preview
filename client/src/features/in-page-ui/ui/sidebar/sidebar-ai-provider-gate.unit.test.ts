@@ -24,6 +24,7 @@ import { TestCloudFunctionsService } from "@/features/cloud-functions/services/t
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
 import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
@@ -268,6 +269,7 @@ async function setupSidebarProviderGateTest() {
         services: uiServices,
         bgModules,
         rpcTransport: transport,
+        createPluginFactories: createGlobalUIPluginFactories,
         initialInputs: {
           unmountContentScript: () => {},
           disableSystemThemeDetection: true,

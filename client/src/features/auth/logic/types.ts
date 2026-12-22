@@ -217,6 +217,10 @@ export interface Deps extends Omit<BackgroundModuleDeps, "webExtAPIs"> {
   extensionBrowser: AuthExtensionBrowserServiceInterface;
   extensionSessionLinkStorage: AuthExtensionSessionLinkStorage;
   currentUserCacheStorage: AuthCurrentUserCacheStorage;
+  /** The backend profile of the server that this extension uses. */
+  getActiveBackendProfile(): Promise<{
+    discovery: { publicOrigin: string; appUrl: string };
+  }>;
   isWebApp: boolean;
   isObsidian: boolean;
 }

@@ -15,6 +15,7 @@ import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-logic";
+import { createGlobalUIPluginFactories } from "@/features/global-ui-state/ui/global-ui-plugin-factories";
 import { createPageScope } from "@/features/mobile-sidebar-page/page-bridge/page-scope";
 import { createScopedSettingsModule } from "@/features/mobile-sidebar-page/page-bridge/scoped-settings-module";
 import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
@@ -260,6 +261,7 @@ async function setupShortsPage(
       services: appServices,
       bgModules,
       rpcTransport: bgTransport,
+      createPluginFactories: createGlobalUIPluginFactories,
       initialInputs: {
         closeTab: () => {},
         disableSystemThemeDetection: true,
