@@ -1,14 +1,8 @@
-import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/ui/base-logic";
-import type { SettingsBackgroundRemoteInterface } from "@/features/settings/logic/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import { createReader } from "@/features/core/logic/global-reader";
-import type { AiExecutionsBackgroundRemoteInterface } from "@/features/ai-runtime/logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
-import type { KeyboardShortcutsServiceInterface } from "@/features/keyboard-shortcuts/types";
-import type { BrowserLocationServiceInterface } from "../services/types";
 import type {
   AiProviderConnectionSummary,
   AiRuntimeConnection,
@@ -17,6 +11,12 @@ import {
   isOpenRouterKeyStatusConnection,
   sanitizeUserSettingsForProfileCache,
 } from "@app/common/features/users/settings-storage";
+import {
+  applyAiProviderConnectionSummaries,
+  getAiRuntimeConnectionSummaries,
+  haveAiProviderConnectionSummariesChanged,
+  upsertAiProviderConnectionSummary,
+} from "../utils/ai-provider-connection-summaries";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type {
   FeatureFlagsConfig,
@@ -25,62 +25,25 @@ import type {
 } from "@app/common/features/users/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { serializeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags";
-import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
-import { postMobileHotkeyDiagnostic } from "@/features/mobile-browser/ui/hotkey-diagnostics";
 import {
   backfillSettings,
   buildSettingsConfig,
   buildSettingsFromStorageConfig,
 } from "../utils/settings-backfill";
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
+import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
+import {
+  getShortcutBindingOptions,
+  rebindSettingsShortcuts,
+} from "../utils/settings-shortcut-bindings";
 
 export type {
   SettingsGlobalLogicPluginState,
   XSyncSettingsStatus,
 } from "../types";
 
-type SettingsPluginEvent = Extract<
-  ExtUIEvent,
-  | {
-      type: "highlightColorSettingChange";
-    }
-  | {
-      type: "shortcutTriggered";
-    }
->;
-export interface SettingsGlobalLogicPluginDependencies {
-  logger: LoggerServiceInterface;
-  getUser(): ExtGlobalUIState["user"];
-  updateUserSettings(settings: UserSettings): void;
-  auth: Pick<BackgroundModuleRemoteInterfaces["auth"], "getCurrentAuthUser">;
-  errorHandling: Pick<
-    BackgroundModuleRemoteInterfaces["errorHandling"],
-    "events"
-  >;
-  settings: Pick<
-    SettingsBackgroundRemoteInterface,
-    | "events"
-    | "getSettings"
-    | "manageXSync"
-    | "refreshSettings"
-    | "updateSettings"
-  >;
-  aiExecutions: Pick<
-    AiExecutionsBackgroundRemoteInterface,
-    "events" | "listConnectionModels"
-  >;
-  keyboardShortcuts: Pick<
-    KeyboardShortcutsServiceInterface,
-    "bindShortcut" | "unbindShortcut"
-  >;
-  browserLocation: BrowserLocationServiceInterface;
-  events: {
-    emitDetached(event: SettingsPluginEvent): void;
-  };
-  isPageReadyForStorageOps(): boolean;
-}
 export class SettingsGlobalLogicPlugin extends LogicPlugin<
   SettingsGlobalLogicPluginDependencies,
   SettingsGlobalLogicPluginState
@@ -91,25 +54,6 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   private mutationQueue: Promise<void> = Promise.resolve();
   private settingsRefreshAttempt = 0;
   private aiProviderConnectionsRevision = 0;
-  private getShortcutBindingOptions(actionId: ShortcutActionId) {
-    if (
-      actionId !== "search" &&
-      actionId !== "askAi" &&
-      actionId !== "savePage" &&
-      actionId !== "toggleAudioRecording"
-    ) {
-      return undefined;
-    }
-    return {
-      allowShiftModifier: true,
-      ...(actionId === "toggleAudioRecording"
-        ? {
-            allowInsideEditor: true,
-            preferFocusedEditorVoiceInput: true,
-          }
-        : {}),
-    };
-  }
   applyViewerBridgeSnapshot(
     update: Partial<SettingsGlobalLogicPluginState>,
   ): void {
@@ -211,10 +155,11 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
                   (connection) => !isOpenRouterKeyStatusConnection(connection),
                 );
               const nextState = backfillSettings(event.settings);
-              const currentRuntimeConnections =
-                this.getCurrentAiRuntimeConnectionSummaries();
+              const currentRuntimeConnections = getAiRuntimeConnectionSummaries(
+                this.state.settings,
+              );
               const settingsWithAiProviderConnections =
-                this.applyAiProviderConnectionSummaries(
+                applyAiProviderConnectionSummaries(
                   nextState,
                   incomingRuntimeConnections.length > 0
                     ? incomingRuntimeConnections
@@ -388,9 +333,9 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     const settings =
       aiProviderConnectionsRevision === this.aiProviderConnectionsRevision
         ? result.settings
-        : this.applyAiProviderConnectionSummaries(
+        : applyAiProviderConnectionSummaries(
             result.settings,
-            this.getCurrentAiRuntimeConnectionSummaries(),
+            getAiRuntimeConnectionSummaries(this.state.settings),
           );
     await this.syncFromUserProfile(
       this.dependencies.getUser() ?? null,
@@ -422,7 +367,7 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
         if (action.config.enabled) {
           keyboardShortcuts.unbindShortcut(
             action.config.shortcut,
-            this.getShortcutBindingOptions(action.id),
+            getShortcutBindingOptions(action.id),
           );
         }
       }
@@ -446,11 +391,12 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     const nextSettings = user
       ? backfillSettings(sanitizedStoredSettings)
       : backfillSettings(undefined);
-    const currentRuntimeConnections =
-      this.getCurrentAiRuntimeConnectionSummaries();
+    const currentRuntimeConnections = getAiRuntimeConnectionSummaries(
+      this.state.settings,
+    );
     const settingsWithCurrentAiProviderConnections = !user
       ? nextSettings
-      : this.applyAiProviderConnectionSummaries(
+      : applyAiProviderConnectionSummaries(
           nextSettings,
           fetchedSettings !== undefined
             ? storedRuntimeConnections
@@ -478,64 +424,21 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       );
     }
   }
-  private getCurrentAiRuntimeConnectionSummaries(): AiProviderConnectionSummary[] {
-    return (
-      this.state.settings?.aiChat.config.aiProviderConnections.filter(
-        (connection) => !isOpenRouterKeyStatusConnection(connection),
-      ) ?? []
-    );
-  }
-  private applyAiProviderConnectionSummaries(
-    settings: UserSettings,
-    connections: AiProviderConnectionSummary[],
-  ): UserSettings {
-    return {
-      ...settings,
-      aiChat: {
-        ...settings.aiChat,
-        config: {
-          ...settings.aiChat.config,
-          aiProviderConnections: [
-            ...connections,
-            ...settings.aiChat.config.aiProviderConnections.filter(
-              (connection) => isOpenRouterKeyStatusConnection(connection),
-            ),
-          ],
-        },
-      },
-    };
-  }
-  private summarizeAiProviderConnection(
-    connection: AiRuntimeConnection,
-  ): AiProviderConnectionSummary {
-    return {
-      id: connection.id,
-      provider: connection.provider,
-      authMode: connection.authMode,
-      status: connection.status,
-    };
-  }
   private upsertAiProviderConnection(connection: AiRuntimeConnection): void {
     if (connection.status === "revoked") {
       this.removeAiProviderConnection(connection.id);
       return;
     }
-    const summary = this.summarizeAiProviderConnection(connection);
-    const currentConnections = this.getCurrentAiRuntimeConnectionSummaries();
-    const existingIndex = currentConnections.findIndex(
-      (existing) => existing.id === connection.id,
+    this.setAiRuntimeConnectionSummaries(
+      upsertAiProviderConnectionSummary(
+        getAiRuntimeConnectionSummaries(this.state.settings),
+        connection,
+      ),
     );
-    const nextConnections = [...currentConnections];
-    if (existingIndex === -1) {
-      nextConnections.unshift(summary);
-    } else {
-      nextConnections[existingIndex] = summary;
-    }
-    this.setAiRuntimeConnectionSummaries(nextConnections);
   }
   private removeAiProviderConnection(connectionId: string): void {
     this.setAiRuntimeConnectionSummaries(
-      this.getCurrentAiRuntimeConnectionSummaries().filter(
+      getAiRuntimeConnectionSummaries(this.state.settings).filter(
         (connection) => connection.id !== connectionId,
       ),
     );
@@ -560,23 +463,15 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     if (!settings) {
       return;
     }
-    const currentConnections = this.getCurrentAiRuntimeConnectionSummaries();
-    const hasChanged =
-      currentConnections.length !== connections.length ||
-      currentConnections.some((current, index) => {
-        const next = connections[index];
-        return (
-          !next ||
-          current.id !== next.id ||
-          current.provider !== next.provider ||
-          current.authMode !== next.authMode ||
-          current.status !== next.status
-        );
-      });
-    if (!hasChanged) {
+    if (
+      !haveAiProviderConnectionSummariesChanged(
+        getAiRuntimeConnectionSummaries(settings),
+        connections,
+      )
+    ) {
       return;
     }
-    const nextSettings = this.applyAiProviderConnectionSummaries(
+    const nextSettings = applyAiProviderConnectionSummaries(
       settings,
       connections,
     );
@@ -753,99 +648,15 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     }
     this.rebindShortcutsForNextState(this.state.settings);
   }
-  private isShortcutsAllowedForPage(settings: UserSettings): boolean {
-    if (!settings?.shortcuts?.config?.enabled) {
-      return false;
-    }
-    const blocklist = settings.shortcuts.config.blocklist ?? [];
-    const currentUrl = this.dependencies.browserLocation.getCurrentUrl();
-    const isPageReady = this.dependencies.isPageReadyForStorageOps();
-    return isPageReady && !blocklist.some((item) => currentUrl.includes(item));
-  }
-  private areShortcutsEqual(
-    first: KeyboardShortcut | null,
-    second: KeyboardShortcut | null,
-  ): boolean {
-    if (first == null || second == null) {
-      return first === second;
-    }
-    return first[0] === second[0] && first[1] === second[1];
-  }
   private rebindShortcutsForNextState(nextState: UserSettings) {
     const prevState = this.state?.settings;
-    const { keyboardShortcuts } = this.dependencies;
-    const prevShortcutsAllowed = prevState
-      ? this.shortcutsAllowedForPage
-      : false;
-    const nextShortcutsAllowed = this.isShortcutsAllowedForPage(nextState);
-    const prevActions = prevState?.shortcuts?.actions;
-    const changes = nextState.shortcuts.actions.flatMap((action) => {
-      const previous = prevActions?.find((item) => item.id === action.id);
-      const prevShortcut =
-        previous?.config.enabled && prevShortcutsAllowed
-          ? previous.config.shortcut
-          : null;
-      const nextShortcut =
-        action.config.enabled && nextShortcutsAllowed
-          ? action.config.shortcut
-          : null;
-      return this.areShortcutsEqual(prevShortcut, nextShortcut)
-        ? []
-        : [{ action, prevShortcut, nextShortcut }];
+    this.shortcutsAllowedForPage = rebindSettingsShortcuts({
+      deps: this.dependencies,
+      prevState,
+      prevShortcutsAllowed: prevState ? this.shortcutsAllowedForPage : false,
+      nextState,
+      getSettings: () => this.state.settings,
     });
-    for (const { action, prevShortcut } of changes) {
-      if (prevShortcut) {
-        keyboardShortcuts.unbindShortcut(
-          prevShortcut,
-          this.getShortcutBindingOptions(action.id),
-        );
-      }
-    }
-    for (const { action: nextAction, nextShortcut } of changes) {
-      if (nextShortcut) {
-        keyboardShortcuts.bindShortcut(
-          nextShortcut,
-          (event) => {
-            if (
-              !this.isShortcutsAllowedForPage(this.state.settings ?? nextState)
-            ) {
-              return;
-            }
-            // Voice input handles this shortcut in a focused
-            // editor; elsewhere it does nothing.
-            if (nextAction.id === "toggleAudioRecording") {
-              return;
-            }
-            postMobileHotkeyDiagnostic({
-              stage: "shortcut-emitted",
-              runtimeId:
-                event?.diagnosticTraceId ?? "keyboard-shortcuts:missing-trace",
-              traceId: event?.diagnosticTraceId,
-              shortcutId: nextAction.id,
-              details: {
-                shiftKey: event?.shiftKey === true,
-              },
-            });
-            this.dependencies.events.emitDetached({
-              type: "shortcutTriggered",
-              shortcutId: nextAction.id,
-              ...(event?.diagnosticTraceId
-                ? {
-                    diagnosticTraceId: event.diagnosticTraceId,
-                  }
-                : {}),
-              ...(event?.shiftKey === true
-                ? {
-                    shiftKey: true,
-                  }
-                : {}),
-            });
-          },
-          this.getShortcutBindingOptions(nextAction.id),
-        );
-      }
-    }
-    this.shortcutsAllowedForPage = nextShortcutsAllowed;
   }
   async updateHighlightColorsConfig(config: {
     defaultColor?: number;
