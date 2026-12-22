@@ -18,6 +18,7 @@ import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-
 import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
 import { GlobalUINoteActionsController } from "./global-ui-note-actions-controller";
+import { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -40,6 +41,7 @@ export type GlobalUIParts = {
   noteSaveRequest: GlobalUINoteSaveRequestController;
   annotationSaveQueue: GlobalUIAnnotationSaveQueueController;
   noteActions: GlobalUINoteActionsController;
+  backgroundListeners: GlobalUIBackgroundListenersController;
 };
 
 /**
@@ -82,6 +84,10 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     executeSaveNoteToPageRequest: (...args) =>
       parts.noteSaveRequest.executeSaveNoteToPageRequest(...args),
     getActiveEditor: (...args) => parts.editors.getActiveEditor(...args),
+    getContentProcessingSubscription: (...args) =>
+      parts.contentProcessing.getContentProcessingSubscription(...args),
+    getCurrentEntitlements: (...args) =>
+      parts.entitlements.getCurrentEntitlements(...args),
     getRootReferencesFromContentReferences: (...args) =>
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
     getSavedEntityForUnsavedReference: (...args) =>
@@ -90,6 +96,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.noteReferences.hasInFlightSourceContentSave(...args),
     hideFullScreenOverlay: (...args) =>
       parts.overlays.hideFullScreenOverlay(...args),
+    hideSaveNotification: (...args) =>
+      parts.saveNotification.hideSaveNotification(...args),
     incrementInFlightSourceContentSave: (...args) =>
       parts.noteReferences.incrementInFlightSourceContentSave(...args),
     loadCurrentUserState: (...args) =>
@@ -102,14 +110,21 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentCache.mergeContentReferencesIntoCache(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
+    refreshContentProcessingStatus: (...args) =>
+      parts.contentProcessing.refreshContentProcessingStatus(...args),
+    remindWhenCreditsRunLow: (...args) =>
+      parts.saveNotification.remindWhenCreditsRunLow(...args),
     removeUnsavedAnnotationSaveEntries: (...args) =>
       parts.annotationSaveQueue.removeUnsavedAnnotationSaveEntries(...args),
+    reportContentChangesError: (...args) =>
+      parts.contentChanges.reportContentChangesError(...args),
     requestUpgradeFlow: (...args) =>
       parts.entitlements.requestUpgradeFlow(...args),
     resolveOnboardingSubstepIdsForNoteSave: (...args) =>
       parts.annotationSaveQueue.resolveOnboardingSubstepIdsForNoteSave(...args),
     rollbackOptimisticNoteCache: (...args) =>
       parts.optimisticNotes.rollbackOptimisticNoteCache(...args),
+    savePage: (...args) => parts.pageSave.savePage(...args),
     setCurrentUserPublicProfileHydratedUserId: (...args) =>
       parts.publicProfiles.setCurrentUserPublicProfileHydratedUserId(...args),
     setSaveContentBulkImportPollState: (...args) =>
@@ -120,6 +135,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.entitlements.showOutOfCreditsOverlay(...args),
     showReadOnlyDemoAccountOverlay: (...args) =>
       parts.overlays.showReadOnlyDemoAccountOverlay(...args),
+    showSaveNotification: (...args) =>
+      parts.saveNotification.showSaveNotification(...args),
     showUpgradeErrorOverlay: (...args) =>
       parts.overlays.showUpgradeErrorOverlay(...args),
     showUpgradeStatusOverlay: (...args) =>
@@ -160,6 +177,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     noteSaveRequest: new GlobalUINoteSaveRequestController(deps),
     annotationSaveQueue: new GlobalUIAnnotationSaveQueueController(deps),
     noteActions: new GlobalUINoteActionsController(deps),
+    backgroundListeners: new GlobalUIBackgroundListenersController(deps),
   };
   return parts;
 }

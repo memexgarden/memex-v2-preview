@@ -10,11 +10,14 @@ import type {
 } from "./base-logic";
 import type { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import type { GlobalUIOverlayController } from "./global-ui-overlay-controller";
+import type { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
 import type { GlobalUIContentCacheController } from "./global-ui-content-cache-controller";
 import type { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
 import type { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
+import type { GlobalUIContentChangesController } from "./global-ui-content-changes-controller";
 import type { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 import type { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
+import type { GlobalUIPageSaveController } from "./global-ui-page-save-controller";
 import type { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 import type { GlobalUIEntitlementsController } from "./global-ui-entitlements-controller";
 import type { GlobalUIEditorsController } from "./global-ui-editors-controller";
@@ -68,6 +71,9 @@ export type GlobalUIHost = {
   withTabBlocking: HostLogic["withTabBlocking"];
   beginTabBlocking: HostLogic["beginTabBlocking"];
   endTabBlocking: HostLogic["endTabBlocking"];
+  applyContentEntityChanges: HostLogic["applyContentEntityChanges"];
+  checkExtensionValidity: HostLogic["checkExtensionValidity"];
+  resyncContentEntities: HostLogic["resyncContentEntities"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -89,25 +95,33 @@ export type GlobalUILinks = {
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   executeSaveNoteToPageRequest: GlobalUINoteSaveRequestController["executeSaveNoteToPageRequest"];
   getActiveEditor: GlobalUIEditorsController["getActiveEditor"];
+  getContentProcessingSubscription: GlobalUIContentProcessingController["getContentProcessingSubscription"];
+  getCurrentEntitlements: GlobalUIEntitlementsController["getCurrentEntitlements"];
   getRootReferencesFromContentReferences: GlobalUINotesLoadController["getRootReferencesFromContentReferences"];
   getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
   hasInFlightSourceContentSave: GlobalUINoteReferencesController["hasInFlightSourceContentSave"];
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
+  hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
   markOptimisticNotePersisted: GlobalUIOptimisticNotesController["markOptimisticNotePersisted"];
   mergeContentReferencesIntoCache: GlobalUIContentCacheController["mergeContentReferencesIntoCache"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
+  refreshContentProcessingStatus: GlobalUIContentProcessingController["refreshContentProcessingStatus"];
+  remindWhenCreditsRunLow: GlobalUISaveNotificationController["remindWhenCreditsRunLow"];
   removeUnsavedAnnotationSaveEntries: GlobalUIAnnotationSaveQueueController["removeUnsavedAnnotationSaveEntries"];
+  reportContentChangesError: GlobalUIContentChangesController["reportContentChangesError"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
   resolveOnboardingSubstepIdsForNoteSave: GlobalUIAnnotationSaveQueueController["resolveOnboardingSubstepIdsForNoteSave"];
   rollbackOptimisticNoteCache: GlobalUIOptimisticNotesController["rollbackOptimisticNoteCache"];
+  savePage: GlobalUIPageSaveController["savePage"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
   showOutOfCreditsOverlay: GlobalUIEntitlementsController["showOutOfCreditsOverlay"];
   showReadOnlyDemoAccountOverlay: GlobalUIOverlayController["showReadOnlyDemoAccountOverlay"];
+  showSaveNotification: GlobalUISaveNotificationController["showSaveNotification"];
   showUpgradeErrorOverlay: GlobalUIOverlayController["showUpgradeErrorOverlay"];
   showUpgradeStatusOverlay: GlobalUIOverlayController["showUpgradeStatusOverlay"];
   showUpgradeSuccessOverlay: GlobalUIOverlayController["showUpgradeSuccessOverlay"];

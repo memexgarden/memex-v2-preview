@@ -1,10 +1,8 @@
 import { type PageNoteLoad } from "./page-note-load";
 import { DashboardUrlImportController } from "./dashboard-url-import-controller";
-import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/phone-shell/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
-import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime";
 import type {
   LogicPluginFactories,
   LogicPluginLifecycle,
@@ -16,16 +14,8 @@ import type { HighlightUserBubbleContext } from "@/features/annotations/ui/highl
 import { createRpcServer } from "@/features/web-extension-rpc";
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { RemotelyCallableInterface } from "@/features/web-extension-rpc/stateful-logic/types";
-import type {
-  RpcTransport,
-  RpcEvent,
-} from "@/features/web-extension-rpc/types";
-import type { AuthBackgroundEvent } from "@/features/auth/logic/types";
-import type { ImageSupportEvent } from "@/features/image-support/logic/types";
-import type {
-  ContentEntityTags,
-  PageInteractionsEvent,
-} from "@/features/page-interactions/logic/types";
+import type { RpcTransport } from "@/features/web-extension-rpc/types";
+import type { ContentEntityTags } from "@/features/page-interactions/logic/types";
 import type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 export type { ExternalCurrentPage, ExtGlobalUIState } from "../types";
 import type { UserDoc } from "@app/common/features/users/types";
@@ -312,8 +302,6 @@ export abstract class BaseGlobalUILogic<
   Plugins
 > {
   private cleanupRpcServer?: () => void;
-  protected unsubscribeBgListeners: (() => void) | null = null;
-  protected unsubscribeVisibilityListener: (() => void) | null = null;
   protected unsubscribeResizeListener: (() => void) | null = null;
   protected unsubscribeSystemThemeListener: (() => void) | null = null;
   protected unsubscribeMobileShellThemeListener: (() => void) | null = null;
@@ -362,6 +350,10 @@ export abstract class BaseGlobalUILogic<
     withTabBlocking: (...args) => this.withTabBlocking(...args),
     beginTabBlocking: (...args) => this.beginTabBlocking(...args),
     endTabBlocking: (...args) => this.endTabBlocking(...args),
+    applyContentEntityChanges: (...args) =>
+      this.applyContentEntityChanges(...args),
+    checkExtensionValidity: (...args) => this.checkExtensionValidity(...args),
+    resyncContentEntities: (...args) => this.resyncContentEntities(...args),
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -488,7 +480,6 @@ export abstract class BaseGlobalUILogic<
     Logic<unknown, object, unknown, Record<string, LogicPluginLifecycle>>
   > = {};
   private activeBlockingProcesses = 0;
-  private processedAgentStateChangeEventIds = new Set<string>();
   protected transientState: Record<string, unknown> = {};
   private dashboardUrlImportControllerInstance: DashboardUrlImportController | null =
     null;
@@ -810,10 +801,10 @@ export abstract class BaseGlobalUILogic<
         this.cleanupRpcServer = createRpcServer(this.deps.rpcTransport, this);
         // The dashboard shows while this load runs, so its events,
         // Escape and resize are handled from the start.
-        this.setupBackgroundListeners();
+        this.parts.backgroundListeners.setupBackgroundListeners();
         this.parts.overlays.setupEscapeListener();
         this.setupResizeListener();
-        this.setupVisibilityListener();
+        this.parts.backgroundListeners.setupVisibilityListener();
         this.parts.overlays.setupMobileDashboardBackListener();
 
         await Promise.all([currentUserBootstrap, persistedUIStateLoad]);
@@ -917,8 +908,8 @@ export abstract class BaseGlobalUILogic<
     this.parts.contentChanges.teardownContentChangesSubscription();
 
     this.cleanupRpcServer?.();
-    this.unsubscribeBgListeners?.();
-    this.unsubscribeVisibilityListener?.();
+    this.parts.backgroundListeners.unsubscribeBgListeners?.();
+    this.parts.backgroundListeners.unsubscribeVisibilityListener?.();
     this.parts.overlays.cleanUpEscapeListeners?.();
     this.unsubscribeResizeListener?.();
     this.unsubscribeSystemThemeListener?.();
@@ -929,8 +920,8 @@ export abstract class BaseGlobalUILogic<
     );
 
     this.cleanupRpcServer = undefined;
-    this.unsubscribeBgListeners = null;
-    this.unsubscribeVisibilityListener = null;
+    this.parts.backgroundListeners.unsubscribeBgListeners = null;
+    this.parts.backgroundListeners.unsubscribeVisibilityListener = null;
     this.parts.overlays.cleanUpEscapeListeners = null;
     this.unsubscribeResizeListener = null;
     this.unsubscribeSystemThemeListener = null;
@@ -1743,346 +1734,6 @@ export abstract class BaseGlobalUILogic<
     _force?: boolean,
   ): PageNoteLoad | undefined {
     return undefined;
-  }
-
-  private setupBackgroundListeners() {
-    this.unsubscribeBgListeners?.();
-    const { pageInteractions, auth, imageSupport, aiExecutions } =
-      this.deps.bgModules;
-
-    const unsubAuth = auth.events.listen(
-      async (e: AuthBackgroundEvent | RpcEvent) => {
-        const event = (
-          e.type === "RPC_EVENT" ? e.args[0] : e
-        ) as AuthBackgroundEvent;
-        if (event.type === "authStateChanged") {
-          const didAuthSessionChange =
-            this.state.hasAuthSession !== event.hasAuthSession;
-          const didUserIdentityChange =
-            (this.state.user?.id ?? null) !== (event.user?.id ?? null);
-          const didUserDocChange =
-            JSON.stringify(this.state.user ?? null) !==
-            JSON.stringify(event.user ?? null);
-
-          if (!didAuthSessionChange && !didUserDocChange) {
-            return;
-          }
-
-          const previousEntitlements =
-            this.parts.entitlements.getCurrentEntitlements();
-          const isLoadAlreadyRunning = this.state.loadState === "running";
-          this.setUserState(event.user, event.hasAuthSession);
-          if (didAuthSessionChange || didUserIdentityChange) {
-            if (!isLoadAlreadyRunning) {
-              await this.refreshGlobalState({ force: true });
-            } else {
-              void this.plugins.onboarding.refreshForCurrentPage();
-            }
-          } else {
-            this.parts.saveNotification.remindWhenCreditsRunLow(
-              previousEntitlements,
-              this.parts.entitlements.getCurrentEntitlements(),
-            );
-            await this.plugins.settings.syncFromUserProfile(event.user);
-            void this.plugins.onboarding.refreshForCurrentPage();
-          }
-        }
-      },
-    );
-
-    const unsubPageInteractions = pageInteractions.events.listen(
-      (e: PageInteractionsEvent | RpcEvent) => {
-        const event = (
-          e.type === "RPC_EVENT" ? e.args[0] : e
-        ) as PageInteractionsEvent;
-
-        if (event.type === "entityCreated" || event.type === "entityUpdated") {
-          const appliedEntity =
-            this.getDashboardUrlImportController().applySaveReplyEntitySnapshot(
-              event.entity,
-            );
-          this.parts.contentProcessing.trackSavedContentProcessing(
-            appliedEntity,
-          );
-          this.events.emitDetached({
-            type: event.type,
-            entity: appliedEntity,
-          } as EventType);
-          return;
-        }
-
-        if (event.type === "contentEntitiesChanged") {
-          void this.applyContentEntityChanges(event.entityIds).catch((error) =>
-            this.parts.contentChanges.reportContentChangesError(
-              error,
-              "refresh-entities",
-            ),
-          );
-          return;
-        }
-
-        if (event.type === "contentEntitiesResyncRequired") {
-          this.resyncContentEntities();
-          return;
-        }
-
-        if (event.type === "queuedSavesReplayed") {
-          this.emitSharedEvent({ type: "queuedSavesReplayed" });
-          return;
-        }
-
-        if (
-          event.type === "contentProcessingRealtimeReady" ||
-          event.type === "contentProcessingRealtimeChanged"
-        ) {
-          const subscription =
-            this.parts.contentProcessing.getContentProcessingSubscription(
-              event.subscriptionId,
-            );
-          if (subscription && subscription.jobId === event.jobId) {
-            void this.parts.contentProcessing.refreshContentProcessingStatus(
-              subscription,
-            );
-          }
-          return;
-        }
-
-        if (event.type === "contentProcessingRealtimeError") {
-          this.reportContentProcessingError(
-            new Error(event.errorMessage),
-            "content-processing-realtime",
-          );
-          return;
-        }
-
-        if (event.type !== "tagsStorageChanges") {
-          return;
-        }
-        const nextTags: TagsGlobalLogicPluginState["tagEntities"] = {
-          ...(this.plugins.tags.state.tagEntities ?? {}),
-        };
-
-        event.changes.created.forEach((change) => {
-          nextTags[change.id] = change.data;
-        });
-        event.changes.updated.forEach((change) => {
-          nextTags[change.id] = change.data;
-        });
-        event.changes.deleted.forEach((change) => {
-          delete nextTags[change.id];
-        });
-        this.plugins.tags.replaceCachedTagEntities(nextTags);
-      },
-    );
-
-    const unsubAiExecutions = aiExecutions.events.listen((event) => {
-      if (event.type !== "executionEvent") {
-        return;
-      }
-      const executionEvent = event.event;
-      const stateChanges =
-        executionEvent.type === "source_effect"
-          ? executionEvent.effect
-          : executionEvent.type === "tool_call_completed" ||
-              executionEvent.type === "completed"
-            ? executionEvent.result.stateChanges
-            : undefined;
-      if (!stateChanges) {
-        return;
-      }
-
-      const signal = this.signal;
-      void this.refreshAgentRunStateChanges(
-        executionEvent.id,
-        stateChanges,
-      ).catch((error) => {
-        if (signal.aborted) return;
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: `agent-state-refresh-failed:${executionEvent.executionId}:${executionEvent.id}`,
-            errorClass: "yellow",
-          },
-        });
-      });
-    });
-
-    const unsubImageSupport = imageSupport.events.listen(
-      (e: ImageSupportEvent | RpcEvent) => {
-        const event = (
-          e.type === "RPC_EVENT" ? e.args[0] : e
-        ) as ImageSupportEvent;
-
-        if (event.type === "imageUploadProgress") {
-          this.events.emitDetached({
-            type: "dashboardImageUploadProgress",
-            tempId: event.progressEventId,
-            progress: event.progress,
-          } as EventType);
-          return;
-        }
-
-        if (event.type === "imageUploadProcessing") {
-          this.events.emitDetached({
-            type: "dashboardImageUploadProcessing",
-            tempId: event.progressEventId,
-          } as EventType);
-          return;
-        }
-
-        if (event.type === "referenceImageUploadFailed") {
-          if (this.state.contentEntities[event.imageId]) {
-            this.emitSharedEvent({
-              type: "showError",
-              errorCategory: event.willRetry ? "yellow" : "red",
-              message: event.willRetry
-                ? "Couldn’t upload the highlight image. Memex will retry on this device."
-                : "Couldn’t upload the highlight image. The preview is available in this tab.",
-            });
-          }
-          return;
-        }
-
-        if (event.type !== "entityCreated") {
-          return;
-        }
-
-        this.addContentEntitiesToCache([event.entity]);
-        this.events.emitDetached({
-          type: "entityCreated",
-          entity: event.entity as ContentEntity,
-        } as EventType);
-      },
-    );
-
-    const unsubEvents = this.events.listen((e) => {
-      if (
-        e.type === "searchViewModeChanged" &&
-        this.state.searchViewMode !== e.viewMode
-      ) {
-        this.setSharedState({ searchViewMode: e.viewMode });
-      } else if (e.type === "showSaveNotification") {
-        if (e.notificationType === "highlightTooltip") {
-          this.showSaveNotification({
-            type: e.notificationType,
-            status: e.status,
-          });
-        } else {
-          this.showSaveNotification({
-            type: e.notificationType,
-            status: e.status,
-            saveRequest: e.saveRequest,
-          });
-        }
-      } else if (e.type === "hideSaveNotification") {
-        this.hideSaveNotification();
-      } else if (e.type === "openFullScreenOverlay") {
-        this.showFullScreenOverlay(e.overlayType, e.props, e.portalContainer);
-      } else if (e.type === "closeFullScreenOverlay") {
-        this.hideFullScreenOverlay();
-      } else if (e.type === "dashboardPageSaveRequested") {
-        void this.savePage();
-      } else if (e.type === "sidebarOpen") {
-        this.revalidateAccountSettings();
-      }
-    });
-
-    this.unsubscribeBgListeners = () => {
-      unsubAuth();
-      unsubPageInteractions();
-      unsubAiExecutions();
-      unsubImageSupport();
-      unsubEvents();
-    };
-  }
-
-  private async refreshAgentRunStateChanges(
-    eventId: string,
-    changes: AiExecutionStateChanges,
-  ): Promise<void> {
-    const stateChanges = normalizeAgentRunStateChanges(changes);
-    if (!stateChanges || this.processedAgentStateChangeEventIds.has(eventId)) {
-      return;
-    }
-
-    if (this.processedAgentStateChangeEventIds.size >= 500) {
-      const oldestEventId = this.processedAgentStateChangeEventIds
-        .values()
-        .next().value;
-      if (oldestEventId) {
-        this.processedAgentStateChangeEventIds.delete(oldestEventId);
-      }
-    }
-    this.processedAgentStateChangeEventIds.add(eventId);
-    try {
-      const [contentEntities, tagEntities] = await Promise.all([
-        stateChanges.contentEntityIds?.length
-          ? this.deps.bgModules.pageInteractions.getContentEntities({
-              contentIds: stateChanges.contentEntityIds,
-            })
-          : Promise.resolve([]),
-        stateChanges.tagEntityIds?.length
-          ? this.deps.bgModules.pageInteractions.getTagEntities({
-              tag_ids: stateChanges.tagEntityIds,
-            })
-          : Promise.resolve([]),
-      ]);
-
-      this.addContentEntitiesToCache(contentEntities);
-      this.plugins.tags.cacheTagEntities(tagEntities);
-      for (const entity of contentEntities) {
-        this.emitSharedEvent({ type: "entityUpdated", entity });
-      }
-    } catch (error) {
-      this.processedAgentStateChangeEventIds.delete(eventId);
-      throw error;
-    }
-  }
-
-  private accountSettingsRevalidationPending = false;
-
-  private revalidateAccountSettings() {
-    if (
-      this.signal.aborted ||
-      !this.state.user ||
-      this.accountSettingsRevalidationPending
-    ) {
-      return;
-    }
-    this.accountSettingsRevalidationPending = true;
-    const signal = this.signal;
-    void this.deps.bgModules.auth
-      .getCurrentUser(false, { refreshIfStale: true })
-      .catch((error: unknown) => {
-        if (signal.aborted) return;
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "revalidate-account-settings",
-            errorClass: "yellow",
-          },
-        });
-      })
-      .finally(() => {
-        this.accountSettingsRevalidationPending = false;
-      });
-  }
-
-  private setupVisibilityListener() {
-    this.unsubscribeVisibilityListener?.();
-    const handleCheck = () => {
-      if (this.deps.services.globalUIBrowser.isDocumentVisibleOrFocused()) {
-        this.checkExtensionValidity();
-        this.revalidateAccountSettings();
-      }
-    };
-
-    this.unsubscribeVisibilityListener =
-      this.deps.services.globalUIBrowser.listenToVisibilityAndFocus(
-        handleCheck,
-      );
   }
 
   isActionAllowed = (options?: {
