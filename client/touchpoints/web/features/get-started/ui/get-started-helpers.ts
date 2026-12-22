@@ -3,7 +3,7 @@ import type {
   OnboardingQuestionnaire,
   OnboardingStepId,
 } from "@app/common/features/onboarding/types";
-import { normalizeOnboardingContentTypes } from "@app/common/features/onboarding/flow-definitions";
+import { normalizeOnboardingContentTypes } from "@app/common/features/onboarding/content-types";
 import { getSafePostAuthNextPath } from "@/features/auth";
 import { getPreservedMobileSearch } from "./get-started-view";
 import type { GetStartedPageLogicState } from "./logic";

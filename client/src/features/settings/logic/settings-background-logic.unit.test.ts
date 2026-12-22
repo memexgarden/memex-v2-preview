@@ -216,7 +216,7 @@ describe("SettingsBackgroundLogic saves", () => {
       localConfig: { position: "top", size: "large" },
     });
     const context = setupSettingsBackgroundLogic({ remote });
-    const order = [...DEFAULT_ACTION_RIBBON_ORDER].reverse();
+    const order = DEFAULT_ACTION_RIBBON_ORDER.toReversed();
 
     const settings = await context.logic.updateActionRibbonOrder(order);
 

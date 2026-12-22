@@ -14,25 +14,30 @@ import type { UsageEntitlement } from "../entitlements/storage/types";
 import {
   getOnboardingContentSaveSubstepId,
   getOnboardingContentTypeSelection,
+  getOnboardingTutorialContentType,
   isOnboardingContentType,
+  normalizeOnboardingContentTypes,
 } from "./content-types";
 import { EXTENSION_ONBOARDING_STARTED_PROGRESS_ID } from "./extension-progress";
 import {
   getOnboardingStepDefinition,
   getOnboardingStepEntryUrl as getOnboardingStepEntryUrlFromDefinitions,
   getOnboardingStepSubsteps,
-  getOnboardingTutorialContentType,
-  getRequiredSubstepIdsForStep,
   getVisibleOnboardingStepIds,
-  normalizeOnboardingContentTypes,
   resolveOnboardingFlowTargetFromUrl,
 } from "./flow-definitions";
+import {
+  getProgressTimestamp,
+  getStepCompletedAt,
+  maybeMarkCompletedCompositeStep,
+  resolveRuntimeContext,
+  setProgressTimestamp,
+} from "./utils/step-progress";
 import type {
   OnboardingActionEvent,
   OnboardingAnnotationEvent,
   OnboardingContentType,
   OnboardingPathDoc,
-  OnboardingPersistedProgressId,
   OnboardingQuestionnaire,
   OnboardingQuestionnaireValidationResult,
   OnboardingResolvedState,
@@ -44,107 +49,8 @@ import type {
   OnboardingSummarizeEvent,
 } from "./types";
 
-const DEFAULT_RUNTIME_CONTEXT: OnboardingRuntimeContext = {
-  platform: "desktop",
-  extensionInstalled: true,
-};
-
-function resolveRuntimeContext(
-  runtime?: Partial<OnboardingRuntimeContext>,
-): OnboardingRuntimeContext {
-  return {
-    platform: runtime?.platform ?? DEFAULT_RUNTIME_CONTEXT.platform,
-    extensionInstalled:
-      runtime?.extensionInstalled ?? DEFAULT_RUNTIME_CONTEXT.extensionInstalled,
-  };
-}
-
 function clonePath(path: OnboardingPathDoc): OnboardingPathDoc {
   return structuredClone(normalizeOnboardingPath(path));
-}
-
-function getProgressTimestamp(
-  path: OnboardingPathDoc,
-  progressId: OnboardingPersistedProgressId,
-): string | undefined {
-  return path.progress[progressId];
-}
-
-function setProgressTimestamp(
-  path: OnboardingPathDoc,
-  progressId: OnboardingPersistedProgressId,
-  now: string,
-) {
-  if (!path.progress[progressId]) {
-    path.progress[progressId] = now;
-  }
-}
-
-function getLatestTimestamp(timestamps: string[]): string | undefined {
-  return timestamps.reduce<string | undefined>(
-    (latest, timestamp) =>
-      latest == null || timestamp > latest ? timestamp : latest,
-    undefined,
-  );
-}
-
-function getStepCompletedAt(params: {
-  path: OnboardingPathDoc;
-  runtime: OnboardingRuntimeContext;
-  stepId: OnboardingStepId;
-}): string | undefined {
-  const stepTimestamp = getProgressTimestamp(params.path, params.stepId);
-  if (stepTimestamp) {
-    return stepTimestamp;
-  }
-
-  const requiredSubstepIds = getRequiredSubstepIdsForStep({
-    questionnaire: params.path.questionnaire,
-    runtime: params.runtime,
-    stepId: params.stepId,
-  });
-
-  if (requiredSubstepIds.length === 0) {
-    return undefined;
-  }
-
-  const requiredTimestamps = requiredSubstepIds.flatMap((substepId) => {
-    const completedAt = getProgressTimestamp(params.path, substepId);
-    return completedAt ? [completedAt] : [];
-  });
-
-  if (requiredTimestamps.length !== requiredSubstepIds.length) {
-    return undefined;
-  }
-
-  return getLatestTimestamp(requiredTimestamps);
-}
-
-function maybeMarkCompletedCompositeStep(params: {
-  path: OnboardingPathDoc;
-  runtime: OnboardingRuntimeContext;
-  stepId: OnboardingStepId;
-  now: string;
-}) {
-  const step = getOnboardingStepDefinition(params.stepId);
-  if (step.kind !== "content" && step.kind !== "search") {
-    return;
-  }
-
-  const requiredSubstepIds = getRequiredSubstepIdsForStep({
-    questionnaire: params.path.questionnaire,
-    runtime: params.runtime,
-    stepId: params.stepId,
-  });
-
-  if (
-    requiredSubstepIds.length > 0 &&
-    requiredSubstepIds.every((substepId) =>
-      getProgressTimestamp(params.path, substepId),
-    )
-  ) {
-    setProgressTimestamp(params.path, params.stepId, params.now);
-  }
 }
 
 export function resolveOnboardingState(params: {

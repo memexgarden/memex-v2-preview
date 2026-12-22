@@ -442,3 +442,34 @@ export function isGenericOnboardingTutorialUrl(url: string): boolean {
       }),
   );
 }
+
+export function normalizeOnboardingContentTypes(
+  contentTypes: readonly string[] | null | undefined,
+): OnboardingContentType[] {
+  const resolvedContentTypes =
+    contentTypes?.flatMap((contentType): OnboardingContentType[] => {
+      if (isOnboardingContentType(contentType)) {
+        const selection = getOnboardingContentTypeSelection(contentType);
+        return selection == null ? [] : [selection];
+      }
+      if (contentType === "images") {
+        return ["image"];
+      }
+
+      return [];
+    }) ?? [];
+
+  return ONBOARDING_CONTENT_TYPE_ORDER.filter((contentType) =>
+    resolvedContentTypes.includes(contentType),
+  );
+}
+
+export function getOnboardingTutorialContentType(
+  contentType: OnboardingContentType,
+): OnboardingContentType {
+  return contentType === "substack" ||
+    contentType === "image" ||
+    contentType === "annotation"
+    ? "web"
+    : contentType;
+}
