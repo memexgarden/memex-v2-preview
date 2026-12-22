@@ -9,6 +9,7 @@ import { GlobalUIContentProcessingController } from "./global-ui-content-process
 import { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
 import { GlobalUIPageSaveController } from "./global-ui-page-save-controller";
 import { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
+import { GlobalUIBootController } from "./global-ui-boot-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -22,6 +23,7 @@ export type GlobalUIParts = {
   publicProfiles: GlobalUIPublicProfilesController;
   pageSave: GlobalUIPageSaveController;
   currentUserLoad: GlobalUICurrentUserLoadController;
+  boot: GlobalUIBootController;
 };
 
 /**
@@ -39,8 +41,14 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     cachePublicUserProfiles: (...args) =>
       parts.publicProfiles.cachePublicUserProfiles(...args),
+    confirmCachedUserSession: (...args) =>
+      parts.currentUserLoad.confirmCachedUserSession(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
+    loadCurrentUserState: (...args) =>
+      parts.currentUserLoad.loadCurrentUserState(...args),
+    loadCurrentUserStateFromBootBundle: (...args) =>
+      parts.currentUserLoad.loadCurrentUserStateFromBootBundle(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
     setCurrentUserPublicProfileHydratedUserId: (...args) =>
@@ -49,8 +57,12 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
     showFullScreenOverlay: (...args) =>
       parts.overlays.showFullScreenOverlay(...args),
+    startCurrentUserBootBundle: (...args) =>
+      parts.currentUserLoad.startCurrentUserBootBundle(...args),
     stopSaveContentBulkImportPolling: (...args) =>
       parts.bulkImport.stopSaveContentBulkImportPolling(...args),
+    takeLibraryBootBundle: (...args) =>
+      parts.currentUserLoad.takeLibraryBootBundle(...args),
     trackContentProcessing: (...args) =>
       parts.contentProcessing.trackContentProcessing(...args),
     trackSavedContentProcessing: (...args) =>
@@ -68,6 +80,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     publicProfiles: new GlobalUIPublicProfilesController(deps),
     pageSave: new GlobalUIPageSaveController(deps),
     currentUserLoad: new GlobalUICurrentUserLoadController(deps),
+    boot: new GlobalUIBootController(deps),
   };
   return parts;
 }

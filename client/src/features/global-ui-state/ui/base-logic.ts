@@ -159,8 +159,6 @@ import {
   hasSufficientUsageBalanceMicros,
 } from "@app/common/features/entitlements/utils/usage-balance";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
-import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
-import type { TagFolder } from "@/features/tag-picker/types";
 import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
@@ -424,6 +422,7 @@ export abstract class BaseGlobalUILogic<
     getExternalCurrentPage: (...args) => this.getExternalCurrentPage(...args),
     refreshGlobalState: (...args) => this.refreshGlobalState(...args),
     setUserState: (...args) => this.setUserState(...args),
+    getInputs: () => this.currentInputs,
   });
   readonly showFullScreenOverlay = this.parts.overlays.showFullScreenOverlay;
   readonly hideFullScreenOverlay = this.parts.overlays.hideFullScreenOverlay;
@@ -446,6 +445,11 @@ export abstract class BaseGlobalUILogic<
     this.parts.pageSave.showDeletePageConfirmation;
   readonly cancelPageDelete = this.parts.pageSave.cancelPageDelete;
   readonly confirmPageDelete = this.parts.pageSave.confirmPageDelete;
+  readonly whenDeferredBootReleased = this.parts.boot.whenDeferredBootReleased;
+  readonly releaseDeferredBootBundle =
+    this.parts.boot.releaseDeferredBootBundle;
+  readonly loadLibraryResourcesIntoGlobalCache =
+    this.parts.boot.loadLibraryResourcesIntoGlobalCache;
   readonly hydrateCurrentUserPublicProfile =
     this.parts.publicProfiles.hydrateCurrentUserPublicProfile;
   readonly cachePublicUserProfiles =
@@ -526,17 +530,6 @@ export abstract class BaseGlobalUILogic<
     AnnotationEntity["id"],
     QueuedAnnotationSave | undefined
   > = {};
-  /** The loaded tags and views are the empty set of a signed-out state, not a user's. */
-  private hasSignedOutLibraryResources = false;
-  private loadLibraryResourcesPromise: Promise<LibraryResourceSnapshot> | null =
-    null;
-  private deferredBootBundleReleased = false;
-  private deferredBootBundlePending = false;
-  private deferredBootBundleCachedUserId: string | null = null;
-  private deferredBootBundleOptions: { hasAuthSession?: boolean } | undefined;
-  private deferredLibraryResourcesPending = false;
-  private deferredBootReleasePromise: Promise<void> | null = null;
-  private resolveDeferredBootRelease: (() => void) | null = null;
   private dashboardUrlImportControllerInstance: DashboardUrlImportController | null =
     null;
 
@@ -714,174 +707,6 @@ export abstract class BaseGlobalUILogic<
   protected runContentEntitySaveProcess =
     this.parts.pageSave.runContentEntitySaveProcess;
 
-  private shouldDeferInitialBootBundle(): boolean {
-    return (
-      this.currentInputs.deferBootBundleUntilSearchSettled === true &&
-      !this.deferredBootBundleReleased
-    );
-  }
-
-  /**
-   * Resolves when deferred startup work is released or during cleanup.
-   * Resolves immediately when this Logic has no deferred startup work.
-   */
-  whenDeferredBootReleased = (): Promise<void> => {
-    if (!this.shouldDeferInitialBootBundle()) {
-      return Promise.resolve();
-    }
-    if (this.deferredBootReleasePromise == null) {
-      this.deferredBootReleasePromise = new Promise<void>((resolve) => {
-        this.resolveDeferredBootRelease = resolve;
-      });
-    }
-    return this.deferredBootReleasePromise;
-  };
-
-  /**
-   * Starts any startup bundle or library resource read that waited for the
-   * initial dashboard search stream to complete. Safe to call multiple times.
-   */
-  releaseDeferredBootBundle = (options?: {
-    triggeredByLibraryLoad?: boolean;
-  }): void => {
-    const hadDeferredBundle = this.deferredBootBundlePending;
-    const hadDeferredLibrary = this.deferredLibraryResourcesPending;
-    this.deferredBootBundleReleased = true;
-    this.deferredBootBundlePending = false;
-    this.deferredLibraryResourcesPending = false;
-    const resolveRelease = this.resolveDeferredBootRelease;
-    this.resolveDeferredBootRelease = null;
-    this.deferredBootReleasePromise = null;
-    resolveRelease?.();
-
-    if (this.signal.aborted) {
-      return;
-    }
-    const signal = this.signal;
-
-    if (hadDeferredBundle) {
-      const cachedUserId = this.deferredBootBundleCachedUserId;
-      const bootOptions = this.deferredBootBundleOptions;
-      this.deferredBootBundleCachedUserId = null;
-      this.deferredBootBundleOptions = undefined;
-      const bootBundle =
-        this.parts.currentUserLoad.startCurrentUserBootBundle();
-      if (cachedUserId != null) {
-        void this.parts.currentUserLoad
-          .confirmCachedUserSession(cachedUserId, bootBundle, bootOptions)
-          .catch((error: unknown) => {
-            if (!this.signal.aborted) {
-              this.reportContentProcessingError(
-                error,
-                "global-ui-state:confirm-cached-user-session",
-              );
-            }
-          });
-      }
-      if (!options?.triggeredByLibraryLoad) {
-        void this.loadLibraryResourcesIntoGlobalCache().catch((error) => {
-          if (!signal.aborted) {
-            this.deps.services.logger.error(
-              "Failed to initialize library resources",
-              { error },
-            );
-          }
-        });
-      }
-      return;
-    }
-
-    if (hadDeferredLibrary && !options?.triggeredByLibraryLoad) {
-      void this.loadLibraryResourcesIntoGlobalCache().catch((error) => {
-        if (!signal.aborted) {
-          this.deps.services.logger.error(
-            "Failed to initialize library resources",
-            { error },
-          );
-        }
-      });
-    }
-  };
-
-  /**
-   * Shows the profile cached at the last sign-in at once and treats its
-   * session as valid. The hydration then runs in the background: it renews
-   * an expired token, applies the fresh profile, and on a lost session sets
-   * the user to signed out, which sends the app to the auth page.
-   *
-   * When `deferBootBundleUntilSearchSettled` is active:
-   * - With a cached profile (reload), the entire boot bundle waits until the
-   *   initial search stream completes (or an earlier user interaction).
-   * - Without a cached profile (cold visit), only the small page user profile
-   *   is fetched early via `memex_get_page_user_profile` so cards have user
-   *   id and settings, while `list_library_resources` still waits.
-   */
-  private async bootstrapCurrentUserState(options?: {
-    hasAuthSession?: boolean;
-    deferBootBundle?: boolean;
-  }): Promise<void> {
-    const shouldDefer =
-      options?.deferBootBundle === true && this.shouldDeferInitialBootBundle();
-    const bootBundle = shouldDefer
-      ? null
-      : this.parts.currentUserLoad.startCurrentUserBootBundle();
-    let cachedUser: UserDoc | null = null;
-    try {
-      cachedUser =
-        await this.deps.bgModules.auth.readCachedCurrentUserForBoot();
-    } catch (error) {
-      this.reportContentProcessingError(
-        error,
-        "global-ui-state:read-cached-user-for-boot",
-      );
-    }
-    if (cachedUser == null) {
-      if (bootBundle != null) {
-        await this.parts.currentUserLoad.loadCurrentUserStateFromBootBundle(
-          bootBundle,
-          options,
-        );
-      } else {
-        // Split cold boot: fetch only the profile early; keep library
-        // resources deferred until search settles or user interacts.
-        await this.parts.currentUserLoad.loadCurrentUserState(options);
-      }
-      return;
-    }
-    this.setUserState(cachedUser, true, { trustUserEntitlements: true });
-    if (bootBundle == null) {
-      if (this.deferredBootBundleReleased) {
-        const releasedBootBundle =
-          this.parts.currentUserLoad.startCurrentUserBootBundle();
-        void this.parts.currentUserLoad
-          .confirmCachedUserSession(cachedUser.id, releasedBootBundle, options)
-          .catch((error: unknown) => {
-            if (!this.signal.aborted) {
-              this.reportContentProcessingError(
-                error,
-                "global-ui-state:confirm-cached-user-session",
-              );
-            }
-          });
-      } else {
-        this.deferredBootBundlePending = true;
-        this.deferredBootBundleCachedUserId = cachedUser.id;
-        this.deferredBootBundleOptions = options;
-      }
-      return;
-    }
-    void this.parts.currentUserLoad
-      .confirmCachedUserSession(cachedUser.id, bootBundle, options)
-      .catch((error: unknown) => {
-        if (!this.signal.aborted) {
-          this.reportContentProcessingError(
-            error,
-            "global-ui-state:confirm-cached-user-session",
-          );
-        }
-      });
-  }
-
   setPendingSearchEntry(id: string, entry: PendingSearchEntry): void {
     this.setSharedState({
       pendingSearchEntries: {
@@ -956,231 +781,6 @@ export abstract class BaseGlobalUILogic<
     return typeof errorCode === "string" ? errorCode : undefined;
   }
 
-  private getCurrentLibraryResourceSnapshot(): LibraryResourceSnapshot {
-    return {
-      views: this.plugins.views.state.views,
-      tags: Object.values(this.plugins.tags.state.tagEntities),
-      tagFolders: Object.values(this.plugins.tags.state.tagFolders),
-      tagsIncluded: this.plugins.tags.state.loadState === "success",
-    };
-  }
-
-  private applyLibraryResourceSnapshot(
-    resources: LibraryResourceSnapshot,
-    loadState: TaskState,
-    loadError: string | null = null,
-  ): void {
-    const tagFolders = resources.tagFolders.reduce<Record<string, TagFolder>>(
-      (acc, folder) => {
-        acc[folder.id] = folder;
-        return acc;
-      },
-      {},
-    );
-
-    if (resources.tagsIncluded === false) {
-      // Boot bundle omitted the full tag list: apply folders without
-      // wiping cached browse_tags or claiming full tags have loaded.
-      this.plugins.tags.setCachedLibraryFolders({
-        loadState,
-        loadError,
-        tagFolders,
-        tags: resources.tags,
-      });
-    } else {
-      const tagEntities = resources.tags.reduce<Record<string, TagEntity>>(
-        (acc, tag) => {
-          acc[tag.id] = tag;
-          return acc;
-        },
-        {},
-      );
-      this.plugins.tags.setCachedLibraryTags({
-        loadState,
-        loadError,
-        foldersLoadState: loadState,
-        foldersLoadError: loadError,
-        tagEntities,
-        tagFolders,
-      });
-    }
-    this.plugins.views.setCachedLibraryViews(
-      resources.views,
-      loadState,
-      loadError,
-    );
-  }
-
-  /**
-   * Sets `loadState` on the tags and views plugins whose load state is one
-   * of `replaced`, and keeps their cached tags and views as they are.
-   */
-  private replaceLibraryResourceLoadState(
-    replaced: readonly TaskState[],
-    loadState: TaskState,
-    options?: { includeFullTags?: boolean },
-  ): void {
-    const tagsState = this.plugins.tags.state;
-    const nextTagsUpdate: Partial<TagsGlobalLogicPluginState> = {};
-    if (replaced.includes(tagsState.foldersLoadState)) {
-      nextTagsUpdate.foldersLoadState = loadState;
-      nextTagsUpdate.foldersLoadError = null;
-    }
-    if (
-      options?.includeFullTags === true &&
-      replaced.includes(tagsState.loadState)
-    ) {
-      nextTagsUpdate.loadState = loadState;
-      nextTagsUpdate.loadError = null;
-    }
-    if (Object.keys(nextTagsUpdate).length > 0) {
-      this.plugins.tags.setCachedLibraryTags(nextTagsUpdate);
-    }
-    const viewsState = this.plugins.views.state;
-    if (replaced.includes(viewsState.loadState)) {
-      this.plugins.views.setCachedLibraryViews(viewsState.views, loadState);
-    }
-  }
-
-  async loadLibraryResourcesIntoGlobalCache(
-    options: { force?: boolean; requireFullTags?: boolean } = {},
-  ): Promise<LibraryResourceSnapshot> {
-    // The empty set loaded before sign-in does not count as the user's.
-    const hasLoadedResourcesForCurrentUser =
-      !this.hasSignedOutLibraryResources || this.state.user == null;
-    const hasSatisfiedTagsRequirement =
-      options.requireFullTags === true
-        ? this.plugins.tags.state.loadState === "success"
-        : this.plugins.tags.state.foldersLoadState === "success";
-    if (
-      !options.force &&
-      hasLoadedResourcesForCurrentUser &&
-      hasSatisfiedTagsRequirement &&
-      this.plugins.views.state.loadState === "success"
-    ) {
-      return this.getCurrentLibraryResourceSnapshot();
-    }
-
-    if (!options.force && this.loadLibraryResourcesPromise) {
-      const pendingResult = await this.loadLibraryResourcesPromise;
-      if (
-        options.requireFullTags !== true ||
-        pendingResult.tagsIncluded !== false
-      ) {
-        return pendingResult;
-      }
-    }
-
-    if (!this.state.user) {
-      const emptyResources: LibraryResourceSnapshot = {
-        views: [],
-        tags: [],
-        tagFolders: [],
-        tagsIncluded: true,
-      };
-      this.applyLibraryResourceSnapshot(emptyResources, "success");
-      this.hasSignedOutLibraryResources = true;
-      return emptyResources;
-    }
-
-    if (
-      typeof this.deps.bgModules.libraryResources?.listResources !== "function"
-    ) {
-      const emptyResources: LibraryResourceSnapshot = {
-        views: [],
-        tags: [],
-        tagFolders: [],
-        tagsIncluded: true,
-      };
-      this.applyLibraryResourceSnapshot(emptyResources, "success");
-      return emptyResources;
-    }
-
-    if (
-      !options.force &&
-      (this.deferredBootBundlePending ||
-        this.deferredLibraryResourcesPending ||
-        this.shouldDeferInitialBootBundle())
-    ) {
-      this.releaseDeferredBootBundle({ triggeredByLibraryLoad: true });
-    }
-
-    const existingResources = this.getCurrentLibraryResourceSnapshot();
-    const loadPromise = (async () => {
-      // A reload keeps loaded tags and views in `success` until the new
-      // ones replace them; only a plugin without them shows `running`.
-      this.replaceLibraryResourceLoadState(["pristine", "error"], "running", {
-        includeFullTags: options.requireFullTags === true,
-      });
-
-      let isReadingBootBundle = !options.force;
-      try {
-        const bootBundle = options.force
-          ? null
-          : await this.parts.currentUserLoad.takeLibraryBootBundle(
-              this.state.user?.id.trim() ?? "",
-            );
-        isReadingBootBundle = false;
-        const bootResources = bootBundle?.libraryResources ?? null;
-        if (
-          bootResources != null &&
-          options.requireFullTags === true &&
-          bootResources.tagsIncluded === false
-        ) {
-          this.applyLibraryResourceSnapshot(bootResources, "success");
-        }
-        const resources =
-          bootResources != null &&
-          (options.requireFullTags !== true ||
-            bootResources.tagsIncluded !== false)
-            ? bootResources
-            : // oxlint-disable-next-line architecture/logic-signal -- Rule W: a restarted Logic waits for this shared load through loadLibraryResourcesPromise, so the read must finish after cleanup.
-              await this.deps.bgModules.libraryResources.listResources({
-                scope: { type: "currentUser" },
-              });
-        this.applyLibraryResourceSnapshot(resources, "success");
-        this.hasSignedOutLibraryResources = false;
-        return resources;
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
-        this.applyLibraryResourceSnapshot(
-          {
-            ...existingResources,
-            tagsIncluded: options.requireFullTags === true,
-          },
-          "error",
-          errorMessage,
-        );
-        // The user bootstrap reports a failed boot bundle read.
-        if (!isReadingBootBundle && !this.signal.aborted) {
-          this.reportContentProcessingError(
-            error,
-            "global-ui-state:library-resources-load",
-          );
-        }
-        if (!this.signal.aborted) {
-          this.events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Could not load views and tags: " + errorMessage,
-          } as EventType);
-        }
-        throw error;
-      }
-    })();
-
-    this.loadLibraryResourcesPromise = loadPromise;
-
-    try {
-      return await loadPromise;
-    } finally {
-      if (this.loadLibraryResourcesPromise === loadPromise) {
-        this.loadLibraryResourcesPromise = null;
-      }
-    }
-  }
-
   protected getThemeApplicationTarget(): UIThemeTarget {
     return document;
   }
@@ -1226,12 +826,12 @@ export abstract class BaseGlobalUILogic<
     }
 
     const shouldDeferBootBundle =
-      !options.force && this.shouldDeferInitialBootBundle();
+      !options.force && this.parts.boot.shouldDeferInitialBootBundle();
     let initializationError: unknown;
     await this.executeTask("load" as TaskName<State>, async () => {
       const signal = this.signal;
       try {
-        const currentUserBootstrap = this.bootstrapCurrentUserState({
+        const currentUserBootstrap = this.parts.boot.bootstrapCurrentUserState({
           hasAuthSession: true,
           deferBootBundle: shouldDeferBootBundle,
         });
@@ -1283,10 +883,10 @@ export abstract class BaseGlobalUILogic<
         // initial search settles, wait for releaseDeferredBootBundle().
         if (
           shouldDeferBootBundle &&
-          !this.deferredBootBundleReleased &&
+          !this.parts.boot.deferredBootBundleReleased &&
           this.state.user != null
         ) {
-          this.deferredLibraryResourcesPending = true;
+          this.parts.boot.deferredLibraryResourcesPending = true;
         } else {
           if (shouldDeferBootBundle && this.state.user == null) {
             this.releaseDeferredBootBundle();
@@ -1313,7 +913,7 @@ export abstract class BaseGlobalUILogic<
         initializationError = error;
         // A failure before the library load started leaves the tags
         // and views without a load; end them in `error`.
-        this.replaceLibraryResourceLoadState(["pristine"], "error");
+        this.parts.boot.replaceLibraryResourceLoadState(["pristine"], "error");
         throw error;
       }
     });
@@ -1326,13 +926,13 @@ export abstract class BaseGlobalUILogic<
   }
 
   protected async onCleanup() {
-    this.deferredBootBundlePending = false;
-    this.deferredLibraryResourcesPending = false;
-    this.deferredBootBundleCachedUserId = null;
-    this.deferredBootBundleOptions = undefined;
-    const resolveRelease = this.resolveDeferredBootRelease;
-    this.resolveDeferredBootRelease = null;
-    this.deferredBootReleasePromise = null;
+    this.parts.boot.deferredBootBundlePending = false;
+    this.parts.boot.deferredLibraryResourcesPending = false;
+    this.parts.boot.deferredBootBundleCachedUserId = null;
+    this.parts.boot.deferredBootBundleOptions = undefined;
+    const resolveRelease = this.parts.boot.resolveDeferredBootRelease;
+    this.parts.boot.resolveDeferredBootRelease = null;
+    this.parts.boot.deferredBootReleasePromise = null;
     resolveRelease?.();
     this.parts.overlays.clearFullScreenOverlayCloseTimer();
     this.fullScreenOverlayStore.setState(null);

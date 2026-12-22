@@ -6,6 +6,7 @@ import type {
   BaseGlobalUILogic,
   ExtUIDependencies,
   ExtUIPlugins,
+  ExtUIProps,
 } from "./base-logic";
 import type { FullScreenOverlayStore } from "./full-screen-overlay/full-screen-overlay-store";
 import type { GlobalUIOverlayController } from "./global-ui-overlay-controller";
@@ -14,6 +15,7 @@ import type { GlobalUIBulkImportProgressController } from "./global-ui-bulk-impo
 import type { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
 import type { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 import type { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
+import type { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 
 /** Gives the parts the exact signature of each Logic method they call. */
 type HostLogic = BaseGlobalUILogic<ExtUIDependencies, ExtGlobalUIState>;
@@ -54,6 +56,7 @@ export type GlobalUIHost = {
   getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
   refreshGlobalState: HostLogic["refreshGlobalState"];
   setUserState: HostLogic["setUserState"];
+  getInputs: () => ExtUIProps;
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
@@ -62,12 +65,17 @@ export type GlobalUILinks = {
   applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
+  confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
+  loadCurrentUserState: GlobalUICurrentUserLoadController["loadCurrentUserState"];
+  loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
   setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
+  startCurrentUserBootBundle: GlobalUICurrentUserLoadController["startCurrentUserBootBundle"];
   stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];
+  takeLibraryBootBundle: GlobalUICurrentUserLoadController["takeLibraryBootBundle"];
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
 };
