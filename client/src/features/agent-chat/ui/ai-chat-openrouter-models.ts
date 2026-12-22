@@ -287,12 +287,11 @@ export async function refreshSelectedModelMetadata(
     if (!refreshesAll) return;
   }
   if (ctx.getState().providerRuntimeModelsLoadState === "running") return;
-  const signal = ctx.getSignal();
   await loadProviderRuntimeModels(ctx, undefined, {
     refresh: refreshesAll ? true : (railId as AiRuntimeProvider),
   }).catch((error: unknown) => {
-    if (signal.aborted) return;
     // The picker shows the failure; this only reports it.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the refresh saves the models to the settings, so its failure is reported also when the page has closed.
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,

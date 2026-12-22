@@ -4,7 +4,7 @@ import { ONBOARDING_YOUTUBE_VIDEO_URLS } from "@app/common/features/onboarding/c
 import type { MemexEditorRef } from "@/features/editor/types";
 import {
   CAPTURED_MESSAGE_ID_A,
-  PROVIDER_CONNECTION,
+  PROVIDER_MODEL,
   STEVE_JOBS_PARTIAL_BULLET,
   makeExecutionEvent,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
@@ -80,25 +80,25 @@ describe("AIChatLogic when the chat closes", () => {
     expect(globalLogic.state.activeEditorId).not.toBe(editorId);
   });
 
-  it("reports no failed model refresh when the chat closed during the refresh", async () => {
-    const listing = createHeldCall();
-    const { logic, errorContexts } = await setup({
-      listConnections: async () => {
-        await listing.call();
-        return [PROVIDER_CONNECTION];
-      },
+  it("reports a failed save of the refreshed models when the chat closed during it", async () => {
+    const saving = createHeldCall();
+    const { logic, errorContexts, waitForCapturedErrors } = await setup({
+      refreshConnectionModels: async () => [
+        { ...PROVIDER_MODEL, id: "gpt-6.1-terra-mini" },
+      ],
+      beforeSettingsUpdate: saving.call,
     });
-    listing.arm();
+    saving.arm();
 
     const refreshing =
       logic.modelSelection.refreshSelectedModelMetadata("codex");
-    await listing.entered;
+    await saving.entered;
     await logic.cleanup();
-    listing.fail(new Error("The runtime is offline"));
+    saving.fail(new Error("Settings are offline"));
     await refreshing;
-    await flush();
+    await waitForCapturedErrors(1);
 
-    expect(errorContexts()).toEqual([]);
+    expect(errorContexts()).toEqual(["agent-chat-refresh-provider-models"]);
   });
 
   it("reports no failed new chat after a deletion when the chat closed during it", async () => {
