@@ -2,45 +2,25 @@ import type { CommonDatabaseClient } from "@app/common/storage/database-client-t
 import type {
   EncryptedProviderCredential,
   StoredProviderCredential,
+  ProviderCredentialStorageInterface,
 } from "../types";
 
-export interface ProviderCredentialStorageInterface {
-  getCredential(userId: string): Promise<StoredProviderCredential | null>;
-  saveCredential(params: {
-    userId: string;
-    encrypted: EncryptedProviderCredential;
-    keyHint: string | null;
-    status: "valid" | "invalid";
-    validatedAt: string | null;
-    invalidatedAt: string | null;
-    errorMessage: string | null;
-    updatedAt: string;
-  }): Promise<void>;
-  markCredentialInvalid(params: {
-    userId: string;
-    errorMessage: string;
-    invalidatedAt: string;
-    updatedAt: string;
-  }): Promise<void>;
-  removeCredential(userId: string): Promise<void>;
+interface ProviderCredentialStorageDeps {
+  db: CommonDatabaseClient;
+  provider: string;
 }
 
 export class ProviderCredentialStorage implements ProviderCredentialStorageInterface {
-  constructor(
-    private readonly params: {
-      db: CommonDatabaseClient;
-      provider: string;
-    },
-  ) {}
+  constructor(private readonly deps: ProviderCredentialStorageDeps) {}
 
   async getCredential(
     userId: string,
   ): Promise<StoredProviderCredential | null> {
-    const { data, error } = await this.params.db
+    const { data, error } = await this.deps.db
       .from("model_provider_credentials")
       .select("*")
       .eq("user_id", userId)
-      .eq("provider", this.params.provider)
+      .eq("provider", this.deps.provider)
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
@@ -71,12 +51,12 @@ export class ProviderCredentialStorage implements ProviderCredentialStorageInter
     errorMessage: string | null;
     updatedAt: string;
   }): Promise<void> {
-    const { error } = await this.params.db
+    const { error } = await this.deps.db
       .from("model_provider_credentials")
       .upsert(
         {
           user_id: params.userId,
-          provider: this.params.provider,
+          provider: this.deps.provider,
           api_key_ciphertext: params.encrypted.ciphertext,
           api_key_iv: params.encrypted.iv,
           key_hint: params.keyHint,
@@ -97,7 +77,7 @@ export class ProviderCredentialStorage implements ProviderCredentialStorageInter
     invalidatedAt: string;
     updatedAt: string;
   }): Promise<void> {
-    const { error } = await this.params.db
+    const { error } = await this.deps.db
       .from("model_provider_credentials")
       .update({
         status: "invalid",
@@ -106,16 +86,16 @@ export class ProviderCredentialStorage implements ProviderCredentialStorageInter
         updated_at: params.updatedAt,
       })
       .eq("user_id", params.userId)
-      .eq("provider", this.params.provider);
+      .eq("provider", this.deps.provider);
     if (error) throw error;
   }
 
   async removeCredential(userId: string): Promise<void> {
-    const { error } = await this.params.db
+    const { error } = await this.deps.db
       .from("model_provider_credentials")
       .delete()
       .eq("user_id", userId)
-      .eq("provider", this.params.provider);
+      .eq("provider", this.deps.provider);
     if (error) throw error;
   }
 }

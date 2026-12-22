@@ -16,3 +16,29 @@ export interface StoredProviderCredential {
   encrypted: EncryptedProviderCredential;
   status: EncryptedProviderCredentialStatus;
 }
+
+export interface ProviderCredentialCryptoServiceInterface {
+  encryptCredential(credential: string): Promise<EncryptedProviderCredential>;
+  decryptCredential(encrypted: EncryptedProviderCredential): Promise<string>;
+}
+
+export interface ProviderCredentialStorageInterface {
+  getCredential(userId: string): Promise<StoredProviderCredential | null>;
+  saveCredential(params: {
+    userId: string;
+    encrypted: EncryptedProviderCredential;
+    keyHint: string | null;
+    status: "valid" | "invalid";
+    validatedAt: string | null;
+    invalidatedAt: string | null;
+    errorMessage: string | null;
+    updatedAt: string;
+  }): Promise<void>;
+  markCredentialInvalid(params: {
+    userId: string;
+    errorMessage: string;
+    invalidatedAt: string;
+    updatedAt: string;
+  }): Promise<void>;
+  removeCredential(userId: string): Promise<void>;
+}

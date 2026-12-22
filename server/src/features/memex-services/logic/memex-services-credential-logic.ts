@@ -4,7 +4,7 @@ import type {
   MemexServicesCredential,
   MemexServicesCredentialKind,
 } from "@app/common/features/memex-services/contracts";
-import type { ProviderCredentialCryptoServiceInterface } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
+import type { ProviderCredentialCryptoServiceInterface } from "@app/common/features/provider-credentials/types";
 import type { MemexServicesStorage } from "../storage/memex-services-storage";
 
 type Dependencies = {
