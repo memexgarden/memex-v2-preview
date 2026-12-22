@@ -83,7 +83,15 @@ function startSearchSessionListBuild({
   writer,
   prewarm,
 }: {
-  publication: FreshSearchPublication;
+  publication: Pick<
+    FreshSearchPublication,
+    | "context"
+    | "deps"
+    | "onSearchSessionBuild"
+    | "baseline"
+    | "search"
+    | "pagedResults"
+  >;
   key: string;
   baseInput: SearchFlowInput;
   writer: SearchSessionWriter;
@@ -215,7 +223,15 @@ function startSearchSessionListBuild({
 /** Keeps the shown page, so that a return to it needs no search. */
 function storeShownPage(
   pageSession: MemorySearchSession,
-  publication: FreshSearchPublication,
+  publication: Pick<
+    FreshSearchPublication,
+    | "context"
+    | "deps"
+    | "compactCards"
+    | "rerankSessionPayload"
+    | "pageReadyOutput"
+    | "deferredPageChunks"
+  >,
 ): void {
   const {
     context,
