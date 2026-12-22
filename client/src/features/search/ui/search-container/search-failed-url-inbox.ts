@@ -126,10 +126,12 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         });
         return;
       }
+      // Rule W: the retry that the user started must finish also when the page has closed.
       const importedEntity =
         await ctx.deps.bgModules.pageInteractions.retryFailedUrlInboxEntry({
           id: params.id,
         });
+      // Rule W: the shared cache gets the imported item also when the page has closed.
       ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
       ctx.merges().removePendingSearchEntriesForUrl(params.url);
       ctx.merges().removePendingSearchEntryResult({
@@ -153,6 +155,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
     });
 
   const removeFailedUrlInboxEntry = async (id: string): Promise<void> => {
+    const signal = ctx.getSignal();
     if (ctx.getState().deletingFailedUrlInboxEntryIds.includes(id)) {
       return;
     }
@@ -174,6 +177,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           { normalizedUrl: id },
         );
       }
+      // Rule W: the shared pending imports must match the deleted entry also when the page has closed.
       ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(id);
       ctx.setState({
         failedUrlInboxEntries: ctx
@@ -186,6 +190,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           ),
       });
     } catch (error) {
+      // Rule W: a failure is reported also when the page has closed.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -194,13 +199,15 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           errorClass: "yellow",
         },
       });
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: isFetchTransportError(error)
-          ? "Connection failed. Try again."
-          : normalizeErrorMessage(error, "Failed to remove saved URL"),
-      });
+      if (!signal.aborted) {
+        ctx.getInputs().events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: isFetchTransportError(error)
+            ? "Connection failed. Try again."
+            : normalizeErrorMessage(error, "Failed to remove saved URL"),
+        });
+      }
     } finally {
       ctx.setState({
         deletingFailedUrlInboxEntryIds: ctx
