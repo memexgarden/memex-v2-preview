@@ -316,22 +316,30 @@ describe("WelcomeScreenLogic child web view: content script runtime", () => {
     await t.logic.cleanup();
   });
 
-  it("retries a missing source at most once every five seconds", async () => {
+  it("does not ask for a missing source again when a new document of the page starts", async () => {
     const t = await setup({ serve: false });
+    // The development refresh would also ask for it.
+    vi.spyOn(
+      t.app.services.nativeRuntime,
+      "isDevelopment",
+      "get",
+    ).mockReturnValue(false);
+    t.openPage(SITE);
+    await vi.advanceTimersByTimeAsync(50);
+    const refresh = vi.spyOn(
+      t.app.background.mobileContentScriptCache,
+      "refreshIfStale",
+    );
+    documentStarted(t, "doc-1");
+    await vi.advanceTimersByTimeAsync(60_000);
+    documentStarted(t, "doc-2");
+    await t.settle();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(runtimeScripts(t)).toEqual([]);
+
     t.openPage(SITE);
     await t.settle();
-    const opened = t.manifestFetches();
-    expect(opened).toBeGreaterThan(0);
-
-    documentStarted(t, "doc-1");
-    await t.settle();
-    expect(t.manifestFetches()).toBe(opened);
-    await vi.advanceTimersByTimeAsync(5000);
-    documentStarted(t, "doc-2");
-    documentStarted(t, "doc-3");
-    await t.settle();
-    expect(t.manifestFetches()).toBe(opened + 1);
-    expect(runtimeScripts(t)).toEqual([]);
+    expect(refresh).toHaveBeenCalledWith("manual");
     await t.logic.cleanup();
   });
 
