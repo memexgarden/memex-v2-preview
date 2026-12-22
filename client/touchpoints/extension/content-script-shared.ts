@@ -17,7 +17,6 @@ import {
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import {
   applyUIThemeToDocument,
-  DEFAULT_UI_THEME_PREFERENCE,
   resolveUIThemePreference,
 } from "@/utils/ui-theme-bootstrap";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
@@ -41,6 +40,7 @@ import {
   setupInstagramInteractions,
   setupTwitterInteractions,
 } from "./content-script-social-interactions";
+import { loadStoredThemePreference } from "./content-script-stored-theme";
 import { startTutorialSession } from "./content-script-tutorial-session";
 import type {
   ContentScriptMainOptions,
@@ -388,20 +388,10 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     await startTutorialSession({ bgModules, logger });
   }
 
-  let initialThemePreference = DEFAULT_UI_THEME_PREFERENCE;
-  try {
-    const storedTheme = await bgModules.settings.getLocalSetting("ui-theme");
-
-    if (
-      storedTheme === "light" ||
-      storedTheme === "dark" ||
-      storedTheme === "system"
-    ) {
-      initialThemePreference = storedTheme;
-    }
-  } catch (error) {
-    logger.error("Failed to load initial theme", { error });
-  }
+  const initialThemePreference = await loadStoredThemePreference({
+    settings: bgModules.settings,
+    logger,
+  });
   if (isDisposed) return;
   const initialTheme = resolveUIThemePreference(initialThemePreference);
 
