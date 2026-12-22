@@ -1,4 +1,5 @@
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { RedditContentEntity } from "@app/common/features/page-interactions/types";
 import type { RedditHttpServiceInterface } from "../types";
 import { isMemexUrl } from "@/utils/memex-url-utils";
@@ -8,12 +9,15 @@ type RedditContentScriptLogicDeps = Pick<
   "document" | "bgModules"
 > & { redditHttp: RedditHttpServiceInterface };
 
-export class RedditContentScriptLogic {
-  constructor(private readonly deps: RedditContentScriptLogicDeps) {
-    this.setup();
+export class RedditContentScriptLogic extends Logic<
+  RedditContentScriptLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: RedditContentScriptLogicDeps) {
+    super({ deps, initialState: {} });
   }
 
-  private setup() {
+  protected override async onInitialize(): Promise<void> {
     // Continue if the full URL contains `reddit.com` or is a Memex URL.
     const url = window.location.href;
     const isReddit = url.includes("reddit.com");
@@ -49,6 +53,7 @@ export class RedditContentScriptLogic {
         const redditPost = await this.getPostDataByPermalink(permalink);
 
         try {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the click saves a post for the user, so the save must finish after a stop.
           await this.deps.bgModules.pageInteractions.createPageFromData({
             data: {
               ...redditPost,
@@ -59,7 +64,7 @@ export class RedditContentScriptLogic {
           console.error("Memex: Failed to save reddit post:", error);
         }
       },
-      true,
+      { capture: true, signal: this.signal },
     );
   }
 

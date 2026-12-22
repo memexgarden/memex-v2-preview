@@ -844,7 +844,6 @@ export async function setupWebExtensionTest(
   storage.libraryResources.listResources =
     authenticatedLibraryStorage.listResources.bind(authenticatedLibraryStorage);
   const backgroundModules = modules;
-  const backgroundStorage = storage;
   for (const module of Object.values(backgroundModules)) {
     Object.assign(
       module,
@@ -891,6 +890,7 @@ export async function setupWebExtensionTest(
       typeof document !== "undefined" ? document : ({} as unknown as Document),
     bgModules: backgroundRemoteModules,
   });
+  await contentScriptServices.siteLogics.initialize();
   const optionsGlobalLogic = new OptionsScriptGlobalUILogic(
     {
       bgModules: backgroundRemoteModules,
@@ -918,7 +918,7 @@ export async function setupWebExtensionTest(
     scripts: {
       background: {
         modules: backgroundModules,
-        storage: backgroundStorage,
+        storage,
         services,
         contentScriptRpcClient,
         optionsScriptRpcClient,
@@ -935,7 +935,7 @@ export async function setupWebExtensionTest(
       },
       options: {
         uiCapabilities,
-        storage: backgroundStorage,
+        storage,
         bgModules: backgroundRemoteModules,
         services: contentScriptServices,
         events: optionsGlobalLogic.events,

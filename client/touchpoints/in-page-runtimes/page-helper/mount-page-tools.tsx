@@ -92,9 +92,10 @@ export async function mountPageHelperTools(
     runtimeConfig: createAppRuntimeConfig(),
     inlineIcons: options.inlineIcons,
   });
+  await services.siteLogics.initialize();
   await services.icons.initialize();
   if (!options.isCurrent()) {
-    services.youtubeShorts.dispose();
+    await services.siteLogics.cleanup();
     return;
   }
   // Without UI capabilities, shared highlights show static avatars instead
@@ -153,12 +154,14 @@ export async function mountPageHelperTools(
         try {
           window.removeEventListener("load", rerenderHighlightsAfterLoad);
           detachBridge?.();
-          services.youtubeShorts.dispose();
           try {
             root.unmount();
           } finally {
             try {
-              await services.keyboardShortcuts.cleanup();
+              await Promise.all([
+                services.siteLogics.cleanup(),
+                services.keyboardShortcuts.cleanup(),
+              ]);
             } finally {
               await globalLogic.cleanup();
             }

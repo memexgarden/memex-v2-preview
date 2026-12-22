@@ -25,11 +25,17 @@ import { ExtensionUninstallBridgeService } from "@/features/settings/services/ex
 import { BrowserLocationService } from "@/features/settings/services/browser-location-service";
 import { BrowserFileService } from "@/services/browser-file";
 import { ClipboardService } from "../clipboard";
+import {
+  createSiteLogicLifecycle,
+  getSiteLogics,
+  type SiteLogicLifecycle,
+} from "./site-logic-lifecycle";
 import { VoiceCaptureService } from "@/features/voice-input/services/voice-capture";
 
+/** A test that needs the listeners of the site logic calls `siteLogics`. */
 export function setupContentScriptTestServices(
   _deps: Omit<ContentScriptServicesDeps, "getServices">,
-): ContentScriptServices {
+): ContentScriptServices & { siteLogics: SiteLogicLifecycle } {
   const deps: ContentScriptServicesDeps = {
     ..._deps,
     getServices: () => services,
@@ -91,5 +97,9 @@ export function setupContentScriptTestServices(
     voiceCapture: new VoiceCaptureService(),
   };
 
-  return services;
+  return Object.assign(services, {
+    siteLogics: createSiteLogicLifecycle({
+      getLogics: () => getSiteLogics(services),
+    }),
+  });
 }

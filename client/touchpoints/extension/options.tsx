@@ -272,8 +272,9 @@ if (!rootEl) {
 const root = ReactDOM.createRoot(rootEl);
 setupExtensionBackendProfileConfig();
 void initializeExtensionBackendProfile()
-  .then(() => {
+  .then(async () => {
     const deps = createOptionsDependencies();
+    await deps.services.siteLogics.initialize();
     root.render(
       <OverlayEnvironmentProvider anchor={rootEl}>
         <UIFrontendAppProvider

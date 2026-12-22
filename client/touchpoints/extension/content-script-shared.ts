@@ -468,8 +468,8 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     bgModules,
     runtimeConfig,
   });
-  cleanups.push(() => services.facebook.dispose());
-  cleanups.push(() => services.youtubeShorts.dispose());
+  cleanups.push(() => services.siteLogics.cleanup());
+  await services.siteLogics.initialize();
   await services.icons.initialize();
   if (isDisposed) return;
   const isTutorialPage = isMemexTutorialPage(window.location.href);
