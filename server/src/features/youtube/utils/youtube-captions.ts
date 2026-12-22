@@ -14,17 +14,7 @@ import {
   toStoredTranscriptSegments,
   withYoutubeTranscript,
 } from "./get-transcript-data";
-import type { YoutubeTranscriptDataDeps } from "./youtube-transcript-data-helpers";
-
-type YoutubeCaptionsDeps = Pick<
-  YoutubeTranscriptDataDeps,
-  "isMissingCaptionError"
-> & {
-  services: Pick<
-    YoutubeTranscriptDataDeps["services"],
-    "backendSentry" | "logger" | "youtubeTranscripts"
-  >;
-};
+import type { YoutubeCaptionsDeps } from "../types";
 
 export async function readYoutubeCaptions(
   deps: YoutubeCaptionsDeps,

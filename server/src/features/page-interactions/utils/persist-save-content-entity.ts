@@ -6,7 +6,6 @@ import type {
   ContentEntity,
   FunctionHandlerDeps,
   PageEntity,
-  SaveContentInputInternal,
   SelectorEntity,
 } from "./save-content-entity-shared";
 import {
@@ -18,6 +17,7 @@ import {
 import { stripNullBytes } from "./strip-null-bytes";
 import { toContentMetadata } from "./to-content-metadata";
 import { toSharedSegmentIdInput } from "./to-shared-segment-id-input";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type PersistedSaveContentEntity = {
   contentEntityId: string;

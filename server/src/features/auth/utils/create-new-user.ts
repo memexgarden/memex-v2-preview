@@ -15,35 +15,8 @@ import {
 import type { User } from "@supabase/supabase-js";
 import { getPublicAssetUrl } from "~/features/core/utils/image-url";
 import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
-import type { UsersWorkflow } from "../../users/types";
 import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
-import type { GrantV1Subscriber } from "../../entitlements/types";
-
-export interface InitializeUserInput {
-  grantV1Subscriber: GrantV1Subscriber;
-  storage: BackendStorageModules;
-  services: BackendServicesModules;
-  email: string;
-  userId?: string;
-  now: number;
-  name?: string;
-  picture?: string | null;
-  password?: string;
-  likelyTimeZone?: string | null;
-  likelyTimeZoneSource?: string | null;
-  signupIpAddress?: string | null;
-  signupIpAddressSource?: string | null;
-  isClaimablePlaceholder?: boolean;
-  xProfileSetup?: {
-    apply: UsersWorkflow["xProfileSetup"]["apply"];
-    providerId?: string | null;
-    providerToken?: string | null;
-    twitterHandle?: string | null;
-    twitterUserId?: string | null;
-    runInline?: boolean;
-  };
-  backgroundTaskTracker?: BackgroundFunctionTaskTracker;
-}
+import type { InitializeUserInput } from "../types";
 
 const ROOT_FOLDER_NAME = "Root";
 const AVATAR_ASSET_BASE_PATH = "images/avatars/memex";

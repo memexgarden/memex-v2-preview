@@ -26,13 +26,7 @@ import {
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
 import type { SearchExecutionTimingsCallback } from "./search-server-timing";
-import type { SearchRetrievalTiming } from "./search-retrieval-types";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
-import type {
-  RankingMatchedChunk,
-  SearchExecutionResult,
-} from "./search-execution-types";
-import type { SearchRewriteMetadata } from "./search-request-types";
 import {
   applySearchMediaIntentFilters,
   normalizeTiktokEntityMedia,
@@ -60,6 +54,11 @@ import {
   buildSearchRetrievalDebug,
   resolveSearchQualityWarning,
 } from "./search-retrieval-debug";
+import type {
+  SearchRetrievalTiming,
+  SearchRewriteMetadata,
+} from "../logic/types";
+import type { RankingMatchedChunk, SearchExecutionResult } from "./types";
 
 const isStatementTimeoutError = (error: unknown): boolean =>
   !!error &&

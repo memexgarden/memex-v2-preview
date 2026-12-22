@@ -1,12 +1,10 @@
-import {
-  normalizeInviteEmails,
-  PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE,
-} from "~/features/sharing/utils/sharing-utils";
+import { normalizeInviteEmails } from "~/features/sharing/utils/sharing-utils";
 import type { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { ViewsLogic } from "~/features/views/logic/views-logic";
 import type { ViewsWorkflow } from "~/features/views/types";
 import type { BackendLogicDeps, BackendLogicProps } from "../handlers/types";
 import type { SearchWorkflow } from "../handlers/search-workflow-types";
+import { PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE } from "../../sharing/types";
 
 export function createViewsWorkflow({
   db,

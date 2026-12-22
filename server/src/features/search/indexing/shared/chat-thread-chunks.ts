@@ -11,8 +11,8 @@ import {
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,
-  type SelectorChunkSpec,
 } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import type { PendingEmbedding } from "./types";
 
 export type ChatThreadDurableMessage = ChatMessageEntity & {

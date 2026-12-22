@@ -1,31 +1,9 @@
-import type {
-  GetPdfViewerSourceInput,
-  GetPdfViewerSourceOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { GetPdfViewerSourceOutput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import type { BackendStorageModules } from "../../core/types";
+import type { PdfViewerSourceOperation } from "./types";
 
 const PDF_SOURCE_SIGNED_URL_TTL_SECONDS = 10 * 60;
-
-type PdfViewerSourceOperation = {
-  input: GetPdfViewerSourceInput;
-  userId: string | null;
-  resolvePublicSharedAccessContext: (
-    publicToken: string,
-  ) => ReturnType<
-    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContext"]
-  >;
-  isContentIdWithinSharedLibraryEntryReadScope: (
-    input: Omit<
-      Parameters<
-        FunctionHandlerDeps["sharingAccessWorkflow"]["isContentIdWithinSharedLibraryEntryReadScope"]
-      >[0],
-      "deps"
-    >,
-  ) => Promise<boolean>;
-  getPublicStorageUrl: (signedUrl: string) => string | null;
-};
 
 async function resolvePdfViewerSourceReadContext(
   params: PdfViewerSourceOperation,

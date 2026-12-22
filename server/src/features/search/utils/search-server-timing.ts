@@ -2,20 +2,7 @@ import type { SearchContentRawOutput } from "@app/common/features/cloud-function
 import type { SearchServerTiming } from "@app/common/features/search/performance-types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-
-export type SearchServerPhaseTimings = Pick<
-  SearchServerTiming,
-  | "preparationMs"
-  | "rewriteMs"
-  | "classificationMs"
-  | "namedEntityMs"
-  | "embeddingMs"
-  | "retrievalMs"
-  | "rerankMs"
-  | "hydrationMs"
-  | "sessionSource"
-  | "sessionMs"
->;
+import type { SearchServerPhaseTimings } from "./types";
 
 export type SearchServerRequest = {
   functionRegion: string | null;

@@ -3,10 +3,10 @@ import { hasRequestedSaveTags } from "./has-requested-save-tags";
 import { mergeTagEntitiesById } from "./merge-tag-entities-by-id";
 import type {
   FunctionHandlerDeps,
-  SaveContentInputInternal,
   SavedContentEntity,
   TagEntity,
 } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 /** Applies the requested tags again and adds them to the entity of the reply. */
 export async function ensureRequestedSaveTags(params: {

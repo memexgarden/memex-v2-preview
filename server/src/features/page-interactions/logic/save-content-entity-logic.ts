@@ -41,7 +41,6 @@ import type {
   SaveContentFunctionInput,
   SaveContentFunctionOutput,
   SaveContentInput,
-  SaveContentInputInternal,
   SaveContentItemInput,
   SaveContentOutput,
   SaveContentReceiptOutput,
@@ -53,12 +52,12 @@ import {
   getContentIdForUrl,
   mapSharedContentIdDeterministic,
 } from "../utils/save-content-entity-shared";
-import type { SaveContentWorkflowPorts } from "../utils/save-content-workflow-ports";
 import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
-
-type SaveContentEntityOptions = {
-  source?: string;
-};
+import type {
+  SaveContentInputInternal,
+  SaveContentWorkflowPorts,
+  SaveContentEntityOptions,
+} from "./types";
 
 export async function saveContentEntity(
   payload: SaveContentUrlInput,

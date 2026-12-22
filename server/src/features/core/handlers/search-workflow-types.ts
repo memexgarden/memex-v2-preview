@@ -1,19 +1,42 @@
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
-import type { JevNamedEntityAmbiguityLogic } from "../../search/logic/jev-named-entity-ambiguity-logic";
-import type { JevSearchQueryClassificationLogic } from "../../search/logic/jev-search-query-classification-logic";
-import type { JevSearchRerankLogic } from "../../search/logic/jev-search-rerank-logic";
-import type { QdrantChunkIndexingLogicPlugin } from "../../search/logic/qdrant-chunk-indexing-logic-plugin";
-import type { SearchRerankLogic } from "../../search/logic/search-rerank-logic";
-import type { SearchRetrievalLogic } from "../../search/logic/search-retrieval-logic";
 import type {
   resolveSearchFilterViewKeywords,
   resolveViewExpressionContentEntityIds,
 } from "../../search/utils/qdrant-view-keywords";
-import type { SearchL1Cache } from "../../search/utils/search-l1-cache";
 import type { BackendDatabaseClient } from "../database/database";
 import type { BackendStorageModules } from "../types";
 import type { FunctionHandlerDeps } from "./types";
+import type {
+  JevNamedEntityAmbiguityLogicInterface,
+  JevSearchQueryClassificationLogicInterface,
+  JevSearchRerankLogicInterface,
+  QdrantChunkIndexingLogicPluginInterface,
+  SearchRerankLogicInterface,
+  SearchRetrievalLogicInterface,
+  SearchContentApiLogicInterface,
+} from "../../search/logic/types";
+import type {
+  SearchL1CacheInterface,
+  LibraryInvalidationListenerInterface,
+  SearchSessionStoreInterface,
+} from "../../search/utils/types";
+import type { LandingDemoOperations } from "../../demo-mode/types";
+import type { PageContentOperations } from "../../page-interactions/types";
+import type { ContentProcessingOperations } from "../../content-processing/types";
+import type { FeatureFlagOperations } from "../../feature-flags/types";
+import type { QueryTrackingOperations } from "../../query-tracking/types";
+import type { ApiRoutingOperations } from "../../self-hosting/types";
+import type { ViewReadAccessCacheOperations } from "../../views/types";
+import type {
+  ExecuteViewSearchInput,
+  ExecuteViewSearchOutput,
+} from "@app/common/features/views/types";
+import type {
+  JevEvaluationLogicDeps,
+  JevEvaluationLogicInterface,
+} from "../../typesafe/types";
+import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/storage";
 
 export type SearchContentIndexingOperation<
   Method extends
@@ -22,30 +45,30 @@ export type SearchContentIndexingOperation<
     | "syncDeletedUserSearchIndex"
     | "syncSearchContentUserIds",
 > = (
-  input: Parameters<QdrantChunkIndexingLogicPlugin[Method]>[0] & {
+  input: Parameters<QdrantChunkIndexingLogicPluginInterface[Method]>[0] & {
     deps: {
       storage: Pick<BackendStorageModules, "search" | "searchQdrant">;
     };
   },
-) => ReturnType<QdrantChunkIndexingLogicPlugin[Method]>;
+) => ReturnType<QdrantChunkIndexingLogicPluginInterface[Method]>;
 
 export type SearchWorkflow = {
-  getLibraryInvalidationListener: () => import("../../search/utils/library-invalidation-listener").LibraryInvalidationListener;
-  searchSessionStore: import("../../search/utils/search-session-store").SearchSessionStore;
+  getLibraryInvalidationListener: () => LibraryInvalidationListenerInterface;
+  searchSessionStore: SearchSessionStoreInterface;
   functionRegion: string | null;
-  searchContentApi: import("../../search/logic/search-content-api-logic").SearchContentApiLogic["execute"];
-  prepareSearchContentChunks: QdrantChunkIndexingLogicPlugin["prepare"];
-  syncSearchContentChunks: QdrantChunkIndexingLogicPlugin["syncEntity"];
+  searchContentApi: SearchContentApiLogicInterface["execute"];
+  prepareSearchContentChunks: QdrantChunkIndexingLogicPluginInterface["prepare"];
+  syncSearchContentChunks: QdrantChunkIndexingLogicPluginInterface["syncEntity"];
   cache: Pick<
-    SearchL1Cache,
+    SearchL1CacheInterface,
     "getOrLoadRewrite" | "setRewrite" | "getOrLoadEmbedding" | "setEmbedding"
   >;
   directQdrantUserScopeEnabled: boolean;
-  retrieve: SearchRetrievalLogic["execute"];
-  classifyJev: JevSearchQueryClassificationLogic["classify"];
-  resolveNamedEntityAmbiguityJev: JevNamedEntityAmbiguityLogic["resolve"];
-  rerankJev: JevSearchRerankLogic["rerank"];
-  rerankCandidates: SearchRerankLogic["rerankCandidates"];
+  retrieve: SearchRetrievalLogicInterface["execute"];
+  classifyJev: JevSearchQueryClassificationLogicInterface["classify"];
+  resolveNamedEntityAmbiguityJev: JevNamedEntityAmbiguityLogicInterface["resolve"];
+  rerankJev: JevSearchRerankLogicInterface["rerank"];
+  rerankCandidates: SearchRerankLogicInterface["rerankCandidates"];
   resolveSearchFilterViewKeywords: <T extends SearchEntitiesFilters>(
     input: Omit<
       Parameters<typeof resolveSearchFilterViewKeywords<T>>[0],
@@ -65,41 +88,37 @@ export type SearchWorkflow = {
 };
 
 export type SearchRuntimeWorkflow = {
-  resolveLandingDemoOwnerUserId: typeof import("../../demo-mode/utils/landing-demo").resolveLandingDemoOwnerUserId;
-  resolveMediaRangeTextFromYoutubeEntity: typeof import("../../page-interactions/utils/media-range-selector-text").resolveMediaRangeTextFromYoutubeEntity;
-  normalizeWebContentEntitiesForResponse: typeof import("../../page-interactions/utils/normalize-web-content-entity").normalizeWebContentEntitiesForResponse;
-  markContentProcessingStageCompleted: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageCompleted;
-  markContentProcessingStageFailed: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageFailed;
-  markContentProcessingStageRunning: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageRunning;
-  markContentProcessingStageSkipped: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageSkipped;
-  patchContentProcessingResult: typeof import("../../content-processing/utils/processing-requests").patchContentProcessingResult;
-  isFeatureEnabledForUser: typeof import("../../feature-flags/logic/feature-flags-logic").isFeatureEnabledForUser;
+  resolveLandingDemoOwnerUserId: LandingDemoOperations["resolveLandingDemoOwnerUserId"];
+  resolveMediaRangeTextFromYoutubeEntity: PageContentOperations["resolveMediaRangeTextFromYoutubeEntity"];
+  normalizeWebContentEntitiesForResponse: PageContentOperations["normalizeWebContentEntitiesForResponse"];
+  markContentProcessingStageCompleted: ContentProcessingOperations["markContentProcessingStageCompleted"];
+  markContentProcessingStageFailed: ContentProcessingOperations["markContentProcessingStageFailed"];
+  markContentProcessingStageRunning: ContentProcessingOperations["markContentProcessingStageRunning"];
+  markContentProcessingStageSkipped: ContentProcessingOperations["markContentProcessingStageSkipped"];
+  patchContentProcessingResult: ContentProcessingOperations["patchContentProcessingResult"];
+  isFeatureEnabledForUser: FeatureFlagOperations["isFeatureEnabledForUser"];
   executeProviderRuntimeTask: ProviderRuntimeTaskWorkflow["executeProviderRuntimeTask"];
-  recordUserQueryEvent: typeof import("../../query-tracking/utils/record-user-query-event").recordUserQueryEvent;
-  resolveApiRouting: typeof import("../../self-hosting/runtime/api-routing").resolveApiRouting;
-  clearViewReadAccessCache: typeof import("../../views/logic/view-read-access-logic").clearViewReadAccessCache;
-  invalidateViewReadAccessCache: typeof import("../../views/logic/view-read-access-logic").invalidateViewReadAccessCache;
+  recordUserQueryEvent: QueryTrackingOperations["recordUserQueryEvent"];
+  resolveApiRouting: ApiRoutingOperations["resolveApiRouting"];
+  clearViewReadAccessCache: ViewReadAccessCacheOperations["clearViewReadAccessCache"];
+  invalidateViewReadAccessCache: ViewReadAccessCacheOperations["invalidateViewReadAccessCache"];
   assertViewsAccessible: (
     deps: FunctionHandlerDeps,
     viewIds: string[],
   ) => Promise<void>;
   executeViewSearch: (
     deps: FunctionHandlerDeps,
-    input: import("@app/common/features/views/types").ExecuteViewSearchInput,
-  ) => Promise<
-    import("@app/common/features/views/types").ExecuteViewSearchOutput
-  >;
+    input: ExecuteViewSearchInput,
+  ) => Promise<ExecuteViewSearchOutput>;
   createJevEvaluator: (
-    deps: ConstructorParameters<
-      typeof import("../../typesafe/logic/jev-evaluation-logic").JevEvaluationLogic
-    >[0],
+    deps: JevEvaluationLogicDeps,
   ) => Pick<
-    import("../../typesafe/logic/jev-evaluation-logic").JevEvaluationLogic,
+    JevEvaluationLogicInterface,
     "evaluate" | "hasApiKey" | "forBillingContext"
   >;
   createScopedPageInteractionsStorage: (
     deps: FunctionHandlerDeps,
     db: BackendDatabaseClient,
-    executor: import("@app/common/features/page-interactions/storage").SearchRetrievalExecutor,
+    executor: SearchRetrievalExecutor,
   ) => BackendStorageModules["pageInteractions"];
 };

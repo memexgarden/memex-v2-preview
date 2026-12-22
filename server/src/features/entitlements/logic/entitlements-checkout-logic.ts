@@ -11,6 +11,7 @@ import type {
   CheckoutInput,
   CheckoutOutput,
   GetSavedCardOutput,
+  BillingCatalogConfig,
 } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
@@ -24,7 +25,6 @@ import {
   resolveBillingCatalog,
   resolveBillingPlanByPriceId,
   SAVED_CARD_PAYMENT_SOURCE,
-  type BillingCatalogConfig,
 } from "../utils/billing-catalog";
 
 const ONBOARDING_CHECKOUT_OFFER_WINDOW_MS = 20 * 60 * 1000;

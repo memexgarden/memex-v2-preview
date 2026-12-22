@@ -2,7 +2,7 @@ import {
   applyChunkContext,
   type ChunkContextLine,
 } from "../../extractors/shared/chunk-context";
-import type { SelectorChunkSpec } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import { formatStringList } from "./canonical-chunks-helpers";
 import type { SourceChunkContext } from "./annotation-source-context";
 import {

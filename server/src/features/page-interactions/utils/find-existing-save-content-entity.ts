@@ -1,7 +1,6 @@
 import type {
   ContentEntity,
   FunctionHandlerDeps,
-  SaveContentInputInternal,
 } from "./save-content-entity-shared";
 import {
   isSharedContentType,
@@ -9,6 +8,7 @@ import {
   mapUserOwnedContentIdDeterministic,
 } from "./save-content-entity-shared";
 import { shouldPreserveVerifiedWebPayload } from "./should-preserve-verified-web-payload";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type ExistingSaveContentEntity = {
   payload: SaveContentInputInternal;

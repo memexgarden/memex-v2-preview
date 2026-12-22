@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SearchRetrievalInput } from "./search-retrieval-types";
-import type { SearchFlowInput } from "./search-request-types";
+import type { SearchRetrievalInput } from "../logic/types";
+import type { SearchFlowInput } from "../logic/types";
 import { prepareSearchRequest } from "./prepare-search-request";
 import { buildSearchSessionRequestHash } from "./search-session-request-hash";
 import { executePreparedSearch } from "./execute-prepared-search";

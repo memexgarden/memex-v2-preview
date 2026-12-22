@@ -3,9 +3,9 @@ import { getPdfMetadataPublishedAt } from "./get-pdf-metadata-published-at";
 import type {
   FunctionHandlerDeps,
   PdfContentEntity,
-  SaveContentInputInternal,
 } from "./save-content-entity-shared";
 import { PDF_INDEXING_STARTED_STATUS } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type InitializedPdfSave = Awaited<
   ReturnType<

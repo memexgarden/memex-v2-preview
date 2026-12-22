@@ -7,10 +7,10 @@ import { EntitlementsStripeWebhookLogic } from "~/features/entitlements/logic/en
 import { ModelCreditTopUpsLogic } from "~/features/entitlements/logic/model-credit-top-ups-logic";
 import { readStripeModelCreditMetadata } from "~/features/entitlements/utils/stripe-model-credit-metadata";
 import { getEnv } from "~/features/core/utils/env";
-import type { BillingCatalogConfig } from "~/features/entitlements/utils/billing-catalog";
 import type { UsersAccountLogic } from "~/features/users/types";
 import type { EntitlementsFunctionWorkflowDeps } from "../handlers/entitlements-workflow-types";
 import type { BackendLogicProps } from "../handlers/types";
+import type { BillingCatalogConfig } from "../../entitlements/types";
 
 export function createOnboardingOfferWorkflow({
   isProductionApp,

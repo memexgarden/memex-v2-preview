@@ -7,7 +7,7 @@ import { agentRuntimeServiceAuth } from "../../core/handlers/agent-runtime-servi
 import type {
   SearchContentApiInput,
   SearchContentApiOutput,
-} from "../logic/search-content-api-logic";
+} from "../logic/types";
 
 export type { SearchContentApiInput, SearchContentApiOutput };
 

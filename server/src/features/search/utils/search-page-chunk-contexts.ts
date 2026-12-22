@@ -4,12 +4,14 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { SearchFlowOptions } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchExecutionResult } from "./search-execution-types";
 import type { TrackedPromise } from "./promise-tracking";
-import type { DeferredSearchChunkContexts } from "./search-session-types";
 import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
 import { getPrimaryChunkContextsByResultId } from "./search-session-pages";
 import type { PreloadedChunkMatchContexts } from "./search-chunk-context-preload";
+import type {
+  DeferredSearchChunkContexts,
+  SearchExecutionResult,
+} from "./types";
 
 type SearchPageChunkContextInput = {
   deps: FunctionHandlerDeps;

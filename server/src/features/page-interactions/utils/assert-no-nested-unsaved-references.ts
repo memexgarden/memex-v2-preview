@@ -1,4 +1,4 @@
-import { type SaveContentInputInternal } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export function assertNoNestedUnsavedReferences(
   payload: SaveContentInputInternal,

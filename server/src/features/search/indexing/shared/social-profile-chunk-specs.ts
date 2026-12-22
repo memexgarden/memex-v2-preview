@@ -11,7 +11,7 @@ import {
 import { extractLinkedInProfileEmbeddingTexts } from "../../extractors/types/linkedin-profile";
 import { extractLinkedInCompanyEmbeddingTexts } from "../../extractors/types/linkedin-company";
 import { extractYoutubeChannelEmbeddingTexts } from "../../extractors/types/youtube-channel";
-import type { SelectorChunkSpec } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import {
   normalizeChunkText,
   buildTitleSelectorChunkSpecs,

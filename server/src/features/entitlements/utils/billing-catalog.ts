@@ -10,13 +10,7 @@ import type {
   AvailablePlansOutput,
   BillingPlanId,
 } from "@app/common/features/entitlements/types";
-
-// Stripe price ids belong to the operator's Stripe account, so they come
-// from the deployment: STRIPE_PRICE_IDS is a JSON object of catalog plan id
-// to its price ids. A credit pack's checkout uses its first id; every id
-// listed is recognised in webhooks, so retired prices of old subscriptions
-// stay listed.
-export type StripePriceIds = Partial<Record<BillingPlanId, string[]>>;
+import type { StripePriceIds, BillingCatalogConfig } from "../types";
 
 export function parseStripePriceIds(raw: string): StripePriceIds {
   if (!raw.trim()) {
@@ -92,11 +86,6 @@ export const SAVED_CARD_PAYMENT_SOURCE = "saved-card";
 
 const RECOVERY_HINT =
   "To recover/get API key later, open memex.garden/auth and reset their password; then generate key in Settings.";
-
-export type BillingCatalogConfig = {
-  isProductionApp: boolean;
-  stripePriceIds: StripePriceIds;
-};
 
 export function resolveBillingCatalog(
   config: Pick<BillingCatalogConfig, "isProductionApp">,

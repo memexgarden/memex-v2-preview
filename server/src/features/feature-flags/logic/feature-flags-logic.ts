@@ -1,21 +1,11 @@
 import {
   isFeatureFlagEnabled,
-  type FeatureFlagDefinition,
   type FeatureFlagId,
 } from "@app/common/features/feature-flags";
-import type { UsersStorage } from "@app/common/features/users/storage";
 import { isEmulator } from "../../core/utils/env";
-import { FeatureFlagAccessError } from "../types";
+import { FeatureFlagAccessError, type FeatureFlagsLogicDeps } from "../types";
 
 export { FeatureFlagAccessError } from "../types";
-
-export interface FeatureFlagsLogicDeps {
-  storage: {
-    user: Pick<UsersStorage, "getUser">;
-  };
-  isDevMode?: boolean;
-  definitions?: readonly FeatureFlagDefinition[];
-}
 
 export async function isFeatureEnabledForUser(
   deps: FeatureFlagsLogicDeps,

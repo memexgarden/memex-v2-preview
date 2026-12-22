@@ -2,6 +2,7 @@ import type { SearchResultEntity } from "@app/common/features/cloud-functions/se
 import type { Json } from "@app/common/storage/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { UserQueryEventStorageInput } from "../storage/types";
+import type { UserQueryEventInput } from "../types";
 
 type SearchResultSnapshot = {
   id: string;
@@ -9,25 +10,6 @@ type SearchResultSnapshot = {
 };
 
 const SEARCH_RESULT_SNAPSHOT_LIMIT = 5;
-
-type SearchQueryEventInput = {
-  type: "search-ai" | "search-fts";
-  userId: string;
-  query?: string;
-  appliedFilters: unknown;
-  results: SearchResultEntity[];
-  /** The client's id of the search action, already checked to be a UUID. */
-  searchRequestId?: string;
-};
-
-type ChatQueryEventInput = {
-  type: "chat-ai";
-  userId: string;
-  query: string;
-  chatThreadContentEntityId: string;
-};
-
-type UserQueryEventInput = SearchQueryEventInput | ChatQueryEventInput;
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value);

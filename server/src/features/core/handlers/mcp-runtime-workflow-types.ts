@@ -1,8 +1,17 @@
 import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
-import type { YoutubeTranscriptDataLogic } from "~/features/youtube/logic/youtube-transcript-data-logic";
 import type { ContentBillingWorkflow as ContentBillingMethods } from "../../entitlements/types";
 import type { McpOAuthClientSource } from "../../mcp-server/types";
 import type { FunctionHandlerDeps } from "./types";
+import type { YoutubeTranscriptDataLogicInterface } from "../../youtube/types";
+import type {
+  DiscoverMemexActionsInput,
+  MemexActionCard,
+  ExecuteMemexActionInput,
+  ExecuteMemexActionOutput,
+} from "@app/common/features/agent-actions";
+import type { SharedLibraryEntryLinkOperations } from "../../sharing/types";
+import type { FeatureFlagOperations } from "../../feature-flags/types";
+import type { SearchContentApiLogicInterface } from "../../search/logic/types";
 
 type Tail<T extends unknown[]> = T extends [unknown, ...infer Rest]
   ? Rest
@@ -12,36 +21,35 @@ export type McpRuntimeWorkflow = {
   touchXSyncActivity: (userId: string) => Promise<void>;
   chargeUsageBalance: ContentBillingMethods["chargeUsageBalance"];
   discoverActions: (
-    input: Pick<
-      import("@app/common/features/agent-actions").DiscoverMemexActionsInput,
-      "request" | "maxActions"
-    >,
-  ) => import("@app/common/features/agent-actions").MemexActionCard[];
+    input: Pick<DiscoverMemexActionsInput, "request" | "maxActions">,
+  ) => MemexActionCard[];
   appOrigin: string;
   shareLinkOrigin: string;
   listActiveClientSourcesForUser(
     userId: string,
   ): Promise<McpOAuthClientSource[]>;
-  ensureSharedLibraryEntryLink: typeof import("../../sharing/handlers/ensure-shared-library-entry-link").ensureSharedLibraryEntryLink;
+  ensureSharedLibraryEntryLink: SharedLibraryEntryLinkOperations["ensureSharedLibraryEntryLink"];
   executeAction: (
-    input: import("@app/common/features/agent-actions").ExecuteMemexActionInput,
+    input: ExecuteMemexActionInput,
     deps: FunctionHandlerDeps,
-  ) => Promise<
-    import("@app/common/features/agent-actions").ExecuteMemexActionOutput
-  >;
+  ) => Promise<ExecuteMemexActionOutput>;
   getFormattedYoutubeTranscript: (
     deps: FunctionHandlerDeps,
     ...params: Tail<
-      Parameters<YoutubeTranscriptDataLogic["getFormattedYoutubeTranscript"]>
+      Parameters<
+        YoutubeTranscriptDataLogicInterface["getFormattedYoutubeTranscript"]
+      >
     >
-  ) => ReturnType<YoutubeTranscriptDataLogic["getFormattedYoutubeTranscript"]>;
+  ) => ReturnType<
+    YoutubeTranscriptDataLogicInterface["getFormattedYoutubeTranscript"]
+  >;
   getYoutubeTranscriptData: (
     deps: FunctionHandlerDeps,
     youtubeId: string,
     language?: string,
   ) => Promise<YoutubeContentEntity>;
-  isFeatureEnabledForUser: typeof import("../../feature-flags/logic/feature-flags-logic").isFeatureEnabledForUser;
-  listSharedLibraryEntryLinks: typeof import("../../sharing/handlers/list-shared-library-entry-links").listSharedLibraryEntryLinks;
-  searchContentApi: import("../../search/logic/search-content-api-logic").SearchContentApiLogic["execute"];
-  updateSharedLibraryEntryLinkPermission: typeof import("../../sharing/handlers/update-shared-library-entry-link-permission").updateSharedLibraryEntryLinkPermission;
+  isFeatureEnabledForUser: FeatureFlagOperations["isFeatureEnabledForUser"];
+  listSharedLibraryEntryLinks: SharedLibraryEntryLinkOperations["listSharedLibraryEntryLinks"];
+  searchContentApi: SearchContentApiLogicInterface["execute"];
+  updateSharedLibraryEntryLinkPermission: SharedLibraryEntryLinkOperations["updateSharedLibraryEntryLinkPermission"];
 };

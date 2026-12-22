@@ -1,40 +1,14 @@
-import type { ContentBillingWorkflow } from "../../entitlements/types";
+import type { BackendServicesModules } from "../../core/types";
 import type {
-  BackendServicesModules,
-  BackendStorageModules,
-} from "../../core/types";
-import type { BackendDatabaseClient } from "../../core/database/database";
-import type { MediaTranscriptionResponse } from "../types";
+  MediaTranscriptionResponse,
+  MediaTranscriptionDeps,
+  MediaTranscriptionBilling,
+} from "../types";
 import type {
   TranscriptionProvider,
   TranscriptionQuality,
 } from "@app/common/features/transcription/types";
 import { getTranscriptionProviderForQuality } from "@app/common/features/transcription/billing";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
-
-type MediaTranscriptionDeps = {
-  mediaEnrichmentWorkflow: Pick<
-    FunctionHandlerDeps["mediaEnrichmentWorkflow"],
-    "prepareTranscriptionCharge"
-  >;
-  services: Pick<
-    BackendServicesModules,
-    "backendSentry" | "logger" | "mediaTranscription" | "xaiSpeechToText"
-  >;
-  contentBillingWorkflow: Pick<
-    ContentBillingWorkflow,
-    "assertCanStartSaveStep" | "chargeUsageBalance"
-  >;
-  storage?: BackendStorageModules | null;
-  db?: BackendDatabaseClient | null;
-  mediaTranscriptionTimingLogs: boolean;
-};
-
-type MediaTranscriptionBilling = {
-  userId: string;
-  action: string;
-  details?: Record<string, unknown>;
-};
 
 const SPEAKER_ID_DIRECT_XAI_MAX_DURATION_SECONDS = 45 * 60;
 const LONG_MEDIA_TRANSCRIPTION_REQUEST_TIMEOUT_MS = 30 * 60 * 1000;

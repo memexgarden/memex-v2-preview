@@ -8,9 +8,9 @@ import {
   CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
   parseAiProviderGatewayRequestContext,
 } from "../utils/provider-gateway-contract";
+import type { ChatCompletionBody } from "../types";
 
 const MAX_GATEWAY_OUTPUT_TOKENS = 16_384;
-export type ChatCompletionBody = Record<string, unknown> & { model: string };
 
 type AiProviderGatewayLogicDeps = {
   storage: Pick<BackendStorageModules, "openRouterCredentials">;

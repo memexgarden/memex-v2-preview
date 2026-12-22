@@ -26,9 +26,7 @@ import {
 import {
   detectSubstackPost,
   normalizeUrl,
-  type SaveContentInputInternal,
 } from "../utils/save-content-entity-shared";
-import type { FetchPublicWebPageContentOperation } from "../utils/save-content-workflow-ports";
 import { discoverPublicWebFeedUrl } from "../utils/discover-public-web-feed-url";
 import { getPreferredNumber } from "../utils/get-preferred-number";
 import { getPreferredString } from "../utils/get-preferred-string";
@@ -41,6 +39,10 @@ import { extractSocialPreviewImageFromHtml } from "../utils/extract-social-previ
 import { extractTitleFromHtml } from "../utils/extract-title-from-html";
 import { stripUtmSourceQueryParamFromUrl } from "../utils/strip-utm-source-query-param-from-url";
 import { getPdfSourceUrlForIngestion } from "../utils/get-pdf-source-url-for-ingestion";
+import type {
+  SaveContentInputInternal,
+  FetchPublicWebPageContentOperation,
+} from "./types";
 
 type SaveContentPreparationDeps = {
   skipAutoTaggingStage: (params: {

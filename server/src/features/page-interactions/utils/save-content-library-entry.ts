@@ -5,7 +5,6 @@ import type {
   ContentEntity,
   FunctionHandlerDeps,
   PageEntity,
-  SaveContentInputInternal,
   SelectorEntity,
   TagEntity,
 } from "./save-content-entity-shared";
@@ -14,6 +13,7 @@ import {
   mapPublicWebContentIdDeterministic,
   mapUserLibraryIdDeterministic,
 } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type SavedContentLibraryEntry = {
   isNewLibraryEntry: boolean;

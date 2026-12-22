@@ -1,8 +1,6 @@
-export type SearchRetrievalBackend = "qdrant";
+import type { SearchRetrievalConfiguration } from "../logic/types";
 
-export interface SearchRetrievalConfiguration {
-  collection?: string;
-}
+export type SearchRetrievalBackend = "qdrant";
 
 /** Text and semantic retrieval use Qdrant for every account. */
 export function resolveSearchRetrievalBackend(

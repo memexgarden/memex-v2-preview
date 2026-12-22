@@ -8,11 +8,7 @@ import {
 } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { normalizeHashInput } from "./search-query-embedding-cache";
-import type {
-  SearchContentInput,
-  SearchContentResult,
-  SearchFlowInput,
-} from "./search-request-types";
+import type { SearchContentResult } from "./search-request-types";
 import { stripTranscriptPayloadsFromResults } from "./search-result-entities";
 import {
   applySearchRankingExperimentConfig,
@@ -21,12 +17,10 @@ import {
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
 import { resolveNamedEntitySearchAccess } from "./named-entity-search";
 import { buildSearchSessionRequestHash } from "./search-session-request-hash";
-import type {
-  SearchFlowOutput,
-  SharedSearchExecution,
-} from "./search-session-types";
 import { prepareAndExecuteSearchWithRewriteGate } from "./search-rewrite-gate";
 import { executeSearchFlow } from "./execute-search-flow";
+import type { SearchContentInput, SearchFlowInput } from "../logic/types";
+import type { SearchFlowOutput, SharedSearchExecution } from "./types";
 
 export { normalizeSearchError };
 

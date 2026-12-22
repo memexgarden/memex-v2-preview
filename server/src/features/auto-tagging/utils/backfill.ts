@@ -27,7 +27,6 @@ import {
   resolveBackfillTarget,
 } from "./backfill-targets";
 import { getAutoTagContentContext } from "./content-context";
-import type { QdrantLexicalReader } from "../../search/utils/qdrant-keyword-match";
 
 import {
   clampPositiveInteger,
@@ -38,6 +37,7 @@ import {
   type BackfillSelection,
   type CheapConditionEvaluation,
 } from "./backfill-helpers";
+import type { QdrantLexicalReader } from "../../search/types";
 
 function evaluateCheapConditionExpression(params: {
   expression: AutoTaggingConditionExpression | null;

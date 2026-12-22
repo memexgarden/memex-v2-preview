@@ -6,16 +6,10 @@ import {
   EMBED_ENCODING_FORMAT,
   EMBED_MODEL,
 } from "~/features/core/utils/embedding-config";
-import type { OpenRouterUsageMetadata } from "../types";
+import type { EmbeddingResponse } from "../types";
 import { assertOpenRouterResponseOk } from "./response-error";
 
 export type EmbeddingInput = MemexServicesEmbeddingInput;
-
-export type EmbeddingResponse = {
-  data: Array<{ embedding: number[] }>;
-  id?: string;
-  usage?: OpenRouterUsageMetadata;
-};
 
 /** Asks OpenRouter for embeddings in the model and size of the search index. */
 export function requestOpenRouterEmbeddings(params: {

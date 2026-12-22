@@ -16,7 +16,6 @@ import type {
   ContentEntity,
   FunctionHandlerDeps,
   PageEntity,
-  SaveContentInputInternal,
   SubstackPostEntity,
 } from "./save-content-entity-shared";
 import {
@@ -26,6 +25,7 @@ import {
   normalizeUrl,
 } from "./save-content-entity-shared";
 import { updateTiktokPrimaryVideoOriginalUrl } from "./update-tiktok-primary-video-original-url";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type PreparedSaveContentData = {
   /** The payload with the normalized data. */

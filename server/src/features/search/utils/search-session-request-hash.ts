@@ -8,12 +8,12 @@ import {
 import { SEARCH_REWRITE_DECISION_VERSION } from "./search-rewrite-decision";
 import { sha256Hex } from "./search-query-embedding-cache";
 import { searchRetrievalIdentity } from "./retrieval-backend";
-import type { SearchFlowInput } from "./search-request-types";
 import {
   getSearchRetrievalConfiguration,
   getSearchRewritePipelineVersions,
   getSearchRewriteDecisionMode,
 } from "./search-configuration";
+import type { SearchFlowInput } from "../logic/types";
 
 const SEARCH_SESSION_REQUEST_VERSION = "search-session-request-v6";
 

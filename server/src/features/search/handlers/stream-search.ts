@@ -3,7 +3,7 @@ import type {
   FunctionHandlerOptions,
   SearchRequest,
 } from "../../core/handlers/types";
-import type { StreamSearchInput } from "../logic/stream-search-logic";
+import type { StreamSearchInput } from "../logic/types";
 
 export type { StreamSearchInput };
 

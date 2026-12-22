@@ -3,22 +3,13 @@ import type {
   SearchContentRawOutput,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
-import type {
-  MemorySearchSession,
-  SearchSessionWriter,
-} from "./search-session-store";
+import type { SearchSessionWriter } from "./search-session-store";
 import type {
   SearchFlowOptions,
   SearchFlowContext,
 } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchFlowInput } from "./search-request-types";
 import { compactCachedSessionEntity } from "./search-result-entities";
-import type {
-  HydratedPageEntry,
-  SearchSessionSnapshotPayloadV2,
-  DeferredSearchChunkContexts,
-} from "./search-session-types";
 import { canSearchReturnRankingOnly } from "./execute-prepared-search";
 import {
   resolveRequestedSearchProjection,
@@ -36,6 +27,13 @@ import {
   hasQueryDerivedSearchFilters,
 } from "./search-session-view";
 import type { retrieveFreshSearchCandidates } from "./retrieve-fresh-search-candidates";
+import type { SearchFlowInput } from "../logic/types";
+import type {
+  DeferredSearchChunkContexts,
+  SearchSessionSnapshotPayloadV2,
+  HydratedPageEntry,
+  MemorySearchSession,
+} from "./types";
 
 /** The shown page and the search that a fresh request can keep for later pages. */
 type FreshSearchPublication = {

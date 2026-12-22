@@ -7,12 +7,8 @@ import type {
   JevBillingContext,
   JevSearchDeps,
   SearchRerankCandidateSummary,
+  JevSearchRerankModelSelection,
 } from "./types";
-
-export type JevSearchRerankModelSelection = {
-  source: "openrouter" | "typesafe";
-  model: string;
-};
 
 const MAX_REQUEST_BYTES = 24_000;
 const MAX_SNIPPET_CHARS = 325;

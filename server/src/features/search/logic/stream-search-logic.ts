@@ -8,9 +8,7 @@ import type {
   SearchLogicDeps,
   SearchRequest,
 } from "../../core/handlers/types";
-import type { SearchFlowInput } from "../utils/search-request-types";
 import { compactSearchResultEntity } from "../utils/search-result-entities";
-import type { DeferredSearchChunkContexts } from "../utils/search-session-types";
 import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "../utils/search-session-pages";
 import { normalizeSearchError, runSearchFlow } from "../utils/search-workflow";
 import {
@@ -29,24 +27,13 @@ import { serializeCompactTagEntity } from "@app/common/features/page-interaction
 import {
   buildSearchServerTiming,
   resolveSearchRequestId,
-  type SearchServerPhaseTimings,
   startSearchServerRequest,
 } from "../utils/search-server-timing";
-
-export type StreamSearchInput = SearchFlowInput & {
-  streamLibraryBrowse?: boolean;
-  libraryBrowseCursor?: string;
-  viewIds?: string[];
-  /** The client's id of this search action (UUID), kept on its query event. */
-  searchRequestId?: string;
-  /** Sent by the public gateway's schedule or dashboard keep-alive to keep this function loaded. */
-  warmUp?: boolean;
-  /**
-   * Warm upstream connections and, for signed-in dashboards, the library
-   * index. The anonymous gateway keep-alive only warms connections.
-   */
-  warmConnections?: boolean;
-};
+import type { StreamSearchInput } from "./types";
+import type {
+  DeferredSearchChunkContexts,
+  SearchServerPhaseTimings,
+} from "../utils/types";
 
 function encodeLine(value: object): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(value) + "\n");

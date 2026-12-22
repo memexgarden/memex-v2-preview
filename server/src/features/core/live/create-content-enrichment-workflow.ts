@@ -5,11 +5,7 @@ import { enrichRedditContent } from "~/features/reddit/handlers/enrich-reddit-co
 import { enrichSubredditContent } from "~/features/reddit/handlers/enrich-subreddit-content";
 import { EnrichYoutubeContentLogic } from "~/features/youtube/logic/enrich-youtube-content-logic";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
-import {
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
-  uploadRemoteImageWithRailwayFallback,
-} from "~/features/content-enrichment/utils/remote-image-storage";
+import { uploadRemoteImageWithRailwayFallback } from "~/features/content-enrichment/utils/remote-image-storage";
 import { splitFunctionDeps } from "./workflows-helpers";
 import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import type {
@@ -23,6 +19,10 @@ import {
   createTwitterProfileEnrichmentLogic,
 } from "./create-social-enrichers";
 import { createYoutubeChannelLogic } from "./create-youtube-workflows";
+import {
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
+} from "../../content-enrichment/types";
 
 export function createContentEnrichmentWorkflow({
   storage,

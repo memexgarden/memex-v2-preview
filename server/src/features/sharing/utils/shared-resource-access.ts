@@ -11,17 +11,18 @@ import type {
 import { hashSecretToken } from "@app/common/utils/secret-token";
 
 import { normalizeSharedLibraryEntryContentType } from "./sharing-utils-helpers";
-import {
-  createMissingPublicSharedGrantForRequester,
-  type SharedAccessDeps,
-} from "./sharing-utils";
+import { createMissingPublicSharedGrantForRequester } from "./sharing-utils";
 import {
   assertSharedLibraryEntryResource,
   assertSharedSearchResource,
   assertSupportedSharedResource,
 } from "./shared-resource-assertions";
 import { buildSharedSearchInput } from "./shared-search-definition";
-import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
+import type {
+  SharedResourceRow,
+  SharedResourceGrantRow,
+  SharedAccessDeps,
+} from "../types";
 
 type SharedLibraryEntryRow = {
   id: string;

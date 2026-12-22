@@ -8,7 +8,6 @@ import {
   type SaveContentBatchOutput,
   type SaveContentBatchResult,
   type SaveContentItemInput,
-  type SaveContentOutput,
   type SaveContentReceiptOutput,
 } from "../utils/save-content-entity-shared";
 import { assertQueuedSaveContentPayload } from "../utils/assert-queued-save-content-payload";
@@ -17,54 +16,19 @@ import { claimQueuedSaveContentBulkImportItem } from "../utils/claim-queued-save
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
-import type { SaveContentEntityWithProcessingRequestOperation } from "../utils/save-content-workflow-ports";
 import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save-task";
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
 import { triggerSaveContentBulkImportRunnerBestEffort } from "../utils/trigger-save-content-bulk-import-runner-best-effort";
 import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
-import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
-
-type ProcessingOperation<Operation extends (input: never) => unknown> = (
-  input: Omit<Parameters<Operation>[0], "deps">,
-) => ReturnType<Operation>;
-
-export type SaveBatchProcessingOperations = {
-  createRequest: ProcessingOperation<
-    ContentProcessingWorkflow["createContentProcessingRequest"]
-  >;
-  createQueuedChild: ProcessingOperation<
-    ContentProcessingWorkflow["createQueuedContentProcessingChild"]
-  >;
-  completePipeline: ProcessingOperation<
-    ContentProcessingWorkflow["markContentProcessingPipelineCompleted"]
-  >;
-  patchResult: ProcessingOperation<
-    ContentProcessingWorkflow["patchContentProcessingResult"]
-  >;
-  failStage: ProcessingOperation<
-    ContentProcessingWorkflow["failCurrentContentProcessingStage"]
-  >;
-};
-
-type QueueRuntime = Pick<
+import type {
+  SaveContentEntityWithProcessingRequestOperation,
+  SaveBatchProcessingOperation,
   SaveBatchProcessingOperations,
-  "createRequest" | "createQueuedChild" | "patchResult"
-> & {
-  userId: FunctionHandlerDeps["userId"];
-};
-
-type SaveBatchItem = (
-  payload: SaveContentItemInput,
-) => Promise<Pick<SaveContentOutput, "entity" | "isNew">>;
-type SaveQueuedItem = (
-  input: Omit<
-    Parameters<SaveContentEntityWithProcessingRequestOperation>[0],
-    "deps"
-  > & {
-    userId: FunctionHandlerDeps["userId"];
-  },
-) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
+  SaveBatchQueueRuntime,
+  SaveBatchItem,
+  SaveQueuedItem,
+} from "./types";
 
 function getErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") {
@@ -88,7 +52,7 @@ export class SaveContentBatchLogic {
 
   async saveContentEntityBatch(
     payload: SaveContentBatchInput,
-    runtime: QueueRuntime,
+    runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
   ): Promise<SaveContentBatchOutput> {
     if (shouldQueueSaveContentBatch(payload)) {
@@ -122,7 +86,7 @@ export class SaveContentBatchLogic {
 
   private async queueSaveContentBulkImportBatch(
     payload: SaveContentBatchInput,
-    runtime: QueueRuntime,
+    runtime: SaveBatchQueueRuntime,
   ): Promise<SaveContentBatchOutput> {
     const parentRequest = await runtime.createRequest({
       payload,

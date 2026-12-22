@@ -1,35 +1,5 @@
 import type { PendingEmbedding } from "./types";
 
-export type SelectorChunkSpec = {
-  selectorContentId: string;
-  selectorLibraryId?: string;
-  searchChunkId?: string;
-  selectorType:
-    | "text_chunk"
-    | "transcript_chunk"
-    | "image_description"
-    | "image"
-    | "summary"
-    | "title"
-    | "description"
-    | "social_handle"
-    | "social_handle_text"
-    | "social_name_text"
-    | "social_name_part";
-  chunkRole: PendingEmbedding["type"];
-  index: number;
-  fieldKey: string;
-  itemKey?: string;
-  text: string;
-  anchorText?: string;
-  externalId: string;
-  position?: number;
-  startTime?: number;
-  endTime?: number;
-  elementType?: string;
-  metadata?: Record<string, unknown>;
-};
-
 type PersistedSelectorChunk = PendingEmbedding & {
   index: number;
   sourceContentEntityId: string;

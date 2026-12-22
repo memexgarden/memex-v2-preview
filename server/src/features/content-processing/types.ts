@@ -1,3 +1,6 @@
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { ContentProcessingRequestRow } from "./storage/types";
+
 export type { ContentProcessingRequestRow } from "./storage/types";
 
 export type ContentProcessingRetryPayload<T> = T & {
@@ -18,3 +21,136 @@ export class ContentProcessingPendingError extends Error {
     this.name = "ContentProcessingPendingError";
   }
 }
+
+/** The operations on the processing requests of saved content. */
+export type ContentProcessingOperations = {
+  failCurrentContentProcessingStage: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+    error: unknown;
+  }) => Promise<void>;
+  findActiveContentProcessingRequestForContentEntity: (params: {
+    deps: FunctionHandlerDeps;
+    contentEntityId: string;
+    excludeRequestId?: string;
+  }) => Promise<Pick<
+    ContentProcessingRequestRow,
+    "id" | "current_stage" | "overall_status" | "source"
+  > | null>;
+  loadContentProcessingRequest: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId: string;
+  }) => Promise<ContentProcessingRequestRow | null>;
+  markContentProcessingPipelineCompleted: (params: {
+    deps: FunctionHandlerDeps;
+    requestId?: string;
+    contentEntityId?: string | null;
+    contentType?: string | null;
+    resultPatch?: Record<string, unknown>;
+  }) => Promise<void>;
+  markContentProcessingStageCompleted: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+    stage: ContentProcessingStage;
+    contentEntityId?: string | null;
+    contentType?: string | null;
+    resultPatch?: Record<string, unknown>;
+    completeOverall?: boolean;
+    preserveCurrentStage?: boolean;
+  }) => Promise<void>;
+  markContentProcessingStageFailed: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+    stage: ContentProcessingStage;
+    error: unknown;
+    resultPatch?: Record<string, unknown>;
+  }) => Promise<void>;
+  markContentProcessingStageFailedAndContinue: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+    stage: ContentProcessingStage;
+    error: unknown;
+    resultPatch?: Record<string, unknown>;
+  }) => Promise<void>;
+  markContentProcessingStageRunning: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+    stage: ContentProcessingStage;
+  }) => Promise<void>;
+  markContentProcessingStageSkipped: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId?: string;
+    stage: ContentProcessingStage;
+    completeOverall?: boolean;
+    resultPatch?: Record<string, unknown>;
+  }) => Promise<void>;
+  patchContentProcessingResult: (params: {
+    deps: ContentProcessingStorageDeps;
+    requestId: string;
+    resultPatch: Record<string, unknown>;
+  }) => Promise<void>;
+  /**
+   * For a summary failure, which never fails a stage: records an unavailable AI
+   * connection and reports a failure to record it instead of throwing.
+   */
+  recordSummaryAiConnectionUnavailable: (params: {
+    deps: Pick<FunctionHandlerDeps, "storage" | "services">;
+    requestId?: string;
+    contentEntityId: string;
+    error: unknown;
+  }) => Promise<void>;
+  createContentProcessingRequest: (params: {
+    deps: ContentProcessingStorageDeps & Pick<FunctionHandlerDeps, "userId">;
+    payload: unknown;
+    source?: string;
+    parentRequestId?: string | null;
+    userId?: string | null;
+    contentEntityId?: string | null;
+    contentType?: string | null;
+    status?: ContentProcessingOverallStatus;
+    currentStage?: ContentProcessingStage | "completed";
+    resultPayload?: Record<string, unknown>;
+    skipAutoTagging?: boolean;
+    skipAutoTaggingReason?: string;
+    retryFailedMatchingPayload?: boolean;
+    migration?: {
+      runId: string;
+      itemId: string;
+      itemKind: string;
+    };
+  }) => Promise<{ id: string; retried?: boolean }>;
+  createQueuedContentProcessingChild: (params: {
+    deps: FunctionHandlerDeps;
+    parentRequestId: string;
+    payload: unknown;
+    source: string;
+    userId?: string | null;
+    contentEntityId?: string | null;
+    contentType?: string | null;
+    resultPayload?: Record<string, unknown>;
+  }) => Promise<{ id: string; retried?: boolean }>;
+  restartFailedContentProcessingRequestById: (params: {
+    deps: FunctionHandlerDeps;
+    request: ContentProcessingRequestRow;
+    userId: string;
+    shouldSkipAutoTagging: boolean;
+  }) => Promise<void>;
+  waitForContentProcessingStage: (params: {
+    deps: FunctionHandlerDeps;
+    requestId?: string;
+    stage: ContentProcessingStage;
+    timeoutMs?: number;
+    pollIntervalMs?: number;
+    stopWhenCanonicalChunksReady?: boolean;
+  }) => Promise<void>;
+};
+
+export type ContentProcessingStorageDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "contentProcessing">;
+};
+
+export type ContentProcessingStage =
+  "fetch" | "enrichment" | "indexing" | "auto_tagging";
+
+export type ContentProcessingOverallStatus =
+  "queued" | "running" | "completed" | "failed";

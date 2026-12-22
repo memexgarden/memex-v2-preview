@@ -5,8 +5,6 @@ import type {
   createSearchExecutionTimingsRecorder,
   createSearchPreparationTimingsRecorder,
 } from "./search-server-timing";
-import type { SearchRetrievalTiming } from "./search-retrieval-types";
-import type { SearchContentInput } from "./search-request-types";
 import { prepareLexicalSearchRequest } from "./prepare-search-request";
 import {
   canSearchReturnRankingOnly,
@@ -23,6 +21,7 @@ import {
   prepareSearchSessionFilters,
   hasQueryDerivedSearchFilters,
 } from "./search-session-view";
+import type { SearchRetrievalTiming, SearchContentInput } from "../logic/types";
 
 /**
  * Retrieves and ranks the candidates of a request that no session answers.

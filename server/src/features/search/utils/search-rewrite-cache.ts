@@ -12,8 +12,8 @@ import {
   normalizeSearchRewriteCacheQuery,
   sha256Hex,
 } from "./search-query-embedding-cache";
-import type { JevSearchClassification } from "../logic/jev-search-query-classification-logic";
 import { getSearchRewritePipelineVersions } from "./search-configuration";
+import type { JevSearchClassification } from "../logic/types";
 
 const SEARCH_REWRITE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 

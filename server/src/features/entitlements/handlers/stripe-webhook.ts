@@ -4,7 +4,7 @@ import type {
 } from "../../core/handlers/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { verifyStripeSignature } from "./stripe-signature";
-import type { StripeWebhookEvent } from "../logic/entitlements-stripe-webhook-logic";
+import type { StripeWebhookEvent } from "../types";
 
 export async function stripeWebhook(
   _payload: unknown,

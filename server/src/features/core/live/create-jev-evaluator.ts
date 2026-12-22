@@ -1,13 +1,11 @@
 import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
 import type { OpenRouterBillingContext } from "~/features/open-router/types";
-import {
-  JevEvaluationLogic,
-  type JevEvaluation,
-} from "~/features/typesafe/logic/jev-evaluation-logic";
+import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
 import type {
   TypeSafeEvaluateOptions,
   TypeSafeQuestions,
 } from "~/features/typesafe/services/types";
+import type { JevEvaluation } from "../../typesafe/types";
 
 /** Runs JevEvaluationLogic at a Promise boundary for existing Promise workflows. */
 export function createJevBoundary(

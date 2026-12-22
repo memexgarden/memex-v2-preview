@@ -12,15 +12,9 @@ import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
 import type { BackendStorageModules } from "../../core/types";
 import type { ContentSummaryWorkflow } from "../../core/handlers/content-enrichment-workflow-types";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
+import type { VideoMediaSummaryEnrichmentResult } from "../types";
 
 type VideoSummaryCarrier = Extract<MediaEntry, { type: "video" }>;
-
-export type VideoMediaSummaryEnrichmentResult<TMedia extends { type: string }> =
-  {
-    media: TMedia[];
-    updated: boolean;
-    missingSummaries: boolean;
-  };
 
 function hasTranscriptWithoutSummary(
   entry: VideoSummaryCarrier,

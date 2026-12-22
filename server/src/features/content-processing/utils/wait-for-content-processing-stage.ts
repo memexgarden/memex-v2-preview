@@ -1,6 +1,8 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { ContentProcessingPendingError } from "../types";
-import type { ContentProcessingStage } from "./processing-requests-helpers";
+import {
+  ContentProcessingPendingError,
+  type ContentProcessingStage,
+} from "../types";
 import type { ContentProcessingRequestRow } from "../storage/types";
 
 type ContentProcessingStageStatus =

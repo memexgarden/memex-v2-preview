@@ -6,10 +6,10 @@ import type {
   SearchRankingDebug,
 } from "@app/common/features/cloud-functions/services/types";
 import type {
+  RankingMatchedChunk,
   SearchExecutionResult,
   SearchChunkMatch,
-  RankingMatchedChunk,
-} from "./search-execution-types";
+} from "./types";
 
 export const collectRpcResultScores = (
   rows: HybridSearchRow[],

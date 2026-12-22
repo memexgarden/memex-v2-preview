@@ -5,10 +5,10 @@ import { isStoredContentEntityIndexingDone } from "./is-stored-content-entity-in
 import type {
   FunctionHandlerDeps,
   LinkedInProfileContentEntity,
-  SaveContentInputInternal,
   SavedContentEntity,
   TwitterProfileContentEntity,
 } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type SaveContentProcessingPlan = {
   hasExistingContentEntityIndexingDone: boolean;

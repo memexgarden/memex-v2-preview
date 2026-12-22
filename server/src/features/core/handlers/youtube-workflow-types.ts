@@ -7,8 +7,10 @@ import type {
   FetchTranscriptInput,
   FetchTranscriptOutput,
 } from "@app/common/features/youtube/types";
-import type { SummarizeYoutubeTranscriptInput } from "~/features/youtube/types";
-import type { YoutubeTranscriptDataLogic } from "~/features/youtube/logic/youtube-transcript-data-logic";
+import type {
+  SummarizeYoutubeTranscriptInput,
+  YoutubeTranscriptDataLogicInterface,
+} from "~/features/youtube/types";
 import type { FunctionHandlerDeps } from "./types";
 
 type Tail<T extends unknown[]> = T extends [unknown, ...infer Rest]
@@ -23,20 +25,26 @@ export type YoutubeTranscriptWorkflow = {
   getMetadata: (
     deps: FunctionHandlerDeps,
     ...params: Tail<
-      Parameters<YoutubeTranscriptDataLogic["getYoutubeMetadataData"]>
+      Parameters<YoutubeTranscriptDataLogicInterface["getYoutubeMetadataData"]>
     >
   ) => Promise<Partial<YoutubeContentEntity>>;
   getCaptions: (
     input: Omit<
-      Parameters<YoutubeTranscriptDataLogic["getYoutubeTranscriptDataOnly"]>[0],
+      Parameters<
+        YoutubeTranscriptDataLogicInterface["getYoutubeTranscriptDataOnly"]
+      >[0],
       "userId"
     >,
     deps: FunctionHandlerDeps,
   ) => Promise<Partial<YoutubeContentEntity>>;
   transcribeAudio: (
-    input: Parameters<YoutubeTranscriptDataLogic["transcribeYoutubeAudio"]>[0],
+    input: Parameters<
+      YoutubeTranscriptDataLogicInterface["transcribeYoutubeAudio"]
+    >[0],
     deps: FunctionHandlerDeps,
-  ) => ReturnType<YoutubeTranscriptDataLogic["transcribeYoutubeAudio"]>;
+  ) => ReturnType<
+    YoutubeTranscriptDataLogicInterface["transcribeYoutubeAudio"]
+  >;
   fetchTranscript: (
     payload: FetchTranscriptInput,
     deps: FunctionHandlerDeps,

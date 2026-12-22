@@ -15,6 +15,11 @@ import type {
   EnrichContentOutput,
 } from "@app/common/features/cloud-functions/services/types";
 import type { Database } from "@app/common/storage/database.types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type {
+  YoutubeVideoLikeContentEntity,
+  ContentEntity,
+} from "@app/common/features/page-interactions/types";
 
 /** Why a page retrieval failed: decides whether the paid provider may retry it. */
 export type WebFetchFailureReason =
@@ -247,4 +252,28 @@ export type StoredEntityWithStatus<T> = T & { status?: string };
 
 export type StoredQuotedEntity<T> = StoredEntityWithStatus<T> & {
   external_id: ContentEntityRow["external_id"];
+};
+
+export type EnrichContentOperations = {
+  invokeEnrichContentFunction: (
+    params: SaveContentEnrichmentInput & { deps: FunctionHandlerDeps },
+  ) => Promise<EnrichContentOutput | null>;
+};
+
+export type PageContentOperations = {
+  resolveMediaRangeTextFromYoutubeEntity: (params: {
+    entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined;
+    startTime?: number | null;
+    endTime?: number | null;
+    maxSegments?: number;
+  }) => string | null;
+  normalizeWebContentEntitiesForResponse: <T extends ContentEntity>(
+    entities: T[],
+    options?: NormalizeWebContentEntityOptions,
+  ) => Promise<T[]>;
+};
+
+export type NormalizeWebContentEntityOptions = {
+  includeHtml?: boolean;
+  includeFullText?: boolean;
 };

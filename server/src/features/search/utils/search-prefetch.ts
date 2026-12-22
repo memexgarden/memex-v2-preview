@@ -3,10 +3,8 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
 import {
   canUseDirectQdrantUserScope,
-  type QdrantContentScope,
   compileQdrantSearchScope,
 } from "./qdrant-scope";
-import { type PreResolvedQdrantSearchScope } from "./search-retrieval-types";
 import { buildQdrantSearchScopeKey } from "./qdrant-scope-key";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
 import type { CompiledSearchPlan } from "./compiled-search-plan";
@@ -17,6 +15,10 @@ import {
 } from "./search-retrieval-access";
 import { buildSearchFilterRpcParams } from "./search-rpc-params";
 import type { SpeculativeQueryEmbeddingHandle } from "./search-query-embedding";
+import type {
+  QdrantContentScope,
+  PreResolvedQdrantSearchScope,
+} from "../logic/types";
 
 export type SpeculativeSearchPrefetch = {
   queryEmbedding?: SpeculativeQueryEmbeddingHandle;

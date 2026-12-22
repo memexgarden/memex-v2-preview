@@ -14,11 +14,11 @@ import type {
 } from "../utils/page-content-retrieval-types";
 import { WebFetchFailedError } from "../utils/save-content-entity-shared";
 import type { FetchedPublicUrlContent } from "../utils/save-content-entity-shared";
-import type { FetchPublicUrlContentOperation } from "../utils/save-content-workflow-ports";
 import {
   validateOriginAgainstBrowserCopy,
   validateUrlOnlyCopy,
 } from "../utils/validate-fetched-page-copy";
+import type { FetchPublicUrlContentOperation } from "./types";
 
 const FIRECRAWL_LOADING_WAIT_MS = 2_000;
 export class PageContentRetrievalLogic {

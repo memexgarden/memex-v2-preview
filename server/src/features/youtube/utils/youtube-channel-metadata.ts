@@ -8,7 +8,7 @@ import {
   getYoutubeChannelAvatarAssetPath,
   normalizeNonEmptyString,
 } from "./get-transcript-data";
-import type { YoutubeTranscriptDataDeps } from "./youtube-transcript-data-helpers";
+import type { YoutubeTranscriptDataDeps } from "../types";
 
 type YoutubeChannelMetadataDeps = {
   services: Pick<

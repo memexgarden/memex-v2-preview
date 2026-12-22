@@ -1,15 +1,17 @@
+import type { ContentProcessingOperations } from "../../content-processing/types";
+
 export type ContentProcessingWorkflow = {
-  createContentProcessingRequest: typeof import("../../content-processing/utils/create-content-processing-request").createContentProcessingRequest;
-  createQueuedContentProcessingChild: typeof import("../../content-processing/utils/create-content-processing-request").createQueuedContentProcessingChild;
-  failCurrentContentProcessingStage: typeof import("../../content-processing/utils/processing-requests").failCurrentContentProcessingStage;
-  findActiveContentProcessingRequestForContentEntity: typeof import("../../content-processing/utils/processing-requests").findActiveContentProcessingRequestForContentEntity;
-  loadContentProcessingRequest: typeof import("../../content-processing/utils/processing-requests").loadContentProcessingRequest;
-  markContentProcessingPipelineCompleted: typeof import("../../content-processing/utils/processing-requests").markContentProcessingPipelineCompleted;
-  markContentProcessingStageCompleted: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageCompleted;
-  markContentProcessingStageFailedAndContinue: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageFailedAndContinue;
-  markContentProcessingStageRunning: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageRunning;
-  markContentProcessingStageSkipped: typeof import("../../content-processing/utils/processing-requests").markContentProcessingStageSkipped;
-  patchContentProcessingResult: typeof import("../../content-processing/utils/processing-requests").patchContentProcessingResult;
-  restartFailedContentProcessingRequestById: typeof import("../../content-processing/utils/create-content-processing-request").restartFailedContentProcessingRequestById;
-  waitForContentProcessingStage: typeof import("../../content-processing/utils/wait-for-content-processing-stage").waitForContentProcessingStage;
+  createContentProcessingRequest: ContentProcessingOperations["createContentProcessingRequest"];
+  createQueuedContentProcessingChild: ContentProcessingOperations["createQueuedContentProcessingChild"];
+  failCurrentContentProcessingStage: ContentProcessingOperations["failCurrentContentProcessingStage"];
+  findActiveContentProcessingRequestForContentEntity: ContentProcessingOperations["findActiveContentProcessingRequestForContentEntity"];
+  loadContentProcessingRequest: ContentProcessingOperations["loadContentProcessingRequest"];
+  markContentProcessingPipelineCompleted: ContentProcessingOperations["markContentProcessingPipelineCompleted"];
+  markContentProcessingStageCompleted: ContentProcessingOperations["markContentProcessingStageCompleted"];
+  markContentProcessingStageFailedAndContinue: ContentProcessingOperations["markContentProcessingStageFailedAndContinue"];
+  markContentProcessingStageRunning: ContentProcessingOperations["markContentProcessingStageRunning"];
+  markContentProcessingStageSkipped: ContentProcessingOperations["markContentProcessingStageSkipped"];
+  patchContentProcessingResult: ContentProcessingOperations["patchContentProcessingResult"];
+  restartFailedContentProcessingRequestById: ContentProcessingOperations["restartFailedContentProcessingRequestById"];
+  waitForContentProcessingStage: ContentProcessingOperations["waitForContentProcessingStage"];
 };

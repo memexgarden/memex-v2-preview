@@ -4,7 +4,6 @@ import type {
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import type {
-  MemorySearchSession,
   SearchSessionRankedList,
   SearchSessionWriter,
 } from "./search-session-store";
@@ -34,6 +33,7 @@ import {
 } from "./search-page-chunk-contexts";
 import { publishFreshSearchSession } from "./publish-fresh-search-session";
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
+import type { MemorySearchSession } from "./types";
 
 /** Searches again for a page that no stored session answers. */
 export async function executeFreshSearch(

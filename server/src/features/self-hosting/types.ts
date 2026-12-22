@@ -16,3 +16,19 @@ export interface InstanceMemexServicesCredentials {
   ): Effect.Effect<void, unknown>;
   removeCredential(): Effect.Effect<void, unknown>;
 }
+
+export type ApiRoutingOperations = {
+  resolveApiRouting: (read: (name: string) => string | undefined) => {
+    publicUrl: string;
+    restUrl: string;
+    authUrl: string;
+    storageUrl: string;
+    functionsUrl: string;
+    alwaysOnFunctionsUrl: string | undefined;
+    serverlessFunctionsUrl: string | undefined;
+    functionBases: string[];
+    resolveFunctionEndpoint: (slug: string) => string;
+    routeApiFetch: (fetchImpl: typeof fetch) => typeof fetch;
+    clientFetch: (fetchImpl: typeof fetch) => typeof fetch;
+  };
+};

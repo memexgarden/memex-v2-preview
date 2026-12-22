@@ -10,11 +10,9 @@ import {
   canUseDirectQdrantUserScope,
   compileDirectQdrantUserScope,
   compileQdrantSearchScope,
-  type QdrantContentScope,
 } from "../utils/qdrant-scope";
 import { buildQdrantSearchScopeKey } from "../utils/qdrant-scope-key";
 import { resolveSearchRetrievalBackend } from "../utils/retrieval-backend";
-import type { SearchRetrievalInput } from "../utils/search-retrieval-types";
 import {
   normalizeStringArray,
   parseEmbedding,
@@ -36,6 +34,7 @@ import {
   hasMoreCandidates,
 } from "../utils/qdrant-composition";
 import type { DirectSearchPgTiming } from "../types";
+import type { QdrantContentScope, SearchRetrievalInput } from "./types";
 
 type SearchRetrievalDeps = BackendLogicProps<"searchQdrant", "search"> & {
   directUserScopeEnabled: boolean;

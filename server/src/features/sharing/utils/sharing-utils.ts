@@ -3,9 +3,7 @@ import type {
   ResolveSharedInviteOutput,
   SharedResourceAccessMode,
   SharedResourceGrantRole,
-  SharedLibraryEntryContentType,
   SharedResourceType,
-  SharedSearchScopeDefinition,
 } from "@app/common/features/sharing/types";
 import { hashSecretToken } from "@app/common/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
@@ -16,36 +14,18 @@ import {
   assertSharedViewResource,
   assertSupportedSharedResource,
 } from "./shared-resource-assertions";
-import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
+import type {
+  SharedResourceRow,
+  SharedResourceGrantRow,
+  PublicSharedResourceDeps,
+  SharedAccessDeps,
+  PublicSharedAccessContext,
+} from "../types";
 
 type PublicSharedInviteOutput = Extract<
   ResolveSharedInviteOutput,
   { kind: "public_resource" }
 >;
-
-export type PublicSharedAccessContext =
-  | {
-      mode: "public_shared";
-      sharedResourceId: string;
-      ownerUserId: string;
-      resourceType: "search_scope";
-      searchDefinition: SharedSearchScopeDefinition;
-    }
-  | {
-      mode: "public_shared";
-      sharedResourceId: string;
-      ownerUserId: string;
-      resourceType: "library_entry";
-      rootContentEntityId: string;
-      contentType: SharedLibraryEntryContentType;
-    }
-  | {
-      mode: "public_shared";
-      sharedResourceId: string;
-      ownerUserId: string;
-      resourceType: "view";
-      viewId: string;
-    };
 
 export function normalizeInviteEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -58,14 +38,6 @@ export function normalizeInviteEmails(emails?: string[]): string[] {
 
   return [...new Set(emails.map(normalizeInviteEmail).filter(Boolean))];
 }
-
-type PublicSharedResourceDeps = {
-  storage: Pick<FunctionHandlerDeps["storage"], "sharing">;
-  services: Pick<FunctionHandlerDeps["services"], "crypto">;
-};
-
-export type SharedAccessDeps = PublicSharedResourceDeps &
-  Pick<FunctionHandlerDeps, "userId">;
 
 async function resolvePublicSharedResourceByToken(params: {
   publicToken: string;
@@ -379,5 +351,3 @@ export async function isContentIdWithinSharedLibraryEntryReadScope(params: {
 export const DEFAULT_SHARED_RESOURCE_TYPE: SharedResourceType = "search_scope";
 export const DEFAULT_SHARED_RESOURCE_GRANT_ROLE: SharedResourceGrantRole =
   "viewer";
-export const PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE: SharedResourceGrantRole =
-  "writer";

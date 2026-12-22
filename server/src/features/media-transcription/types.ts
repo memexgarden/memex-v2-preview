@@ -1,4 +1,14 @@
-import type { TranscriptionProvider } from "@app/common/features/transcription/types";
+import type {
+  TranscriptionProvider,
+  TranscriptionQuality,
+} from "@app/common/features/transcription/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type {
+  BackendServicesModules,
+  BackendStorageModules,
+} from "../core/types";
+import type { ContentBillingWorkflow } from "../entitlements/types";
+import type { BackendDatabaseClient } from "../core/database/database";
 
 export interface MediaTranscriptionSegment {
   start: number;
@@ -86,3 +96,45 @@ export interface MediaTranscriptionServiceInterface {
     options?: MediaTranscriptionOptions,
   ): Promise<MediaTranscriptionResponse>;
 }
+
+export type MediaTranscriptionOperations = {
+  transcribeMediaUrlWithBilling: (params: {
+    deps: MediaTranscriptionDeps;
+    url: string;
+    redactMediaUrlFromTrace?: boolean;
+    billing?: MediaTranscriptionBilling | null;
+    speakerId?: boolean;
+    transcriptionQuality?: TranscriptionQuality;
+    transcriptionProvider?: TranscriptionProvider;
+    mediaMimeType?: string;
+    mediaDurationMs?: number | null;
+    transcriptionProgress?: {
+      processingRequestId: string;
+      mediaKey: string;
+    };
+  }) => Promise<MediaTranscriptionResponse>;
+};
+
+export type MediaTranscriptionDeps = {
+  mediaEnrichmentWorkflow: Pick<
+    FunctionHandlerDeps["mediaEnrichmentWorkflow"],
+    "prepareTranscriptionCharge"
+  >;
+  services: Pick<
+    BackendServicesModules,
+    "backendSentry" | "logger" | "mediaTranscription" | "xaiSpeechToText"
+  >;
+  contentBillingWorkflow: Pick<
+    ContentBillingWorkflow,
+    "assertCanStartSaveStep" | "chargeUsageBalance"
+  >;
+  storage?: BackendStorageModules | null;
+  db?: BackendDatabaseClient | null;
+  mediaTranscriptionTimingLogs: boolean;
+};
+
+export type MediaTranscriptionBilling = {
+  userId: string;
+  action: string;
+  details?: Record<string, unknown>;
+};

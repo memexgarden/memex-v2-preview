@@ -13,8 +13,8 @@ import { syncAndEmbedContentEntity } from "../../logic/content-entity-embedding-
 import {
   persistSelectorChunks,
   type PersistSelectorChunksResult,
-  type SelectorChunkSpec,
 } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 
 const DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE = 25;

@@ -44,3 +44,13 @@ export type ViewsWorkflow = Pick<
     context: FunctionHandlerDeps,
   ): Promise<ExecuteViewSearchOutput>;
 };
+
+export type ViewReadAccessCacheOperations = {
+  clearViewReadAccessCache: () => void;
+  invalidateViewReadAccessCache: (filter: ViewReadAccessCacheFilter) => void;
+};
+
+export type ViewReadAccessCacheFilter = {
+  viewId?: string;
+  userId?: string | null;
+};

@@ -1,13 +1,8 @@
-import type { SearchRewriteResult } from "../../open-router/types";
-import type { JevSearchClassification } from "../logic/jev-search-query-classification-logic";
-
-export type EmbeddingKey = { userId: string; model: string; queryHash: string };
-export type RewriteKey = { userId: string; cacheKey: string };
-export type CachedRewrite = {
-  rewriteResult: SearchRewriteResult;
-  jevClassification?: JevSearchClassification;
-  expiresAt: string;
-};
+import type {
+  SearchEmbeddingCacheKey,
+  SearchRewriteCacheKey,
+  CachedSearchRewrite,
+} from "./types";
 
 class LruCache<T> {
   private readonly entries = new Map<string, { value: T; deadline: number }>();
@@ -71,14 +66,14 @@ class LruCache<T> {
   }
 }
 
-const embeddingId = ({ userId, model, queryHash }: EmbeddingKey) =>
+const embeddingId = ({ userId, model, queryHash }: SearchEmbeddingCacheKey) =>
   JSON.stringify([userId, model, queryHash]);
-const rewriteId = ({ userId, cacheKey }: RewriteKey) =>
+const rewriteId = ({ userId, cacheKey }: SearchRewriteCacheKey) =>
   JSON.stringify([userId, cacheKey]);
 
 export class SearchL1Cache {
   private readonly embeddings: LruCache<Float32Array>;
-  private readonly rewrites: LruCache<CachedRewrite>;
+  private readonly rewrites: LruCache<CachedSearchRewrite>;
 
   constructor(settings: {
     ttl: number;
@@ -93,17 +88,17 @@ export class SearchL1Cache {
     );
   }
 
-  getEmbedding(key: EmbeddingKey): number[] | undefined {
+  getEmbedding(key: SearchEmbeddingCacheKey): number[] | undefined {
     const value = this.embeddings.get(embeddingId(key));
     return value && Array.from(value);
   }
 
-  setEmbedding(key: EmbeddingKey, value: number[]): void {
+  setEmbedding(key: SearchEmbeddingCacheKey, value: number[]): void {
     this.embeddings.set(embeddingId(key), Float32Array.from(value));
   }
 
   async getOrLoadEmbedding(
-    key: EmbeddingKey,
+    key: SearchEmbeddingCacheKey,
     load: () => Promise<number[] | undefined>,
   ): Promise<number[] | undefined> {
     const value = await this.embeddings.getOrLoad(
@@ -116,19 +111,19 @@ export class SearchL1Cache {
     return value && Array.from(value);
   }
 
-  getRewrite(key: RewriteKey): CachedRewrite | null {
+  getRewrite(key: SearchRewriteCacheKey): CachedSearchRewrite | null {
     const entry = this.rewrites.get(rewriteId(key));
     return entry ? structuredClone(entry) : null;
   }
 
-  setRewrite(key: RewriteKey, entry: CachedRewrite): void {
+  setRewrite(key: SearchRewriteCacheKey, entry: CachedSearchRewrite): void {
     this.rewrites.set(rewriteId(key), structuredClone(entry));
   }
 
   async getOrLoadRewrite(
-    key: RewriteKey,
-    load: () => Promise<CachedRewrite | null>,
-  ): Promise<CachedRewrite | null> {
+    key: SearchRewriteCacheKey,
+    load: () => Promise<CachedSearchRewrite | null>,
+  ): Promise<CachedSearchRewrite | null> {
     const value = await this.rewrites.getOrLoad(rewriteId(key), async () => {
       const entry = await load();
       return entry ? structuredClone(entry) : undefined;

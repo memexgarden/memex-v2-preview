@@ -11,7 +11,7 @@ import { SaveUserLibraryEntryLogic } from "~/features/page-interactions/logic/sa
 import { SetAnnotationPrivateLogic } from "~/features/page-interactions/logic/set-annotation-private-logic";
 import type { BackendLogicProps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
-import type { SharingAccessWorkflow } from "~/features/sharing/utils/access";
+import type { SharingAccessWorkflow } from "../../sharing/types";
 
 type ContentAccessWorkflow = Pick<
   PageInteractionsRuntimeWorkflow,

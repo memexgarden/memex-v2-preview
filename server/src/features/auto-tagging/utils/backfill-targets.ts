@@ -6,10 +6,8 @@ import type {
   AutoTaggingBackfillRow,
 } from "../storage/auto-tagging-storage";
 import type { AutoTaggingStorageInterface } from "../storage/types";
-import {
-  resolveViewExpressionQueries,
-  type QdrantLexicalReader,
-} from "../../search/utils/qdrant-keyword-match";
+import { resolveViewExpressionQueries } from "../../search/utils/qdrant-keyword-match";
+import type { QdrantLexicalReader } from "../../search/types";
 
 type ResourceBackfillTarget = Extract<
   AutoTaggingBackfillTarget,

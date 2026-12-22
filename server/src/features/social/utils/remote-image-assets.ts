@@ -3,12 +3,8 @@ import type {
   SocialRemoteImageAsset,
   SocialServiceInterface,
   SocialStorageInterface,
+  SocialImageAssetProcessing,
 } from "../types";
-
-export type SocialImageAssetProcessing = {
-  format: "webp";
-  transform?: SocialImageAssetTransform;
-};
 
 export interface RemoteImageAssetDeps {
   service: SocialServiceInterface;

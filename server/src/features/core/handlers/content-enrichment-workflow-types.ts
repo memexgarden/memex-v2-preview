@@ -1,12 +1,30 @@
-import type { EnrichInstagramContentInput } from "../../instagram/logic/instagram-enrichment-logic";
-import type { EnrichLinkedInContentInput } from "../../linkedIn/logic/linkedin-post-enrichment-logic";
-import type { EnrichLinkedInProfileContentInput } from "../../linkedIn/logic/linkedin-profile-enrichment-logic";
 import type { EnrichYoutubeContentInput } from "~/features/youtube/types";
 import type { TranscriptionWorkflow } from "../../transcription/types";
 import type { BackendServicesModules } from "../types";
 import type { ContentEntityRow } from "../utils/content-entity";
 import type { EnrichContentResult } from "../utils/deferred-enrichment";
 import type { FunctionHandlerDeps } from "./types";
+import type { EnrichInstagramContentInput } from "../../instagram/types";
+import type {
+  EnrichLinkedInContentInput,
+  EnrichLinkedInProfileContentInput,
+} from "../../linkedIn/types";
+import type { FacebookContentEnrichmentCollaborators } from "../../facebook/types";
+import type { TwitterContentEnrichmentCollaborators } from "../../twitter/types";
+import type { RedditContentEnrichmentCollaborators } from "../../reddit/types";
+import type {
+  VideoSummaryOperations,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
+  RemoteImageOperations,
+  MediaCandidateOperations,
+} from "../../content-enrichment/types";
+import type { ContentProcessingOperations } from "../../content-processing/types";
+import type { SocialProfileAssetOperations } from "../../social/types";
+import type { getSocialAvatarAssetPath } from "../../social/utils/profile-assets";
+import type { MediaTranscriptionOperations } from "../../media-transcription/types";
+import type { BookContentEntity } from "@app/common/features/page-interactions/types";
+import type { BookMetadataPatch } from "../../books/types";
 
 export type ContentEnrichmentEnricherInput = {
   entity_id: string;
@@ -40,7 +58,7 @@ export type ContentEnrichmentWorkflow = {
   enrichFacebookContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
-    collaborators: import("../../facebook/types").FacebookContentEnrichmentCollaborators,
+    collaborators: FacebookContentEnrichmentCollaborators,
   ) => Promise<EnrichContentResult>;
   enrichImageContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -61,7 +79,7 @@ export type ContentEnrichmentWorkflow = {
   enrichTwitterContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
-    collaborators: import("../../twitter/types").TwitterContentEnrichmentCollaborators,
+    collaborators: TwitterContentEnrichmentCollaborators,
   ) => Promise<EnrichContentResult>;
   enrichTwitterProfileContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -82,18 +100,18 @@ export type ContentEnrichmentWorkflow = {
   enrichRedditContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
-    collaborators: import("../../reddit/types").RedditContentEnrichmentCollaborators,
+    collaborators: RedditContentEnrichmentCollaborators,
   ) => Promise<EnrichContentResult>;
   enrichSubredditContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
-    collaborators: import("../../reddit/types").RedditContentEnrichmentCollaborators,
+    collaborators: RedditContentEnrichmentCollaborators,
   ) => Promise<EnrichContentResult>;
 };
 
 export type VideoSummaryWorkflow = {
-  enrichVideoMediaSummaries: typeof import("../../content-enrichment/utils/enrich-video-media-summaries").enrichVideoMediaSummaries;
-  hasMissingVideoMediaSummaries: typeof import("../../content-enrichment/utils/enrich-video-media-summaries").hasMissingVideoMediaSummaries;
+  enrichVideoMediaSummaries: VideoSummaryOperations["enrichVideoMediaSummaries"];
+  hasMissingVideoMediaSummaries: VideoSummaryOperations["hasMissingVideoMediaSummaries"];
 };
 
 export type EnrichDefaultSummaryInput = {
@@ -123,30 +141,28 @@ export type ContentSummaryWorkflow = {
 };
 
 export type ContentEnrichmentProcessingWorkflow = {
-  recordSummaryAiConnectionUnavailable: typeof import("../../content-processing/utils/processing-requests").recordSummaryAiConnectionUnavailable;
+  recordSummaryAiConnectionUnavailable: ContentProcessingOperations["recordSummaryAiConnectionUnavailable"];
 };
 
 export type SocialProfileAssetsWorkflow = {
-  buildUnavatarUrl: typeof import("../../social/utils/profile-assets").buildUnavatarUrl;
-  getSocialAvatarAssetPath: typeof import("../../social/utils/profile-assets").getSocialAvatarAssetPath;
-  hasStoredImageAssetPath: typeof import("../../social/utils/profile-assets").hasStoredImageAssetPath;
-  uploadRemoteProfileImageAssetFromSources: typeof import("../../social/utils/profile-assets").uploadRemoteProfileImageAssetFromSources;
+  buildUnavatarUrl: SocialProfileAssetOperations["buildUnavatarUrl"];
+  getSocialAvatarAssetPath: typeof getSocialAvatarAssetPath;
+  hasStoredImageAssetPath: SocialProfileAssetOperations["hasStoredImageAssetPath"];
+  uploadRemoteProfileImageAssetFromSources: SocialProfileAssetOperations["uploadRemoteProfileImageAssetFromSources"];
 };
 
 export type MediaEnrichmentWorkflow = {
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION: typeof import("../../content-enrichment/utils/remote-image-storage").RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION;
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY: typeof import("../../content-enrichment/utils/remote-image-storage").RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY;
-  uploadRemoteImageWithRailwayFallback: typeof import("../../content-enrichment/utils/remote-image-storage").uploadRemoteImageWithRailwayFallback;
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION: typeof RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION;
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY: typeof RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY;
+  uploadRemoteImageWithRailwayFallback: RemoteImageOperations["uploadRemoteImageWithRailwayFallback"];
   prepareTranscriptionCharge: TranscriptionWorkflow["prepareTranscriptionCharge"];
-  transcribeMediaUrlWithBilling: typeof import("../../media-transcription/utils/transcribe-media-url-with-billing").transcribeMediaUrlWithBilling;
-  transcribeMediaUrlCandidatesWithBilling: typeof import("../../content-enrichment/utils/transcribe-media-url-candidates-with-billing").transcribeMediaUrlCandidatesWithBilling;
+  transcribeMediaUrlWithBilling: MediaTranscriptionOperations["transcribeMediaUrlWithBilling"];
+  transcribeMediaUrlCandidatesWithBilling: MediaCandidateOperations["transcribeMediaUrlCandidatesWithBilling"];
 };
 
 export type BookEnrichmentWorkflow = {
   enrichBook: (params: {
-    entity: Partial<
-      import("@app/common/features/page-interactions/types").BookContentEntity
-    >;
+    entity: Partial<BookContentEntity>;
     services: Pick<BackendServicesModules, "books">;
-  }) => Promise<import("../../books/types").BookMetadataPatch>;
+  }) => Promise<BookMetadataPatch>;
 };

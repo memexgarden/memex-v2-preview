@@ -5,18 +5,14 @@ import {
   normalizeUrl,
   normalizeWebContentEntityForResponse,
   type ContentEntity,
-  type CoreSaveContentOutput,
   type FetchedPublicUrlContent,
   type FunctionHandlerDeps,
-  type SaveContentInputInternal,
   type SaveContentUrlInput,
   type SaveContentUrlOutput,
 } from "../utils/save-content-entity-shared";
-import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
 
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
-import type { PageContentRetrieval } from "../types";
 import { getReturnedContentEntityId } from "../utils/get-returned-content-entity-id";
 import { getUserLibraryEntryForContentId } from "../utils/get-user-library-entry-for-content-id";
 import { isForcedRetryProcessingPayload } from "../utils/is-forced-retry-processing-payload";
@@ -57,20 +53,7 @@ const getFetchedImageFileName = (url: string, mimeType: string): string => {
   return `shared-image.${extensionByMimeType[mimeType] ?? "png"}`;
 };
 
-import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/page-interactions-workflow-types";
-
-export type UrlSaveOperations = {
-  retrievePage: PageContentRetrieval["retrieve"];
-  buildSavePayloadFromUrlInput: PageInteractionsRuntimeWorkflow["urlSave"]["buildSavePayloadFromUrlInput"];
-  patchProcessingResult: (
-    input: Omit<
-      Parameters<ContentProcessingWorkflow["patchContentProcessingResult"]>[0],
-      "deps"
-    >,
-  ) => ReturnType<ContentProcessingWorkflow["patchContentProcessingResult"]>;
-  readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
-  save: (input: SaveContentInputInternal) => Promise<CoreSaveContentOutput>;
-};
+import type { UrlSaveOperations } from "./types";
 
 export class UrlSaveLogic {
   constructor(

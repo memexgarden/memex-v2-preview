@@ -3,12 +3,12 @@ import type { SearchRetrievalExecutor } from "@app/common/features/page-interact
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendDatabase } from "../../core/database/database";
 import { getEnv } from "../../core/utils/env";
+import { resolveSearchRetrievalBackend } from "./retrieval-backend";
+import { getSearchRetrievalConfiguration } from "./search-configuration";
 import type {
   SearchRetrievalTiming,
   PreResolvedQdrantSearchScope,
-} from "./search-retrieval-types";
-import { resolveSearchRetrievalBackend } from "./retrieval-backend";
-import { getSearchRetrievalConfiguration } from "./search-configuration";
+} from "../logic/types";
 
 const getRequestApiKey = (request: Request): string | null => {
   const apiKey =

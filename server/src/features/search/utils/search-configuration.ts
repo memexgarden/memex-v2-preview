@@ -15,7 +15,7 @@ import {
   DEFAULT_TYPESAFE_MODEL,
 } from "../../typesafe/types";
 import { SEARCH_JEV_CLASSIFICATION_VERSION } from "../logic/jev-search-query-classification-logic";
-import type { SearchRetrievalConfiguration } from "./retrieval-backend";
+import type { SearchRetrievalConfiguration } from "../logic/types";
 
 export const applySearchRankingExperimentConfig = (
   config: ReturnType<typeof resolveHybridSearchRankingConfig>,

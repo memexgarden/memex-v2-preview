@@ -34,8 +34,8 @@ import { UNEMBEDDED_CHUNK_ROLES } from "./embedded-chunk-roles";
 import {
   buildWebSelectorChunkSpecs,
   buildYoutubeSelectorChunkSpecs,
-  type SelectorChunkSpec,
 } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import type { PendingEmbedding } from "./types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import { formatStringList } from "./canonical-chunks-helpers";
@@ -74,17 +74,8 @@ import { withCanonicalChunkContext } from "./canonical-chunk-context";
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,
+  type CanonicalChunkSpec,
 } from "../../types";
-
-export type CanonicalChunkSpec = Omit<
-  SelectorChunkSpec,
-  "selectorContentId" | "selectorLibraryId" | "externalId"
-> & {
-  externalId: string;
-  selectorContentId: string;
-  selectorLibraryId?: string;
-  searchChunkId?: string;
-};
 
 function resolveCanonicalExternalId(params: {
   contentEntityId: string;

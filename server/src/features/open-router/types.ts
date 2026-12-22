@@ -401,3 +401,9 @@ export class OpenRouterDecisionTransportError extends Error {
     if (cause instanceof OpenRouterApiError) this.status = cause.status;
   }
 }
+
+export type EmbeddingResponse = {
+  data: Array<{ embedding: number[] }>;
+  id?: string;
+  usage?: OpenRouterUsageMetadata;
+};

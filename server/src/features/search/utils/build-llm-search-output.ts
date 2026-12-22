@@ -9,10 +9,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import {
-  materializeCanonicalChunks,
-  type CanonicalChunkSpec,
-} from "../indexing/shared/canonical-chunks";
+import { materializeCanonicalChunks } from "../indexing/shared/canonical-chunks";
 import { buildAnnotationYaml } from "./llm-output-annotation";
 import { buildTranscriptChunks } from "./llm-output-media";
 import {
@@ -29,6 +26,7 @@ import {
   resolveCreatedAt,
   type MaybeContentEntity,
 } from "./llm-output-fields";
+import type { CanonicalChunkSpec } from "../types";
 
 async function loadCanonicalChunks(params: {
   deps: FunctionHandlerDeps;

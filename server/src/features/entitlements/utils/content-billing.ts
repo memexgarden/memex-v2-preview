@@ -8,8 +8,6 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 const ENTITLEMENTS_UNAVAILABLE_ERROR =
   "Could not verify your credits right now. Please retry in a moment or contact support if it keeps happening.";
 const ENTITLEMENTS_UNAVAILABLE_ERROR_CODE = "ENTITLEMENTS_UNAVAILABLE";
-export const PROCESSING_INSUFFICIENT_CREDITS_MESSAGE =
-  "No-op: insufficient credits to start processing step";
 
 export class EntitlementsUnavailableError extends Error {
   readonly errorCode = ENTITLEMENTS_UNAVAILABLE_ERROR_CODE;

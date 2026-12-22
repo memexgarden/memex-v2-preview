@@ -8,13 +8,13 @@ import {
   resolveSearchSessionView,
 } from "./search-session-scope";
 import { compileQdrantSearchScope } from "./qdrant-scope";
-import type { SearchFlowInput } from "./search-request-types";
 import {
   getDirectRpcAuthContext,
   getRequestScopedPageInteractionsStorage,
   getSearchRouting,
 } from "./search-retrieval-access";
 import { buildSearchFilterRpcParams } from "./search-rpc-params";
+import type { SearchFlowInput } from "../logic/types";
 
 /** Whether a request filters its query's results beyond the list's scope. */
 export const hasSearchSessionNarrowingFilters = (

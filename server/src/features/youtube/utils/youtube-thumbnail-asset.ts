@@ -1,10 +1,10 @@
-import type { YoutubeTranscriptDataDeps } from "./youtube-transcript-data-helpers";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   getPreferredString,
   getYoutubeThumbnailAssetId,
   getYoutubeThumbnailAssetPath,
 } from "./get-transcript-data";
+import type { YoutubeTranscriptDataDeps } from "../types";
 
 export type YoutubeThumbnailAssetDeps = Pick<
   YoutubeTranscriptDataDeps,

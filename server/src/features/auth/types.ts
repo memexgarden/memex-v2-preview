@@ -1,4 +1,12 @@
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
+import type { GrantV1Subscriber } from "../entitlements/types";
+import type {
+  BackendStorageModules,
+  BackendServicesModules,
+} from "../core/types";
+import type { UsersWorkflow } from "../users/types";
+import type { BackgroundFunctionTaskTracker } from "../core/handlers/types";
+import type { User } from "@supabase/supabase-js";
 
 export type InitializeUserPayload = {
   providerId?: unknown;
@@ -40,3 +48,33 @@ export class InstanceAuthError extends Error {
     super(message);
   }
 }
+
+export interface InitializeUserInput {
+  grantV1Subscriber: GrantV1Subscriber;
+  storage: BackendStorageModules;
+  services: BackendServicesModules;
+  email: string;
+  userId?: string;
+  now: number;
+  name?: string;
+  picture?: string | null;
+  password?: string;
+  likelyTimeZone?: string | null;
+  likelyTimeZoneSource?: string | null;
+  signupIpAddress?: string | null;
+  signupIpAddressSource?: string | null;
+  isClaimablePlaceholder?: boolean;
+  xProfileSetup?: {
+    apply: UsersWorkflow["xProfileSetup"]["apply"];
+    providerId?: string | null;
+    providerToken?: string | null;
+    twitterHandle?: string | null;
+    twitterUserId?: string | null;
+    runInline?: boolean;
+  };
+  backgroundTaskTracker?: BackgroundFunctionTaskTracker;
+}
+
+export type UserInitializationOperations = {
+  initializeUser: (input: InitializeUserInput) => Promise<User>;
+};

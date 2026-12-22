@@ -1,8 +1,6 @@
 import { resolveRequiredReferenceIdForRelationship } from "./resolve-required-reference-id-for-relationship";
-import type {
-  FunctionHandlerDeps,
-  SaveContentInputInternal,
-} from "./save-content-entity-shared";
+import type { FunctionHandlerDeps } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 /** Links the references that this save stored to the saved content. */
 export async function saveUnsavedReferenceRelationships(params: {

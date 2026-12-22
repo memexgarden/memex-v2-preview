@@ -13,7 +13,7 @@ import { getRequestScopedPageInteractionsStorage } from "./search-retrieval-acce
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchContentInput } from "./search-request-types";
+import type { SearchContentInput } from "../logic/types";
 
 export async function resolveNamedEntitySearchAccess(
   input: SearchContentInput,

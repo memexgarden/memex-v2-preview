@@ -1,7 +1,6 @@
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchExecutionResult } from "./search-execution-types";
 import {
   loadRankingEvidence,
   rerankSearchResultPage,
@@ -17,6 +16,7 @@ import {
   preloadChunkMatchContextsForResultIds,
 } from "./search-chunk-context-preload";
 import type { selectSearchPageCandidates } from "./select-search-page-candidates";
+import type { SearchExecutionResult } from "./types";
 
 /**
  * Reranks the page candidates and loads the results that the page shows. The

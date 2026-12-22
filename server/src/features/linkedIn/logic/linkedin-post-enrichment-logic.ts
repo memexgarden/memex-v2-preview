@@ -36,13 +36,7 @@ import {
   stripStoragePath,
   toLinkedInMetadata,
 } from "../utils/linkedin-post-enrichment-metadata";
-
-export type EnrichLinkedInContentInput = {
-  entity_id?: string;
-  waitForEnrichment?: boolean;
-  skipMediaTranscription?: boolean;
-  processingRequestId?: string;
-};
+import type { EnrichLinkedInContentInput } from "../types";
 
 type LinkedInPostImageMediaEntry = Extract<
   SocialPostMediaEntry,

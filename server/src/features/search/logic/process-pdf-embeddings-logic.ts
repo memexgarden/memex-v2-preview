@@ -1,4 +1,3 @@
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Json } from "@app/common/storage/database.types";
 import {
@@ -14,19 +13,11 @@ import type {
   PendingEmbedding,
   ResolvedEmbedding,
 } from "../indexing/shared/types";
-
-type PdfEmbeddingRequest = Pick<FunctionHandlerDeps, "userId">;
+import type { ProcessPdfEmbeddingsInput, PdfEmbeddingRequest } from "./types";
 
 const DEFAULT_PDF_EMBEDDING_BATCH_SIZE = 25;
 const DEFAULT_RETRY_BASE_DELAY_MS = 30_000;
 const MAX_RETRY_DELAY_MS = 30 * 60 * 1000;
-
-export type ProcessPdfEmbeddingsInput = {
-  entity_id?: string;
-  chunk_index_start?: number;
-  limit?: number;
-  job_id?: string;
-};
 
 type ProcessPdfEmbeddingsOperationDeps = ContentEmbeddingLogicDeps &
   PdfEmbeddingRequest;

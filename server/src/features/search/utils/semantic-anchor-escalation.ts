@@ -7,7 +7,6 @@ import {
   SEMANTIC_ANCHOR_RETRIEVAL_CONFIDENCE_VERSION,
   SEMANTIC_ANCHOR_MAX_WEAK_TOP_WEIGHTED_EVIDENCE,
 } from "./semantic-anchor-planning";
-import type { SearchExecutionResult } from "./search-execution-types";
 import { shouldIncludeSearchTimingDebug } from "./search-configuration";
 import {
   type PlannedSearchEmbeddingsResult,
@@ -18,6 +17,7 @@ import {
   type SearchRetrievalPassContext,
   executeHybridSearchEffect,
 } from "./search-retrieval-passes";
+import type { SearchExecutionResult } from "./types";
 
 /**
  * Adds the deferred anchors with a second hybrid retrieval when the results of

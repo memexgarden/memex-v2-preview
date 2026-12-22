@@ -3,10 +3,8 @@ import {
   normalizeSocialDisplayName,
   normalizeSocialHandle,
 } from "../../extractors/shared/social-text-chunks";
-import {
-  buildGenericSelectorChunkSpecs,
-  type SelectorChunkSpec,
-} from "./selector-chunks";
+import { buildGenericSelectorChunkSpecs } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import type { PendingEmbedding } from "./types";
 
 type TextChunkSeed = {

@@ -8,9 +8,9 @@ import { viewRowToEntity } from "../storage/views-storage";
 import type { ViewsStorageInterface } from "../storage/types";
 import {
   ViewReadAccessCache,
-  type CacheFilter,
   type ViewAccess,
 } from "../utils/view-read-access-cache";
+import type { ViewReadAccessCacheFilter as CacheFilter } from "../types";
 
 // The pg listener can call this singleton's invalidate(filter) from any bundle.
 const cacheSymbol = Symbol.for("memex.viewReadAccessCache");

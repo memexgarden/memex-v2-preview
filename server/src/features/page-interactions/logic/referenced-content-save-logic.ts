@@ -1,9 +1,7 @@
-import type { SaveReferencedContent } from "../utils/save-content-hydration-types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
   type ContentEntity,
-  type SaveContentInputInternal,
   type SaveContentOutput,
   type SaveContentUnsavedReference,
 } from "../utils/save-content-entity-shared";
@@ -23,6 +21,7 @@ import { isDeterministicSharedSegmentSelector } from "../utils/is-deterministic-
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { resolveReferenceIdForSave } from "../utils/resolve-reference-id-for-save";
 import { resolveSavedReferenceId } from "../utils/resolve-saved-reference-id";
+import type { SaveContentInputInternal, SaveReferencedContent } from "./types";
 
 function getLinkedInPostIdentityCandidates(
   value: string | null | undefined,

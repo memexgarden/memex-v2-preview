@@ -4,33 +4,18 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import {
   OpenRouterDecisionTransportError,
   type OpenRouterBillingContext,
-  type OpenRouterServiceInterface,
 } from "~/features/open-router/types";
-import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type {
   TypeSafeEvaluateOptions,
-  TypeSafeEvaluation,
   TypeSafeQuestions,
-  TypeSafeServiceInterface,
 } from "../services/types";
 
-import { OPENROUTER_JEV_MODEL } from "../types";
-
-export type JevEvaluation<Q extends TypeSafeQuestions> =
-  TypeSafeEvaluation<Q> & { source: "openrouter" | "typesafe" };
-
-export type JevBillingEvaluator = {
-  hasApiKey(): boolean;
-  evaluate<const Q extends TypeSafeQuestions>(
-    options: TypeSafeEvaluateOptions<Q>,
-  ): Effect.Effect<JevEvaluation<Q>, unknown>;
-};
-
-interface JevEvaluationLogicDeps {
-  openRouter: OpenRouterServiceInterface;
-  typeSafe: TypeSafeServiceInterface;
-  backendSentry: BackendSentryServiceInterface;
-}
+import {
+  OPENROUTER_JEV_MODEL,
+  type JevEvaluationLogicDeps,
+  type JevEvaluation,
+  type JevBillingEvaluator,
+} from "../types";
 
 export class JevEvaluationLogic extends Logic<
   JevEvaluationLogicDeps,

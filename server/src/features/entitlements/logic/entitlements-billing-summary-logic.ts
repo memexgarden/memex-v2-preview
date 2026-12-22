@@ -8,7 +8,6 @@ import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   buildAvailablePlans,
-  type BillingCatalogConfig,
   resolveAvailablePlanById,
   resolveBillingPlanByPriceId,
 } from "../utils/billing-catalog";
@@ -19,6 +18,7 @@ import {
 import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { isFreeTrialActive } from "@app/common/features/entitlements/free-trial";
+import type { BillingCatalogConfig } from "../types";
 
 function buildTrialSummary(
   manageUrl: string,

@@ -8,26 +8,24 @@ import type {
   SearchContentRawOutput,
   ReferencesByResultId,
 } from "@app/common/features/cloud-functions/services/types";
-import type {
-  MemorySearchSession,
-  SearchSessionRankedList,
-} from "./search-session-store";
+import type { SearchSessionRankedList } from "./search-session-store";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchFlowInput } from "./search-request-types";
 import {
   usesCompactPageEntities,
   compactCachedSessionEntity,
   stripTranscriptPayloadFromEntity,
 } from "./search-result-entities";
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
-import type {
-  SearchSessionSnapshotPayloadV2,
-  HydratedPageEntry,
-} from "./search-session-types";
 import {
   selectSavedLibraryPage,
   hydrateRankedSearchPage,
 } from "./hydrate-search-page";
+import type { SearchFlowInput } from "../logic/types";
+import type {
+  SearchSessionSnapshotPayloadV2,
+  HydratedPageEntry,
+  MemorySearchSession,
+} from "./types";
 
 // Result cards show at most this many matched snippets.
 export const MAX_STREAM_RESULT_CHUNK_MATCHES = 3;

@@ -20,7 +20,7 @@ import {
   resolveSharedResourceAccess,
   resolveSharedSearchAccess,
 } from "./shared-resource-access";
-import type { SharedAccessDeps } from "./sharing-utils";
+import type { SharedAccessDeps } from "../types";
 
 type PageInteractionsStorage =
   FunctionHandlerDeps["storage"]["pageInteractions"];

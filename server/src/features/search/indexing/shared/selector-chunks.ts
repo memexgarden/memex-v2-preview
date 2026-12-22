@@ -14,6 +14,7 @@ import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,
+  type SelectorChunkSpec,
 } from "../../types";
 
 export {
@@ -35,13 +36,11 @@ import type {
   PersistedManualSelectorSearchChunk,
   PersistSelectorChunksResult,
   PreparedSelectorChunk,
-  SelectorChunkSpec,
 } from "./selector-chunks-types";
 
 export type {
   PersistedManualSelectorSearchChunk,
   PersistSelectorChunksResult,
-  SelectorChunkSpec,
 } from "./selector-chunks-types";
 
 export function buildGenericSelectorChunkSpecs(

@@ -1,16 +1,7 @@
-import type { QdrantFilter } from "../types";
+import type { QdrantContentScope } from "../logic/types";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type QdrantScopeMode = "postgres_content_ids" | "direct_user_ids";
-
-export interface QdrantContentScope {
-  mode: QdrantScopeMode;
-  contentIds: string[];
-  namedEntityContentIds: string[];
-  filter: QdrantFilter;
-}
 
 const NOT_SCOPE_NODE_KEYS = new Set(["type", "child"]);
 const GROUP_SCOPE_NODE_KEYS = new Set(["type", "operator", "children"]);

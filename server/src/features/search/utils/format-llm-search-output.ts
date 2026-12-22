@@ -10,7 +10,6 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { extractTextFromHtml } from "@app/common/utils/html-utils";
 import { extractChatThreadEmbeddingTexts } from "../extractors/shared/chat";
-import type { CanonicalChunkSpec } from "../indexing/shared/canonical-chunks";
 import {
   TRANSCRIPT_CHUNK_ROLES,
   IMAGE_DESCRIPTION_CHUNK_ROLES,
@@ -27,6 +26,7 @@ import {
 } from "./llm-output-fields";
 import { buildAnnotationYaml } from "./llm-output-annotation";
 import { getNonReplyReferenceIds } from "./search-result-references";
+import type { CanonicalChunkSpec } from "../types";
 
 const TITLE_CHUNK_ROLES = new Set(["title"]);
 

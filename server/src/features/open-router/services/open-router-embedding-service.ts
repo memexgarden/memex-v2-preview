@@ -4,11 +4,11 @@ import type { MemexServicesEmbeddings } from "../../memex-services/utils/create-
 import type {
   OpenRouterEmbeddingDispatchResult,
   OpenRouterEmbeddingServiceInterface,
+  EmbeddingResponse,
 } from "../types";
 import {
   requestOpenRouterEmbeddings,
   type EmbeddingInput,
-  type EmbeddingResponse,
 } from "../utils/embedding-request";
 import { createRequestAbortController } from "../utils/request-abort-controller";
 

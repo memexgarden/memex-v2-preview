@@ -6,10 +6,9 @@ import {
 import {
   hasViewExpressionQueryNode,
   resolveViewExpressionQueries,
-  type QdrantLexicalReader,
 } from "./qdrant-keyword-match";
 import type { SearchViewKeywordsStorageInterface } from "../storage/types";
-import type { QdrantFilter } from "../types";
+import type { QdrantFilter, QdrantLexicalReader } from "../types";
 
 function normalizeIds(ids: readonly string[] | undefined): string[] {
   if (!ids?.length) return [];

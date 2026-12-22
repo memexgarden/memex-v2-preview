@@ -16,7 +16,6 @@ import {
 } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 import {
   hasUsageBalanceToStartStep,
-  PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
   resolveBillingUserIdForEntity,
 } from "~/features/entitlements/utils/content-billing";
 import {
@@ -28,6 +27,7 @@ import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import type { BackendLogicDeps } from "../handlers/types";
 import type { ContentSummaryWorkflow } from "../handlers/content-enrichment-workflow-types";
 import { getInstagramAvatarAssetPath } from "./create-instagram-content-data";
+import { PROCESSING_INSUFFICIENT_CREDITS_MESSAGE } from "../../entitlements/types";
 
 type AppDeps = Pick<BackendLogicDeps, "storage" | "services">;
 

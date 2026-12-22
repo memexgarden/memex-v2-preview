@@ -16,10 +16,6 @@ import type {
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type {
-  SearchChunkMatch,
-  SearchExecutionResult,
-} from "./search-execution-types";
 import {
   normalizeIncludeNotesOption,
   normalizeIncludeNotesForRpc,
@@ -30,6 +26,7 @@ import {
   collectSocialTarget,
 } from "./search-result-entities";
 import { executeHybridSearchRpcDirect } from "./search-rpc-execution";
+import type { SearchExecutionResult, SearchChunkMatch } from "./types";
 
 /**
  * Picks a visible page from a ranked list whose ranking did not check the

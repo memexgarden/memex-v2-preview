@@ -3,11 +3,11 @@ import type {
   SocialRemoteImageAsset,
   SocialServiceInterface,
   SocialStorageInterface,
+  SocialImageAssetProcessing,
 } from "../types";
 import {
   uploadRemoteImageAsset,
   uploadRemoteImageAssetFromSources,
-  type SocialImageAssetProcessing,
 } from "../utils/remote-image-assets";
 
 type SocialLogicDeps = {

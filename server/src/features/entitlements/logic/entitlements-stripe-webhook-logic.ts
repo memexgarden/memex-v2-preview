@@ -12,11 +12,12 @@ import type { UsersAccountLogic } from "../../users/types";
 import {
   resolveBillingPlanByPriceId,
   SAVED_CARD_PAYMENT_SOURCE,
-  type StripePriceIds,
 } from "../utils/billing-catalog";
 import type {
   ModelCreditStripeEventResult,
   StripeWebhookResource,
+  StripePriceIds,
+  StripeWebhookEvent,
 } from "../types";
 import { calculateCreditReversalMicros } from "../utils/calculate-credit-reversal-micros";
 
@@ -24,12 +25,6 @@ const STRIPE_CREDIT_PACK_DISPUTE_EVENT_TYPES = new Set([
   "charge.dispute.created",
   "charge.dispute.closed",
 ]);
-
-export interface StripeWebhookEvent {
-  id?: string;
-  type?: string;
-  data?: { object?: StripeWebhookResource };
-}
 
 function resolveCreditPackPaymentContext(
   charge: StripeCreditPackCharge | null,

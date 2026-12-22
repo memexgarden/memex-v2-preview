@@ -1,5 +1,9 @@
 import type { EntitlementsFunctionWorkflowDeps } from "./entitlements-workflow-types";
-import type { ContentBillingWorkflow as ContentBillingMethods } from "../../entitlements/types";
+import type {
+  ContentBillingWorkflow as ContentBillingMethods,
+  ContentBillingOperations,
+  PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
+} from "../../entitlements/types";
 import type {
   EnrichKindleClippingsBooksInput,
   EnrichKindleClippingsBooksOutput,
@@ -39,12 +43,7 @@ import type {
   OpenRouterModelSummary,
 } from "@app/common/features/ai-chat/types";
 import type { OpenRouterBillingContext } from "../../open-router/types";
-import type { AiBillingLogic } from "../../ai-billing/logic/ai-billing-logic";
-import type { AiProviderGatewayLogic } from "../../ai-billing/logic/ai-provider-gateway-logic";
-import type { AIModelCatalogLogic } from "../../ai-model-catalog/logic/ai-model-catalog-logic";
-import type { AnnotationEnrichmentLogic } from "../../annotations/logic/annotation-enrichment-logic";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
-import type { BlogLogic } from "../../blog/logic/blog-logic";
 import type { RailwayDeploymentWebhookWorkflow } from "../../railway-monitoring/types";
 import type { RedditMediaWorkflow } from "../../reddit/types";
 import type { SocialSaveWorkflow } from "./social-save-workflow";
@@ -56,11 +55,15 @@ import type {
 } from "./search-workflow-types";
 import type { ContentApiWorkflow } from "../../content-api/types";
 import type { RequestLogicWorkflows } from "./request-logic-types";
-import type { MemexServicesLogic } from "../../memex-services/logic/memex-services-logic";
 import type { BackendWorkflows } from "../live/types";
 import type { TwitterBotWorkflow } from "../../twitter-bot/types";
-import type { SharingAccessWorkflow } from "../../sharing/utils/access";
-import type { ContentEnrichmentTiming } from "../../content-enrichment/types";
+import type {
+  ContentEnrichmentTiming,
+  RemoteImageOperations,
+  MediaCandidateOperations,
+  MediaCandidateTranscriptionParams,
+  MediaCandidateTranscriptionResult,
+} from "../../content-enrichment/types";
 import type {
   ImageAnalysisWorkflow,
   ImageProxyWorkflow,
@@ -76,6 +79,32 @@ import type { TranscriptionWorkflow } from "../../transcription/types";
 import type { TranscriptionsWorkflow } from "../../transcriptions/types";
 import type { VoiceInputWorkflow } from "../../voice-input/types";
 import type { ViewReadAccessWorkflow, ViewsWorkflow } from "../../views/types";
+import type {
+  SharingAccessWorkflow,
+  SharedInviteOperations,
+  PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE,
+  SharedResourceInviteSender,
+} from "../../sharing/types";
+import type {
+  AiBillingLogicInterface,
+  AiProviderGatewayLogicInterface,
+} from "../../ai-billing/types";
+import type { AIModelCatalogLogicInterface } from "../../ai-model-catalog/types";
+import type { AnnotationEnrichmentLogicInterface } from "../../annotations/types";
+import type { BlogLogicInterface } from "../../blog/types";
+import type { MemexServicesLogicInterface } from "../../memex-services/types";
+import type { SaveContentOperations } from "../../page-interactions/logic/types";
+import type {
+  SearchContentApiLogicInterface,
+  ProcessPdfEmbeddingsLogicInterface,
+  StreamSearchLogicInterface,
+} from "../../search/logic/types";
+import type {
+  InitializeUserInput,
+  UserInitializationOperations,
+} from "../../auth/types";
+import type { ContentProcessingOperations } from "../../content-processing/types";
+import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/cloud-functions/types";
 
 export type { FunctionHandlerOptions } from "./function-handler-options";
 
@@ -99,17 +128,17 @@ export type { PageInteractionsRuntimeWorkflow } from "./page-interactions-workfl
 
 export type SharingRuntimeWorkflow = {
   getInviteRedirectBaseUrl: () => string;
-  normalizeInviteEmails: typeof import("../../sharing/utils/sharing-utils").normalizeInviteEmails;
-  publicSharedResourceContributeGrantRole: typeof import("../../sharing/utils/sharing-utils").PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE;
+  normalizeInviteEmails: SharedInviteOperations["normalizeInviteEmails"];
+  publicSharedResourceContributeGrantRole: typeof PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE;
   sendSharedResourceInvites: (
     params: Parameters<
-      import("../../sharing/logic/sharing-logic").SharingLogic["sendSharedResourceInvites"]
+      SharedResourceInviteSender["sendSharedResourceInvites"]
     >[0] & {
       deps: FunctionHandlerDeps;
     },
   ) => Promise<void>;
-  saveContentEntity: typeof import("../../page-interactions/handlers/save-content-entity").saveContentEntity;
-  searchContentApi: import("../../search/logic/search-content-api-logic").SearchContentApiLogic["execute"];
+  saveContentEntity: SaveContentOperations["saveContentEntity"];
+  searchContentApi: SearchContentApiLogicInterface["execute"];
 };
 
 export type { SocialSaveWorkflow };
@@ -121,13 +150,8 @@ export type XOwnKeysSync = Pick<
 
 export type UserInitializationWorkflow = {
   initializeUser: (
-    input: Omit<
-      import("../../auth/utils/create-new-user").InitializeUserInput,
-      "grantV1Subscriber"
-    >,
-  ) => ReturnType<
-    typeof import("../../auth/utils/create-new-user").initializeUser
-  >;
+    input: Omit<InitializeUserInput, "grantV1Subscriber">,
+  ) => ReturnType<UserInitializationOperations["initializeUser"]>;
 };
 
 export type YoutubeSaveEnrichmentWorkflow = {
@@ -145,12 +169,12 @@ export type YoutubeSaveEnrichmentWorkflow = {
 };
 
 export type EnrichYoutubeContentPorts = {
-  recordSummaryAiConnectionUnavailable: typeof import("~/features/content-processing/utils/processing-requests").recordSummaryAiConnectionUnavailable;
+  recordSummaryAiConnectionUnavailable: ContentProcessingOperations["recordSummaryAiConnectionUnavailable"];
 };
 
 export type YoutubeTranscriptDataPorts = {
-  uploadRemoteImageWithRailwayFallback: typeof import("~/features/content-enrichment/utils/remote-image-storage").uploadRemoteImageWithRailwayFallback;
-  transcribeMediaUrlCandidatesWithBilling: typeof import("~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing").transcribeMediaUrlCandidatesWithBilling;
+  uploadRemoteImageWithRailwayFallback: RemoteImageOperations["uploadRemoteImageWithRailwayFallback"];
+  transcribeMediaUrlCandidatesWithBilling: MediaCandidateOperations["transcribeMediaUrlCandidatesWithBilling"];
   isMissingCaptionError: (error: unknown) => boolean;
 };
 
@@ -170,9 +194,9 @@ export type AiBillingWorkflow = {
 };
 
 export type ContentBillingWorkflow = ContentBillingMethods & {
-  hasUsageBalanceToStartStep: typeof import("../../entitlements/utils/content-billing").hasUsageBalanceToStartStep;
-  PROCESSING_INSUFFICIENT_CREDITS_MESSAGE: typeof import("../../entitlements/utils/content-billing").PROCESSING_INSUFFICIENT_CREDITS_MESSAGE;
-  resolveBillingUserIdForEntity: typeof import("../../entitlements/utils/content-billing").resolveBillingUserIdForEntity;
+  hasUsageBalanceToStartStep: ContentBillingOperations["hasUsageBalanceToStartStep"];
+  PROCESSING_INSUFFICIENT_CREDITS_MESSAGE: typeof PROCESSING_INSUFFICIENT_CREDITS_MESSAGE;
+  resolveBillingUserIdForEntity: ContentBillingOperations["resolveBillingUserIdForEntity"];
 };
 
 export type AiRuntimeWorkflow = {
@@ -195,7 +219,7 @@ export type KindleClippingsWorkflow = {
 };
 
 type UploadEnrichmentImage =
-  typeof import("../../content-enrichment/utils/remote-image-storage").uploadRemoteImageWithRailwayFallback;
+  RemoteImageOperations["uploadRemoteImageWithRailwayFallback"];
 
 export type LinkedInUploadRemoteImage = (
   params: Omit<
@@ -204,17 +228,14 @@ export type LinkedInUploadRemoteImage = (
   >,
 ) => ReturnType<UploadEnrichmentImage>;
 
-type TranscribeLinkedInCandidates =
-  typeof import("../../content-enrichment/utils/transcribe-media-url-candidates-with-billing").transcribeMediaUrlCandidatesWithBilling<
-    NonNullable<VideoMediaEntry["transcript"]>
-  >;
+type LinkedInTranscript = NonNullable<VideoMediaEntry["transcript"]>;
 
 export type LinkedInTranscribeMedia = (
   params: Omit<
-    Parameters<TranscribeLinkedInCandidates>[0],
+    MediaCandidateTranscriptionParams<LinkedInTranscript>,
     "deps" | "transcriptionWorkflow"
   >,
-) => ReturnType<TranscribeLinkedInCandidates>;
+) => Promise<MediaCandidateTranscriptionResult<LinkedInTranscript>>;
 
 export type LinkedInWorkflow = {
   savePost: (params: {
@@ -225,11 +246,7 @@ export type LinkedInWorkflow = {
 };
 
 export type OnboardingWorkflow = {
-  complete(
-    userId: string,
-  ): Promise<
-    import("@app/common/features/onboarding/cloud-functions/types").CompleteOnboardingOutput
-  >;
+  complete(userId: string): Promise<CompleteOnboardingOutput>;
 };
 
 export interface NonStreamingChatRequest extends AIChatNonStreamingOptions {
@@ -304,13 +321,16 @@ export type FunctionHandlerDeps = {
   contentProcessingWorkflow: ContentEnrichmentProcessingWorkflow;
   contentBillingWorkflow: ContentBillingWorkflow;
   contentApiWorkflow: ContentApiWorkflow;
-  memexServicesWorkflow: Pick<MemexServicesLogic, "connect" | "execute">;
+  memexServicesWorkflow: Pick<
+    MemexServicesLogicInterface,
+    "connect" | "execute"
+  >;
   socialProfileAssetsWorkflow: SocialProfileAssetsWorkflow;
   mediaEnrichmentWorkflow: MediaEnrichmentWorkflow;
   bookEnrichmentWorkflow: BookEnrichmentWorkflow;
   createXOwnKeysSyncWorkflow: (deps: FunctionHandlerDeps) => XOwnKeysSync;
   modelBillingWorkflow: Pick<
-    AiBillingLogic,
+    AiBillingLogicInterface,
     | "getModelCreditBalance"
     | "getModelCreditActivity"
     | "setOpenRouterCredential"
@@ -318,14 +338,17 @@ export type FunctionHandlerDeps = {
     | "getOpenRouterCredentialStatus"
     | "manageOpenRouterKey"
   >;
-  aiProviderGatewayWorkflow: Pick<AiProviderGatewayLogic, "dispatch">;
+  aiProviderGatewayWorkflow: Pick<AiProviderGatewayLogicInterface, "dispatch">;
   aiModelCatalogWorkflow: Pick<
-    AIModelCatalogLogic,
+    AIModelCatalogLogicInterface,
     "refreshOpenRouterModelCatalog"
   >;
-  annotationEnrichmentWorkflow: Pick<AnnotationEnrichmentLogic, "enrich">;
+  annotationEnrichmentWorkflow: Pick<
+    AnnotationEnrichmentLogicInterface,
+    "enrich"
+  >;
   blogWebhookWorkflow: {
-    logic: Pick<BlogLogic, "publishArticles">;
+    logic: Pick<BlogLogicInterface, "publishArticles">;
     key: string;
   };
   xSyncWorkflow: ReturnType<
@@ -346,8 +369,8 @@ export type FunctionHandlerDeps = {
   searchRuntimeWorkflow: SearchRuntimeWorkflow;
   railwayDeploymentWebhookWorkflow: RailwayDeploymentWebhookWorkflow;
   redditMediaWorkflow: RedditMediaWorkflow;
-  pdfEmbeddingsWorkflow: import("../../search/logic/process-pdf-embeddings-logic").ProcessPdfEmbeddingsLogic["execute"];
-  streamSearchWorkflow: import("../../search/logic/stream-search-logic").StreamSearchLogic["execute"];
+  pdfEmbeddingsWorkflow: ProcessPdfEmbeddingsLogicInterface["execute"];
+  streamSearchWorkflow: StreamSearchLogicInterface["execute"];
   searchWorkflow: SearchWorkflow;
   sharingRuntimeWorkflow: SharingRuntimeWorkflow;
   socialSaveWorkflow: SocialSaveWorkflow;

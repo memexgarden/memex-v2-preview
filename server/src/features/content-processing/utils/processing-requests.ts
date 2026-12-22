@@ -3,14 +3,16 @@ import { getErrorMessage } from "../../core/utils/error-message";
 import {
   nowIso,
   toCommonJson,
-  type ContentProcessingStage,
-  type ContentProcessingStorageDeps,
   type StageColumns,
 } from "./processing-requests-helpers";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingRequestRow,
 } from "../storage/types";
+import type {
+  ContentProcessingStorageDeps,
+  ContentProcessingStage,
+} from "../types";
 
 export { ContentProcessingPendingError } from "../types";
 export type { ContentProcessingRequestRow } from "../types";

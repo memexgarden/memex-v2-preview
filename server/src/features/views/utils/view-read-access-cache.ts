@@ -4,6 +4,7 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import type { viewRowToEntity } from "../storage/views-storage";
+import type { ViewReadAccessCacheFilter } from "../types";
 
 export type ViewAccess = {
   view: ReturnType<typeof viewRowToEntity>;
@@ -13,7 +14,6 @@ export type ViewAccess = {
   accessMode?: ShareViewInput["accessMode"];
 };
 
-export type CacheFilter = { viewId?: string; userId?: string | null };
 type CacheIdentity = { viewId: string; userId: string | null };
 const cacheTtlMs = 30_000;
 const maxCacheEntries = 5_000;
@@ -69,7 +69,7 @@ export class ViewReadAccessCache {
     }
   }
 
-  invalidate({ viewId, userId }: CacheFilter = {}): void {
+  invalidate({ viewId, userId }: ViewReadAccessCacheFilter = {}): void {
     // PostgreSQL accepts alternate spellings of UUIDs in the original lookup.
     const canonicalId = (id?: string | null) =>
       id?.replace(/[{}-]/g, "").toLowerCase();

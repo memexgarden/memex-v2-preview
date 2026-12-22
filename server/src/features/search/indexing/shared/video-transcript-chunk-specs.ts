@@ -1,8 +1,6 @@
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
-import {
-  buildYoutubeSelectorChunkSpecs,
-  type SelectorChunkSpec,
-} from "./selector-chunks";
+import { buildYoutubeSelectorChunkSpecs } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import { toMediaItemKey } from "./canonical-chunk-seeds";
 
 const TRANSCRIPT_CHUNK_MAX_CHARS = 3000;

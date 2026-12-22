@@ -3,6 +3,22 @@ import type {
   Json,
   Tables,
 } from "@app/common/storage/database.types";
+import type {
+  IndexContentPayload,
+  IndexContentResult,
+  PendingEmbedding,
+} from "./indexing/shared/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type {
+  ContentEntity,
+  SelectorEntity,
+} from "@app/common/features/page-interactions/types";
+import type { SearchEntitiesFilters } from "@app/common/features/search/types";
+import type {
+  SearchViewKeywordsStorageInterface,
+  QdrantSearchStorageInterface,
+} from "./storage/types";
+import type { ViewExpression } from "@app/common/features/views/types";
 
 export type SocialIdentityContentType =
   "twitterProfile" | "linkedinProfile" | "youtubeChannel";
@@ -268,3 +284,123 @@ export interface QdrantSnapshot {
   checksum: string | null;
   creationTime: string | null;
 }
+
+export type SearchIndexingOperations = {
+  indexContent: (
+    requestPayload: IndexContentPayload,
+    deps: FunctionHandlerDeps,
+  ) => Promise<IndexContentResult>;
+  materializeCanonicalChunks: (params: {
+    deps: FunctionHandlerDeps;
+    userId: string;
+    parentContentEntityId: string;
+    parentLibraryId: string;
+    parentContentType: string;
+    externalId?: string | null;
+    row: Record<string, unknown>;
+  }) => Promise<CanonicalChunkSpec[]>;
+  /**
+   * Materializes the same transient selector shape that indexing will later
+   * persist for a canonical chunk. The target entity is intentionally omitted:
+   * callers already receive the root entity once and must not duplicate its
+   * potentially large source payload for every chunk.
+   */
+  buildCanonicalChunkReferenceEntity: (params: {
+    parentContentEntity: ContentEntity;
+    chunk: SelectorChunkSpec;
+  }) => SelectorEntity;
+  buildRequiredSocialIdentitySearchChunks: (params: {
+    contentType: SocialIdentityContentType;
+    metadata: unknown;
+  }) => RequiredSocialIdentitySearchChunk[];
+  hasRequiredSocialIdentitySearchChunks: (params: {
+    rows: SocialIdentitySearchChunkRow[];
+    requiredChunks: RequiredSocialIdentitySearchChunk[];
+  }) => boolean;
+};
+
+export type CanonicalChunkSpec = Omit<
+  SelectorChunkSpec,
+  "selectorContentId" | "selectorLibraryId" | "externalId"
+> & {
+  externalId: string;
+  selectorContentId: string;
+  selectorLibraryId?: string;
+  searchChunkId?: string;
+};
+
+export type SelectorChunkSpec = {
+  selectorContentId: string;
+  selectorLibraryId?: string;
+  searchChunkId?: string;
+  selectorType:
+    | "text_chunk"
+    | "transcript_chunk"
+    | "image_description"
+    | "image"
+    | "summary"
+    | "title"
+    | "description"
+    | "social_handle"
+    | "social_handle_text"
+    | "social_name_text"
+    | "social_name_part";
+  chunkRole: PendingEmbedding["type"];
+  index: number;
+  fieldKey: string;
+  itemKey?: string;
+  text: string;
+  anchorText?: string;
+  externalId: string;
+  position?: number;
+  startTime?: number;
+  endTime?: number;
+  elementType?: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type RequiredSocialIdentitySearchChunk = {
+  chunkType: string;
+  text: string;
+};
+
+export type SocialIdentitySearchChunkRow = {
+  chunk_type: string | null;
+  text: string | null;
+};
+
+export type ViewKeywordOperations = {
+  /**
+   * Resolves any saved-view keyword (`query`) rules in `filters.viewIds` and
+   * `filters.scopeExpression` via Qdrant before passing filters to SQL search
+   * RPCs. Views without `query` nodes remain in `filters.viewIds` untouched.
+   */
+  resolveSearchFilterViewKeywords: <
+    TFilters extends SearchEntitiesFilters,
+  >(params: {
+    userId: string;
+    filters: TFilters;
+    viewStorage: SearchViewKeywordsStorageInterface;
+    qdrant?: QdrantLexicalReader;
+  }) => Promise<TFilters>;
+  /**
+   * Evaluates a saved view expression against the view's pre-filtered universe
+   * (owner library + positive-tag items) using Qdrant for any `query` nodes and
+   * `memex_search_view_expression_content_ids` in PostgreSQL for all rules.
+   */
+  resolveViewExpressionContentEntityIds: (params: {
+    viewId: string;
+    viewOwnerId: string;
+    expression: ViewExpression;
+    viewStorage: SearchViewKeywordsStorageInterface;
+    qdrant?: QdrantLexicalReader;
+    ownerLibraryIds?: string[] | Promise<string[]>;
+    refinementExpression?: ViewExpression;
+    restrictToContentEntityId?: string;
+  }) => Promise<string[]>;
+};
+
+export type QdrantLexicalReader = Pick<
+  QdrantSearchStorageInterface,
+  "queryGroupsBatch"
+>;

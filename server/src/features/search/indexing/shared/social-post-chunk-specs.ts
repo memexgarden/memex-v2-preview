@@ -27,7 +27,7 @@ import {
   extractLinkedInChunkText,
   extractLinkedInTranscriptGroups,
 } from "../../extractors/types/linkedin";
-import type { SelectorChunkSpec } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import {
   buildTitleSelectorChunkSpecs,
   buildTextSelectorChunkSeeds,

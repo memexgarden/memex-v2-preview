@@ -1,14 +1,14 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type {
-  ContentProcessingOverallStatus,
-  ContentProcessingStage,
-  ContentProcessingStorageDeps,
-} from "./processing-requests-helpers";
 import { nowIso, toCommonJson } from "./processing-requests-helpers";
 import type {
   ContentProcessingPayloadIdentity,
   ContentProcessingRequestRow,
 } from "../storage/types";
+import type {
+  ContentProcessingStorageDeps,
+  ContentProcessingStage,
+  ContentProcessingOverallStatus,
+} from "../types";
 
 function shouldSkipAutoTaggingForContentType(
   contentType?: string | null,

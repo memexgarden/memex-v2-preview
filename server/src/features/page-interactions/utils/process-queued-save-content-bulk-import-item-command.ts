@@ -6,7 +6,7 @@ import {
 } from "./save-content-entity-shared";
 
 import { getSaveContentBulkImportDrainConfig } from "./get-save-content-bulk-import-drain-config";
-import type { SaveContentEntityWithProcessingRequestOperation } from "./save-content-workflow-ports";
+import type { SaveContentEntityWithProcessingRequestOperation } from "../logic/types";
 
 export async function processQueuedSaveContentBulkImportItemCommand(
   input: ProcessQueuedSaveContentBulkImportItemInput,

@@ -1,16 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
+import type { QdrantChunkInput } from "./types";
 
 type QdrantChunkIndexingDeps = BackendLogicProps<"searchQdrant" | "search">;
 
 const QDRANT_SYNC_POINTS_BATCH_SIZE = 64;
 const QDRANT_USER_DELETION_SYNC_CONCURRENCY = 8;
-
-type QdrantChunkInput = {
-  id: string;
-  text: string;
-  chunk_type: string;
-};
 
 /** Writes lexical points and payload user_ids to Qdrant before dense embeddings. */
 export class QdrantChunkIndexingLogicPlugin extends Logic<

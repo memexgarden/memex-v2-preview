@@ -1,44 +1,24 @@
-import type { ContentBillingWorkflow } from "../../entitlements/types";
-import type {
-  BackendServicesModules,
-  BackendStorageModules,
-} from "../../core/types";
-import type { BackendDatabaseClient } from "../../core/database/database";
+import type { BackendServicesModules } from "../../core/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import type { TranscriptionQuality } from "@app/common/features/transcription/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-
-type TranscriptionDeps = {
-  services: Pick<
-    BackendServicesModules,
-    "backendSentry" | "logger" | "mediaTranscription" | "xaiSpeechToText"
-  >;
-  contentBillingWorkflow: Pick<
-    ContentBillingWorkflow,
-    "assertCanStartSaveStep" | "chargeUsageBalance"
-  >;
-  storage?: BackendStorageModules | null;
-  db?: BackendDatabaseClient | null;
-  mediaTranscriptionTimingLogs: boolean;
-};
-
-type TranscriptionBilling = {
-  userId: string;
-  action: string;
-  details?: Record<string, unknown>;
-};
-
-type EmptyResult<T> = T | null | undefined;
+import type {
+  MediaCandidateTranscriptionDeps,
+  MediaCandidateBilling,
+  EmptyTranscriptionResult,
+  TranscriptionCandidateSuccess,
+  TranscriptionCandidateEmpty,
+} from "../types";
 
 function isTwitterBotTranscriptionTiming(
-  billing?: TranscriptionBilling | null,
+  billing?: MediaCandidateBilling | null,
 ): boolean {
   return billing?.action === "twitter_initial_transcription";
 }
 
 function getTwitterBotTranscriptionTimingDetails(
-  billing?: TranscriptionBilling | null,
+  billing?: MediaCandidateBilling | null,
 ): {
   contentEntityId: string | null;
   targetTweetId: string | null;
@@ -63,7 +43,7 @@ function logTwitterEnrichmentTranscription(
   enabled: boolean,
   message: string,
   params: {
-    billing?: TranscriptionBilling | null;
+    billing?: MediaCandidateBilling | null;
     candidateUrls?: string[];
     url?: string;
     elapsedMs?: number;
@@ -106,7 +86,7 @@ function logTwitterBotTranscriptionTiming(
   enabled: boolean,
   message: string,
   params: {
-    billing?: TranscriptionBilling | null;
+    billing?: MediaCandidateBilling | null;
     url?: string;
     elapsedMs?: number;
     status: "started" | "success" | "empty" | "error";
@@ -154,28 +134,15 @@ function logTranscriptionTrace(
   logger.warn("[transcription-trace]", { ...details, message });
 }
 
-export type TranscriptionCandidateSuccess<T> = {
-  status: "success";
-  usedUrl: string;
-  transcription: MediaTranscriptionResponse;
-  mappedResult: T;
-};
-
-export type TranscriptionCandidateEmpty = {
-  status: "empty";
-  usedUrl: string;
-  transcription: MediaTranscriptionResponse;
-};
-
 export async function transcribeMediaUrlCandidatesWithBilling<T>(params: {
-  deps: TranscriptionDeps;
+  deps: MediaCandidateTranscriptionDeps;
   transcriptionWorkflow: Pick<
     FunctionHandlerDeps["mediaEnrichmentWorkflow"],
     "transcribeMediaUrlWithBilling" | "prepareTranscriptionCharge"
   >;
   urls: Array<string | undefined | null>;
   redactMediaUrlFromTrace?: boolean;
-  billing?: TranscriptionBilling | null;
+  billing?: MediaCandidateBilling | null;
   speakerId?: boolean;
   transcriptionQuality?: TranscriptionQuality;
   mediaDurationMs?: number | null;
@@ -183,7 +150,9 @@ export async function transcribeMediaUrlCandidatesWithBilling<T>(params: {
     processingRequestId: string;
     mediaKey: string;
   };
-  mapResult: (transcription: MediaTranscriptionResponse) => EmptyResult<T>;
+  mapResult: (
+    transcription: MediaTranscriptionResponse,
+  ) => EmptyTranscriptionResult<T>;
 }): Promise<
   TranscriptionCandidateSuccess<T> | TranscriptionCandidateEmpty | null
 > {

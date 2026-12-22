@@ -1,23 +1,8 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/page-interactions-workflow-types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { invokeEnrichContentFunction } from "../utils/invoke-enrich-content-function";
 import { waitForContentEntityVisibility } from "../utils/wait-for-content-entity-visibility";
-
-type IndexingRuntime = {
-  userId: FunctionHandlerDeps["userId"];
-  backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
-  indexContent: (
-    payload: Parameters<PageInteractionsRuntimeWorkflow["indexContent"]>[0],
-  ) => ReturnType<PageInteractionsRuntimeWorkflow["indexContent"]>;
-};
-
-type EnrichmentRuntime = IndexingRuntime & {
-  invokeEnrich: (
-    params: Omit<Parameters<typeof invokeEnrichContentFunction>[0], "deps">,
-  ) => ReturnType<typeof invokeEnrichContentFunction>;
-};
+import type { SaveIndexingRuntime, SaveEnrichmentRuntime } from "./types";
 
 export class SaveEnrichmentLogic {
   constructor(
@@ -29,7 +14,7 @@ export class SaveEnrichmentLogic {
   ) {}
 
   scheduleEnrichContentInvocation(params: {
-    runtime: EnrichmentRuntime;
+    runtime: SaveEnrichmentRuntime;
     contentEntityId: string;
     contentType: string;
     reason: "insert" | "update";
@@ -100,7 +85,7 @@ export class SaveEnrichmentLogic {
   }
 
   scheduleDirectIndexContentInvocation(params: {
-    runtime: IndexingRuntime;
+    runtime: SaveIndexingRuntime;
     contentEntityId: string;
     contentType: string;
     force?: boolean;
@@ -129,7 +114,7 @@ export class SaveEnrichmentLogic {
   }
 
   private async triggerDirectIndexContentInvocation(params: {
-    runtime: IndexingRuntime;
+    runtime: SaveIndexingRuntime;
     contentEntityId: string;
     contentType: string;
     force?: boolean;

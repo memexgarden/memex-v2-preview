@@ -4,13 +4,7 @@ import {
   isContentIdWithinSharedLibraryEntryReadScope,
   resolvePublicSharedAccessContext,
 } from "./sharing-utils";
-
-export interface SharingAccessWorkflow {
-  buildSharedSearchInput: typeof buildSharedSearchInput;
-  ensurePublicSharedGrantForToken: typeof ensurePublicSharedGrantForToken;
-  isContentIdWithinSharedLibraryEntryReadScope: typeof isContentIdWithinSharedLibraryEntryReadScope;
-  resolvePublicSharedAccessContext: typeof resolvePublicSharedAccessContext;
-}
+import type { SharingAccessWorkflow } from "../types";
 
 export function createSharingAccessWorkflow(): SharingAccessWorkflow {
   return {

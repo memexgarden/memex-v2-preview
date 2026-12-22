@@ -13,12 +13,7 @@ import {
   canUseDirectQdrantUserScope,
   canRankWithPageMembershipCheck,
 } from "./qdrant-scope";
-import type {
-  SearchRetrievalTiming,
-  PreResolvedQdrantSearchScope,
-} from "./search-retrieval-types";
 import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
-import type { SearchExecutionResult } from "./search-execution-types";
 import { normalizeIncludeNotesForRpc } from "./search-include-notes";
 import { applySearchRankingExperimentConfig } from "./search-configuration";
 import { getRankingCoverageTerms } from "./lexical-coverage-boost";
@@ -38,6 +33,11 @@ import {
   mapRankingOnlySearchRows,
   collectRpcResultScores,
 } from "./search-rpc-rows";
+import type {
+  SearchRetrievalTiming,
+  PreResolvedQdrantSearchScope,
+} from "../logic/types";
+import type { SearchExecutionResult } from "./types";
 
 export const executeLexicalSearchRpcDirect = async (
   prepared: PreparedSearchRequest,

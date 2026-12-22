@@ -16,9 +16,7 @@ import { queueSaveContentMediaTranscription } from "./queue-save-content-media-t
 import { refreshSavedContentMetadata } from "./refresh-saved-content-metadata";
 import { resolveLibrarySaveCharge } from "./resolve-library-save-charge";
 import type {
-  CoreSaveContentOutput,
   FunctionHandlerDeps,
-  SaveContentInputInternal,
   SavedContentEntity,
   TweetContentEntity,
 } from "./save-content-entity-shared";
@@ -28,12 +26,16 @@ import {
   normalizeTwitterMediaEntries,
 } from "./save-content-entity-shared";
 import { saveContentLibraryEntry } from "./save-content-library-entry";
-import type { SaveContentEntityOperation } from "./save-content-workflow-ports";
 import { saveUnsavedReferenceRelationships } from "./save-unsaved-reference-relationships";
 import { scheduleBackgroundSaveTask } from "./schedule-background-save-task";
 import { shouldRefreshTwitterMetadata } from "./should-refresh-twitter-metadata";
 import { startSaveContentAutoTagging } from "./start-save-content-auto-tagging";
 import { trackProcessingFailure } from "./track-processing-failure";
+import type {
+  SaveContentInputInternal,
+  CoreSaveContentOutput,
+  SaveContentEntityOperation,
+} from "../logic/types";
 
 /** Fetches, stores and starts the processing of one content item. */
 export async function saveContentEntityCore(params: {

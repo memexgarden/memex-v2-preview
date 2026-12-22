@@ -20,12 +20,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchRewriteResult } from "../../open-router/types";
 import { resolveSearchRewriteDecision } from "./search-rewrite-decision";
 import type { SearchPreparationTimingsCallback } from "./search-server-timing";
-import { type PreResolvedQdrantSearchScope } from "./search-retrieval-types";
 import { buildQdrantSearchScopeKey } from "./qdrant-scope-key";
-import type {
-  SearchContentInput,
-  SearchRewriteMetadata,
-} from "./search-request-types";
 import {
   type CompiledSearchPlan,
   buildCompiledSearchPlan,
@@ -59,6 +54,11 @@ import {
   resolveNamedEntitySearchAccess,
   resolveQueryNamedEntitiesEffect,
 } from "./named-entity-search";
+import type {
+  PreResolvedQdrantSearchScope,
+  SearchContentInput,
+  SearchRewriteMetadata,
+} from "../logic/types";
 
 /**
  * The preparation of a keyword-mode search, which skips query rewriting and

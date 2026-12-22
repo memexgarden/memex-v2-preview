@@ -14,6 +14,7 @@ import {
   getLinkedInProfileAvatarAssetPath,
   getLinkedInProfileBannerAssetPath,
 } from "../utils/image-assets";
+import type { EnrichLinkedInProfileContentInput } from "../types";
 
 type LinkedInProfileMediaEntry = AvatarMediaEntry | BannerMediaEntry;
 type LinkedInProfileLikeType = "linkedinProfile" | "linkedinCompany";
@@ -32,11 +33,6 @@ function getLinkedInProfileImageAssetPath(params: {
     ? getLinkedInProfileAvatarAssetPath(params.entityId)
     : getLinkedInProfileBannerAssetPath(params.entityId);
 }
-
-export type EnrichLinkedInProfileContentInput = {
-  entity_id?: string;
-  waitForEnrichment?: boolean;
-};
 
 function toLinkedInProfileMetadata(
   metadata: unknown,

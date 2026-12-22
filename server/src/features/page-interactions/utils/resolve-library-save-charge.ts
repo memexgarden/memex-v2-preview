@@ -1,9 +1,7 @@
 import { getUserLibraryEntryIdForContentId } from "./get-user-library-entry-id-for-content-id";
 import type { InitializedPdfSave } from "./initialize-pdf-save";
-import type {
-  FunctionHandlerDeps,
-  SaveContentInputInternal,
-} from "./save-content-entity-shared";
+import type { FunctionHandlerDeps } from "./save-content-entity-shared";
+import type { SaveContentInputInternal } from "../logic/types";
 
 /** Resolves the price of the library save and checks that the user can pay it. */
 export async function resolveLibrarySaveCharge(params: {

@@ -6,19 +6,13 @@ import {
 import { applyChunkContext } from "../../extractors/shared/chunk-context";
 import { buildProfileChunkContextLines } from "./canonical-chunk-context";
 
-import type { SocialIdentityContentType } from "../../types";
+import type {
+  SocialIdentityContentType,
+  RequiredSocialIdentitySearchChunk,
+  SocialIdentitySearchChunkRow,
+} from "../../types";
 
 export type { SocialIdentityContentType } from "../../types";
-
-export type RequiredSocialIdentitySearchChunk = {
-  chunkType: string;
-  text: string;
-};
-
-export type SocialIdentitySearchChunkRow = {
-  chunk_type: string | null;
-  text: string | null;
-};
 
 function toRecord(value: unknown): Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value)

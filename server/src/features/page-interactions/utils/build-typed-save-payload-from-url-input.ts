@@ -5,10 +5,10 @@ import {
   getTikTokProfileHandleFromUrl,
   getTikTokVideoIdFromUrl,
   parseSubredditUrl,
-  type SaveContentInputInternal,
   type SaveContentUrlInput,
 } from "./save-content-entity-shared";
 import { getRequestedSaveTagsPayload } from "./get-requested-save-tags-payload";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export function buildTypedSavePayloadFromUrlInput(params: {
   payload: SaveContentUrlInput;

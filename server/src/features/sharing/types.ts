@@ -41,8 +41,14 @@ import type {
   UpdateSharedSearchLinkMetadataOutput,
   UpdateVisitedSharedSearchLinkAliasInput,
   UpdateVisitedSharedSearchLinkAliasOutput,
+  SharedResourceGrantRole,
+  SharedSearchScopeDefinition,
+  SharedSearchScopeRefinement,
+  SharedLibraryEntryContentType,
 } from "@app/common/features/sharing/types";
 import type { Database } from "@app/common/storage/database.types";
+import type { SearchContentInput } from "@app/common/features/cloud-functions/services/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 /** The sharing operations of one request. */
 export interface SharingLogicInterface {
@@ -126,3 +132,93 @@ export type SharedResourceGrantRow =
 
 export type SharedResourceVisitRow =
   Database["public"]["Tables"]["shared_resource_visits"]["Row"];
+
+export const PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE: SharedResourceGrantRole =
+  "writer";
+
+export interface SharingAccessWorkflow {
+  buildSharedSearchInput: SharedAccessOperations["buildSharedSearchInput"];
+  ensurePublicSharedGrantForToken: SharedAccessOperations["ensurePublicSharedGrantForToken"];
+  isContentIdWithinSharedLibraryEntryReadScope: SharedAccessOperations["isContentIdWithinSharedLibraryEntryReadScope"];
+  resolvePublicSharedAccessContext: SharedAccessOperations["resolvePublicSharedAccessContext"];
+}
+
+export type SharedAccessOperations = {
+  buildSharedSearchInput: (params: {
+    definition: SharedSearchScopeDefinition;
+    refinement?: SharedSearchScopeRefinement;
+  }) => SearchContentInput;
+  ensurePublicSharedGrantForToken: (params: {
+    publicToken?: string;
+    deps: FunctionHandlerDeps;
+  }) => Promise<SharedResourceGrantRow | null>;
+  isContentIdWithinSharedLibraryEntryReadScope: (params: {
+    deps: Pick<PublicSharedResourceDeps, "storage">;
+    rootContentEntityId: string;
+    rootContentType: string;
+    requestedContentId: string;
+  }) => Promise<boolean>;
+  resolvePublicSharedAccessContext: (params: {
+    publicToken?: string;
+    deps: SharedAccessDeps;
+  }) => Promise<PublicSharedAccessContext>;
+};
+
+export type PublicSharedResourceDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "sharing">;
+  services: Pick<FunctionHandlerDeps["services"], "crypto">;
+};
+
+export type SharedAccessDeps = PublicSharedResourceDeps &
+  Pick<FunctionHandlerDeps, "userId">;
+
+export type PublicSharedAccessContext =
+  | {
+      mode: "public_shared";
+      sharedResourceId: string;
+      ownerUserId: string;
+      resourceType: "search_scope";
+      searchDefinition: SharedSearchScopeDefinition;
+    }
+  | {
+      mode: "public_shared";
+      sharedResourceId: string;
+      ownerUserId: string;
+      resourceType: "library_entry";
+      rootContentEntityId: string;
+      contentType: SharedLibraryEntryContentType;
+    }
+  | {
+      mode: "public_shared";
+      sharedResourceId: string;
+      ownerUserId: string;
+      resourceType: "view";
+      viewId: string;
+    };
+
+export type SharedLibraryEntryLinkOperations = {
+  ensureSharedLibraryEntryLink: (
+    input: EnsureSharedLibraryEntryLinkInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnsureSharedLibraryEntryLinkOutput>;
+  listSharedLibraryEntryLinks: (
+    input: ListSharedLibraryEntryLinksInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<ListSharedLibraryEntryLinksOutput>;
+  updateSharedLibraryEntryLinkPermission: (
+    input: UpdateSharedLibraryEntryLinkPermissionInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<UpdateSharedLibraryEntryLinkPermissionOutput>;
+};
+
+export type SharedInviteOperations = {
+  normalizeInviteEmails: (emails?: string[]) => string[];
+};
+
+export interface SharedResourceInviteSender {
+  sendSharedResourceInvites(params: {
+    sharedResourceId: string;
+    invitedByUserId: string;
+    granteeEmails?: string[];
+  }): Promise<void>;
+}

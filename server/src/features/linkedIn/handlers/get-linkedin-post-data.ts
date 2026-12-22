@@ -1,14 +1,14 @@
-import type {
-  AvatarMediaEntry,
-  LinkedInCompanyContentEntity,
-  LinkedInContentEntity,
-  LinkedInProfileContentEntity,
-} from "@app/common/features/page-interactions/types";
+import type { AvatarMediaEntry } from "@app/common/features/page-interactions/types";
 import { getLinkedInActivityIdFromValue } from "../utils/activity-url";
 import {
   LinkedInPublicPostFetchError,
   type LinkedInPublicPostFailureReason,
   type LinkedInServiceInterface,
+  type LinkedInCompanySaveData,
+  type LinkedInPostSaveEntity,
+  type LinkedInProfileSaveEntity,
+  type LinkedInPostSaveData,
+  type LinkedInProfileSaveData,
 } from "../types";
 import {
   decodeHtmlEntities,
@@ -31,32 +31,6 @@ import {
   normalizeUrlValue,
 } from "../utils/linkedin-posting-fields";
 import { extractQuotedLinkedInPostUrl } from "../utils/linkedin-quoted-post";
-type LinkedInPostSaveEntity = Partial<LinkedInContentEntity> & {
-  type: "linkedin";
-  external_id: string;
-  text: string;
-};
-type LinkedInProfileSaveEntity = Partial<LinkedInProfileContentEntity> & {
-  type: "linkedinProfile";
-  external_id: string;
-  title: string;
-  author_name: string;
-};
-
-export interface LinkedInPostSaveData {
-  entity: LinkedInPostSaveEntity;
-  profile?: LinkedInProfileSaveEntity;
-  quotedPostUrl?: string;
-}
-
-export type LinkedInProfileSaveData = LinkedInProfileSaveEntity;
-export type LinkedInCompanySaveData = Partial<LinkedInCompanyContentEntity> & {
-  type: "linkedinCompany";
-  external_id: string;
-  title: string;
-  url: string;
-  canonical_url: string;
-};
 
 const UNAVAILABLE_MARKERS = [
   "this page doesn't exist",

@@ -1,13 +1,11 @@
 import type {
   ContentEntity,
-  SaveContentInputInternal,
   SaveContentOutput,
 } from "./save-content-entity-shared";
-
-/** Saves a content item that another content item refers to. */
-export type SaveReferencedContent = (
-  payload: SaveContentInputInternal,
-) => Promise<SaveContentOutput>;
+import type {
+  SaveContentInputInternal,
+  SaveReferencedContent,
+} from "../logic/types";
 
 /** What a type specific fetch changes in the save. */
 export type SaveContentHydration = {

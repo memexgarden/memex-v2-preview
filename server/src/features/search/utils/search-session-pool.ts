@@ -7,19 +7,18 @@ import {
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { EMBED_MODEL } from "./constants";
-import type { SearchRetrievalTiming } from "./search-retrieval-types";
-import type { SearchFlowInput } from "./search-request-types";
 import { getContentEntityValue } from "./search-result-entities";
 import {
   shouldApplyLexicalTermCoverageBoost,
   applyLexicalTermCoverageBoostWithDiagnostic,
 } from "./lexical-coverage-boost";
-import {
-  type SearchSessionSnapshotPayloadV2,
-  SEARCH_SESSION_PAYLOAD_V2,
-} from "./search-session-types";
 import { executePreparedSearch } from "./execute-prepared-search";
 import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "./search-session-pages";
+import type { SearchRetrievalTiming, SearchFlowInput } from "../logic/types";
+import {
+  SEARCH_SESSION_PAYLOAD_V2,
+  type SearchSessionSnapshotPayloadV2,
+} from "./types";
 
 // The most chunks per retrieval channel the list is ranked from, and with
 // that the most results it can hold. A query with more matches has an

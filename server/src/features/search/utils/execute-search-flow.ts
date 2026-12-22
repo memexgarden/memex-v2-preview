@@ -1,5 +1,4 @@
 import type {
-  MemorySearchSession,
   SearchSessionRankedList,
   SearchSessionWriter,
 } from "./search-session-store";
@@ -12,6 +11,7 @@ import { outputFromSession } from "./search-session-pages";
 import { sessionView } from "./search-session-view";
 import { rebuildSearchSessionPayload } from "./rebuild-search-session";
 import { executeFreshSearch } from "./execute-fresh-search";
+import type { MemorySearchSession } from "./types";
 
 const SESSION_BUILD_WAIT_MS = 12_000;
 

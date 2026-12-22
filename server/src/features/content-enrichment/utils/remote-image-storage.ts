@@ -1,13 +1,12 @@
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { reportAsyncEnrichmentIssue } from "./error-reporting";
-
-type ImageStorageDeps = Pick<FunctionHandlerDeps, "storage" | "services">;
-
-export const RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY = 82;
-export const RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION = 1200;
+import {
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
+  type RemoteImageStorageDeps,
+} from "../types";
 
 async function optimizeRemoteImageViaRailway(params: {
-  deps: ImageStorageDeps;
+  deps: RemoteImageStorageDeps;
   sourceUrl: string;
   storagePath: string;
   quality: number;
@@ -28,7 +27,7 @@ async function optimizeRemoteImageViaRailway(params: {
 }
 
 export async function uploadOriginalRemoteImage(params: {
-  deps: ImageStorageDeps;
+  deps: RemoteImageStorageDeps;
   sourceUrl: string;
   storagePath: string;
   fetchFailureMessage: string;
@@ -47,7 +46,7 @@ export async function uploadOriginalRemoteImage(params: {
 }
 
 export async function uploadRemoteImageWithRailwayFallback(params: {
-  deps: ImageStorageDeps;
+  deps: RemoteImageStorageDeps;
   sourceUrl: string;
   storagePath: string;
   contentType: string;

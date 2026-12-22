@@ -16,7 +16,6 @@ import {
   type FetchedPublicUrlContent,
   type PdfContentEntity,
   type PublicWebDetectionResult,
-  type SaveContentInputInternal,
   type SaveContentUrlInput,
 } from "../utils/save-content-entity-shared";
 
@@ -38,6 +37,7 @@ import { shouldProbePublicWebFeeds } from "../utils/should-probe-public-web-feed
 import { stripUtmSourceQueryParamFromUrl } from "../utils/strip-utm-source-query-param-from-url";
 import type { PageInteractionsServiceInterface } from "../services/types";
 import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
+import type { SaveContentInputInternal } from "./types";
 
 function isFetchedImageContent(
   fetchedContent: FetchedPublicUrlContent | undefined,

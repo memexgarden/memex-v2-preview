@@ -1,11 +1,13 @@
 import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { TwitterProfileBioLink } from "@app/common/features/page-interactions/types";
+import type {
+  TwitterProfileBioLink,
+  TweetContentEntity,
+} from "@app/common/features/page-interactions/types";
 
 import type {
   XDeveloperCredentialInput,
   XDeveloperCredentialStatus,
 } from "@app/common/features/twitter/x-developer-credentials";
-import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { XCredentialSetupLogic } from "./logic/x-credential-setup-logic";
 import type {
@@ -149,4 +151,13 @@ export interface ManageXDeveloperCredentialsOutput {
 export type TweetSaveData = {
   entity: TweetContentEntity;
   quotedTweetExternalId?: string;
+};
+
+export type LinkedPostOperations = {
+  syncSavedSocialPostTargets: (params: {
+    deps: FunctionHandlerDeps;
+    postId: string;
+    libraryId: string;
+    tweet?: Partial<TweetContentEntity>;
+  }) => Promise<void>;
 };

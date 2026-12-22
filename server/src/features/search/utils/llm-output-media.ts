@@ -8,13 +8,13 @@ import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { resolveTranscriptSpeakerName } from "@app/common/features/youtube/utils/speaker-ids";
 import type { SearchContentLlmReadyMedia } from "@app/common/features/cloud-functions/services/types";
 import { COMPACT_SEARCH_SCHEMA_BY_TYPE } from "./compact-search-schema";
-import type { CanonicalChunkSpec } from "../indexing/shared/canonical-chunks";
 import {
   type MaybeContentEntity,
   getEntityRecord,
   dedupeStrings,
   toTrimmedString,
 } from "./llm-output-fields";
+import type { CanonicalChunkSpec } from "../types";
 
 export const TRANSCRIPT_CHUNK_ROLES = new Set([
   "transcript-segment",

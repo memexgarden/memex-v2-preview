@@ -22,11 +22,7 @@ import {
   ensureYoutubeThumbnailAsset,
   type YoutubeThumbnailAssetDeps,
 } from "./youtube-thumbnail-asset";
-
-export type YoutubeVideoMetadataOptions = {
-  initialVideoInfo?: YoutubeVideoInfo | null;
-  persistAssets?: boolean;
-};
+import type { YoutubeVideoMetadataOptions } from "../types";
 
 export async function readYoutubeVideoMetadata(
   deps: YoutubeThumbnailAssetDeps,

@@ -6,8 +6,8 @@ import {
 import {
   uploadRemoteImageAssetFromSources,
   type RemoteImageAssetDeps,
-  type SocialImageAssetProcessing,
 } from "./remote-image-assets";
+import type { SocialImageAssetProcessing } from "../types";
 
 export { getSocialAvatarAssetPath } from "@app/common/features/social/utils/profile-assets";
 

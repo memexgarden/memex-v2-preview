@@ -1,28 +1,39 @@
-import type { InstagramContentDataLogic } from "../../instagram/logic/instagram-content-data-logic";
 import type { RumbleSaveWorkflow } from "../../rumble/types";
-import type { TweetSaveData, TwitterWorkflow } from "../../twitter/types";
+import type {
+  TweetSaveData,
+  TwitterWorkflow,
+  LinkedPostOperations,
+} from "../../twitter/types";
 import type { FunctionHandlerDeps } from "./types";
+import type { InstagramContentDataLogicInterface } from "../../instagram/types";
+import type { FacebookPostOperations } from "../../facebook/types";
+import type { LinkedInSaveDataOperations } from "../../linkedIn/types";
+import type {
+  SaveContentProvider,
+  PrefetchedXPost,
+  PrefetchedXProfile,
+} from "@app/common/features/page-interactions/cloud-functions/types";
 
 export type SocialSaveWorkflow = RumbleSaveWorkflow & {
-  syncSavedSocialPostTargets: typeof import("../../twitter/utils/save-linked-tweet-articles").syncSavedSocialPostTargets;
-  getFacebookPostData: typeof import("../../facebook/handlers/get-facebook-post-data").getFacebookPostData;
-  getInstagramPostData: InstagramContentDataLogic["getInstagramPostData"];
-  getInstagramProfileData: InstagramContentDataLogic["getInstagramProfileData"];
-  getLinkedInCompanySaveData: typeof import("../../linkedIn/handlers/get-linkedin-post-data").getLinkedInCompanySaveData;
-  getLinkedInPostSaveData: typeof import("../../linkedIn/handlers/get-linkedin-post-data").getLinkedInPostSaveData;
-  getLinkedInProfileSaveData: typeof import("../../linkedIn/handlers/get-linkedin-post-data").getLinkedInProfileSaveData;
+  syncSavedSocialPostTargets: LinkedPostOperations["syncSavedSocialPostTargets"];
+  getFacebookPostData: FacebookPostOperations["getFacebookPostData"];
+  getInstagramPostData: InstagramContentDataLogicInterface["getInstagramPostData"];
+  getInstagramProfileData: InstagramContentDataLogicInterface["getInstagramProfileData"];
+  getLinkedInCompanySaveData: LinkedInSaveDataOperations["getLinkedInCompanySaveData"];
+  getLinkedInPostSaveData: LinkedInSaveDataOperations["getLinkedInPostSaveData"];
+  getLinkedInProfileSaveData: LinkedInSaveDataOperations["getLinkedInProfileSaveData"];
   getTweetSaveData: (
     tweetId: string,
     deps: FunctionHandlerDeps,
-    provider?: import("@app/common/features/page-interactions/cloud-functions/types").SaveContentProvider,
-    prefetchedXPost?: import("@app/common/features/page-interactions/cloud-functions/types").PrefetchedXPost,
+    provider?: SaveContentProvider,
+    prefetchedXPost?: PrefetchedXPost,
   ) => Promise<TweetSaveData>;
   getTwitterProfileData: (
     username: string,
     deps: FunctionHandlerDeps,
-    provider?: import("@app/common/features/page-interactions/cloud-functions/types").SaveContentProvider,
-    prefetchedXProfile?: import("@app/common/features/page-interactions/cloud-functions/types").PrefetchedXProfile,
+    provider?: SaveContentProvider,
+    prefetchedXProfile?: PrefetchedXProfile,
   ) => ReturnType<TwitterWorkflow["getTwitterProfileData"]>;
-  mergeFacebookEntityForSave: typeof import("../../facebook/handlers/get-facebook-post-data").mergeFacebookEntityForSave;
-  resolveFacebookSourceUrl: typeof import("../../facebook/handlers/get-facebook-post-data").resolveFacebookSourceUrl;
+  mergeFacebookEntityForSave: FacebookPostOperations["mergeFacebookEntityForSave"];
+  resolveFacebookSourceUrl: FacebookPostOperations["resolveFacebookSourceUrl"];
 };

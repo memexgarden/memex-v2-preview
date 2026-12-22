@@ -215,19 +215,6 @@ export type SavedContentEntity = ContentEntity & {
   isUpdate: boolean;
 };
 
-export type SaveContentInputInternal = SaveContentInput & {
-  relatedContentIds?: string[];
-  skipFetchHydration?: boolean;
-  requireSharedWebPage?: boolean;
-  tags?: string[];
-  tag_ids?: TagEntity["id"][];
-  linkedInQuoteAncestorUrls?: string[];
-};
-
-export type CoreSaveContentOutput = SaveContentOutput & {
-  tags?: TagEntity[];
-};
-
 export const ENRICHMENT_DONE_STATUS = "enrichment-done";
 
 export const PDF_INDEXING_STARTED_STATUS = "indexing-started";

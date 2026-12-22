@@ -1,33 +1,17 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
-  HydratedPageEntry,
-  SearchSessionSnapshotPayloadV2,
   SharedSearchExecution,
-} from "./search-session-types";
+  SearchSessionSnapshotPayloadV2,
+  SearchSessionState,
+  HydratedPageEntry,
+  SearchSessionFilteredView,
+  MemorySearchSession,
+} from "./types";
 
 const MAX_SESSIONS_PER_USER = 4;
 const MAX_ENTRIES = 2_000;
 const IDLE_MS = 300_000;
 const ABSOLUTE_MS = 900_000;
-
-type SessionState =
-  | { status: "building"; promise: Promise<SearchSessionSnapshotPayloadV2> }
-  | { status: "ready"; payload: SearchSessionSnapshotPayloadV2 };
-
-type FilteredView = { ids: string[]; eligibleContentIds?: Set<string> };
-export type MemorySearchSession = {
-  id: string;
-  key: string;
-  userId: string;
-  createdAt: number;
-  expiresAt: number;
-  bytes: number;
-  state: SessionState;
-  pages: Map<string, HydratedPageEntry | Promise<HydratedPageEntry>>;
-  filteredViews: Map<string, FilteredView>;
-  blockBuilds: Map<number, Promise<void>>;
-  userQueryEventId?: string;
-};
 
 /** A stored session with the ranked list that it holds. */
 export type SearchSessionRankedList = {
@@ -259,7 +243,7 @@ export class SearchSessionStore {
   put(
     userId: string,
     key: string,
-    state: SessionState,
+    state: SearchSessionState,
     id: string = crypto.randomUUID(),
   ) {
     const index = userId + ":" + id;

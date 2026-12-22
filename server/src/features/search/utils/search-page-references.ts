@@ -5,11 +5,11 @@ import {
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { ReferencesByResultId } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchExecutionResult } from "./search-execution-types";
 import {
   getContentEntityValue,
   collectSocialTarget,
 } from "./search-result-entities";
+import type { SearchExecutionResult } from "./types";
 
 export function toReferencesByResultId(
   referencesByContentEntityId: SearchExecutionResult["referencesByContentEntityId"],

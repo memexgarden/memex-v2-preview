@@ -1,58 +1,57 @@
+import type {
+  AgentCreateUserLogicInterface,
+  EntitlementsBillingPortalLogicInterface,
+  EntitlementsBillingSummaryLogicInterface,
+  EntitlementsCheckoutLogicInterface,
+  EntitlementsMobilePurchaseLogicInterface,
+  CheckoutOperations,
+  EntitlementsRevenueCatWebhookLogicInterface,
+  EntitlementsStripeWebhookLogicInterface,
+  CheckoutOutput,
+  OpenCheckoutLinkOutput,
+} from "../../entitlements/types";
+import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
+
 export interface EntitlementsFunctionWorkflowDeps {
   agentCreateUserWorkflow: {
     serviceToken: string;
-    logic: Pick<
-      import("../../entitlements/logic/agent-create-user-logic").AgentCreateUserLogic,
-      "create"
-    >;
+    logic: Pick<AgentCreateUserLogicInterface, "create">;
   };
   availablePlansWorkflow: {
-    getAvailablePlans: () => Promise<
-      import("@app/common/features/entitlements/types").AvailablePlansOutput
-    >;
+    getAvailablePlans: () => Promise<AvailablePlansOutput>;
   };
   billingPortalWorkflow: Pick<
-    import("../../entitlements/logic/entitlements-billing-portal-logic").EntitlementsBillingPortalLogic,
+    EntitlementsBillingPortalLogicInterface,
     "createBillingPortalSession"
   >;
   billingSummaryWorkflow: Pick<
-    import("../../entitlements/logic/entitlements-billing-summary-logic").EntitlementsBillingSummaryLogic,
+    EntitlementsBillingSummaryLogicInterface,
     "getCurrentBillingSummary"
   >;
   checkoutWorkflow: {
     checkout: (
-      ...args: Parameters<
-        import("../../entitlements/logic/entitlements-checkout-logic").EntitlementsCheckoutLogic["checkout"]
-      >
-    ) => Promise<import("../../entitlements/types").CheckoutOutput>;
-    openCheckoutLink: (
-      token: unknown,
-    ) => Promise<import("../../entitlements/types").OpenCheckoutLinkOutput>;
-    getSavedCard: import("../../entitlements/logic/entitlements-checkout-logic").EntitlementsCheckoutLogic["getSavedCard"];
+      ...args: Parameters<EntitlementsCheckoutLogicInterface["checkout"]>
+    ) => Promise<CheckoutOutput>;
+    openCheckoutLink: (token: unknown) => Promise<OpenCheckoutLinkOutput>;
+    getSavedCard: EntitlementsCheckoutLogicInterface["getSavedCard"];
   };
   mobilePurchaseWorkflow: Pick<
-    import("../../entitlements/logic/entitlements-mobile-purchase-logic").EntitlementsMobilePurchaseLogic,
+    EntitlementsMobilePurchaseLogicInterface,
     "restoreIOSPurchase" | "syncMobilePurchase"
   >;
   onboardingOfferWorkflow: {
     getOnboardingOfferDiscountCode: (
       params: Parameters<
-        typeof import("../../entitlements/logic/entitlements-checkout-logic").getOnboardingOfferDiscountCode
+        CheckoutOperations["getOnboardingOfferDiscountCode"]
       >[0],
     ) => string | undefined;
   };
   revenueCatWebhookWorkflow: {
     expectedToken: string;
-    logic: Pick<
-      import("../../entitlements/logic/entitlements-revenue-cat-webhook-logic").EntitlementsRevenueCatWebhookLogic,
-      "process"
-    >;
+    logic: Pick<EntitlementsRevenueCatWebhookLogicInterface, "process">;
   };
   stripeWebhookWorkflow: {
     webhookSecret: string;
-    logic: Pick<
-      import("../../entitlements/logic/entitlements-stripe-webhook-logic").EntitlementsStripeWebhookLogic,
-      "process"
-    >;
+    logic: Pick<EntitlementsStripeWebhookLogicInterface, "process">;
   };
 }

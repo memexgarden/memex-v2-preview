@@ -22,6 +22,7 @@ import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entit
 import type {
   InstagramAnalyzableMedia,
   InstagramMediaPersistenceInput,
+  EnrichInstagramContentInput,
 } from "../types";
 import {
   buildInstagramOutput,
@@ -31,14 +32,6 @@ import {
   toInstagramProfileMetadata,
 } from "../utils/instagram-enrichment-metadata";
 import type { InstagramContentRow } from "../storage/types";
-
-export type EnrichInstagramContentInput = {
-  entity_id?: string;
-  reason?: string;
-  waitForEnrichment?: boolean;
-  skipBilling?: boolean;
-  processingRequestId?: string;
-};
 
 type SaveContent = (input: SaveContentInput) => Promise<SaveContentOutput>;
 

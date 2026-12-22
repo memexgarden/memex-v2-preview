@@ -3,7 +3,7 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
-import type { ProcessPdfEmbeddingsInput } from "../logic/process-pdf-embeddings-logic";
+import type { ProcessPdfEmbeddingsInput } from "../logic/types";
 
 export type { ProcessPdfEmbeddingsInput };
 

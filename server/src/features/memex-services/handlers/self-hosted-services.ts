@@ -8,8 +8,8 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import type { EmbeddingResponse } from "../../open-router/utils/embedding-request";
-import type { MemexServicesCaller } from "../logic/memex-services-logic";
+import type { MemexServicesCaller } from "../types";
+import type { EmbeddingResponse } from "../../open-router/types";
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 

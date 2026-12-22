@@ -10,10 +10,8 @@ import type {
 } from "@app/common/features/search/types";
 import type { Json } from "@app/common/storage/database.types";
 import type { SearchRewriteResult } from "../../open-router/types";
-import {
-  parseJevSearchClassification,
-  type JevSearchClassification,
-} from "../logic/jev-search-query-classification-logic";
+import { parseJevSearchClassification } from "../logic/jev-search-query-classification-logic";
+import type { JevSearchClassification } from "../logic/types";
 
 const PERSISTED_CONTENT_ENTITY_TYPES_BY_LOWERCASE = new Map(
   PERSISTED_CONTENT_ENTITY_TYPES.map((contentType) => [

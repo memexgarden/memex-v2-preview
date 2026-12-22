@@ -10,24 +10,23 @@ import { isMissingOpenRouterConfigError } from "./embedding-failure";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
 import {
-  type SearchRerankModelSelection,
   type SearchRerankDeps,
-  type SearchRerankProfile,
   MAX_RERANK_WINDOW,
   isAiBillingError,
 } from "../logic/search-rerank-logic";
-import type { JevSearchRerankModelSelection } from "../logic/jev-search-rerank-logic";
-import type {
-  SearchChunkMatch,
-  RankingMatchedChunk,
-} from "./search-execution-types";
 import {
   summarizeEntityForChunkAwareRerank,
   summarizeLightweightEntityForRerank,
 } from "./rerank-candidate-summaries";
-
-export type SearchPageRerankModelSelection =
-  SearchRerankModelSelection | JevSearchRerankModelSelection;
+import type {
+  SearchRerankProfile,
+  SearchRerankModelSelection,
+} from "../logic/types";
+import type {
+  RankingMatchedChunk,
+  SearchChunkMatch,
+  SearchPageRerankModelSelection,
+} from "./types";
 
 function isLegacyRerankModelSelection(
   selection: SearchPageRerankModelSelection,

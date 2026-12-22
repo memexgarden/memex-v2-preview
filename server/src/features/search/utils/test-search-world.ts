@@ -1,10 +1,10 @@
 import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
 import { createFakeBackend } from "../../core/live/workflows-test-deps";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchRetrievalInput } from "./search-retrieval-types";
 import { SearchL1Cache } from "./search-l1-cache";
 import { SearchSessionStore } from "./search-session-store";
 import { EMBED_DIMENSIONS } from "./constants";
+import type { SearchRetrievalInput } from "../logic/types";
 
 /** One searchable item. The documents of a world are in ranking order. */
 export type SearchDocument = {

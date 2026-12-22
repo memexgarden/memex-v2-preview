@@ -21,11 +21,13 @@ import {
 import { extractHtmlText } from "../../core/utils/extract-html-text";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
 import {
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
-  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
   uploadOriginalRemoteImage,
   uploadRemoteImageWithRailwayFallback,
 } from "../utils/remote-image-storage";
+import {
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
+} from "../types";
 
 type EnrichWebContentInput = {
   entity_id?: string;

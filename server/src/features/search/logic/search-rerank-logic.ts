@@ -1,6 +1,11 @@
 import { isAiProviderGatewayErrorCode } from "@app/common/features/entitlements/ai-billing";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { SearchRerankCandidateSummary } from "./types";
+import type {
+  SearchRerankCandidateSummary,
+  SearchRerankRequest,
+  SearchRerankProfile,
+  SearchRerankModelSelection,
+} from "./types";
 import { toRerankPromptCandidates } from "../utils/rerank-prompt-candidates";
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/model-selection";
 import {
@@ -14,28 +19,13 @@ import {
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { SearchRerankLogicDeps } from "../utils/search-rerank-helpers";
+import {
+  OPENROUTER_RERANK_MODEL,
+  OPENROUTER_RERANK_FALLBACK_MODEL,
+} from "./types";
 
 export const MAX_RERANK_WINDOW = 100;
 const RERANK_TIMEOUT_MS = 10_000;
-const OPENROUTER_RERANK_MODEL = "qwen/qwen3.7-flash";
-const OPENROUTER_RERANK_FALLBACK_MODEL = "qwen/qwen3.5-flash-02-23";
-
-export type SearchRerankProfile = "default" | "source-discovery";
-
-export type SearchRerankModelSelection =
-  | {
-      source: "provider";
-      model: string;
-      provider: AiRuntimeProvider;
-    }
-  | {
-      source: "openrouter";
-      model:
-        | typeof OPENROUTER_RERANK_MODEL
-        | typeof OPENROUTER_RERANK_FALLBACK_MODEL;
-    };
-
-type SearchRerankRequest = Pick<FunctionHandlerDeps, "request" | "userId">;
 
 export type SearchRerankDeps = SearchRerankRequest & {
   searchWorkflow: Pick<

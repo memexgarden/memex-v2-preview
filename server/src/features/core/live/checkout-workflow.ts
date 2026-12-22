@@ -1,10 +1,10 @@
 import { Effect } from "effect";
-import type { BillingCatalogConfig } from "../../entitlements/utils/billing-catalog";
 import { EntitlementsCheckoutLogic } from "../../entitlements/logic/entitlements-checkout-logic";
 import type { UsersAccountLogic } from "../../users/types";
 import { getEnv } from "../utils/env";
 import type { EntitlementsFunctionWorkflowDeps } from "../handlers/entitlements-workflow-types";
 import type { BackendLogicProps } from "../handlers/types";
+import type { BillingCatalogConfig } from "../../entitlements/types";
 
 export function createCheckoutWorkflow(deps: {
   storage: BackendLogicProps<"entitlements", "stripe">["storage"];

@@ -2,7 +2,6 @@ import { XCredentialStatusLogic } from "~/features/twitter/logic/x-credential-st
 import { ContentBillingLogic } from "~/features/entitlements/logic/content-billing-logic";
 import {
   hasUsageBalanceToStartStep,
-  PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
   resolveBillingUserIdForEntity,
 } from "~/features/entitlements/utils/content-billing";
 import type { ContentBillingWorkflow as ContentBillingMethods } from "~/features/entitlements/types";
@@ -10,6 +9,7 @@ import type {
   BackendLogicProps,
   ContentBillingWorkflow,
 } from "../handlers/types";
+import { PROCESSING_INSUFFICIENT_CREDITS_MESSAGE } from "../../entitlements/types";
 
 export function createContentBillingLogic({
   storage,

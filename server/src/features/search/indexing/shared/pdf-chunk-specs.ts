@@ -1,6 +1,6 @@
 import { resolvePdfImageSelectorContentIdFromSourceRef } from "~/features/core/utils/image-url";
 import { buildPdfDocumentChunks } from "./build-pdf-document-chunks";
-import type { SelectorChunkSpec } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import {
   normalizeChunkText,
   buildTextSelectorChunkSeeds,

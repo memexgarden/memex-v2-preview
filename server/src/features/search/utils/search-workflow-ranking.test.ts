@@ -1,7 +1,7 @@
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SearchFlowInput } from "./search-request-types";
+import type { SearchFlowInput } from "../logic/types";
 import { applyLexicalTermCoverageBoostWithDiagnostic } from "./lexical-coverage-boost";
 import {
   rerankSearchResultPage,

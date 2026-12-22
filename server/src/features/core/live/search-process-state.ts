@@ -4,9 +4,12 @@ import {
   parseIdleSleepMinutes,
 } from "@app/common/utils/runtime-idle-sleep";
 import { LibraryInvalidationListener } from "~/features/search/utils/library-invalidation-listener";
+import type { LibraryInvalidationListenerInterface } from "../../search/utils/types";
 import { PostgresLibraryInvalidationService } from "~/features/search/services/postgres-library-invalidation-service";
 import { SearchL1Cache } from "~/features/search/utils/search-l1-cache";
+import type { SearchL1CacheInterface } from "../../search/utils/types";
 import { SearchSessionStore } from "~/features/search/utils/search-session-store";
+import type { SearchSessionStoreInterface } from "../../search/utils/types";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import type { FunctionHandlerDeps } from "../handlers/types";
 
@@ -14,7 +17,7 @@ import type { FunctionHandlerDeps } from "../handlers/types";
 const libraryInvalidationSlot = Symbol.for("memex.libraryInvalidationListener");
 
 const processGlobal = globalThis as typeof globalThis & {
-  [libraryInvalidationSlot]?: LibraryInvalidationListener;
+  [libraryInvalidationSlot]?: LibraryInvalidationListenerInterface;
 };
 
 function createLibraryInvalidationListener({
@@ -23,7 +26,7 @@ function createLibraryInvalidationListener({
 }: {
   sentry: FunctionHandlerDeps["services"]["backendSentry"];
   search: FunctionHandlerDeps["storage"]["search"];
-}): LibraryInvalidationListener {
+}): LibraryInvalidationListenerInterface {
   const url = getEnv("MEMEX_DIRECT_DATABASE_URL");
   return new LibraryInvalidationListener({
     sentry,
@@ -38,7 +41,7 @@ function createLibraryInvalidationListener({
 
 export function getSharedLibraryInvalidationListener(
   input: Parameters<typeof createLibraryInvalidationListener>[0],
-): LibraryInvalidationListener {
+): LibraryInvalidationListenerInterface {
   return (processGlobal[libraryInvalidationSlot] ??=
     createLibraryInvalidationListener(input));
 }
@@ -46,7 +49,7 @@ export function getSharedLibraryInvalidationListener(
 const searchSessionStoreSlot = Symbol.for("memex.searchSessionStore");
 
 const shared = globalThis as typeof globalThis & {
-  [searchSessionStoreSlot]?: SearchSessionStore;
+  [searchSessionStoreSlot]?: SearchSessionStoreInterface;
 };
 
 function readSearchSessionMaxBytes(): number {
@@ -57,7 +60,7 @@ function readSearchSessionMaxBytes(): number {
   return bytes;
 }
 
-export function getSharedSearchSessionStore(): SearchSessionStore {
+export function getSharedSearchSessionStore(): SearchSessionStoreInterface {
   return (shared[searchSessionStoreSlot] ??= new SearchSessionStore(
     readSearchSessionMaxBytes(),
   ));
@@ -76,10 +79,10 @@ function positiveIntegerSetting(name: string, defaultValue: number): number {
 const searchCacheSlot = Symbol.for("memex.searchL1Cache");
 
 const sharedSearchCache = globalThis as typeof globalThis & {
-  [searchCacheSlot]?: SearchL1Cache;
+  [searchCacheSlot]?: SearchL1CacheInterface;
 };
 
-export function getSharedSearchL1Cache(): SearchL1Cache {
+export function getSharedSearchL1Cache(): SearchL1CacheInterface {
   return (sharedSearchCache[searchCacheSlot] ??= new SearchL1Cache({
     ttl: positiveIntegerSetting("MEMEX_SEARCH_L1_TTL_MS", 24 * 60 * 60 * 1000),
     embeddingMaxEntries: positiveIntegerSetting(

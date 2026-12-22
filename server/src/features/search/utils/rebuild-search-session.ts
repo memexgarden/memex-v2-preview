@@ -1,11 +1,8 @@
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { SearchRetrievalTiming } from "./search-retrieval-types";
-import type { SearchFlowInput } from "./search-request-types";
 import { rankedContentIdsByResultId } from "./search-result-entities";
 import { prepareLexicalSearchRequest } from "./prepare-search-request";
-import type { SearchSessionSnapshotPayloadV2 } from "./search-session-types";
 import {
   canSearchReturnRankingOnly,
   executePreparedSearch,
@@ -23,6 +20,8 @@ import {
   hasSearchSessionNarrowingFilters,
   prepareSearchSessionFilters,
 } from "./search-session-view";
+import type { SearchRetrievalTiming, SearchFlowInput } from "../logic/types";
+import type { SearchSessionSnapshotPayloadV2 } from "./types";
 
 /** Ranks the result list of a session again after the store lost it. */
 export async function rebuildSearchSessionPayload({

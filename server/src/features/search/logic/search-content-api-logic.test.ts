@@ -6,10 +6,8 @@ import {
   type SearchDocument,
   TEST_USER,
 } from "../utils/test-search-world";
-import {
-  SearchContentApiLogic,
-  type SearchContentApiInput,
-} from "./search-content-api-logic";
+import { SearchContentApiLogic } from "./search-content-api-logic";
+import type { SearchContentApiInput } from "./types";
 
 type Entity = { id: string; type: string } & Record<string, unknown>;
 type Options = NonNullable<Parameters<typeof createSearchWorld>[0]> & {

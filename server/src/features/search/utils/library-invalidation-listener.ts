@@ -4,20 +4,11 @@ import type {
 } from "../services/types";
 import type { BackendServicesModules } from "../../core/types";
 import type { SearchStorageInterface } from "../storage/types";
-
-type LibraryInvalidation =
-  | { kind: "library"; userId: string; version: number }
-  | { kind: "tags"; userId: string; contentId?: string }
-  | { kind: "view_access"; viewId: string; userId?: string };
-
-export type ListenerStatus =
-  "unconfigured" | "connecting" | "connected" | "disconnected";
-
-export type InvalidationSubscriber = {
-  // Both callbacks must complete their cache changes synchronously.
-  onInvalidation(event: LibraryInvalidation): void;
-  onDisconnectFlush(): void;
-};
+import type {
+  LibraryInvalidationListenerStatus,
+  LibraryInvalidation,
+  LibraryInvalidationSubscriber,
+} from "./types";
 
 type Reporter = Pick<
   BackendServicesModules["backendSentry"],
@@ -61,8 +52,8 @@ const LISTENER_IDLE_SLEEP_TIMEOUT_MS = 30_000;
 
 export class LibraryInvalidationListener {
   readonly configured: boolean;
-  private state: ListenerStatus;
-  private readonly subscribers = new Set<InvalidationSubscriber>();
+  private state: LibraryInvalidationListenerStatus;
+  private readonly subscribers = new Set<LibraryInvalidationSubscriber>();
   private connection?: Connection;
   private closing: Promise<void> = Promise.resolve();
   private retry?: ReturnType<typeof setTimeout>;
@@ -87,7 +78,7 @@ export class LibraryInvalidationListener {
     this.state = this.configured ? "disconnected" : "unconfigured";
   }
 
-  get status(): ListenerStatus {
+  get status(): LibraryInvalidationListenerStatus {
     return this.state;
   }
 
@@ -141,7 +132,7 @@ export class LibraryInvalidationListener {
     this.startConnection();
   }
 
-  subscribe(subscriber: InvalidationSubscriber): () => void {
+  subscribe(subscriber: LibraryInvalidationSubscriber): () => void {
     if (this.stopped)
       throw new Error("Library invalidation listener has shut down");
     this.subscribers.add(subscriber);

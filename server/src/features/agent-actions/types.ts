@@ -6,7 +6,9 @@ import type {
 import type {
   ChatThreadEntity,
   ContentEntity,
+  TagEntity,
 } from "@app/common/features/page-interactions/types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 /** The output of the action tags.ensure_on_contents. */
 export interface EnsureTagOnContentsResult {
@@ -59,3 +61,10 @@ export interface AgentRuntimeActionsLogicInterface {
   listThreadReferences(threadId: string): Promise<ContentEntity[]>;
   deleteThread(threadId: string): Promise<{ deleted: boolean }>;
 }
+
+export type AgentTagOperations = {
+  listAvailableTags: (
+    input: Record<string, unknown>,
+    deps: FunctionHandlerDeps,
+  ) => Promise<{ tags: TagEntity[]; tagNames: string[] }>;
+};

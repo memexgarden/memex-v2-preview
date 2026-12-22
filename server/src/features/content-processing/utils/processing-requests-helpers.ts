@@ -1,5 +1,4 @@
 import type { CommonJson } from "@app/common/storage/database-client-types";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingStageAttemptsColumn,
@@ -13,12 +12,6 @@ export type StageColumns = {
   finishedAt: keyof ContentProcessingRequestUpdate;
 };
 
-export type ContentProcessingStage =
-  "fetch" | "enrichment" | "indexing" | "auto_tagging";
-
-export type ContentProcessingOverallStatus =
-  "queued" | "running" | "completed" | "failed";
-
 export function toCommonJson(value: unknown): CommonJson {
   return value as CommonJson;
 }
@@ -26,7 +19,3 @@ export function toCommonJson(value: unknown): CommonJson {
 export function nowIso(): string {
   return new Date().toISOString();
 }
-
-export type ContentProcessingStorageDeps = {
-  storage: Pick<FunctionHandlerDeps["storage"], "contentProcessing">;
-};

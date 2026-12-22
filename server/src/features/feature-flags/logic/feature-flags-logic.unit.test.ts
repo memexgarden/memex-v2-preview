@@ -4,8 +4,8 @@ import {
   FeatureFlagsLogic,
   isFeatureEnabledForUser,
   requireFeatureForUser,
-  type FeatureFlagsLogicDeps,
 } from "./feature-flags-logic";
+import type { FeatureFlagsLogicDeps } from "../types";
 
 const BETA_FLAG = "beta-flag";
 const ADMIN_FLAG = "admin-flag";

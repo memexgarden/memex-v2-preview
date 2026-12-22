@@ -9,12 +9,12 @@ import type { QueuedMediaTranscription } from "./queue-save-content-media-transc
 import type {
   ContentEntity,
   FunctionHandlerDeps,
-  SaveContentInputInternal,
   SavedContentEntity,
 } from "./save-content-entity-shared";
 import { scheduleAutoTagContentInvocation } from "./schedule-auto-tag-content-invocation";
 import type { SaveContentAutoTagging } from "./start-save-content-auto-tagging";
 import { autoTagSavedContent } from "./start-save-content-auto-tagging";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export type FinalizeSaveContentParams = {
   payload: SaveContentInputInternal;

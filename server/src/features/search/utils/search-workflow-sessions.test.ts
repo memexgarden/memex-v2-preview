@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SearchFlowInput } from "./search-request-types";
+import type { SearchFlowInput } from "../logic/types";
 import { runSearchFlow } from "./search-workflow";
 import {
   contentIdOf,

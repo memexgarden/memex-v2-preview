@@ -3,10 +3,13 @@ import { combineSignals } from "@app/common/features/cancellation/combine-signal
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import type { SearchRewriteResult } from "../../open-router/types";
 import type { TypeSafeQuestion } from "../../typesafe/services/types";
 
-import type { JevBillingContext, JevSearchDeps } from "./types";
+import type {
+  JevBillingContext,
+  JevSearchDeps,
+  JevSearchClassification,
+} from "./types";
 
 type ChoiceQuestion = Extract<TypeSafeQuestion, { type: "choice" }>;
 type ChoiceAnswer = {
@@ -77,20 +80,6 @@ const MEDIA_KIND_CRITERIA: Record<MediaKind, string> = {
 
 export const SEARCH_JEV_CLASSIFICATION_VERSION = "search-jev-classification-v5";
 const JEV_CLASSIFICATION_TIMEOUT_MS = 3_000;
-
-export type JevSearchClassification = Pick<
-  SearchRewriteResult,
-  "queryIntent" | "detectedContentTypes" | "mediaIntent"
-> & {
-  probabilities: {
-    queryIntent: Record<string, number>;
-    platform: Record<string, number>;
-    mediaKind: Record<string, number>;
-    contentTypes: Record<string, number>;
-  };
-  model: string;
-  source?: "openrouter" | "typesafe";
-};
 
 type ContentType = (typeof CONTENT_TYPES)[number];
 

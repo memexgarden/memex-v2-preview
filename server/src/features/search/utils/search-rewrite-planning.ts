@@ -12,8 +12,6 @@ import type {
 } from "../../open-router/types";
 import type { ResolvedSearchRewriteDecision } from "./search-rewrite-decision";
 import { isAiBillingError } from "../logic/search-rerank-logic";
-import type { JevSearchClassification } from "../logic/jev-search-query-classification-logic";
-import type { SearchRewriteMetadata } from "./search-request-types";
 import { getSearchRewritePipelineVersions } from "./search-configuration";
 import type {
   SearchRewriteCacheContext,
@@ -23,6 +21,10 @@ import {
   createDeterministicSearchRewrite,
   applyRewriteIntentHeuristics,
 } from "./search-rewrite-intent";
+import type {
+  JevSearchClassification,
+  SearchRewriteMetadata,
+} from "../logic/types";
 
 type SearchRewritePlanningResult = {
   rewriteResult: SearchRewriteResult;

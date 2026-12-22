@@ -1,11 +1,11 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   generateUUID,
-  type SaveContentInputInternal,
   type TagEntity,
 } from "../utils/save-content-entity-shared";
 import { sanitizeTagIds } from "../utils/sanitize-tag-ids";
 import { sanitizeTagNames } from "../utils/sanitize-tag-names";
+import type { SaveContentInputInternal } from "./types";
 
 export class SaveTagsLogic {
   constructor(

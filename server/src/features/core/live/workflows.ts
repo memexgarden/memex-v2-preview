@@ -26,7 +26,6 @@ import { readContentEnrichmentTiming } from "../../content-enrichment/utils/read
 import {
   buildAvailablePlans,
   parseStripePriceIds,
-  type StripePriceIds,
 } from "~/features/entitlements/utils/billing-catalog";
 import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
@@ -137,6 +136,7 @@ import {
 } from "./create-account-billing-workflows";
 import { createBookEnrichmentWorkflow } from "./create-book-enrichment-workflow";
 import type { ImagesStorageInterface } from "../../images/storage/types";
+import type { StripePriceIds } from "../../entitlements/types";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 

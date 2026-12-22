@@ -37,9 +37,11 @@ import { formatYoutubeTranscript } from "../utils/youtube-transcript-format";
 import {
   readYoutubeCoreMetadataForSave,
   readYoutubeVideoMetadata,
-  type YoutubeVideoMetadataOptions,
 } from "../utils/youtube-video-metadata";
-import type { YoutubeTranscriptDataDeps } from "../utils/youtube-transcript-data-helpers";
+import type {
+  YoutubeTranscriptDataDeps,
+  YoutubeVideoMetadataOptions,
+} from "../types";
 
 export class YoutubeTranscriptDataLogic extends Logic<
   YoutubeTranscriptDataDeps,

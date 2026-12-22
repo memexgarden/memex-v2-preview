@@ -3,10 +3,7 @@ import { MemexV1WebHtmlFallbackLogic } from "~/features/page-interactions/logic/
 import { ReferencedContentSaveLogic } from "~/features/page-interactions/logic/referenced-content-save-logic";
 import { SaveEnrichmentLogic } from "~/features/page-interactions/logic/save-enrichment-logic";
 import { invokeEnrichContentFunction } from "~/features/page-interactions/utils/invoke-enrich-content-function";
-import {
-  SaveContentBatchLogic,
-  type SaveBatchProcessingOperations,
-} from "~/features/page-interactions/logic/save-content-batch-logic";
+import { SaveContentBatchLogic } from "~/features/page-interactions/logic/save-content-batch-logic";
 import { AnnotationSaveLogic } from "~/features/page-interactions/logic/annotation-save-logic";
 import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic";
 import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved-content-media-logic";
@@ -14,6 +11,7 @@ import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/type
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
 import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
+import type { SaveBatchProcessingOperations } from "../../page-interactions/logic/types";
 
 type ContentSaveWorkflow = Pick<
   PageInteractionsRuntimeWorkflow,

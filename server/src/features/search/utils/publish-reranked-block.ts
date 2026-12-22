@@ -2,19 +2,19 @@ import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import { isPersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import type { SearchQualityWarning } from "@app/common/features/cloud-functions/services/types";
 import type {
-  MemorySearchSession,
   SearchSessionRankedList,
-  SearchSessionStore,
   SearchSessionWriter,
 } from "./search-session-store";
+import type { SearchSessionStoreInterface } from "./types";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { rerankSearchResultPage } from "./rerank-search-page";
+import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
+import type { selectSearchPageCandidates } from "./select-search-page-candidates";
 import {
   SEARCH_SESSION_PAYLOAD_V2,
   type SearchSessionSnapshotPayloadV2,
-} from "./search-session-types";
-import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
-import type { selectSearchPageCandidates } from "./select-search-page-candidates";
+  type MemorySearchSession,
+} from "./types";
 
 /** Stores a reranked candidate block in the session that later pages read. */
 export function publishRerankedBlock({
@@ -39,7 +39,7 @@ export function publishRerankedBlock({
     | "candidateBlockStart"
     | "candidateBlockEnd"
   >;
-  searchSessionStore: SearchSessionStore;
+  searchSessionStore: SearchSessionStoreInterface;
   rerankSessionKey: string;
   writer: SearchSessionWriter;
   baseline: string | undefined;

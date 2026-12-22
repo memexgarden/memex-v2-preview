@@ -27,12 +27,12 @@ import {
   buildSearchServerTiming,
   type SearchServerRequest,
 } from "./search-server-timing";
-import type { StreamSearchInput } from "../logic/stream-search-logic";
 import type {
   PgAuthContext,
   DirectLexicalSearchArgs,
   DirectLibraryBrowsePageArgs,
 } from "../types";
+import type { StreamSearchInput } from "../logic/types";
 
 const EMPTY_CONTENT_ENTITY_FILTER_SENTINEL =
   "00000000-0000-0000-0000-000000000000";

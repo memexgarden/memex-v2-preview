@@ -7,9 +7,6 @@ import {
 import { serializeCompactTagEntity } from "@app/common/features/page-interactions";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import type {
-  SearchContentLlmReadyOutput,
-  SearchContentLightweightOutput,
-  SearchContentResponseMode,
   SearchContentRawOutput,
   SearchIncludeNotesOption,
   SearchResultEntity,
@@ -22,7 +19,6 @@ import type {
   SearchLogicDeps,
   SearchRequest,
 } from "../../core/handlers/types";
-import type { SearchContentInput } from "../utils/search-request-types";
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "../utils/search-usage-balance";
 import { normalizeSearchError, runSearchFlow } from "../utils/search-workflow";
 import { buildLlmReadySearchOutput } from "../utils/build-llm-search-output";
@@ -37,21 +33,7 @@ import {
   attachEntityMetadata,
   attachRelatedContent,
 } from "../utils/search-result-related-content";
-
-export type SearchContentApiInput = SearchContentInput & {
-  raw?: boolean;
-  responseMode?: SearchContentResponseMode;
-  enableRerank?: boolean;
-  rerankWindow?: number;
-  includeTags?: boolean;
-  includeNotes?: SearchIncludeNotesOption;
-  debugSearchRetrieval?: boolean;
-};
-
-export type SearchContentApiOutput =
-  | SearchContentRawOutput
-  | SearchContentLlmReadyOutput
-  | SearchContentLightweightOutput;
+import type { SearchContentApiInput, SearchContentApiOutput } from "./types";
 
 function resolveResponseMode(
   payload: SearchContentApiInput,
