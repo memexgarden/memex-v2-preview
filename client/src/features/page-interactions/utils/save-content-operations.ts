@@ -79,9 +79,10 @@ export async function saveContentEntity(
   const accessToken =
     expectedUserId === undefined
       ? owner?.accessToken
-      : await requireCurrentAccountAccessToken(
-          ctx.deps.services.auth,
-          expectedUserId,
+      : requireCurrentAccountAccessToken(
+          await ctx.deps.services.auth.getCurrentSession({
+            userId: expectedUserId,
+          }),
         );
   let result: SaveContentOutput;
   try {

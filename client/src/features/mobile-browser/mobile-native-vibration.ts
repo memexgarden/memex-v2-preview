@@ -1,7 +1,8 @@
 import {
-  createMobileVibrationRequestMessage,
+  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
   type MobileVibrationPattern,
-} from "@/features/mobile-browser/ui/mobile-browser-messages";
+  type MobileVibrationRequestMessage,
+} from "@app/common/features/mobile-browser/services/types";
 
 interface ReactNativeWebViewBridge {
   postMessage(message: string): void;
@@ -28,7 +29,10 @@ export function requestMobileNativeVibration(
     return;
   }
 
-  const payload = JSON.stringify(createMobileVibrationRequestMessage(pattern));
+  const message: MobileVibrationRequestMessage = {
+    type: MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
+    pattern,
+  };
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- React Native WebView bridge postMessage takes one string argument with no targetOrigin
-  bridge.postMessage(payload);
+  bridge.postMessage(JSON.stringify(message));
 }

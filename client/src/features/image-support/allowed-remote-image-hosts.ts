@@ -1,16 +1,13 @@
 import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
 import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  type GlobalWithMemexWebRuntimeConfig,
-  MEMEX_RUNTIME_CONFIG_GLOBAL,
-} from "@app/common/features/self-hosting/types";
+  getMemexWebRuntimeConfig,
+  PRODUCTION_MEMEX_PUBLIC_ORIGIN,
+} from "@/setup/api-url";
 
 function getRuntimeControlledOrigins(): Set<string> {
-  const config = (globalThis as GlobalWithMemexWebRuntimeConfig)[
-    MEMEX_RUNTIME_CONFIG_GLOBAL
-  ];
+  const config = getMemexWebRuntimeConfig();
   const origins = new Set<string>([
-    resolveMemexPublicEndpoints(HOSTED_MEMEX_PUBLIC_ORIGIN).publicOrigin,
+    resolveMemexPublicEndpoints(PRODUCTION_MEMEX_PUBLIC_ORIGIN).publicOrigin,
   ]);
   for (const value of [
     config?.publicOrigin,

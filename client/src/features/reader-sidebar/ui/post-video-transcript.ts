@@ -9,7 +9,7 @@ import { hasSocialPostVideoAwaitingTranscript } from "@app/common/features/page-
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
 import type { ReaderSidebarContent } from "../types";
-import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/video-metadata";
+import { findCurrentTweetVideoElement } from "@/features/media-transcription/utils/current-tweet-video";
 import { findCurrentSocialPostVideoElement } from "@/features/media-transcription/utils/social-post-video";
 import { getTweetIdFromUrl } from "@app/common/utils/url-utils/twitter-url";
 import {
