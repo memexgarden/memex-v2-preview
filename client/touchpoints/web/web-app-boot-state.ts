@@ -5,10 +5,7 @@ import {
   isDashboardRootTarget,
 } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
-import {
-  buildAuthPath,
-  buildAuthRedirectPath,
-} from "@/features/auth/utils/post-auth-path";
+import { buildAuthPath, buildAuthRedirectPath } from "@/features/auth/types";
 import { isKindleImportAuthIntent } from "@/features/kindle-import/auth-intent";
 import { normalizeTwitterBotDashboardTid } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";

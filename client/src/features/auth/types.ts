@@ -1,3 +1,4 @@
+import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/query-params";
 import type { MemexAuthTokens } from "@app/common/features/auth";
 
 export type McpAppConnection = {
@@ -64,4 +65,36 @@ export function buildXLinkAuthRelayUrl(
   relayUrl.searchParams.set("mode", "auth");
   relayUrl.searchParams.set("requestId", requestId);
   return relayUrl.toString();
+}
+
+export const AUTH_PATH = "/auth";
+export const NEXT_PATH_PARAM = "next";
+export const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
+const ONBOARDING_OFFER_CHECKOUT_VALUE = "onboarding";
+
+export function buildAuthPath(search?: string): string {
+  const params = new URLSearchParams(search ?? "");
+  const nextSearch = params.toString();
+  return `${AUTH_PATH}${nextSearch ? `?${nextSearch}` : ""}`;
+}
+export function buildAuthRedirectPath(params: {
+  pathname: string;
+  search?: string;
+  checkoutVariantId?: string;
+  applyOnboardingOfferDiscount?: boolean;
+}): string {
+  const nextParams = new URLSearchParams(params.search ?? "");
+  if (params.checkoutVariantId) {
+    nextParams.set(PENDING_CHECKOUT_VARIANT_PARAM, params.checkoutVariantId);
+  }
+  if (params.applyOnboardingOfferDiscount) {
+    nextParams.set(
+      PENDING_CHECKOUT_OFFER_PARAM,
+      ONBOARDING_OFFER_CHECKOUT_VALUE,
+    );
+  }
+  const nextPath = `${params.pathname}${nextParams.toString() ? `?${nextParams.toString()}` : ""}`;
+  const authParams = new URLSearchParams();
+  authParams.set(NEXT_PATH_PARAM, nextPath);
+  return `${AUTH_PATH}?${authParams.toString()}`;
 }

@@ -1,5 +1,5 @@
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import { buildAuthRedirectPath } from "@/features/auth/utils/post-auth-path";
+import { buildAuthRedirectPath } from "@/features/auth/types";
 import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 

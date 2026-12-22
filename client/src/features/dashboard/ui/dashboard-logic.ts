@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { DashboardRoute, ExtUIContextType } from "@/ui-scripts/types";
 import type { DashboardViewType } from "../utils/get-dashboard-view-state";
-import { buildAuthPath } from "@/features/auth/utils/post-auth-path";
+import { buildAuthPath } from "@/features/auth/types";
 import type { NotesListSourceContext } from "@/features/notes-list/types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import { getRootContentEntityIdForNotesOpen } from "../utils/notes-root-content-entity";
