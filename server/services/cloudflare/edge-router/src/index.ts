@@ -15,11 +15,9 @@ import {
   resolvePublicGatewayRoute,
 } from "@app/common/features/self-hosting/public-gateway-routes";
 import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/runtime-config";
+import { setClientLocationHeaders } from "./features/edge-router/utils/client-location-headers";
 import { withStoredAssetHeaders } from "./features/edge-router/utils/stored-asset-headers";
-import {
-  isUpstreamTimeoutError,
-  resolveUpstreamTimeoutMs,
-} from "./features/edge-router/utils/upstream-timeout";
+import { isUpstreamTimeoutError } from "./features/edge-router/utils/upstream-timeout";
 import { checkCoreServicesHealth } from "./health-monitor";
 import { createHealthMonitorHttpService } from "./features/core/live/create-health-monitor-http-service";
 import { answerLegacyApiRequest, upgradeLegacyApiRequest } from "./legacy-api";
@@ -140,25 +138,62 @@ const createDiscoveryResponse = (env: Env): Response => {
   });
 };
 
-// The client's country and continent for search performance telemetry; no
-// city or IP. The database trusts these headers, so a value the client sent
-// is never forwarded.
-const CLIENT_COUNTRY_HEADER = "x-memex-client-country";
-const CLIENT_CONTINENT_HEADER = "x-memex-client-continent";
+const UPSTREAM_TIMEOUT_AUTH_MS = 10_000;
+const UPSTREAM_TIMEOUT_STANDARD_MS = 30_000;
+const UPSTREAM_TIMEOUT_LONG_RUNNING_MS = 120_000;
 
-const setClientLocationHeaders = (request: Request, headers: Headers): void => {
-  headers.delete(CLIENT_COUNTRY_HEADER);
-  headers.delete(CLIENT_CONTINENT_HEADER);
-  const cf = "cf" in request ? request.cf : undefined;
-  if (cf == null || typeof cf !== "object") {
-    return;
+const isWebSocketUpgradeRequest = (request: Request): boolean =>
+  request.headers.get("upgrade")?.toLowerCase() === "websocket";
+
+const resolveUpstreamTimeoutMs = (
+  request: Request,
+  env: Env,
+  upstreamPath: string,
+  upstreamOrigin: string,
+  incomingPathname: string,
+): number | undefined => {
+  if (isWebSocketUpgradeRequest(request)) {
+    return undefined;
   }
-  if ("country" in cf && typeof cf.country === "string" && cf.country) {
-    headers.set(CLIENT_COUNTRY_HEADER, cf.country);
+  if (
+    isPublicGatewayPathAtOrBelow(
+      upstreamPath,
+      MEMEX_PUBLIC_ENDPOINT_PATHS.authApi,
+    )
+  ) {
+    return UPSTREAM_TIMEOUT_AUTH_MS;
   }
-  if ("continent" in cf && typeof cf.continent === "string" && cf.continent) {
-    headers.set(CLIENT_CONTINENT_HEADER, cf.continent);
+  if (
+    isPublicGatewayPathAtOrBelow(
+      upstreamPath,
+      MEMEX_PUBLIC_ENDPOINT_PATHS.rest,
+    ) ||
+    isPublicGatewayPathAtOrBelow(
+      upstreamPath,
+      MEMEX_PUBLIC_ENDPOINT_PATHS.storage,
+    ) ||
+    isPublicGatewayPathAtOrBelow(
+      incomingPathname,
+      MEMEX_PUBLIC_ENDPOINT_PATHS.media,
+    )
+  ) {
+    return UPSTREAM_TIMEOUT_STANDARD_MS;
   }
+  if (
+    isPublicGatewayPathAtOrBelow(
+      upstreamPath,
+      MEMEX_PUBLIC_ENDPOINT_PATHS.functions,
+    ) ||
+    isPublicGatewayPathAtOrBelow(
+      upstreamPath,
+      MEMEX_PUBLIC_ENDPOINT_PATHS.realtime,
+    ) ||
+    upstreamOrigin === env.TRANSCRIPTION_ORIGIN ||
+    upstreamOrigin === env.PROVIDER_RUNTIME_ORIGIN
+  ) {
+    return UPSTREAM_TIMEOUT_LONG_RUNNING_MS;
+  }
+  return UPSTREAM_TIMEOUT_STANDARD_MS;
 };
 
 const proxyRequest = async (

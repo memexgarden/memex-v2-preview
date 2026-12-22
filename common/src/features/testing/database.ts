@@ -6,7 +6,7 @@ import {
   isMissingTableError,
   pruneUnreferencedSharedContentEntities,
   splitIntoBatches,
-} from "./utils/test-content-cleanup";
+} from "./utils/content-cleanup";
 
 export interface MemexTestOptions {
   skipDataWipe?: boolean;
