@@ -1,7 +1,11 @@
+import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  /** The run signal that `summaryRequest` belongs to. */
+  summaryRequestOwner: AbortSignal;
+  summaryRequest: LatestRequest;
   containerElementBinding: {
     ref: { current: HTMLDivElement | null };
     isSurfaceActive: boolean | undefined;
@@ -15,8 +19,12 @@ export interface SearchLogicRuntime {
   hasAnnotationHydrationError: boolean;
 }
 
-export function createSearchLogicRuntime(): SearchLogicRuntime {
+export function createSearchLogicRuntime(
+  signal: AbortSignal,
+): SearchLogicRuntime {
   return {
+    summaryRequestOwner: signal,
+    summaryRequest: new LatestRequest(signal),
     containerElementBinding: null,
     observedContainerElement: null,
     unobserveContainerResize: null,

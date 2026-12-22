@@ -254,6 +254,7 @@ import { createSearchEventStreams } from "./search-event-streams";
 import { createSearchLogicRuntime } from "./search-logic-runtime";
 import { createSearchDashboardPersistence } from "./search-dashboard-persistence";
 import { createSearchContainerWidth } from "./search-container-width";
+import { createSearchViewSettings } from "./search-view-settings";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -293,7 +294,7 @@ export class SearchLogic extends Logic<
         });
     },
   });
-  private readonly runtime = createSearchLogicRuntime();
+  private readonly runtime = createSearchLogicRuntime(this.signal);
   private readonly core: SearchLogicCore = {
     deps: this.deps,
     events: this.events,
@@ -330,6 +331,15 @@ export class SearchLogic extends Logic<
     ...this.core,
     runtime: this.runtime,
     setViewMode: (...args) => this.setViewMode(...args),
+  });
+  private readonly view = createSearchViewSettings({
+    ...this.core,
+    runtime: this.runtime,
+    handleSelectSummary: (...args) => this.handleSelectSummary(...args),
+    handleSelect: (...args) => this.handleSelect(...args),
+    applySearchFilterUpdates: (...args) =>
+      this.applySearchFilterUpdates(...args),
+    persist: () => this.persist,
   });
   private inputsReady = false;
   private pendingScopeRefresh = false;
@@ -549,7 +559,7 @@ export class SearchLogic extends Logic<
         previousUserId = nextUserId;
         previousHasAuthSession = nextHasAuthSession;
         if (userChanged) {
-          this.summaryRequest.cancel();
+          this.runtime.summaryRequest.cancel();
           if (this.state.selectSummaryState === "running") {
             this.setState({
               selectSummaryState: "pristine",
@@ -1959,9 +1969,9 @@ export class SearchLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     const signal = this.signal;
-    if (this.summaryRequestOwner !== signal) {
-      this.summaryRequestOwner = signal;
-      this.summaryRequest = new LatestRequest(signal);
+    if (this.runtime.summaryRequestOwner !== signal) {
+      this.runtime.summaryRequestOwner = signal;
+      this.runtime.summaryRequest = new LatestRequest(signal);
       this.setState({
         savingVisitedSharedResourceId: null,
         deletingVisitedSharedResourceId: null,
@@ -3139,8 +3149,6 @@ export class SearchLogic extends Logic<
     this.setState({ dragSelection: selection });
   }
   private libraryBrowseCursor?: string;
-  private summaryRequestOwner = this.signal;
-  private summaryRequest = new LatestRequest(this.summaryRequestOwner);
   private pendingFailedUrlInboxLoad: Promise<void> = Promise.resolve();
   private pendingMobileShareRead: Promise<void> = Promise.resolve();
   private pendingMobileShareRemoval: Promise<void> = Promise.resolve();
@@ -3353,42 +3361,9 @@ export class SearchLogic extends Logic<
   saveVisitedSharedLinkAlias = this.share.saveVisitedSharedLinkAlias;
   deleteVisitedSharedSearchLink = this.share.deleteVisitedSharedSearchLink;
   claimTwitterAccount = this.share.claimTwitterAccount;
-
-  setSelectedReferenceMode = (selectedReferenceMode: "chunk" | "summary") => {
-    if (this.state.selectedReferenceMode === selectedReferenceMode) {
-      return;
-    }
-
-    this.summaryRequest.cancel();
-    this.setState({
-      selectedReferenceMode,
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-    });
-  };
-
-  toggleResultPreviewMode = () => {
-    this.setState({
-      resultPreviewMode:
-        this.state.resultPreviewMode === "chunks"
-          ? "original-content"
-          : "chunks",
-    });
-  };
-
-  selectResultEntity = async (entity: SearchResultEntity) => {
-    if (this.state.selectedReferenceMode === "summary") {
-      await this.handleSelectSummary(entity);
-      return;
-    }
-
-    this.summaryRequest.cancel();
-    this.setState({
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-    });
-    this.handleSelect(entity);
-  };
+  setSelectedReferenceMode = this.view.setSelectedReferenceMode;
+  toggleResultPreviewMode = this.view.toggleResultPreviewMode;
+  selectResultEntity = this.view.selectResultEntity;
   setContainerWidth = this.container.setContainerWidth;
   setObservedContainerElement = this.container.setObservedContainerElement;
 
@@ -6009,114 +5984,12 @@ export class SearchLogic extends Logic<
         : "overlay",
     );
   };
-
-  setSortBy = async (sortBy?: "date-asc" | "date-desc") => {
-    if (this.state.isSharedSortLocked) {
-      return;
-    }
-
-    await this.applySearchFilterUpdates({ sortBy });
-  };
-
-  setViewMode = (viewMode: "list" | "grid") => {
-    if (this.state.viewMode === viewMode) {
-      return;
-    }
-    this.setState({ viewMode });
-    if (
-      this.currentInputs.displayContext === "dashboard" &&
-      this.currentInputs.persistDashboardViewMode !== false
-    ) {
-      void this.deps.bgModules.dashboard
-        .persistStateCachePatch({
-          search: {
-            viewMode,
-          },
-        })
-        .catch(this.persist.reportDashboardPreferenceSaveFailure);
-    }
-    if (this.persist.shouldPersistDashboardResultViewMode()) {
-      void this.deps.bgModules.dashboard
-        .setPersistedValue(DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY, viewMode)
-        .catch(this.persist.reportDashboardPreferenceSaveFailure);
-    }
-    this.events.emitDetached({ type: "stateChanged", state: this.state });
-    this.currentInputs.events.emitDetached({
-      type: "searchViewModeChanged",
-      viewMode,
-    });
-  };
-
-  setGridMaxColumnCount = (gridMaxColumnCount: number) => {
-    const nextGridMaxColumnCount =
-      clampSearchResultsGridColumnCount(gridMaxColumnCount);
-
-    if (this.state.viewMode !== "grid") {
-      this.setViewMode("grid");
-    }
-
-    if (this.state.gridMaxColumnCount === nextGridMaxColumnCount) {
-      return;
-    }
-
-    this.setState({ gridMaxColumnCount: nextGridMaxColumnCount });
-    void this.deps.bgModules.searchPersistence.setGridMaxColumnCount(
-      nextGridMaxColumnCount,
-    );
-    // The limit applies on every surface, so each surface keeps the
-    // dashboard's copy for its first render in step.
-    this.persist.persistDashboardGridMaxColumnCount(nextGridMaxColumnCount);
-    this.events.emitDetached({ type: "stateChanged", state: this.state });
-  };
+  setSortBy = this.view.setSortBy;
+  setViewMode = this.view.setViewMode;
+  setGridMaxColumnCount = this.view.setGridMaxColumnCount;
   setViewWidth = this.container.setViewWidth;
-
-  showNotes = (
-    contentId: string,
-    sourceContext?: NotesListSourceContext,
-    initialSidebarSection?: NotesSidebarSection,
-  ) => {
-    const currentStack = this.state.notesContentViewStack ?? [];
-    const directReplyStack =
-      currentStack.length === 0
-        ? buildDirectReplyNotesStack({
-            contentId,
-            referencesByContentEntityId:
-              this.deps.globalLogic.state.referencesByContentEntityId,
-          })
-        : [contentId];
-    const nextStack =
-      currentStack[currentStack.length - 1] === contentId
-        ? currentStack
-        : [...currentStack, ...directReplyStack];
-    this.setState({
-      notesContentViewId: contentId,
-      notesContentViewStack: nextStack,
-      initialNotesSidebarSection: initialSidebarSection,
-      notesSourceContextByContentEntityId: {
-        ...this.state.notesSourceContextByContentEntityId,
-        ...(sourceContext ? { [contentId]: sourceContext } : {}),
-      },
-    });
-  };
-
-  hideNotes = () => {
-    const currentStack = this.state.notesContentViewStack ?? [];
-    if (currentStack.length > 1) {
-      const nextStack = currentStack.slice(0, -1);
-      this.setState({
-        notesContentViewId: nextStack[nextStack.length - 1],
-        notesContentViewStack: nextStack,
-        initialNotesSidebarSection: undefined,
-      });
-      return;
-    }
-
-    this.setState({
-      notesContentViewId: undefined,
-      notesContentViewStack: [],
-      initialNotesSidebarSection: undefined,
-    });
-  };
+  showNotes = this.view.showNotes;
+  hideNotes = this.view.hideNotes;
 
   setRelevanceThreshold = (threshold: number) => {
     this.applySearchFilterStateUpdates({ relevanceThreshold: threshold });
@@ -7324,7 +7197,7 @@ export class SearchLogic extends Logic<
   };
 
   handleSelectSummary = async (entity: SearchResultEntity) => {
-    const requestSignal = this.summaryRequest.start();
+    const requestSignal = this.runtime.summaryRequest.start();
     if (requestSignal.aborted) {
       return;
     }
