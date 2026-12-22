@@ -41,17 +41,13 @@ import {
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
-import type {
-  SpecialTagType,
-  TagType,
-} from "@app/common/features/page-interactions/constants";
+import type { SpecialTagType } from "@app/common/features/page-interactions/constants";
 import {
   SPECIAL_TAG_TYPE_TO_NAME,
   getSpecialTagTypeFromTag,
 } from "@app/common/features/page-interactions/constants";
 import type {
   CreateParams,
-  CreateResult,
   CommonStorageModuleDeps,
 } from "@app/common/storage/types";
 import type {
@@ -130,8 +126,6 @@ import { isRecord } from "../utils/is-record";
 import {
   mapTagRowToEntity,
   isUniqueViolationError,
-  normalizeOrdinaryTagName,
-  getOrdinaryTagLookupKey,
 } from "../utils/tag-row-mapping";
 import {
   SearchResultProjection,
@@ -186,6 +180,15 @@ import {
   attachCanonicalTagsToEntities,
   SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID,
 } from "./content-entity-query-storage";
+import {
+  findOrdinaryTagByName,
+  findOrdinaryTagsByNames,
+  createTagEntity,
+  upsertExternalTagEntity,
+  deleteTagEntity,
+  updateTagEntity,
+  isUserLibraryProvisioningDelayError,
+} from "./tag-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -1150,86 +1153,9 @@ export class PageInteractionsStorage {
     patch: Record<string, unknown>;
   }) => Promise<void>;
 
-  private isUserLibraryProvisioningDelayError(error: unknown): boolean {
-    if (!error || typeof error !== "object") {
-      return false;
-    }
+  findOrdinaryTagByName = this.withDb(findOrdinaryTagByName);
 
-    const message = String(
-      (error as { message?: unknown }).message ?? "",
-    ).toLowerCase();
-
-    return (
-      message.includes("user_content_entities_user_id_fkey") ||
-      message.includes("user_profiles_id_fkey") ||
-      message.includes("user_tags_user_id_fkey") ||
-      message.includes("user_content_entity_references_user_id_fkey") ||
-      message.includes('is not present in table "users"')
-    );
-  }
-
-  private getOrdinaryTagNameConflictMessage(name: string): string {
-    return `Tag name already exists for this user: ${normalizeOrdinaryTagName(name)}`;
-  }
-
-  private async getOrdinaryTagsForUser(userId: string): Promise<TagEntity[]> {
-    const { data, error } = await this.deps.storage
-      .from("user_tags")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("type", "tag")
-      .is("special_type", null)
-      .is("tag_type", null);
-
-    if (error) {
-      throw error;
-    }
-
-    return (data ?? []).map((row) => mapTagRowToEntity(row));
-  }
-
-  findOrdinaryTagByName = async (
-    userId: string,
-    name: string,
-    options?: { excludeId?: string },
-  ): Promise<TagEntity | undefined> => {
-    const lookupKey = getOrdinaryTagLookupKey(name);
-    if (!lookupKey.length) {
-      return undefined;
-    }
-
-    const ordinaryTags = await this.getOrdinaryTagsForUser(userId);
-    return ordinaryTags.find(
-      (tag) =>
-        tag.id !== options?.excludeId &&
-        getOrdinaryTagLookupKey(tag.name) === lookupKey,
-    );
-  };
-
-  findOrdinaryTagsByNames = async (
-    userId: string,
-    names: string[],
-  ): Promise<Map<string, TagEntity>> => {
-    const lookupKeys = new Set(
-      names
-        .map((name) => getOrdinaryTagLookupKey(name))
-        .filter((name) => name.length > 0),
-    );
-    if (lookupKeys.size === 0) {
-      return new Map();
-    }
-
-    const ordinaryTags = await this.getOrdinaryTagsForUser(userId);
-    const resolved = new Map<string, TagEntity>();
-    for (const tag of ordinaryTags) {
-      const lookupKey = getOrdinaryTagLookupKey(tag.name);
-      if (!lookupKeys.has(lookupKey) || resolved.has(lookupKey)) {
-        continue;
-      }
-      resolved.set(lookupKey, tag);
-    }
-    return resolved;
-  };
+  findOrdinaryTagsByNames = this.withDb(findOrdinaryTagsByNames);
 
   getUserId = getUserId;
 
@@ -4016,284 +3942,13 @@ export class PageInteractionsStorage {
     return null;
   }
 
-  createTagEntity = async (
-    data: TagEntity,
-    userId: string,
-  ): Promise<CreateResult> => {
-    if (data.special_type == null && data.tag_type == null) {
-      const normalizedName = normalizeOrdinaryTagName(data.name);
-      if (!normalizedName.length) {
-        throw new Error("Tag name is required");
-      }
+  createTagEntity = this.withDb(createTagEntity);
 
-      const existing = await this.findOrdinaryTagByName(userId, normalizedName);
-      if (existing) {
-        return { id: existing.id };
-      }
+  upsertExternalTagEntity = this.withDb(upsertExternalTagEntity);
 
-      data = {
-        ...data,
-        name: normalizedName,
-      };
-    }
+  deleteTagEntity = this.withDb(deleteTagEntity);
 
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      const { error } = await this.deps.storage.from("user_tags").upsert({
-        id: data.id,
-        user_id: userId,
-        type: "tag",
-        name: data.name,
-        special_type: data.special_type,
-        tag_type: data.tag_type,
-        hidden: data.hidden,
-        external_id: data.external_id,
-        avatar_path: data.avatar_path,
-      });
-      if (!error) {
-        return { id: data.id };
-      }
-      if (!this.isUserLibraryProvisioningDelayError(error) || attempt === 49) {
-        throw error;
-      }
-
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 200);
-      });
-    }
-
-    return { id: data.id };
-  };
-
-  upsertExternalTagEntity = async (
-    data: {
-      id: string;
-      name: string;
-      tag_type: TagType;
-      external_id: string;
-      avatar_path?: string;
-    },
-    userId: string,
-  ): Promise<TagEntity> => {
-    const normalizedName = normalizeOrdinaryTagName(data.name);
-    if (!normalizedName.length) {
-      throw new Error("Tag name is required");
-    }
-    const externalId = data.external_id.trim();
-    if (!externalId.length) {
-      throw new Error("External id is required");
-    }
-
-    const { data: existingRows, error: lookupError } = await this.deps.storage
-      .from("user_tags")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("tag_type", data.tag_type)
-      .eq("external_id", externalId)
-      .limit(1);
-
-    if (lookupError) {
-      throw lookupError;
-    }
-
-    const existingRow = existingRows?.[0];
-    if (existingRow) {
-      const updatePayload: CommonDatabase["public"]["Tables"]["user_tags"]["Update"] =
-        {
-          name: normalizedName,
-          updated_at: getNowIso(),
-        };
-      if (data.avatar_path !== undefined) {
-        updatePayload.avatar_path = data.avatar_path;
-      }
-
-      const { data: updatedRows, error: updateError } = await this.deps.storage
-        .from("user_tags")
-        .update(updatePayload)
-        .eq("id", existingRow.id)
-        .eq("user_id", userId)
-        .select("*")
-        .limit(1);
-
-      if (updateError) {
-        throw updateError;
-      }
-
-      return mapTagRowToEntity(updatedRows?.[0] ?? existingRow);
-    }
-
-    const insertPayload = {
-      id: data.id,
-      user_id: userId,
-      name: normalizedName,
-      tag_type: data.tag_type,
-      external_id: externalId,
-      avatar_path: data.avatar_path,
-      created_at: getNowIso(),
-      updated_at: getNowIso(),
-    };
-
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      const { data: insertedRows, error: insertError } = await this.deps.storage
-        .from("user_tags")
-        .insert(insertPayload)
-        .select("*")
-        .limit(1);
-
-      if (!insertError) {
-        const inserted = insertedRows?.[0];
-        if (!inserted) {
-          throw new Error("Failed to create protected tag");
-        }
-        return mapTagRowToEntity(inserted);
-      }
-
-      if (isUniqueViolationError(insertError)) {
-        const { data: racedRows, error: racedError } = await this.deps.storage
-          .from("user_tags")
-          .select("*")
-          .eq("user_id", userId)
-          .eq("tag_type", data.tag_type)
-          .eq("external_id", externalId)
-          .limit(1);
-        if (racedError) {
-          throw racedError;
-        }
-        const raced = racedRows?.[0];
-        if (raced) {
-          return mapTagRowToEntity(raced);
-        }
-      }
-
-      if (
-        !this.isUserLibraryProvisioningDelayError(insertError) ||
-        attempt === 49
-      ) {
-        throw insertError;
-      }
-
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 200);
-      });
-    }
-
-    throw new Error("Failed to create protected tag");
-  };
-
-  deleteTagEntity = async (id: string, userId: string): Promise<void> => {
-    const { data: existingTag, error: existingTagError } =
-      await this.deps.storage
-        .from("user_tags")
-        .select("name,tag_type")
-        .eq("id", id)
-        .eq("user_id", userId)
-        .maybeSingle();
-
-    if (existingTagError) {
-      throw existingTagError;
-    }
-    if (existingTag?.tag_type != null) {
-      throw new Error("Protected tags cannot be deleted.");
-    }
-
-    const { error } = await this.deps.storage
-      .from("user_tags")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", userId);
-
-    if (error) {
-      throw error;
-    }
-  };
-
-  updateTagEntity = async (
-    id: string,
-    updates: Partial<Omit<TagEntity, "id" | "created_at">>,
-    userId: string,
-    now?: number,
-  ): Promise<void> => {
-    let nextName = updates.name;
-    let nextSpecialType = updates.special_type;
-    let nextType = updates.tag_type;
-    let nextExternalId = updates.external_id;
-    let nextAvatarPath = updates.avatar_path;
-
-    if (
-      updates.name != null ||
-      updates.special_type !== undefined ||
-      updates.tag_type !== undefined ||
-      updates.external_id !== undefined ||
-      updates.avatar_path !== undefined
-    ) {
-      const { data: existingRow, error: existingError } =
-        await this.deps.storage
-          .from("user_tags")
-          .select("*")
-          .eq("id", id)
-          .eq("user_id", userId)
-          .maybeSingle();
-
-      if (existingError) {
-        throw existingError;
-      }
-
-      const existingTag = existingRow
-        ? mapTagRowToEntity(existingRow)
-        : undefined;
-      const resolvedSpecialType =
-        nextSpecialType !== undefined
-          ? nextSpecialType
-          : existingTag?.special_type;
-      const resolvedType =
-        nextType !== undefined ? nextType : existingTag?.tag_type;
-
-      if (existingTag?.tag_type != null) {
-        throw new Error("Protected tags cannot be edited.");
-      }
-
-      if (
-        resolvedSpecialType == null &&
-        resolvedType == null &&
-        nextName != null
-      ) {
-        const normalizedName = normalizeOrdinaryTagName(nextName);
-        if (!normalizedName.length) {
-          throw new Error("Tag name is required");
-        }
-
-        const conflict = await this.findOrdinaryTagByName(
-          userId,
-          normalizedName,
-          { excludeId: id },
-        );
-        if (conflict) {
-          throw new Error(
-            this.getOrdinaryTagNameConflictMessage(normalizedName),
-          );
-        }
-
-        nextName = normalizedName;
-      }
-    }
-
-    const { error } = await this.deps.storage
-      .from("user_tags")
-      .update({
-        name: nextName,
-        special_type: nextSpecialType,
-        tag_type: nextType,
-        hidden: updates.hidden,
-        external_id: nextExternalId,
-        avatar_path: nextAvatarPath,
-        updated_at: getNowIso(now),
-      })
-      .eq("id", id)
-      .eq("user_id", userId);
-
-    if (error) {
-      throw error;
-    }
-  };
+  updateTagEntity = this.withDb(updateTagEntity);
 
   getAutoTaggingRules = async (options: {
     user_id: string;
@@ -4552,10 +4207,7 @@ export class PageInteractionsStorage {
         }
       }
 
-      if (
-        !this.isUserLibraryProvisioningDelayError(insertError) ||
-        attempt === 49
-      ) {
+      if (!isUserLibraryProvisioningDelayError(insertError) || attempt === 49) {
         throw insertError;
       }
 
