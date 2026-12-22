@@ -15,6 +15,10 @@ type ContentEntityOverlaysModule =
   typeof import("@/features/content-entity-actions/overlays");
 type AgentPluginSetupModule =
   typeof import("@/features/app-runtime/ui/agent-plugin-setup");
+type SelfHostingAdminPageModule =
+  typeof import("@/features/self-hosting/web/admin-page");
+type ServerUpdateNoticeModule =
+  typeof import("@/features/self-hosting/ui/server-update-notice");
 type ResultCardActionMenuModule =
   typeof import("@/features/search/ui/result-cards/action-menu-overlays");
 type ResultCardTemplateEditorModule =
@@ -131,6 +135,20 @@ export const lazyAgentPluginSetup = createLazyUIModule<AgentPluginSetupModule>(
   "app-runtime/ui/agent-plugin-setup.tsx",
   () => import("@/features/app-runtime/ui/agent-plugin-setup"),
 );
+
+/** The admin page of a self-hosted server, shown in the settings. */
+export const lazySelfHostingAdminPage =
+  createLazyUIModule<SelfHostingAdminPageModule>(
+    "self-hosting/web/admin-page.tsx",
+    () => import("@/features/self-hosting/web/admin-page"),
+  );
+
+/** The notice of the in-page sidebar about a server that is too old. */
+export const lazyServerUpdateNotice =
+  createLazyUIModule<ServerUpdateNoticeModule>(
+    "self-hosting/ui/server-update-notice.tsx",
+    () => import("@/features/self-hosting/ui/server-update-notice"),
+  );
 
 /** The desktop action menu opened from a result card. */
 export const lazyResultCardActionMenu =

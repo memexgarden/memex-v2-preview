@@ -9,8 +9,8 @@ import {
 import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { MOBILE_BROWSER_ACTION_SIDEBAR_WIDTH_PX } from "@/features/mobile-browser/types";
-import { ServerUpdateNotice } from "@/features/self-hosting/ui/server-update-notice";
 import {
   mobileOverlayLayerVariants,
   resizeHandleVariants,
@@ -91,6 +91,7 @@ const SidebarFramePanel: FC<
     positionLogic: FloatingSidebarPositionLogic;
   }
 > = (props) => {
+  const { selfHosting } = useUICapabilities();
   const {
     isSidebarOpen,
     isObsidianHost,
@@ -262,7 +263,7 @@ const SidebarFramePanel: FC<
               {props.floatingHeader}
             </div>
           ) : null}
-          <ServerUpdateNotice className={"m-2 w-auto"} />
+          <selfHosting.ServerUpdateNotice className={"m-2 w-auto"} />
           {/* One element tree for every layout: switching between docked and floating must not remount the open view. */}
           <div
             className={

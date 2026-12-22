@@ -25,7 +25,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
 } from "react";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazySelfHostingAdminPage } from "@/ui-scripts/lazy-ui-modules";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { SettingsLogic, SettingsLogicDependencies } from "./logic";
 import { getVisibleSettingsNavGroups, type SettingsPageId } from "./navigation";
@@ -67,10 +67,6 @@ const loadActivityPage = () =>
   }));
 const loadLabsPage = () =>
   import("./pages/labs").then((module) => ({ default: module.LabsPage }));
-const loadAdminPage = () =>
-  import("@/features/self-hosting/web/admin-page").then((module) => ({
-    default: module.SelfHostingAdminPage,
-  }));
 
 const ShortcutsPage = lazy(loadShortcutsPage);
 const InPagePage = lazy(loadInPagePage);
@@ -81,13 +77,6 @@ const AccountPage = lazy(loadAccountPage);
 const BillingPage = lazy(loadBillingPage);
 const ActivityPage = lazy(loadActivityPage);
 const LabsPage = lazy(loadLabsPage);
-const AdminPage = lazy(loadAdminPage);
-
-const ProviderConnectionOverlay = lazySurface(
-  async () =>
-    (await import("@/features/agent-chat/ui/provider-connection-gate"))
-      .ProviderConnectionOverlay,
-);
 
 const SETTINGS_PAGE_PRELOADERS: Partial<
   Record<SettingsPageId, () => Promise<unknown>>
@@ -101,7 +90,7 @@ const SETTINGS_PAGE_PRELOADERS: Partial<
   billing: loadBillingPage,
   activity: loadActivityPage,
   labs: loadLabsPage,
-  admin: loadAdminPage,
+  admin: lazySelfHostingAdminPage.load,
 };
 
 function preloadSettingsPage(page: SettingsPageId): void {
@@ -142,6 +131,7 @@ export const SettingsComponent = forwardRef<
     closeOnClickOutside: false,
   });
   const context = useUIContext();
+  const { agentChat, selfHosting } = context.uiCapabilities;
   const globalState = useLogicState(context.globalLogic);
   const user = globalState.user;
   const runtime = getMemexWebRuntimeConfig();
@@ -342,7 +332,7 @@ export const SettingsComponent = forwardRef<
               <LabsPage {...pageProps} featureFlagStates={featureFlagStates} />
             )}
             {activePage === "admin" && runtime && (
-              <AdminPage
+              <selfHosting.AdminPage
                 auth={context.bgModules.auth}
                 runtime={runtime}
                 errorHandling={context.bgModules.errorHandling}
@@ -353,7 +343,7 @@ export const SettingsComponent = forwardRef<
       </SettingsShell>
       {state.aiProviderConnectionDialog ? (
         <Suspense fallback={null}>
-          <ProviderConnectionOverlay
+          <agentChat.ProviderConnectionOverlay
             {...state.aiProviderConnectionDialog}
             bgModules={context.bgModules}
             services={context.services}

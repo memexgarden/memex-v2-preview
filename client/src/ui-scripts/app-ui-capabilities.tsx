@@ -54,6 +54,8 @@ import {
   lazyMemexEditor,
   lazyNotesList,
   lazySearchContainer,
+  lazySelfHostingAdminPage,
+  lazyServerUpdateNotice,
 } from "./lazy-ui-modules";
 import { editorUICapabilities } from "./editor-ui-capabilities";
 
@@ -98,6 +100,20 @@ const AiSearchSetup = lazySurface(
     (await import("@/features/self-hosting/ui/ai-search-setup")).AiSearchSetup,
 );
 
+const SelfHostingAdminPage = lazy(() =>
+  lazySelfHostingAdminPage
+    .load()
+    .then((module) => ({ default: module.SelfHostingAdminPage })),
+);
+const ServerUpdateNotice = lazySurface(
+  async () => (await lazyServerUpdateNotice.load()).ServerUpdateNotice,
+);
+const ProviderConnectionOverlay = lazySurface(
+  async () =>
+    (await import("@/features/agent-chat/ui/provider-connection-gate"))
+      .ProviderConnectionOverlay,
+);
+
 const ViewsRoute = lazy(() =>
   import("@/features/app-runtime/views-route").then((module) => ({
     default: module.AppViewsRoute,
@@ -123,9 +139,11 @@ export const preloadAccountMenu = (
 // The dashboard does not render the in-page UI, the Obsidian template editor
 // or the Kindle viewer on load, so they load when first rendered.
 const Sidebar = lazy(() =>
-  import("@/features/in-page-ui/ui/sidebar").then((module) => ({
-    default: module.Sidebar,
-  })),
+  // The sidebar shows the notice of an old server, so both load together.
+  Promise.all([
+    import("@/features/in-page-ui/ui/sidebar"),
+    lazyServerUpdateNotice.load(),
+  ]).then(([module]) => ({ default: module.Sidebar })),
 );
 const HighlightingTooltip = lazy(() =>
   import("@/features/in-page-ui/ui/highlighting-tooltip").then((module) => ({
@@ -237,7 +255,11 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     dispatchOptimisticNavigation: dispatchOptimisticSharedNavigation,
   },
   externalAgents: { AgentPluginSetup },
-  selfHosting: { AiSearchSetup },
+  selfHosting: {
+    AiSearchSetup,
+    AdminPage: SelfHostingAdminPage,
+    ServerUpdateNotice,
+  },
   onboarding: { ResumeOverlay: OnboardingResumeOverlay },
   autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,
@@ -279,6 +301,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     AgentChatView,
     AIChatModelPickerOverlay,
     AIChatModelSelectorDropdown,
+    ProviderConnectionOverlay,
   },
   accountMenu: {
     MemexMenuOverlay,

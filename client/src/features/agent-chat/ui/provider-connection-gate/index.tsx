@@ -35,7 +35,10 @@ import {
 } from "@app/common/features/ai-runtime";
 import Icon from "@/features/icons/icon";
 import type { IconKeys } from "@/features/icons/types";
-import type { AIChatDependencies } from "../ai-chat-logic-types";
+import type {
+  ProviderConnectionGateProps,
+  ProviderConnectionOverlayProps,
+} from "../../types";
 import {
   ProviderConnectionGateLogic,
   type ConnectionProvider,
@@ -91,23 +94,6 @@ const PROVIDERS: Record<
   },
 };
 const CONNECTION_PROVIDERS: ConnectionProvider[] = [...AI_RUNTIME_PROVIDERS];
-
-export interface ProviderConnectionGateProps extends Pick<
-  AIChatDependencies,
-  "bgModules" | "services"
-> {
-  isDashboard: boolean;
-  /** `dialog` drops the header block (the dialog supplies it) and the page's vertical centring. */
-  layout?: "page" | "dialog";
-  title?: string;
-  subtitle?: string;
-  mode?: "connection-required" | "connection-failed";
-  defaultProvider?: AiRuntimeProvider;
-  onAddCredits?: () => void;
-  onConnected: (
-    openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
-  ) => Promise<void>;
-}
 
 export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
   props,
@@ -463,7 +449,7 @@ export function ProviderConnectionOverlay({
   title,
   subtitle,
   ...props
-}: ProviderConnectionGateProps & { onClose: () => void }) {
+}: ProviderConnectionOverlayProps) {
   const dialogOverlay1Context = useFullScreenOverlayContext();
   const dialogOverlay1 = useOverlay({
     kind: "dialog",

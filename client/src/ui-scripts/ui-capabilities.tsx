@@ -48,7 +48,10 @@ import type {
 } from "@/features/sharing/types";
 import type { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimistic-shared-navigation";
 import type { AgentPluginSetupProps } from "@/features/external-agent-handoff/types";
-import type { AiSearchSetupProps } from "@/features/self-hosting/types";
+import type {
+  AiSearchSetupProps,
+  SelfHostingAdminPageProps,
+} from "@/features/self-hosting/types";
 import type { OnboardingResumeOverlayProps } from "@/features/onboarding/types";
 import type { SaveNotificationProps } from "@/features/in-page-ui/types";
 import type { AutoTaggingManagerOverlayProps } from "@/features/auto-tagging/types";
@@ -86,6 +89,7 @@ import type {
   AIChatModelPickerOverlayProps,
   AIChatModelSelectorDropdownProps,
 } from "@/features/agent-chat/ui/model-controls";
+import type { ProviderConnectionOverlayProps } from "@/features/agent-chat/types";
 import type { MemexMenuContentProps } from "@/features/help/ui/memex-menu-content";
 import type { MemexMenuOverlayProps } from "@/features/help/ui/memex-menu-overlay";
 import type { FeaturebaseSupportChatAction } from "@/features/help/utils/open-featurebase-chat";
@@ -160,7 +164,11 @@ export type ExtUICapabilities = {
     dispatchOptimisticNavigation: typeof dispatchOptimisticSharedNavigation;
   };
   externalAgents: { AgentPluginSetup: ComponentType<AgentPluginSetupProps> };
-  selfHosting: { AiSearchSetup: ComponentType<AiSearchSetupProps> };
+  selfHosting: {
+    AiSearchSetup: ComponentType<AiSearchSetupProps>;
+    AdminPage: ComponentType<SelfHostingAdminPageProps>;
+    ServerUpdateNotice: ComponentType<{ className?: string }>;
+  };
   onboarding: { ResumeOverlay: ComponentType<OnboardingResumeOverlayProps> };
   autoTagging: {
     ManagerOverlay: ComponentType<AutoTaggingManagerOverlayProps>;
@@ -227,6 +235,7 @@ export type ExtUICapabilities = {
     AgentChatView: ComponentType<AgentChatViewProps>;
     AIChatModelPickerOverlay: ComponentType<AIChatModelPickerOverlayProps>;
     AIChatModelSelectorDropdown: ComponentType<AIChatModelSelectorDropdownProps>;
+    ProviderConnectionOverlay: ComponentType<ProviderConnectionOverlayProps>;
   };
   accountMenu: {
     hideSidebarAccountActions?: boolean;

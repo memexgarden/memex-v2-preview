@@ -1,4 +1,9 @@
-import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
+import type { ExtUIContextType } from "@/ui-scripts/types";
+import type {
+  AIChatSelectedModel,
+  OpenRouterApiKeyStatus,
+} from "@app/common/features/ai-chat/types";
 
 export type AIChatComposerEvent = {
   type: "openRouterKeyManagerOpened";
@@ -32,3 +37,24 @@ export interface AIChatModelPickerSource {
   /** Loads the model lists when a picker opens. */
   onOpen?: () => void;
 }
+
+export interface ProviderConnectionGateProps extends Pick<
+  ExtUIContextType,
+  "bgModules" | "services"
+> {
+  isDashboard: boolean;
+  /** `dialog` drops the header block (the dialog supplies it) and the page's vertical centring. */
+  layout?: "page" | "dialog";
+  title?: string;
+  subtitle?: string;
+  mode?: "connection-required" | "connection-failed";
+  defaultProvider?: AiRuntimeProvider;
+  onAddCredits?: () => void;
+  onConnected: (
+    openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
+  ) => Promise<void>;
+}
+
+export type ProviderConnectionOverlayProps = ProviderConnectionGateProps & {
+  onClose: () => void;
+};
