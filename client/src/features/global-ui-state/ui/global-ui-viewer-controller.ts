@@ -8,7 +8,7 @@ import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import type { ViewsGlobalLogicPluginState } from "@/features/views/types";
 import type { AutoTaggingGlobalLogicPluginState } from "@/features/auto-tagging/types";
 import { HighlightAnchoringGlobalLogicPluginState } from "@/features/annotations/types";
-import { type OnboardingGlobalLogicPluginState } from "@/features/onboarding/logic-plugin";
+import type { OnboardingGlobalLogicPluginState } from "@/features/onboarding/types";
 import { keepUnchangedCacheEntries } from "./cache-equality";
 import type { CachedContentEntity } from "@/ui-scripts/content-entity-cache";
 import type { GlobalUIPartDeps } from "./global-ui-host";
