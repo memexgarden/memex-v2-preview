@@ -276,10 +276,12 @@ export class EditorVoiceInputLogic
       }
     } catch (processingError) {
       const wasConnectionError =
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the recording of the user is processed to the end after cleanup, so its failure is still shown.
         this.deps.globalReader.handleAIProviderConnectionRequiredError(
           processingError,
         );
       if (!wasConnectionError) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the recording of the user is processed to the end after cleanup, so its failure is still reported.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error: processingError,
