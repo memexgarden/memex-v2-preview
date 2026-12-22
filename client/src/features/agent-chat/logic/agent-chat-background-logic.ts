@@ -461,7 +461,7 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     } catch (error) {
       signal.throwIfAborted();
       this.deps.services.errorHandling.captureError(error, {
-        context: "AgentChatBackgroundLogic.getThreads",
+        context: "AgentChatBackground.getThreads",
         errorClass: "red",
       });
       throw error;

@@ -99,8 +99,7 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
       } catch (error) {
         signal.throwIfAborted();
         this.deps.services.errorHandling.captureError(error, {
-          context:
-            "MediaTranscriptionBackgroundLogic.findExistingTranscription",
+          context: "MediaTranscriptionBackground.findExistingTranscription",
           errorClass: "red",
         });
         throw error;
