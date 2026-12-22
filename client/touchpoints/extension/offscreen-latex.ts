@@ -30,7 +30,7 @@ chrome.runtime.onMessage.addListener(
       startOffscreenAuth({
         provider: message.provider,
         scopes: message.scopes ?? null,
-        webExtension: new WebExtensionService(chrome.runtime),
+        webExtension: new WebExtensionService({ runtime: chrome.runtime }),
         runtimeConfig,
         logger,
       });

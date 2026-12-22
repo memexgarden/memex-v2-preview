@@ -44,7 +44,9 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
       getWindow: () => (typeof window === "undefined" ? undefined : window),
       setTimeout: (callback, timeout) => window.setTimeout(callback, timeout),
     }),
-    localStorage: new LocalStorageStorage(deps.webExtAPIs.storage.local),
+    localStorage: new LocalStorageStorage({
+      storage: deps.webExtAPIs.storage.local,
+    }),
     crypto: new CryptoService(globalThis.crypto),
     userProfileImage: new UserProfileImageService({
       createFileReader: () => new FileReader(),
@@ -72,11 +74,11 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
       browserPlatform: import.meta.env.VITE_IS_WEB_APP ? "web" : "extension",
     },
     mobileBrowser: new WebViewMobileBrowserService(() => window),
-    webExtension: new WebExtensionService(
-      getChromeRuntime(),
+    webExtension: new WebExtensionService({
+      runtime: getChromeRuntime(),
       windowObject,
       getChromeRuntime,
-    ),
+    }),
     mobileActionSidebarBridge: new BrowserMobileActionSidebarBridgeService(
       windowObject,
     ),

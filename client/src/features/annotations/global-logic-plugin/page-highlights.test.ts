@@ -64,7 +64,10 @@ async function setupPage() {
   const background = createRpcClient<BackgroundModuleRemoteInterfaces>(
     new DirectRpcTransport(),
   );
-  const webExtension = new WebExtensionService(undefined, window);
+  const webExtension = new WebExtensionService({
+    runtime: undefined,
+    windowObject: window,
+  });
   const incoming = new EventEmitter<
     Extract<ExtUIEvent, { type: "rerenderHighlights" }>
   >();

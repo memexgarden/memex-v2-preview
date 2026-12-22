@@ -60,12 +60,12 @@ function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
 export class TypeSafeService implements TypeSafeServiceInterface {
   private readonly fetch: typeof globalThis.fetch;
 
-  constructor(private readonly config: TypeSafeServiceConfig) {
-    this.fetch = config.fetch ?? globalThis.fetch.bind(globalThis);
+  constructor(private readonly deps: TypeSafeServiceConfig) {
+    this.fetch = deps.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
   hasApiKey(): boolean {
-    return this.config.apiKey.trim().length > 0;
+    return this.deps.apiKey.trim().length > 0;
   }
 
   async evaluate<const Q extends TypeSafeQuestions>(
@@ -77,18 +77,18 @@ export class TypeSafeService implements TypeSafeServiceInterface {
     options.signal?.throwIfAborted();
     const request = typeSafeRequestSchema.safeParse({
       state: options.state,
-      model: options.model ?? this.config.model ?? DEFAULT_TYPESAFE_MODEL,
+      model: options.model ?? this.deps.model ?? DEFAULT_TYPESAFE_MODEL,
       questions: options.questions,
     });
     if (!request.success) {
       throw new Error("Invalid TypeSafe state, model, or questions");
     }
     const timeoutMs = positiveInteger(
-      options.timeoutMs ?? this.config.requestTimeoutMs ?? 30_000,
+      options.timeoutMs ?? this.deps.requestTimeoutMs ?? 30_000,
       "timeoutMs",
     );
     const maxAttempts = positiveInteger(
-      this.config.maxAttempts ?? 3,
+      this.deps.maxAttempts ?? 3,
       "maxAttempts",
     );
     // Serialize once and use the same snapshot for every retry and validation.
@@ -112,7 +112,7 @@ export class TypeSafeService implements TypeSafeServiceInterface {
           {
             method: "POST",
             headers: {
-              Authorization: `Bearer ${this.config.apiKey.trim()}`,
+              Authorization: `Bearer ${this.deps.apiKey.trim()}`,
               "Content-Type": "application/json",
             },
             body,
@@ -145,7 +145,7 @@ export class TypeSafeService implements TypeSafeServiceInterface {
         if (delay >= deadline - Date.now()) {
           throw error;
         }
-        this.config.onRetry?.(error, attempt);
+        this.deps.onRetry?.(error, attempt);
         await waitForRetry(delay, controller.signal);
       }
       throw new Error("TypeSafe evaluation exhausted its attempts");

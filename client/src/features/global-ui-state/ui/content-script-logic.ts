@@ -94,7 +94,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
   constructor(deps: Dependencies & { initialInputs: Props }) {
     const baseState = getBaseGlobalUIInitialState(deps.initialInputs);
     super({
-      deps,
+      ...deps,
       initialState: {
         ...baseState,
         csLoadState: "pristine",

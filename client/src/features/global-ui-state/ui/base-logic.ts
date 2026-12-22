@@ -280,17 +280,13 @@ export abstract class BaseGlobalUILogic<
     this,
     createGlobalUIReaderMethods({ parts: this.parts, plugins: this.plugins }),
   );
-  constructor({
-    deps,
-    initialState,
-  }: {
-    deps: Dependencies & { initialInputs: Props };
-    initialState: State;
-  }) {
+  constructor(
+    deps: Dependencies & { initialInputs: Props; initialState: State },
+  ) {
     let host: GlobalUIPluginHost;
     super({
       deps,
-      initialState,
+      initialState: deps.initialState,
       plugins: createGlobalUIPluginFactories({
         deps,
         getHost: () => host,

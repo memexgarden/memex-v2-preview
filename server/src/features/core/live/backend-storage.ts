@@ -96,7 +96,7 @@ export function createBackendStorage(
   return {
     xSync: deps.xSync,
     annotations: new AnnotationsStorage({ db: deps.db }),
-    queryTracking: new QueryTrackingStorage(deps.db),
+    queryTracking: new QueryTrackingStorage({ db: deps.db }),
     user: new UsersStorage(commonDeps),
     faviconFetcher: new FaviconFetcherStorage({
       uploadObject: (params) => deps.objectStorage.upload(params),

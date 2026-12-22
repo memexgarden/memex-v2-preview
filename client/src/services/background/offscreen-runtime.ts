@@ -8,7 +8,7 @@ export function setupOffscreenRuntime({
   browser: typeof chrome;
   registerLatexListener?: (service: OffscreenDocumentServiceInterface) => void;
 }): OffscreenDocumentServiceInterface {
-  const service = new BrowserOffscreenDocumentService(browser);
+  const service = new BrowserOffscreenDocumentService({ browser });
   registerLatexListener?.(service);
   return service;
 }

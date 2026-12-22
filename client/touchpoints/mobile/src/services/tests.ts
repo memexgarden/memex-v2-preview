@@ -52,7 +52,7 @@ export function setupTestStorage(): MobileStorageModules {
     nativeAuthSession: new NativeAuthSessionStorage(asyncStorage, {
       storageScope: "test",
     }),
-    shellTheme: new ShellThemeStorage(asyncStorage),
+    shellTheme: new ShellThemeStorage({ asyncStorage }),
   };
 }
 

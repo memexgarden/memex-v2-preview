@@ -24,12 +24,12 @@ export interface QueryTrackingStorageInterface {
 }
 
 export class QueryTrackingStorage implements QueryTrackingStorageInterface {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async createUserQueryEvent(
     input: UserQueryEventStorageInput,
   ): Promise<string> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_query_events")
       .insert(input)
       .select("id")

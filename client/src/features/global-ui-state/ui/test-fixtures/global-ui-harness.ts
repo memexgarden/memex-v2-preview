@@ -110,7 +110,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
   Object.assign(webExtAPIs.runtime, {
     id: webExtAPIs.runtime.id || "memex-test-extension",
   });
-  const webExtension = new WebExtensionService(webExtAPIs.runtime);
+  const webExtension = new WebExtensionService({ runtime: webExtAPIs.runtime });
   const services = {
     ...setupContentScriptTestServices({
       webExtAPIs,

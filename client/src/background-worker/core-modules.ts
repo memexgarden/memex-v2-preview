@@ -339,7 +339,9 @@ export function setupCoreBackgroundModules(
     }),
     globalUI: new GlobalUIBackgroundLogic({
       ...deps,
-      globalUIStorage: new GlobalUIStorage(deps.webExtAPIs.storage.local),
+      globalUIStorage: new GlobalUIStorage({
+        storage: deps.webExtAPIs.storage.local,
+      }),
     }),
     kindleClippingsTool: lazyBackgroundModule(
       errorHandling,
@@ -397,7 +399,9 @@ export function setupCoreBackgroundModules(
             runtime: deps.webExtAPIs.runtime,
             tabs: deps.webExtAPIs.tabs,
           }),
-          pageElementService: new PageElementService(deps.webExtAPIs.scripting),
+          pageElementService: new PageElementService({
+            scripting: deps.webExtAPIs.scripting,
+          }),
         });
       },
       {

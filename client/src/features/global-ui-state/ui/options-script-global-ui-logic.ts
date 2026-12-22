@@ -69,7 +69,7 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   constructor(deps: Dependencies & { initialInputs: Props }) {
     const baseState = getBaseGlobalUIInitialState(deps.initialInputs);
     super({
-      deps,
+      ...deps,
       initialState: { ...baseState },
     });
   }

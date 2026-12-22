@@ -208,7 +208,7 @@ export async function setupContentScriptLogicTest(options: {
   const services = {
     ...baseServices,
     contentExtraction,
-    webExtension: new WebExtensionService(webExtAPIs.runtime),
+    webExtension: new WebExtensionService({ runtime: webExtAPIs.runtime }),
     logger,
   };
   const unmountCalls: string[] = [];

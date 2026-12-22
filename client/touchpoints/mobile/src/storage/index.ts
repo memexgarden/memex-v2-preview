@@ -57,6 +57,6 @@ export function setupStorage(
       asyncStorage,
       deps.nativeAuthSession,
     ),
-    shellTheme: new ShellThemeStorage(asyncStorage),
+    shellTheme: new ShellThemeStorage({ asyncStorage }),
   };
 }

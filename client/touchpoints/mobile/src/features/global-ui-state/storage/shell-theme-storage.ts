@@ -51,10 +51,12 @@ export function readPreloadedShellTheme(
 }
 
 export class ShellThemeStorage implements ShellThemeStorageInterface {
-  constructor(private readonly asyncStorage: ShellThemeAsyncStorage) {}
+  constructor(
+    private readonly deps: { asyncStorage: ShellThemeAsyncStorage },
+  ) {}
 
   async getColorTheme(): Promise<ShellColorTheme | null> {
-    const storedValue = await this.asyncStorage.getItem(
+    const storedValue = await this.deps.asyncStorage.getItem(
       SHELL_COLOR_THEME_STORAGE_KEY,
     );
 
@@ -62,11 +64,14 @@ export class ShellThemeStorage implements ShellThemeStorageInterface {
   }
 
   async setColorTheme(colorTheme: ShellColorTheme): Promise<void> {
-    await this.asyncStorage.setItem(SHELL_COLOR_THEME_STORAGE_KEY, colorTheme);
+    await this.deps.asyncStorage.setItem(
+      SHELL_COLOR_THEME_STORAGE_KEY,
+      colorTheme,
+    );
   }
 
   async getColorThemePreference(): Promise<ShellColorThemePreference | null> {
-    const storedValue = await this.asyncStorage.getItem(
+    const storedValue = await this.deps.asyncStorage.getItem(
       SHELL_COLOR_THEME_PREFERENCE_STORAGE_KEY,
     );
 
@@ -76,7 +81,7 @@ export class ShellThemeStorage implements ShellThemeStorageInterface {
   async setColorThemePreference(
     colorThemePreference: ShellColorThemePreference,
   ): Promise<void> {
-    await this.asyncStorage.setItem(
+    await this.deps.asyncStorage.setItem(
       SHELL_COLOR_THEME_PREFERENCE_STORAGE_KEY,
       colorThemePreference,
     );

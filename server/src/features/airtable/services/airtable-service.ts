@@ -2,7 +2,7 @@ import type { AirtableServiceInterface, AirtableUser } from "../types";
 
 export class AirtableService implements AirtableServiceInterface {
   constructor(
-    private config: {
+    private readonly deps: {
       apiKey: string;
       baseId: string;
       tableId: string;
@@ -11,7 +11,7 @@ export class AirtableService implements AirtableServiceInterface {
   ) {}
 
   async createOrUpdateUser(user: AirtableUser): Promise<void> {
-    const { apiKey, baseId, tableId } = this.config;
+    const { apiKey, baseId, tableId } = this.deps;
 
     if (!apiKey || !baseId || !tableId) {
       throw new Error("Airtable configuration missing");
@@ -34,7 +34,7 @@ export class AirtableService implements AirtableServiceInterface {
       response: Response,
       context: string,
     ): Promise<void> => {
-      if (this.config.isEmulator) {
+      if (this.deps.isEmulator) {
         return;
       }
       const error = await response.text();

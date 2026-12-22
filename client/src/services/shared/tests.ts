@@ -10,6 +10,6 @@ export function setupSharedTestServices(deps: Dependencies): SharedServices {
   return {
     ...setupSharedServices(deps),
     localStorage,
-    webExtension: new WebExtensionService(deps.webExtAPIs.runtime),
+    webExtension: new WebExtensionService({ runtime: deps.webExtAPIs.runtime }),
   };
 }

@@ -106,7 +106,7 @@ function setupEditor(options?: {
       bgModules,
     }),
     logger: new MemoryLoggerService(),
-    webExtension: new WebExtensionService(webExtAPIs.runtime),
+    webExtension: new WebExtensionService({ runtime: webExtAPIs.runtime }),
   };
   const globalLogic = new OptionsScriptGlobalUILogic({
     services,
