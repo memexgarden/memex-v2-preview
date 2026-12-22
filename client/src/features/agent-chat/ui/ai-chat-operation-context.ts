@@ -47,6 +47,9 @@ export interface AIChatLogicFields {
   providerApprovalExecutionIds: Map<string, string>;
   modelPreferenceUpdateId: number;
   availableModelsRequest: LatestRequest;
+  /** The thread draft kept aside while the composer edits a queued follow-up. */
+
+  queuedFollowUpEditStash: JSONContent | null;
 }
 
 /**

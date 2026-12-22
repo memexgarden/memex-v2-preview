@@ -140,7 +140,6 @@ import type {
   AIChatState,
   AIChatViewSource,
   AIChatViewSourceSnapshot,
-  QueuedFollowUpMessage,
 } from "./ai-chat-logic-types";
 import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
 import {
@@ -151,6 +150,23 @@ import type {
   AIChatLogicFields,
   AIChatOperationContext,
 } from "./ai-chat-operation-context";
+import {
+  beginQueuedFollowUpEdit,
+  cancelQueuedFollowUpEdit,
+  dropQueuedFollowUp,
+  editLatestQueuedFollowUp,
+  enqueueFollowUpMessage,
+  handleQueuedFollowUpSteeringError,
+  removeQueuedFollowUpMessage,
+  reorderQueuedFollowUpMessage,
+  saveQueuedFollowUpEdit,
+  sendFollowUpWhileRunning,
+  sendNextQueuedFollowUpMessage,
+  steerFollowUpDraft,
+  steerNextQueuedFollowUpMessage,
+  steerQueuedFollowUpMessage,
+  toggleShowAllQueuedFollowUps,
+} from "./ai-chat-follow-up-queue";
 import {
   AIChatModelConfigUpdates,
   connectModelAccess,
@@ -255,6 +271,7 @@ export class AIChatLogic extends Logic<
     providerApprovalExecutionIds: new Map<string, string>(),
     modelPreferenceUpdateId: 0,
     availableModelsRequest: new LatestRequest(this.requestOwner),
+    queuedFollowUpEditStash: null,
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -307,7 +324,7 @@ export class AIChatLogic extends Logic<
     selectedSpeed: () => this.selectedSpeed,
     selectedThinkingLevel: () => this.selectedThinkingLevel,
     sendNextQueuedFollowUpMessage: (...args) =>
-      this.sendNextQueuedFollowUpMessage(...args),
+      sendNextQueuedFollowUpMessage(this.ctx, ...args),
     setEditMode: (...args) => this.setEditMode(...args),
     syncAgentActivityClock: (...args) => this.syncAgentActivityClock(...args),
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
@@ -318,8 +335,6 @@ export class AIChatLogic extends Logic<
   private cancelConfirmOnceModelLoaded: (() => void) | null = null;
   private agentActivityClock: ReturnType<typeof requestAnimationFrame> | null =
     null;
-  /** The thread draft kept aside while the composer edits a queued follow-up. */
-  private queuedFollowUpEditStash: JSONContent | null = null;
   private readonly composerRefs = new Map<
     string,
     {
@@ -662,11 +677,11 @@ export class AIChatLogic extends Logic<
       isLastMessage &&
       msg.llmMessage == null
     ) {
-      this.saveQueuedFollowUpEdit();
+      saveQueuedFollowUpEdit(this.ctx);
       return;
     }
     if (state.isStreaming && isLastMessage && msg.llmMessage == null) {
-      this.sendFollowUpWhileRunning(Number(msg.id), false);
+      sendFollowUpWhileRunning(this.ctx, Number(msg.id), false);
       return;
     }
     // The message waits until the provider's model has loaded; the model
@@ -3263,56 +3278,8 @@ export class AIChatLogic extends Logic<
     });
   }
 
-  private getDraftEditor(messageId: number) {
-    return this.deps.globalLogic.getEditor?.(
-      this.getEditorCacheId(messageId.toString()),
-    );
-  }
-
-  private setFollowUpDraftContent(messageId: number, content: JSONContent) {
-    this.getDraftEditor(messageId)?.setContent(content);
-    this.setState({
-      messages: this.state.messages.map((message) =>
-        message.id === messageId ? { ...message, content } : message,
-      ),
-    });
-  }
-
   enqueueFollowUpMessage(messageId: number): string | null {
-    const draftMessage = this.state.messages.at(-1);
-    if (
-      !this.state.isStreaming ||
-      !draftMessage ||
-      draftMessage.id !== messageId ||
-      draftMessage.llmMessage != null
-    ) {
-      return null;
-    }
-
-    const content = this.getDraftEditor(messageId)?.getEditorJSONState();
-    const preview = extractPlainTextFromEditorNode(content).trim();
-
-    if (!content || !preview) {
-      return null;
-    }
-
-    const queuedMessageId = generateUUID();
-    this.setFollowUpDraftContent(messageId, {
-      type: "doc",
-      content: [],
-    } satisfies JSONContent);
-    this.setState({
-      queuedFollowUpMessages: [
-        ...this.state.queuedFollowUpMessages,
-        {
-          id: queuedMessageId,
-          content,
-          prompt: preview,
-          preview: preview.replace(/\s+/g, " "),
-        },
-      ],
-    });
-    return queuedMessageId;
+    return enqueueFollowUpMessage(this.ctx, messageId);
   }
 
   /**
@@ -3323,52 +3290,23 @@ export class AIChatLogic extends Logic<
    * other one, and always queues when the reply cannot be steered.
    */
   sendFollowUpWhileRunning(messageId: number, alternate: boolean): void {
-    const canSteer = this.state.activeRunSupportsSteering;
-    const steers = canSteer && !alternate;
-    if (!steers) {
-      this.enqueueFollowUpMessage(messageId);
-      return;
-    }
-    void this.steerFollowUpDraft(messageId).catch((error) =>
-      this.handleQueuedFollowUpSteeringError(error),
-    );
+    return sendFollowUpWhileRunning(this.ctx, messageId, alternate);
   }
 
   /**
    * Queues the draft and sends it into the running reply at once. When the
    * reply cannot take it, it stays queued.
    */
-  async steerFollowUpDraft(messageId: number): Promise<void> {
-    const queuedMessageId = this.enqueueFollowUpMessage(messageId);
-    if (queuedMessageId == null) return;
-    await this.steerQueuedFollowUpMessage(queuedMessageId);
+  steerFollowUpDraft(messageId: number): Promise<void> {
+    return steerFollowUpDraft(this.ctx, messageId);
   }
 
-  async steerNextQueuedFollowUpMessage(): Promise<void> {
-    const nextMessage = this.state.queuedFollowUpMessages[0];
-    if (!nextMessage) return;
-    await this.steerQueuedFollowUpMessage(nextMessage.id);
+  steerNextQueuedFollowUpMessage(): Promise<void> {
+    return steerNextQueuedFollowUpMessage(this.ctx);
   }
 
   reorderQueuedFollowUpMessage(sourceId: string, targetId: string): void {
-    if (sourceId === targetId) {
-      return;
-    }
-
-    const messages = [...this.state.queuedFollowUpMessages];
-    const sourceIndex = messages.findIndex(
-      (message) => message.id === sourceId,
-    );
-    const targetIndex = messages.findIndex(
-      (message) => message.id === targetId,
-    );
-    if (sourceIndex < 0 || targetIndex < 0) {
-      return;
-    }
-
-    const [message] = messages.splice(sourceIndex, 1);
-    messages.splice(targetIndex, 0, message);
-    this.setState({ queuedFollowUpMessages: messages });
+    return reorderQueuedFollowUpMessage(this.ctx, sourceId, targetId);
   }
 
   dropQueuedFollowUp(
@@ -3378,30 +3316,15 @@ export class AIChatLogic extends Logic<
     },
     targetId: string,
   ): void {
-    event.preventDefault();
-    const sourceId = event.dataTransfer.getData("text/plain");
-    if (sourceId) this.reorderQueuedFollowUpMessage(sourceId, targetId);
+    return dropQueuedFollowUp(this.ctx, event, targetId);
   }
 
   toggleShowAllQueuedFollowUps(): void {
-    this.setState({
-      showAllQueuedFollowUps: !this.state.showAllQueuedFollowUps,
-    });
+    return toggleShowAllQueuedFollowUps(this.ctx);
   }
 
   removeQueuedFollowUpMessage(messageId: string): void {
-    if (this.state.editingQueuedFollowUpId === messageId) {
-      this.cancelQueuedFollowUpEdit();
-    }
-    const queuedFollowUpMessages = this.state.queuedFollowUpMessages.filter(
-      (queuedMessage) => queuedMessage.id !== messageId,
-    );
-    this.setState({
-      queuedFollowUpMessages,
-      ...(queuedFollowUpMessages.length === 0
-        ? { showAllQueuedFollowUps: false }
-        : {}),
-    });
+    return removeQueuedFollowUpMessage(this.ctx, messageId);
   }
 
   /**
@@ -3411,27 +3334,7 @@ export class AIChatLogic extends Logic<
    * being edited. Editing another message discards the first edit.
    */
   beginQueuedFollowUpEdit(messageId: string): void {
-    const queuedMessage = this.state.queuedFollowUpMessages.find(
-      (message) => message.id === messageId,
-    );
-    const draftMessage = this.state.messages.at(-1);
-    if (
-      !queuedMessage ||
-      !draftMessage ||
-      draftMessage.llmMessage != null ||
-      this.state.steeringQueuedFollowUpId != null
-    ) {
-      return;
-    }
-    const editor = this.getDraftEditor(draftMessage.id);
-    if (this.state.editingQueuedFollowUpId == null) {
-      this.queuedFollowUpEditStash =
-        editor?.getEditorJSONState() ?? draftMessage.content ?? EMPTY_DOC;
-    }
-    this.setFollowUpDraftContent(draftMessage.id, queuedMessage.content);
-    this.setState({ editingQueuedFollowUpId: messageId });
-    this.setEditMode(draftMessage.id.toString(), "edit");
-    editor?.focusEndWithoutHostScroll(true);
+    return beginQueuedFollowUpEdit(this.ctx, messageId);
   }
 
   /**
@@ -3440,34 +3343,11 @@ export class AIChatLogic extends Logic<
    * editor.
    */
   editLatestQueuedFollowUp(): boolean {
-    const latest = this.state.queuedFollowUpMessages.at(-1);
-    if (
-      !latest ||
-      this.state.editingQueuedFollowUpId != null ||
-      this.state.steeringQueuedFollowUpId != null
-    ) {
-      return false;
-    }
-    this.setState({ showAllQueuedFollowUps: true });
-    this.beginQueuedFollowUpEdit(latest.id);
-    return true;
-  }
-
-  /** Ends the edit and puts the thread draft back into the composer. */
-  private endQueuedFollowUpEdit(): void {
-    const draftMessage = this.state.messages.at(-1);
-    const stash = this.queuedFollowUpEditStash ?? EMPTY_DOC;
-    this.queuedFollowUpEditStash = null;
-    this.setState({ editingQueuedFollowUpId: null });
-    if (draftMessage && draftMessage.llmMessage == null) {
-      this.setFollowUpDraftContent(draftMessage.id, stash);
-      this.getDraftEditor(draftMessage.id)?.focusEndWithoutHostScroll(true);
-    }
+    return editLatestQueuedFollowUp(this.ctx);
   }
 
   cancelQueuedFollowUpEdit(): void {
-    if (this.state.editingQueuedFollowUpId == null) return;
-    this.endQueuedFollowUpEdit();
+    return cancelQueuedFollowUpEdit(this.ctx);
   }
 
   /**
@@ -3475,143 +3355,15 @@ export class AIChatLogic extends Logic<
    * message. An empty composer saves nothing, as in T3 Code.
    */
   saveQueuedFollowUpEdit(): void {
-    const editingId = this.state.editingQueuedFollowUpId;
-    const draftMessage = this.state.messages.at(-1);
-    if (editingId == null || !draftMessage) return;
-    const content = this.getDraftEditor(draftMessage.id)?.getEditorJSONState();
-    const prompt = extractPlainTextFromEditorNode(content).trim();
-    if (!content || !prompt) return;
-    this.setState({
-      queuedFollowUpMessages: this.state.queuedFollowUpMessages.map(
-        (message) =>
-          message.id === editingId
-            ? {
-                ...message,
-                content,
-                prompt,
-                preview: prompt.replace(/\s+/g, " "),
-              }
-            : message,
-      ),
-    });
-    this.endQueuedFollowUpEdit();
+    return saveQueuedFollowUpEdit(this.ctx);
   }
 
-  /**
-   * The queued message being edited left the queue (sent or steered). As in
-   * T3 Code, the queued version goes; a changed edit stays in the composer
-   * when the thread draft is empty, and is otherwise discarded with a
-   * notice.
-   */
-  private recoverQueuedFollowUpEdit(left: QueuedFollowUpMessage): void {
-    const draftMessage = this.state.messages.at(-1);
-    const editContent = draftMessage
-      ? (this.getDraftEditor(draftMessage.id)?.getEditorJSONState() ??
-        draftMessage.content)
-      : undefined;
-    const editText = extractPlainTextFromEditorNode(editContent).trim();
-    const changed = editText !== left.prompt;
-    const stashEmpty =
-      extractPlainTextFromEditorNode(
-        this.queuedFollowUpEditStash ?? EMPTY_DOC,
-      ).trim().length === 0;
-    if (changed && stashEmpty && editContent) {
-      this.queuedFollowUpEditStash = editContent;
-    }
-    this.endQueuedFollowUpEdit();
-    if (changed && !stashEmpty) {
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.currentInputs.events,
-        message:
-          "Queued message is no longer queued. Your unsaved edit was discarded.",
-      });
-    }
-  }
-
-  async steerQueuedFollowUpMessage(messageId: string): Promise<void> {
-    const message = this.state.queuedFollowUpMessages.find(
-      (queuedMessage) => queuedMessage.id === messageId,
-    );
-    const runId = this.state.run?.id;
-    if (
-      !message ||
-      !runId ||
-      !this.state.isStreaming ||
-      this.state.steeringQueuedFollowUpId != null ||
-      this.state.editingQueuedFollowUpId === messageId
-    ) {
-      return;
-    }
-
-    if (this.fields.activeProviderExecutionId !== runId) {
-      throw new Error(
-        "The active chat could not accept this message. It remains queued.",
-      );
-    }
-    // Like T3 Code, the message stays queued, with its actions disabled,
-    // until the running reply has taken it.
-    this.setState({ steeringQueuedFollowUpId: messageId });
-    try {
-      await this.deps.bgModules.aiExecutions.steerExecution(
-        runId,
-        message.prompt,
-      );
-    } finally {
-      this.setState({ steeringQueuedFollowUpId: null });
-    }
-
-    this.removeQueuedFollowUpMessage(messageId);
+  steerQueuedFollowUpMessage(messageId: string): Promise<void> {
+    return steerQueuedFollowUpMessage(this.ctx, messageId);
   }
 
   handleQueuedFollowUpSteeringError(error: unknown): void {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "AI chat follow-up steering failed",
-        errorClass: "red",
-      },
-    });
-    const message = error instanceof Error ? error.message : String(error);
-    emitErrorToContentScript({
-      logger: this.deps.services.logger,
-      events: this.currentInputs.events,
-      message: `Failed to steer AI chat follow-up: ${message}`,
-    });
-  }
-
-  private async sendNextQueuedFollowUpMessage(): Promise<void> {
-    const nextMessage = this.state.queuedFollowUpMessages[0];
-    const draftMessage = this.state.messages.at(-1);
-    if (
-      !nextMessage ||
-      !draftMessage ||
-      draftMessage.llmMessage != null ||
-      this.state.isStreaming
-    ) {
-      return;
-    }
-
-    if (this.state.editingQueuedFollowUpId === nextMessage.id) {
-      this.recoverQueuedFollowUpEdit(nextMessage);
-    }
-    this.setState({
-      queuedFollowUpMessages: this.state.queuedFollowUpMessages.slice(1),
-    });
-    try {
-      await sendMessage(this.ctx, Number(draftMessage.id), {
-        queuedContent: nextMessage.content,
-      });
-    } catch (error) {
-      this.setState({
-        queuedFollowUpMessages: [
-          nextMessage,
-          ...this.state.queuedFollowUpMessages,
-        ],
-      });
-      throw error;
-    }
+    return handleQueuedFollowUpSteeringError(this.ctx, error);
   }
 
   setSearchOpen(messageId: string, isOpen: boolean) {
