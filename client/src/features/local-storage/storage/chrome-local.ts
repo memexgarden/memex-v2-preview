@@ -1,5 +1,4 @@
-/** The prefix of each key that the web app's storage area keeps in the page's localStorage. */
-export const WEB_STORAGE_AREA_KEY_PREFIX = "memex-ext-";
+import { WEB_STORAGE_AREA_KEY_PREFIX } from "./types";
 
 export class WebChromeLocalStorageAdapter {
   constructor(

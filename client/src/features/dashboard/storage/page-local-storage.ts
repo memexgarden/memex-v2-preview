@@ -1,6 +1,6 @@
 // The web app's storage area (`WebChromeLocalStorageAdapter`) keeps
 // each value as JSON in the page's localStorage under this prefix.
-import { WEB_STORAGE_AREA_KEY_PREFIX } from "@/features/local-storage/storage/chrome-local";
+import { WEB_STORAGE_AREA_KEY_PREFIX } from "@/features/local-storage/storage/types";
 import type { PageLocalStorageInterface } from "./types";
 
 /**
