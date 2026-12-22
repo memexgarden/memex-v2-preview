@@ -18,7 +18,7 @@ and obey its gate:
 3. Use layout classes only. Follow the core approval policy for project-owned extensions.
 4. Stock tokens only: no new colour, size, radius, shadow, spacing or bracket
    value.
-5. When no part fits, follow `.agents/core/AGENTS.md` and the active project rules.
+5. When no part fits, follow `.agents/memex/development/AGENTS.md` and the active project rules.
 6. State and handlers go in UI Logic (`docs/for-agents-internal/frontend-logic/AGENTS.md`).
 7. Update optimistically wherever possible. Every async operation reports its
    failure to the error system and shows it to the user at the place of the

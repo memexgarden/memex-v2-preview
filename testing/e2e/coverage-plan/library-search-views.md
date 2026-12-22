@@ -10,9 +10,9 @@ content-change feed.
 - Black-box scenarios follow the boilerplate "Black box tests" rules: page
   objects locate by role/label/text only, setup in `testing/e2e/fixtures.ts`
   never performs the tested action, `resetApp` before each test.
-- Real data (binding, `testing/e2e/AGENTS.md`): library content is created
-  by saving **real public URLs through the real save pipeline** (live fetch),
-  never by inserting content rows. Expected titles come from the live page or
+- Real data (binding, `e2e-testing.md`): library content is created
+  by saving **real public URLs through the real save pipeline** (recorded
+  fetch), never by inserting content rows. Expected titles come from the live page or
   from a capture with recorded provenance (URL + capture date) in
   `fixtures.ts`. Text the test types as a user (view names, note text, tag
   names, search terms) is user input, not source data.
@@ -106,7 +106,7 @@ Stability: stable for library/search shell; unstable for mobile chrome
 - Steps: set grid view, a tag filter and a query; reload.
 - Acceptance: grid view, tag filter chip and query are restored; result set
   equals the pre-reload set. Persisted: page-local storage (browser-session
-  mutation → visible survival of reload is the proof per `testing/e2e/AGENTS.md` rule 6).
+  mutation → visible survival of reload is the proof per `e2e-testing.md` rule 5).
 - Cases: main path; "Clear filters" then reload → defaults restored.
 - Layer: black-box E2E (web)
 - Real data needed: saved real pages

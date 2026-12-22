@@ -38,7 +38,7 @@ social-content}`.
    scenarios should not use them (open question 3).
 3. **The site scripts only run on the real third-party hosts** (`isUrlOnDomain`
    / hostname checks in each content script). A fabricated host page is
-   forbidden by `testing/e2e/AGENTS.md`, so extension black-box tests need
+   forbidden by `e2e-testing.md`, so extension black-box tests need
    the real site. Logged-out public pages work for Reddit only. X, LinkedIn,
    Instagram, Facebook and TikTok inject or listen on controls that appear
    only when signed in (like/bookmark/repost buttons, LinkedIn's post control
