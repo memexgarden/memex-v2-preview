@@ -132,17 +132,21 @@ function runCommand(
       });
     });
     if (stdinStream && child.stdin) {
-      Promise.all([pipeline(stdinStream, child.stdin), closePromise]).then(
-        () => resolve(),
-        reject,
-      );
+      // tar can stop reading at the end marker of the archive, before the
+      // padding after it. Its exit code then tells whether the unpack worked.
+      const written = pipeline(stdinStream, child.stdin).catch((error) => {
+        if (!["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(error.code)) {
+          throw error;
+        }
+      });
+      Promise.all([written, closePromise]).then(() => resolve(), reject);
     } else {
       closePromise.then(resolve, reject);
     }
   });
 }
 
-async function unpackArchive(archivePath, entry, stagingDir) {
+export async function unpackArchive(archivePath, entry, stagingDir) {
   await mkdir(stagingDir, { recursive: true });
   const stripArgs =
     entry.stripComponents > 0
