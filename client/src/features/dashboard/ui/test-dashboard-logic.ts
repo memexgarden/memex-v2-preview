@@ -33,7 +33,8 @@ export const testColumnsInputs: DashboardColumnsInputs = {
 /**
  * A DashboardLogic on a global UI Logic. The dashboard calls the background
  * modules in `remote` over an RPC transport of its own; a call to another
- * remote function rejects. `emitted` collects the UI events of the dashboard.
+ * remote function rejects. `deps` and `inputs` are what it is made of.
+ * `emitted` collects the UI events of the dashboard.
  */
 export async function setupDashboardLogicTest(options?: {
   remote?: GlobalUIHarnessRemote;
@@ -70,12 +71,8 @@ export async function setupDashboardLogicTest(options?: {
     columns: testColumnsInputs,
     ...options?.inputs,
   };
-  const logic = new DashboardLogic({
-    services,
-    bgModules,
-    globalLogic,
-    initialInputs: inputs,
-  });
+  const deps = { services, bgModules, globalLogic };
+  const logic = new DashboardLogic({ ...deps, initialInputs: inputs });
   if (options?.skipInitialize !== true) {
     await logic.initialize();
   }
@@ -86,5 +83,5 @@ export async function setupDashboardLogicTest(options?: {
     rpcTransport.destroy();
   });
 
-  return { logic, inputs, globalLogic, emitted, capturedErrors };
+  return { logic, deps, inputs, globalLogic, emitted, capturedErrors };
 }
