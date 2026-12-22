@@ -1,7 +1,14 @@
+import {
+  SaveUrlRequestState,
+  ChildContentScriptInjectionAttempt,
+} from "../utils/screen-helpers";
+import { LatestRequest } from "@app/common/features/cancellation/latest-request";
+import type {
+  PendingChildWebViewOpen,
+  WelcomeScreenOperationBase,
+} from "./welcome-screen-state";
 import { type MobileDashboardReturnState } from "./mobile-navigation-stack";
-import { ChildContentScriptInjectionAttempt } from "../utils/screen-helpers";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";
-import type { WelcomeScreenOperationBase } from "./welcome-screen-state";
 
 /**
  * The private mutable values of `WelcomeScreenLogic`, in one record for each
@@ -18,10 +25,23 @@ export interface WelcomeScreenSessions {
     /** Open chunk requests of the website view's current document. */
     childChunkRequests: { documentKey: string; inFlight: number };
     childWebViewHasOpenOverlay: boolean;
+    /** The website view's main-frame URL and title, from native events only. */
+    childMainFrameUrl: string | null;
+    childMainFrameTitle: string | null;
+    childWebViewMountFrame: number | null;
+    pendingChildWebViewOpen: PendingChildWebViewOpen | null;
   };
   /** The main web view: its native URL, navigation, back state and ready state. */
   main: {
     dashboardReturnState: MobileDashboardReturnState | null;
+    /** The main web view's top-level URL, from native events only. */
+    mainWebViewNativeUrl: string | null;
+    dashboardCanConsumeBack: boolean;
+    /** Whether the page in each webview has an overlay that back should close. */
+    mainWebViewHasOpenOverlay: boolean;
+    isMainWebViewBridgeReady: boolean;
+    mainWebViewReadyFallbackTimeout: ReturnType<typeof setTimeout> | null;
+    pendingDashboardRefreshAfterLinkSave: boolean;
   };
   /** The content script runtime of the website view: its source and injections. */
   runtime: {
@@ -39,6 +59,21 @@ export interface WelcomeScreenSessions {
     mobileContentScriptSourceLoad: number;
     isLoadingMobileContentScriptSource: boolean;
   };
+  /** Save requests of links and native shares, and their timers. */
+  save: {
+    nativeShareSaveReturnTimeout: ReturnType<typeof setTimeout> | null;
+    saveUrlRequests: Record<string, SaveUrlRequestState>;
+    saveUrlRequestTimeouts: Record<string, ReturnType<typeof setTimeout>>;
+    saveUrlSentPillTimeout: ReturnType<typeof setTimeout> | null;
+  };
+  /** The sidebar view: its page, readiness and held messages. */
+  sidebar: {
+    sidebarVisibilityRequest: LatestRequest;
+  };
+  /** Share intents, forwarded share items and image shares. */
+  share: {
+    hasResolvedInitialShareIntent: boolean;
+  };
 }
 
 /** The part of the operation base that a function reads. */
@@ -53,16 +88,28 @@ export type WelcomeScreenDeps<
   S extends keyof WelcomeScreenSessions = never,
 > = { base: OperationBase<B> } & Pick<WelcomeScreenSessions, S>;
 
-export const createWelcomeScreenSessions = (): WelcomeScreenSessions => ({
+export const createWelcomeScreenSessions = (
+  signal: AbortSignal,
+): WelcomeScreenSessions => ({
   nativeBridge: { isInstanceSelectionInFlight: false },
   child: {
     childErrorReportTimes: [],
     childDocumentKey: createMobileDocumentKey(),
     childChunkRequests: { documentKey: "", inFlight: 0 },
     childWebViewHasOpenOverlay: false,
+    childMainFrameUrl: null,
+    childMainFrameTitle: null,
+    childWebViewMountFrame: null,
+    pendingChildWebViewOpen: null,
   },
   main: {
     dashboardReturnState: null,
+    mainWebViewNativeUrl: null,
+    dashboardCanConsumeBack: false,
+    mainWebViewHasOpenOverlay: false,
+    isMainWebViewBridgeReady: false,
+    mainWebViewReadyFallbackTimeout: null,
+    pendingDashboardRefreshAfterLinkSave: false,
   },
   runtime: {
     lastChildContentScriptInjection: null,
@@ -75,5 +122,17 @@ export const createWelcomeScreenSessions = (): WelcomeScreenSessions => ({
     hasStartedContentScriptCache: false,
     mobileContentScriptSourceLoad: 0,
     isLoadingMobileContentScriptSource: false,
+  },
+  save: {
+    nativeShareSaveReturnTimeout: null,
+    saveUrlRequests: {},
+    saveUrlRequestTimeouts: {},
+    saveUrlSentPillTimeout: null,
+  },
+  sidebar: {
+    sidebarVisibilityRequest: new LatestRequest(signal),
+  },
+  share: {
+    hasResolvedInitialShareIntent: false,
   },
 });
