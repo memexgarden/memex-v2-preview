@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { DomHost } from "@/features/core/logic/dom-host";
-import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/cancellation";
 import { toastManager } from "@/features/core/ui/coss/toast";
@@ -27,49 +27,10 @@ import {
 } from "@/features/help/utils/open-featurebase-chat";
 import { AddContentShortcutController } from "./add-content-shortcuts";
 import {
-  getKindleImportAttention,
-  getKindleImportStatusState,
-} from "./kindle-import-status";
-
-export interface DashboardActionBarState {
-  hoveredMode: "search" | "ask" | null;
-  isSavePageButtonHovered: boolean;
-  isAddContentOpen: boolean;
-  isAddContentMenuOpen: boolean;
-  isHelpChatOpen: boolean;
-  helpChatState: TaskState;
-  helpChatError: string | null;
-  addContentText: string;
-  addContentSelectedTagIds: string[];
-  isDownloadMenuOpen: boolean;
-  hasDownloadMenuMounted: boolean;
-  isThemeSelectorOpen: boolean;
-  hasThemeSelectorMounted: boolean;
-  activeAgentPluginSetup: AgentPluginId | null;
-  isProfileMenuOpen: boolean;
-  hasProfileMenuMounted: boolean;
-  /** The resolved account avatar src whose image finished loading or failed; until it matches the current src, the account slot shows its skeleton. */
-  accountAvatarSettledSrc: string | null;
-  kindleImportNeedsAttention: boolean;
-  kindleImportAttentionMessage: string | null;
-  kindleImportAttentionKind: "reauth" | "unreachable" | null;
-  kindleImportAlertDismissed: boolean;
-  kindleImportAlertKey: string | null;
-  isKindleInstallOverlayOpen: boolean;
-  isKindleImportStartingOverlayOpen: boolean;
-  kindleImportStartError: string | null;
-  kindleImportStartState: TaskState;
-  kindleImportStatusState: TaskState;
-  kindleImportStatusError: string | null;
-  requestKindleImportSyncState: TaskState;
-  requestKindleImportSyncError: string | null;
-  isKindleImportConfigured: boolean;
-  isKindleImportSyncing: boolean;
-  kindleImportLastSyncAt: string | null;
-  kindleImportMarketplaceDomain: string | null;
-  kindleImportSyncsPerDay: number | null;
-  isAutoTaggingManagerOpen: boolean;
-}
+  type DashboardActionBarState,
+  getInitialDashboardActionBarState,
+  getKindleImportSettingsState,
+} from "../utils/dashboard-action-bar-state";
 
 export type DashboardActionBarDependencies = Pick<
   ExtUIContextType,
@@ -153,49 +114,13 @@ export class DashboardActionBarLogic extends Logic<
           deps.globalLogic.plugins.settings.state.settings?.kindleImport
             ?.config ??
           null);
-    const attention = getKindleImportAttention(kindleSettings);
     super({
       deps,
 
       plugins: {
         confirmation: () => new ConfirmationDialogLogic({}),
       },
-      initialState: {
-        hoveredMode: null,
-        isSavePageButtonHovered: false,
-        isAddContentOpen: false,
-        isAddContentMenuOpen: false,
-        isHelpChatOpen: false,
-        helpChatState: "pristine",
-        helpChatError: null,
-        addContentText: "",
-        addContentSelectedTagIds: [],
-        isDownloadMenuOpen: false,
-        hasDownloadMenuMounted: false,
-        isThemeSelectorOpen: false,
-        hasThemeSelectorMounted: false,
-        activeAgentPluginSetup: null,
-        isProfileMenuOpen: false,
-        hasProfileMenuMounted: false,
-        accountAvatarSettledSrc: null,
-        kindleImportNeedsAttention: attention != null,
-        kindleImportAttentionMessage: attention?.message ?? null,
-        kindleImportAttentionKind: attention?.kind ?? null,
-        kindleImportAlertDismissed: false,
-        kindleImportAlertKey: attention
-          ? `${attention.kind}:${attention.message}`
-          : null,
-        isKindleInstallOverlayOpen: false,
-        isKindleImportStartingOverlayOpen: false,
-        kindleImportStartError: null,
-        kindleImportStartState: "pristine",
-        kindleImportStatusState: "pristine",
-        kindleImportStatusError: null,
-        requestKindleImportSyncState: "pristine",
-        requestKindleImportSyncError: null,
-        ...getKindleImportStatusState(kindleSettings),
-        isAutoTaggingManagerOpen: false,
-      },
+      initialState: getInitialDashboardActionBarState(kindleSettings),
     });
   }
 
@@ -447,32 +372,9 @@ export class DashboardActionBarLogic extends Logic<
       needsReauth?: boolean;
     },
   ): void {
-    const attention = getKindleImportAttention(settings, fallback);
-    const statusState = getKindleImportStatusState(settings, fallback);
-    if (!attention) {
-      this.setState({
-        ...statusState,
-        kindleImportNeedsAttention: false,
-        kindleImportAttentionMessage: null,
-        kindleImportAttentionKind: null,
-        kindleImportAlertDismissed: false,
-        kindleImportAlertKey: null,
-      });
-      return;
-    }
-
-    const alertKey = `${attention.kind}:${attention.message}`;
-    this.setState({
-      ...statusState,
-      kindleImportNeedsAttention: true,
-      kindleImportAttentionMessage: attention.message,
-      kindleImportAttentionKind: attention.kind,
-      kindleImportAlertDismissed:
-        this.state.kindleImportAlertKey === alertKey
-          ? this.state.kindleImportAlertDismissed
-          : false,
-      kindleImportAlertKey: alertKey,
-    });
+    this.setState(
+      getKindleImportSettingsState({ settings, fallback, current: this.state }),
+    );
   }
 
   readonly downloadAnchor = new DomHost<HTMLElement>();
@@ -691,6 +593,7 @@ export class DashboardActionBarLogic extends Logic<
             : undefined,
       })
       .catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's URL import is logged also after the action bar closes.
         this.deps.services.logger.error("Failed to import dashboard URLs", {
           error,
         });
@@ -803,6 +706,7 @@ export class DashboardActionBarLogic extends Logic<
             this.state.kindleImportMarketplaceDomain ?? undefined,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's Kindle sync is logged also after the action bar closes.
         this.deps.services.logger.error("Failed to sync Kindle import", {
           error,
         });
@@ -832,6 +736,7 @@ export class DashboardActionBarLogic extends Logic<
             this.currentInputs.uiCapabilities.kindleImport.defaultSyncsPerDay,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's Kindle login start is logged also after the action bar closes.
         this.deps.services.logger.error("Failed to start Kindle login flow", {
           error,
         });
@@ -899,6 +804,7 @@ export class DashboardActionBarLogic extends Logic<
           anchor: params.anchor,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's help chat request is reported also after the action bar closes; the toast below checks the signal.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
