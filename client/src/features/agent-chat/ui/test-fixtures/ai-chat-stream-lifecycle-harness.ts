@@ -1,3 +1,4 @@
+import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -170,6 +171,10 @@ export async function setupChatStreamLifecycleTest(options?: {
   steerExecution?: (executionId: string, prompt: string) => Promise<void>;
   getThread?: (threadId: string) => Promise<ContentEntity[] | null>;
   deleteThread?: (threadId: string) => Promise<void>;
+  sharedLinks?: {
+    list?: () => Promise<SharedLibraryEntryLinkListItem[]>;
+    ensure?: (contentId: string) => Promise<SharedLibraryEntryLinkListItem>;
+  };
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -247,6 +252,20 @@ export async function setupChatStreamLifecycleTest(options?: {
           if (!options?.removeOpenRouterApiKey) throw new Error("Not set up");
           storedSettings = await options.removeOpenRouterApiKey();
           return storedSettings;
+        },
+      },
+    },
+    search: {
+      events: new EventEmitter<unknown>(),
+      remoteInterface: {
+        listSharedLibraryEntryLinks: async () => ({
+          links: options?.sharedLinks?.list
+            ? await options.sharedLinks.list()
+            : [],
+        }),
+        ensureSharedLibraryEntryLink: async (input: { contentId: string }) => {
+          if (!options?.sharedLinks?.ensure) throw new Error("Not set up");
+          return options.sharedLinks.ensure(input.contentId);
         },
       },
     },
