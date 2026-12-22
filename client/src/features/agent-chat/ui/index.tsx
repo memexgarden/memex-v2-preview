@@ -97,7 +97,7 @@ export const AgentChatView: FC<AgentChatViewProps> = (
     props.requireProviderConnection === true &&
     !state.isHistoryOnlyThread &&
     state.providerRuntimeConnectionState === "unconfigured";
-  const canUseCustomModels = logic.canUseCustomAiModels;
+  const canUseCustomModels = logic.modelSelection.canUseCustomAiModels;
   const debugAskAIEnabled =
     state.debugAskAIEnabled || isAskAIGlobalDebugOverrideEnabled();
   const popoverOverlay1 = useOverlay({
@@ -286,7 +286,9 @@ export const AgentChatView: FC<AgentChatViewProps> = (
               bgModules={context.bgModules}
               services={context.services}
               isDashboard={props.displayContext === "dashboard"}
-              onConnected={logic.refreshProviderRuntimeConnection}
+              onConnected={
+                logic.modelSelection.refreshProviderRuntimeConnection
+              }
             />
           ) : (
             <>
@@ -395,7 +397,7 @@ export const AgentChatView: FC<AgentChatViewProps> = (
         </div>
         {state.isModelAccessSetupOpen ? (
           <ProviderConnectionOverlay
-            onClose={() => logic.setModelAccessSetupOpen(false)}
+            onClose={() => logic.modelSelection.setModelAccessSetupOpen(false)}
             bgModules={context.bgModules}
             services={context.services}
             isDashboard={props.displayContext === "dashboard"}
@@ -403,7 +405,7 @@ export const AgentChatView: FC<AgentChatViewProps> = (
             subtitle={
               "Add an API key or subscription to access premium models."
             }
-            onConnected={logic.connectModelAccess}
+            onConnected={logic.modelSelection.connectModelAccess}
           />
         ) : null}
       </div>

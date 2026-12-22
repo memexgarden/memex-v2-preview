@@ -33,7 +33,9 @@ export const AgentChatMessageErrorAlert = ({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => logic.requestProviderForInsufficientCredits()}
+          onClick={() =>
+            logic.modelSelection.requestProviderForInsufficientCredits()
+          }
         >
           Add provider
         </Button>
@@ -41,7 +43,9 @@ export const AgentChatMessageErrorAlert = ({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void logic.requestUpgradeForInsufficientCredits()}
+            onClick={() =>
+              void logic.modelSelection.requestUpgradeForInsufficientCredits()
+            }
           >
             Upgrade
           </Button>
@@ -52,7 +56,7 @@ export const AgentChatMessageErrorAlert = ({
         <Button
           variant="outline"
           size="sm"
-          onClick={logic.requestProviderReconnect}
+          onClick={logic.modelSelection.requestProviderReconnect}
         >
           Reconnect
         </Button>

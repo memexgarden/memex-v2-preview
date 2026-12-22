@@ -48,11 +48,11 @@ describe("AIChatLogic model preferences", () => {
   it("stars and unstars a favourite model", async () => {
     const { logic, config } = await setup();
 
-    await logic.toggleFavoriteModel(MINI_VALUE);
+    await logic.modelSelection.toggleFavoriteModel(MINI_VALUE);
     expect(config().favoriteModelIds).toEqual([MINI_VALUE]);
     expect(logic.state.favoriteModelIdsOverride).toBeUndefined();
 
-    await logic.toggleFavoriteModel(MINI_VALUE);
+    await logic.modelSelection.toggleFavoriteModel(MINI_VALUE);
     expect(config().favoriteModelIds).toEqual([]);
     expect(logic.state.modelPreferenceError).toBeNull();
   });
@@ -60,9 +60,9 @@ describe("AIChatLogic model preferences", () => {
   it("saves the speed, the web results choice and the thinking level", async () => {
     const { logic, config } = await setup();
 
-    await logic.setSelectedSpeed("fast");
-    await logic.toggleIncludeWebResults();
-    await logic.setSelectedThinkingLevel("high");
+    await logic.modelSelection.setSelectedSpeed("fast");
+    await logic.modelSelection.toggleIncludeWebResults();
+    await logic.modelSelection.setSelectedThinkingLevel("high");
 
     expect({
       selectedSpeed: config().selectedSpeed,
@@ -83,7 +83,7 @@ describe("AIChatLogic model preferences", () => {
     const { logic, config, settingsUpdate, capturedErrors } = await setup();
     settingsUpdate.error = new Error("Settings are offline");
 
-    await logic.setSelectedSpeed("fast");
+    await logic.modelSelection.setSelectedSpeed("fast");
 
     expect(config().selectedSpeed).toMatchInlineSnapshot(`null`);
     expect(logic.state.selectedSpeedOverride).toBeUndefined();
@@ -103,9 +103,9 @@ describe("AIChatLogic model preferences", () => {
 
   it("selects another model of the connected provider account", async () => {
     const { logic, config } = await setup();
-    await logic.refreshSelectedModelMetadata("codex");
+    await logic.modelSelection.refreshSelectedModelMetadata("codex");
 
-    await logic.selectModel(MINI_VALUE);
+    await logic.modelSelection.selectModel(MINI_VALUE);
 
     expect(selectionState(logic.state)).toMatchInlineSnapshot(`
       {
@@ -149,11 +149,11 @@ describe("AIChatLogic model preferences", () => {
 
   it("restores the selected model when its save fails", async () => {
     const { logic, settingsUpdate, capturedErrors } = await setup();
-    await logic.refreshSelectedModelMetadata("codex");
+    await logic.modelSelection.refreshSelectedModelMetadata("codex");
     const before = selectionState(logic.state);
     settingsUpdate.error = new Error("Settings are offline");
 
-    await logic.selectModel(MINI_VALUE);
+    await logic.modelSelection.selectModel(MINI_VALUE);
 
     expect(selectionState(logic.state)).toEqual({
       ...before,
@@ -173,7 +173,7 @@ describe("AIChatLogic model preferences", () => {
   it("shows an error for a model value that it cannot read", async () => {
     const { logic } = await setup();
 
-    await logic.selectModel("not-a-model");
+    await logic.modelSelection.selectModel("not-a-model");
 
     expect(selectionState(logic.state)).toMatchInlineSnapshot(`
       {
@@ -192,7 +192,7 @@ describe("AIChatLogic model preferences", () => {
     const { logic } = await setup();
     const value = "provider-runtime:claude:claude-opus-5";
 
-    await logic.selectModel(value);
+    await logic.modelSelection.selectModel(value);
     expect(selectionState(logic.state)).toMatchInlineSnapshot(`
       {
         "accessSetupOpen": true,
@@ -205,7 +205,7 @@ describe("AIChatLogic model preferences", () => {
       }
     `);
 
-    logic.setModelAccessSetupOpen(false);
+    logic.modelSelection.setModelAccessSetupOpen(false);
     expect(selectionState(logic.state)).toMatchInlineSnapshot(`
       {
         "accessSetupOpen": false,
@@ -218,8 +218,8 @@ describe("AIChatLogic model preferences", () => {
       }
     `);
 
-    await logic.selectModel(value);
-    await logic.connectModelAccess();
+    await logic.modelSelection.selectModel(value);
+    await logic.modelSelection.connectModelAccess();
     expect(selectionState(logic.state)).toMatchInlineSnapshot(`
       {
         "accessSetupOpen": true,
@@ -236,7 +236,7 @@ describe("AIChatLogic model preferences", () => {
   it("selects the automatic OpenRouter model", async () => {
     const { logic, config } = await setup();
 
-    await logic.selectModel(AI_CHAT_AUTO_MODEL_ID);
+    await logic.modelSelection.selectModel(AI_CHAT_AUTO_MODEL_ID);
 
     expect(selectionState(logic.state)).toMatchInlineSnapshot(`
       {
@@ -268,12 +268,12 @@ describe("AIChatLogic model preferences", () => {
 
   it("selects a favourite model by its position", async () => {
     const { logic, config } = await setup();
-    await logic.refreshSelectedModelMetadata("codex");
+    await logic.modelSelection.refreshSelectedModelMetadata("codex");
 
-    expect(logic.selectFavoriteModel(0)).toBe(false);
+    expect(logic.modelSelection.selectFavoriteModel(0)).toBe(false);
 
-    await logic.toggleFavoriteModel(MINI_VALUE);
-    expect(logic.selectFavoriteModel(0)).toBe(true);
+    await logic.modelSelection.toggleFavoriteModel(MINI_VALUE);
+    expect(logic.modelSelection.selectFavoriteModel(0)).toBe(true);
     await expect.poll(() => config().selectedModelId).toBe(MINI_VALUE);
     expect(logic.state.providerRuntimeModelId).toBe(MINI_MODEL.id);
   });

@@ -90,7 +90,8 @@ describe("AIChatLogic when the chat closes", () => {
     });
     listing.arm();
 
-    const refreshing = logic.refreshSelectedModelMetadata("codex");
+    const refreshing =
+      logic.modelSelection.refreshSelectedModelMetadata("codex");
     await listing.entered;
     await logic.cleanup();
     listing.fail(new Error("The runtime is offline"));
@@ -165,7 +166,7 @@ describe("AIChatLogic when the chat closes", () => {
     const test = await setup({ beforeSettingsUpdate: saving.call });
     saving.arm();
 
-    const updating = test.logic.setSelectedSpeed("fast");
+    const updating = test.logic.modelSelection.setSelectedSpeed("fast");
     await saving.entered;
     await test.logic.cleanup();
     saving.fail(new Error("Settings are offline"));
@@ -187,8 +188,9 @@ describe("AIChatLogic when the chat closes", () => {
       },
     });
 
-    test.logic.setOpenRouterKeyDraft("sk-or-test");
-    const savingKey = test.logic.saveOpenRouterKeyAndLoadModels();
+    test.logic.modelSelection.setOpenRouterKeyDraft("sk-or-test");
+    const savingKey =
+      test.logic.modelSelection.saveOpenRouterKeyAndLoadModels();
     await saving.entered;
     await test.logic.cleanup();
     saving.fail(new Error("The key is not valid"));

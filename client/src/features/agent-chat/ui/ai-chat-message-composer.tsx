@@ -164,22 +164,30 @@ const AIChatMessageComposerInput = ({
       }
       onCancel={() => logic.cancelMessageEdit(msg.id.toString())}
       selectedModelValue={getSelectedModelPickerValueFor(viewSource)}
-      onSelectedModelChange={(value) => void logic.selectModel(value)}
+      onSelectedModelChange={(value) =>
+        void logic.modelSelection.selectModel(value)
+      }
       selectedThinkingLevel={getSelectedThinkingLevelFor(viewSource)}
       onSelectedThinkingLevelChange={(value) =>
-        void logic.setSelectedThinkingLevel(value)
+        void logic.modelSelection.setSelectedThinkingLevel(value)
       }
       selectedModels={getSelectedModelsFor(viewSource)}
       modelPickerProviders={getModelPickerProvidersFor(viewSource)}
       modelPickerModels={getModelPickerModelsFor(viewSource)}
       favoriteModelIds={getFavoriteModelIdsFor(viewSource)}
-      onToggleFavoriteModel={(value) => void logic.toggleFavoriteModel(value)}
-      onSelectFavoriteModel={logic.selectFavoriteModel}
+      onToggleFavoriteModel={(value) =>
+        void logic.modelSelection.toggleFavoriteModel(value)
+      }
+      onSelectFavoriteModel={logic.modelSelection.selectFavoriteModel}
       selectedSpeed={getSelectedSpeedFor(viewSource)}
-      onSelectedSpeedChange={(value) => void logic.setSelectedSpeed(value)}
+      onSelectedSpeedChange={(value) =>
+        void logic.modelSelection.setSelectedSpeed(value)
+      }
       includeWebResults={getIncludeWebResultsFor(viewSource)}
-      onIncludeWebResultsToggle={() => void logic.toggleIncludeWebResults()}
-      onReconnectProvider={logic.requestProviderReconnectFor}
+      onIncludeWebResultsToggle={() =>
+        void logic.modelSelection.toggleIncludeWebResults()
+      }
+      onReconnectProvider={logic.modelSelection.requestProviderReconnectFor}
       modelPreferenceError={state.modelPreferenceError}
       selectedModelIds={getOpenRouterSelectedModelIdsFor(viewSource)}
       hasOpenRouterKey={
@@ -195,26 +203,32 @@ const AIChatMessageComposerInput = ({
       modelSelectionEnabled={canChangeSelectedModel}
       isModelLoading={isChatModelLoadingFor(viewSource)}
       onRequestModelSelectionUpgrade={() =>
-        void logic.requestUpgradeForModelSelection()
+        void logic.modelSelection.requestUpgradeForModelSelection()
       }
       onRequestModelAccessSetup={
         usesProviderNativeModelSelector &&
         state.providerRuntimeConnectionState !== "configured"
-          ? logic.requestProviderForInsufficientCredits
+          ? logic.modelSelection.requestProviderForInsufficientCredits
           : undefined
       }
       isModelPickerOpen={state.isModelPickerOpen}
-      onModelSelectorOpen={logic.loadSelectedModelMetadata}
-      onRefreshModels={logic.refreshSelectedModelMetadata}
+      onModelSelectorOpen={logic.modelSelection.loadSelectedModelMetadata}
+      onRefreshModels={logic.modelSelection.refreshSelectedModelMetadata}
       isRefreshingModels={
         state.providerRuntimeModelsLoadState === "running" ||
         state.availableModelsLoadState === "running"
       }
-      onModelPickerToggle={(isOpen) => void logic.setModelPickerOpen(isOpen)}
+      onModelPickerToggle={(isOpen) =>
+        void logic.modelSelection.setModelPickerOpen(isOpen)
+      }
       openRouterKeyDraft={state.openRouterKeyDraft}
-      onOpenRouterKeyDraftChange={logic.setOpenRouterKeyDraft}
-      onSaveOpenRouterKey={() => void logic.saveOpenRouterKeyAndLoadModels()}
-      onRemoveOpenRouterKey={() => void logic.removeOpenRouterKey()}
+      onOpenRouterKeyDraftChange={logic.modelSelection.setOpenRouterKeyDraft}
+      onSaveOpenRouterKey={() =>
+        void logic.modelSelection.saveOpenRouterKeyAndLoadModels()
+      }
+      onRemoveOpenRouterKey={() =>
+        void logic.modelSelection.removeOpenRouterKey()
+      }
       availableModelsLoadState={
         usesProviderNativeModelSelector &&
         !getHasValidOpenRouterApiKeyFor(viewSource)

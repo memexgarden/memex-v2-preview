@@ -32,9 +32,10 @@ export const AgentChatPromptTemplates = ({
         providers: getModelPickerProvidersFor(viewSource),
         modelsByProvider: getModelPickerModelsFor(viewSource),
         favoriteModelIds: getFavoriteModelIdsFor(viewSource),
-        onToggleFavoriteModel: (value) => void logic.toggleFavoriteModel(value),
-        onOpen: () => void logic.loadSelectedModelMetadata(),
-        onRefreshModels: logic.refreshSelectedModelMetadata,
+        onToggleFavoriteModel: (value) =>
+          void logic.modelSelection.toggleFavoriteModel(value),
+        onOpen: () => void logic.modelSelection.loadSelectedModelMetadata(),
+        onRefreshModels: logic.modelSelection.refreshSelectedModelMetadata,
         isRefreshingModels:
           state.providerRuntimeModelsLoadState === "running" ||
           state.availableModelsLoadState === "running",
@@ -42,7 +43,7 @@ export const AgentChatPromptTemplates = ({
           state.modelPreferenceError ??
           state.providerRuntimeModelsLoadError ??
           state.availableModelsLoadError,
-        onReconnectProvider: logic.requestProviderReconnectFor,
+        onReconnectProvider: logic.modelSelection.requestProviderReconnectFor,
       }}
     />
   );

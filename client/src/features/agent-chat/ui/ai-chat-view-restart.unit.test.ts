@@ -40,7 +40,7 @@ describe("AIChatLogic after the chat opens again", () => {
 
     await logic.loadThread(THREAD_ID);
     // The picker's Refresh of the OpenRouter rail reloads the catalog.
-    await logic.refreshSelectedModelMetadata("openrouter");
+    await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
     await vi.waitFor(
       () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
       { timeout: 5000 },

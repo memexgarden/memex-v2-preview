@@ -256,6 +256,24 @@ describe("AIChatLogic model selection", () => {
     ]);
   });
 
+  it("changes the Logic state through the model selection group", async () => {
+    const { logic } = await setup();
+
+    logic.modelSelection.setModelSearchQuery("deepseek free");
+    logic.modelSelection.setShowOnlyFreeModels(true);
+    logic.modelSelection.setOpenRouterKeyDraft("sk-or-draft");
+
+    expect({
+      modelSearchQuery: logic.state.modelSearchQuery,
+      showOnlyFreeModels: logic.state.showOnlyFreeModels,
+      openRouterKeyDraft: logic.state.openRouterKeyDraft,
+    }).toEqual({
+      modelSearchQuery: "deepseek free",
+      showOnlyFreeModels: true,
+      openRouterKeyDraft: "sk-or-draft",
+    });
+  });
+
   it("lists the OpenRouter catalog models that can call tools", async () => {
     const { logic, viewSource } = await setup();
     const src = viewSource({ availableModels: OPENROUTER_MODELS });

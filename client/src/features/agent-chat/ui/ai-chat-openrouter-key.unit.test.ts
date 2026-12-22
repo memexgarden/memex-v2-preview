@@ -65,8 +65,8 @@ describe("AIChatLogic OpenRouter key", () => {
   it("asks for a key when the draft is empty", async () => {
     const { logic } = await setup();
 
-    logic.setOpenRouterKeyDraft("   ");
-    await logic.saveOpenRouterKeyAndLoadModels();
+    logic.modelSelection.setOpenRouterKeyDraft("   ");
+    await logic.modelSelection.saveOpenRouterKeyAndLoadModels();
 
     expect(keyState(logic.state)).toMatchInlineSnapshot(`
       {
@@ -94,8 +94,8 @@ describe("AIChatLogic OpenRouter key", () => {
     });
     const { logic } = test;
 
-    logic.setOpenRouterKeyDraft("  sk-or-test  ");
-    await logic.saveOpenRouterKeyAndLoadModels();
+    logic.modelSelection.setOpenRouterKeyDraft("  sk-or-test  ");
+    await logic.modelSelection.saveOpenRouterKeyAndLoadModels();
 
     expect(savedKeys).toEqual(["sk-or-test"]);
     expect(keyState(logic.state)).toMatchInlineSnapshot(`
@@ -123,8 +123,10 @@ describe("AIChatLogic OpenRouter key", () => {
       },
     });
 
-    logic.setOpenRouterKeyDraft("sk-or-bad");
-    const outcome = await settle(logic.saveOpenRouterKeyAndLoadModels());
+    logic.modelSelection.setOpenRouterKeyDraft("sk-or-bad");
+    const outcome = await settle(
+      logic.modelSelection.saveOpenRouterKeyAndLoadModels(),
+    );
 
     expect(outcome).toMatchInlineSnapshot(`"resolved"`);
     expect(keyState(logic.state)).toMatchInlineSnapshot(`
@@ -151,8 +153,8 @@ describe("AIChatLogic OpenRouter key", () => {
     });
     const { logic } = test;
 
-    logic.setOpenRouterKeyDraft("sk-or-unsaved");
-    await logic.removeOpenRouterKey();
+    logic.modelSelection.setOpenRouterKeyDraft("sk-or-unsaved");
+    await logic.modelSelection.removeOpenRouterKey();
 
     expect(keyState(logic.state)).toMatchInlineSnapshot(`
       {
@@ -173,7 +175,7 @@ describe("AIChatLogic OpenRouter key", () => {
       },
     });
 
-    const outcome = await settle(logic.removeOpenRouterKey());
+    const outcome = await settle(logic.modelSelection.removeOpenRouterKey());
 
     expect(outcome).toMatchInlineSnapshot(`"resolved"`);
     expect(keyState(logic.state)).toMatchInlineSnapshot(`
@@ -194,9 +196,9 @@ describe("AIChatLogic model picker and provider reconnect", () => {
   it("loads the models when the picker opens and clears the search when it closes", async () => {
     const { logic } = await setup();
 
-    logic.setModelSearchQuery("terra");
-    logic.setShowOnlyFreeModels(true);
-    await logic.setModelPickerOpen(true);
+    logic.modelSelection.setModelSearchQuery("terra");
+    logic.modelSelection.setShowOnlyFreeModels(true);
+    await logic.modelSelection.setModelPickerOpen(true);
     expect({
       open: logic.state.isModelPickerOpen,
       query: logic.state.modelSearchQuery,
@@ -211,7 +213,7 @@ describe("AIChatLogic model picker and provider reconnect", () => {
       }
     `);
 
-    await logic.setModelPickerOpen(false);
+    await logic.modelSelection.setModelPickerOpen(false);
     expect({
       open: logic.state.isModelPickerOpen,
       query: logic.state.modelSearchQuery,
@@ -236,7 +238,7 @@ describe("AIChatLogic model picker and provider reconnect", () => {
       .spyOn(globalLogic, "showFullScreenOverlay")
       .mockImplementation(() => undefined);
 
-    logic.requestProviderReconnectFor("claude");
+    logic.modelSelection.requestProviderReconnectFor("claude");
 
     expect(showOverlay).toHaveBeenCalledTimes(1);
     const [overlay, props, ...rest] = showOverlay.mock.calls[0];
@@ -263,7 +265,7 @@ describe("AIChatLogic model picker and provider reconnect", () => {
       expect(refreshCalls).toBeGreaterThan(callsBeforeReconnect),
     );
 
-    logic.requestProviderReconnect();
+    logic.modelSelection.requestProviderReconnect();
     expect(showOverlay.mock.calls[1][1]).toMatchInlineSnapshot(`
       {
         "mode": "connection-failed",
@@ -276,7 +278,7 @@ describe("AIChatLogic model picker and provider reconnect", () => {
   it("opens the model access setup for insufficient credits", async () => {
     const { logic } = await setup();
 
-    logic.requestProviderForInsufficientCredits();
+    logic.modelSelection.requestProviderForInsufficientCredits();
 
     expect(logic.state.isModelAccessSetupOpen).toBe(true);
   });

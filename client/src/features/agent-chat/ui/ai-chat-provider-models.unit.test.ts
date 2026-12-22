@@ -87,7 +87,7 @@ describe("AIChatLogic provider models", () => {
       },
     });
 
-    await logic.refreshSelectedModelMetadata("codex");
+    await logic.modelSelection.refreshSelectedModelMetadata("codex");
 
     expect(refreshed).toEqual([PROVIDER_CONNECTION_ID]);
     expect(providerModelState(logic.state)).toMatchInlineSnapshot(`
@@ -123,7 +123,7 @@ describe("AIChatLogic provider models", () => {
     });
     const errorCount = capturedErrors.length;
 
-    await logic.refreshSelectedModelMetadata("codex");
+    await logic.modelSelection.refreshSelectedModelMetadata("codex");
 
     expect(providerModelState(logic.state)).toMatchInlineSnapshot(`
       {
@@ -161,7 +161,7 @@ describe("AIChatLogic provider models", () => {
     listed.length = 0;
     accounts = [PROVIDER_CONNECTION, SECOND_CONNECTION];
 
-    await logic.refreshProviderRuntimeConnection();
+    await logic.modelSelection.refreshProviderRuntimeConnection();
 
     expect(listed).toEqual([SECOND_CONNECTION.id]);
     expect(
@@ -189,7 +189,7 @@ describe("AIChatLogic provider models", () => {
     });
 
     // The picker's Refresh of the OpenRouter rail reloads the catalog.
-    await logic.refreshSelectedModelMetadata("openrouter");
+    await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
     await vi.waitFor(
       () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
       { timeout: 5000 },
@@ -217,7 +217,7 @@ describe("AIChatLogic provider models", () => {
     const errorCount = capturedErrors.length;
 
     // The picker's Refresh of the OpenRouter rail reloads the catalog.
-    await logic.refreshSelectedModelMetadata("openrouter");
+    await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
     await vi.waitFor(
       () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
       { timeout: 5000 },
@@ -260,7 +260,7 @@ describe("AIChatLogic provider models", () => {
     connections = [SECOND_CONNECTION, THIRD_CONNECTION];
     const savesAtStart = settingsSaves.length;
 
-    const loading = logic.refreshProviderRuntimeConnection();
+    const loading = logic.modelSelection.refreshProviderRuntimeConnection();
     await firstAsked.promise;
     await logic.cleanup();
     firstModels.resolve([PROVIDER_MODEL]);
@@ -313,7 +313,8 @@ describe("AIChatLogic provider models", () => {
     connections = [PROVIDER_CONNECTION, SECOND_CONNECTION];
     const savesAtStart = settingsSaves.length;
 
-    const refreshing = logic.refreshSelectedModelMetadata("codex");
+    const refreshing =
+      logic.modelSelection.refreshSelectedModelMetadata("codex");
     await firstAsked.promise;
     await logic.cleanup();
     firstModels.resolve([FASTER_MODEL, PROVIDER_MODEL]);
@@ -367,7 +368,7 @@ describe("AIChatLogic provider models", () => {
     const savesAtStart = settingsSaves.length;
     const errorCount = capturedErrors.length;
 
-    const loading = logic.refreshProviderRuntimeConnection();
+    const loading = logic.modelSelection.refreshProviderRuntimeConnection();
     await firstAsked.promise;
     await logic.cleanup();
     firstModels.reject(new Error("Account signed out"));

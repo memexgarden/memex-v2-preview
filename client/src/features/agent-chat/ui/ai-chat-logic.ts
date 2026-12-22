@@ -4,12 +4,7 @@ import { resolveContentEntityByAnyId } from "../utils/reference-counters";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
-import type {
-  AIChatModelSpeed,
-  AIChatSelectedModel,
-  OpenRouterApiKeyStatus,
-  OpenRouterMessage,
-} from "@app/common/features/ai-chat/types";
+import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/page-interactions/types";
 
@@ -20,21 +15,15 @@ import {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type {
-  AIThinkingLevel,
-  PromptTemplate,
-  PromptTemplateModel,
-} from "@app/common/features/prompt-templates/storage/types";
+import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
 import type { EditorCopyFormat } from "@/features/editor-copy/serialization";
 import { getAiChatEditorId } from "@/features/shared-composer/types";
-import { type AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
 import {
   EditorVoiceInputCollectionLogic,
   type EditorVoiceInputLogic,
 } from "@/features/voice-input/ui/editor-voice-input/logic";
-import { AI_CHAT_MODEL_PICKER_FAVORITES_ID } from "./model-selection";
 import { getTextContent } from "./chat-message-helpers";
 import type {
   AIChatComposerProps,
@@ -51,6 +40,7 @@ import type {
 } from "./ai-chat-logic-types";
 import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
 import { createInitialAIChatState } from "../utils/ai-chat-initial-state";
+import { createAIChatModelSelectionActions } from "./ai-chat-model-selection-actions";
 import type {
   AIChatLogicFields,
   AIChatOperationContext,
@@ -127,31 +117,9 @@ import {
   setTagPickerOpen,
 } from "./ai-chat-message-editing";
 import {
-  connectModelAccess,
-  selectFavoriteModel,
-  selectModel,
-  setModelAccessSetupOpen,
-  setSelectedSpeed,
-  setSelectedThinkingLevel,
-  toggleFavoriteModel,
-  toggleIncludeWebResults,
-} from "./ai-chat-model-preferences";
-import {
   loadOpenRouterFavoriteModelDetails,
   loadSelectedModelMetadata,
-  refreshSelectedModelMetadata,
-  removeOpenRouterKey,
-  requestUpgradeForModelSelection,
-  saveOpenRouterKeyAndLoadModels,
-  setModelPickerOpen,
 } from "./ai-chat-openrouter-models";
-import {
-  requestProviderForInsufficientCredits,
-  requestProviderReconnect,
-  requestProviderReconnectFor,
-  requestUpgradeForInsufficientCredits,
-} from "./ai-chat-provider-access";
-import { refreshProviderRuntimeConnection } from "./ai-chat-provider-models";
 import {
   externalReferenceCounters,
   insertReference,
@@ -195,22 +163,15 @@ import {
   loadThread,
   restoreUserMessageFromStoredContent,
 } from "./ai-chat-thread-loading";
-import {
-  getLiveGlobalState,
-  liveViewSource,
-  selectedSpeed,
-} from "./ai-chat-view-source";
+import { getLiveGlobalState, liveViewSource } from "./ai-chat-view-source";
 import {
   AI_CHAT_CAN_CHANGE_SELECTED_MODEL,
-  AI_CHAT_CAN_USE_CUSTOM_AI_MODELS,
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
   getDefaultChatModelFor,
-  getSelectedModelIdFor,
 } from "../utils/ai-chat-model-source";
 import {
   getHasValidOpenRouterApiKeyFor,
   getInsufficientCreditsDisplayMessageFor,
-  getOpenRouterApiKeyStatusFor,
   getSelectedModelSelectionFor,
 } from "../utils/ai-chat-model-access";
 import {
@@ -282,31 +243,36 @@ export class AIChatLogic extends Logic<
     aiChatSettings: () => this.aiChatSettings,
     continueReadOnlyThreadInNewThread: (...args) =>
       continueReadOnlyThreadInNewThread(this.ctx, ...args),
-    defaultChatModel: () => this.defaultChatModel,
+    defaultChatModel: () => getDefaultChatModelFor(liveViewSource(this.ctx)),
     generateThreadId: (...args) => this.generateThreadId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
     getViewSource: (...args) => this.getViewSource(...args),
     handleSendMessageError: (...args) =>
       handleSendMessageError(this.ctx, ...args),
-    hasValidOpenRouterApiKey: () => this.hasValidOpenRouterApiKey,
+    hasValidOpenRouterApiKey: () =>
+      getHasValidOpenRouterApiKeyFor(liveViewSource(this.ctx)),
     insufficientCreditsDisplayMessage: () =>
-      this.insufficientCreditsDisplayMessage,
+      getInsufficientCreditsDisplayMessageFor(liveViewSource(this.ctx)),
     loadOpenRouterFavoriteModelDetails: (...args) =>
       loadOpenRouterFavoriteModelDetails(this.ctx, ...args),
     loadSelectedModelMetadata: (...args) =>
       loadSelectedModelMetadata(this.ctx, ...args),
-    openRouterApiKey: () => this.openRouterApiKey,
-    openRouterSelectedModelIds: () => this.openRouterSelectedModelIds,
+    openRouterApiKey: () => this.aiChatSettings.config.openRouterApiKey,
+    openRouterSelectedModelIds: () =>
+      getOpenRouterSelectedModelIdsFor(liveViewSource(this.ctx)),
     resolveContentEntityByAnyId: (...args) =>
       this.resolveContentEntityByAnyId(...args),
-    selectedModelSelection: () => this.selectedModelSelection,
-    selectedModels: () => this.selectedModels,
-    selectedThinkingLevel: () => this.selectedThinkingLevel,
+    selectedModelSelection: () =>
+      getSelectedModelSelectionFor(liveViewSource(this.ctx)),
+    selectedModels: () => getSelectedModelsFor(liveViewSource(this.ctx)),
+    selectedThinkingLevel: () =>
+      getSelectedThinkingLevelFor(liveViewSource(this.ctx)),
     sendNextQueuedFollowUpMessage: (...args) =>
       sendNextQueuedFollowUpMessage(this.ctx, ...args),
     waitForInitialization: (...args) =>
       waitForInitialization(this.ctx, ...args),
   };
+  readonly modelSelection = createAIChatModelSelectionActions(this.ctx);
   private readonly shareButtonMutableRef: {
     current: HTMLButtonElement | null;
   } = {
@@ -560,11 +526,6 @@ export class AIChatLogic extends Logic<
     isSelected: boolean;
   }): void => toggleAgentApprovalAction(this.ctx, params);
 
-  refreshProviderRuntimeConnection = (
-    openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
-  ): Promise<void> =>
-    refreshProviderRuntimeConnection(this.ctx, openRouterKeyStatus);
-
   restoreUserMessageFromStoredContent(
     messageId: number,
     editorRef?: MemexEditorRef | null,
@@ -703,129 +664,6 @@ export class AIChatLogic extends Logic<
       this.deps.globalLogic.plugins.settings.state.settings?.aiChat,
     );
   }
-
-  get selectedModelId(): string | null {
-    return getSelectedModelIdFor(liveViewSource(this.ctx));
-  }
-
-  get defaultChatModel(): PromptTemplateModel | null {
-    return getDefaultChatModelFor(liveViewSource(this.ctx));
-  }
-
-  get selectedThinkingLevel(): AIThinkingLevel {
-    return getSelectedThinkingLevelFor(liveViewSource(this.ctx));
-  }
-
-  readonly canUseCustomAiModels: boolean = AI_CHAT_CAN_USE_CUSTOM_AI_MODELS;
-
-  get openRouterSelectedModelIds(): string[] {
-    return getOpenRouterSelectedModelIdsFor(liveViewSource(this.ctx));
-  }
-
-  get selectedModels(): AIChatSelectedModel[] {
-    return getSelectedModelsFor(liveViewSource(this.ctx));
-  }
-
-  get openRouterApiKey(): string {
-    return this.aiChatSettings.config.openRouterApiKey;
-  }
-
-  get openRouterApiKeyStatus() {
-    return getOpenRouterApiKeyStatusFor(liveViewSource(this.ctx));
-  }
-
-  get hasValidOpenRouterApiKey(): boolean {
-    return getHasValidOpenRouterApiKeyFor(liveViewSource(this.ctx));
-  }
-
-  get insufficientCreditsDisplayMessage(): string {
-    return getInsufficientCreditsDisplayMessageFor(liveViewSource(this.ctx));
-  }
-
-  get selectedModelSelection(): AIModelSelection {
-    return getSelectedModelSelectionFor(liveViewSource(this.ctx));
-  }
-
-  requestUpgradeForInsufficientCredits = (): Promise<void> =>
-    requestUpgradeForInsufficientCredits(this.ctx);
-
-  requestProviderForInsufficientCredits = (): void =>
-    requestProviderForInsufficientCredits(this.ctx);
-
-  requestProviderReconnect = (): void => requestProviderReconnect(this.ctx);
-
-  requestUpgradeForModelSelection = (): Promise<void> =>
-    requestUpgradeForModelSelection(this.ctx);
-
-  setModelPickerOpen = (isOpen: boolean) =>
-    setModelPickerOpen(this.ctx, isOpen);
-
-  setModelSearchQuery = (modelSearchQuery: string) => {
-    this.setState({ modelSearchQuery });
-  };
-
-  setShowOnlyFreeModels = (showOnlyFreeModels: boolean) => {
-    this.setState({ showOnlyFreeModels });
-  };
-
-  setOpenRouterKeyDraft = (openRouterKeyDraft: string) => {
-    this.setState({
-      openRouterKeyDraft,
-      openRouterKeyMutationResult: null,
-      openRouterKeyOptimisticStatus: null,
-    });
-  };
-
-  saveOpenRouterKeyAndLoadModels = () =>
-    saveOpenRouterKeyAndLoadModels(this.ctx);
-
-  removeOpenRouterKey = () => removeOpenRouterKey(this.ctx);
-
-  loadSelectedModelMetadata = (
-    additionalModelIds: string[] = [],
-  ): Promise<void> => loadSelectedModelMetadata(this.ctx, additionalModelIds);
-
-  /**
-   * The picker's Refresh: rediscovers the model lists of the active rail
-   * entry's provider accounts (all of them for favourites). OpenRouter
-   * reloads the daily catalog. The current lists stay shown meanwhile.
-   */
-  refreshSelectedModelMetadata = (
-    railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
-  ): Promise<void> => refreshSelectedModelMetadata(this.ctx, railId);
-
-  /** Optimistic: shows the speed at once and restores it on failure. */
-  setSelectedSpeed = (selectedSpeed: AIChatModelSpeed) =>
-    setSelectedSpeed(this.ctx, selectedSpeed);
-
-  /** Optimistic: flips the web results choice and restores it on failure. */
-  toggleIncludeWebResults = () => toggleIncludeWebResults(this.ctx);
-
-  /** Optimistic: stars or unstars a model and restores it on failure. */
-  toggleFavoriteModel = (modelValue: string) =>
-    toggleFavoriteModel(this.ctx, modelValue);
-
-  /** Alt+1 to Alt+9: selects the favourite at that position. */
-  selectFavoriteModel = (index: number): boolean =>
-    selectFavoriteModel(this.ctx, index);
-
-  /** The picker's and the hotkeys' model choice; a failure shows there. */
-  selectModel = (modelValue: string): Promise<void> =>
-    selectModel(this.ctx, modelValue);
-
-  /** Opens the reconnect flow for a provider the picker warned about. */
-  requestProviderReconnectFor = (providerId: string): void =>
-    requestProviderReconnectFor(this.ctx, providerId);
-
-  setModelAccessSetupOpen = (isOpen: boolean): void =>
-    setModelAccessSetupOpen(this.ctx, isOpen);
-
-  connectModelAccess = (
-    openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
-  ): Promise<void> => connectModelAccess(this.ctx, openRouterKeyStatus);
-
-  setSelectedThinkingLevel = (selectedThinkingLevel: AIThinkingLevel) =>
-    setSelectedThinkingLevel(this.ctx, selectedThinkingLevel);
 
   setEditMode(messageId: string, mode: "edit" | "view") {
     return setEditMode(this.ctx, messageId, mode);

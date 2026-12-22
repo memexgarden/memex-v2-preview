@@ -309,7 +309,7 @@ describe("AIChatLogic prompts", () => {
 
     expect({
       draft: getTextContent(logic.state.messages.at(-1)?.content ?? ""),
-      thinkingLevel: logic.selectedThinkingLevel,
+      thinkingLevel: logic.modelSelection.selectedThinkingLevel,
     }).toMatchInlineSnapshot(`
       {
         "draft": "EarlierSummarize the video",
