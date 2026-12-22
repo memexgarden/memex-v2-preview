@@ -46,10 +46,10 @@ jobs:
           scripts/tmp-probe/test.sh
       - name: Suite, second run
         if: ${{ !cancelled() && steps.first.outcome != 'skipped' }}
-        run: scripts/tmp-probe/test.sh
+        run: scripts/tmp-probe/cold.sh && scripts/tmp-probe/test.sh
       - name: Suite, third run
         if: ${{ !cancelled() && steps.first.outcome != 'skipped' }}
-        run: scripts/tmp-probe/test.sh
+        run: scripts/tmp-probe/cold.sh && scripts/tmp-probe/test.sh
       - name: Load and memory
         if: always()
         run: cat "$RUNNER_TEMP/sample.log" || true
