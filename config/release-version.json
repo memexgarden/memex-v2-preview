@@ -5,10 +5,12 @@
   },
   "mobileApp": {
     "android": {
-      "version": "2026.12.011"
+      "version": "2026.12.011",
+      "versionCode": 1000
     },
     "ios": {
-      "version": "2026.12.010"
+      "version": "2026.12.010",
+      "buildNumber": "1000"
     }
   },
   "claudePlugin": {
