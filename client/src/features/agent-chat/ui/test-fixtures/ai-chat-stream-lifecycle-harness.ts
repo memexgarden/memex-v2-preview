@@ -404,6 +404,7 @@ export async function setupChatStreamLifecycleTest(options?: {
 
   return {
     logic,
+    globalLogic,
     capturedErrors,
     uiErrors,
     startRequests,
