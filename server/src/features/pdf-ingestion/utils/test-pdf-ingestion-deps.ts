@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { OpenRouterChatOptions } from "~/features/open-router/types";
-import type { PdfIngestionLogicDeps } from "../logic/pdf-ingestion-logic";
+import type { PdfIngestionLogicDeps } from "./pdf-ingestion-logic-types";
 import type {
   PdfDocumentRendererServiceInterface,
   PdfIngestionRunnerConfig,
