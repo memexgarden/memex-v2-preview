@@ -1,0 +1,135 @@
+import {
+  invokeIndexContentAndEnsureSuccess,
+  triggerAutoTagContentBestEffort,
+  triggerIndexContentBestEffort,
+} from "../../cloud-functions/utils/internal-invoke";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { EnrichableContentType } from "./enrichable-content-types";
+
+function getEdgeRuntimeWaitUntil():
+  ((promise: Promise<unknown>) => void) | null {
+  const globalWithEdgeRuntime = globalThis as typeof globalThis & {
+    EdgeRuntime?: {
+      waitUntil?: (promise: Promise<unknown>) => void;
+    };
+  };
+
+  if (typeof globalWithEdgeRuntime.EdgeRuntime?.waitUntil === "function") {
+    return globalWithEdgeRuntime.EdgeRuntime.waitUntil.bind(
+      globalWithEdgeRuntime.EdgeRuntime,
+    );
+  }
+
+  return null;
+}
+
+export function scheduleIndexContentInvocation(params: {
+  deps: FunctionHandlerDeps;
+  entityId: string;
+  contentType: EnrichableContentType;
+  processingRequestId?: string;
+}): ReturnType<typeof triggerIndexContentBestEffort> {
+  const invocationPromise = triggerIndexContentBestEffort(
+    params.deps,
+    {
+      entity_id: params.entityId,
+      type: params.contentType,
+      user_id: params.deps.userId ?? undefined,
+      processing_request_id: params.processingRequestId,
+      wait_for_indexing_fanout: false,
+    },
+    `enrich-content:${params.contentType}:index-content`,
+  );
+
+  const waitUntil = getEdgeRuntimeWaitUntil();
+  if (waitUntil) {
+    waitUntil(invocationPromise);
+  } else {
+    void invocationPromise;
+  }
+
+  return invocationPromise;
+}
+
+export function scheduleAutoTagContentInvocation(params: {
+  deps: FunctionHandlerDeps;
+  entityId: string;
+  contentType: EnrichableContentType;
+  processingRequestId?: string;
+}): void {
+  if (params.contentType === "selector") {
+    return;
+  }
+
+  const invocationPromise = triggerAutoTagContentBestEffort(
+    params.deps,
+    {
+      content_entity_id: params.entityId,
+      content_type: params.contentType,
+      user_id: params.deps.userId ?? undefined,
+      processing_request_id: params.processingRequestId,
+    },
+    "enrich-content:auto-tag-content",
+  );
+
+  const waitUntil = getEdgeRuntimeWaitUntil();
+  if (waitUntil) {
+    waitUntil(invocationPromise);
+    return;
+  }
+
+  void invocationPromise;
+}
+
+export async function invokeIndexContentFunction(params: {
+  deps: FunctionHandlerDeps;
+  entityId: string;
+  contentType: EnrichableContentType;
+  processingRequestId?: string;
+}): Promise<void> {
+  const payload = {
+    entity_id: params.entityId,
+    type: params.contentType,
+    user_id: params.deps.userId ?? undefined,
+    processing_request_id: params.processingRequestId,
+    wait_for_indexing_fanout: false,
+  };
+
+  await invokeIndexContentAndEnsureSuccess(params.deps, payload);
+}
+
+export function scheduleEnrichmentPromise(params: {
+  deps: Pick<FunctionHandlerDeps, "backgroundTaskTracker">;
+  promise: Promise<unknown>;
+  contentType: EnrichableContentType;
+  phase: "background";
+  payload: {
+    entity_id: string;
+    type?: string;
+    reason?: string;
+    waitForEnrichment?: boolean;
+    waitForIndexing?: boolean;
+    skipMediaTranscription?: boolean;
+    skipBilling?: boolean;
+    processingRequestId?: string;
+    takeId?: string;
+  };
+}): void {
+  const waitUntil = getEdgeRuntimeWaitUntil();
+  if (waitUntil) {
+    waitUntil(params.promise);
+    return;
+  }
+
+  if (params.deps.backgroundTaskTracker) {
+    params.deps.backgroundTaskTracker.track({
+      functionName: "enrich-content",
+      promise: params.promise,
+      contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
+      payload: params.payload,
+    });
+    return;
+  }
+
+  void params.promise;
+}
