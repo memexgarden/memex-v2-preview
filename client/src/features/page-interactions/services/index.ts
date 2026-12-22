@@ -1,4 +1,1 @@
-export {
-  PageInteractionsService,
-  type Deps,
-} from "./page-interactions-service";
+export { PageInteractionsService } from "./page-interactions-service";

@@ -12,7 +12,7 @@ import type { CommonDataClient } from "@app/common/storage/database-client-types
  * changed content entities and nothing about their shape, so a client reloads
  * them through its normal read API.
  */
-export type ContentChangesRealtimeUpdate =
+type ContentChangesRealtimeUpdate =
   | { type: "changed"; entityIds: string[] }
   /** Changes were missed or too many: reload everything shown. */
   | { type: "resyncRequired" };

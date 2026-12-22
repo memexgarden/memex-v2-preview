@@ -13,7 +13,7 @@ export type ContentProcessingStageStatus =
 export type ContentProcessingOverallStatus =
   "queued" | "running" | "completed" | "failed";
 
-export type ContentProcessingRealtimeChange = {
+type ContentProcessingRealtimeChange = {
   subscriptionId: string;
   jobId: string;
   contentEntityId: string | null;
@@ -24,12 +24,12 @@ export type ContentProcessingRealtimeChange = {
   overallStatus: ContentProcessingOverallStatus;
 };
 
-export type ContentProcessingRealtimeReady = {
+type ContentProcessingRealtimeReady = {
   subscriptionId: string;
   jobId: string;
 };
 
-export type ContentProcessingRealtimeError = ContentProcessingRealtimeReady & {
+type ContentProcessingRealtimeError = ContentProcessingRealtimeReady & {
   error: Error;
 };
 

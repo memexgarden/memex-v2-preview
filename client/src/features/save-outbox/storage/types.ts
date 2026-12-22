@@ -14,9 +14,9 @@ type SaveOutboxOperation =
       publicOrigin: string;
     };
 
-export type SaveOutboxFunctionName = SaveOutboxOperation["functionName"];
+type SaveOutboxFunctionName = SaveOutboxOperation["functionName"];
 
-export type SaveOutboxSource = "direct-save" | "batch-save" | "replay";
+type SaveOutboxSource = "direct-save" | "batch-save" | "replay";
 
 export type QueuedSaveRequest = SaveOutboxOperation & {
   id: string;
