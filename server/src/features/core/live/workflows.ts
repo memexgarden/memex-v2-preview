@@ -40,21 +40,11 @@ import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-
 import { runAgentAction } from "./run-agent-action";
 import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
-import {
-  getFacebookPostData,
-  mergeFacebookEntityForSave,
-  resolveFacebookSourceUrl,
-} from "~/features/facebook/handlers/get-facebook-post-data";
 import { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
 import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
 import type { ImagesStorageInterface } from "~/features/images/storage/images-storage";
 import { LinkedInLogic } from "~/features/linkedIn/logic/linkedin-logic";
-import {
-  getLinkedInCompanySaveData,
-  getLinkedInPostSaveData,
-  getLinkedInProfileSaveData,
-} from "~/features/linkedIn/handlers/get-linkedin-post-data";
 import { saveContentEntity } from "~/features/page-interactions/logic/save-content-entity-logic";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
@@ -82,14 +72,7 @@ import { createSharingAccessWorkflow } from "~/features/sharing/utils/access";
 import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
 import { listSharedLibraryEntryLinks } from "~/features/sharing/handlers/list-shared-library-entry-links";
 import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
-import { TwitterBroadcastLogic } from "~/features/twitter/logic/twitter-broadcast-logic";
 import { TwitterMediaBackfillLogic } from "~/features/twitter/logic/twitter-media-backfill-logic";
-import { TwitterVideoTranscriptLogic } from "~/features/twitter/logic/twitter-video-transcript-logic";
-import { XCredentialSetupLogic } from "~/features/twitter/logic/x-credential-setup-logic";
-import type { TwitterWorkflow } from "~/features/twitter/types";
-import { parseTweetPayload } from "~/features/twitter/utils/parse-tweet-payload";
-import { resolveUserXApiAccess } from "~/features/twitter/utils/user-x-api-access";
-import { syncSavedSocialPostTargets } from "~/features/twitter/utils/save-linked-tweet-articles";
 import {
   markContentProcessingStageCompleted,
   markContentProcessingStageFailed,
@@ -112,7 +95,6 @@ import {
   enrichVideoMediaSummaries,
   hasMissingVideoMediaSummaries,
 } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
-import { TiktokLogic } from "~/features/tiktok/logic/tiktok-logic";
 import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
 import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
 import { TranscriptionLogic } from "~/features/transcription/logic/transcription-logic";
@@ -149,7 +131,6 @@ import { PageInteractionsStorage } from "~/features/page-interactions/storage/pa
 import { composePageInteractionsStorage } from "@app/common/features/page-interactions/logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
-import { RumbleSaveLogic } from "~/features/rumble/logic/rumble-save-logic";
 import type { BackendLogicDeps, FunctionHandlerDeps } from "../handlers/types";
 
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
@@ -181,6 +162,9 @@ import {
   createYoutubeSaveEnrichmentWorkflow,
   createYoutubeTranscriptWorkflow,
 } from "./create-youtube-workflows";
+import { createSocialSaveWorkflow } from "./create-social-save-workflow";
+import { createTiktokEnrichmentWorkflow } from "./create-tiktok-enrichment-workflow";
+import { createTwitterWorkflow } from "./create-twitter-workflow";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -381,10 +365,6 @@ export function createBackendWorkflows(
     new SearchSessionStore(readSearchSessionMaxBytes()));
   const functionRegion = getEnv("MEMEX_REGION").trim() || null;
   const evaluateJev = createJevBoundary(services);
-  const rumbleSave = new RumbleSaveLogic({
-    storage: {},
-    services: { rumble: services.rumble },
-  });
   const mcpClientSources = new McpClientSourcesLogic({
     storage: { mcpServer: storage.mcpServer },
     services: {},
@@ -394,40 +374,9 @@ export function createBackendWorkflows(
     storage: storage.images,
   });
   const twitter = createTwitterLogic({ storage, services });
-  const twitterBroadcast = new TwitterBroadcastLogic({
-    storage: {},
-    services: { twitter: services.twitter },
-  });
-  const twitterVideoTranscript = new TwitterVideoTranscriptLogic({
-    storage: { twitter: storage.twitter },
-    services: {
-      backendSentry: services.backendSentry,
-      logger: services.logger,
-    },
-    hydrateBodies: storage.contentBodies.hydrateBodies.bind(
-      storage.contentBodies,
-    ),
-  });
   const usersLogic = new UsersLogic({
     storage: { user: deps.storage.user },
   });
-  const credentialSetup = new XCredentialSetupLogic({
-    storage: { twitterCredentials: storage.twitterCredentials },
-    services: {},
-    credentialSetup: services.xCredentialSetup,
-  });
-  const manageXDeveloperCredentials: TwitterWorkflow["manageXDeveloperCredentials"] =
-    (input, deps) => {
-      const requestTwitter = createTwitterLogic(deps);
-      if (input.action === "get" || !deps.userId) {
-        return requestTwitter.getXDeveloperCredentials(deps.userId);
-      }
-      return requestTwitter.changeXDeveloperCredentials({
-        input,
-        userId: deps.userId,
-        listener: deps.createXOwnKeysSyncWorkflow(deps),
-      });
-    };
   const imageAnalysisWorkflow = {
     analyzeImage: imageAnalysis.analyzeImage.bind(imageAnalysis),
     analyzeRemoteImageForIndexing:
@@ -862,91 +811,12 @@ export function createBackendWorkflows(
       saveContentEntity,
       searchContentApi,
     },
-    socialSaveWorkflow: {
-      syncSavedSocialPostTargets,
-      getFacebookPostData,
-      getInstagramPostData: (params) =>
-        instagramContentData.getInstagramPostData(params),
-      getInstagramProfileData: (params) =>
-        instagramContentData.getInstagramProfileData(params),
-      getLinkedInCompanySaveData,
-      getLinkedInPostSaveData,
-      getLinkedInProfileSaveData,
-      getRumbleVideoSaveData:
-        rumbleSave.getRumbleVideoSaveData.bind(rumbleSave),
-      getRumbleChannelSaveData:
-        rumbleSave.getRumbleChannelSaveData.bind(rumbleSave),
-      getTweetSaveData: (tweetId, deps, provider, prefetchedXPost) =>
-        twitter.getTweetSaveData({
-          tweetId,
-          userId: deps.userId,
-          provider,
-          prefetchedXPost,
-        }),
-      getTwitterProfileData: (username, deps, provider, prefetchedXProfile) =>
-        twitter.getTwitterProfileData({
-          username,
-          userId: deps.userId,
-          provider,
-          prefetchedXProfile,
-        }),
-      mergeFacebookEntityForSave,
-      resolveFacebookSourceUrl,
-    },
-    twitterWorkflow: {
-      parseTweetPayload,
-      resolveUserXApiAccess,
-      enrichTweetVideosWithTranscripts: ({
-        deps,
-        contentEnrichment,
-        ...input
-      }) =>
-        twitterVideoTranscript.enrich({
-          ...input,
-          userId: deps.userId,
-          collaborators: {
-            saveContent: (payload) =>
-              deps.pageInteractionsRuntimeWorkflow.saveContentEntity(payload, {
-                ...deps,
-                userId: deps.userId ?? null,
-              }),
-            transcribeMediaUrlCandidates: (params) =>
-              contentEnrichment.transcribeMediaUrlCandidatesWithBilling({
-                ...params,
-                deps,
-                transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
-              }),
-            identifySpeakerIds: (params) =>
-              contentEnrichment.identifyTranscriptSpeakerIds({
-                ...params,
-                deps,
-              }),
-            reportAsyncEnrichmentIssue: (params) =>
-              contentEnrichment.reportAsyncEnrichmentIssue(params),
-          },
-        }),
-      fetchTweet: (tweetId, userId) =>
-        createTwitterLogic({ storage, services }).fetchTweet(tweetId, userId),
-      getTwitterProfileData: twitter.getTwitterProfileData.bind(twitter),
-      hasTwitterImageAsset: twitter.hasTwitterImageAsset.bind(twitter),
-      manageXDeveloperCredentials,
-      credentialSetup: {
-        status: credentialSetup.status.bind(credentialSetup),
-        prepare: credentialSetup.prepare.bind(credentialSetup),
-        save: (input, deps) =>
-          credentialSetup.save({
-            input,
-            userId: deps.userId,
-            saveCredentials: (credentials) =>
-              manageXDeveloperCredentials(credentials, deps),
-          }),
-      },
-      resolveBroadcastReplay:
-        twitterBroadcast.resolveReplay.bind(twitterBroadcast),
-      uploadTwitterImageAsset: twitter.uploadTwitterImageAsset.bind(twitter),
-      uploadTwitterProfileImageAsset:
-        twitter.uploadTwitterProfileImageAsset.bind(twitter),
-    },
+    socialSaveWorkflow: createSocialSaveWorkflow({
+      services,
+      instagramContentData,
+      twitter,
+    }),
+    twitterWorkflow: createTwitterWorkflow({ storage, services, twitter }),
     userInitializationWorkflow:
       createUserInitializationWorkflow(v1SubscriberGrant),
     usersWorkflow: createUsersWorkflow({
@@ -962,22 +832,15 @@ export function createBackendWorkflows(
     youtubeSaveEnrichmentWorkflow: createYoutubeSaveEnrichmentWorkflow(),
     youtubeTranscriptWorkflow: createYoutubeTranscriptWorkflow(),
     sharingAccessWorkflow,
-    tiktokEnrichmentWorkflow: {
-      enrichTiktokContent: (payload, userId) =>
-        new TiktokLogic({
-          storage,
-          services,
-          contentSummaryWorkflow,
-          contentBillingWorkflow: workflows.contentBillingWorkflow,
-          contentProcessingWorkflow: workflows.contentProcessingWorkflow,
-          imageAnalysisWorkflow,
-          videoSummaryWorkflow: workflows.videoSummaryWorkflow,
-          socialProfileAssetsWorkflow: workflows.socialProfileAssetsWorkflow,
-          fetchVideoCoreData: (videoId, options) =>
-            tiktokVideoFetch.getTiktokVideoCoreData(videoId, options),
-          selfHosted,
-        }).enrichTiktokContent(payload, userId),
-    },
+    tiktokEnrichmentWorkflow: createTiktokEnrichmentWorkflow({
+      storage,
+      services,
+      contentSummaryWorkflow,
+      imageAnalysisWorkflow,
+      selfHosted,
+      getWorkflows: () => workflows,
+      getVideoFetch: () => tiktokVideoFetch,
+    }),
     tiktokSaveWorkflow: new TiktokSaveLogic({
       tiktok: deps.services.tiktok,
     }),
