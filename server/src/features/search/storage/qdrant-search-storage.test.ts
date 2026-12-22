@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  QdrantSearchStorage,
-  type QdrantPoint,
-  type QdrantSearchQuery,
-} from "./qdrant-search-storage";
+import type {
+  QdrantPoint,
+  QdrantSearchQuery,
+} from "../utils/qdrant-search-types";
+import { QdrantSearchStorage } from "./qdrant-search-storage";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
 
 const createTestQdrantHttp = testQdrantHttp(

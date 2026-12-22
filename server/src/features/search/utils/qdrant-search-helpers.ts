@@ -1,6 +1,48 @@
+import { QDRANT_DENSE_DIMENSIONS } from "./qdrant-search-types";
+
 export function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value == null || Array.isArray(value)) {
     throw new Error(`Invalid Qdrant ${label}`);
   }
   return value as Record<string, unknown>;
+}
+
+export function optionalRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value == null || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+export function validateVector(vector: number[]): void {
+  if (
+    vector.length !== QDRANT_DENSE_DIMENSIONS ||
+    !vector.every(Number.isFinite) ||
+    !vector.some((value) => value !== 0)
+  ) {
+    throw new Error(
+      `Qdrant dense vectors must contain ${QDRANT_DENSE_DIMENSIONS} finite values and have nonzero magnitude`,
+    );
+  }
+}
+
+export function validateId(id: string): void {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  ) {
+    throw new Error("Qdrant point and content IDs must be UUIDs");
+  }
+}
+
+export function validateUserIds(userIds: unknown): string[] {
+  if (!Array.isArray(userIds)) {
+    throw new Error("Qdrant user_ids must be an array of UUIDs");
+  }
+  for (const userId of userIds) {
+    if (typeof userId !== "string") {
+      throw new Error("Qdrant user_ids must contain only UUID strings");
+    }
+    validateId(userId);
+  }
+  return [...new Set(userIds)].sort();
 }

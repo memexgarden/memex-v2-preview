@@ -21,7 +21,7 @@ export interface SearchRetrievalTiming {
   results: number;
 }
 
-export interface SearchRetrievalContext {
+interface SearchRetrievalContext {
   apiUrl: string;
   apiKey: string;
   authorizationHeader: string;

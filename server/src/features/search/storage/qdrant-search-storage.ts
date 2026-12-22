@@ -1,93 +1,33 @@
 import { getEnv } from "../../core/utils/env";
-import { record } from "../utils/qdrant-search-helpers";
-
-export const QDRANT_DENSE_DIMENSIONS = 1536;
-export const QDRANT_DENSE_VECTOR = "dense";
-export const QDRANT_LEXICAL_VECTOR = "lexical";
-export const QDRANT_DENSE_QUANTIZATION_CONFIG = {
-  scalar: {
-    type: "int8",
-    quantile: 0.99,
-    always_ram: true,
-  },
-} as const;
-
-export interface QdrantFilter {
-  must?: QdrantCondition[];
-  should?: QdrantCondition[];
-  must_not?: QdrantCondition[];
-}
-
-export type QdrantCondition =
-  | QdrantFilter
-  | {
-      key: string;
-      match:
-        | { value: string | number | boolean }
-        | { any: string[] | number[] }
-        | { text: string };
-    }
-  | {
-      key: string;
-      range: {
-        gt?: number | string;
-        gte?: number | string;
-        lt?: number | string;
-        lte?: number | string;
-      };
-    }
-  | { nested: { key: string; filter: QdrantFilter } }
-  | { is_empty: { key: string } }
-  | { is_null: { key: string } }
-  | { has_id: string[] };
-
-export interface QdrantPayload {
-  content_id: string;
-  revision: number;
-  chunk_type?: string;
-  user_ids?: string[];
-}
-
-export interface QdrantPoint {
-  id: string;
-  dense?: number[] | null;
-  text: string;
-  payload: QdrantPayload;
-}
-
-export interface QdrantDenseVectorUpdate {
-  id: string;
-  dense: number[];
-}
-
-export type QdrantSearchQuery = {
-  filter: QdrantFilter;
-  limit: number;
-  scoreThreshold?: number;
-  // HNSW search width; Qdrant otherwise searches max(limit, ef_construct) wide.
-  hnswEf?: number;
-} & ({ kind: "dense"; vector: number[] } | { kind: "lexical"; text: string });
-
-export type QdrantGroupedSearchQuery = QdrantSearchQuery & {
-  groupBy: "content_id";
-  groupSize: number;
-};
-
-export interface QdrantSearchHit {
-  id: string;
-  score: number;
-  payload: QdrantPayload;
-}
-
-export interface QdrantChunkScore {
-  id: string;
-  score: number;
-}
-
-export interface QdrantSearchGroup {
-  id: string;
-  hits: QdrantSearchHit[];
-}
+import {
+  record,
+  optionalRecord,
+  validateVector,
+  validateId,
+  validateUserIds,
+} from "../utils/qdrant-search-helpers";
+import {
+  resolveQdrantMemoryModeProfile,
+  denseQuantizationConfig,
+  hasExpectedDenseQuantization,
+} from "../utils/qdrant-memory-mode";
+import {
+  QDRANT_DENSE_DIMENSIONS,
+  QDRANT_DENSE_VECTOR,
+  QDRANT_LEXICAL_VECTOR,
+  type QdrantFilter,
+  type QdrantPayload,
+  type QdrantPoint,
+  type QdrantDenseVectorUpdate,
+  type QdrantSearchQuery,
+  type QdrantGroupedSearchQuery,
+  type QdrantSearchHit,
+  type QdrantChunkScore,
+  type QdrantSearchGroup,
+  type QdrantCollectionStorageInfo,
+  type QdrantCollectionInfo,
+  type QdrantSnapshot,
+} from "../utils/qdrant-search-types";
 
 export interface QdrantSearchStorageConfig {
   endpoint: string;
@@ -95,28 +35,6 @@ export interface QdrantSearchStorageConfig {
   collection: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
-}
-
-export interface QdrantCollectionStorageInfo {
-  denseOnDisk: boolean | null;
-  lexicalIndexOnDisk: boolean | null;
-  onDiskPayload: boolean | null;
-  quantization: unknown;
-}
-
-export interface QdrantCollectionInfo {
-  status: string;
-  optimizerStatus: unknown;
-  pointsCount: number | null;
-  indexedVectorsCount: number | null;
-  storage?: QdrantCollectionStorageInfo;
-}
-
-export interface QdrantSnapshot {
-  name: string;
-  size: number;
-  checksum: string | null;
-  creationTime: string | null;
 }
 
 const PAYLOAD_INDEXES: Record<
@@ -128,100 +46,6 @@ const PAYLOAD_INDEXES: Record<
   chunk_type: "keyword",
   user_ids: "uuid",
 };
-
-function optionalRecord(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== "object" || value == null || Array.isArray(value)) {
-    return null;
-  }
-  return value as Record<string, unknown>;
-}
-
-export type QdrantMemoryMode = "disk" | "tenant" | "balanced" | "ram";
-
-interface QdrantMemoryModeProfile {
-  mode: QdrantMemoryMode;
-  quantizationAlwaysRam: boolean;
-  onDiskPayload: boolean;
-  sparseIndexOnDisk: boolean;
-  hnswOnDisk: boolean;
-  payloadIndexOnDisk: boolean;
-}
-
-function resolveQdrantMemoryModeProfile(): QdrantMemoryModeProfile {
-  const raw = getEnv("MEMEX_PERF_QDRANT_MEMORY_MODE").trim().toLowerCase();
-  if (!raw || raw === "tenant") {
-    // Keep keyword search and graph navigation fast. Dense vectors and
-    // their quantized copies are paged in as individual libraries search.
-    return {
-      mode: "tenant",
-      quantizationAlwaysRam: false,
-      onDiskPayload: true,
-      sparseIndexOnDisk: false,
-      hnswOnDisk: false,
-      payloadIndexOnDisk: true,
-    };
-  }
-  if (raw === "ram") {
-    return {
-      mode: "ram",
-      quantizationAlwaysRam: true,
-      onDiskPayload: false,
-      sparseIndexOnDisk: false,
-      hnswOnDisk: false,
-      payloadIndexOnDisk: false,
-    };
-  }
-  if (raw === "balanced") {
-    return {
-      mode: "balanced",
-      quantizationAlwaysRam: true,
-      onDiskPayload: true,
-      sparseIndexOnDisk: true,
-      hnswOnDisk: true,
-      payloadIndexOnDisk: true,
-    };
-  }
-  if (raw === "disk") {
-    return {
-      mode: "disk",
-      quantizationAlwaysRam: false,
-      onDiskPayload: true,
-      sparseIndexOnDisk: true,
-      hnswOnDisk: true,
-      payloadIndexOnDisk: true,
-    };
-  }
-  throw new Error(
-    `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${raw}": expected disk, tenant, balanced, or ram`,
-  );
-}
-
-function denseQuantizationConfig(alwaysRam: boolean) {
-  return {
-    scalar: {
-      type: QDRANT_DENSE_QUANTIZATION_CONFIG.scalar.type,
-      quantile: QDRANT_DENSE_QUANTIZATION_CONFIG.scalar.quantile,
-      always_ram: alwaysRam,
-    },
-  };
-}
-
-function hasExpectedDenseQuantization(
-  config: Record<string, unknown>,
-  alwaysRam: boolean,
-): boolean {
-  const quantization = optionalRecord(config.quantization_config);
-  const scalar = optionalRecord(quantization?.scalar);
-  if (!scalar) return false;
-  return (
-    scalar.type === QDRANT_DENSE_QUANTIZATION_CONFIG.scalar.type &&
-    scalar.always_ram === alwaysRam &&
-    typeof scalar.quantile === "number" &&
-    Math.abs(
-      scalar.quantile - QDRANT_DENSE_QUANTIZATION_CONFIG.scalar.quantile,
-    ) < 1e-6
-  );
-}
 
 function extractCollectionStorageInfo(
   info: Record<string, unknown>,
@@ -244,39 +68,6 @@ function extractCollectionStorageInfo(
         : null,
     quantization: config.quantization_config ?? null,
   };
-}
-
-function validateVector(vector: number[]): void {
-  if (
-    vector.length !== QDRANT_DENSE_DIMENSIONS ||
-    !vector.every(Number.isFinite) ||
-    !vector.some((value) => value !== 0)
-  ) {
-    throw new Error(
-      `Qdrant dense vectors must contain ${QDRANT_DENSE_DIMENSIONS} finite values and have nonzero magnitude`,
-    );
-  }
-}
-
-function validateId(id: string): void {
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  ) {
-    throw new Error("Qdrant point and content IDs must be UUIDs");
-  }
-}
-
-function validateUserIds(userIds: unknown): string[] {
-  if (!Array.isArray(userIds)) {
-    throw new Error("Qdrant user_ids must be an array of UUIDs");
-  }
-  for (const userId of userIds) {
-    if (typeof userId !== "string") {
-      throw new Error("Qdrant user_ids must contain only UUID strings");
-    }
-    validateId(userId);
-  }
-  return [...new Set(userIds)].sort();
 }
 
 function snapshot(value: unknown): QdrantSnapshot {

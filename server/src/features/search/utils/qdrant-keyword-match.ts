@@ -1,8 +1,8 @@
+import type { QdrantSearchStorage } from "../storage/qdrant-search-storage";
 import type {
   QdrantFilter,
   QdrantGroupedSearchQuery,
-  QdrantSearchStorage,
-} from "../storage/qdrant-search-storage";
+} from "./qdrant-search-types";
 
 export type QdrantLexicalReader = Pick<QdrantSearchStorage, "queryGroupsBatch">;
 

@@ -1,5 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { QdrantPayload } from "./qdrant-search-storage";
+import type { QdrantPayload } from "../utils/qdrant-search-types";
 
 export interface QdrantSyncClaim {
   content_id: string;

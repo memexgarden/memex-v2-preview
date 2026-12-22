@@ -8,7 +8,7 @@ import {
   resolveViewExpressionQueries,
   type QdrantLexicalReader,
 } from "./qdrant-keyword-match";
-import type { QdrantFilter } from "../storage/qdrant-search-storage";
+import type { QdrantFilter } from "./qdrant-search-types";
 import type { SearchViewKeywordsStorage } from "../storage/search-view-keywords-storage";
 
 function normalizeIds(ids: readonly string[] | undefined): string[] {
