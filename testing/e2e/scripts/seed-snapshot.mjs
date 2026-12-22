@@ -17,18 +17,17 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildInputHash } from "./build-inputs.ts";
 import { parseEnvFile } from "./env-file.mjs";
-import {
-  cloneDirectory,
-  log,
-  processAlive,
-  repoRoot,
-} from "./namespace-build.mjs";
+import { processAlive, withFolderLock } from "./folder-lock.mjs";
+import { cloneDirectory, log, repoRoot } from "./namespace-build.mjs";
 import { primaryCheckout } from "./primary-checkout.mjs";
 
 // Raise when what a snapshot holds changes, so each one is made again.
 const snapshotVersion = 1;
 // The seeded pages are live web pages, which tests compare with the live page.
 const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
+// Without these lines the launcher takes the versions of the checkout it runs in.
+const checkoutVersions =
+  /^MEMEX_(SERVER_VERSION|MIN_EXTENSION_VERSION|RECOMMENDED_EXTENSION_VERSION|COMPATIBILITY_RECORD_ID)=.*\n/gm;
 const savedFiles = [".env", "generated-secrets.env", "seed.json"];
 
 async function providerStripeKey(home) {
@@ -86,8 +85,22 @@ async function pruneSnapshots(root) {
   }
 }
 
-/** Fills a new namespace's home from the snapshot. False when there is none. */
-export async function restoreSnapshot({ home, directory }) {
+// Namespaces can start at the same time. One must not replace or delete the
+// snapshot that another one copies or saves.
+function withSnapshotLock(directory, fn) {
+  return withFolderLock(`${path.dirname(directory)}.lock`, fn);
+}
+
+export function restoreSnapshot(options) {
+  return withSnapshotLock(options.directory, () => restore(options));
+}
+
+/** Saves a stopped namespace. `envFile` is its .env without provider keys. */
+export function saveSnapshot(options) {
+  return withSnapshotLock(options.directory, () => save(options));
+}
+
+async function restore({ home, directory }) {
   await pruneSnapshots(path.dirname(directory));
   if (!existsSync(directory)) return false;
   // `up` takes a home with a data folder for a complete namespace, so that
@@ -166,8 +179,7 @@ export async function unbindSearchIndex(info) {
   });
 }
 
-/** Saves a stopped namespace. `envFile` is its .env without provider keys. */
-export async function saveSnapshot({ home, directory, envFile }) {
+async function save({ home, directory, envFile }) {
   const staging = `${directory}.${process.pid}`;
   await rm(staging, { recursive: true, force: true });
   await mkdir(staging, { recursive: true, mode: 0o700 });
@@ -180,7 +192,9 @@ export async function saveSnapshot({ home, directory, envFile }) {
   for (const name of savedFiles) {
     await writeFile(
       path.join(staging, name),
-      name === ".env" ? envFile : await readFile(path.join(home, name)),
+      name === ".env"
+        ? envFile.replace(checkoutVersions, "")
+        : await readFile(path.join(home, name)),
       { mode: 0o600 },
     );
   }

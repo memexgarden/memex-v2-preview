@@ -336,7 +336,7 @@ async function up(namespace, flags) {
     Boolean(snapshot) &&
     !flags.reseed &&
     (await restoreSnapshot({ home, directory: snapshot }));
-  // The first load writes the namespace's .env with fresh credentials.
+  // Writes an .env with fresh credentials, unless the seeded data brought one.
   await loadConfig(home, cacheDir);
   await writeOverrides({ home, offset });
 

@@ -36,11 +36,15 @@ async function savedNamespace(name: string, seededAt: number) {
     JSON.stringify({ seededAt: new Date(seededAt).toISOString() }),
   );
   const directory = path.join(dir, `${name}-snapshots`, "key");
-  await saveSnapshot({ home, directory, envFile: "A=1\n" });
+  await saveSnapshot({
+    home,
+    directory,
+    envFile: "A=1\nMEMEX_SERVER_VERSION=1.0.0\nB=2\n",
+  });
   return directory;
 }
 
-test("a new namespace gets the data, without the port and the provider keys", async () => {
+test("a new namespace gets the data, without the port, the versions and the provider keys", async () => {
   const directory = await savedNamespace("recent", Date.now() - 6 * day);
   const home = path.join(dir, "new");
   mkdirSync(home);
@@ -56,7 +60,7 @@ test("a new namespace gets the data, without the port and the provider keys", as
     existsSync(path.join(home, cluster, ".realtime-restricted-login")),
     false,
   );
-  assert.equal(readFileSync(path.join(home, ".env"), "utf8"), "A=1\n");
+  assert.equal(readFileSync(path.join(home, ".env"), "utf8"), "A=1\nB=2\n");
 });
 
 test("data older than 7 days is deleted and not used", async () => {
@@ -68,6 +72,23 @@ test("data older than 7 days is deleted and not used", async () => {
 
   assert.equal(existsSync(directory), false);
   assert.equal(existsSync(path.join(home, "data")), false);
+});
+
+test("namespaces that start at the same time do not break the shared data", async () => {
+  const directory = await savedNamespace("shared", Date.now());
+  const save = () =>
+    saveSnapshot({
+      home: path.join(dir, "shared"),
+      directory,
+      envFile: "A=1\n",
+    });
+  const restore = async (_: unknown, index: number) => {
+    const home = path.join(dir, `parallel-${index}`);
+    mkdirSync(home);
+    assert.equal(await restoreSnapshot({ home, directory }), true);
+    assert.ok(existsSync(path.join(home, cluster, "PG_VERSION")));
+  };
+  await Promise.all([save(), save(), ...[0, 1].map(restore), save()]);
 });
 
 async function processed(answers: object[][]) {

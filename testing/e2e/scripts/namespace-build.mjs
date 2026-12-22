@@ -19,6 +19,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { buildInputHash, buildParts } from "./build-inputs.ts";
+import { processAlive, withFolderLock } from "./folder-lock.mjs";
 
 const execFileAsync = promisify(execFile);
 export const repoRoot = path.resolve(
@@ -66,40 +67,11 @@ export function runInherit(command, args, options = {}) {
   });
 }
 
-export function processAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function withBuildLock(fn) {
-  await mkdir(e2eRoot, { recursive: true });
-  for (;;) {
-    try {
-      await mkdir(buildLock);
-      await writeFile(path.join(buildLock, "pid"), String(process.pid));
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      const pid = Number(
-        await readFile(path.join(buildLock, "pid"), "utf8").catch(() => "0"),
-      );
-      if (pid && !processAlive(pid)) {
-        await rm(buildLock, { recursive: true, force: true });
-        continue;
-      }
-      log("Waiting for another E2E build to finish...");
-      await sleep(3_000);
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    await rm(buildLock, { recursive: true, force: true });
-  }
+function withBuildLock(fn) {
+  return withFolderLock(buildLock, fn, {
+    interval: 3_000,
+    onWait: () => log("Waiting for another E2E build to finish..."),
+  });
 }
 
 export async function readBuildState() {
