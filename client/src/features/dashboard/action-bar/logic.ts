@@ -1,9 +1,6 @@
-import { Effect } from "effect";
 import { DomHost } from "@/features/core/logic/dom-host";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/cancellation";
-import { toastManager } from "@/features/core/ui/coss/toast";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import type { DashboardRoute, ExtUIContextType } from "@/ui-scripts/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
@@ -13,11 +10,6 @@ import {
   isDashboardImportProgressFinished,
 } from "../import-progress-model";
 import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
-import {
-  createFeatureFlagAccessContext,
-  isFeatureFlagEnabled,
-  KINDLE_IMPORT_FEATURE_FLAG_ID,
-} from "@app/common/features/feature-flags";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
 import type { AgentPluginId } from "@/features/external-agent-handoff/ui/agent-plugin-setup/logic";
@@ -29,8 +21,18 @@ import { AddContentShortcutController } from "./add-content-shortcuts";
 import {
   type DashboardActionBarState,
   getInitialDashboardActionBarState,
-  getKindleImportSettingsState,
 } from "../utils/dashboard-action-bar-state";
+import {
+  type ActionBarKindleImportCore,
+  cancelKindleImportStatusRead,
+  getGlobalKindleImportSettings,
+  listenToKindleImportStatus,
+  readKindleImportStateForUser,
+  startKindleImportLoginFlow,
+  syncKindleImportNow,
+  syncKindleImportSettingsFromGlobalState,
+} from "../ui/dashboard-action-bar-kindle-import";
+import { toggleDashboardHelpChat } from "../ui/dashboard-action-bar-help-chat";
 
 export type DashboardActionBarDependencies = Pick<
   ExtUIContextType,
@@ -82,12 +84,20 @@ export class DashboardActionBarLogic extends Logic<
   { confirmation: ConfirmationDialogLogic }
 > {
   private ready = false;
-  /** The user whose Kindle import status was read, so no user is read twice. */
-  private kindleImportStatusUserId: string | null = null;
   private kindleImportStatusRequestOwner = this.signal;
   private kindleImportStatusRequest = new LatestRequest(
     this.kindleImportStatusRequestOwner,
   );
+  /** What the Kindle import functions in `ui/` read and write through. */
+  private readonly kindleImport: ActionBarKindleImportCore = {
+    deps: this.deps,
+    statusUser: { id: null },
+    getStatusRequest: () => this.kindleImportStatusRequest,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+    executeTask: (name, task) => this.executeTask(name, task),
+  };
   private readonly addContentShortcuts =
     new AddContentShortcutController<AddContentMenuAction>({
       actions: ADD_CONTENT_MENU_ACTIONS,
@@ -133,18 +143,22 @@ export class DashboardActionBarLogic extends Logic<
     ) {
       this.addContentShortcuts.sync();
     }
+    const kindleImport = this.kindleImport;
     if (
-      this.getGlobalKindleImportSettings(previous.userKindleImportConfig) !==
-      this.getGlobalKindleImportSettings(inputs.userKindleImportConfig)
+      getGlobalKindleImportSettings(
+        kindleImport,
+        previous.userKindleImportConfig,
+      ) !==
+      getGlobalKindleImportSettings(kindleImport, inputs.userKindleImportConfig)
     ) {
-      this.syncKindleImportSettingsFromGlobalState();
+      syncKindleImportSettingsFromGlobalState(kindleImport);
     }
     if (inputs.userId !== previous.userId) {
       if (inputs.userId == null) {
-        this.cancelKindleImportStatusRequest();
-        this.kindleImportStatusUserId = null;
+        cancelKindleImportStatusRead(kindleImport);
+        kindleImport.statusUser.id = null;
       } else {
-        this.readKindleImportStateForUser();
+        readKindleImportStateForUser(kindleImport);
       }
     }
   }
@@ -170,14 +184,14 @@ export class DashboardActionBarLogic extends Logic<
         }),
       );
     }
-    this.subscribeToKindleImportStatus(signal);
+    this.registerCleanup(listenToKindleImportStatus(this.kindleImport, signal));
     // A restart can restore task state before onCleanup runs.
     signal.addEventListener(
       "abort",
       () => {
         this.kindleImportStatusRequest.cancel();
         if (this.state.kindleImportStatusState === "running") {
-          this.kindleImportStatusUserId = null;
+          this.kindleImport.statusUser.id = null;
         }
       },
       { once: true },
@@ -191,11 +205,11 @@ export class DashboardActionBarLogic extends Logic<
     this.registerCleanup(
       this.deps.globalLogic.plugins.settings.subscribe(() => {
         if (signal.aborted) return;
-        this.syncKindleImportSettingsFromGlobalState();
+        syncKindleImportSettingsFromGlobalState(this.kindleImport);
       }),
     );
     this.ready = true;
-    this.readKindleImportStateForUser();
+    readKindleImportStateForUser(this.kindleImport);
     void this.deps.globalLogic
       .hydrateSaveContentBulkImportProgressFromCache()
       .catch((error) => {
@@ -213,168 +227,6 @@ export class DashboardActionBarLogic extends Logic<
           { error },
         );
       });
-  }
-
-  private cancelKindleImportStatusRequest(): void {
-    this.kindleImportStatusRequest.cancel();
-    if (this.state.kindleImportStatusState === "running") {
-      this.setState({
-        kindleImportStatusState: "pristine",
-        kindleImportStatusError: null,
-      });
-    }
-  }
-
-  private subscribeToKindleImportStatus(signal: AbortSignal): void {
-    this.registerCleanup(
-      this.deps.bgModules.kindleImport.events.listen((event) => {
-        if (signal.aborted) return;
-        if (event.type === "statusChanged") {
-          this.cancelKindleImportStatusRequest();
-          this.applyKindleImportStatus(event.state);
-        }
-      }),
-    );
-  }
-
-  private async refreshKindleImportStatus(): Promise<void> {
-    const userId = this.deps.globalLogic.state.user?.id;
-    if (!userId) {
-      return;
-    }
-    const requestSignal = this.kindleImportStatusRequest.start();
-    if (requestSignal.aborted) {
-      return;
-    }
-    this.kindleImportStatusUserId = userId;
-    this.setState({
-      kindleImportStatusState: "running",
-      kindleImportStatusError: null,
-    });
-
-    const outcome = await runTask({
-      name: "kindleImportStatus",
-      signal: requestSignal,
-      deps: this.deps,
-      task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const status = await this.deps.bgModules.kindleImport.getStatus();
-            if (requestSignal.aborted) return;
-            this.applyKindleImportStatus(status);
-          },
-          catch: (error) => error,
-        }),
-    });
-
-    if (requestSignal.aborted || outcome.kind === "interrupted") {
-      return;
-    }
-
-    if (outcome.kind === "success") {
-      this.setState({
-        kindleImportStatusState: "success",
-        kindleImportStatusError: null,
-      });
-      return;
-    }
-
-    const error =
-      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Failed to read the Kindle import status",
-        errorClass: "yellow",
-      },
-    });
-    this.setState({
-      kindleImportStatusState: "error",
-      kindleImportStatusError: outcome.message,
-    });
-  }
-
-  /**
-   * The profile carries the Kindle import settings, and status changes
-   * arrive as events. Without profile settings the status is read, only
-   * when the Kindle import beta is on for the user. Runs at mount and again
-   * for a user who arrives after mount.
-   */
-  private readKindleImportStateForUser(): void {
-    const user = this.deps.globalLogic.state.user;
-    if (user == null || user.id === this.kindleImportStatusUserId) {
-      return;
-    }
-    this.cancelKindleImportStatusRequest();
-    if (this.syncKindleImportSettingsFromGlobalState()) {
-      this.kindleImportStatusUserId = user.id;
-      return;
-    }
-    const isKindleImportEnabled = isFeatureFlagEnabled({
-      flagId: KINDLE_IMPORT_FEATURE_FLAG_ID,
-      config: user.settings?.featureFlags?.config,
-      context: createFeatureFlagAccessContext({
-        user,
-        runtimeConfig: this.deps.services.runtimeConfig,
-      }),
-    });
-    if (isKindleImportEnabled) {
-      void this.refreshKindleImportStatus();
-    }
-  }
-
-  private applyKindleImportStatus(
-    status: Awaited<
-      ReturnType<
-        DashboardActionBarDependencies["bgModules"]["kindleImport"]["getStatus"]
-      >
-    >,
-  ): void {
-    this.applyKindleImportSettings(status.settings, {
-      isSyncing: status.isSyncing,
-      lastError: status.lastError,
-      needsReauth: status.needsReauth,
-    });
-  }
-
-  private syncKindleImportSettingsFromGlobalState(): KindleImportSettings | null {
-    const userKindleImportConfig =
-      this.currentInputs.userKindleImportConfig !== undefined
-        ? this.currentInputs.userKindleImportConfig
-        : this.deps.globalLogic.state.user?.settings?.kindleImport?.config;
-    const settings = this.getGlobalKindleImportSettings(userKindleImportConfig);
-    if (!settings) {
-      return null;
-    }
-
-    this.cancelKindleImportStatusRequest();
-    this.applyKindleImportSettings(settings);
-    return settings;
-  }
-
-  private getGlobalKindleImportSettings(
-    userKindleImportConfig: KindleImportSettings | null | undefined,
-  ): KindleImportSettings | null {
-    return (
-      userKindleImportConfig ??
-      this.deps.globalLogic.plugins.settings.state.settings?.kindleImport
-        ?.config ??
-      null
-    );
-  }
-
-  private applyKindleImportSettings(
-    settings: KindleImportSettings | null,
-    fallback?: {
-      isSyncing?: boolean;
-      lastError?: string | null;
-      needsReauth?: boolean;
-    },
-  ): void {
-    this.setState(
-      getKindleImportSettingsState({ settings, fallback, current: this.state }),
-    );
   }
 
   readonly downloadAnchor = new DomHost<HTMLElement>();
@@ -692,28 +544,7 @@ export class DashboardActionBarLogic extends Logic<
   };
 
   manualSyncKindleImport = () => {
-    if (this.state.isKindleImportSyncing) {
-      return;
-    }
-
-    this.setState({ isKindleImportSyncing: true });
-    void this.executeTask("requestKindleImportSync", async () => {
-      try {
-        await this.currentInputs.uiCapabilities.kindleImport.forceSync({
-          bgModules: this.deps.bgModules,
-          bridgeService: this.deps.services.kindleImportBridge,
-          marketplaceDomain:
-            this.state.kindleImportMarketplaceDomain ?? undefined,
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's Kindle sync is logged also after the action bar closes.
-        this.deps.services.logger.error("Failed to sync Kindle import", {
-          error,
-        });
-        this.setState({ isKindleImportSyncing: false });
-        throw error;
-      }
-    });
+    syncKindleImportNow(this.kindleImport);
   };
 
   startKindleImportLogin = async () => {
@@ -725,34 +556,10 @@ export class DashboardActionBarLogic extends Logic<
       return;
     }
 
-    await this.executeTask("kindleImportStart", async () => {
-      try {
-        await this.currentInputs.uiCapabilities.kindleImport.startLoginFlow({
-          bgModules: this.deps.bgModules,
-          bridgeService: this.deps.services.kindleImportBridge,
-          marketplaceDomain:
-            this.state.kindleImportMarketplaceDomain ?? undefined,
-          syncsPerDay:
-            this.currentInputs.uiCapabilities.kindleImport.defaultSyncsPerDay,
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's Kindle login start is logged also after the action bar closes.
-        this.deps.services.logger.error("Failed to start Kindle login flow", {
-          error,
-        });
-        this.setKindleImportStartError(
-          error instanceof Error
-            ? error.message
-            : "Kindle import could not be started",
-        );
-        throw new Error(
-          error instanceof Error
-            ? error.message
-            : "Kindle import could not be started",
-          { cause: error },
-        );
-      }
-    });
+    await startKindleImportLoginFlow(
+      this.kindleImport,
+      this.setKindleImportStartError,
+    );
   };
 
   toggleProfileMenu = () => {
@@ -796,32 +603,14 @@ export class DashboardActionBarLogic extends Logic<
     anchor: Element;
     fallbackToHelpDesk: boolean;
   }): Promise<void> => {
-    await this.executeTask("helpChat", async () => {
-      try {
-        await this.currentInputs.uiCapabilities.supportChat.toggleSupportChat({
-          getCurrentUser: () => this.deps.bgModules.auth.getCurrentUser(),
-          fallbackToHelpDesk: params.fallbackToHelpDesk,
-          anchor: params.anchor,
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's help chat request is reported also after the action bar closes; the toast below checks the signal.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Failed to open help chat",
-            errorClass: "yellow",
-          },
-        });
-        if (!this.signal.aborted) {
-          toastManager.add({
-            type: "error",
-            title: "Could not open support chat",
-          });
-        }
-        throw error;
-      }
-    });
+    await this.executeTask("helpChat", () =>
+      toggleDashboardHelpChat({
+        bgModules: this.deps.bgModules,
+        uiCapabilities: this.currentInputs.uiCapabilities,
+        getSignal: () => this.signal,
+        ...params,
+      }),
+    );
   };
 
   private handleHelpChatVisibility = (event: Event): void => {
