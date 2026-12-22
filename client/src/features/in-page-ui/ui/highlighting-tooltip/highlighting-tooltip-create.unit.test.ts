@@ -1,0 +1,311 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ONBOARDING_MEMEX_WIKIPEDIA_URL } from "@app/common/features/onboarding/constants";
+import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
+import {
+  clearDocument,
+  createTooltip,
+  mouseUp,
+  noteContent,
+  openWithSelection,
+  PAGE_ID,
+  selectText,
+} from "./test-highlighting-tooltip";
+
+describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
+  afterEach(() => {
+    clearDocument();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("creates a highlight with a note for the selection", async () => {
+    const tooltip = createTooltip();
+    const { range } = await openWithSelection(tooltip);
+
+    await tooltip.logic.createHighlight();
+
+    const [addedRange, shouldRender, color, content] =
+      tooltip.highlightAnchoring.addHighlight.mock.calls[0];
+    expect(addedRange.toString()).toBe(range.toString());
+    expect(shouldRender).toBe(true);
+    expect(color).toBe(1);
+    expect(content).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Selected words" }],
+        },
+      ],
+    });
+    expect(tooltip.globalState.contentEntities["selector-1"]).toMatchObject({
+      id: "selector-1",
+      target_id: PAGE_ID,
+    });
+    expect(document.getSelection()!.rangeCount).toBe(0);
+    expect(tooltip.logic.state.isOpen).toBe(false);
+    expect(tooltip.globalLogic.generateContentId).toHaveBeenCalledWith(
+      "annotation",
+    );
+    expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalledWith(
+      noteContent("selector-1"),
+      PAGE_ID,
+      "note-1",
+      false,
+    );
+    expect(tooltip.eventsOfType("onboarding_completeSubsteps")).toEqual([]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("routes a new highlight to a new note or to the last active editor", async () => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    await tooltip.logic.createHighlight({ openEditor: true });
+    selectText("More words");
+    mouseUp();
+    await tooltip.logic.createHighlight({ addToActiveEditor: true });
+
+    expect(tooltip.eventsOfType("selectorReferenceAddRequested")).toEqual([
+      {
+        type: "selectorReferenceAddRequested",
+        selectorId: "selector-1",
+        routing: "new-note",
+      },
+      {
+        type: "selectorReferenceAddRequested",
+        selectorId: "selector-2",
+        routing: "last-active-editor",
+      },
+    ]);
+    expect(tooltip.globalLogic.saveNoteToPage).not.toHaveBeenCalled();
+    await tooltip.logic.cleanup();
+  });
+
+  it("completes the onboarding step for a highlight on the onboarding page", async () => {
+    const tooltip = createTooltip({ pageUrl: ONBOARDING_MEMEX_WIKIPEDIA_URL });
+    await openWithSelection(tooltip);
+    await tooltip.logic.createHighlight();
+
+    expect(tooltip.eventsOfType("onboarding_completeSubsteps")).toEqual([
+      {
+        type: "onboarding_completeSubsteps",
+        substepIds: ["annotation-web-highlight"],
+      },
+    ]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("creates nothing while the page is not ready or the action is not allowed", async () => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    tooltip.globalState.pageReadyForStorageOps = false;
+    await tooltip.logic.createHighlight();
+    tooltip.globalState.pageReadyForStorageOps = true;
+    tooltip.globalState.contentEntities[PAGE_ID].unsaved = true;
+    tooltip.globalLogic.isActionAllowed.mockReturnValue(false);
+    await tooltip.logic.createHighlight();
+
+    expect(tooltip.globalLogic.isActionAllowed).toHaveBeenCalledWith({
+      showPricingModal: true,
+    });
+    expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
+    await tooltip.logic.cleanup();
+  });
+
+  it("saves the images of a formatted highlight and reports a failed upload", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const paragraph = document.createElement("p");
+    paragraph.innerHTML = 'Image <img src="/picture.png" alt="Chart">';
+    document.body.appendChild(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    tooltip.imageSupport.uploadImage.mockResolvedValue({ success: false });
+
+    await tooltip.logic.createHighlight({ range });
+
+    const imageUrl = new URL("/picture.png", document.baseURI).href;
+    expect(tooltip.contentExtraction.fetchImage).toHaveBeenCalledWith(imageUrl);
+    expect(tooltip.globalLogic.addTempImageContentToCache).toHaveBeenCalledWith(
+      { imageId: "image-1", dataUrl: "data:image/png;base64,aW1hZ2U=" },
+    );
+    expect(tooltip.imageSupport.uploadImage).toHaveBeenCalledWith({
+      id: "image-1",
+      bytes: "aW1hZ2U=",
+      mimeType: "image/png",
+      description: "Chart",
+      fileName: "highlight-image.png",
+      isReference: true,
+      originalUrl: imageUrl,
+    });
+    await vi.waitFor(() =>
+      expect(tooltip.errorEvents.emitDetached).toHaveBeenCalledWith({
+        type: "captureError",
+        error: new Error("Could not upload an image in the highlight."),
+        options: {
+          context: "highlighting-tooltip:upload-formatted-image",
+          errorClass: "red",
+        },
+      }),
+    );
+    expect(tooltip.eventsOfType("showError")).toEqual([
+      {
+        type: "showError",
+        errorCategory: "red",
+        message: "Could not save an image in the highlight.",
+      },
+    ]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("asks AI about a selection with an unsaved selector", async () => {
+    const tooltip = createTooltip({ pageUrl: ONBOARDING_MEMEX_WIKIPEDIA_URL });
+    await openWithSelection(tooltip);
+
+    await tooltip.logic.askAI({ source: "highlight-tooltip" });
+
+    expect(tooltip.highlightAnchoring.addHighlight.mock.calls[0][1]).toBe(
+      false,
+    );
+    expect(tooltip.globalState.contentEntities["selector-1"]).toMatchObject({
+      unsaved: true,
+    });
+    expect(tooltip.eventsOfType("sidebarOpen")).toEqual([
+      {
+        type: "sidebarOpen",
+        tab: "summarize",
+        initEditor: {
+          editorId: DEFAULT_AGENT_CHAT_EDITOR_ID,
+          "memex-reference": { contentId: "selector-1" },
+        },
+      },
+    ]);
+    expect(tooltip.eventsOfType("onboarding_completeSubsteps")).toEqual([
+      {
+        type: "onboarding_completeSubsteps",
+        substepIds: ["ask-ai-about-sections-web"],
+      },
+    ]);
+    expect(document.getSelection()!.rangeCount).toBe(0);
+    expect(tooltip.logic.state.isOpen).toBe(false);
+    expect(tooltip.globalLogic.saveNoteToPage).not.toHaveBeenCalled();
+    await tooltip.logic.cleanup();
+  });
+
+  it("asks AI about a clicked highlight in the active AI chat", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const { range } = selectText("Highlighted words");
+    document.getSelection()!.removeAllRanges();
+    tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
+    tooltip.globalState.contentEntities["selector-9"] = {
+      id: "selector-9",
+      type: "selector",
+      target_id: PAGE_ID,
+    };
+    tooltip.globalState.activeEditorId = "agent-chat-thread-1";
+    tooltip.globalLogic.getEditor.mockReturnValue({});
+    await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
+
+    await tooltip.events.emit({ type: "contextMenuAskAI" } as never);
+    expect(tooltip.eventsOfType("sidebarOpen")).toEqual([]);
+    await tooltip.logic.askAI({ source: "context-menu" });
+
+    expect(tooltip.eventsOfType("sidebarOpen")).toEqual([
+      {
+        type: "sidebarOpen",
+        tab: "summarize",
+        initEditor: {
+          editorId: "agent-chat-thread-1",
+          "memex-reference": { contentId: "selector-9" },
+        },
+      },
+    ]);
+    expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
+    expect(tooltip.eventsOfType("onboarding_completeSubsteps")).toEqual([]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("adds a clicked highlight to an editor without a new selector", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const { range } = selectText("Highlighted words");
+    document.getSelection()!.removeAllRanges();
+    tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
+    tooltip.globalState.contentEntities["selector-9"] = {
+      id: "selector-9",
+      type: "selector",
+      target_id: PAGE_ID,
+    };
+    await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
+
+    await tooltip.logic.createHighlight({ addToActiveEditor: true });
+
+    expect(tooltip.eventsOfType("selectorReferenceAddRequested")).toEqual([
+      {
+        type: "selectorReferenceAddRequested",
+        selectorId: "selector-9",
+        routing: "last-active-editor",
+      },
+    ]);
+    expect(tooltip.logic.state.isOpen).toBe(false);
+    expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
+    await tooltip.logic.cleanup();
+  });
+
+  it("creates highlights from the context menu only with a selection", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    await tooltip.events.emit({ type: "contextMenuAddHighlight" } as never);
+    expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
+
+    selectText("Selected words");
+    await tooltip.logic.handleContextMenuAddNote();
+    expect(tooltip.eventsOfType("selectorReferenceAddRequested")).toEqual([
+      {
+        type: "selectorReferenceAddRequested",
+        selectorId: "selector-1",
+        routing: "new-note",
+      },
+    ]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("creates and shows each auto highlight when a selection ends", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    tooltip.logic.toggleAutoHighlightMode();
+
+    const { range } = selectText("Auto words");
+    mouseUp();
+    await vi.waitFor(() =>
+      expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalled(),
+    );
+
+    expect(tooltip.highlightAnchoring.addHighlight.mock.calls[0][1]).toBe(
+      false,
+    );
+    expect(tooltip.annotations.renderHighlightRange).toHaveBeenCalledWith(
+      "selector-1",
+      "#FDFF95",
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(
+      tooltip.highlightAnchoring.setRenderedHighlights,
+    ).toHaveBeenCalledWith(new Map([["selector-1", ["rendered"]]]));
+    expect(tooltip.logic.state.isOpen).toBe(true);
+    expect(tooltip.logic.state.selectionRange?.toString()).toBe(
+      range.toString(),
+    );
+
+    const onPostClick =
+      tooltip.annotations.renderHighlightRange.mock.calls[0][3].onPostClick;
+    onPostClick();
+    expect(tooltip.eventsOfType("highlightClicked")).toEqual([
+      { type: "highlightClicked", contentId: "selector-1" },
+    ]);
+    await tooltip.logic.cleanup();
+  });
+});
