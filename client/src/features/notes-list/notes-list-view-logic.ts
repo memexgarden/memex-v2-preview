@@ -32,6 +32,12 @@ import {
   type UpdateSharePermissionParams,
   updateNotesSharePermission,
 } from "./ui/notes-list-share-operations";
+import {
+  type LoadNamedEntityAssociationsParams,
+  loadNotesNamedEntities,
+  loadNotesNamedEntitiesForInputs,
+  type NotesNamedEntitiesLoadCore,
+} from "./ui/notes-list-named-entities-load";
 const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
 
 export type NotesListViewLogicDependencies = {
@@ -60,12 +66,19 @@ export class NotesListViewLogic extends Logic<
   };
   private unobserveHeaderResize: (() => void) | null = null;
   private autoFocusedNewNoteEditorKey: string | null = null;
-  private namedEntityAssociationsRequestId = 0;
-  private namedEntityAssociationsLoadingContentId: string | null = null;
   private lastNotifiedSourceContextKey: string | null = null;
   private revealedNotesRenderModelKeys = new Set<string>();
   /** The selection whose notes show now, whatever their load state. */
   private shownNotesRenderKey: string | null = null;
+  /** What the named entity load in `ui/` reads and writes through. */
+  private readonly namedEntities: NotesNamedEntitiesLoadCore = {
+    bgModules: this.deps.bgModules,
+    load: { requestId: 0, loadingContentId: null },
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+  };
   /** What the share operations in `ui/` read and write through. */
   private readonly share: NotesListShareCore = {
     getSignal: () => this.signal,
@@ -97,7 +110,7 @@ export class NotesListViewLogic extends Logic<
       this.setShareDropdownOpen(false);
     }
     this.applyDashboardViewType();
-    this.loadNamedEntityAssociationsForInputs();
+    loadNotesNamedEntitiesForInputs(this.namedEntities);
     this.hydrateCurrentUserPublicProfileIfMissing();
   }
 
@@ -120,8 +133,8 @@ export class NotesListViewLogic extends Logic<
       this.syncNewNoteComposer();
     }
     if (previous.resolvedContentEntityId !== inputs.resolvedContentEntityId) {
-      ++this.namedEntityAssociationsRequestId;
-      this.namedEntityAssociationsLoadingContentId = null;
+      ++this.namedEntities.load.requestId;
+      this.namedEntities.load.loadingContentId = null;
       this.setState({
         expandedNewlySavedNoteIds: [],
         selectedSidebarSection: "notes",
@@ -139,7 +152,7 @@ export class NotesListViewLogic extends Logic<
       previous.namedEntityAssociationsSearch !==
         inputs.namedEntityAssociationsSearch
     ) {
-      this.loadNamedEntityAssociationsForInputs();
+      loadNotesNamedEntitiesForInputs(this.namedEntities);
     }
     if (
       previous.hasAuthSession !== inputs.hasAuthSession ||
@@ -152,38 +165,6 @@ export class NotesListViewLogic extends Logic<
     ) {
       this.hydrateCurrentUserPublicProfileIfMissing();
     }
-  }
-
-  /**
-   * Loads the named entities of the shown content once the Entities tab is
-   * open and the parent passes none.
-   */
-  private loadNamedEntityAssociationsForInputs(): void {
-    const inputs = this.currentInputs;
-    const resolvedContentEntity = inputs.resolvedContentEntity;
-    if (
-      this.state.selectedSidebarSection !== "namedEntities" ||
-      !inputs.canUseNamedEntityIndexing ||
-      inputs.providedNamedEntityAssociations != null ||
-      resolvedContentEntity == null ||
-      inputs.hasAuthSession !== true ||
-      this.state.loadedNamedEntityAssociationsByContentId[
-        inputs.resolvedContentEntityId
-      ] != null ||
-      this.namedEntityAssociationsLoadingContentId ===
-        inputs.resolvedContentEntityId
-    ) {
-      return;
-    }
-    const requestId = ++this.namedEntityAssociationsRequestId;
-    void this.loadNamedEntityAssociations({
-      search: inputs.namedEntityAssociationsSearch,
-      resolvedContentEntity,
-      resolvedContentEntityId: inputs.resolvedContentEntityId,
-      isCanceled: () =>
-        this.signal.aborted ||
-        requestId !== this.namedEntityAssociationsRequestId,
-    });
   }
 
   private hydrateCurrentUserPublicProfileIfMissing(): void {
@@ -268,7 +249,7 @@ export class NotesListViewLogic extends Logic<
       selectedSidebarSection:
         this.currentInputs.initialSidebarSection ?? "notes",
     });
-    this.loadNamedEntityAssociationsForInputs();
+    loadNotesNamedEntitiesForInputs(this.namedEntities);
   };
 
   syncNewNoteComposer = (): void => {
@@ -537,68 +518,8 @@ export class NotesListViewLogic extends Logic<
     this.setState({ removingGrantUserId });
   };
 
-  loadNamedEntityAssociations = async (params: {
-    search: Pick<
-      ExtUIContextType["bgModules"]["search"],
-      "enrichSearchResultsRelatedContent"
-    >;
-    resolvedContentEntity: Parameters<
-      ExtUIContextType["bgModules"]["search"]["enrichSearchResultsRelatedContent"]
-    >[0]["results"][number];
-    resolvedContentEntityId: string;
-    isCanceled: () => boolean;
-  }): Promise<void> => {
-    const signal = this.signal;
-    this.namedEntityAssociationsLoadingContentId =
-      params.resolvedContentEntityId;
-    this.setState({
-      namedEntityAssociationsLoadState: "running",
-      namedEntityAssociationsLoadError: null,
-    });
-    try {
-      const relatedContent =
-        await params.search.enrichSearchResultsRelatedContent({
-          results: [params.resolvedContentEntity],
-          includeNamedEntities: true,
-        });
-      if (params.isCanceled()) {
-        return;
-      }
-
-      this.setLoadedNamedEntityAssociations(
-        params.resolvedContentEntityId,
-        relatedContent.namedEntitiesByResultId?.[
-          params.resolvedContentEntityId
-        ] ?? [],
-      );
-      this.setState({ namedEntityAssociationsLoadState: "success" });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Notes entities tab failed to load named entities",
-          errorClass: "red",
-        },
-      });
-      if (params.isCanceled()) {
-        return;
-      }
-      this.setState({
-        namedEntityAssociationsLoadState: "error",
-        namedEntityAssociationsLoadError:
-          "Could not load the entities. Open the tab again to retry.",
-      });
-    } finally {
-      if (
-        this.namedEntityAssociationsLoadingContentId ===
-        params.resolvedContentEntityId
-      ) {
-        this.namedEntityAssociationsLoadingContentId = null;
-      }
-    }
-  };
+  loadNamedEntityAssociations = (params: LoadNamedEntityAssociationsParams) =>
+    loadNotesNamedEntities(this.namedEntities, params);
 
   ensureViewerShareLink = (params: EnsureViewerShareLinkParams) =>
     ensureNotesViewerShareLink(this.share, params);
@@ -643,7 +564,7 @@ export class NotesListViewLogic extends Logic<
     selectedSidebarSection: NotesSidebarSection,
   ): void => {
     this.setState({ selectedSidebarSection });
-    this.loadNamedEntityAssociationsForInputs();
+    loadNotesNamedEntitiesForInputs(this.namedEntities);
   };
 
   setLoadedNamedEntityAssociations = (
