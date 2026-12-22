@@ -91,12 +91,8 @@ import { watchReferenceDisplaySources } from "./reference-display-sources";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
-  EditorOperation,
 } from "@/features/dashboard/types";
-import {
-  createContentEntityResolverFromState,
-  resolveContentEntityByAnyIdFromCache,
-} from "./content-entity-resolver";
+import { createContentEntityResolverFromState } from "./content-entity-resolver";
 import type { ExternalReferenceSearchRequest, MemexEditorRef } from "./types";
 import {
   mentionSuggestionPluginKey,
@@ -105,7 +101,13 @@ import {
   createTagPickerSuggestionExtension,
 } from "./suggestion-extensions";
 import { trimEditorContent } from "./trim-editor-content";
+import {
+  createContentEntityResolverWithAdditionalEntities,
+  getInitialEditorDocumentCommand,
+  type InitialEditorDocumentCommand,
+} from "./utils/initial-editor-document";
 import { hydratePastedReferences } from "./utils/pasted-reference-hydration";
+import { waitForAnimationFrame } from "./utils/wait-for-animation-frame";
 
 export type MemexEditorDependencies = Pick<
   ExtUIContextType,
@@ -175,102 +177,6 @@ interface MemexEditorState {
   tagPickerState: PopupState;
   isInitialCommandBootstrapComplete: boolean;
   isInitialDocumentPaintReady: boolean;
-}
-
-type InitialEditorDocumentCommand = {
-  command: EditorCommandRequest;
-  content: JSONContent;
-  contentEntities?: ContentEntity[];
-  bootstrappedOperations: EditorOperation[];
-};
-
-function getInitialEditorDocumentCommand(params: {
-  globalLogic: ExtUIContextType["globalLogic"];
-  editorId: string;
-}): InitialEditorDocumentCommand | null {
-  const commands =
-    params.globalLogic.getPendingEditorCommands?.(params.editorId) ?? [];
-  const command = commands[0];
-  const contentOperation = command?.operations.find(
-    (operation) => operation.type === "setDocumentContent",
-  );
-  if (!command) return null;
-  if (contentOperation?.type === "setDocumentContent") {
-    return {
-      command,
-      content: contentOperation.content,
-      contentEntities: contentOperation.contentEntities,
-      bootstrappedOperations: [contentOperation],
-    };
-  }
-  if (command.requireEmpty === true) return null;
-  const inserts = command.operations.filter(
-    (operation) => operation.type === "insertReference",
-  );
-  if (inserts.length === 0) return null;
-  const contentEntities = inserts
-    .map((operation) => operation.contentEntity)
-    .filter((entity): entity is ContentEntity => entity != null);
-  return {
-    command,
-    content: {
-      type: "doc",
-      content: [
-        ...inserts.map((operation) => ({
-          type: "memex-reference",
-          attrs: {
-            contentId: operation.contentEntityId,
-            tag_id: operation.tagId,
-            search_chunk_context: operation.searchChunkContext,
-          },
-        })),
-        { type: "paragraph" },
-      ],
-    },
-    contentEntities: contentEntities.length > 0 ? contentEntities : undefined,
-    bootstrappedOperations: inserts,
-  };
-}
-
-function createContentEntityResolverWithAdditionalEntities(params: {
-  resolver: MemexContentEntityResolver;
-  contentEntities?: ContentEntity[];
-}): MemexContentEntityResolver {
-  if (!params.contentEntities?.length) return params.resolver;
-  const additionalEntities = Object.fromEntries(
-    params.contentEntities.map((entity) => [entity.id, entity]),
-  ) as Record<string, ContentEntity>;
-  return {
-    getContentEntitiesById: () => ({
-      ...params.resolver.getContentEntitiesById(),
-      ...additionalEntities,
-    }),
-    getReferencesByContentEntityId: () =>
-      params.resolver.getReferencesByContentEntityId(),
-    getReferencesForContentEntityId: (id) =>
-      params.resolver.getReferencesForContentEntityId(id),
-    resolveContentEntityByAnyId: <T extends ContentEntity = ContentEntity>(
-      id?: string,
-    ) =>
-      resolveContentEntityByAnyIdFromCache<T>(additionalEntities, id) ??
-      params.resolver.resolveContentEntityByAnyId<T>(id),
-  };
-}
-
-function waitForAnimationFrame(signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const finish = () => {
-      signal.removeEventListener("abort", cancel);
-      resolve();
-    };
-    const cancel = () => {
-      cancelAnimationFrame(frame);
-      finish();
-    };
-    const frame = requestAnimationFrame(finish);
-    signal.addEventListener("abort", cancel, { once: true });
-  });
 }
 
 const normalizeSingleLineText = (value: string): string =>
@@ -1158,6 +1064,7 @@ export class MemexEditorLogic extends Logic<
   executeEditorCommand = async (
     request: EditorCommandRequest,
   ): Promise<boolean> => {
+    const signal = this.signal;
     if (this.isAskAiDebugEnabled()) {
       this.deps.services.logger.debug(
         "[AskAI][memex-editor-ref] executeEditorCommand:start",
@@ -1190,7 +1097,7 @@ export class MemexEditorLogic extends Logic<
         isEmpty: this.isEmpty,
       },
     });
-    if (this.isAskAiDebugEnabled()) {
+    if (!signal.aborted && this.isAskAiDebugEnabled()) {
       this.deps.services.logger.debug(
         "[AskAI][memex-editor-ref] executeEditorCommand:result",
         {
@@ -1478,12 +1385,14 @@ export class MemexEditorLogic extends Logic<
           await waitForAnimationFrame(signal);
         }
         if (typeof command.id === "number") {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the command already ran, so the next editor must not run it again
           this.deps.globalLogic.acknowledgePendingEditorCommands?.(
             this.currentInputs.editorId,
             [command.id],
           );
         }
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of a queued command is logged also when its editor closed
         this.deps.services.logger.error(
           "Error executing pending editor command",
           { error },
@@ -2688,6 +2597,7 @@ export class MemexEditorLogic extends Logic<
       imageId = await this.deps.bgModules.pageInteractions.generateContentId();
     } catch (error) {
       insertion?.dispose();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed image insert of the user is reported also when the editor closed
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -2710,6 +2620,7 @@ export class MemexEditorLogic extends Logic<
       return;
     }
 
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image insert of the user and its upload finish after the editor closes
     const localObjectUrl = this.deps.services.browserFile.createObjectUrl(
       params.file,
     );
@@ -2731,6 +2642,7 @@ export class MemexEditorLogic extends Logic<
     if (insertion) {
       if (!insertion.insert([imageReferenceNode])) {
         releaseObjectUrl();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed image insert of the user is reported also when the editor closed
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error: new Error(
@@ -2779,6 +2691,7 @@ export class MemexEditorLogic extends Logic<
     }
 
     try {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload of an inserted image finishes after the editor closes
       await this.deps.globalLogic.uploadImage({
         imageId,
         file: params.file,
