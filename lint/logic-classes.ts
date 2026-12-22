@@ -66,6 +66,21 @@ const superclassOf = (text: string, name: string) => {
   return /^\s*extends\s+([\w$]+)/.exec(rest)?.[1] ?? null;
 };
 
+/** The entries of `{ A, B as C }` that give the name, by their first part. */
+const listed = (list: string, name: string) =>
+  list
+    .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")
+    .split(",")
+    .map((entry) => entry.trim().split(/\s+as\s+/))
+    .filter(([first, last = first]) => last === name)
+    .map(([first = ""]) => first);
+
+/** The local name of `export { Internal as Base }`. */
+const exportedLocal = (text: string, name: string) =>
+  [...text.matchAll(/^[ \t]*export\s*\{([^{}]*)\}(?!\s*from\b)/gm)]
+    .flatMap(([, list = ""]) => listed(list, name))
+    .find((local) => local !== name);
+
 /** Where the imports and re-exports of the file can take a name from. */
 const originsOf = (text: string, name: string) => {
   const origins: { source: string; imported: string }[] = [];
@@ -77,13 +92,8 @@ const originsOf = (text: string, name: string) => {
     } else if (first === name) {
       origins.push({ source, imported: "default" });
     }
-    for (const entry of (list ?? "")
-      .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")
-      .split(",")) {
-      const [imported = "", local = imported] = entry.trim().split(/\s+as\s+/);
-      if (local === name) {
-        origins.push({ source, imported });
-      }
+    for (const imported of listed(list ?? "", name)) {
+      origins.push({ source, imported });
     }
   }
   return origins;
@@ -128,7 +138,10 @@ export const isLogicClassName = (
   }
   const base = superclassOf(file.text, name);
   if (base === undefined) {
-    return importsLogic(file, name);
+    const local = exportedLocal(file.text, name);
+    return local && !seen.includes(local)
+      ? isLogicClassName(file, local, [...seen, name])
+      : importsLogic(file, name);
   }
   return (
     base !== null &&
