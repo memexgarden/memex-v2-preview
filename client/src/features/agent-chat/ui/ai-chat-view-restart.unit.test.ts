@@ -39,7 +39,12 @@ describe("AIChatLogic after the chat opens again", () => {
     await logic.initialize();
 
     await logic.loadThread(THREAD_ID);
-    await logic.loadAvailableModels();
+    // The picker's Refresh of the OpenRouter rail reloads the catalog.
+    await logic.refreshSelectedModelMetadata("openrouter");
+    await vi.waitFor(
+      () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
+      { timeout: 5000 },
+    );
     logic.openShareDropdown();
     await vi.waitFor(() =>
       expect(logic.state.sharedThreadLinksLoadState).not.toBe("running"),

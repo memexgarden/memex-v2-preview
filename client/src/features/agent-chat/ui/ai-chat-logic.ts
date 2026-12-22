@@ -50,10 +50,7 @@ import type {
   AIChatViewSourceSnapshot,
 } from "./ai-chat-logic-types";
 import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
-import {
-  createInitialAIChatState,
-  deriveAIChatAuthGateState,
-} from "../utils/ai-chat-initial-state";
+import { createInitialAIChatState } from "../utils/ai-chat-initial-state";
 import type {
   AIChatLogicFields,
   AIChatOperationContext,
@@ -92,11 +89,8 @@ import {
   cancelQueuedFollowUpEdit,
   dropQueuedFollowUp,
   editLatestQueuedFollowUp,
-  enqueueFollowUpMessage,
   handleQueuedFollowUpSteeringError,
   removeQueuedFollowUpMessage,
-  reorderQueuedFollowUpMessage,
-  saveQueuedFollowUpEdit,
   sendFollowUpWhileRunning,
   sendNextQueuedFollowUpMessage,
   steerNextQueuedFollowUpMessage,
@@ -107,8 +101,6 @@ import {
   applyChatInputs,
   releaseChatView,
   startAIChatView,
-  syncAuthGateFromGlobalState,
-  syncSharedThreadEntities,
   waitForInitialization,
 } from "./ai-chat-initialization";
 import {
@@ -145,7 +137,6 @@ import {
   toggleIncludeWebResults,
 } from "./ai-chat-model-preferences";
 import {
-  loadAvailableModels,
   loadOpenRouterFavoriteModelDetails,
   loadSelectedModelMetadata,
   refreshSelectedModelMetadata,
@@ -187,7 +178,6 @@ import {
   getDraftTransferState,
   getIsNewThreadDisabledFor,
   isNewThreadDisabled,
-  shouldConfirmNewThreadCreation,
 } from "./ai-chat-thread-creation";
 import {
   closeThreadHistoryMenu,
@@ -197,7 +187,6 @@ import {
   lockThreadHistorySidebar,
   openThreadHistoryMenu,
   previewThreadHistorySidebarOverlay,
-  setThreadHistorySidebarAvailableWidth,
   showThreadHistory,
   toggleThreadHistorySidebar,
   toggleThreadHistorySidebarMode,
@@ -604,14 +593,6 @@ export class AIChatLogic extends Logic<
     });
   }
 
-  syncAuthGateFromGlobalState(
-    globalState: Parameters<
-      typeof deriveAIChatAuthGateState
-    >[0] = getLiveGlobalState(this.ctx),
-  ): void {
-    return syncAuthGateFromGlobalState(this.ctx, globalState);
-  }
-
   protected async onCleanup() {
     releaseChatView(this.ctx);
     this.fields.unobserveChatSurfaceResize?.();
@@ -629,13 +610,6 @@ export class AIChatLogic extends Logic<
       this.fields.sharedThreadLinksRequest = new LatestRequest(signal);
     }
     await startAIChatView(this.ctx);
-  }
-
-  syncSharedThreadEntities(params: {
-    entities: ContentEntity[];
-    readOnly: boolean;
-  }): Promise<void> {
-    return syncSharedThreadEntities(this.ctx, params);
   }
 
   dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
@@ -676,9 +650,6 @@ export class AIChatLogic extends Logic<
   toggleThreadHistorySidebarMode = () =>
     toggleThreadHistorySidebarMode(this.ctx);
 
-  setThreadHistorySidebarAvailableWidth = (width: number) =>
-    setThreadHistorySidebarAvailableWidth(this.ctx, width);
-
   deleteThread = (threadId: string): Promise<void> =>
     deleteThread(this.ctx, threadId);
 
@@ -706,10 +677,6 @@ export class AIChatLogic extends Logic<
 
   getIsNewThreadDisabledFor(src: AIChatViewSourceSnapshot): boolean {
     return getIsNewThreadDisabledFor(this.ctx, src);
-  }
-
-  get shouldConfirmNewThreadCreation(): boolean {
-    return shouldConfirmNewThreadCreation(this.ctx);
   }
 
   createNewThreadWithConfirmation(): Promise<void> {
@@ -814,10 +781,6 @@ export class AIChatLogic extends Logic<
 
   removeOpenRouterKey = () => removeOpenRouterKey(this.ctx);
 
-  loadAvailableModels(): Promise<void> {
-    return loadAvailableModels(this.ctx);
-  }
-
   loadSelectedModelMetadata = (
     additionalModelIds: string[] = [],
   ): Promise<void> => loadSelectedModelMetadata(this.ctx, additionalModelIds);
@@ -872,10 +835,6 @@ export class AIChatLogic extends Logic<
     return cancelMessageEdit(this.ctx, messageId);
   }
 
-  enqueueFollowUpMessage(messageId: number): string | null {
-    return enqueueFollowUpMessage(this.ctx, messageId);
-  }
-
   /**
    * Sends the follow-up draft while a reply streams, as T3 Code's composer
    * does (ported from bb18f08c resolveComposerDispatchMode): it steers the
@@ -889,10 +848,6 @@ export class AIChatLogic extends Logic<
 
   steerNextQueuedFollowUpMessage(): Promise<void> {
     return steerNextQueuedFollowUpMessage(this.ctx);
-  }
-
-  reorderQueuedFollowUpMessage(sourceId: string, targetId: string): void {
-    return reorderQueuedFollowUpMessage(this.ctx, sourceId, targetId);
   }
 
   dropQueuedFollowUp(
@@ -934,14 +889,6 @@ export class AIChatLogic extends Logic<
 
   cancelQueuedFollowUpEdit(): void {
     return cancelQueuedFollowUpEdit(this.ctx);
-  }
-
-  /**
-   * "Update queued message": saves the composer's text into the queued
-   * message. An empty composer saves nothing, as in T3 Code.
-   */
-  saveQueuedFollowUpEdit(): void {
-    return saveQueuedFollowUpEdit(this.ctx);
   }
 
   steerQueuedFollowUpMessage(messageId: string): Promise<void> {

@@ -122,7 +122,7 @@ describe("AIChatLogic thread history sidebar", () => {
   it("measures the chat surface and the composer overlay", async () => {
     const { logic } = await setup();
 
-    logic.setThreadHistorySidebarAvailableWidth(320.4);
+    logic.setChatSurfaceElement(elementWithSize({ width: 320.4 }));
     expect(logic.state.threadHistorySidebarAvailableWidth).toBe(320);
     logic.setChatSurfaceElement(elementWithSize({ width: 640.6 }));
     expect(logic.state.threadHistorySidebarAvailableWidth).toBe(641);

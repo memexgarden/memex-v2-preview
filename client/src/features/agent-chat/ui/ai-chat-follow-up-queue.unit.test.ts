@@ -76,15 +76,23 @@ async function setupStreaming(options?: {
   );
   const queue = () =>
     logic.state.queuedFollowUpMessages.map((message) => message.preview);
-  return { ...test, stream, draftId: draft.id, editor, queue };
+  // The alternate send always queues the draft, as Mod+Enter does.
+  const enqueue = (): string | null => {
+    const queuedBefore = logic.state.queuedFollowUpMessages.length;
+    logic.sendFollowUpWhileRunning(draft.id, true);
+    return logic.state.queuedFollowUpMessages.length > queuedBefore
+      ? (logic.state.queuedFollowUpMessages.at(-1)?.id ?? null)
+      : null;
+  };
+  return { ...test, stream, draftId: draft.id, editor, queue, enqueue };
 }
 
 describe("AIChatLogic follow-up queue", () => {
   it("queues the draft while a reply streams and clears the composer", async () => {
-    const { logic, draftId, editor, queue } = await setupStreaming();
+    const { logic, editor, queue, enqueue } = await setupStreaming();
 
     editor.type("  First   follow-up ");
-    const queuedId = logic.enqueueFollowUpMessage(draftId);
+    const queuedId = enqueue();
 
     expect(queuedId).toEqual(expect.any(String));
     expect(queue()).toEqual(["First follow-up"]);
@@ -92,7 +100,7 @@ describe("AIChatLogic follow-up queue", () => {
       "First   follow-up",
     );
     expect(editor.text()).toBe("");
-    expect(logic.enqueueFollowUpMessage(draftId)).toBeNull();
+    expect(enqueue()).toBeNull();
   });
 
   it("does not queue when no reply streams", async () => {
@@ -101,19 +109,22 @@ describe("AIChatLogic follow-up queue", () => {
     const draft = test.logic.state.messages.at(-1);
     if (!draft) throw new Error("Expected a draft");
 
-    expect(test.logic.enqueueFollowUpMessage(draft.id)).toBeNull();
+    test.logic.sendFollowUpWhileRunning(draft.id, true);
     expect(test.logic.state.queuedFollowUpMessages).toEqual([]);
   });
 
   it("reorders, drops and removes queued messages", async () => {
-    const { logic, draftId, editor, queue } = await setupStreaming();
+    const { logic, editor, queue, enqueue } = await setupStreaming();
     const ids: string[] = [];
     for (const text of ["one", "two", "three"]) {
       editor.type(text);
-      ids.push(logic.enqueueFollowUpMessage(draftId) ?? "");
+      ids.push(enqueue() ?? "");
     }
 
-    logic.reorderQueuedFollowUpMessage(ids[2], ids[0]);
+    logic.dropQueuedFollowUp(
+      { preventDefault: () => {}, dataTransfer: { getData: () => ids[2] } },
+      ids[0],
+    );
     expect(queue()).toEqual(["three", "one", "two"]);
 
     const preventDefault = vi.fn();
@@ -135,9 +146,9 @@ describe("AIChatLogic follow-up queue", () => {
   });
 
   it("edits a queued message in the composer and puts the draft back", async () => {
-    const { logic, draftId, editor, queue } = await setupStreaming();
+    const { logic, editor, queue, enqueue } = await setupStreaming();
     editor.type("queued text");
-    const queuedId = logic.enqueueFollowUpMessage(draftId) ?? "";
+    const queuedId = enqueue() ?? "";
     editor.type("thread draft");
 
     logic.beginQueuedFollowUpEdit(queuedId);
@@ -145,7 +156,14 @@ describe("AIChatLogic follow-up queue", () => {
     expect(editor.text()).toBe("queued text");
 
     editor.type("changed text");
-    logic.saveQueuedFollowUpEdit();
+    // The composer confirm of the draft saves the queued message edit.
+    const draft = logic.state.messages.at(-1);
+    if (!draft) throw new Error("Expected the follow-up draft");
+    logic.confirmMessage(draft, {
+      index: logic.state.messages.length - 1,
+      isLastMessage: true,
+      debugAskAIEnabled: false,
+    });
     expect(queue()).toEqual(["changed text"]);
     expect(logic.state.editingQueuedFollowUpId).toBeNull();
     expect(editor.text()).toBe("thread draft");
@@ -163,13 +181,13 @@ describe("AIChatLogic follow-up queue", () => {
 
   it("steers a queued message into the running reply", async () => {
     const steered: Array<{ executionId: string; prompt: string }> = [];
-    const { logic, draftId, editor, queue, stream } = await setupStreaming({
+    const { logic, enqueue, editor, queue, stream } = await setupStreaming({
       steerExecution: async (executionId, prompt) => {
         steered.push({ executionId, prompt });
       },
     });
     editor.type("steer this");
-    logic.enqueueFollowUpMessage(draftId);
+    enqueue();
 
     await logic.steerNextQueuedFollowUpMessage();
 
@@ -224,7 +242,7 @@ describe("AIChatLogic follow-up queue", () => {
 
   it("takes the next queued message out of the queue to send it when the reply ends", async () => {
     const test = await setupStreaming();
-    const { logic, draftId, editor, queue, stream, startRequests, streams } =
+    const { logic, enqueue, editor, queue, stream, startRequests, streams } =
       test;
     // The queued send passes the client action gate only with a plan.
     test.globalLogic.acceptAuthenticatedUser({
@@ -232,7 +250,7 @@ describe("AIChatLogic follow-up queue", () => {
       entitlements: { createdAt: 0, updatedAt: 0, status: "active" },
     });
     editor.type("next question");
-    logic.enqueueFollowUpMessage(draftId);
+    enqueue();
 
     stream.push(
       makeCompletedExecutionEvent(

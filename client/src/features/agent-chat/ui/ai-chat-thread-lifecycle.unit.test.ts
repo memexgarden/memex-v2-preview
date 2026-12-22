@@ -59,13 +59,19 @@ describe("AIChatLogic thread lifecycle", () => {
     const { logic } = await setup();
 
     expect(logic.isNewThreadDisabled).toBe(true);
-    expect(logic.shouldConfirmNewThreadCreation).toBe(false);
     expect(logic.getDraftTransferState()).toMatchInlineSnapshot(`
       {
         "hasStructuredReferences": false,
         "text": "",
       }
     `);
+
+    // In an open thread, a blank draft needs no confirmation for a new chat.
+    await logic.loadThread(THREAD_ID);
+    const generation = logic.state.draftEditorGeneration;
+    await logic.createNewThreadWithConfirmation();
+    expect(logic.plugins.confirmation.state.request).toBeNull();
+    expect(logic.state.draftEditorGeneration).toBe(generation + 1);
   });
 
   it("loads a stored thread and starts a new chat after it", async () => {
@@ -156,7 +162,6 @@ describe("AIChatLogic thread lifecycle", () => {
     const test = await setup();
     const { logic } = test;
     typeIntoDraft(test, "unsent draft");
-    expect(logic.shouldConfirmNewThreadCreation).toBe(true);
     expect(logic.getDraftTransferState()).toMatchInlineSnapshot(`
       {
         "hasStructuredReferences": false,

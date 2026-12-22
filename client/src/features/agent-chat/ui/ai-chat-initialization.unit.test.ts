@@ -227,7 +227,7 @@ describe("AIChatLogic input changes", () => {
       inputs(test, { hasUser: false, hasAuthSession: false }),
     );
     steps.push(logic.state.authGateState);
-    logic.syncAuthGateFromGlobalState({ user: true, hasAuthSession: true });
+    logic.receiveInputs(inputs(test, { hasUser: true, hasAuthSession: true }));
     steps.push(logic.state.authGateState);
 
     expect(steps).toMatchInlineSnapshot(`
@@ -262,12 +262,16 @@ describe("AIChatLogic input changes", () => {
   });
 
   it("shows shared thread entities on request", async () => {
-    const { logic } = await setup();
+    const test = await setup();
+    const { logic } = test;
 
-    await logic.syncSharedThreadEntities({
-      entities: threadEntities(),
-      readOnly: false,
-    });
+    logic.receiveInputs(
+      inputs(test, { sharedThreadEntities: threadEntities(), readOnly: false }),
+    );
+    await vi.waitFor(
+      () => expect(logic.state.threadLoadState).toBe("success"),
+      { timeout: 5000 },
+    );
 
     expect(threadState(logic.state)).toMatchInlineSnapshot(`
       {

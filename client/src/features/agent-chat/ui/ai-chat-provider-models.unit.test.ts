@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type {
   AiRuntimeConnection,
@@ -188,7 +188,12 @@ describe("AIChatLogic provider models", () => {
       fetchOpenRouterModels: async () => [CATALOG_MODEL],
     });
 
-    await logic.loadAvailableModels();
+    // The picker's Refresh of the OpenRouter rail reloads the catalog.
+    await logic.refreshSelectedModelMetadata("openrouter");
+    await vi.waitFor(
+      () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
+      { timeout: 5000 },
+    );
 
     expect({
       loadState: logic.state.availableModelsLoadState,
@@ -211,7 +216,12 @@ describe("AIChatLogic provider models", () => {
     });
     const errorCount = capturedErrors.length;
 
-    await logic.loadAvailableModels();
+    // The picker's Refresh of the OpenRouter rail reloads the catalog.
+    await logic.refreshSelectedModelMetadata("openrouter");
+    await vi.waitFor(
+      () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
+      { timeout: 5000 },
+    );
 
     expect({
       loadState: logic.state.availableModelsLoadState,
