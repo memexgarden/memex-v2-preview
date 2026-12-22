@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { isDeepStrictEqual } from "node:util";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import { subscriptionAuthenticationFailure } from "../../subscription-auth/utils/subscription-auth-failure";
 import {
@@ -34,13 +33,14 @@ import type {
   SubscriptionCredentialOwner,
   SubscriptionCredentialLease,
 } from "../../subscription-auth/logic/subscription-credential-logic";
-import {
-  AiRuntimeStorage,
-  type ConversationRestartTarget,
-} from "../../provider-state/storage/ai-runtime-storage";
+import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { AppendOnlyEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { ExecutionMcpProxy } from "./mcp-proxy";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
+import {
+  assertRestartRequestMatches,
+  validateRestartCheckpoint,
+} from "./conversation-restart";
 import { ExecutionCapacity } from "./execution-capacity";
 import {
   getPreparedSourceEffects,
@@ -157,7 +157,7 @@ export class ExecutionCoordinator {
             connection.capabilities,
           );
           if (existing) {
-            this.assertRestartRequestMatches(existing, request);
+            assertRestartRequestMatches(existing, request);
             return existing;
           }
         }
@@ -196,62 +196,6 @@ export class ExecutionCoordinator {
       if (this.conversationAdmissions.get(key) === pending) {
         this.conversationAdmissions.delete(key);
       }
-    }
-  }
-
-  private assertRestartRequestMatches(
-    execution: AiExecution,
-    request: AiExecutionRequest,
-  ): void {
-    if (
-      execution.connectionId !== request.connectionId ||
-      execution.taskKind !== request.taskKind ||
-      execution.request.metadata?.memexThreadId !==
-        request.metadata?.memexThreadId ||
-      !isDeepStrictEqual(execution.request.input, request.input) ||
-      !isDeepStrictEqual(
-        execution.request.conversationRestart,
-        request.conversationRestart,
-      )
-    ) {
-      throw new Error("Execution ID was already used for a different request");
-    }
-  }
-
-  private async validateRestartCheckpoint(
-    target: ConversationRestartTarget,
-    connection: AiRuntimeConnection,
-  ): Promise<void> {
-    const checkpoint = target.checkpoint;
-    if (!checkpoint) return;
-    if (
-      !connection.capabilities.supportsSessionResume ||
-      checkpoint.capabilities.provider !== connection.provider ||
-      checkpoint.capabilities.sessionStateMode !==
-        connection.capabilities.sessionStateMode ||
-      checkpoint.runtimeVersion !== connection.capabilities.runtimeVersion ||
-      checkpoint.adapterVersion !== connection.capabilities.adapterVersion
-    ) {
-      throw new Error(
-        "The provider cannot restore this conversation checkpoint",
-      );
-    }
-    if (
-      checkpoint.capabilities.sessionStateMode === "encrypted_bundle" &&
-      !checkpoint.stateBundleId
-    ) {
-      throw new Error("The conversation checkpoint has no native state bundle");
-    }
-    if (checkpoint.stateBundleId) {
-      const home = await this.stateHomes.acquire({
-        sessionId: target.currentSessionId ?? checkpoint.executionId,
-        checkpoint: {
-          objectPath: checkpoint.stateBundleId,
-          generation: checkpoint.stateGeneration,
-          checksum: checkpoint.stateBundleChecksum,
-        },
-      });
-      await home.dispose();
     }
   }
 
@@ -301,7 +245,11 @@ export class ExecutionCoordinator {
         messageId: executionRequest.conversationRestart.messageId,
         expectedRevision: executionRequest.conversationRestart.expectedRevision,
       });
-      await this.validateRestartCheckpoint(target, connection);
+      await validateRestartCheckpoint({
+        target,
+        connection,
+        stateHomes: this.stateHomes,
+      });
       // Without a checkpoint of the earlier turns, as after a move to
       // another provider, the new session gets them as text.
       if (!target.checkpoint) {
@@ -324,7 +272,7 @@ export class ExecutionCoordinator {
         currentSessionId: target.currentSessionId,
       });
       if (!restarted.created) {
-        this.assertRestartRequestMatches(restarted.execution, executionRequest);
+        assertRestartRequestMatches(restarted.execution, executionRequest);
         releaseCapacity();
         return restarted.execution;
       }
