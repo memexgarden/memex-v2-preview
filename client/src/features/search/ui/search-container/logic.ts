@@ -248,6 +248,7 @@ import type {
   SearchLogicPlugins,
 } from "./search-logic-core";
 import { createSearchSourceParams } from "./search-source-params";
+import { createSearchResultMerges } from "./search-result-merges";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -302,6 +303,9 @@ export class SearchLogic extends Logic<
     subscribe: (listener) => this.subscribe(listener),
   };
   private readonly source = createSearchSourceParams({
+    ...this.core,
+  });
+  private readonly merges = createSearchResultMerges({
     ...this.core,
   });
   private inputsReady = false;
@@ -2214,8 +2218,8 @@ export class SearchLogic extends Logic<
             result.pendingPdfImport?.status === "uploading",
         );
       const nextResults = shouldMergePendingPdfImport
-        ? this.mergeUpdatedEntityIntoResults(event.entity)
-        : this.mergeCreatedEntityIntoResults(event.entity);
+        ? this.merges.mergeUpdatedEntityIntoResults(event.entity)
+        : this.merges.mergeCreatedEntityIntoResults(event.entity);
       if (nextResults !== this.state.filteredResults) {
         this.setState({ filteredResults: nextResults });
       }
@@ -2223,7 +2227,9 @@ export class SearchLogic extends Logic<
         nextResults.map((result) => result.id),
       );
     } else {
-      const nextResults = this.mergeUpdatedEntityIntoResults(event.entity);
+      const nextResults = this.merges.mergeUpdatedEntityIntoResults(
+        event.entity,
+      );
       if (nextResults !== this.state.filteredResults) {
         this.setState({ filteredResults: nextResults });
       }
@@ -2384,7 +2390,7 @@ export class SearchLogic extends Logic<
         )
       ) {
         this.setState({
-          filteredResults: this.upsertPendingImageUploadResult({
+          filteredResults: this.merges.upsertPendingImageUploadResult({
             id: event.tempId,
             type: "image",
             description: event.fileName,
@@ -2410,7 +2416,7 @@ export class SearchLogic extends Logic<
       ) {
         const createdAt = event.createdAt;
         this.setState({
-          filteredResults: this.upsertPendingMobileImageFetchResult({
+          filteredResults: this.merges.upsertPendingMobileImageFetchResult({
             id: event.tempId,
             type: "image",
             description: event.fileName || "Shared image",
@@ -2428,7 +2434,7 @@ export class SearchLogic extends Logic<
         event.type === "dashboardMobileImageFetchFinished" &&
         this.currentInputs.displayContext === "dashboard"
       ) {
-        this.removePendingSearchEntryResult({
+        this.merges.removePendingSearchEntryResult({
           id: event.tempId,
         });
       }
@@ -2439,7 +2445,7 @@ export class SearchLogic extends Logic<
           this.currentInputs.displayContext,
         )
       ) {
-        this.updatePendingImageUploadResult(event.tempId, (result) => ({
+        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
           ...result,
           pendingImageUpload: result.pendingImageUpload
             ? {
@@ -2459,7 +2465,7 @@ export class SearchLogic extends Logic<
           this.currentInputs.displayContext,
         )
       ) {
-        this.updatePendingImageUploadResult(event.tempId, (result) => ({
+        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
           ...result,
           pendingImageUpload: result.pendingImageUpload
             ? {
@@ -2478,7 +2484,7 @@ export class SearchLogic extends Logic<
           this.currentInputs.displayContext,
         )
       ) {
-        this.updatePendingImageUploadResult(event.tempId, (result) => ({
+        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
           ...result,
           isFake: false,
           fakeType: undefined,
@@ -2514,7 +2520,7 @@ export class SearchLogic extends Logic<
           this.currentInputs.displayContext,
         )
       ) {
-        this.updatePendingImageUploadResult(event.tempId, (result) => ({
+        this.merges.updatePendingImageUploadResult(event.tempId, (result) => ({
           ...result,
           pendingImageUpload: result.pendingImageUpload
             ? {
@@ -2531,7 +2537,7 @@ export class SearchLogic extends Logic<
         this.currentInputs.displayContext === "dashboard"
       ) {
         this.setState({
-          filteredResults: this.upsertPendingPdfImportResult({
+          filteredResults: this.merges.upsertPendingPdfImportResult({
             id: event.tempId,
             type: "pdf",
             title: "",
@@ -2554,7 +2560,7 @@ export class SearchLogic extends Logic<
         event.type === "dashboardPdfImportMetadataReady" &&
         this.currentInputs.displayContext === "dashboard"
       ) {
-        this.updatePendingPdfImportResult(event.tempId, (result) => ({
+        this.merges.updatePendingPdfImportResult(event.tempId, (result) => ({
           ...result,
           ...(typeof event.metadata.title === "string"
             ? { title: event.metadata.title }
@@ -2615,7 +2621,7 @@ export class SearchLogic extends Logic<
         event.type === "dashboardPdfImportFailed" &&
         this.currentInputs.displayContext === "dashboard"
       ) {
-        this.updatePendingPdfImportResult(event.tempId, (result) => ({
+        this.merges.updatePendingPdfImportResult(event.tempId, (result) => ({
           ...result,
           title:
             ("title" in result && typeof result.title === "string"
@@ -3446,279 +3452,7 @@ export class SearchLogic extends Logic<
   private latestWebDomainFilterSearchRequestId = 0;
   private latestFilterSidebarSearchRequestId = 0;
   private hasPendingDraftQuerySubmit = false;
-
-  private mergeCreatedEntityIntoResults(
-    entity: ContentEntity,
-  ): SearchResultEntity[] {
-    const scopedContentEntityIds = this.currentInputs.contentEntitySet?.ids;
-    if (scopedContentEntityIds != null) {
-      const entityIdentityIds = getContentEntityIdentityIds(entity);
-      if (!scopedContentEntityIds.some((id) => entityIdentityIds.has(id))) {
-        return this.state.filteredResults;
-      }
-    }
-
-    const createdContentEntityId = (
-      entity as ContentEntity & {
-        contentEntityId?: string;
-      }
-    ).contentEntityId;
-    const pendingUploadIndex =
-      createdContentEntityId == null
-        ? -1
-        : this.state.filteredResults.findIndex(
-            (result) =>
-              result.pendingImageUpload?.contentEntityId ===
-              createdContentEntityId,
-          );
-
-    if (pendingUploadIndex !== -1) {
-      const pendingResult = this.state.filteredResults[
-        pendingUploadIndex
-      ] as SearchResultEntity;
-      const mergedEntity: SearchResultEntity = {
-        ...pendingResult,
-        id: entity.id,
-        updated_at: entity.updated_at,
-        tag_ids: entity.tag_ids ?? pendingResult.tag_ids,
-        pendingImageUpload: pendingResult.pendingImageUpload
-          ? {
-              ...pendingResult.pendingImageUpload,
-              progress: 1,
-              status: "complete",
-              errorMessage: undefined,
-            }
-          : undefined,
-        isFake: false,
-        fakeType: undefined,
-        ...(pendingResult.renderKey != null
-          ? { renderKey: pendingResult.renderKey }
-          : {}),
-      };
-
-      return this.state.filteredResults.map((result, index) =>
-        index === pendingUploadIndex ? mergedEntity : result,
-      );
-    }
-
-    const existingIndex = this.state.filteredResults.findIndex(
-      (result) => result.id === entity.id,
-    );
-
-    if (existingIndex === -1) {
-      if (this.state.query.trim() !== "") {
-        return this.state.filteredResults;
-      }
-      return [entity, ...this.state.filteredResults];
-    }
-
-    const existingResult = this.state.filteredResults[
-      existingIndex
-    ] as SearchResultEntity;
-    const mergedEntity: SearchResultEntity = {
-      ...entity,
-      ...(existingResult.renderKey != null
-        ? { renderKey: existingResult.renderKey }
-        : {}),
-    };
-
-    return this.state.filteredResults.map((result, index) =>
-      index === existingIndex ? mergedEntity : result,
-    );
-  }
-
-  private mergeUpdatedEntityIntoResults(
-    entity: ContentEntity,
-  ): SearchResultEntity[] {
-    const matchingIndex = this.state.filteredResults.findIndex((result) => {
-      return (
-        result.id === entity.id ||
-        (entity.type === "pdf" &&
-          result.fakeType === "pending-pdf-import" &&
-          result.pendingPdfImport?.status === "uploading")
-      );
-    });
-
-    if (matchingIndex === -1) {
-      return this.state.filteredResults;
-    }
-
-    const existingResult = this.state.filteredResults[
-      matchingIndex
-    ] as SearchResultEntity;
-    const mergedEntity = {
-      ...existingResult,
-      ...(entity as SearchResultEntity),
-      isFake:
-        existingResult.fakeType === "pending-pdf-import"
-          ? false
-          : existingResult.isFake,
-      fakeType:
-        existingResult.fakeType === "pending-pdf-import"
-          ? undefined
-          : existingResult.fakeType,
-      pendingPdfImport:
-        existingResult.fakeType === "pending-pdf-import"
-          ? undefined
-          : existingResult.pendingPdfImport,
-      ...(existingResult.renderKey != null
-        ? { renderKey: existingResult.renderKey }
-        : {}),
-    } as SearchResultEntity;
-
-    return this.state.filteredResults.map((result, index) =>
-      index === matchingIndex ? mergedEntity : result,
-    );
-  }
-
-  private upsertPendingImageUploadResult(
-    entity: SearchResultEntity,
-  ): SearchResultEntity[] {
-    const existingIndex = this.state.filteredResults.findIndex(
-      (result) =>
-        result.fakeType === "pending-image-upload" &&
-        result.pendingImageUpload?.tempId === entity.pendingImageUpload?.tempId,
-    );
-
-    if (existingIndex === -1) {
-      return [entity, ...this.state.filteredResults];
-    }
-
-    return this.state.filteredResults.map((result, index) =>
-      index === existingIndex
-        ? {
-            ...entity,
-            ...(result.renderKey != null
-              ? { renderKey: result.renderKey }
-              : {}),
-          }
-        : result,
-    );
-  }
-
-  private upsertPendingMobileImageFetchResult(
-    entity: SearchResultEntity,
-  ): SearchResultEntity[] {
-    const existingIndex = this.state.filteredResults.findIndex(
-      (result) =>
-        result.fakeType === "pending-search-entry" && result.id === entity.id,
-    );
-
-    if (existingIndex === -1) {
-      return [entity, ...this.state.filteredResults];
-    }
-
-    return this.state.filteredResults.map((result, index) =>
-      index === existingIndex
-        ? {
-            ...entity,
-            ...(result.renderKey != null
-              ? { renderKey: result.renderKey }
-              : {}),
-          }
-        : result,
-    );
-  }
-
-  private upsertPendingPdfImportResult(
-    entity: SearchResultEntity,
-  ): SearchResultEntity[] {
-    const existingIndex = this.state.filteredResults.findIndex(
-      (result) =>
-        result.fakeType === "pending-pdf-import" &&
-        result.pendingPdfImport?.tempId === entity.pendingPdfImport?.tempId,
-    );
-
-    if (existingIndex === -1) {
-      return [entity, ...this.state.filteredResults];
-    }
-
-    return this.state.filteredResults.map((result, index) =>
-      index === existingIndex
-        ? {
-            ...entity,
-            ...(result.renderKey != null
-              ? { renderKey: result.renderKey }
-              : {}),
-          }
-        : result,
-    );
-  }
-
-  private updatePendingPdfImportResult(
-    tempId: string,
-    updater: (entity: SearchResultEntity) => SearchResultEntity,
-  ) {
-    const existingIndex = this.state.filteredResults.findIndex(
-      (result) =>
-        result.fakeType === "pending-pdf-import" &&
-        result.pendingPdfImport?.tempId === tempId,
-    );
-
-    if (existingIndex === -1) {
-      return;
-    }
-
-    const nextResults = this.state.filteredResults.map((result, index) =>
-      index === existingIndex ? updater(result as SearchResultEntity) : result,
-    );
-
-    this.setState({
-      filteredResults: nextResults,
-    });
-  }
-
-  private updatePendingImageUploadResult(
-    tempId: string,
-    updater: (entity: SearchResultEntity) => SearchResultEntity,
-  ) {
-    const existingIndex = this.state.filteredResults.findIndex(
-      (result) =>
-        result.fakeType === "pending-image-upload" &&
-        result.pendingImageUpload?.tempId === tempId,
-    );
-
-    if (existingIndex === -1) {
-      return;
-    }
-
-    const nextResults = this.state.filteredResults.map((result, index) =>
-      index === existingIndex ? updater(result as SearchResultEntity) : result,
-    );
-
-    this.setState({
-      filteredResults: nextResults,
-    });
-  }
-
-  private removePendingSearchEntryResult(params: {
-    id: string;
-    url?: string;
-  }): void {
-    const nextResults = removePendingSearchEntryResults(
-      this.state.filteredResults,
-      params,
-    );
-    if (nextResults !== this.state.filteredResults) {
-      this.setState({ filteredResults: nextResults });
-    }
-  }
-
-  dismissPendingSearchEntry = (id: string): void => {
-    this.deps.globalLogic.removePendingSearchEntry(id);
-    this.removePendingSearchEntryResult({ id });
-  };
-
-  private removePendingSearchEntriesForUrl(url: string): void {
-    const normalizedUrl = normalizeUrl(url);
-    for (const [id, entry] of Object.entries(
-      this.deps.globalLogic.state.pendingSearchEntries,
-    )) {
-      if (normalizeUrl(entry.url) === normalizedUrl) {
-        this.deps.globalLogic.removePendingSearchEntry(id);
-      }
-    }
-  }
+  dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
 
   setMultiSelectActionMenuOpen = (isOpen: boolean) => {
     this.setState({ isMultiSelectActionMenuOpen: isOpen });
@@ -5672,8 +5406,8 @@ export class SearchLogic extends Logic<
           this.deps.globalLogic.getPendingUrlImportTrigger(params.id) ??
           "add-content";
         this.deps.globalLogic.removePendingUrlImportByFailedInboxId(params.id);
-        this.removePendingSearchEntriesForUrl(params.url);
-        this.removePendingSearchEntryResult({
+        this.merges.removePendingSearchEntriesForUrl(params.url);
+        this.merges.removePendingSearchEntryResult({
           id: params.id,
           url: params.url,
         });
@@ -5689,8 +5423,8 @@ export class SearchLogic extends Logic<
           id: params.id,
         });
       this.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
-      this.removePendingSearchEntriesForUrl(params.url);
-      this.removePendingSearchEntryResult({
+      this.merges.removePendingSearchEntriesForUrl(params.url);
+      this.merges.removePendingSearchEntryResult({
         id: params.id,
         url: params.url,
       });
@@ -7971,7 +7705,7 @@ export class SearchLogic extends Logic<
 
     this.deps.globalLogic.addContentEntitiesToCache([savedEntity]);
     this.setState({
-      filteredResults: this.mergeUpdatedEntityIntoResults(savedEntity),
+      filteredResults: this.merges.mergeUpdatedEntityIntoResults(savedEntity),
     });
     return savedEntity;
   };
