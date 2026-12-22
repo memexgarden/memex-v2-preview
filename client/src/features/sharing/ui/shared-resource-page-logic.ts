@@ -252,6 +252,7 @@ export class SharedResourcePageLogic extends Logic<
     });
 
     try {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user confirmed this delete, so it finishes after the page closes.
       await this.currentInputs.search.deleteVisitedSharedSearchLink({
         sharedResourceId: link.sharedResourceId,
       });
@@ -260,6 +261,7 @@ export class SharedResourcePageLogic extends Logic<
       const visitedSharedLinks = this.state.visitedSharedLinks.filter(
         (currentLink) => currentLink.sharedResourceId !== link.sharedResourceId,
       );
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete finished, so the link also leaves the global list after the page closes.
       this.deps.globalLogic.setVisitedSharedLinks(visitedSharedLinks);
       if (this.signal.aborted) return;
       this.setState({
@@ -338,6 +340,7 @@ export class SharedResourcePageLogic extends Logic<
             ? { ...currentLink, alias: normalizedAlias }
             : currentLink,
       );
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the alias is saved, so the global list also gets it after the page closes.
       this.deps.globalLogic.setVisitedSharedLinks(visitedSharedLinks);
       if (this.signal.aborted) return;
       this.setState({
