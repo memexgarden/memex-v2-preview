@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { createClient } from "@supabase/supabase-js";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import {
   NAMED_ENTITY_QUERY_POLICY_VERSION,
@@ -7,22 +6,14 @@ import {
   type NamedEntityQueryMention,
 } from "@app/common/features/named-entities/query";
 import type { NamedEntityKind } from "@app/common/features/named-entities/types";
-import {
-  parseNamedEntitySearchEvidence,
-  type NamedEntitySearchEvidence,
-} from "@app/common/features/named-entities/search-evidence";
+import type { NamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
 import {
   mergeContentEntityReferences,
   type ContentReferences,
   type ContentEntity,
   type TagEntity,
-  type SearchRetrievalExecutor,
 } from "@app/common/features/page-interactions/types";
-import {
-  mapHybridSearchRowsToContentEntities,
-  projectContentEntity,
-  type HybridSearchRow,
-} from "@app/common/features/page-interactions/storage";
+import { projectContentEntity } from "@app/common/features/page-interactions/storage";
 import {
   buildSearchMeta,
   buildSearchResultProjection,
@@ -38,30 +29,24 @@ import {
   type PersistedContentEntityType,
 } from "@app/common/features/page-interactions/content-entity-types";
 import {
-  buildLexicalCandidateConceptGroups,
-  buildSearchQueryText,
   countSearchQueryTerms,
   getSearchPrePaginationCoverageConfig,
   isLikelyNaturalLanguageSearchQuery,
   type SearchAnchorEmbedding,
-  type SearchAnchorGroup,
   type SearchIntentConfidence,
   type SearchPrePaginationCoverageConfig,
   type SearchPhraseGroup,
 } from "@app/common/features/search/utils";
-import { resolveHybridSearchRankingConfig } from "@app/common/features/search/ranking-config";
 import type {
   ReferencesByResultId,
   SearchChunkMatchContextsByResultId,
   SearchContentRawOutput,
   SearchIncludeNotesOption,
   SearchQualityWarning,
-  SearchRankingDebug,
   SearchRetrievalDebug,
   SearchRetrievalDebugResultScore,
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
-import { getNowIso } from "@app/common/storage/database-helpers";
 import { addContentEntityUrls } from "~/features/core/utils/page-interactions";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
@@ -93,7 +78,6 @@ import { QueryNamedEntityResolutionLogic } from "../logic/query-named-entity-res
 import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchRewriteResult } from "../../open-router/types";
-import type { BackendDatabase } from "../../core/database/database";
 import { getEnv } from "../../core/utils/env";
 import {
   resolveSearchRewriteDecision,
@@ -109,7 +93,6 @@ import {
   SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
 } from "./search-rewrite-retrieval-confidence";
 import { isAiBillingError } from "../logic/search-rerank-logic";
-import { moveIncludedContentTypesToFilter } from "./scope-content-types";
 import {
   normalizeHashInput,
   persistSearchQueryEmbedding,
@@ -129,7 +112,6 @@ import {
   resolveSearchSessionView,
 } from "./search-session-scope";
 import {
-  canRankWithPageMembershipCheck,
   canUseDirectQdrantUserScope,
   compileQdrantSearchScope,
   type QdrantContentScope,
@@ -144,7 +126,6 @@ import {
   resolveSearchRetrievalBackend,
   searchRetrievalIdentity,
 } from "./retrieval-backend";
-import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
 import type {
   SearchExecutionResult,
   RankingMatchedChunk,
@@ -192,7 +173,6 @@ import {
 } from "./search-rewrite-intent";
 import { resolveSearchRewritePlanning } from "./search-rewrite-planning";
 import {
-  getRankingCoverageTerms,
   buildRankingCoverageEvidenceByResultId,
   applyLexicalTermCoverageBoostWithDiagnostic,
   shouldApplyLexicalTermCoverageBoost,
@@ -203,6 +183,16 @@ import {
   rerankSearchResultPage,
 } from "./rerank-search-page";
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
+import {
+  getSearchRouting,
+  getDirectRpcAuthContext,
+  getRequestScopedPageInteractionsStorage,
+} from "./search-retrieval-access";
+import {
+  executeLexicalSearchRpcDirect,
+  executeHybridSearchRpcDirect,
+} from "./search-rpc-execution";
+import { buildSearchFilterRpcParams } from "./search-rpc-params";
 
 const SEARCH_SESSION_PAYLOAD_V2 = "search-session-payload-v2";
 const SEARCH_SESSION_REQUEST_VERSION = "search-session-request-v6";
@@ -223,98 +213,6 @@ const isStatementTimeoutError = (error: unknown): boolean =>
   ((error as { code?: unknown }).code === "57014" ||
     (typeof (error as { message?: unknown }).message === "string" &&
       (error as { message: string }).message.includes("statement timeout")));
-
-const getRequestApiKey = (request: Request): string | null => {
-  const apiKey =
-    request.headers.get("x-memex-key") ??
-    request.headers.get("apiKey") ??
-    request.headers.get("x-api-key");
-
-  return apiKey?.trim() || null;
-};
-
-const getRequestAuthorizationHeader = (request: Request): string | null =>
-  request.headers.get("authorization")?.trim() || null;
-
-const getSearchRouting = (deps: FunctionHandlerDeps) =>
-  deps.searchRuntimeWorkflow.resolveApiRouting((name) =>
-    name === "MEMEX_API_URL" ? deps.getApiUrl() : getEnv(name),
-  );
-
-/** Search RPCs run only with the service-role key, never as the user. */
-const getDirectRpcAuthContext = (
-  deps: FunctionHandlerDeps,
-): {
-  apiKey: string;
-  authorizationHeader: string;
-} => {
-  const serviceRoleKey = getEnv("MEMEX_SERVICE_ROLE_KEY").trim();
-  if (serviceRoleKey.length === 0) {
-    const error = new Error(
-      "MEMEX_SERVICE_ROLE_KEY environment variable is not set; search requires it",
-    );
-    deps.services.backendSentry.captureException(error, {
-      context: "search:missing-service-role-key",
-    });
-    throw error;
-  }
-
-  return {
-    apiKey: serviceRoleKey,
-    authorizationHeader: `Bearer ${serviceRoleKey}`,
-  };
-};
-
-const toPgVector = (embedding: number[]): string => `[${embedding.join(",")}]`;
-
-const executeSearchRetrievalRpc = async (
-  deps: FunctionHandlerDeps,
-  params: Parameters<SearchRetrievalExecutor>[0] & {
-    apiUrl: string;
-    apiKey: string;
-    authorizationHeader: string;
-  },
-  onRetrievalTiming?: (timing: SearchRetrievalTiming) => void,
-  preResolvedScope?: PreResolvedQdrantSearchScope,
-): Promise<unknown> => {
-  const startedAt = Date.now();
-  const configuration = getSearchRetrievalConfiguration();
-  const logTiming =
-    getEnv("NODE_ENV") !== "test" || getEnv("SEARCH_TIMING_LOGS") === "true";
-  let selectedBackend: "postgres" | "qdrant" | "unresolved" = "unresolved";
-  try {
-    if (typeof params.payload.p_user_id === "string") {
-      selectedBackend = resolveSearchRetrievalBackend(
-        params.payload.p_user_id,
-        configuration,
-      );
-    }
-    return await deps.searchWorkflow.retrieve({
-      params,
-      context: params,
-      configuration,
-      preResolvedScope,
-      signal: deps.request?.signal,
-      onTiming: (timing) => {
-        onRetrievalTiming?.(timing);
-        if (!logTiming) return;
-        deps.services.logger.warn("search.retrieval", {
-          error: false,
-          ...timing,
-        });
-      },
-    });
-  } catch (error) {
-    if (logTiming) {
-      deps.services.logger.warn("search.retrieval", {
-        error: true,
-        selectedBackend,
-        totalMs: Date.now() - startedAt,
-      });
-    }
-    throw error;
-  }
-};
 type PlannedSemanticEmbeddingResult = {
   requested: boolean;
   generated: boolean;
@@ -566,98 +464,6 @@ async function awaitSessionBuild(
     if (onAbort) signal.removeEventListener("abort", onAbort);
   }
 }
-
-const serializeSearchAnchorGroups = (
-  anchorGroups?: SearchAnchorGroup[],
-):
-  | Array<{
-      key: string;
-      exact_terms: string[];
-      weight: number;
-    }>
-  | undefined =>
-  anchorGroups && anchorGroups.length > 0
-    ? anchorGroups.map((anchorGroup) => ({
-        key: anchorGroup.key,
-        exact_terms: anchorGroup.exactTerms,
-        weight: anchorGroup.weight,
-      }))
-    : undefined;
-
-const serializeSearchAnchorEmbeddings = (
-  anchorEmbeddings?: SearchAnchorEmbedding[],
-):
-  | Array<{
-      key: string;
-      kind: "anchor" | "phrase";
-      text: string;
-      weight: number;
-      embedding: string;
-    }>
-  | undefined =>
-  anchorEmbeddings && anchorEmbeddings.length > 0
-    ? anchorEmbeddings.map((anchorEmbedding) => ({
-        key: anchorEmbedding.key,
-        kind: anchorEmbedding.kind,
-        text: anchorEmbedding.text,
-        weight: anchorEmbedding.weight,
-        embedding: toPgVector(anchorEmbedding.embedding),
-      }))
-    : undefined;
-
-const withStrictIntentRankingConfig = (params: {
-  rankingConfig: ReturnType<typeof resolveHybridSearchRankingConfig>;
-  strictIntentApplied?: boolean;
-  anchorGroups?: SearchAnchorGroup[];
-  phraseGroups?: SearchPhraseGroup[];
-  anchorEmbeddings?: SearchAnchorEmbedding[];
-}) => {
-  if (params.strictIntentApplied !== true) {
-    return params.rankingConfig;
-  }
-
-  const serializedAnchorGroups = serializeSearchAnchorGroups(
-    params.anchorGroups,
-  );
-  const serializedPhraseGroups = serializeSearchPhraseGroups(
-    params.phraseGroups,
-  );
-  const serializedAnchorEmbeddings = serializeSearchAnchorEmbeddings(
-    params.anchorEmbeddings,
-  );
-
-  if (
-    serializedAnchorGroups == null &&
-    serializedPhraseGroups == null &&
-    serializedAnchorEmbeddings == null
-  ) {
-    return params.rankingConfig;
-  }
-
-  const existingStrictIntent = (() => {
-    const candidate = (params.rankingConfig as { strictIntent?: unknown })
-      .strictIntent;
-    return candidate != null && typeof candidate === "object"
-      ? (candidate as Record<string, unknown>)
-      : {};
-  })();
-
-  return {
-    ...params.rankingConfig,
-    strictIntent: {
-      ...existingStrictIntent,
-      ...(serializedAnchorGroups != null
-        ? { anchorGroups: serializedAnchorGroups }
-        : {}),
-      ...(serializedPhraseGroups != null
-        ? { phraseGroups: serializedPhraseGroups }
-        : {}),
-      ...(serializedAnchorEmbeddings != null
-        ? { anchorEmbeddings: serializedAnchorEmbeddings }
-        : {}),
-    },
-  };
-};
 
 async function generatePlannedSemanticQueryEmbedding(params: {
   compiledSearchPlan: CompiledSearchPlan;
@@ -1280,159 +1086,6 @@ async function generatePlannedSearchEmbeddings(params: {
   }
 }
 
-const collectRpcResultScores = (
-  rows: HybridSearchRow[],
-): SearchRetrievalDebugResultScore[] => {
-  const seenResultIds = new Set<string>();
-  const resultScores: SearchRetrievalDebugResultScore[] = [];
-
-  for (const row of rows) {
-    const payload =
-      row.payload && typeof row.payload === "object"
-        ? (row.payload as Record<string, unknown>)
-        : null;
-    const resultId = typeof payload?.id === "string" ? payload.id : undefined;
-    if (!resultId || seenResultIds.has(resultId)) {
-      continue;
-    }
-
-    seenResultIds.add(resultId);
-    const ranking =
-      payload?.rankingDebug &&
-      typeof payload.rankingDebug === "object" &&
-      !Array.isArray(payload.rankingDebug)
-        ? (payload.rankingDebug as SearchRankingDebug)
-        : undefined;
-    resultScores.push({
-      resultId,
-      contentId: resultId,
-      ftsScore: row.fts_score ?? 0,
-      vectorScore: row.vector_score ?? 0,
-      ...(ranking ? { ranking } : {}),
-    });
-  }
-
-  return resultScores;
-};
-
-const mapRankingOnlySearchRows = (
-  rows: HybridSearchRow[],
-): Omit<SearchExecutionResult, "extraEntities"> => {
-  const results: ContentEntity[] = [];
-  const chunkMatches: SearchChunkMatch[] = [];
-  const rankingMatchedChunksByResultId: Record<string, RankingMatchedChunk[]> =
-    {};
-  const seenResultIds = new Set<string>();
-  const seenChunkMatchKeys = new Set<string>();
-
-  for (const row of rows) {
-    const payload =
-      row.payload && typeof row.payload === "object"
-        ? (row.payload as Record<string, unknown>)
-        : undefined;
-    const resultId = typeof payload?.id === "string" ? payload.id : undefined;
-    const contentEntityId =
-      typeof payload?.contentId === "string" ? payload.contentId : undefined;
-    const type = typeof payload?.type === "string" ? payload.type : undefined;
-    if (!resultId || !contentEntityId || !type) {
-      throw new Error("Ranking-only search returned an invalid candidate");
-    }
-
-    const rawMatches = Array.isArray(row.matched_source_content_matches)
-      ? row.matched_source_content_matches
-      : [];
-
-    if (!seenResultIds.has(resultId)) {
-      seenResultIds.add(resultId);
-      results.push(payload as unknown as ContentEntity);
-    }
-    for (const rawMatch of rawMatches) {
-      if (!rawMatch || typeof rawMatch !== "object") {
-        continue;
-      }
-      const match = rawMatch as Record<string, unknown>;
-      const sourceContentEntityId =
-        typeof match.sourceContentEntityId === "string"
-          ? match.sourceContentEntityId
-          : undefined;
-      if (!sourceContentEntityId) {
-        continue;
-      }
-      if (typeof match.searchChunkId === "string") {
-        const matchedChunks = (rankingMatchedChunksByResultId[resultId] ??= []);
-        matchedChunks.push({
-          searchChunkId: match.searchChunkId,
-          isTitle: match.type === "title",
-        });
-      }
-      const key = `${resultId}:${sourceContentEntityId}`;
-      if (seenChunkMatchKeys.has(key)) {
-        continue;
-      }
-      seenChunkMatchKeys.add(key);
-      chunkMatches.push({
-        resultId,
-        contentEntityId,
-        sourceContentEntityId,
-        namedEntityEvidence: parseNamedEntitySearchEvidence(
-          payload?.namedEntityEvidence,
-        ).filter(
-          (evidence) =>
-            evidence.sourceContentEntityId === sourceContentEntityId,
-        ),
-        evidenceScore:
-          typeof match.evidenceScore === "number"
-            ? match.evidenceScore
-            : undefined,
-        contributionScore:
-          typeof match.contributionScore === "number"
-            ? match.contributionScore
-            : undefined,
-      });
-    }
-  }
-
-  return {
-    results,
-    referencedEntities: [],
-    referencedTags: [],
-    referencesByContentEntityId: {},
-    chunkMatches,
-    rankingMatchedChunksByResultId,
-    resultScores: collectRpcResultScores(rows),
-  };
-};
-
-/** The filter arguments shared by every search RPC, including the scope RPC. */
-const buildSearchFilterRpcParams = (
-  filters: PreparedSearchRequest["searchParams"]["filters"],
-) => {
-  const contentTypeScope = moveIncludedContentTypesToFilter({
-    contentTypes: filters.contentTypes,
-    scopeExpression: filters.scopeExpression,
-  });
-
-  return {
-    p_view_ids: filters.viewIds ?? [],
-    p_include_user_library: filters.includeUserLibrary,
-    p_scope_expression: contentTypeScope.scopeExpression,
-    p_tag_ids: filters.tag_ids,
-    p_tag_match_strategy: filters.tagMatchStrategy,
-    p_content_types: contentTypeScope.contentTypes,
-    p_content_entity_ids: filters.contentEntityIds ?? [],
-    p_time_start:
-      filters.timeRange.start != null
-        ? getNowIso(filters.timeRange.start)
-        : undefined,
-    p_time_end:
-      filters.timeRange.end != null
-        ? getNowIso(filters.timeRange.end)
-        : undefined,
-    ...(filters.sortBy != null ? { p_sort_by: filters.sortBy } : {}),
-    p_date_basis: filters.dateBasis ?? "saved",
-  };
-};
-
 const buildSpeculativeQdrantScopePayload = (params: {
   userId: string;
   filters: PreparedSearchRequest["searchParams"]["filters"];
@@ -1519,362 +1172,6 @@ const startSpeculativeQdrantSearchScope = (params: {
       return outcome.scope;
     },
   };
-};
-
-const executeLexicalSearchRpcDirect = async (
-  prepared: PreparedSearchRequest,
-  deps: FunctionHandlerDeps,
-  options?: {
-    includeNotes?: SearchIncludeNotesOption;
-    rankingOnly?: boolean;
-    rankingCandidateLimit?: number;
-    onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
-    preResolvedScope?: PreResolvedQdrantSearchScope;
-    pageMembershipCheck?: boolean;
-  },
-): Promise<Omit<SearchExecutionResult, "extraEntities">> => {
-  const authContext = getDirectRpcAuthContext(deps);
-
-  const {
-    queryText,
-    peopleSearchTerms,
-    queryTextMatchMode = "OR",
-    filters,
-    anchorGroups,
-    phraseGroups,
-  } = prepared.searchParams;
-  const searchQueryText =
-    typeof queryText === "string"
-      ? buildSearchQueryText(queryText, queryTextMatchMode)
-      : undefined;
-  const rankingConfig = applySearchRankingExperimentConfig(
-    resolveHybridSearchRankingConfig({
-      queryText,
-      queryTextMatchMode,
-      strictIntentApplied: prepared.searchParams.strictIntentApplied,
-      hasQueryEmbedding: false,
-      contentTypes: filters.contentTypes,
-      mediaIntent: filters.mediaIntent,
-    }),
-  );
-  const shouldIncludeStrictIntentEvidence =
-    prepared.searchParams.strictIntentApplied === true;
-  const serializedAnchorGroups = shouldIncludeStrictIntentEvidence
-    ? serializeSearchAnchorGroups(anchorGroups)
-    : undefined;
-  const serializedPhraseGroups = shouldIncludeStrictIntentEvidence
-    ? serializeSearchPhraseGroups(phraseGroups)
-    : undefined;
-  const rpcRankingConfig = withStrictIntentRankingConfig({
-    rankingConfig,
-    strictIntentApplied: prepared.searchParams.strictIntentApplied,
-    anchorGroups,
-    phraseGroups,
-  });
-  const prePaginationCoverageConfig =
-    options?.rankingOnly ||
-    prepared.searchParams.enableExperimentalCoverageRanking !== true
-      ? undefined
-      : getSearchPrePaginationCoverageConfig({
-          query: queryText,
-          matchMode: queryTextMatchMode,
-          sortBy: filters.sortBy,
-          anchorGroups,
-          peopleSearchTerms,
-          rewriteClassification:
-            prepared.searchParams.searchRewrite?.debug?.decision
-              ?.classification,
-        });
-  const outputRankingConfig = options?.rankingOnly
-    ? {
-        ...rpcRankingConfig,
-        internalOutputMode: "ranking",
-        internalCoverageTerms: getRankingCoverageTerms(queryText),
-        ...(options.rankingCandidateLimit != null
-          ? { internalCandidateLimit: options.rankingCandidateLimit }
-          : {}),
-      }
-    : {
-        ...rpcRankingConfig,
-        ...(prePaginationCoverageConfig ?? {}),
-      };
-
-  const payload: Record<string, unknown> = {
-    p_user_id: prepared.userId,
-    p_query_text:
-      typeof searchQueryText === "string" && searchQueryText.length > 0
-        ? searchQueryText
-        : undefined,
-    p_query_text_match_mode: queryTextMatchMode,
-    p_people_search_terms: peopleSearchTerms,
-    p_anchor_groups: serializedAnchorGroups,
-    p_phrase_groups: serializedPhraseGroups,
-    ...buildSearchFilterRpcParams(filters),
-    p_offset: prepared.offset,
-    p_limit: prepared.limit,
-    p_relevance_threshold: prepared.searchParams.relevanceThreshold,
-    p_ranking_config: {
-      ...outputRankingConfig,
-      mediaIntent: filters.mediaIntent,
-      siteDomains: filters.siteDomains,
-    },
-    p_include_notes: normalizeIncludeNotesForRpc(options?.includeNotes),
-  };
-  const pageMembershipCheckApplied =
-    options?.rankingOnly === true &&
-    options.pageMembershipCheck === true &&
-    canUseDirectQdrantUserScope(payload, {
-      enabled: deps.searchWorkflow.directQdrantUserScopeEnabled,
-    }) &&
-    canRankWithPageMembershipCheck(payload);
-  if (pageMembershipCheckApplied) {
-    payload.p_ranking_config = {
-      ...(payload.p_ranking_config as Record<string, unknown>),
-      internalPageMembershipCheck: true,
-    };
-  }
-  const responseBody = await executeSearchRetrievalRpc(
-    deps,
-    {
-      apiUrl: getSearchRouting(deps).restUrl,
-      rpcName: "lexical_search_v2",
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      payload,
-    },
-    options?.onRetrievalTiming,
-    options?.preResolvedScope,
-  );
-
-  if (!Array.isArray(responseBody)) {
-    throw new Error("lexical_search_v2 RPC returned an invalid response shape");
-  }
-
-  if (options?.rankingOnly) {
-    return {
-      ...mapRankingOnlySearchRows(responseBody as HybridSearchRow[]),
-      pageMembershipCheckApplied,
-    };
-  }
-
-  return {
-    ...mapHybridSearchRowsToContentEntities(
-      responseBody as HybridSearchRow[],
-      prepared.projection,
-    ),
-    resultScores: collectRpcResultScores(responseBody as HybridSearchRow[]),
-  };
-};
-
-const executeHybridSearchRpcDirect = async (
-  prepared: PreparedSearchRequest,
-  deps: FunctionHandlerDeps,
-  options?: {
-    includeNotes?: SearchIncludeNotesOption;
-    rankingOnly?: boolean;
-    rankingCandidateLimit?: number;
-    onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
-    noQuery?: boolean;
-    preResolvedScope?: PreResolvedQdrantSearchScope;
-  },
-): Promise<Omit<SearchExecutionResult, "extraEntities">> => {
-  const authContext = getDirectRpcAuthContext(deps);
-
-  const {
-    queryEmbedding,
-    queryText,
-    peopleSearchTerms,
-    queryTextMatchMode = "OR",
-    filters,
-    anchorGroups,
-    phraseGroups,
-    anchorEmbeddings,
-  } = prepared.searchParams;
-  const searchQueryText =
-    typeof queryText === "string"
-      ? buildSearchQueryText(queryText, queryTextMatchMode)
-      : undefined;
-  const rankingConfig = applySearchRankingExperimentConfig(
-    resolveHybridSearchRankingConfig({
-      queryText,
-      queryTextMatchMode,
-      strictIntentApplied: prepared.searchParams.strictIntentApplied,
-      hasQueryEmbedding: queryEmbedding != null,
-      contentTypes: filters.contentTypes,
-      mediaIntent: filters.mediaIntent,
-    }),
-  );
-  const shouldIncludeStrictIntentEvidence =
-    prepared.searchParams.strictIntentApplied === true;
-  const serializedAnchorGroups = shouldIncludeStrictIntentEvidence
-    ? serializeSearchAnchorGroups(anchorGroups)
-    : undefined;
-  const serializedPhraseGroups = shouldIncludeStrictIntentEvidence
-    ? serializeSearchPhraseGroups(phraseGroups)
-    : undefined;
-  const serializedAnchorEmbeddings = shouldIncludeStrictIntentEvidence
-    ? serializeSearchAnchorEmbeddings(anchorEmbeddings)
-    : undefined;
-  const rpcRankingConfig = withStrictIntentRankingConfig({
-    rankingConfig,
-    strictIntentApplied: prepared.searchParams.strictIntentApplied,
-    anchorGroups,
-    phraseGroups,
-    anchorEmbeddings,
-  });
-  const prePaginationCoverageConfig =
-    options?.rankingOnly ||
-    prepared.searchParams.enableExperimentalCoverageRanking !== true
-      ? undefined
-      : getSearchPrePaginationCoverageConfig({
-          query: queryText,
-          matchMode: queryTextMatchMode,
-          sortBy: filters.sortBy,
-          anchorGroups,
-          peopleSearchTerms,
-          rewriteClassification:
-            prepared.searchParams.searchRewrite?.debug?.decision
-              ?.classification,
-        });
-  const outputRankingConfig = options?.rankingOnly
-    ? {
-        ...rpcRankingConfig,
-        internalOutputMode: "ranking",
-        internalCoverageTerms: getRankingCoverageTerms(queryText),
-        ...(options.rankingCandidateLimit != null
-          ? { internalCandidateLimit: options.rankingCandidateLimit }
-          : {}),
-      }
-    : {
-        ...rpcRankingConfig,
-        ...(prePaginationCoverageConfig ?? {}),
-      };
-
-  const rewriteIntent =
-    prepared.searchParams.searchRewrite?.debug?.heuristicRewriteResult;
-  const lexicalCandidateConceptGroups =
-    !options?.noQuery &&
-    prepared.searchParams.strictIntentApplied === true &&
-    rewriteIntent
-      ? buildLexicalCandidateConceptGroups(rewriteIntent)
-      : undefined;
-  const hybridRankingConfig = {
-    ...outputRankingConfig,
-    mediaIntent: filters.mediaIntent,
-    siteDomains: filters.siteDomains,
-    ...(lexicalCandidateConceptGroups ? { lexicalCandidateConceptGroups } : {}),
-  };
-  const responseBody = await executeSearchRetrievalRpc(
-    deps,
-    {
-      apiUrl: getSearchRouting(deps).restUrl,
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      rpcName: "hybrid_search_v2",
-      payload: {
-        p_user_id: prepared.userId,
-        p_query_embedding: options?.noQuery
-          ? undefined
-          : queryEmbedding
-            ? toPgVector(queryEmbedding)
-            : undefined,
-        p_query_text: options?.noQuery
-          ? undefined
-          : typeof searchQueryText === "string" && searchQueryText.length > 0
-            ? searchQueryText
-            : undefined,
-        p_query_text_match_mode: options?.noQuery
-          ? undefined
-          : queryTextMatchMode,
-        p_people_search_terms: options?.noQuery ? undefined : peopleSearchTerms,
-        p_anchor_groups: options?.noQuery ? undefined : serializedAnchorGroups,
-        p_phrase_groups: options?.noQuery ? undefined : serializedPhraseGroups,
-        p_anchor_embeddings: options?.noQuery
-          ? undefined
-          : serializedAnchorEmbeddings,
-        ...buildSearchFilterRpcParams(filters),
-        p_offset: prepared.offset,
-        p_limit: prepared.limit,
-        p_relevance_threshold: options?.noQuery
-          ? undefined
-          : prepared.searchParams.relevanceThreshold,
-        p_ranking_config: options?.noQuery
-          ? filters.siteDomains?.length
-            ? { siteDomains: filters.siteDomains }
-            : undefined
-          : {
-              ...hybridRankingConfig,
-              ...(queryEmbedding &&
-              prepared.searchParams.namedEntityRetrieval?.entities.length
-                ? {
-                    namedEntityRetrieval:
-                      prepared.searchParams.namedEntityRetrieval,
-                  }
-                : {}),
-            },
-        p_include_notes: normalizeIncludeNotesForRpc(options?.includeNotes),
-      },
-    },
-    options?.onRetrievalTiming,
-    options?.noQuery ? undefined : options?.preResolvedScope,
-  );
-
-  if (!Array.isArray(responseBody)) {
-    throw new Error("hybrid_search_v2 RPC returned an invalid response shape");
-  }
-
-  if (options?.rankingOnly) {
-    return mapRankingOnlySearchRows(responseBody as HybridSearchRow[]);
-  }
-
-  return {
-    ...mapHybridSearchRowsToContentEntities(
-      responseBody as HybridSearchRow[],
-      prepared.projection,
-    ),
-    resultScores: collectRpcResultScores(responseBody as HybridSearchRow[]),
-  };
-};
-
-const getRequestScopedPageInteractionsStorage = (
-  deps: FunctionHandlerDeps,
-): FunctionHandlerDeps["storage"]["pageInteractions"] => {
-  const retrievalAuth = getDirectRpcAuthContext(deps);
-  let authorizationHeader = getRequestAuthorizationHeader(deps.request);
-  let apiKey = getRequestApiKey(deps.request);
-
-  if (!authorizationHeader || !apiKey) {
-    authorizationHeader = retrievalAuth.authorizationHeader;
-    apiKey = retrievalAuth.apiKey;
-  }
-
-  const routing = getSearchRouting(deps);
-  const userScopedDb = createClient<BackendDatabase>(
-    routing.publicUrl,
-    apiKey,
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-      global: {
-        fetch: routing.clientFetch(fetch),
-        headers: {
-          Authorization: authorizationHeader,
-        },
-      },
-    },
-  );
-  return deps.searchRuntimeWorkflow.createScopedPageInteractionsStorage(
-    deps,
-    userScopedDb,
-    (params) =>
-      executeSearchRetrievalRpc(deps, {
-        ...params,
-        apiUrl: getSearchRouting(deps).restUrl,
-        ...retrievalAuth,
-      }),
-  );
 };
 
 export { normalizeSearchError };
