@@ -114,10 +114,11 @@ Secrets go in the Actions secrets of the product repository.
 
 Repository variables: `OPS_REPOSITORY`, and optionally
 `CHROME_WEB_STORE_PUBLISHER_ID`, `CHROME_WEB_STORE_API_VERSION` and
-`CHROME_WEB_STORE_DEPLOY_PERCENTAGE`. The SDK needs no secret: register the
-release workflow as a trusted publisher of `memex-sdk` on npm, and make
-`repository.url` in `client/touchpoints/sdk/package.json` name this
-repository.
+`CHROME_WEB_STORE_DEPLOY_PERCENTAGE`. The SDK needs no secret: register this
+repository and `release.yml` as a trusted publisher of `memex-sdk` on npm. npm
+checks the workflow that starts the release, not the one that publishes. The
+job sets `repository.url` to the publishing repository, which npm provenance
+requires.
 
 The operations repository needs `PRODUCT_REPOSITORY`, `RAILWAY_OPS_MCP_URL`,
 `MEMEX_PUBLIC_HEALTH_URL`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`,
