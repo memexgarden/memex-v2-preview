@@ -7,7 +7,7 @@ import {
   setUpCloudFunctionsService,
   streamOf,
   type Reply,
-} from "../test-fixtures/cloud-functions-service-setup";
+} from "./test-fixtures/cloud-functions-service-setup";
 
 const lines = (...items: unknown[]) =>
   items.map((item) => `${JSON.stringify(item)}\n`).join("");

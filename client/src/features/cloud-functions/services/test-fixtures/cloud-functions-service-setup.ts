@@ -2,10 +2,7 @@ import type { CommonDataClient } from "@app/common/storage/database-client-types
 import { MemexAuthClient } from "@/features/auth/services/memex-auth-client";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { createDatabaseClient } from "@/setup/modular-database-client";
-import {
-  CloudFunctionsService,
-  type Deps,
-} from "../services/cloud-functions-service";
+import { CloudFunctionsService, type Deps } from "../cloud-functions-service";
 
 export const HOSTED_URL = "https://memex.example";
 export const LOCAL_URL = "http://127.0.0.1:54321";

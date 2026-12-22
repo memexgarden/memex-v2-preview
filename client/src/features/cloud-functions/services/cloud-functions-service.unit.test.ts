@@ -6,7 +6,7 @@ import {
   PUBLISHABLE_KEY,
   setUpCloudFunctionsService,
   type Reply,
-} from "../test-fixtures/cloud-functions-service-setup";
+} from "./test-fixtures/cloud-functions-service-setup";
 
 afterEach(() => {
   vi.useRealTimers();
