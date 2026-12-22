@@ -1,6 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import ts from "typescript";
+import { browserApiRules } from "./oxlint-browser-api-rules.mjs";
 import { noRenderGlobalState } from "./oxlint-render-state-reads.mjs";
 import { isTypescript, typeServices } from "./oxlint-type-services.mjs";
 
@@ -916,34 +917,7 @@ export default {
         },
       }),
     ),
-    "no-raw-resize-observer": rule(
-      "Use observeResize from @/features/core/logic/observe-resize, not ResizeObserver.",
-      (context) => ({
-        NewExpression(node) {
-          const { callee } = node;
-          if (
-            (callee.type === "Identifier" &&
-              callee.name === "ResizeObserver") ||
-            (callee.type === "MemberExpression" &&
-              callee.object.type === "Identifier" &&
-              ["window", "globalThis", "self"].includes(callee.object.name) &&
-              propertyName(callee) === "ResizeObserver")
-          ) {
-            context.report({ node, messageId: "forbidden" });
-          }
-        },
-      }),
-    ),
-    "no-abort-signal-any": rule(
-      "Use combineSignals from @app/common/features/cancellation/combine-signals instead of AbortSignal.any (iOS 16.4 support).",
-      (context) => ({
-        'MemberExpression[object.name="AbortSignal"]'(node) {
-          if (propertyName(node) === "any") {
-            context.report({ node, messageId: "forbidden" });
-          }
-        },
-      }),
-    ),
+    ...browserApiRules({ rule, propertyName }),
     "no-retired-logic-imports": rule(
       "This Logic/event infrastructure was removed. Import from @app/common/features/core/logic/ or core/events/event-emitter.",
       (context) => {
