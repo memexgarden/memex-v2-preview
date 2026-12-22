@@ -13,7 +13,7 @@ import {
   type MemexReferenceActivation,
 } from "./contexts";
 import { getMemexEditorWrapperClassName } from "../editor-wrapper-class-name";
-import { getSearchHighlightPattern } from "../extensions/search-highlight-extension";
+import { getSearchHighlightPattern } from "@/features/core/utils/search-highlight-pattern";
 import { MemexStaticContentLogic } from "./memex-static-content-logic";
 import { StaticDocumentContent } from "./static-document-content";
 

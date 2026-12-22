@@ -34,7 +34,6 @@ export {
   type MemexReferenceChipState,
   type MemexReferenceChipViewProps,
 } from "./reference-chip-view";
-export { getSearchHighlightPattern } from "../extensions/search-highlight-extension";
 export type {
   ExternalReferenceSearchRequest,
   MemexEditorProps,
