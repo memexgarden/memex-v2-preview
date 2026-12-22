@@ -31,7 +31,7 @@ import {
  * - `shadow-root`: UI renders in shadow roots on a host page, where no
  *   stylesheet link reaches it. The sheet goes through the shadow-root
  *   transform and is embedded in the chunk as a registration that
- *   `ui-theme/shadow-root-styles.ts` applies to every root and document.
+ *   `ui-theme/utils/shadow-root-styles.ts` applies to every root and document.
  * - `none`: the build renders no Tailwind UI.
  *
  * `vite serve` has no chunks: one sheet of every source file is appended to
@@ -275,7 +275,7 @@ function getChunkSourceFiles(chunk: {
   return [...files];
 }
 
-/** Runs in the chunk: hands the sheet to `ui-theme/shadow-root-styles.ts`. */
+/** Runs in the chunk: hands the sheet to `ui-theme/utils/shadow-root-styles.ts`. */
 function createRegistrationCode(sheet: string) {
   return `;(function(s){var g=globalThis,k=Symbol.for(${JSON.stringify(UI_CHUNK_SHEETS_KEY)}),r=g[k]||(g[k]={sheets:[],listeners:[]});r.sheets.push(s);for(var i=0;i<r.listeners.length;i++)r.listeners[i](s)})(${sheet});`;
 }
@@ -365,7 +365,7 @@ function createBuildPlugin({
 }): Plugin {
   const sheets = new UtilitySheets();
   let hasShadowRootStyles = false;
-  // Stylesheets that `ui-theme/shadow-root-styles.ts` inlines into roots.
+  // Stylesheets that `ui-theme/utils/shadow-root-styles.ts` inlines into roots.
   const shadowRootInlinedCss = new Set<string>();
   // Document stylesheets of a shadow-root build, which no page links.
   const unlinkedDocumentCss = new Set<string>();
@@ -402,7 +402,7 @@ function createBuildPlugin({
         // A plain `import './x.css'` styles the web app's document.
         // Here the UI renders in shadow roots on a host page, so the
         // stylesheet has to reach them through `?inline&memex-shadow-root`
-        // in `ui-theme/shadow-root-styles.ts`. Its document file is
+        // in `ui-theme/utils/shadow-root-styles.ts`. Its document file is
         // dropped: preloading it would put an extension URL that is
         // not web-accessible into the host page, which fails the
         // dynamic import.
@@ -414,7 +414,7 @@ function createBuildPlugin({
             !shadowRootInlinedCss.has(file)
           ) {
             this.error(
-              `${file} is imported as a document stylesheet in a shadow-root build; also import it with ?inline&memex-shadow-root in ui-theme/shadow-root-styles.ts.`,
+              `${file} is imported as a document stylesheet in a shadow-root build; also import it with ?inline&memex-shadow-root in ui-theme/utils/shadow-root-styles.ts.`,
             );
           }
         }

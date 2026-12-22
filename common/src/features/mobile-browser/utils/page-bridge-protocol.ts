@@ -112,7 +112,7 @@ export const PAGE_HELPER_CONTENT_SCRIPT_MODULE = "content-script";
 
 /**
  * State sync names, shared with the desktop viewer
- * (`content-viewer/live-web-bridge`): the page helper serves
+ * (`content-viewer/utils/live-web-bridge`): the page helper serves
  * `applyParentStateUpdate` on `viewer-content-bridge-sync`, listens to
  * `parentStateUpdate` events, and emits `frameStateUpdate` events with its
  * `contentEntities` / `referencesByContentEntityId` maps. The sidebar view

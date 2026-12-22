@@ -67,7 +67,7 @@ launcher file changes.
   `<Name>ServiceInterface`, so they are not Services.
 - `auto-tagging`, `linkedIn`, `reddit`, `tiktok`, `twitter` and `youtube`:
   `testing`. Each directory holds a recorded fixture loader (`fixtures.ts` or
-  `ai-prompt-rules.ts`) beside the JSON, HTML or media it reads. Only tests
+  `test-ai-prompt-rules.ts`) beside the JSON, HTML or media it reads. Only tests
   import it, and the loader and its data stay together. A `testing/` directory
   that holds only data in another feature needs no entry, because lint reads
   source files only.

@@ -258,7 +258,7 @@ plugin `annotations/global-logic-plugin/index.ts` (`addHighlight`,
   screenshot selector + stored image object (object storage key present).
   The AI description of the frame is optional and needs credits.
 - Cases: main; description generation failure shows recovery
-  (`editor/youtube-screenshot-recovery.ts`).
+  (`utils/youtube-screenshot-recovery.ts`).
 - Layer: black-box E2E (ext); description path: provider adapter replay.
 - Real data needed: real YouTube video; network; AI description needs an AI
   provider.
@@ -327,7 +327,7 @@ Spec: `client/src/features/editor/SPEC.md`.
 ### Workflow: mention-content-reference
 
 - Intent: link another saved item inside a note.
-- Entry point(s): type `@` in a note (`editor/suggestion-extensions.ts:23`),
+- Entry point(s): type `@` in a note (`utils/suggestion-extensions.ts:23`),
   sidebar "Add reference" / "Find a reference" (`notes-list/ui/index.tsx`).
 - Starting state: two real saved pages (fixture).
 - Steps: type `@` + part of page B's title → pick result → save → reload →
@@ -348,7 +348,7 @@ Spec: `client/src/features/editor/SPEC.md`.
 ### Workflow: tag-reference-in-note
 
 - Intent: tag a note or reference a tag inline.
-- Entry point(s): type `#` (`editor/suggestion-extensions.ts:78`), sidebar
+- Entry point(s): type `#` (`utils/suggestion-extensions.ts:78`), sidebar
   tooltip "Reference tags to include all content tagged with them"
   (`notes-list/ui/index.tsx`).
 - Starting state: existing tag "X" with tagged content (fixture).
@@ -364,8 +364,8 @@ Spec: `client/src/features/editor/SPEC.md`.
 ### Workflow: paste-or-drop-image-in-note
 
 - Intent: add an image to a note.
-- Entry point(s): paste/drop into editor (`editor/dropped-image-utils.ts`,
-  `editor/services/dropped-image.ts`, `editor/drag-image-utils.ts`).
+- Entry point(s): paste/drop into editor (`utils/dropped-image-utils.ts`,
+  `editor/services/dropped-image.ts`, `utils/drag-image-utils.ts`).
 - Starting state: saved real page; a real image file (public-domain image
   downloaded once and stored with provenance).
 - Steps: drop the image → save → reload.
@@ -382,11 +382,11 @@ Spec: `client/src/features/editor/SPEC.md`.
 
 - Intent: format note text (lists, bold, links, maths).
 - Entry point(s): Markdown shortcuts in TipTap editor (`editor/index.tsx`,
-  `editor/document-extensions.ts`).
+  `utils/document-extensions.ts`).
 - Starting state: saved page.
 - Steps: type `- item`, `**bold**`, save, reload.
 - Acceptance: formatting kept after reload; static read-only rendering in
-  search results matches (`editor/static-document.ts`, regression
+  search results matches (`utils/static-document.ts`, regression
   `1b6db3433`).
 - Cases: list, bold, link, inline maths.
 - Layer: UI Logic integration for serialization
@@ -660,7 +660,7 @@ Server: `server/src/features/auto-tagging/` (`functions/auto-tagging-rules.ts`,
 `get-auto-tagging-backfill-estimate.ts`, `enqueue-auto-tagging-backfill.ts`,
 `list-auto-tagging-backfill-queue.ts`, `auto-tag-content.ts`). New saves are
 scheduled by `server/src/features/page-interactions/utils/schedule-auto-tag-content-invocation.ts`
-and keywords match whole words in order, in-process (`logic/keyword-match.ts`).
+and keywords match whole words in order, in-process (`utils/keyword-match.ts`).
 "Apply to full library" shows "Scans N items" (library size) and queues each
 untagged item that type and tag conditions allow; only matches get tagged.
 Condition types: contentType, tag, keyword, aiPrompt,

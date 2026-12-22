@@ -68,7 +68,7 @@ Presentational parts of former features, shared by several features:
 | LoadingIndicator, loading-skeleton, Progress                     | Spinner, Skeleton, Progress/Meter.                                                                               |
 | Tooltip wrappers, PopoutBox                                      | `LazyTooltip` (controlled tooltips: coss Tooltip), Popover/PreviewCard.                                          |
 | Dropdown, ListMenu                                               | Responsive menu for actions; Popover for mixed content.                                                          |
-| FullScreenOverlay, action-sheet                                  | Dialog/Sheet/Drawer; non-visual registry lives in `client/src/features/global-ui-state/ui/full-screen-overlay/`. |
+| FullScreenOverlay, action-sheet                                  | Dialog/Sheet/Drawer; non-visual registry lives in `client/src/features/core/ui/components/full-screen-overlay/`. |
 | ActionNotification, Alert                                        | Toast for transient announcements; Alert for persistent inline notices.                                          |
 | SettingRow, ListItem, SectionHeader, EditorContainer, MediaFrame | Feature-local semantic layout composed with coss parts.                                                          |
 | IconSurface, logos, rainbow/grid/fade/shimmer treatments         | Remove decorative treatments; use static assets or stock coss parts as needed.                                   |

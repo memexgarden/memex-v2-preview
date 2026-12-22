@@ -511,7 +511,7 @@ Stability: stable (8 commits)
 
 ## youtube (client/src/features/youtube)
 
-Surfaces: extension background + in-page YouTube injections (`in-page-ui/ui/youtube-injections/`), reused inside the web viewer through `content-viewer/youtube-injection-integration.ts`
+Surfaces: extension background + in-page YouTube injections (`in-page-ui/ui/youtube-injections/`), reused inside the web viewer through `core/utils/youtube-injection-integration.ts`
 Stability: stable (5 commits)
 
 ### Workflow: youtube-snapshot
@@ -597,7 +597,7 @@ Stability: stable (6 commits)
 
 ## Not-applicable or covered through other workflows
 
-- **cloud-functions** — internal transport to backend functions (`services/function-request.ts`); no UI. Covered by every save workflow.
+- **cloud-functions** — internal transport to backend functions (`utils/function-request.ts`); no UI. Covered by every save workflow.
 - **content-extraction** — extension page-metadata/HTML extraction service; no own UI. Covered by `extension-save-page`.
 - **pdf-metadata** — client XMP/metadata parse during PDF import; covered by `upload-pdf-file` (title case). Unit test candidate for XMP parsing with real PDFs.
 - **images** — `file-to-base64` utility only.

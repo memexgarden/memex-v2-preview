@@ -569,7 +569,7 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 
 ## self-hosting (client/src/features/self-hosting)
 
-Surfaces: web `/admin` (`self-hosting/web/admin-page.tsx`) and `/auth/extension-pairing` (`self-hosting/web/extension-pairing-page.tsx`); extension options `#instances` "Memex servers" (`self-hosting/extension/backend-profiles-page.tsx`) and server-update notice; mobile welcome "Self-hosted instance" (`self-hosting/ui/mobile-instance-selection.tsx`).
+Surfaces: web `/admin` (`self-hosting/ui/admin-page.tsx`) and `/auth/extension-pairing` (`self-hosting/ui/extension-pairing-page.tsx`); extension options `#instances` "Memex servers" (`self-hosting/ui/backend-profiles-page.tsx`) and server-update notice; mobile welcome "Self-hosted instance" (`self-hosting/ui/mobile-instance-selection.tsx`).
 Stability: unstable for performance presets and update overlay (`d46503bf1`, `52cf09eac` recent); stable for server profiles and pairing.
 
 ### Workflow: extension-add-self-hosted-server

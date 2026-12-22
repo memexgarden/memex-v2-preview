@@ -1,6 +1,6 @@
 // Shared editor typography and chat geometry are ported from T3 Code 7ddc81d6,
 // apps/web/src/index.css and ComposerPromptEditorTiptap.tsx; the parent owns its shell.
-// Copyright (c) 2026 T3 Tools Inc., MIT; see ../agent-chat/ui/t3code.LICENSE.
+// Copyright (c) 2026 T3 Tools Inc., MIT; see ../../ai-chat/ui/t3code.LICENSE.
 import { forwardRef, useContext, useEffect, useImperativeHandle } from "react";
 import type { Content } from "@tiptap/react";
 import { useLogic } from "@/features/core/logic/use-logic";

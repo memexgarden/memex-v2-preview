@@ -1,6 +1,6 @@
 // Static named imports, so the bundler can drop the rest of `@sentry/browser`
-// (Replay, Feedback) even when `sentry.ts` inlines its dynamic import of this
-// module into a single-chunk build.
+// (Replay, Feedback) even when `background-sentry-error-handling-service.ts`
+// inlines its dynamic import of this module into a single-chunk build.
 import {
   BrowserClient,
   defaultStackParser,

@@ -12,7 +12,7 @@ const CAPTURES_DIR = path.join(
   "../testing/captures",
 );
 // The Stripe-Version the product's Stripe service sends
-// (entitlements/services/index.ts, STRIPE_API_VERSION).
+// (entitlements/services/stripe-service.ts, STRIPE_API_VERSION).
 const PRODUCT_STRIPE_API_VERSION = "2026-06-24.dahlia";
 const REDACTED = "[REDACTED]";
 const PRIVATE_FIELD =

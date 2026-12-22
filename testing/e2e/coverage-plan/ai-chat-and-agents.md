@@ -85,7 +85,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 ### Workflow: ask-library-new-thread
 
 - Intent: ask a question about my library and get an answer in a new chat.
-- Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ui/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
+- Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
 - Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API with the real key from local env — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
 - Steps: switch to Ask, type a question naming a saved page's topic, Send, wait for the answer to finish (Stop button disappears).
 - Acceptance: user bubble with the exact prompt, assistant bubble with non-empty text, thread appears in "History"; persisted: new `content_entities` (`type='chatThread'`) + `chat_thread_messages` user row (prompt text) and assistant row, `ai_runtime_executions.status='completed'` for the run id. Reload → thread reopens with both messages.
@@ -103,7 +103,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Starting state: extension installed, signed in, provider connected; real public article open in a tab (not yet saved).
 - Steps: open sidebar, Ask, type "Summarise this page", Send.
 - Acceptance: page reference chip visible in the sent message; answer streams; persisted: page saved through `save-content-entity` (new `content_entities` row for the URL if it was unsaved), thread → page relationship in `content_entities_relationships`, `ai_runtime_executions.input` names that content id.
-- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference, `agent-chat/utils/get-youtube-transcript-sections.ts`), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `AgentChatBackgroundLogic`).
+- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference, `ai-chat/utils/get-youtube-transcript-sections.ts`), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `AgentChatBackgroundLogic`).
 - Layer: black-box E2E (extension). Reference resolution exactness (ASK-REF-PROC-01/02/03) → UI Logic integration (option C) when approved.
 - Real data needed: real article URL, real YouTube video with captions; live provider.
 - Blockers: headless extension harness; provider key; YouTube transcript fetch needs network.
@@ -309,7 +309,7 @@ Stability: unstable in details (connector modal rebuilt d4df64e01, phone sheet 7
 - Steps: open Ask, send → overlay appears; choose OpenRouter (or Claude), paste key, connect.
 - Acceptance: overlay closes, provider listed as connected in Settings; persisted `ai_runtime_connections` row (`provider`, `auth_mode='api_key'`, `status='connected'`, `credential_hint` set, `credential_ciphertext` not equal to the key; `GET /connections` never returns the raw key). OpenRouter goes to settings key instead (`saveOpenRouterApiKey`).
 - Cases: empty key (blocked, `logic.ts:185`); wrong key → visible error, no `connected` row; valid key; "Choose another AI provider" back navigation.
-- Layer: black-box E2E (web); credential encryption → backend entry test in provider-runtime (`security/encryption.ts`, `auth/api-key-credential.ts`).
+- Layer: black-box E2E (web); credential encryption → backend entry test in provider-runtime (`utils/encryption.ts`, `utils/api-key-credential.ts`).
 - Real data needed: real API key + real invalid-key response; network.
 - Blockers: key.
 - Priority: P0
@@ -317,11 +317,11 @@ Stability: unstable in details (connector modal rebuilt d4df64e01, phone sheet 7
 ### Workflow: connect-provider-with-subscription
 
 - Intent: use my Claude / ChatGPT subscription.
-- Entry point(s): overlay → provider → subscription → sign-in (`ai-runtime/ui/subscription-login.tsx`, "Claude authorization code" field; "<Provider> temporary login code"); `startSubscription` → ceremony stream → `submitSubscriptionCode`; cancel (`cancelSubscription`).
+- Entry point(s): overlay → provider → subscription → sign-in (`core/ui/subscription-login.tsx`, "Claude authorization code" field; "<Provider> temporary login code"); `startSubscription` → ceremony stream → `submitSubscriptionCode`; cancel (`cancelSubscription`).
 - Starting state: no connections.
 - Acceptance (automatable part): ceremony starts, login URL/temporary code shown, cancel returns to provider list and leaves no `connected` row. Completion (real OAuth at claude.ai / chatgpt.com) is not automatable.
-- Cases: start + cancel; wrong authorization code → error from runtime; login capacity reached (`auth/login-capacity.ts`) → visible message.
-- Layer: black-box E2E (web) up to the external login; completion → manual check by Oliver; login bridges (`auth/claude-login-bridge.ts`, `chatgpt-login-bridge.ts`) → provider adapter replay with real captured ceremony output.
+- Cases: start + cancel; wrong authorization code → error from runtime; login capacity reached (`utils/login-capacity.ts`) → visible message.
+- Layer: black-box E2E (web) up to the external login; completion → manual check by Oliver; login bridges (`claude-login-bridge.ts`, `chatgpt-login-bridge.ts`) → provider adapter replay with real captured ceremony output.
 - Real data needed: real ceremony output from the CLIs (captured once).
 - Blockers: OAuth needs a human and real accounts; CLIs must be installed in the namespace runtime.
 - Priority: P1
@@ -376,7 +376,7 @@ Stability: unstable (uncommitted work right now in `auth/subscription-*`, `execu
 ### Workflow: subscription-token-refresh-and-keep-alive
 
 - Intent (system): keep subscription logins alive and mark revoked ones.
-- Entry point(s): `auth/subscription-token-refresh.ts` (Claude token URL `https://platform.claude.com/v1/oauth/token`), `auth/subscription-keep-alive-logic.ts` (daily sweep, Claude + Codex only, refresh after 20 h), `claim_ai_runtime_subscription_refresh` single-flight lease.
+- Entry point(s): `auth/subscription-token-refresh.ts` (Claude token URL `https://platform.claude.com/v1/oauth/token`), `subscription-keep-alive-logic.ts` (daily sweep, Claude + Codex only, refresh after 20 h), `claim_ai_runtime_subscription_refresh` single-flight lease.
 - Acceptance: refresh writes a new credential version; two concurrent refreshes → one claims, the other waits/reuses (lease 5–300 s); revoked refresh token → `status='reauthentication_required'` and the app shows reconnect.
 - Layer: provider adapter replay (real redacted token responses incl. `invalid_grant`) + backend entry for the SQL claim on local Postgres.
 - Real data needed: real captured token-endpoint responses (redacted).
@@ -427,7 +427,7 @@ Stability: unstable (mobile keyboard/navigation-bar fixes 6dfcdf5a6, 63c9439a3, 
 ### Workflow: switch-ask-and-search
 
 - Intent: move between searching and asking from one box.
-- Entry point(s): "Search mode" / "Ask mode" toggle (`ui/ask-search-mode-switch.tsx:37`).
+- Entry point(s): "Search mode" / "Ask mode" toggle (`shared-composer/ask-search-mode-switch.tsx:37`).
 - Acceptance: mode switches; typed text carries over (confirm rule); route reflects mode after reload (`dashboard-route-layout.ts` `askSearchMode`).
 - Cases: keyboard toggle; mobile 390 px keeps top bar above keyboard (regression 6dfcdf5a6) — mobile E2E.
 - Layer: black-box E2E (web + mobile).

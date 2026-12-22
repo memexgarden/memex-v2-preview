@@ -233,7 +233,7 @@ Stability: stable for the desktop extension workflows below; the phone layout (`
 - Intent: every selection becomes a highlight automatically.
 - Entry point(s): ribbon "Auto-Highlighter" toggle + colour (`ui/sidebar/index.tsx:1215`), "Deactivate auto-highlighter".
 - Steps: enable → select text → highlight created without clicking; deactivate → selection shows the tooltip again.
-- Acceptance: visible highlight; selector row; setting state survives reload (`in-page-ui/storage/auto-mode.ts`).
+- Acceptance: visible highlight; selector row; setting state survives reload (`storage/auto-mode-storage.ts`).
 - Layer: black-box E2E (extension)
 - Priority: P2
 
@@ -517,7 +517,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 ### Workflow: connect-self-hosted-server
 
 - Intent: point the extension at another Memex server.
-- Entry point(s): `options.html#instances` "Memex servers" (`self-hosting/extension/backend-profiles-page.tsx`): "Self-hosted Memex address", "Add server", per-server "Sign in", "Check", "Remove"; action context menu "Memex server settings" (not drivable).
+- Entry point(s): `options.html#instances` "Memex servers" (`self-hosting/ui/backend-profiles-page.tsx`): "Self-hosted Memex address", "Add server", per-server "Sign in", "Check", "Remove"; action context menu "Memex server settings" (not drivable).
 - Starting state: extension built for the default profile; a second local namespace stack running.
 - Steps: add the second namespace's address → Check → Sign in → save a page.
 - Acceptance: server listed and active; the saved row lands in the second namespace's database, not the first; Remove returns to the default.

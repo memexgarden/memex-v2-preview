@@ -105,7 +105,7 @@ How a chunk's sheet is delivered depends on the `BUILD_TARGET`, mapped in
   shadow roots on a host page, where no link reaches them. The sheet goes
   through the shadow-root transform and is appended to the chunk's code as a
   registration (`Symbol.for('memex.uiChunkSheets')`).
-  `ui-theme/shadow-root-styles.ts` applies every registered sheet to every
+  `ui-theme/utils/shadow-root-styles.ts` applies every registered sheet to every
   styled shadow root and document, including roots created before a lazy chunk
   loaded. The build must contain `shadow-root-styles.ts` for the sheets to be
   embedded.

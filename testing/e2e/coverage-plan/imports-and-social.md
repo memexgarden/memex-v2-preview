@@ -73,7 +73,7 @@ lazy loading; no behaviour churn).
 - Steps: drop file → wait for books list "Parsed Kindle books" → optionally search "Search books and highlights" → "Save with Memex".
 - Acceptance: visible: the overlay lists each book with its clipping count; after save the dashboard shows the book cards with their highlights as annotations; books without ISBN produce the yellow notice "Skipped because this book is missing ISBN metadata." Persisted: new `content_entities` rows `type='book'` with `source_identity='isbn'` and `isbn_13` from Open Library, linked through `user_content_entities` to the user; highlight/note annotations linked to each book (`content_entities_relationships` / `user_content_entity_references`), all created after the drop (before/after count).
 - Cases: main path + reload (books stay); a book whose title/author Open Library cannot match → skipped with the yellow notice and not persisted; re-import of the same file → no duplicate books (dedupe by ISBN); file named without "clippings" → no overlay; empty or non-Kindle `.txt` named `clippings.txt` → parse error state, nothing saved; offline during save → error shown on the book rows ("kindleImportSaveState: error"), recovery after going online and saving again.
-- Layer: black-box E2E (web). Parser edge cases (page vs location, multi-language "Added on" dates, bookmarks without text) → unit tests on `kindle-clippings/index.ts` with real clipping lines.
+- Layer: black-box E2E (web). Parser edge cases (page vs location, multi-language "Added on" dates, bookmarks without text) → unit tests on `kindle-clippings/utils/kindle-clippings.ts` with real clipping lines.
 - Real data needed: a real `My Clippings.txt` from a Kindle (non-political books, ideally public-domain titles with Open Library ISBNs). Network to openlibrary.org (`server/src/features/books/services/google-books-service.ts`), no key, no credits.
 - Blockers: confirm the `@e2e-dev/web` engine can dispatch a file drop (DataTransfer) on the dashboard; real clippings file from Oliver (open question 4).
 - Priority: P1
@@ -168,7 +168,7 @@ Saving a single Substack article by URL belongs to the add-content area.
 
 ## obsidian (client/src/features/obsidian) + Obsidian touchpoint (client/touchpoints/obsidian)
 
-Surfaces: web/extension search result cards → action menu "Copy" and "Edit copy template" (`search/ui/result-cards/index.tsx:2858`) → `ResultTemplateEditor` dialog ("Embed card" / "Custom Markdown", "Markdown result template", "Insert {{…}}", "Save template", "Cancel"); Obsidian Desktop plugin: commands "Toggle Memex Sidebar", "Login with Memex", "Paste Memex Callback URL", "Run Memex Pull Import" (`touchpoints/obsidian/main.tsx:717-741`), `obsidian://memex-auth` callback, sidebar iframe of `/dashboard?host=obsidian` (`obsidian/hosted-dashboard.ts`, `sidebar-iframe-bridge.ts`), `memex` code-block result cards, pull-import rules (content types → vault folder, templates under `Memex Plugin/Templates`).
+Surfaces: web/extension search result cards → action menu "Copy" and "Edit copy template" (`search/ui/result-cards/index.tsx:2858`) → `ResultTemplateEditor` dialog ("Embed card" / "Custom Markdown", "Markdown result template", "Insert {{…}}", "Save template", "Cancel"); Obsidian Desktop plugin: commands "Toggle Memex Sidebar", "Login with Memex", "Paste Memex Callback URL", "Run Memex Pull Import" (`touchpoints/obsidian/main.tsx:717-741`), `obsidian://memex-auth` callback, sidebar iframe of `/dashboard?host=obsidian` (`obsidian/utils/hosted-dashboard.ts`, `sidebar-iframe-bridge.ts`), `memex` code-block result cards, pull-import rules (content types → vault folder, templates under `Memex Plugin/Templates`).
 Stability: stable (last changes: token callback hardening, object storage move).
 
 ### Workflow: edit-copy-template
@@ -210,7 +210,7 @@ Stability: not-applicable (internal helper; behaviour shows through the profile 
 
 ## twitter (client/src/features/twitter)
 
-Surfaces: extension content script on `x.com` / `twitter.com` (`twitter/content-script/index.ts`): **no injected button**; it listens to X's own controls `[data-testid=like|bookmark|retweet|retweetConfirm|repostDropdownRepostBtn]` and saves the post with a special tag (Liked / Bookmarked / Retweeted) through `pageInteractions.saveTweetFromFeed` (`PageInteractionsBackgroundLogic`); shows the Memex save notification ("Error saving tweet (like): …" on failure); a network bridge collects tweet metadata from X's own responses (`content-script/network-bridge.ts`). Settings → Integrations → "X Integration" (`id="settings-x"`): switch "Toggle X Integration", per-type rows "Toggle Liked/Retweeted/Bookmarked" (`X_IN_FEED_SAVE_TYPES`), people rows (followers/following, behind X sync's flag), "Full sync + 50% cheaper" with own-key fields (API key, API key secret, access token, access token secret; saved on blur; "Delete credentials"). Timeline scroll anchor util keeps position in the in-page sidebar.
+Surfaces: extension content script on `x.com` / `twitter.com` (`twitter/content-script/index.ts`): **no injected button**; it listens to X's own controls `[data-testid=like|bookmark|retweet|retweetConfirm|repostDropdownRepostBtn]` and saves the post with a special tag (Liked / Bookmarked / Retweeted) through `pageInteractions.saveTweetFromFeed` (`PageInteractionsBackgroundLogic`); shows the Memex save notification ("Error saving tweet (like): …" on failure); a network bridge collects tweet metadata from X's own responses (`utils/network-bridge.ts`). Settings → Integrations → "X Integration" (`id="settings-x"`): switch "Toggle X Integration", per-type rows "Toggle Liked/Retweeted/Bookmarked" (`X_IN_FEED_SAVE_TYPES`), people rows (followers/following, behind X sync's flag), "Full sync + 50% cheaper" with own-key fields (API key, API key secret, access token, access token secret; saved on blur; "Delete credentials"). Timeline scroll anchor util keeps position in the in-page sidebar.
 Stability: stable client; X's DOM `data-testid`s change without notice.
 
 ### Workflow: x-integration-save-types-setting
@@ -420,7 +420,7 @@ Stability: stable (no behaviour changes in recent history).
 
 - Intent: user sees that a migration is running and can dismiss it.
 - Starting state: fixture inserts a `user_data_migration_runs` row with status `running` for the user (prerequisite).
-- Acceptance: banner visible; "Dismiss" hides it and it stays hidden after reload (stored in `user-data-migration/local-storage.ts`, browser storage); status `completed` → no banner.
+- Acceptance: banner visible; "Dismiss" hides it and it stays hidden after reload (stored in `utils/local-storage.ts`, browser storage); status `completed` → no banner.
 - Layer: black-box E2E (web). Localhost black-box: yes.
 - Priority: P2
 
