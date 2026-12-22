@@ -9,7 +9,11 @@ const NATIVE_TO_OTA_PAIR = [
   ["mobile-native-android", "mobile-ota-android"],
 ];
 
-export function planRelease({ currentHashes, ledger = {} }) {
+/**
+ * A rehearsal schedules every target, each on its own, so every release job
+ * runs up to its publish step.
+ */
+export function planRelease({ currentHashes, ledger = {}, rehearsal = false }) {
   if (!currentHashes || typeof currentHashes !== "object") {
     throw new Error("currentHashes must be an object mapping targetId to hash");
   }
@@ -24,7 +28,7 @@ export function planRelease({ currentHashes, ledger = {} }) {
       );
     }
     const liveHash = ledger?.[targetId]?.hash ?? null;
-    if (liveHash !== nextHash) {
+    if (rehearsal || liveHash !== nextHash) {
       scheduled[targetId] = nextHash;
     }
   }
@@ -33,7 +37,7 @@ export function planRelease({ currentHashes, ledger = {} }) {
   // update target; otherwise the next merge would publish the same bundle.
   const bundledUpdates = {};
   for (const [nativeTarget, otaTarget] of NATIVE_TO_OTA_PAIR) {
-    if (!(nativeTarget in scheduled)) continue;
+    if (rehearsal || !(nativeTarget in scheduled)) continue;
     if (otaTarget in scheduled) {
       delete scheduled[otaTarget];
       dropped.push({
@@ -105,11 +109,13 @@ function parseCliArgs(argv) {
       parsed.ledgerFile = argv[++index] ?? null;
     } else if (arg === "--ledger") {
       parsed.ledgerJson = argv[++index] ?? null;
+    } else if (arg === "--rehearsal") {
+      parsed.rehearsal = true;
     } else if (arg === "--github-output") {
       parsed.githubOutput = argv[++index] ?? null;
     } else if (arg === "--help" || arg === "-h") {
       console.error(
-        "Usage: node scripts/deploy/release/plan.mjs --hashes-file <path> --ledger-file <path> [--github-output <path>]",
+        "Usage: node scripts/deploy/release/plan.mjs --hashes-file <path> --ledger-file <path> [--rehearsal] [--github-output <path>]",
       );
       process.exit(0);
     } else {
@@ -138,7 +144,11 @@ if (isMain) {
 
   const currentHashes = JSON.parse(hashesRaw);
   const ledger = JSON.parse(ledgerRaw);
-  const plan = planRelease({ currentHashes, ledger });
+  const plan = planRelease({
+    currentHashes,
+    ledger,
+    rehearsal: args.rehearsal === true,
+  });
 
   if (args.githubOutput) {
     const lines = formatGithubOutputs({ plan, currentHashes });

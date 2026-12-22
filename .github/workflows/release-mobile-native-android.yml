@@ -11,6 +11,10 @@ on:
         description: "JSON object {targetId: hash} of native mobile targets to ship"
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -201,7 +205,21 @@ jobs:
           bundler-cache: true
           working-directory: client/touchpoints/mobile
 
+      - name: Check Google Play access
+        if: ${{ inputs.rehearsal }}
+        working-directory: client/touchpoints/mobile
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_CHANGELOG: "1"
+        run: |
+          sa="$RUNNER_TEMP/google-play-service-account.json"
+          trap 'rm -f "$sa"' EXIT
+          printf '%s' "$GOOGLE_SERVICE_ACCOUNT_JSON" > "$sa" && chmod 600 "$sa"
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH="$sa" bundle exec fastlane android check_access
+
       - name: Upload AAB and submit to Google Play production track
+        if: ${{ !inputs.rehearsal }}
         working-directory: client/touchpoints/mobile
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
@@ -215,13 +233,14 @@ jobs:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH="$sa" bundle exec fastlane android release
 
       - name: Record shipped Android target in release ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/deploy/release/ledger.mjs record --target "$TARGET_ID" --hash "$TARGET_HASH" --sha "$TARGET_SHA"
 
       - name: Record the bundle for over-the-air updates
-        if: ${{ fromJSON(inputs.targets)['mobile-ota-android'] != null }}
+        if: ${{ !inputs.rehearsal && fromJSON(inputs.targets)['mobile-ota-android'] != null }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

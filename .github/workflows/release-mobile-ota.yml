@@ -11,6 +11,10 @@ on:
         description: JSON object mapping scheduled mobile OTA target IDs to hashes
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -161,7 +165,23 @@ jobs:
             echo "cert_created=${cert_created}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check Expo access and update signing
+        if: ${{ inputs.rehearsal }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PRIVATE_KEY_PATH: ${{ steps.signing.outputs.private_key_path }}
+        run: |
+          eas whoami
+          key=$(openssl pkey -in "$PRIVATE_KEY_PATH" -pubout)
+          cert=$(openssl x509 -in client/touchpoints/mobile/certs/certificate.pem -pubkey -noout)
+          if [ "$key" != "$cert" ]; then
+            echo "::error::The update signing key does not match its certificate"
+            exit 1
+          fi
+          echo "Update signing key matches its certificate"
+
       - name: Publish EAS update (${{ matrix.platform }})
+        if: ${{ !inputs.rehearsal }}
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_MOBILE_APP_PLATFORM: ${{ matrix.platform }}
@@ -181,6 +201,7 @@ jobs:
             --non-interactive
 
       - name: Record shipped target in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}

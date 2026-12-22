@@ -9,6 +9,10 @@ on:
       targets:
         type: string
         required: true
+      rehearsal:
+        description: Run every step up to the publish, then stop without releasing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,11 +116,18 @@ jobs:
           EOF
 
       - name: Publish memex-sdk to npm with trusted publishing
+        env:
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
           unset NPM_TOKEN NODE_AUTH_TOKEN
-          npm publish dist/client/sdk --access public --provenance
+          if [ "$REHEARSAL" = "true" ]; then
+            npm publish dist/client/sdk --access public --dry-run
+          else
+            npm publish dist/client/sdk --access public --provenance
+          fi
 
       - name: Record SDK release in ledger
+        if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

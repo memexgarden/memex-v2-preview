@@ -13,6 +13,7 @@ import {
   buildSetDeployPercentageRequest,
   buildTokenRequest,
   buildUploadRequest,
+  checkAccess,
   parseCliArgs,
   resolveConfig,
   validateDeployPercentage,
@@ -29,6 +30,7 @@ const BASE_ENV = {
 test("parseCliArgs reads flags and env defaults", () => {
   assert.deepEqual(parseCliArgs([], {}), {
     publish: false,
+    checkAccess: false,
     skipBuild: false,
     zipPath: null,
     deployPercentage: null,
@@ -42,6 +44,7 @@ test("parseCliArgs reads flags and env defaults", () => {
     ),
     {
       publish: true,
+      checkAccess: false,
       skipBuild: true,
       zipPath: "custom.zip",
       deployPercentage: "25",
@@ -49,6 +52,7 @@ test("parseCliArgs reads flags and env defaults", () => {
     },
   );
 
+  assert.equal(parseCliArgs(["--check-access"], {}).checkAccess, true);
   assert.equal(
     parseCliArgs(["--no-publish"], { CHROME_WEB_STORE_PUBLISH: "true" }).publish,
     false,
@@ -308,5 +312,37 @@ test("waitForAsyncUpload polls v2 fetchStatus without network until terminal sta
         sleep: async () => {},
       }),
     /Chrome Web Store async upload failed/,
+  );
+});
+
+test("checkAccess signs in and reads the item status without uploading", async () => {
+  const calls = [];
+  const fakeFetch = async (url, options) => {
+    calls.push({ url, method: options.method });
+    const body = url === TOKEN_URL
+      ? { access_token: "tok" }
+      : { itemId: "ext-1" };
+    return {
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      text: async () => JSON.stringify(body),
+    };
+  };
+  const config = resolveConfig({
+    ...BASE_ENV,
+    CHROME_WEB_STORE_PUBLISHER_ID: "pub-1",
+  });
+
+  const status = await checkAccess(config, fakeFetch);
+
+  assert.deepEqual(status, { itemId: "ext-1" });
+  assert.deepEqual(calls, [
+    { url: TOKEN_URL, method: "POST" },
+    { url: `${API_ROOT}/${config.itemName}:fetchStatus`, method: "GET" },
+  ]);
+  await assert.rejects(
+    () => checkAccess(resolveConfig(BASE_ENV), fakeFetch),
+    /needs Chrome Web Store API v2/,
   );
 });

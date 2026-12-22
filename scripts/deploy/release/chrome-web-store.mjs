@@ -37,6 +37,7 @@ function readFlagValue(args, index, flagName) {
 export function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
   const parsed = {
     publish: env.CHROME_WEB_STORE_PUBLISH === "true",
+    checkAccess: false,
     skipBuild: false,
     zipPath: null,
     deployPercentage: env.CHROME_WEB_STORE_DEPLOY_PERCENTAGE ?? null,
@@ -58,6 +59,11 @@ export function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
 
     if (arg === "--no-publish") {
       parsed.publish = false;
+      continue;
+    }
+
+    if (arg === "--check-access") {
+      parsed.checkAccess = true;
       continue;
     }
 
@@ -102,6 +108,7 @@ Optional environment variables:
 Options:
   --publish                    Submit the uploaded package for review.
   --no-publish                 Upload only. Default unless CHROME_WEB_STORE_PUBLISH=true.
+  --check-access               Sign in and read the item's status, then stop without uploading.
   --skip-build                 Upload an existing zip instead of running pnpm run package:ext.
   --zip <path>                 Path to the packaged extension zip (defaults to dist/release/extension/extension-production.zip).
   --deploy-percentage <1-100>  Optional staged rollout percentage after publish.
@@ -483,6 +490,27 @@ export async function setDeployPercentage(params, fetchImpl = fetch) {
   return requestJson(url, options, fetchImpl);
 }
 
+export async function checkAccess(config, fetchImpl = fetch) {
+  if (config.apiVersion !== "v2") {
+    throw new Error("--check-access needs Chrome Web Store API v2");
+  }
+  const accessToken = await getAccessToken(
+    {
+      clientId: config.clientId,
+      clientSecret: config.clientSecret,
+      refreshToken: config.refreshToken,
+    },
+    fetchImpl,
+  );
+  const { url, options } = buildFetchStatusRequest({
+    accessToken,
+    itemName: config.itemName,
+  });
+  const status = await requestJson(url, options, fetchImpl);
+  console.log(`Chrome Web Store access confirmed: ${JSON.stringify(status)}`);
+  return status;
+}
+
 async function main() {
   const args = parseCliArgs();
   if (args.help) {
@@ -495,6 +523,11 @@ async function main() {
   const config = resolveConfig(process.env);
   if (args.deployPercentage != null && args.deployPercentage !== "") {
     validateDeployPercentage(args.deployPercentage);
+  }
+
+  if (args.checkAccess) {
+    await checkAccess(config);
+    return;
   }
 
   const zipPath = args.skipBuild
