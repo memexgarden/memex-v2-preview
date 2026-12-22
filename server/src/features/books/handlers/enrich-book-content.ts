@@ -17,7 +17,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { BooksLogic } from "../logic/books-logic";
 
 type EnrichBookContentInput = {
   entity_id?: string;
@@ -196,9 +195,10 @@ export async function enrichBookContent(
   let bookEnrichmentError: unknown;
   if (!hasFetchedKindleBookMetadata(metadata)) {
     try {
-      patch = await new BooksLogic({ books: deps.services.books }).enrichBook(
-        metadata,
-      );
+      patch = await deps.bookEnrichmentWorkflow.enrichBook({
+        entity: metadata,
+        services: deps.services,
+      });
     } catch (error) {
       bookEnrichmentError = error;
       if (!initialStoredCoverUrl) {

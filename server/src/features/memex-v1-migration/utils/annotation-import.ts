@@ -4,7 +4,6 @@ import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { toCommonJson } from "../../core/utils/to-common-json";
-import { uploadImage } from "../../images/handlers/upload-image";
 import { removeUnavailableAnnotationImageReferences } from "./annotation-images";
 import {
   MEMEX_V1_FIREBASE_PROJECT_ID,
@@ -195,7 +194,7 @@ export async function persistAnnotations(
           asset.contentType === "image/svg+xml"
             ? await convertSvgAnnotationImageToWebp(asset)
             : asset;
-        await uploadImage(
+        await deps.uploadImageWorkflow(
           {
             id: item.image.id,
             bytesBase64: Buffer.from(uploadAsset.bytes).toString("base64"),

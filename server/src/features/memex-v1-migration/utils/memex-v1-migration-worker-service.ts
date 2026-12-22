@@ -11,10 +11,8 @@ import { createObjectStorageService } from "../../core/live/object-storage";
 import { createConfiguredBackendStorage as createBackendStorage } from "../../core/live/setup-storage";
 import { createBackendWorkflows } from "../../core/live/workflows";
 import { getEnv } from "../../core/utils/env";
-import {
-  BackendSentryService,
-  type BackendSentryServiceInterface,
-} from "../../error-handling/services/backend-sentry-service";
+import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";
+import type { BackendSentryServiceInterface } from "../../error-handling/types";
 import { MemexV1MigrationProgressStorage } from "../storage/memex-v1-migration-progress-storage";
 import { persistAnnotations } from "./annotation-import";
 import { stageContentRequests } from "./content-import";
