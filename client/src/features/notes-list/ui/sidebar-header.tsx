@@ -52,7 +52,7 @@ export function NotesSidebarHeader(props: {
           <>
             <h3
               data-feature-part="SidebarHeaderTitle"
-              className="min-w-0 m-0 overflow-hidden text-ellipsis text-base font-bold"
+              className="min-w-0 m-0 overflow-hidden text-ellipsis pl-3 text-base font-bold"
             >
               Notes
             </h3>
