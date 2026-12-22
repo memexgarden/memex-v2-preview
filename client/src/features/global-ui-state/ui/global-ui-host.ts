@@ -52,15 +52,19 @@ export type GlobalUIHost = {
   saveCurrentPage: HostLogic["saveCurrentPage"];
   showOutOfCreditsOverlay: HostLogic["showOutOfCreditsOverlay"];
   getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
+  refreshGlobalState: HostLogic["refreshGlobalState"];
+  setUserState: HostLogic["setUserState"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
 export type GlobalUILinks = {
   addContentEntitiesToCache: GlobalUIContentCacheController["addContentEntitiesToCache"];
+  applyCurrentUserPublicProfile: GlobalUIPublicProfilesController["applyCurrentUserPublicProfile"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   persistSaveContentBulkImportProgressCache: GlobalUIBulkImportCacheController["persistSaveContentBulkImportProgressCache"];
+  setCurrentUserPublicProfileHydratedUserId: GlobalUIPublicProfilesController["setCurrentUserPublicProfileHydratedUserId"];
   setSaveContentBulkImportPollState: GlobalUIBulkImportProgressController["setSaveContentBulkImportPollState"];
   showFullScreenOverlay: GlobalUIOverlayController["showFullScreenOverlay"];
   stopSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["stopSaveContentBulkImportPolling"];

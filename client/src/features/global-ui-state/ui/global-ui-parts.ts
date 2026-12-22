@@ -8,6 +8,7 @@ import { GlobalUIContentChangesController } from "./global-ui-content-changes-co
 import { GlobalUIContentProcessingController } from "./global-ui-content-processing-controller";
 import { GlobalUIPublicProfilesController } from "./global-ui-public-profiles-controller";
 import { GlobalUIPageSaveController } from "./global-ui-page-save-controller";
+import { GlobalUICurrentUserLoadController } from "./global-ui-current-user-load-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -20,6 +21,7 @@ export type GlobalUIParts = {
   contentProcessing: GlobalUIContentProcessingController;
   publicProfiles: GlobalUIPublicProfilesController;
   pageSave: GlobalUIPageSaveController;
+  currentUserLoad: GlobalUICurrentUserLoadController;
 };
 
 /**
@@ -31,6 +33,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
   const links: GlobalUILinks = {
     addContentEntitiesToCache: (...args) =>
       parts.contentCache.addContentEntitiesToCache(...args),
+    applyCurrentUserPublicProfile: (...args) =>
+      parts.publicProfiles.applyCurrentUserPublicProfile(...args),
     applySaveContentBulkImportProgressItems: (...args) =>
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     cachePublicUserProfiles: (...args) =>
@@ -39,6 +43,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.ensureSaveContentBulkImportPolling(...args),
     persistSaveContentBulkImportProgressCache: (...args) =>
       parts.bulkImportCache.persistSaveContentBulkImportProgressCache(...args),
+    setCurrentUserPublicProfileHydratedUserId: (...args) =>
+      parts.publicProfiles.setCurrentUserPublicProfileHydratedUserId(...args),
     setSaveContentBulkImportPollState: (...args) =>
       parts.bulkImport.setSaveContentBulkImportPollState(...args),
     showFullScreenOverlay: (...args) =>
@@ -61,6 +67,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     contentProcessing: new GlobalUIContentProcessingController(deps),
     publicProfiles: new GlobalUIPublicProfilesController(deps),
     pageSave: new GlobalUIPageSaveController(deps),
+    currentUserLoad: new GlobalUICurrentUserLoadController(deps),
   };
   return parts;
 }

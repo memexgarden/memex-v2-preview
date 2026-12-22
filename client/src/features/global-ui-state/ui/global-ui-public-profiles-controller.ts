@@ -25,7 +25,7 @@ export class GlobalUIPublicProfilesController {
     return this.deps.getSignal();
   }
 
-  currentUserPublicProfileHydratedUserId: string | null = null;
+  private currentUserPublicProfileHydratedUserId: string | null = null;
   private currentUserPublicProfileHydration: {
     userId: string;
     promise: Promise<PublicUserProfile | null>;
@@ -111,6 +111,11 @@ export class GlobalUIPublicProfilesController {
     string,
     Promise<Record<string, PublicUserProfile>>
   >();
+
+  /** Records the user whose public profile the boot bundle hydrated. */
+  setCurrentUserPublicProfileHydratedUserId(userId: string): void {
+    this.currentUserPublicProfileHydratedUserId = userId;
+  }
 
   hydrateCurrentUserPublicProfile = async (options?: {
     force?: boolean;
