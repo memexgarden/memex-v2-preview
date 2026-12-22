@@ -1,3 +1,4 @@
+import type { ViewExpression } from "@app/common/features/views/types";
 import type { SearchResultEntity } from "../../types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { SearchContentMeta } from "@app/common/features/cloud-functions/services/types";
@@ -397,3 +398,38 @@ export type SearchLogicProps = Omit<
   keyof SearchLogicIdentityDependencies
 > &
   SearchLogicRenderInputs;
+
+/** The request of one streamed search. */
+export type StreamedSearchRequest = {
+  query?: string;
+  libraryBrowseCursor?: string;
+  siteDomains?: string[];
+  searchSessionId?: string;
+  reuseSearchSession?: boolean;
+  debugSearchRetrieval?: boolean;
+  enableRerank?: boolean;
+  rerankWindow?: number;
+  tag_ids?: string[];
+  contentTypes?: ContentType[];
+  namedEntityIds?: string[];
+  contentEntityIds?: string[];
+  viewIds?: string[];
+  scopeExpression?: ViewExpression;
+  includeUserLibrary?: boolean;
+  searchMode?: SearchLogicState["searchMode"];
+  sortBy?: "date-asc" | "date-desc";
+  timeRange?: { start?: number; end?: number };
+  relevanceThreshold?: number;
+  includeChunkContext?: boolean;
+  offset: number;
+  limit: number;
+};
+
+/** How a streamed search applies its results. */
+export type StreamedSearchOptions = {
+  query: string;
+  searchId: number;
+  mode: "replace" | "append";
+  persistForBoot?: boolean;
+  performanceRequestId?: string | null;
+};

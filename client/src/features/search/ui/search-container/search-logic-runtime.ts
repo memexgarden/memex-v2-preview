@@ -4,6 +4,7 @@ import type { SearchStreamEvent } from "@app/common/features/cloud-functions/ser
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  libraryBrowseCursor: string | undefined;
   pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
   latestFilterSidebarSearchRequestId: number;
   hasPendingLoadMoreRequest: boolean;
@@ -47,6 +48,7 @@ export function createSearchLogicRuntime(
   signal: AbortSignal,
 ): SearchLogicRuntime {
   return {
+    libraryBrowseCursor: undefined,
     pendingTimeRangeSearchTimeout: null,
     latestFilterSidebarSearchRequestId: 0,
     hasPendingLoadMoreRequest: false,
