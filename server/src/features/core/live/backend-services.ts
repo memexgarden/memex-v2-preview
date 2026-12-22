@@ -80,7 +80,7 @@ import { SocialContentProviderService } from "../../social-content/services/soci
 import { wrapLinkedInService } from "../../social-content/utils/linkedin";
 import { getEnv, isEmulator, isTestMode, requireEnv } from "../utils/env";
 import { memoizeAsyncFactory, memoizeSyncFactory } from "../utils/lazy";
-import type { BackendServicesModules } from "../services/types";
+import type { BackendServicesModules } from "../types";
 import type { BackendDatabaseClient } from "../database/database";
 import { CryptoService } from "@app/common/services/crypto";
 import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";

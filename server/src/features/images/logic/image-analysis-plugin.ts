@@ -4,7 +4,7 @@ import {
   getPublicAssetUrl,
   type ImageRenderProfileId,
 } from "~/features/core/utils/image-url";
-import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendServicesModules } from "../../core/types";
 import type { ImagesStorageInterface } from "../storage/images-storage";
 import type { ImagesFetchAttempt } from "../services/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";

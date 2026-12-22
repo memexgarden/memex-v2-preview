@@ -4,7 +4,7 @@ import {
   extractTwitterProfileFtsText,
   extractTwitterProfileImageDescriptions,
 } from "../../search/extractors/types/twitter-profile";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 import type {
   AutoTagContentContext,
   AutoTaggingContentEntityRow,

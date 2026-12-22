@@ -5,8 +5,10 @@ import type {
   OpenRouterCredentialStatus,
 } from "@app/common/features/entitlements/ai-billing";
 import { requireProviderRuntimeService } from "@app/common/features/ai-runtime/provider-runtime-service";
-import type { BackendServicesModules } from "../../core/services/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type {
+  BackendServicesModules,
+  BackendStorageModules,
+} from "../../core/types";
 import { balanceFromRow } from "../utils/storage-results";
 import { AiProviderGatewayError } from "../utils/provider-gateway-contract";
 import { sanitizeUserSettingsForProfileCache } from "@app/common/features/users/settings-storage";

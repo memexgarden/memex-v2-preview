@@ -2,7 +2,7 @@ import { CONTENT_SAVE_USAGE_LIST_PRICE_MICROS_BY_CONTENT_TYPE } from "@app/commo
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 
 export { SaveInsufficientCreditsError };
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 const ENTITLEMENTS_UNAVAILABLE_ERROR =

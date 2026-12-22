@@ -8,8 +8,10 @@ import {
 import { DEFAULT_SPACE_BETWEEN } from "@app/common/utils/item-ordering";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
-import { BackendStorageModules } from "../../core/storage/types";
-import { BackendServicesModules } from "../../core/services/types";
+import {
+  BackendStorageModules,
+  BackendServicesModules,
+} from "../../core/types";
 import type { User } from "@supabase/supabase-js";
 import { getPublicAssetUrl } from "~/features/core/utils/image-url";
 import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";

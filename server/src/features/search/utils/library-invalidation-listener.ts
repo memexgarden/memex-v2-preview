@@ -2,7 +2,7 @@ import type {
   LibraryInvalidationServiceInterface,
   LibraryInvalidationSession,
 } from "../services/types";
-import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendServicesModules } from "../../core/types";
 import type { SearchStorage } from "../storage/search-storage";
 
 type LibraryInvalidation =

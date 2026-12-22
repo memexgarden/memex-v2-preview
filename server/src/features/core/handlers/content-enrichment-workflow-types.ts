@@ -3,7 +3,7 @@ import type { EnrichLinkedInContentInput } from "../../linkedIn/logic/linkedin-p
 import type { EnrichLinkedInProfileContentInput } from "../../linkedIn/logic/linkedin-profile-enrichment-logic";
 import type { EnrichYoutubeContentInput } from "~/features/youtube/types";
 import type { TranscriptionWorkflow } from "../../transcription/types";
-import type { BackendServicesModules } from "../services/types";
+import type { BackendServicesModules } from "../types";
 import type { ContentEntityRow } from "../utils/content-entity";
 import type { EnrichContentResult } from "../utils/deferred-enrichment";
 import type { FunctionHandlerDeps } from "./types";

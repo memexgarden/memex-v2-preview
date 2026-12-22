@@ -1,4 +1,4 @@
-import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendServicesModules } from "../../core/types";
 import { getErrorMessage } from "../../core/utils/error-message";
 import type { NamedEntityIndexingStorageInterface } from "../storage/named-entity-indexing-storage";
 import type { ExtractedMention } from "../types";

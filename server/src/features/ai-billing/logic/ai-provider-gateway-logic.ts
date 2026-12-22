@@ -1,6 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendServicesModules } from "../../core/services/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type {
+  BackendServicesModules,
+  BackendStorageModules,
+} from "../../core/types";
 import {
   AiProviderGatewayError,
   CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,

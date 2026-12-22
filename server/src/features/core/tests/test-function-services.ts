@@ -1,5 +1,5 @@
 import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
-import type { BackendServicesModules } from "../services/types";
+import type { BackendServicesModules } from "../types";
 import type { BackendDatabaseClient } from "../database/database";
 import type {
   OpenRouterChatOptions,

@@ -9,7 +9,7 @@ import {
   selectPreferredLocalizedTranscriptValue,
 } from "@app/common/features/youtube/utils/localized-metadata";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/utils";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 import type { ContentSummaryWorkflow } from "../../core/handlers/content-enrichment-workflow-types";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
 

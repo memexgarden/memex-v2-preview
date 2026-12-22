@@ -7,7 +7,7 @@ import {
 } from "@app/common/features/ai-runtime/model-selection";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/providers";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendServicesModules } from "../../core/types";
 import { drainAiExecutionStream } from "@app/common/features/ai-runtime/provider-runtime-service";
 import type {
   ProviderRuntimeTaskInput,

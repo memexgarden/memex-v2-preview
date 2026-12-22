@@ -1,8 +1,10 @@
 import type { DeleteUserAccountOutput } from "../handlers/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendStorageModules } from "~/features/core/storage/types";
-import type { BackendServicesModules } from "~/features/core/services/types";
+import type {
+  BackendStorageModules,
+  BackendServicesModules,
+} from "~/features/core/types";
 import type { UserDeletionSearchIndex } from "../types";
 
 function getStoredStripeSubscriptionId(

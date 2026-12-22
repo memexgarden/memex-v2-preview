@@ -10,7 +10,7 @@ import { maskElevenLabsApiKey } from "@app/common/features/transcription/elevenl
 import { ElevenLabsCredentialStorage } from "../../transcription/storage/eleven-labs-credential-storage";
 import { AIModelCatalogStorage } from "../../ai-model-catalog/storage/ai-model-catalog-storage";
 import type { BackendDatabaseClient } from "../database/database";
-import type { BackendStorageModules } from "../storage/types";
+import type { BackendStorageModules } from "../types";
 import { UsersStorage } from "@app/common/features/users/storage";
 import { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage";
 import { BlogStorage } from "@app/common/features/blog/storage";

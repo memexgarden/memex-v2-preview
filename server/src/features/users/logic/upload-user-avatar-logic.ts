@@ -4,7 +4,7 @@ import type {
   UploadUserAvatarOutput,
 } from "@app/common/features/users/cloud-functions/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendStorageModules } from "~/features/core/storage/types";
+import type { BackendStorageModules } from "~/features/core/types";
 
 const ALLOWED_AVATAR_MIME_TYPES = new Set([
   "image/png",

@@ -11,7 +11,7 @@ import type {
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 
 export type GetContentDependencies = {
   storage: {

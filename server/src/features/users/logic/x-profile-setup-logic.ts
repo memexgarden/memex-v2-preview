@@ -5,8 +5,10 @@ import type {
   UserTwitterProfileMetadata,
 } from "@app/common/features/users/types";
 import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import type { BackendServicesModules } from "../../core/services/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type {
+  BackendServicesModules,
+  BackendStorageModules,
+} from "../../core/types";
 import type {
   SyncXProfileInput,
   SyncXProfileOutput,

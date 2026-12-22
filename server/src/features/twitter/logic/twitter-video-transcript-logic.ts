@@ -10,7 +10,7 @@ import type {
   BackendLogicProps,
   SharingRuntimeWorkflow,
 } from "../../core/handlers/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import {
   mapTranscriptSegments,

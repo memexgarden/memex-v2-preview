@@ -1,6 +1,8 @@
 import type { ContentBillingWorkflow } from "../../entitlements/types";
-import type { BackendServicesModules } from "../../core/services/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type {
+  BackendServicesModules,
+  BackendStorageModules,
+} from "../../core/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { MediaTranscriptionResponse } from "../types";
 import type {

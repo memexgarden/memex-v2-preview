@@ -12,7 +12,7 @@ import type {
 } from "../../search/utils/qdrant-view-keywords";
 import type { SearchL1Cache } from "../../search/utils/search-l1-cache";
 import type { BackendDatabaseClient } from "../database/database";
-import type { BackendStorageModules } from "../storage/types";
+import type { BackendStorageModules } from "../types";
 import type { FunctionHandlerDeps } from "./types";
 
 export type SearchContentIndexingOperation<

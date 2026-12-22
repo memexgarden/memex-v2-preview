@@ -27,8 +27,7 @@ import type {
 import type { YoutubeTranscriptWorkflow } from "./youtube-workflow-types";
 export type { YoutubeTranscriptWorkflow } from "./youtube-workflow-types";
 import type { UsersWorkflow } from "../../users/types";
-import type { BackendServicesModules } from "../services/types";
-import type { BackendStorageModules } from "../storage/types";
+import type { BackendServicesModules, BackendStorageModules } from "../types";
 import type { BackendDatabaseClient } from "../database/database";
 import type {
   AIModelSelection,

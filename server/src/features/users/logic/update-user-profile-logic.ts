@@ -9,7 +9,7 @@ import {
 } from "@app/common/features/users/types";
 import { isLifetimeBillingPlan } from "@app/common/features/entitlements/plan-catalog";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendStorageModules } from "~/features/core/storage/types";
+import type { BackendStorageModules } from "~/features/core/types";
 
 function normalizeDisplayName(displayName: unknown): string | null {
   if (typeof displayName !== "string") {

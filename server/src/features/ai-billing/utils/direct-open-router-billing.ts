@@ -9,7 +9,7 @@ import type {
   OpenRouterBillingDispatch,
   OpenRouterChatBillingGateway,
 } from "~/features/open-router/types";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 import {
   AiProviderGatewayError,
   CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,

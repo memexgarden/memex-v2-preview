@@ -4,7 +4,7 @@ import type {
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 
 const PDF_SOURCE_SIGNED_URL_TTL_SECONDS = 10 * 60;
 

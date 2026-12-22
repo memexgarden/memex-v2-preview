@@ -1,4 +1,4 @@
-import type { BackendServicesModules } from "../services/types";
+import type { BackendServicesModules } from "../types";
 import { CryptoService } from "@app/common/services/crypto";
 import { createRuntimeConfig } from "@app/common/services/runtime-config";
 import { createBackendServices } from "../live/backend-services";

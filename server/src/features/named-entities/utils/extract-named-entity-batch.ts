@@ -7,7 +7,7 @@ import {
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
-import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendServicesModules } from "../../core/types";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { ExtractedMention, ExtractionUnit } from "../types";
 

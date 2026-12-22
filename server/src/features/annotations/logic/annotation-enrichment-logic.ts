@@ -5,7 +5,7 @@ import type {
   VideoScreenshotSelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendStorageModules } from "../../core/storage/types";
+import type { BackendStorageModules } from "../../core/types";
 
 function buildOutput(params: {
   rowId: string;

@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendStorageModules } from "~/features/core/storage/types";
+import type { BackendStorageModules } from "~/features/core/types";
 
 type CredentialStorage = BackendStorageModules["twitterCredentials"];
 

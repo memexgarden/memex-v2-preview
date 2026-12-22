@@ -1,4 +1,4 @@
-import type { BackendStorageModules } from "~/features/core/storage/types";
+import type { BackendStorageModules } from "~/features/core/types";
 
 export class ContentBodiesLogic {
   constructor(

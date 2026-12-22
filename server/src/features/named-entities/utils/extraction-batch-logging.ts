@@ -1,4 +1,4 @@
-import type { BackendServicesModules } from "../../core/services/types";
+import type { BackendServicesModules } from "../../core/types";
 import type { ExtractionUnit } from "../types";
 import type {
   ExtractionBatchJobRow,

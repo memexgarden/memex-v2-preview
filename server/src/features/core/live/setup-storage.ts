@@ -1,7 +1,7 @@
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
 import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
 import { createBackendStorage } from "./backend-storage";
-import type { BackendStorageModules } from "../storage/types";
+import type { BackendStorageModules } from "../types";
 import { getEnv } from "../utils/env";
 
 export type BackendStorageDeps = Omit<
