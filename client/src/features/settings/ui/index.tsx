@@ -12,9 +12,11 @@ import {
   getVisibleFeatureFlagStates,
   isFeatureFlagAdmin,
   isFeatureFlagEnabled,
+} from "@app/common/features/feature-flags";
+import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
   X_SYNC_FEATURE_FLAG_ID,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/feature-flags/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {

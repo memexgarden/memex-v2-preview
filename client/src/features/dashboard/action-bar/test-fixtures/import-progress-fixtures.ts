@@ -3,7 +3,7 @@ import {
   LOCAL_LANDING_DEMO_OWNER_USER_ID,
   PRODUCTION_LANDING_DEMO_OWNER_USER_ID,
 } from "@app/common/features/demo-mode/types";
-import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
+import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { GetSaveContentBulkImportProgressOutput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
 import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";

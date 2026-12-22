@@ -2,7 +2,7 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ResultTemplateSettings } from "@app/common/features/result-templates";
+import type { ResultTemplateSettings } from "@app/common/features/result-templates/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { SearchResultEntity } from "../search-container/logic";

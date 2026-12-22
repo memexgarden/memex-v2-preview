@@ -20,8 +20,8 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeResultTemplateSettings } from "@app/common/features/result-templates";
-import type { ResultTemplateSettings } from "@app/common/features/result-templates";
+import { normalizeResultTemplateSettings } from "@app/common/features/result-templates/types";
+import type { ResultTemplateSettings } from "@app/common/features/result-templates/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { ResultCardCore } from "./result-card-core";
 import type { ResultCardOverlays } from "./result-card-overlays";

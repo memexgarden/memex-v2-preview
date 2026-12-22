@@ -6,7 +6,7 @@ import { getContentEntityReferenceIds } from "@app/common/features/page-interact
 import {
   getResultTemplateSetting,
   type ResultTemplateSettings,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { buildAnnotationCopyText } from "@/utils/annotation-export";
 import { resolveEntityFromCache } from "@/utils/content-entity";

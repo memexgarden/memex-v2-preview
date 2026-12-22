@@ -9,7 +9,7 @@ import { lazyResultCardTransfer } from "@/ui-scripts/lazy-ui-modules";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { resolveEntityFromCache } from "@/utils/content-entity";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getResultTemplateSetting } from "@app/common/features/result-templates";
+import { getResultTemplateSetting } from "@app/common/features/result-templates/types";
 import type { ResultCardCore } from "./result-card-core";
 
 export type ResultCardCopyContext = Pick<

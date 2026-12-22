@@ -12,11 +12,11 @@ import {
 } from "@app/common/features/users/settings-storage";
 import { hydrateInpageUiSettings } from "@app/common/features/users/inpage-ui-settings";
 import { isSpecialTagType } from "@app/common/features/page-interactions/constants";
-import { normalizeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags";
+import { normalizeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags/types";
 import {
   normalizeResultTemplateSettings,
   type ResultTemplatesConfig,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 import {
   backfillFacebookReelsIntegration,
   backfillInstagramIntegration,

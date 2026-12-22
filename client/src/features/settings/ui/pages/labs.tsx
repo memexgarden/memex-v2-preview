@@ -11,7 +11,7 @@ import { Field, FieldLabel } from "@/features/core/ui/coss/field";
 import { getVisibleFeatureFlagStates } from "@app/common/features/feature-flags";
 import { SettingsPageProps } from "./types";
 import { Switch } from "@/features/core/ui/coss/switch";
-import { type FeatureFlagId } from "@app/common/features/feature-flags";
+import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
 export function LabsPage({
   logic,
   settings,

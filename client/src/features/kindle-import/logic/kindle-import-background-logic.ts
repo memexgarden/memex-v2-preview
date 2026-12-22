@@ -5,8 +5,8 @@ import type { UserDoc } from "@app/common/features/users/types";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-  KINDLE_IMPORT_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
+import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { EnrichKindleClippingsBooksOutput } from "@app/common/features/kindle-clippings/types";
 import type {
   KindleImportBackgroundEvent,

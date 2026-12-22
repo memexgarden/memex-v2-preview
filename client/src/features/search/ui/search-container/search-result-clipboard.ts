@@ -5,7 +5,7 @@ import { getCurrentLocationSearch } from "@/features/search/ui/result-cards/util
 import {
   isResultTemplateContentType,
   getResultTemplateSetting,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
 
 /** What the result copy reads from the SearchLogic. */

@@ -6,7 +6,7 @@ import { NotesListViewLogic } from "../notes-list-view-logic";
 import { getNotesListSectionScope } from "../utils/notes-list-section-scope";
 import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 import { NotesContentEntitiesLogic } from "../notes-content-entities-logic";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { useFeatureFlag } from "@/features/feature-flags/ui";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";

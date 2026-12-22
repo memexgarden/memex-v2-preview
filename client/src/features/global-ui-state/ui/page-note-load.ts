@@ -1,10 +1,12 @@
 import { Effect } from "effect";
 import {
-  SHARING_VIEWS_FEATURE_FLAG_ID,
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-  type FeatureFlagSettingsConfig,
 } from "@app/common/features/feature-flags";
+import {
+  SHARING_VIEWS_FEATURE_FLAG_ID,
+  type FeatureFlagSettingsConfig,
+} from "@app/common/features/feature-flags/types";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 
 export function canReadSharedPageNotes(

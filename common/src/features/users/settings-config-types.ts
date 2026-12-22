@@ -13,7 +13,7 @@ import type {
   OpenRouterApiKeyStatus,
   OpenRouterModelSummary,
 } from "../ai-chat/types";
-import type { KindleImportSettingsConfig } from "@app/common/features/books/types";
+import type { KindleImportSettingsConfig } from "@app/common/features/books/kindle-import";
 import type {
   AIThinkingLevel,
   PromptTemplateModel,

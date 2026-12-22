@@ -3,7 +3,7 @@ import {
   SETTINGS_CONFIG,
   type ShortcutActionId,
 } from "@app/common/features/users/types";
-import type { FeatureFlagId } from "@app/common/features/feature-flags";
+import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
 import { mutateSettingConfig } from "./settings-config-mutation";
 import {
   getCurrentRouteSettings,

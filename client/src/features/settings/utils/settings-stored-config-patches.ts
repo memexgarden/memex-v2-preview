@@ -3,7 +3,7 @@ import type {
   FeatureFlagsConfig,
   UserSettings,
 } from "@app/common/features/users/types";
-import { serializeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags";
+import { serializeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags/types";
 import {
   buildSettingsConfig,
   buildSettingsFromStorageConfig,

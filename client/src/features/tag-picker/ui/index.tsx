@@ -26,7 +26,7 @@ import { ContextualActionHeader } from "@/features/contextual-actions/ui";
 import { TagPickerItemConfirmation } from "./tag-picker-item-confirmation";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { useFeatureFlag } from "@/features/feature-flags/ui";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { TagPickerProps } from "./tag-picker-props";
 import { TagPickerDragPreview } from "./tag-picker-drag-preview";
 import {

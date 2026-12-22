@@ -1,17 +1,6 @@
 import type { ResultTemplateMetadata } from "./types";
 import { isRecord } from "./utils/is-record";
 
-export {
-  type ResultTemplateMode,
-  type ResultTemplateSetting,
-  type ResultTemplateSettings,
-  type ResultTemplatesConfig,
-  type ResultTemplateMetadata,
-  isResultTemplateContentType,
-  normalizeResultTemplateSettings,
-  getResultTemplateSetting,
-} from "./types";
-
 const TEMPLATE_PLACEHOLDER_PATTERN =
   /{{\s*(?:metadata\.)?([a-zA-Z0-9_.-]+)\s*}}/g;
 

@@ -8,10 +8,12 @@ import type { ContentScriptServices } from "@/services/content-script/types";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-  KINDLE_IMPORT_FEATURE_FLAG_ID,
   type FeatureFlagAccessUser,
-  type FeatureFlagSettingsConfig,
 } from "@app/common/features/feature-flags";
+import {
+  KINDLE_IMPORT_FEATURE_FLAG_ID,
+  type FeatureFlagSettingsConfig,
+} from "@app/common/features/feature-flags/types";
 import type { RuntimeConfig } from "@app/common/services/runtime-config";
 
 function getKindleImportLoginOverlayDisplayMode(params: {

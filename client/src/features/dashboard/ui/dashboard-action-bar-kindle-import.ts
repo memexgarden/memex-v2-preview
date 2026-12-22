@@ -6,8 +6,8 @@ import type { KindleImportSettings } from "@app/common/features/books/kindle-imp
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
-  KINDLE_IMPORT_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
+import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import {
   type DashboardActionBarState,

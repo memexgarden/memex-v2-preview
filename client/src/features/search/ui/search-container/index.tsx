@@ -44,11 +44,13 @@ import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bo
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
-  NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-  SHARING_VIEWS_FEATURE_FLAG_ID,
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
 } from "@app/common/features/feature-flags";
+import {
+  NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
+  SHARING_VIEWS_FEATURE_FLAG_ID,
+} from "@app/common/features/feature-flags/types";
 import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import type { ViewListItem } from "@app/common/features/views/types";
 import { useEffect, type ReactNode } from "react";

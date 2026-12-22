@@ -8,7 +8,11 @@ import {
   type PdfIngestionStatus,
 } from "./utils/pdf-ingestion-status";
 import { SearchResultEntity } from "../search-container/logic";
-import { type ResultTemplateSettings } from "@app/common/features/result-templates/types";
+import {
+  type ResultTemplateSettings,
+  getResultTemplateSetting,
+  isResultTemplateContentType,
+} from "@app/common/features/result-templates/types";
 import {
   ContentEntity,
   getContentEntityReferenceIds,
@@ -18,12 +22,8 @@ import {
 import { createElement, type MouseEvent, type PointerEvent } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Badge } from "@/features/core/ui/coss/badge";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import {
-  getResultTemplateSetting,
-  isResultTemplateContentType,
-} from "@app/common/features/result-templates";
 import { useFeatureFlag } from "@/features/feature-flags/ui";
 import { getEntityShareUrl } from "./result-card-references";
 import {

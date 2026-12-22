@@ -16,13 +16,13 @@ import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { ClipboardServiceInterface } from "@/services/clipboard";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
+import { renderMarkdownTemplate } from "@app/common/features/result-templates";
 import {
   getResultTemplateSetting,
   isResultTemplateContentType,
-  renderMarkdownTemplate,
   type ResultTemplateMetadata,
   type ResultTemplateSettings,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 import {
   getContentSummary,
   getMediaTranscript,

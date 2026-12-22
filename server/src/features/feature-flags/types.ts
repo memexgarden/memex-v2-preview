@@ -1,7 +1,7 @@
 import type {
   FeatureFlagId,
   FeatureFlagDefinition,
-} from "@app/common/features/feature-flags";
+} from "@app/common/features/feature-flags/types";
 import type { BackendStorageModules } from "../core/types";
 
 const FEATURE_FLAG_ACCESS_ERROR_CODE = "FEATURE_FLAG_DISABLED" as const;

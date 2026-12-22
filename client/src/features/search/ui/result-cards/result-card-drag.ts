@@ -16,7 +16,7 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { ResultTemplateSettings } from "@app/common/features/result-templates";
+import type { ResultTemplateSettings } from "@app/common/features/result-templates/types";
 import type { ResultCardCore } from "./result-card-core";
 import type { ResultCardElements } from "./result-card-elements";
 import type { ResultCardPreloads } from "./result-card-preloads";

@@ -20,7 +20,7 @@ import {
 import type {
   ResultTemplateMetadata,
   ResultTemplateSettings,
-} from "@app/common/features/result-templates";
+} from "@app/common/features/result-templates/types";
 import {
   getMetadataPlaceholderDefinitions,
   mergePlaceholderDefinitions,

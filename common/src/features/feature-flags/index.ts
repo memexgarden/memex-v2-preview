@@ -15,18 +15,6 @@ import {
   type FeatureFlagSettingsConfig,
 } from "./types";
 
-export {
-  type FeatureFlagId,
-  type FeatureFlagDefinition,
-  type FeatureFlagSettingsConfig,
-  KINDLE_IMPORT_FEATURE_FLAG_ID,
-  SHARING_VIEWS_FEATURE_FLAG_ID,
-  NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-  X_SYNC_FEATURE_FLAG_ID,
-  normalizeFeatureFlagSettingsConfig,
-  serializeFeatureFlagSettingsConfig,
-} from "./types";
-
 export interface FeatureFlagAccessContext {
   isAdmin?: boolean | null;
   betaChannel?: boolean | null;
