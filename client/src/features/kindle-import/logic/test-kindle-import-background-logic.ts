@@ -12,7 +12,7 @@ import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "../messages";
 import type {
   KindleImportBrowserServiceInterface,
   RuntimeMessageListener,
-} from "../services/kindle-import-browser-service";
+} from "../services/types";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
 import { KindleImportBackgroundLogic } from "./kindle-import-background-logic";
 import type { KindleImportBackgroundEvent } from "./types";

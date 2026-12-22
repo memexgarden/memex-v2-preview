@@ -54,14 +54,12 @@ import type {
   KindleNotebookDomPayload,
 } from "./types";
 import type { BackgroundModuleDeps } from "@/background-worker/common";
-import {
-  normalizeMarketplaceDomain,
-  type KindleImportHttpServiceInterface,
-} from "../services/kindle-import-http-service";
 import type {
   KindleImportBrowserServiceInterface,
+  KindleImportHttpServiceInterface,
   RuntimeMessageListener,
-} from "../services/kindle-import-browser-service";
+} from "../services/types";
+import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
 import {
   buildAnnotationDeterministicIdInput,
   buildAnnotationExternalId,

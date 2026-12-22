@@ -1,16 +1,7 @@
-const DEFAULT_MARKETPLACE_DOMAIN = "amazon.com";
-const FETCH_TIMEOUT_MS = 15_000;
+import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
+import type { KindleImportHttpServiceInterface } from "./types";
 
-export function normalizeMarketplaceDomain(value?: string | null): string {
-  const trimmed = (value ?? DEFAULT_MARKETPLACE_DOMAIN).trim().toLowerCase();
-  try {
-    return new URL(
-      trimmed.includes("://") ? trimmed : `https://${trimmed}`,
-    ).hostname.replace(/^www\./, "");
-  } catch {
-    return trimmed.replace(/^www\./, "") || DEFAULT_MARKETPLACE_DOMAIN;
-  }
-}
+const FETCH_TIMEOUT_MS = 15_000;
 
 const KINDLE_MARKETPLACE_DOMAINS = new Set([
   "amazon.ae",
@@ -40,18 +31,6 @@ const KINDLE_MARKETPLACE_DOMAINS = new Set([
 
 export function isKindleMarketplaceDomain(domain: string): boolean {
   return KINDLE_MARKETPLACE_DOMAINS.has(normalizeMarketplaceDomain(domain));
-}
-
-export interface KindleImportHttpServiceInterface {
-  getNotebookUrl(marketplaceDomain: string): string;
-  getDigitalLibraryUrls(marketplaceDomain: string): string[];
-  getKindleLibraryUrl(marketplaceDomain: string): string;
-  fetchLibrarySearchPage(params: {
-    marketplaceDomain: string;
-    paginationToken?: string;
-  }): Promise<string>;
-  fetchNotebookPage(marketplaceDomain: string): Promise<string>;
-  fetchDigitalLibraryPage(url: string): Promise<string>;
 }
 
 export class KindleImportHttpService implements KindleImportHttpServiceInterface {

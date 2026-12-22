@@ -2,41 +2,13 @@ import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
 } from "../messages";
+import type {
+  KindleImportBrowserServiceInterface,
+  NotebookDomRequest,
+  RuntimeMessageListener,
+} from "./types";
 
 const POPUP_LOAD_TIMEOUT_MS = 45000;
-
-export type RuntimeMessageListener = Parameters<
-  typeof chrome.runtime.onMessage.addListener
->[0];
-
-interface NotebookDomRequest {
-  tabId: number;
-  marketplaceDomain: string;
-  since?: string | null;
-}
-
-export interface KindleImportBrowserServiceInterface {
-  onAlarm(name: string, listener: () => void): () => void;
-  onRuntimeMessage(listener: RuntimeMessageListener): () => void;
-  getRuntimeId(): string;
-  canScheduleAlarm(): boolean;
-  hasAlarm(name: string): Promise<boolean>;
-  clearAlarm(name: string): Promise<void>;
-  scheduleAlarm(params: { name: string; periodInMinutes: number }): void;
-  readWindowIsPopup(params: {
-    windowId: number | undefined;
-    onResult(isPopup: boolean): void;
-  }): boolean;
-  createLoginTab(url: string): Promise<void>;
-  canUsePopupDomSync(): boolean;
-  createSyncPopup(url: string): Promise<{ windowId: number; tabId: number }>;
-  closeSyncPopup(windowId: number): Promise<void>;
-  waitForTabComplete(tabId: number): Promise<void>;
-  navigateSyncPopupTab(params: { tabId: number; url: string }): Promise<void>;
-  sendNotebookDomRequest(
-    params: NotebookDomRequest,
-  ): Promise<KindleImportNotebookDomResponse>;
-}
 
 export class KindleImportBrowserService implements KindleImportBrowserServiceInterface {
   constructor(private readonly webExtAPIs: typeof chrome) {}
