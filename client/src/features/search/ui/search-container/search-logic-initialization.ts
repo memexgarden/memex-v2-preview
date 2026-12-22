@@ -121,6 +121,7 @@ export function createSearchLogicInitialization(
             await ctx.deps.bgModules.chatgptComposer.hasHostConnection();
           ctx.setState({ hasComposerHostConnection });
         } catch (error) {
+          // Rule W: a failure is reported also when the page has closed.
           ctx.deps.services.logger.error(
             "Failed to load composer host connection",
             { error },
