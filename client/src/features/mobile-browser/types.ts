@@ -1,14 +1,6 @@
 import type { MobileBrowserOpenUrlMessage } from "@app/common/features/mobile-browser/types";
 export * from "@app/common/features/mobile-browser/types";
 
-export interface MobileAssetProxy {
-  fetchMobileProxiedAssetDataUri(url: string): Promise<string | null>;
-  getMobileProxiedAssetDataUri(url: string): string | null;
-  getMobileProxiedAssetsVersion(): number;
-  shouldProxyMobileAssetUrl(url: string): boolean;
-  subscribeToMobileProxiedAssets(listener: () => void): () => void;
-}
-
 // The page bridge contract that the mobile sidebar page uses.
 export {
   MOBILE_PAGE_CONTENT_MAX_LENGTH,
