@@ -250,7 +250,7 @@ function setupTest() {
     logger,
     setOpen: (isOpen: boolean) => logic.receiveInputs({ context, isOpen }),
     tickInterval: () => {
-      for (const cb of [...intervals.values()]) cb();
+      for (const cb of Array.from(intervals.values())) cb();
     },
     expectNoErrors: () => {
       expect(capturedErrors).toEqual([]);

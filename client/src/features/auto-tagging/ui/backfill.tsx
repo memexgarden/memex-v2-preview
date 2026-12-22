@@ -23,7 +23,7 @@ import type {
 } from "@app/common/features/auto-tagging/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { AutoTagBackfillQueueLogic } from "./backfill-logic";
+import { AutoTagBackfillQueueLogic } from "./auto-tag-backfill-queue-logic";
 import {
   BotIcon,
   CheckIcon,
