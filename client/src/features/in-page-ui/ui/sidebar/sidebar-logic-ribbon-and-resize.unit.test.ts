@@ -65,6 +65,38 @@ describe("SidebarLogic ribbon close", () => {
     expect(sidebar.logic.state.mode).toBe("default");
   });
 
+  it("cancels a timed ribbon close when the mode changes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sidebar = createSidebar({ ribbonCloseDelayMs: 200 });
+    await sidebar.logic.initialize();
+    await sidebar.logic.setMode("ribbon");
+
+    sidebar.logic.scheduleRibbonClose();
+    await sidebar.logic.setMode("sidebar");
+    vi.advanceTimersByTime(200);
+
+    expect(sidebar.logic.state.mode).toBe("sidebar");
+  });
+
+  it("forgets the mode before a save by shortcut when the sidebar opens", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sidebar = createSidebar({ shortcutSaveRibbonVisibleMs: 1500 });
+    await sidebar.logic.initialize();
+    await sidebar.logic.setMode("hidden");
+    await sidebar.events.emit({
+      type: "shortcutTriggered",
+      shortcutId: "savePage",
+    });
+    expect(sidebar.logic.state.mode).toBe("ribbon");
+
+    await sidebar.logic.setMode("sidebar");
+    await sidebar.logic.setMode("ribbon");
+    sidebar.logic.closeRibbonImmediately();
+    vi.advanceTimersByTime(1500);
+
+    expect(sidebar.logic.state.mode).toBe("default");
+  });
+
   it("keeps the ribbon open while auto highlight is on", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const sidebar = createSidebar({ ribbonCloseDelayMs: 200 });

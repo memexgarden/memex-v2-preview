@@ -177,6 +177,32 @@ describe("SidebarLogic user actions", () => {
     host.remove();
   });
 
+  it("shows the ribbon instead of the default mode on a phone", async () => {
+    const sidebar = createSidebar();
+    sidebar.globalState.isMobile = true;
+    await sidebar.logic.initialize();
+    await sidebar.logic.setMode("sidebar");
+
+    await sidebar.logic.setMode("default");
+
+    expect(sidebar.logic.state.mode).toBe("ribbon");
+  });
+
+  it("stops forcing the sidebar open when it closes", async () => {
+    const sidebar = createSidebar();
+    await sidebar.logic.initialize();
+    await sidebar.events.emit({
+      type: "sidebarOpen",
+      route: "notes",
+      forceOpen: true,
+    });
+    expect(sidebar.logic.state.setForceOpen).toBe(true);
+
+    await sidebar.logic.setMode("default");
+
+    expect(sidebar.logic.state.setForceOpen).toBe(false);
+  });
+
   it("closes the sidebar on the Dashboard close request", async () => {
     const sidebar = createSidebar();
     await sidebar.logic.initialize();
