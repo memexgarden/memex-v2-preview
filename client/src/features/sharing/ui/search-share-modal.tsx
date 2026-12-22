@@ -1,6 +1,5 @@
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { Spinner } from "@/features/core/ui/coss/spinner";
 import { Button } from "@/features/core/ui/coss/button";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Input } from "@/features/core/ui/coss/input";
@@ -18,18 +17,15 @@ import {
   DialogFooter,
 } from "@/features/core/ui/coss/dialog";
 import type { FC } from "react";
-import { focusOnMount } from "@/features/core/ui/focus-on-mount";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type {
   SharedSearchLinkListItem,
   SharedSearchScopeDefinition,
 } from "@app/common/features/sharing/types";
 import { SearchShareModalLogic } from "./search-share-modal-logic";
-import {
-  buildExistingLinkSummary,
-  buildSearchShareSummary,
-} from "./search-share-summary";
-import { CheckIcon, PenIcon, XIcon } from "@/features/icons";
+import { SearchShareLinkRow } from "./search-share-link-row";
+import { buildSearchShareSummary } from "./search-share-summary";
+import { XIcon } from "@/features/icons";
 
 export type ShareCreationState = "idle" | "running" | "success" | "error";
 export const SearchShareModal: FC<{
@@ -243,304 +239,43 @@ export const SearchShareModal: FC<{
                   <ScrollArea className={"flex flex-col"}>
                     <div className={"flex flex-col"}>
                       {existingLinks.map((link) => (
-                        <div
+                        <SearchShareLinkRow
                           key={link.sharedResourceId}
-                          className={cn(
-                            "flex flex-col items-stretch gap-2.5",
-                            undefined,
-                          )}
-                          style={undefined}
-                        >
-                          <div
-                            className={cn(
-                              "flex items-start justify-between gap-3",
-                              undefined,
-                            )}
-                            style={undefined}
-                          >
-                            <div
-                              className={cn("flex-1 min-w-0", undefined)}
-                              style={undefined}
-                            >
-                              <div
-                                className={cn(
-                                  "flex items-center gap-2",
-                                  undefined,
-                                )}
-                                style={undefined}
-                              >
-                                {editingTitleLinkId ===
-                                link.sharedResourceId ? (
-                                  <Input
-                                    ref={focusOnMount}
-                                    aria-label={"Shared link title"}
-                                    value={titleDraft}
-                                    onKeyDown={(event) =>
-                                      logic.handleTitleKeyDown(event, link)
-                                    }
-                                    placeholder={"Untitled link"}
-                                    className={cn("flex-1 min-w-0", undefined)}
-                                    onChange={(event) =>
-                                      logic.setTitleDraft(event.target.value)
-                                    }
-                                  />
-                                ) : (
-                                  <span data-placeholder={!link.title?.trim()}>
-                                    {link.title?.trim() || "Untitled link"}
-                                  </span>
-                                )}
-                                <div
-                                  className={cn(
-                                    "inline-flex items-center gap-1 flex-none",
-                                    undefined,
-                                  )}
-                                  style={undefined}
-                                >
-                                  {editingTitleLinkId ===
-                                  link.sharedResourceId ? (
-                                    <>
-                                      <Button
-                                        aria-label="Save title"
-                                        onClick={() =>
-                                          void logic.saveTitle(link)
-                                        }
-                                        disabled={
-                                          savingTitleLinkId ===
-                                          link.sharedResourceId
-                                        }
-                                        variant={"ghost"}
-                                        size={"sm"}
-                                      >
-                                        {
-                                          <>
-                                            {savingTitleLinkId ===
-                                            link.sharedResourceId ? (
-                                              <Spinner />
-                                            ) : (
-                                              <CheckIcon
-                                                size="12px"
-                                                className="shrink-0"
-                                              />
-                                            )}
-                                          </>
-                                        }
-                                      </Button>
-                                      <Button
-                                        aria-label="Cancel title edit"
-                                        onClick={() =>
-                                          logic.cancelEditingTitle()
-                                        }
-                                        disabled={
-                                          savingTitleLinkId ===
-                                          link.sharedResourceId
-                                        }
-                                        variant={"ghost"}
-                                        size={"sm"}
-                                      >
-                                        {
-                                          <>
-                                            <XIcon
-                                              size="12px"
-                                              className="shrink-0"
-                                            />
-                                          </>
-                                        }
-                                      </Button>
-                                    </>
-                                  ) : (
-                                    <Button
-                                      aria-label="Edit title"
-                                      onClick={() =>
-                                        logic.startEditingTitle(link)
-                                      }
-                                      variant={"ghost"}
-                                      size={"sm"}
-                                    >
-                                      {
-                                        <>
-                                          <PenIcon
-                                            size="12px"
-                                            className="shrink-0"
-                                          />
-                                        </>
-                                      }
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                              <div
-                                className={cn(
-                                  "flex items-center gap-2",
-                                  undefined,
-                                )}
-                                style={undefined}
-                              >
-                                {editingDescriptionLinkId ===
-                                link.sharedResourceId ? (
-                                  <Input
-                                    ref={focusOnMount}
-                                    aria-label={"Shared link description"}
-                                    value={descriptionDraft}
-                                    onKeyDown={(event) =>
-                                      logic.handleDescriptionKeyDown(
-                                        event,
-                                        link,
-                                      )
-                                    }
-                                    placeholder={"No description"}
-                                    className={cn("flex-1 min-w-0", undefined)}
-                                    onChange={(event) =>
-                                      logic.setDescriptionDraft(
-                                        event.target.value,
-                                      )
-                                    }
-                                  />
-                                ) : (
-                                  <span
-                                    data-placeholder={!link.description?.trim()}
-                                    className={cn(
-                                      undefined,
-                                      "text-muted-foreground",
-                                    )}
-                                  >
-                                    {link.description?.trim() ||
-                                      "No description"}
-                                  </span>
-                                )}
-                                <div
-                                  className={cn(
-                                    "inline-flex items-center gap-1 flex-none",
-                                    undefined,
-                                  )}
-                                  style={undefined}
-                                >
-                                  {editingDescriptionLinkId ===
-                                  link.sharedResourceId ? (
-                                    <>
-                                      <Button
-                                        aria-label="Save description"
-                                        onClick={() =>
-                                          void logic.saveDescription(link)
-                                        }
-                                        disabled={
-                                          savingDescriptionLinkId ===
-                                          link.sharedResourceId
-                                        }
-                                        variant={"ghost"}
-                                        size={"sm"}
-                                      >
-                                        {
-                                          <>
-                                            {savingDescriptionLinkId ===
-                                            link.sharedResourceId ? (
-                                              <Spinner />
-                                            ) : (
-                                              <CheckIcon
-                                                size="12px"
-                                                className="shrink-0"
-                                              />
-                                            )}
-                                          </>
-                                        }
-                                      </Button>
-                                      <Button
-                                        aria-label="Cancel description edit"
-                                        onClick={() =>
-                                          logic.cancelEditingDescription()
-                                        }
-                                        disabled={
-                                          savingDescriptionLinkId ===
-                                          link.sharedResourceId
-                                        }
-                                        variant={"ghost"}
-                                        size={"sm"}
-                                      >
-                                        {
-                                          <>
-                                            <XIcon
-                                              size="12px"
-                                              className="shrink-0"
-                                            />
-                                          </>
-                                        }
-                                      </Button>
-                                    </>
-                                  ) : (
-                                    <Button
-                                      aria-label="Edit description"
-                                      onClick={() =>
-                                        logic.startEditingDescription(link)
-                                      }
-                                      variant={"ghost"}
-                                      size={"sm"}
-                                    >
-                                      {
-                                        <>
-                                          <PenIcon
-                                            size="12px"
-                                            className="shrink-0"
-                                          />
-                                        </>
-                                      }
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                              {buildExistingLinkSummary(link.definition) ? (
-                                <span
-                                  className={cn(
-                                    undefined,
-                                    "text-muted-foreground",
-                                  )}
-                                >
-                                  {buildExistingLinkSummary(link.definition)}
-                                </span>
-                              ) : null}
-                            </div>
-                            <span
-                              className={cn(undefined, "text-muted-foreground")}
-                            >
-                              {new Date(link.createdAt).toLocaleString()}
-                            </span>
-                          </div>
-                          <div
-                            className={cn(
-                              "flex items-center gap-2",
-                              "max-sm:flex-wrap",
-                              undefined,
-                            )}
-                            style={undefined}
-                          >
-                            <div
-                              className={cn("flex-1 min-w-0", undefined)}
-                              style={undefined}
-                            >
-                              <Input
-                                aria-label="Shared search URL"
-                                value={buildExistingLinkUrl(link)}
-                                size="sm"
-                                disabled
-                                onChange={(event) => undefined}
-                              />
-                            </div>
-                            <Button
-                              onClick={() => onCopyExistingLink(link)}
-                              variant={"outline"}
-                            >
-                              {"Copy"}
-                            </Button>
-                            <Button
-                              onClick={() => onDeleteExistingLink(link)}
-                              loading={
-                                deletingSharedResourceId ===
-                                link.sharedResourceId
-                              }
-                              variant={"destructive"}
-                            >
-                              {"Revoke"}
-                            </Button>
-                          </div>
-                        </div>
+                          link={link}
+                          url={buildExistingLinkUrl(link)}
+                          isDeleting={
+                            deletingSharedResourceId === link.sharedResourceId
+                          }
+                          titleField={{
+                            isEditing:
+                              editingTitleLinkId === link.sharedResourceId,
+                            isSaving:
+                              savingTitleLinkId === link.sharedResourceId,
+                            draft: titleDraft,
+                            onDraftChange: logic.setTitleDraft,
+                            onKeyDown: (event) =>
+                              logic.handleTitleKeyDown(event, link),
+                            onEdit: () => logic.startEditingTitle(link),
+                            onSave: () => void logic.saveTitle(link),
+                            onCancel: () => logic.cancelEditingTitle(),
+                          }}
+                          descriptionField={{
+                            isEditing:
+                              editingDescriptionLinkId ===
+                              link.sharedResourceId,
+                            isSaving:
+                              savingDescriptionLinkId === link.sharedResourceId,
+                            draft: descriptionDraft,
+                            onDraftChange: logic.setDescriptionDraft,
+                            onKeyDown: (event) =>
+                              logic.handleDescriptionKeyDown(event, link),
+                            onEdit: () => logic.startEditingDescription(link),
+                            onSave: () => void logic.saveDescription(link),
+                            onCancel: () => logic.cancelEditingDescription(),
+                          }}
+                          onCopy={() => onCopyExistingLink(link)}
+                          onDelete={() => onDeleteExistingLink(link)}
+                        />
                       ))}
                     </div>
                   </ScrollArea>
