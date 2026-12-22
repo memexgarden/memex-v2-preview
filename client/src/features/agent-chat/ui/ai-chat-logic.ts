@@ -1,4 +1,3 @@
-import type { Effect } from "effect";
 import { resolveCurrentContentEntityWithFallback } from "../utils/current-page-reference";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AIChatComposerEvent } from "../types";
@@ -7,10 +6,6 @@ import {
   getExternalReferenceCounters,
   resolveContentEntityByAnyId,
 } from "../utils/reference-counters";
-import {
-  checkAISubscriptionSetupIfMissing,
-  hasCachedConnectedAIProvider,
-} from "@/features/ai-runtime/ui/provider-connection-required";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { resolveCatalogModel } from "@app/common/features/ai-runtime/model-catalog";
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/users/settings-storage";
@@ -203,19 +198,15 @@ import type {
   AIChatLogicFields,
   AIChatOperationContext,
 } from "./ai-chat-operation-context";
-import {
-  performStream,
-  performStreamWithSession,
-} from "./ai-chat-stream-response";
+import { sendMessage } from "./ai-chat-send-message";
+import { performStream } from "./ai-chat-stream-response";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
   canStoppedSessionUpdateView,
   cancelExecutionForSession,
   clearActiveProviderExecutionIfMatches,
   closeProviderIteratorForSession,
-  createStreamSession,
   detachActiveStream,
-  disposeSession,
   ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
   setActiveProviderExecution,
@@ -262,10 +253,6 @@ import {
   getSelectedThinkingLevelFor,
   isChatModelLoadingFor,
 } from "../utils/ai-chat-model-picker";
-import {
-  prepareAgentReferenceContextEffect,
-  type PreparedAgentReferenceContext,
-} from "./chat-unsaved-references";
 
 type AIChatModelConfigUpdates = Partial<
   Pick<
@@ -296,6 +283,7 @@ export class AIChatLogic extends Logic<
     activeStreamSession: null,
     stoppingStreamSession: null,
     activeProviderExecutionId: undefined,
+    readOnlyLoadedThreadId: null,
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -308,25 +296,40 @@ export class AIChatLogic extends Logic<
       this.buildAssistantContentFromMarkdown(...args),
     cacheContentEntities: (...args) => this.cacheContentEntities(...args),
     completeAgentActivity: (...args) => this.completeAgentActivity(...args),
+    continueReadOnlyThreadInNewThread: (...args) =>
+      this.continueReadOnlyThreadInNewThread(...args),
     ensureReferenceCounterForRenderedContentId: (...args) =>
       this.ensureReferenceCounterForRenderedContentId(...args),
+    generateThreadId: (...args) => this.generateThreadId(...args),
+    getCurrentPageThreadHistoryContentId: (...args) =>
+      this.getCurrentPageThreadHistoryContentId(...args),
     getEditorCacheId: (...args) => this.getEditorCacheId(...args),
+    getLiveGlobalState: (...args) => this.getLiveGlobalState(...args),
     handleSendMessageError: (...args) => this.handleSendMessageError(...args),
     insufficientCreditsDisplayMessage: () =>
       this.insufficientCreditsDisplayMessage,
+    isDebugAskAIEnabled: () => this.isDebugAskAIEnabled,
+    liveViewSource: (...args) => this.liveViewSource(...args),
     normalizeRuntimeReferenceId: (...args) =>
       this.normalizeRuntimeReferenceId(...args),
     refreshProviderConnectionsAfterAuthFailure: (...args) =>
       this.refreshProviderConnectionsAfterAuthFailure(...args),
+    resetComposerInstantExecute: (...args) =>
+      this.resetComposerInstantExecute(...args),
+    resolveContentEntityByAnyId: (...args) =>
+      this.resolveContentEntityByAnyId(...args),
     runAgentChat: (...args) => this.runAgentChat(...args),
+    selectedModelSelection: () => this.selectedModelSelection,
+    selectedSpeed: () => this.selectedSpeed,
+    selectedThinkingLevel: () => this.selectedThinkingLevel,
     sendNextQueuedFollowUpMessage: (...args) =>
       this.sendNextQueuedFollowUpMessage(...args),
+    setEditMode: (...args) => this.setEditMode(...args),
     syncAgentActivityClock: (...args) => this.syncAgentActivityClock(...args),
+    waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
   private requestOwner = this.signal;
   private threadRequest = new LatestRequest(this.requestOwner);
-  // Thread owned by another user (e.g. the onboarding demo summary) that new messages must not be appended to.
-  private readOnlyLoadedThreadId: string | null = null;
   private availableModelsRequest = new LatestRequest(this.requestOwner);
   private sharedThreadLinksRequest = new LatestRequest(this.requestOwner);
   private cancelConfirmOnceModelLoaded: (() => void) | null = null;
@@ -705,7 +708,7 @@ export class AIChatLogic extends Logic<
           }
         : undefined;
 
-    void this.sendMessage(Number(msg.id), {
+    void sendMessage(this.ctx, Number(msg.id), {
       ...instantSendBypass,
       userActionId: options?.userActionId,
     }).catch((error) =>
@@ -2532,7 +2535,7 @@ export class AIChatLogic extends Logic<
               providerRuntimeModelId: undefined,
             });
           }
-          await this.sendMessage(1, {
+          await sendMessage(this.ctx, 1, {
             bypassAuthGate: event.bypassAuthGate,
             bypassClientActionGate: event.bypassClientActionGate,
           });
@@ -3091,7 +3094,7 @@ export class AIChatLogic extends Logic<
         ownerUserId != null &&
         typeof currentUserId === "string" &&
         ownerUserId !== currentUserId;
-      this.readOnlyLoadedThreadId =
+      this.fields.readOnlyLoadedThreadId =
         readOnly && thread != null ? thread.id : null;
 
       await this.applyLoadedThreadEntities({
@@ -3473,7 +3476,7 @@ export class AIChatLogic extends Logic<
       );
     }
     detachActiveStream(this.ctx);
-    this.readOnlyLoadedThreadId = null;
+    this.fields.readOnlyLoadedThreadId = null;
     this.messageEditSnapshots.clear();
     this.lastAuthFailureProvider = null;
 
@@ -5207,7 +5210,7 @@ export class AIChatLogic extends Logic<
       queuedFollowUpMessages: this.state.queuedFollowUpMessages.slice(1),
     });
     try {
-      await this.sendMessage(Number(draftMessage.id), {
+      await sendMessage(this.ctx, Number(draftMessage.id), {
         queuedContent: nextMessage.content,
       });
     } catch (error) {
@@ -5496,10 +5499,10 @@ export class AIChatLogic extends Logic<
     }
 
     await this.createNewThread();
-    await this.sendMessage(1, { ...options, queuedContent: content });
+    await sendMessage(this.ctx, 1, { ...options, queuedContent: content });
   }
 
-  async sendMessage(
+  sendMessage(
     messageId: number,
     options?: {
       bypassAuthGate?: boolean;
@@ -5508,516 +5511,7 @@ export class AIChatLogic extends Logic<
       queuedContent?: JSONContent;
     },
   ) {
-    const editorId = this.getEditorCacheId(messageId.toString());
-    try {
-      await this.executeSendMessage(messageId, options);
-    } finally {
-      if (!this.signal.aborted && !this.state.isStreaming) {
-        this.resetComposerInstantExecute(editorId);
-      }
-    }
-  }
-
-  private async executeSendMessage(
-    messageId: number,
-    options?: {
-      bypassAuthGate?: boolean;
-      bypassClientActionGate?: boolean;
-      userActionId?: string;
-      queuedContent?: JSONContent;
-    },
-  ) {
-    if (this.state.isHistoryOnlyThread) return;
-    if (this.isDebugAskAIEnabled) {
-      this.deps.services.logger.debug(
-        "[AskAI][ai-chat-logic] sendMessage:start",
-        {
-          messageId,
-          threadId: this.state.threadId,
-          agentSessionId: this.currentInputs.agentSessionId,
-          authGateState: this.state.authGateState,
-          isStreaming: this.state.isStreaming,
-          messages: this.state.messages.map((message) => ({
-            id: message.id,
-            role: message.llmMessage?.role ?? "draft",
-          })),
-        },
-      );
-    }
-    if (this.state.isStreaming) {
-      if (this.isDebugAskAIEnabled) {
-        this.deps.services.logger.debug(
-          "[AskAI][ai-chat-logic] sendMessage:blockedStreaming",
-          {
-            messageId,
-          },
-        );
-      }
-      return;
-    }
-
-    if (this.state.pendingApprovals.length > 0) {
-      return;
-    }
-
-    if (this.state.sendMessageError != null) {
-      this.setState({ sendMessageError: null });
-    }
-
-    if (
-      this.state.authGateState === "blocked" &&
-      options?.bypassAuthGate !== true
-    ) {
-      if (this.isDebugAskAIEnabled) {
-        this.deps.services.logger.debug(
-          "[AskAI][ai-chat-logic] sendMessage:blockedAuthGate",
-          {
-            messageId,
-            authGateState: this.state.authGateState,
-          },
-        );
-      }
-      return;
-    }
-
-    if (options?.bypassClientActionGate !== true) {
-      const isAllowed = this.deps.globalLogic.isActionAllowed({
-        showPricingModal: true,
-        requiresCredits: false,
-      });
-      if (!isAllowed) {
-        if (this.isDebugAskAIEnabled) {
-          this.deps.services.logger.debug(
-            "[AskAI][ai-chat-logic] sendMessage:blockedClientActionGate",
-            {
-              messageId,
-            },
-          );
-        }
-        return;
-      }
-    }
-
-    const signal = this.signal;
-    // Each send without a connected AI provider shows the setup again.
-    // The client holds the provider connections and keeps them live, so a
-    // connected one sends at once; a failed request still shows its error.
-    const providerCheck = hasCachedConnectedAIProvider(this.deps.globalLogic)
-      ? { status: "connected" as const }
-      : await checkAISubscriptionSetupIfMissing(this.deps.globalLogic, {
-          signal,
-        });
-    if (signal.aborted) return;
-    if (providerCheck.status === "setup-shown") {
-      return;
-    }
-    if (providerCheck.status === "error") {
-      if (!providerCheck.alreadyCaptured) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: providerCheck.error,
-          options: {
-            context: "AI chat provider connection check failed",
-            errorClass: "red",
-          },
-        });
-      }
-      this.setState({
-        loadState: "error",
-        sendMessageError: providerCheck.message,
-      });
-      return;
-    }
-
-    if (
-      this.readOnlyLoadedThreadId != null &&
-      this.state.threadId === this.readOnlyLoadedThreadId
-    ) {
-      await this.continueReadOnlyThreadInNewThread(messageId, options);
-      return;
-    }
-
-    // Ask can run before the default model loads.
-    const initRequestId = ++this.fields.latestStreamRequestId;
-    const initWait = await runViewerTask({
-      name: "aiChatWaitForInitialization",
-      signal,
-      deps: this.deps,
-      work: () => this.waitForInitialization(),
-    });
-    if (
-      initWait.kind === "interrupted" ||
-      signal.aborted ||
-      initRequestId !== this.fields.latestStreamRequestId
-    ) {
-      return;
-    }
-    let { mode, messages } = this.state;
-
-    // Check if we're editing an existing message (going back in chat history)
-    const targetIndex = messages.findIndex((msg) => msg.id === messageId);
-    const targetMessage = messages[targetIndex];
-    const isExistingMessage = targetMessage?.llmMessage != null;
-    // A message the provider never accepted is not in the saved
-    // conversation. Restart at the first later saved user message, or,
-    // when there is none, send it as a new turn after the saved ones.
-    const persistedRestartMessageId = isExistingMessage
-      ? (targetMessage.persistedMessageId ??
-        messages
-          .slice(targetIndex + 1)
-          .find(
-            (message) =>
-              message.llmMessage?.role === "user" &&
-              message.persistedMessageId != null,
-          )?.persistedMessageId)
-      : undefined;
-    const isProviderRestart = persistedRestartMessageId != null;
-    const conversationRestart: AIChatStreamRequest["conversationRestart"] =
-      isProviderRestart && persistedRestartMessageId
-        ? {
-            messageId: persistedRestartMessageId,
-            expectedRevision: this.state.providerConversationRevision,
-          }
-        : undefined;
-    const restartFromConversationMessageIndex =
-      isExistingMessage && !isProviderRestart
-        ? messages
-            .slice(0, targetIndex)
-            .filter((message) => message.llmMessage != null).length
-        : undefined;
-
-    if (
-      conversationRestart != null ||
-      restartFromConversationMessageIndex != null
-    ) {
-      messages = messages.slice(0, targetIndex + 1);
-      if (!conversationRestart) {
-        this.setState({
-          messages,
-          editModes: initializeEditModes(messages),
-        });
-      }
-    }
-
-    this.setState({
-      loadState: "running",
-      isStreaming: true,
-      streamingStage: "gathering-context",
-      referencePersistenceState: "pristine",
-      referencePersistenceLastError: null,
-      referencePersistenceStats: null,
-    });
-
-    const getEditor = this.deps.globalLogic.getEditor?.bind(
-      this.deps.globalLogic,
-    );
-    const targetEditor = options?.queuedContent
-      ? undefined
-      : (getEditor?.(this.getEditorCacheId(messageId.toString())) ??
-        this.deps.globalLogic.getActiveEditor());
-    const activeEditor = targetEditor;
-    if (this.isDebugAskAIEnabled) {
-      this.deps.services.logger.debug(
-        "[AskAI][ai-chat-logic] sendMessage:resolvedEditor",
-        {
-          messageId,
-          expectedEditorId: this.getEditorCacheId(messageId.toString()),
-          hasExpectedEditor:
-            getEditor?.(this.getEditorCacheId(messageId.toString())) != null,
-          hasActiveEditor: this.deps.globalLogic.getActiveEditor() != null,
-          hasSelectedEditor: activeEditor != null,
-          selectedEditorIsEmpty: activeEditor?.isEmpty?.(),
-        },
-      );
-    }
-    if (
-      !options?.queuedContent &&
-      (!activeEditor || activeEditor.isEmpty?.())
-    ) {
-      this.setState({
-        loadState: "pristine",
-        isStreaming: false,
-        streamingStage: null,
-      });
-      throw new Error("Cannot send an empty AI chat message");
-    }
-
-    const currentMessageId = messageId;
-    const streamingMessageId = currentMessageId + 1;
-    const streamingMessage: ChatMessageEntity = {
-      id: streamingMessageId,
-      content: { type: "doc", content: [] },
-    };
-    const newEditorId = currentMessageId + 2;
-    // A queued follow-up is sent from the queue, not from the draft, so
-    // the user's draft moves on to the next composer, as in T3 Code.
-    const carriedDraftContent: JSONContent | undefined = options?.queuedContent
-      ? (getEditor?.(
-          this.getEditorCacheId(messageId.toString()),
-        )?.getEditorJSONState() ?? targetMessage?.content)
-      : undefined;
-    const newEditorMessage: ChatMessageEntity = {
-      id: newEditorId,
-      content: carriedDraftContent ?? { type: "doc", content: [] },
-    };
-    this.setEditMode(messageId.toString(), "edit");
-
-    const editorJsonContent =
-      options?.queuedContent ?? activeEditor?.getEditorJSONState();
-    if (!editorJsonContent) {
-      this.setState({
-        loadState: "pristine",
-        isStreaming: false,
-        streamingStage: null,
-      });
-      throw new Error("No JSON content in editor found");
-    }
-    const previousThreadId = this.state.threadId;
-    const previousAgentChat = getAgentChatState(this.state);
-    const previousEditModes = this.state.editModes;
-    const previousIsSearchOpen = this.state.isSearchOpen;
-    const previousIsTagPickerOpen = this.state.isTagPickerOpen;
-    const previousIsCopyMenuOpen = this.state.isCopyMenuOpen;
-    const threadId = previousThreadId ?? this.generateThreadId();
-
-    const currentMessages = [...messages];
-    const indexToUpdate = currentMessages.findIndex((m) => m.id === messageId);
-    const plainText = extractPlainTextFromEditorNode(editorJsonContent).trim();
-    const optimisticMessageToSave: ChatMessageEntity = {
-      id: messageId,
-      persistedMessageId: targetMessage?.persistedMessageId,
-      content: editorJsonContent,
-      llmMessage: {
-        role: "user",
-        content: "User Request: " + plainText,
-      },
-    };
-
-    if (indexToUpdate !== -1) {
-      currentMessages[indexToUpdate] = optimisticMessageToSave;
-    }
-
-    // A model the client already knows is unusable answers with its error
-    // at once, without a working run.
-    const sendModelError = conversationRestart
-      ? null
-      : getSendModelErrorFor(this.liveViewSource());
-    if (sendModelError) {
-      if (sendModelError.errorCode !== AUTHENTICATION_REQUIRED_ERROR_CODE) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: sendModelError,
-          options: {
-            context: "AI chat send without a usable model",
-            errorClass: "red",
-          },
-        });
-      }
-      const failedMessages: ChatMessageEntity[] = [
-        ...currentMessages,
-        {
-          ...streamingMessage,
-          llmMessage: { role: "assistant", content: "" },
-          error: sendModelError.message,
-          ...(sendModelError.errorCode
-            ? { errorCode: sendModelError.errorCode }
-            : {}),
-        },
-        newEditorMessage,
-      ];
-      this.setState({
-        loadState: "pristine",
-        isStreaming: false,
-        streamingStage: null,
-        messages: failedMessages,
-        editModes: initializeEditModes(failedMessages),
-        isSearchOpen: initializeSearchStates(failedMessages),
-        isTagPickerOpen: initializeTagPickerStates(failedMessages),
-        isCopyMenuOpen: initializeCopyMenuStates(failedMessages),
-      });
-      return;
-    }
-
-    const nextMessages = [
-      ...currentMessages,
-      streamingMessage,
-      newEditorMessage,
-    ];
-    const nextEditModes = initializeEditModes(nextMessages);
-    const agentChat: AgentChatState = {
-      ...createInitialAgentChatState(),
-      activityStartedAt: new Date().toISOString(),
-      connectionStatus: "starting",
-    };
-
-    const session = createStreamSession(this.ctx, {
-      threadId,
-      isConversationRestart: conversationRestart != null,
-    });
-    this.syncAgentActivityClock(agentChat);
-    this.setState({
-      threadId,
-      messages: conversationRestart
-        ? this.state.messages.map((message) =>
-            message.id === messageId
-              ? { ...message, content: editorJsonContent }
-              : message,
-          )
-        : nextMessages,
-      isStreaming: true,
-      ...(!conversationRestart
-        ? {
-            editModes: nextEditModes,
-            isSearchOpen: initializeSearchStates(nextMessages),
-            isTagPickerOpen: initializeTagPickerStates(nextMessages),
-            isCopyMenuOpen: initializeCopyMenuStates(nextMessages),
-          }
-        : {}),
-      ...getAgentChatState(agentChat),
-      agentActivityNowMs: Date.now(),
-      isAgentActivityHistoryExpanded: false,
-      expandedAgentActivitySectionIds: {},
-    });
-    this.currentInputs.onAgentSessionChange?.(threadId);
-
-    let preparedReferenceContext: PreparedAgentReferenceContext;
-    try {
-      const preparedContextResult = await runViewerTask({
-        name: "aiChatPrepareAgentReferenceContext",
-        signal: session.viewSignal,
-        deps: this.deps,
-        work: () =>
-          this.prepareAgentReferenceContext({
-            editorContentJson: editorJsonContent,
-          }),
-      });
-      if (
-        preparedContextResult.kind === "interrupted" ||
-        !isActiveStreamSession(this.ctx, session)
-      ) {
-        disposeSession(this.ctx, session);
-        return;
-      }
-      preparedReferenceContext = preparedContextResult.value;
-    } catch (error) {
-      if (!isActiveStreamSession(this.ctx, session)) {
-        disposeSession(this.ctx, session);
-        return;
-      }
-      disposeSession(this.ctx, session);
-      this.syncAgentActivityClock(previousAgentChat);
-      this.setState({
-        threadId: previousThreadId,
-        messages: conversationRestart ? this.state.messages : messages,
-        ...(!conversationRestart
-          ? {
-              editModes: previousEditModes,
-              isSearchOpen: previousIsSearchOpen,
-              isTagPickerOpen: previousIsTagPickerOpen,
-              isCopyMenuOpen: previousIsCopyMenuOpen,
-            }
-          : {}),
-        ...previousAgentChat,
-        isAgentActivityHistoryExpanded: false,
-        expandedAgentActivitySectionIds: {},
-      });
-      this.currentInputs.onAgentSessionChange?.(previousThreadId);
-      this.handleSendMessageError(
-        error,
-        "AI chat initialization or reference preparation failed before agent start",
-      );
-      return;
-    }
-
-    if (
-      activeEditor &&
-      preparedReferenceContext.editorContentJson !== editorJsonContent
-    ) {
-      activeEditor.setContent(preparedReferenceContext.editorContentJson);
-    }
-    const messageToSave: ChatMessageEntity = {
-      id: messageId,
-      persistedMessageId: targetMessage?.persistedMessageId,
-      content: preparedReferenceContext.editorContentJson,
-      llmMessage: {
-        role: "user",
-        content: "User Request: " + plainText,
-      },
-    };
-
-    if (indexToUpdate !== -1) {
-      currentMessages[indexToUpdate] = messageToSave;
-    }
-
-    const pendingMessages = [
-      ...currentMessages,
-      streamingMessage,
-      newEditorMessage,
-    ];
-    this.setState({
-      messages: conversationRestart
-        ? this.state.messages.map((message) =>
-            message.id === messageId
-              ? {
-                  ...message,
-                  content: preparedReferenceContext.editorContentJson,
-                }
-              : message,
-          )
-        : pendingMessages,
-    });
-
-    const request: AIChatStreamRequest = {
-      userActionId: options?.userActionId ?? generateUUID(),
-      modelSelection: this.selectedModelSelection,
-      threadId,
-      messageId,
-      mode,
-      thinkingLevel: this.selectedThinkingLevel,
-      speed: this.selectedSpeed,
-      includeWebResults: getIncludeWebResultsFor(this.liveViewSource()),
-      editorContentJson: preparedReferenceContext.editorContentJson,
-      additionalSelectedContentIds:
-        preparedReferenceContext.additionalSelectedContentIds,
-      unsavedReferences: preparedReferenceContext.unsavedReferences,
-      conversationRestart,
-      restartFromConversationMessageIndex,
-    };
-
-    try {
-      await performStreamWithSession(
-        this.ctx,
-        session,
-        request,
-        conversationRestart ? pendingMessages : undefined,
-      );
-    } catch (error) {
-      if (
-        readStreamTermination(session) !== null ||
-        session.requestId !== this.fields.latestStreamRequestId ||
-        this.signal.aborted ||
-        session.ownerViewSignal !== this.signal
-      ) {
-        return;
-      }
-      this.handleSendMessageError(error, "AI chat streaming execution failed");
-      return;
-    }
-  }
-
-  private prepareAgentReferenceContext(params: {
-    editorContentJson: JSONContent;
-  }): Effect.Effect<PreparedAgentReferenceContext, unknown> {
-    return prepareAgentReferenceContextEffect({
-      editorContentJson: params.editorContentJson,
-      globalLogic: this.deps.globalLogic,
-      liveGlobalState: this.getLiveGlobalState(),
-      services: this.deps.services,
-      signal: this.signal,
-      resolveContentEntityByAnyId: (id) => this.resolveContentEntityByAnyId(id),
-      getCurrentPageContentId: () =>
-        this.getCurrentPageThreadHistoryContentId(),
-    });
+    return sendMessage(this.ctx, messageId, options);
   }
 
   async buildConversationContext(
