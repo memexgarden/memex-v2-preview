@@ -1,7 +1,17 @@
-import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
+import {
+  normalizeNamedEntityText,
+  type NamedEntityExtractionCertainty,
+  type NamedEntityKind,
+} from "@app/common/features/named-entities/types";
 import type { NamedEntitiesStorageInterface } from "../storage/named-entities-storage";
+import type { QdrantNamedEntitiesStorageInterface } from "../storage/qdrant-named-entities-storage";
 import type { ExtractedMention } from "../types";
 import type { NamedEntityCandidate } from "./named-entities-resolution-types";
+
+type NamedEntityAliasIndex = Pick<
+  QdrantNamedEntitiesStorageInterface,
+  "upsertAliases"
+>;
 
 export async function loadCandidatesForMentions(params: {
   storage: Pick<NamedEntitiesStorageInterface, "findCandidatesByAliases">;
@@ -112,4 +122,125 @@ function getCandidateSetKey(candidates: NamedEntityCandidate[]): string {
     .map((candidate) => candidate.id)
     .sort()
     .join(",");
+}
+
+export async function findOrCreateNamedEntityByPrimaryAlias(params: {
+  storage: Pick<
+    NamedEntitiesStorageInterface,
+    "findOrCreateByPrimaryAlias" | "findPrimaryAliasRecords"
+  >;
+  aliases: NamedEntityAliasIndex | undefined;
+  canonicalName: string;
+  kind: NamedEntityKind;
+  extractionCertainty: NamedEntityExtractionCertainty;
+}): Promise<NamedEntityCandidate[]> {
+  const normalizedPrimaryAlias = normalizeNamedEntityText(params.canonicalName);
+  if (normalizedPrimaryAlias.length === 0) {
+    return [];
+  }
+
+  const candidates = await params.storage.findOrCreateByPrimaryAlias({
+    canonicalName: params.canonicalName,
+    kind: params.kind,
+    normalizedPrimaryAlias,
+    extractionCertainty: params.extractionCertainty,
+  });
+  if (params.aliases && candidates.length > 0) {
+    const records = await params.storage.findPrimaryAliasRecords({
+      candidates,
+      normalizedPrimaryAlias,
+      kind: params.kind,
+    });
+    if (records.length > 0) {
+      await params.aliases.upsertAliases(records);
+    }
+  }
+  return candidates;
+}
+
+export async function findOrCreateSingleNamedEntityByPrimaryAlias(params: {
+  storage: Pick<
+    NamedEntitiesStorageInterface,
+    "findOrCreateByPrimaryAlias" | "findPrimaryAliasRecords"
+  >;
+  aliases: NamedEntityAliasIndex | undefined;
+  mention: ExtractedMention;
+}): Promise<NamedEntityCandidate> {
+  const candidates = await findOrCreateNamedEntityByPrimaryAlias({
+    storage: params.storage,
+    aliases: params.aliases,
+    canonicalName: params.mention.canonicalNameGuess,
+    kind: params.mention.kind,
+    extractionCertainty: params.mention.extractionCertainty,
+  });
+  const candidate = candidates[0];
+  if (!candidate) {
+    throw new Error("Named entity find-or-create returned no entity");
+  }
+  return candidate;
+}
+
+/** Stores the names in the mention that differ from the name of the entity. */
+export async function upsertMentionAliases({
+  storage,
+  aliases,
+  mention,
+  entity,
+}: {
+  storage: Pick<NamedEntitiesStorageInterface, "upsertAlias">;
+  aliases: NamedEntityAliasIndex | undefined;
+  mention: ExtractedMention;
+  entity: NamedEntityCandidate;
+}): Promise<void> {
+  if (
+    normalizeNamedEntityText(mention.mentionText) !==
+    normalizeNamedEntityText(entity.canonicalName)
+  ) {
+    await upsertNamedEntityAlias({
+      storage,
+      aliases,
+      namedEntityId: entity.id,
+      alias: mention.mentionText,
+      extractionCertainty: mention.extractionCertainty,
+    });
+  }
+  if (
+    normalizeNamedEntityText(mention.canonicalNameGuess) !==
+      normalizeNamedEntityText(mention.mentionText) &&
+    normalizeNamedEntityText(mention.canonicalNameGuess) !==
+      normalizeNamedEntityText(entity.canonicalName)
+  ) {
+    await upsertNamedEntityAlias({
+      storage,
+      aliases,
+      namedEntityId: entity.id,
+      alias: mention.canonicalNameGuess,
+      extractionCertainty: mention.extractionCertainty,
+    });
+  }
+}
+
+async function upsertNamedEntityAlias(params: {
+  storage: Pick<NamedEntitiesStorageInterface, "upsertAlias">;
+  aliases: NamedEntityAliasIndex | undefined;
+  namedEntityId: string;
+  alias: string;
+  extractionCertainty: NamedEntityExtractionCertainty;
+  isPrimary?: boolean;
+}): Promise<void> {
+  const normalizedAlias = normalizeNamedEntityText(params.alias);
+  if (normalizedAlias.length === 0) {
+    return;
+  }
+
+  const record = await params.storage.upsertAlias({
+    namedEntityId: params.namedEntityId,
+    alias: params.alias,
+    normalizedAlias,
+    extractionCertainty: params.extractionCertainty,
+    isPrimary: params.isPrimary ?? false,
+  });
+  if (params.aliases && record) {
+    await params.aliases.upsertAliases([record]);
+  }
 }
