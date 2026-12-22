@@ -1,6 +1,6 @@
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
-import { KeyboardShortcutsService } from ".";
-import type { ShortcutBindingOptions, ShortcutTriggerEvent } from ".";
+import type { ShortcutBindingOptions, ShortcutTriggerEvent } from "../types";
+import { SorensenKeyboardShortcutsService } from "./sorensen-keyboard-shortcuts-service";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 
@@ -19,7 +19,7 @@ function buildKeyboardShortcutsTestServiceDeps(): ContentScriptServicesDeps {
   };
 }
 
-export class KeyboardShortcutsTestService extends KeyboardShortcutsService {
+export class KeyboardShortcutsTestService extends SorensenKeyboardShortcutsService {
   constructor(
     deps: ContentScriptServicesDeps = buildKeyboardShortcutsTestServiceDeps(),
   ) {
