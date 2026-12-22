@@ -6,49 +6,17 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import { type Content, type Editor, type JSONContent } from "@tiptap/react";
-import { StarterKit } from "@tiptap/starter-kit";
-import { Placeholder } from "@tiptap/extension-placeholder";
 import { exitSuggestion } from "@tiptap/suggestion";
-import { Mathematics } from "./extensions/offscreen-mathematics-extension";
-import { TaskItem, TaskList } from "@tiptap/extension-list";
-import type {
-  ContentEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
-import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
+import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
-import { TextSelection } from "prosemirror-state";
-import type { Slice } from "prosemirror-model";
-import type { EditorView } from "prosemirror-view";
 import {
   normalizeDocForStorage,
   type MemexReferenceStorageAttrs,
 } from "./utils/reference-storage";
 import type { MemexContentEntityResolver } from "./content-entity-resolver";
 import { hasFocusElsewhere } from "@/utils/has-focus-elsewhere";
-import {
-  removeVoiceProcessingPlaceholder,
-  VoiceProcessingPlaceholderExtension,
-} from "./extensions/voice-processing-placeholder-extension";
-import { StreamAnimationExtension } from "./extensions/stream-animation-extension";
-import { SearchHighlightExtension } from "./extensions/search-highlight-extension";
-import { InlineChipKeysExtension } from "./extensions/inline-chip-keys-extension";
-import {
-  convertComposerCodeFenceOnEnter,
-  exitComposerCodeBlockOnTrailingBlankLines,
-  insertComposerIndentedCodeNewline,
-  isComposerComposing,
-  observeComposerSoftwareKeyboard,
-} from "./t3-composer-keyboard";
-import { serializeComposerClipboardText } from "./t3-composer-content";
-import {
-  COMPOSER_UNDO_GROUP_DELAY,
-  ComposerUndoGroupingExtension,
-} from "./t3-composer-undo-grouping";
-import { TableKit } from "@tiptap/extension-table";
-import { ParagraphTextAlignExtension } from "./extensions/paragraph-text-align-extension";
-import { BlockMention, InlineMention, InlineUser } from "./ui/nodes";
-import { MEMEX_KATEX_OPTIONS, MemexImage } from "./document-extensions";
+import { removeVoiceProcessingPlaceholder } from "./extensions/voice-processing-placeholder-extension";
+import { observeComposerSoftwareKeyboard } from "./t3-composer-keyboard";
 import { executeEditorCommandRequest } from "./editor-command-runner";
 import { watchReferenceDisplaySources } from "./reference-display-sources";
 import type {
@@ -62,12 +30,7 @@ import type {
   MemexEditorLogicProps,
   MemexEditorRef,
 } from "./types";
-import {
-  mentionSuggestionPluginKey,
-  tagPickerSuggestionPluginKey,
-  createMentionSuggestionExtension,
-  createTagPickerSuggestionExtension,
-} from "./suggestion-extensions";
+import { mentionSuggestionPluginKey } from "./suggestion-extensions";
 import { trimEditorContent } from "./trim-editor-content";
 import {
   createContentEntityResolverWithAdditionalEntities,
@@ -102,23 +65,19 @@ import {
 } from "./utils/voice-placeholder";
 import { isMeaningfullyEmpty } from "./utils/editor-document-content";
 import {
+  blurEditor,
   focusEditor,
   focusEditorEndWithoutHostScroll,
   focusEditorWithoutHostScroll,
   moveIntoEmptyParagraphAfterReference,
 } from "./utils/editor-focus";
-import {
-  type EditorSelectionRange,
-  isValidSelectionRange,
-} from "./utils/editor-selection";
+import { type EditorSelectionRange } from "./utils/editor-selection";
 import {
   cacheEditorSelectionRange,
   captureCurrentSelection,
   type EditorContext,
   getCurrentLiveEditor,
-  isCurrentLiveEditor,
   readSelectedText,
-  runProgrammaticEditorMutation,
 } from "./utils/live-editor";
 import {
   type InsertImageParams,
@@ -126,10 +85,19 @@ import {
   insertImageFromBase64,
   updateReferenceNodeAttrs,
 } from "./utils/editor-image-upload";
-import { handleEditorDrop } from "./utils/editor-drop";
-import { handleEditorPaste } from "./utils/editor-paste";
 import { listenToPageImageDrags } from "./utils/page-image-drags";
-import { hydratePastedReferences } from "./utils/pasted-reference-hydration";
+import {
+  type EditorPopup,
+  type EditorPopupInteraction,
+  handleEditorKeydown,
+} from "./utils/editor-keydown";
+import { createEditorOptions } from "./utils/editor-options";
+import {
+  deleteCachedMentionTrigger,
+  insertSelectedMention,
+  insertSelectedTag,
+  type SelectedMention,
+} from "./utils/selected-suggestion";
 import { waitForAnimationFrame } from "./utils/wait-for-animation-frame";
 
 type PopupState = {
@@ -193,12 +161,10 @@ export class MemexEditorLogic extends Logic<
   private notesOutsideMouseDownCleanup: (() => void) | null = null;
   private editorRefValue: MemexEditorRef | null = null;
   private lastKnownSelection: EditorSelectionRange | null = null;
-  private isMentionPopupOpen = false;
-  private isMentionNavigating = false;
-  private hasInteractedWithMention = false;
-  private isTagPickerPopupOpen = false;
-  private isTagPickerNavigating = false;
-  private hasInteractedWithTagPicker = false;
+  private readonly popups: Record<EditorPopup, EditorPopupInteraction> = {
+    mention: { isOpen: false, hasInteracted: false },
+    tagPicker: { isOpen: false, hasInteracted: false },
+  };
   private readonly handleEditorSelectionUpdate = ({
     editor,
   }: {
@@ -700,131 +666,15 @@ export class MemexEditorLogic extends Logic<
   };
 
   getEditorOptions(props = this.currentInputs) {
-    const editorId = props.editorId;
-    const editorState = props.editorState ?? "default";
-    return {
-      injectCSS: false,
-      immediatelyRender: false,
-      // A node, mark or attribute extension here also belongs in
-      // `createMemexDocumentExtensions`: static content builds the
-      // same schema from it.
-      extensions: [
-        StarterKit.configure({
-          undoRedo: { newGroupDelay: COMPOSER_UNDO_GROUP_DELAY },
-        }),
-        ComposerUndoGroupingExtension,
-        TaskList,
-        TaskItem.configure({ nested: true }),
-        MemexImage,
-        Placeholder.configure({
-          placeholder: props.placeholder ?? "Type something...",
-          emptyEditorClass: "is-editor-empty",
-          showOnlyWhenEditable: !props.showPlaceholderWhenReadOnly,
-        }),
-        ...(editorState === "search"
-          ? []
-          : [
-              createMentionSuggestionExtension(
-                props.events,
-                editorId,
-                // Notes allow inserting a reference directly after text.
-                props.context === "notes",
-              ),
-            ]),
-        createTagPickerSuggestionExtension(props.events, editorId),
-        InlineMention,
-        InlineUser,
-        BlockMention,
-        Mathematics.configure({ katexOptions: MEMEX_KATEX_OPTIONS }),
-        StreamAnimationExtension.configure({
-          enabled: props.type === "assistant" && props.isStreaming,
-        }),
-        SearchHighlightExtension.configure({
-          query: props.highlightQuery || "",
-          literal: props.context === "agent-chat",
-        }),
-        VoiceProcessingPlaceholderExtension,
-        InlineChipKeysExtension,
-        TableKit.configure({ table: { resizable: false } }),
-        ParagraphTextAlignExtension,
-      ],
+    return createEditorOptions(this.editorContext, {
+      props,
       content: this.getEditorInitialContent(),
-      editable: !!props.editable,
-      autofocus:
-        props.focusWhenReady === true &&
-        !(props.keepOtherFocus === true && hasFocusElsewhere()),
-      onCreate: ({ editor }: { editor: Editor }) =>
-        this.handleTiptapCreate(editor),
-      onUpdate: ({ editor }: { editor: Editor }) =>
-        this.currentInputs.onContentChanged?.(editor.getJSON()),
-      editorProps: {
-        attributes: {
-          class: `memex-editor ${props.context === "agent-chat" ? "composer-tiptap" : ""} ${props.className || ""} ${props.type ?? "user"}`,
-          ...(props.editable ? { "data-slot": "composer-input" } : {}),
-          role: "textbox",
-          "aria-multiline": editorState === "search" ? "false" : "true",
-          "aria-label":
-            props.editorState === "search"
-              ? "Search"
-              : props.context === "agent-chat"
-                ? "Chat message"
-                : props.context === "notes"
-                  ? "Note editor"
-                  : "Text editor",
-        },
-        handlePaste: (view: EditorView, event: ClipboardEvent, slice: Slice) =>
-          handleEditorPaste(this.editorContext, { view, event, slice }),
-        handleDrop: (
-          view: {
-            posAtCoords: (coords: {
-              left: number;
-              top: number;
-            }) => { pos: number } | null;
-          },
-          event: DragEvent,
-        ) =>
-          handleEditorDrop(this.editorContext, {
-            view,
-            event,
-            draggedPageImageUrl: this.draggedPageImageUrl,
-            onImageDropEnd: this.forgetDraggedPageImage,
-          }),
-        handleDOMEvents: {
-          keydown: (view: EditorView, event: KeyboardEvent) => {
-            if (isComposerComposing(view, event)) {
-              event.stopPropagation();
-              return event.key === "Enter";
-            }
-            if (this.handleCentralizedKeydown(event)) return true;
-            this.currentInputs.onKeyDown?.(event);
-            return event.defaultPrevented;
-          },
-          keyup: (_view: unknown, event: Event) => {
-            event.stopPropagation();
-            return false;
-          },
-          input: (_view: unknown, event: Event) => {
-            event.stopPropagation();
-            return false;
-          },
-          beforeinput: (_view: unknown, event: Event) => {
-            event.stopPropagation();
-            return false;
-          },
-        },
-        transformPasted: (slice: Slice) =>
-          getCurrentLiveEditor(this.editorContext)
-            ? hydratePastedReferences({
-                slice,
-                inputs: this.currentInputs,
-                deps: this.deps,
-                getContentEntityResolver: () => this.getContentEntityResolver(),
-              })
-            : slice,
-        transformCopied: (slice: Slice) => slice,
-        clipboardTextSerializer: serializeComposerClipboardText,
-      },
-    };
+      onCreate: (editor) => this.handleTiptapCreate(editor),
+      onKeydown: this.handleCentralizedKeydown,
+      getContentEntityResolver: () => this.getContentEntityResolver(),
+      getDraggedPageImageUrl: () => this.draggedPageImageUrl,
+      onImageDropEnd: this.forgetDraggedPageImage,
+    });
   }
 
   private handleTiptapCreate(editor: Editor) {
@@ -1007,56 +857,18 @@ export class MemexEditorLogic extends Logic<
     this.notifyInitialDisplayReady();
   }
 
-  handleMentionSelect = (params: {
-    entity: ContentEntity & { searchChunkContext?: SearchChunkContext };
-    rangeToDelete?: { from: number; to: number };
-  }) => {
+  handleMentionSelect = (params: SelectedMention) => {
     const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) return;
     this.closeMentionPopup();
-    const suggestionState = mentionSuggestionPluginKey.getState(
-      editor.state,
-    ) as {
-      active: boolean;
-      range: { from: number; to: number };
-    } | null;
-    void this.insertMentionFromEntity({
-      entity: params.entity,
-      editorRole: this.currentInputs.type ?? "user",
-      rangeToDelete:
-        params.rangeToDelete ??
-        (suggestionState?.active ? suggestionState.range : undefined),
-      insertWithNewParagraph: true,
-    });
+    insertSelectedMention(this.editorContext, editor, params);
   };
 
   handleTagPickerSelect = async (tag: TagEntity) => {
     const editor = getCurrentLiveEditor(this.editorContext);
     if (!editor) return;
     this.closeTagPickerPopup();
-    const suggestionState = tagPickerSuggestionPluginKey.getState(
-      editor.state,
-    ) as {
-      active: boolean;
-      range: { from: number; to: number };
-    } | null;
-    if (!suggestionState?.active) return;
-    if (this.currentInputs.editorState === "search") {
-      editor
-        .chain()
-        .focus(false, { scrollIntoView: false })
-        .insertContentAt(suggestionState.range, {
-          type: "text",
-          text: `#${tag.name} `,
-        })
-        .run();
-      return;
-    }
-    void this.insertTagReference({
-      tag,
-      editorRole: this.currentInputs.type ?? "user",
-      rangeToDelete: suggestionState.range,
-    });
+    insertSelectedTag(this.editorContext, editor, tag);
   };
 
   closeMentionPopupAndEmit = () => {
@@ -1075,27 +887,17 @@ export class MemexEditorLogic extends Logic<
     });
   };
 
-  private clearNodeSelectionBeforeBlur() {
-    if (!this.editor || this.editor.state.selection instanceof TextSelection) {
-      return;
-    }
-
-    this.editor.commands.setTextSelection(this.editor.state.doc.content.size);
-  }
-
   confirmEdit(externalOrOptions?: boolean | EditorConfirmEditOptions) {
     const external = externalOrOptions === true;
     const options =
       typeof externalOrOptions === "object" ? externalOrOptions : undefined;
-    this.clearNodeSelectionBeforeBlur();
-    this.editor?.commands.blur();
+    blurEditor(this.editor);
     if (!external) {
       this.currentInputs.onConfirm(options);
     }
   }
   onCancel(external?: boolean) {
-    this.clearNodeSelectionBeforeBlur();
-    this.editor?.commands.blur();
+    blurEditor(this.editor);
     if (!external) {
       this.currentInputs.onCancel();
     }
@@ -1104,38 +906,7 @@ export class MemexEditorLogic extends Logic<
   }
 
   consumeCachedMentionTriggerRange() {
-    const editor = getCurrentLiveEditor(this.editorContext);
-    const range = this.lastKnownSelection;
-    if (
-      !editor ||
-      !isValidSelectionRange(editor, range) ||
-      range.from === range.to
-    ) {
-      return;
-    }
-
-    const insertionPosition = range.from;
-    runProgrammaticEditorMutation(this.editorContext, editor, () => {
-      editor.commands.deleteRange(range);
-    });
-    if (!isCurrentLiveEditor(this.editorContext, editor)) {
-      return;
-    }
-
-    const collapsedPosition = Math.min(
-      insertionPosition,
-      editor.state.doc.content.size,
-    );
-    const collapsedRange = {
-      from: collapsedPosition,
-      to: collapsedPosition,
-    };
-    if (!isValidSelectionRange(editor, collapsedRange)) {
-      return;
-    }
-
-    this.lastKnownSelection = collapsedRange;
-    editor.commands.setTextSelection(collapsedRange);
+    deleteCachedMentionTrigger(this.editorContext);
   }
 
   openMentionPopup(query: string, position: { x: number; y: number }) {
@@ -1193,137 +964,29 @@ export class MemexEditorLogic extends Logic<
 
   private setMentionState(state: PopupState) {
     this.setState({ mentionState: state });
-    this.isMentionPopupOpen = state?.isActive || false;
-    if (!state?.isActive) {
-      this.isMentionNavigating = false;
-      this.hasInteractedWithMention = false;
-    }
+    this.notePopupState("mention", state);
   }
 
   private setTagPickerState(state: PopupState) {
     this.setState({ tagPickerState: state });
-    this.isTagPickerPopupOpen = state?.isActive || false;
-    if (!state?.isActive) {
-      this.isTagPickerNavigating = false;
-      this.hasInteractedWithTagPicker = false;
-    }
+    this.notePopupState("tagPicker", state);
   }
 
-  handleCentralizedKeydown = (event: KeyboardEvent): boolean => {
-    const isCmdEnter =
-      event.key === "Enter" && (event.metaKey || event.ctrlKey);
-    const isEscape = event.key === "Escape";
-    const isArrowDown = event.key === "ArrowDown";
-    const isArrowUp = event.key === "ArrowUp";
-    const isEnter = event.key === "Enter";
+  private notePopupState(popup: EditorPopup, state: PopupState) {
+    this.popups[popup].isOpen = state?.isActive || false;
+    if (!state?.isActive) this.popups[popup].hasInteracted = false;
+  }
 
-    event.stopPropagation();
-
-    if (this.isTagPickerPopupOpen) {
-      if (isEscape || isArrowDown || isArrowUp || isEnter) {
-        this.isTagPickerNavigating = true;
-        this.hasInteractedWithTagPicker = true;
-        event.preventDefault();
-
-        if (isEscape) {
-          this.currentInputs.events.emitDetached({
-            type: "tagPickerClose",
-            editorInstanceId: this.currentInputs.editorId,
-          });
-          return true;
-        }
-
-        this.currentInputs.events.emitDetached({
-          type: "tagPickerKeyDown",
-          editorInstanceId: this.currentInputs.editorId,
-          key: event.key,
-          metaKey: event.metaKey,
-          ctrlKey: event.ctrlKey,
-        });
-        return true;
-      }
-
-      if (!this.hasInteractedWithTagPicker) {
-        return false;
-      }
-      event.stopPropagation();
-      event.preventDefault();
-      return false;
-    } else if (this.isMentionPopupOpen) {
-      if (isEscape || isArrowDown || isArrowUp || isEnter) {
-        this.isMentionNavigating = true;
-        this.hasInteractedWithMention = true;
-        event.stopPropagation();
-        event.preventDefault();
-        this.currentInputs.events.emitDetached({
-          type: "mentionKeyDown",
-          editorInstanceId: this.currentInputs.editorId,
-          key: event.key,
-        });
-        return true;
-      }
-
-      if (!this.hasInteractedWithMention) {
-        return false;
-      }
-    }
-
-    if (!this.isMentionPopupOpen && !this.isTagPickerPopupOpen) {
-      const isChatEditor = this.currentInputs.context === "agent-chat";
-      if (isChatEditor && isEnter && !isCmdEnter && this.editor?.isEditable) {
-        if (this.editor.isActive("codeBlock")) {
-          if (
-            exitComposerCodeBlockOnTrailingBlankLines(this.editor.view) ||
-            insertComposerIndentedCodeNewline(this.editor.view)
-          ) {
-            event.preventDefault();
-            return true;
-          }
-          return false;
-        }
-        if (convertComposerCodeFenceOnEnter(this.editor.view)) {
-          event.preventDefault();
-          return true;
-        }
-      }
-      const isChatEnter =
-        isChatEditor &&
-        isEnter &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.repeat &&
-        !this.softwareKeyboard?.isOpen();
-      if ((isCmdEnter && (!isChatEditor || !event.repeat)) || isChatEnter) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (this.editor?.isEditable) {
-          this.confirmEdit({ saveAsPrivate: event.shiftKey });
-        }
-        return true;
-      }
-      if (
-        this.currentInputs.context === "agent-chat" &&
-        isEnter &&
-        event.shiftKey &&
-        this.editor?.isEditable
-      ) {
-        event.preventDefault();
-        this.editor.commands.keyboardShortcut("Enter");
-        return true;
-      }
-    }
-    if (isEscape) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (this.editor) {
-        this.currentInputs.onCancel();
-      }
-      return true;
-    }
-
-    event.stopPropagation();
-    return false;
-  };
+  handleCentralizedKeydown = (event: KeyboardEvent): boolean =>
+    handleEditorKeydown(this.editorContext, {
+      event,
+      popups: this.popups,
+      onPopupInteraction: (popup) => {
+        this.popups[popup].hasInteracted = true;
+      },
+      isSoftwareKeyboardOpen: () => this.softwareKeyboard?.isOpen() === true,
+      confirmEdit: (options) => this.confirmEdit(options),
+    });
 
   insertReferenceContent = (
     attrs: MemexReferenceStorageAttrs,

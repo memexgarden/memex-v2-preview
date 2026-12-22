@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/react";
+import { TextSelection } from "prosemirror-state";
 import { scrollElementIntoLocalContainers } from "@/utils/focus-element-without-scroll";
 import {
   type EditorSelectionRange,
@@ -170,4 +171,12 @@ export function moveIntoEmptyParagraphAfterReference(editor: Editor) {
   editor.commands.focus();
   editor.commands.setTextSelection(secondChildPos);
   editor.commands.scrollIntoView();
+}
+
+/** Takes the focus from the editor. A selected node does not stay selected. */
+export function blurEditor(editor: Editor | null) {
+  if (editor && !(editor.state.selection instanceof TextSelection)) {
+    editor.commands.setTextSelection(editor.state.doc.content.size);
+  }
+  editor?.commands.blur();
 }
