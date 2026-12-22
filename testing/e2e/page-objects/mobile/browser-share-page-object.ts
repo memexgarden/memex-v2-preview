@@ -85,6 +85,14 @@ export class BrowserSharePageObject {
     // available. More options"); its resource id does not.
     await this.#screen.getByTestId("com.android.chrome:id/menu_button").tap();
     await this.#screen.getByText("Share…").tap();
+    // Android puts apps that were never shared to further down, so on a new
+    // device the person has to pull the sheet up to see Memex.
+    await this.#screen
+      .getByTestId(`${ANDROID_SHARE_SHEET}:id/chooser_scrollable_container`)
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await this.#screen.scrollUntilVisible(this.memexTarget.first(), {
+      timeout: 15_000,
+    });
   }
 
   async #openIosShareSheet(): Promise<void> {
