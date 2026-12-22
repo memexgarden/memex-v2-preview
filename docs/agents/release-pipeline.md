@@ -23,7 +23,7 @@ Mobile releases and the local mobile review are in
    payload `{ "hash", "sha" }`. A target is recorded only after it ships, so a
    failed release is retried by the next merge.
 3. **Plan** (`scripts/deploy/release/plan.mjs`). Compares the hashes with the
-   ledger and keeps the targets listed in `RELEASE_TARGETS`. When
+   ledger and schedules every target whose hash changed. When
    `mobile-native-<platform>` ships, `mobile-ota-<platform>` is dropped,
    because the store build already contains the bundle.
 4. **Backend first.** One release runs at a time (`concurrency: release-main`).
@@ -55,15 +55,6 @@ Mobile releases and the local mobile review are in
 | `plugin-chatgpt`        | `memexgarden/memex-chatgpt`                       | `release-agent-plugins.yml`    |
 | `plugin-grok`           | `memexgarden/memex-grok` and the xAI marketplace  | `release-agent-plugins.yml`    |
 
-## Rollout switch
-
-The repository variable `RELEASE_TARGETS` lists the target IDs that may ship,
-separated by commas.
-
-- Empty: nothing ships.
-- Some IDs: only those ship. Add a target once its credentials are set up.
-- An unknown ID fails the plan job.
-
 ## Backend
 
 The ops workflow checks that the product commit is on `main`, joins the
@@ -90,7 +81,7 @@ a pull request on `xai-org/plugin-marketplace` that pins the new commit.
 
 ## Setup
 
-Secrets go in the `production` environment of the product repository.
+Secrets go in the Actions secrets of the product repository.
 
 | Name                                                                              | For                           |
 | --------------------------------------------------------------------------------- | ----------------------------- |
@@ -103,9 +94,9 @@ Secrets go in the `production` environment of the product repository.
 | `CHROME_WEB_STORE_CLIENT_ID`, `_CLIENT_SECRET`, `_REFRESH_TOKEN`, `_EXTENSION_ID` | Extension                     |
 | `OBSIDIAN_RELEASE_REPO_PUSH_TOKEN`                                                | Obsidian                      |
 | `PLUGIN_RELEASE_REPO_PUSH_TOKEN`                                                  | Agent plugins                 |
-| `XAI_MARKETPLACE_PR_TOKEN`                                                        | Grok marketplace pull request |
+| `XAI_MARKETPLACE_PR_TOKEN`, once the plugin is listed in the xAI marketplace      | Grok marketplace pull request |
 
-Repository variables: `RELEASE_TARGETS`, `OPS_REPOSITORY`, and optionally
+Repository variables: `OPS_REPOSITORY`, and optionally
 `CHROME_WEB_STORE_PUBLISHER_ID`, `CHROME_WEB_STORE_API_VERSION` and
 `CHROME_WEB_STORE_DEPLOY_PERCENTAGE`. The SDK needs no secret: register the
 release workflow as a trusted publisher of `memex-sdk` on npm, and make
