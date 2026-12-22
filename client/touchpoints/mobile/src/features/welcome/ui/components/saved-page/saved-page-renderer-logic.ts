@@ -17,16 +17,16 @@ import {
   MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_STATE_MESSAGE_TYPE,
-  buildMobileSavedPageDispatchScript,
   isMobileSavedPageActionName,
   parseMobileSavedPageWebMessage,
   type MobileSavedPageNativeActions,
   type MobileSavedPageNativeMessage,
-} from "@app/common/features/mobile-saved-page/bridge-protocol";
+} from "@app/common/features/mobile-saved-page/types";
 import type {
   LinkSaveQueueSnapshot,
   SavedPageBackgroundRemoteInterface,
 } from "../../../logic/types";
+import { buildMobileSavedPageDispatchScript } from "../../../utils/native-dispatch-scripts";
 import { buildDocumentGuardedScript } from "../../../utils/web-view-injected-scripts";
 import {
   isHttpUrl,

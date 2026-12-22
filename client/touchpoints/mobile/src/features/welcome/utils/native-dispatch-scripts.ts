@@ -1,3 +1,4 @@
+import type { MobileSavedPageNativeMessage } from "@app/common/features/mobile-saved-page/types";
 import {
   MOBILE_OAUTH_RESULT_EVENT_TYPE,
   type MobileOAuthBridgeResult,
@@ -151,3 +152,16 @@ true;`;
 export const buildMobileShellColorThemeSyncDispatchScript = (
   message: MobileShellColorThemeSyncMessage,
 ): string => buildMobileNativeBridgeDispatchScript(message);
+
+/** The script the app injects to hand a message to the saved screen's page. */
+export const buildMobileSavedPageDispatchScript = (
+  message: MobileSavedPageNativeMessage,
+): string => `(() => {
+  try {
+    window.dispatchEvent(new CustomEvent(${JSON.stringify(
+      MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
+    )}, { detail: ${JSON.stringify(message).replaceAll("<", "\\u003c")} }));
+  } catch {
+  }
+})();
+true;`;

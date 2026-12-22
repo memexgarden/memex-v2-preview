@@ -12,7 +12,7 @@ import { useNativeTokens } from "~/features/core/ui/tokens";
 
 import { KeyboardAvoidingView, Platform } from "react-native";
 import { WebView } from "react-native-webview";
-import { MOBILE_SAVED_PAGE_PATH } from "@app/common/features/mobile-saved-page/bridge-protocol";
+import { MOBILE_SAVED_PAGE_PATH } from "@app/common/features/mobile-saved-page/types";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   useNativeLogic,
