@@ -1,14 +1,6 @@
 import type { Effect } from "effect";
 import { getPersonalPageStatusEffect } from "./personal-page-status";
-import {
-  parseContentProcessingTranscriptionProgress,
-  type ContentProcessingTranscriptionProgress,
-} from "@app/common/features/media-transcription/types";
 import type { NamedEntityRetrievalPlan } from "@app/common/features/named-entities/types";
-import type {
-  SaveContentBulkImportProgressItem,
-  SaveContentBulkImportProgressStatus,
-} from "@app/common/features/page-interactions/cloud-functions/types";
 import type {
   TagEntity,
   AnnotationEntity,
@@ -17,7 +9,6 @@ import type {
   ContentReferences,
   ChatThreadEntity,
   ChatThreadsForContentIdResult,
-  ContentProcessingAiConnectionUnavailable,
   SearchResultNotePresence,
   SearchResultNotePresenceByContentEntityId,
   ContentReferenceSharedNoteSource,
@@ -34,7 +25,6 @@ import type {
   CommonStorageModuleDeps,
 } from "@app/common/storage/types";
 import type {
-  CommonDatabase,
   CommonDataClient,
   CommonJson,
 } from "@app/common/storage/database-client-types";
@@ -235,10 +225,14 @@ import {
   deleteFailedUrlInboxEntry,
   deleteFailedUrlInboxEntryByNormalizedUrl,
   getFailedUrlInboxEntrySavePayload,
-  type ContentProcessingRequestRow,
-  getProcessingRequestErrorCode,
-  getRecordValue,
 } from "./failed-url-inbox-storage";
+import {
+  getSaveContentBulkImportProgress,
+  getActiveContentProcessingRequestIdForContentEntity,
+  getContentProcessingAiConnectionUnavailable,
+  getContentProcessingWaitStatus,
+  getContentProcessingTranscriptionProgress,
+} from "./content-processing-status-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -561,52 +555,6 @@ interface UserLibraryReferenceRow {
 interface SelectorTargetRelationshipRow {
   source_id: string;
   target_id: string;
-}
-const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE = "save-content-bulk-import-item";
-export type ContentProcessingWaitStatusRow =
-  CommonDatabase["public"]["Functions"]["get_content_processing_wait_status"]["Returns"][number];
-type SaveContentBulkImportProgressRow = Pick<
-  ContentProcessingRequestRow,
-  | "content_entity_id"
-  | "fetch_error"
-  | "fetch_status"
-  | "id"
-  | "last_error_message"
-  | "original_payload"
-  | "overall_status"
-  | "result_payload"
->;
-
-function getSaveContentBulkImportProgressStatus(
-  row: SaveContentBulkImportProgressRow,
-): SaveContentBulkImportProgressStatus {
-  if (row.overall_status === "failed" || row.fetch_status === "failed") {
-    return "failed";
-  }
-  if (
-    row.content_entity_id &&
-    (row.fetch_status === "completed" || row.fetch_status === "skipped")
-  ) {
-    return "succeeded";
-  }
-  if (row.overall_status === "running") {
-    return "running";
-  }
-  return "queued";
-}
-
-function getSaveContentBulkImportProgressUrl(payload: CommonJson): string {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return "";
-  }
-
-  const data = (payload as { data?: unknown }).data;
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return "";
-  }
-
-  const url = (data as { url?: unknown }).url;
-  return typeof url === "string" ? url : "";
 }
 
 /**
@@ -2040,167 +1988,23 @@ export class PageInteractionsStorage {
     deleteFailedUrlInboxEntryByNormalizedUrl,
   );
 
-  getSaveContentBulkImportProgress = async (params: {
-    processingRequestIds: string[];
-    userId: string;
-  }): Promise<SaveContentBulkImportProgressItem[]> => {
-    const processingRequestIds = [
-      ...new Set(params.processingRequestIds.filter(Boolean)),
-    ];
-    if (processingRequestIds.length === 0) {
-      return [];
-    }
+  getSaveContentBulkImportProgress = this.withDb(
+    getSaveContentBulkImportProgress,
+  );
 
-    const { data, error } = await this.deps.storage
-      .from("content_processing_requests")
-      .select(
-        "id,overall_status,fetch_status,fetch_error,last_error_message,content_entity_id,original_payload,result_payload",
-      )
-      .eq("user_id", params.userId)
-      .eq("source", SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE)
-      .in("id", processingRequestIds);
+  getActiveContentProcessingRequestIdForContentEntity = this.withDb(
+    getActiveContentProcessingRequestIdForContentEntity,
+  );
 
-    if (error) {
-      throw error;
-    }
+  getContentProcessingAiConnectionUnavailable = this.withDb(
+    getContentProcessingAiConnectionUnavailable,
+  );
 
-    const byId = new Map(
-      ((data ?? []) as SaveContentBulkImportProgressRow[]).map((row) => [
-        row.id,
-        row,
-      ]),
-    );
+  getContentProcessingWaitStatus = this.withDb(getContentProcessingWaitStatus);
 
-    return processingRequestIds.flatMap((processingRequestId) => {
-      const row = byId.get(processingRequestId);
-      if (!row) {
-        return [];
-      }
-
-      const status = getSaveContentBulkImportProgressStatus(row);
-      return [
-        {
-          processingRequestId,
-          status,
-          url: getSaveContentBulkImportProgressUrl(row.original_payload),
-          ...(row.content_entity_id
-            ? { contentEntityId: row.content_entity_id }
-            : {}),
-          ...(status === "failed"
-            ? {
-                error:
-                  row.last_error_message ?? row.fetch_error ?? "Import failed",
-                ...(getProcessingRequestErrorCode(row.result_payload)
-                  ? {
-                      errorCode: getProcessingRequestErrorCode(
-                        row.result_payload,
-                      )!,
-                    }
-                  : {}),
-              }
-            : {}),
-        },
-      ];
-    });
-  };
-
-  /**
-   * The newest of the user's processing requests for this content entity,
-   * created at or after `createdAfter`, with enrichment pending or running.
-   */
-  getActiveContentProcessingRequestIdForContentEntity = async (params: {
-    contentEntityId: string;
-    userId: string;
-    createdAfter: string;
-  }): Promise<string | null> => {
-    const { data, error } = await this.deps.storage
-      .from("content_processing_requests")
-      .select("id")
-      .eq("content_entity_id", params.contentEntityId)
-      .eq("user_id", params.userId)
-      .in("enrichment_status", ["pending", "running"])
-      .gte("created_at", params.createdAfter)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-    return data?.id ?? null;
-  };
-
-  /**
-   * The AI connections that a processing request's auto-tagging or summary
-   * could not use (`result_payload.aiConnectionUnavailable`), one entry per
-   * stage.
-   */
-  getContentProcessingAiConnectionUnavailable = async (params: {
-    requestId: string;
-    userId: string;
-  }): Promise<ContentProcessingAiConnectionUnavailable[]> => {
-    const { data, error } = await this.deps.storage
-      .from("content_processing_requests")
-      .select("result_payload")
-      .eq("id", params.requestId)
-      .eq("user_id", params.userId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-    const entries = getRecordValue(
-      getRecordValue(data?.result_payload)?.aiConnectionUnavailable,
-    );
-    if (!entries) {
-      return [];
-    }
-    return (["auto_tagging", "summary"] as const).flatMap((stage) => {
-      const entry = getRecordValue(entries[stage]);
-      if (typeof entry?.provider !== "string" || !entry.provider) {
-        return [];
-      }
-      return [
-        {
-          stage,
-          provider: entry.provider,
-          connectionId:
-            typeof entry.connectionId === "string" ? entry.connectionId : null,
-        },
-      ];
-    });
-  };
-
-  getContentProcessingWaitStatus = async (params: {
-    requestId: string;
-  }): Promise<ContentProcessingWaitStatusRow | null> => {
-    const { data, error } = await this.deps.storage
-      .rpc("get_content_processing_wait_status", {
-        p_request_id: params.requestId,
-      })
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-    return (data as ContentProcessingWaitStatusRow | null) ?? null;
-  };
-
-  getContentProcessingTranscriptionProgress = async (params: {
-    requestId: string;
-  }): Promise<ContentProcessingTranscriptionProgress | null> => {
-    const { data, error } = await this.deps.storage.rpc(
-      "get_content_processing_transcription_progress",
-      { p_request_id: params.requestId },
-    );
-
-    if (error) {
-      throw error;
-    }
-    return data == null
-      ? null
-      : parseContentProcessingTranscriptionProgress(data);
-  };
+  getContentProcessingTranscriptionProgress = this.withDb(
+    getContentProcessingTranscriptionProgress,
+  );
 
   getFailedUrlInboxEntrySavePayload = this.withDb(
     getFailedUrlInboxEntrySavePayload,
