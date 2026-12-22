@@ -4,6 +4,7 @@ import {
   sharePeerNote,
   waitForViewSharingProfile,
 } from "../../../extension/page-status-fixtures.ts";
+import { measure } from "../../../evidence-image.ts";
 import { test } from "../../../extension/fixtures.ts";
 import { ExtensionHighlightTooltipPageObject } from "../../../page-objects/extension-highlight-tooltip-page-object.ts";
 import { ExtensionHostPageObject } from "../../../page-objects/extension-host-page-object.ts";
@@ -121,6 +122,16 @@ test("the notes tab lists every highlight of the page after a reload, with the c
       firstNote: sidebar.note(quotes[0]!.slice(0, 12)),
     },
   });
+
+  // The title starts where the text of the note composer below it starts.
+  const title = await sidebar.notesTitle.boundingBox();
+  const editor = await sidebar.noteEditor.boundingBox();
+  if (!title || !editor) throw new Error("The Notes header has no box");
+  const measured = await measure(browser, { title, editor });
+  const [titleText, editorText] = [measured.title!, measured.editor!].map(
+    ({ box, padding }) => box.x + Number.parseFloat(padding.split(" ")[3]!),
+  );
+  expect(Math.abs(titleText! - editorText!)).toBeLessThanOrEqual(1);
 });
 
 test("the same personal count stays in place when a shared note is revealed only after opting in", async ({
