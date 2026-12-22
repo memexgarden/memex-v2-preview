@@ -18,6 +18,7 @@ import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
+import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
 
 export type AIChatThreadCreationContext = Pick<
   AIChatOperationContext,

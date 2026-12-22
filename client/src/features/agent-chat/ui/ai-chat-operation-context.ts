@@ -1,3 +1,4 @@
+import type { AIChatComposerEvent } from "../types";
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import type { MemexEditorRef } from "@/features/editor/ui";
@@ -22,9 +23,8 @@ import type { AIChatSettings } from "../utils/ai-chat-settings";
 import type { sendMessage } from "./ai-chat-send-message";
 import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { AIChatComposerEvent } from "../types";
+
 /**
  * Fields of the AI chat Logic that its operation functions read and change.
  * The Logic owns the object.
@@ -62,6 +62,15 @@ export interface AIChatLogicFields {
   >;
   composerProps: Map<string, AIChatComposerProps>;
   cancelConfirmOnceModelLoaded: (() => void) | null;
+  chatSurfaceElement: HTMLDivElement | null;
+  messageListElement: HTMLDivElement | null;
+  unobserveChatSurfaceResize: (() => void) | undefined;
+  threadComposerOverlayElement: HTMLDivElement | null;
+  unobserveThreadComposerOverlayResize: (() => void) | undefined;
+  highlightedMessageTimer: ReturnType<typeof setTimeout> | undefined;
+  lastHighlightedMessageId: number | null;
+  hasAnimatedVanillaChatEntry: boolean;
+  previousLatestSentUserMessageId: number | null;
 }
 
 /**

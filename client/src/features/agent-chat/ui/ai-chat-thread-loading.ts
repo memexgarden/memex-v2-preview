@@ -49,6 +49,7 @@ import {
   ensureReferenceCounterForRenderedContentId,
 } from "./ai-chat-references";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
+import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
 
 export type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,

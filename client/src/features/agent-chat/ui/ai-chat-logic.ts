@@ -3,7 +3,6 @@ import type { AIChatComposerEvent } from "../types";
 import { resolveContentEntityByAnyId } from "../utils/reference-counters";
 import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
 import { generateUUID } from "@app/common/utils/generate-uuid";
-import { observeResize } from "@/features/core/logic/observe-resize";
 import type { JSONContent } from "@tiptap/core";
 import type {
   AIChatModelSpeed,
@@ -124,6 +123,16 @@ import {
   toggleShowAllQueuedFollowUps,
 } from "./ai-chat-follow-up-queue";
 import {
+  handleMessageListScroll,
+  isInitialComposerEditorReady,
+  markInitialComposerEditorReady,
+  setChatSurfaceElement,
+  setMessageListElement,
+  setThreadComposerOverlayElement,
+  shouldAnimateVanillaChatEntry,
+  syncMainViewAfterRender,
+} from "./ai-chat-main-view";
+import {
   appendPromptToActiveEditor,
   cancelMessageEdit,
   copyMessage,
@@ -174,7 +183,6 @@ import {
 } from "./ai-chat-provider-models";
 import {
   externalReferenceCounters,
-  getCurrentPageThreadHistoryContentId,
   insertReference,
 } from "./ai-chat-references";
 import {
@@ -204,6 +212,20 @@ import {
   isNewThreadDisabled,
   shouldConfirmNewThreadCreation,
 } from "./ai-chat-thread-creation";
+import {
+  closeThreadHistoryMenu,
+  closeThreadHistorySidebarOverlayPreview,
+  fetchAllThreads,
+  hideThreadHistory,
+  hideThreadHistorySidebar,
+  lockThreadHistorySidebar,
+  openThreadHistoryMenu,
+  previewThreadHistorySidebarOverlay,
+  setThreadHistorySidebarAvailableWidth,
+  showThreadHistory,
+  toggleThreadHistorySidebar,
+  toggleThreadHistorySidebarMode,
+} from "./ai-chat-thread-history-sidebar";
 import {
   applyLoadedThreadEntities,
   loadThread,
@@ -285,6 +307,15 @@ export class AIChatLogic extends Logic<
     >(),
     composerProps: new Map<string, AIChatComposerProps>(),
     cancelConfirmOnceModelLoaded: null,
+    chatSurfaceElement: null,
+    messageListElement: null,
+    unobserveChatSurfaceResize: undefined,
+    threadComposerOverlayElement: null,
+    unobserveThreadComposerOverlayResize: undefined,
+    highlightedMessageTimer: undefined,
+    lastHighlightedMessageId: null,
+    hasAnimatedVanillaChatEntry: false,
+    previousLatestSentUserMessageId: null,
   };
   private readonly ctx: AIChatOperationContext = {
     deps: this.deps,
@@ -332,18 +363,9 @@ export class AIChatLogic extends Logic<
     unavailableChatModelMessage: () => this.unavailableChatModelMessage,
     waitForInitialization: (...args) => this.waitForInitialization(...args),
   };
-  private chatSurfaceElement: HTMLDivElement | null = null;
-  private messageListElement: HTMLDivElement | null = null;
   readonly shareButtonMutableRef: { current: HTMLButtonElement | null } = {
     current: null,
   };
-  private unobserveChatSurfaceResize?: () => void;
-  private threadComposerOverlayElement: HTMLDivElement | null = null;
-  private unobserveThreadComposerOverlayResize?: () => void;
-  private highlightedMessageTimer?: ReturnType<typeof setTimeout>;
-  private lastHighlightedMessageId: number | null = null;
-  private hasAnimatedVanillaChatEntry = false;
-  private previousLatestSentUserMessageId: number | null = null;
 
   protected onInputsChange(previous: AIChatLogicProps): void {
     this.applyChatInputs(previous);
@@ -358,7 +380,7 @@ export class AIChatLogic extends Logic<
       this.currentInputs.controlledThreadHistorySidebarIsOpen === true &&
       previous.controlledThreadHistorySidebarIsOpen !== true
     ) {
-      this.fetchAllThreads();
+      fetchAllThreads(this.ctx);
     }
     if (
       this.currentInputs.sharedThreadEntities?.length &&
@@ -506,99 +528,37 @@ export class AIChatLogic extends Logic<
     return getComposerVoiceInputLogic(this.ctx, editorId, props);
   }
 
-  setChatSurfaceElement = (element: HTMLDivElement | null): void => {
-    if (this.chatSurfaceElement === element) return;
-    this.unobserveChatSurfaceResize?.();
-    this.unobserveChatSurfaceResize = undefined;
-    this.chatSurfaceElement = element;
-    if (!element) return;
-    const updateWidth = () =>
-      this.setThreadHistorySidebarAvailableWidth(
-        element.getBoundingClientRect().width,
-      );
-    updateWidth();
-    this.unobserveChatSurfaceResize = observeResize(element, updateWidth);
-  };
+  setChatSurfaceElement = (element: HTMLDivElement | null): void =>
+    setChatSurfaceElement(this.ctx, element);
 
-  openThreadHistoryMenu = (threadId: string, target: HTMLElement): void => {
-    this.setState({ threadHistoryMenu: { threadId, target } });
-  };
+  openThreadHistoryMenu = (threadId: string, target: HTMLElement): void =>
+    openThreadHistoryMenu(this.ctx, threadId, target);
 
-  closeThreadHistoryMenu = (): void => {
-    this.setState({ threadHistoryMenu: null });
-  };
+  closeThreadHistoryMenu = (): void => closeThreadHistoryMenu(this.ctx);
 
   // The thread composer floats over the timeline, as in T3 Code. Its height
   // becomes space at the end of the list, so the last message scrolls above it.
-  setThreadComposerOverlayElement = (element: HTMLDivElement | null): void => {
-    if (this.threadComposerOverlayElement === element) return;
-    this.unobserveThreadComposerOverlayResize?.();
-    this.unobserveThreadComposerOverlayResize = undefined;
-    this.threadComposerOverlayElement = element;
-    if (!element) return;
-    const updateHeight = () => {
-      const height = Math.ceil(element.getBoundingClientRect().height);
-      if (height <= 0 || height === this.state.threadComposerOverlayHeight)
-        return;
-      this.setState({ threadComposerOverlayHeight: height });
-    };
-    updateHeight();
-    this.unobserveThreadComposerOverlayResize = observeResize(
-      element,
-      updateHeight,
-    );
-  };
+  setThreadComposerOverlayElement = (element: HTMLDivElement | null): void =>
+    setThreadComposerOverlayElement(this.ctx, element);
 
-  setMessageListElement = (element: HTMLDivElement | null): void => {
-    this.messageListElement = element;
-  };
+  setMessageListElement = (element: HTMLDivElement | null): void =>
+    setMessageListElement(this.ctx, element);
 
   handleMessageListScroll = (event: {
     target: EventTarget | null;
     currentTarget: HTMLDivElement;
-  }): void => {
-    if (event.target !== event.currentTarget) return;
-    this.currentInputs.onMainContentScrolledChange?.(
-      event.currentTarget.scrollTop > 0,
-    );
-  };
+  }): void => handleMessageListScroll(this.ctx, event);
 
   setShareButtonElement(element: HTMLButtonElement | null): void {
     this.shareButtonMutableRef.current = element;
   }
 
   markInitialComposerEditorReady(editorId: string): void {
-    const readyKey = `${this.state.threadId ?? "new-thread"}:${editorId}`;
-    if (this.state.readyInitialComposerEditorIds.includes(readyKey)) return;
-    const readyEditorIds = [
-      ...this.state.readyInitialComposerEditorIds,
-      readyKey,
-    ];
-    if (
-      this.state.threadId != null &&
-      this.state.threadLoadState === "success" &&
-      this.state.messages.some((message) => message.llmMessage != null) &&
-      this.state.messages.every((message) => {
-        const messageEditorId =
-          message.llmMessage?.role === "assistant"
-            ? `ai-chat-${message.id}`
-            : this.getEditorCacheId(message.id.toString());
-        return readyEditorIds.includes(
-          `${this.state.threadId}:${messageEditorId}`,
-        );
-      })
-    ) {
-      readyEditorIds.push(`${this.state.threadId}:initial-thread`);
-    }
-    this.setState({
-      readyInitialComposerEditorIds: readyEditorIds,
-    });
+    return markInitialComposerEditorReady(this.ctx, editorId);
   }
 
   isInitialComposerEditorReady(editorId: string, state = this.state): boolean {
-    return state.readyInitialComposerEditorIds.includes(
-      `${state.threadId ?? "new-thread"}:${editorId}`,
-    );
+    return isInitialComposerEditorReady(this.ctx, editorId, state);
   }
 
   openShareDropdown = (): void => {
@@ -635,84 +595,11 @@ export class AIChatLogic extends Logic<
     isSurfaceActive: boolean;
     isReadOnly: boolean;
   }): boolean {
-    const shouldAnimate =
-      params.isVanillaChatThread &&
-      params.isSurfaceActive &&
-      !params.isReadOnly &&
-      !this.hasAnimatedVanillaChatEntry;
-    if (!params.isSurfaceActive) this.hasAnimatedVanillaChatEntry = false;
-    if (shouldAnimate) this.hasAnimatedVanillaChatEntry = true;
-    return shouldAnimate;
+    return shouldAnimateVanillaChatEntry(this.ctx, params);
   }
 
   syncMainViewAfterRender(): void {
-    if (this.signal.aborted) return;
-    this.messageListElement?.style.setProperty(
-      "--memex-ai-chat-message-list-height",
-      `${this.messageListElement.clientHeight}px`,
-    );
-    const { messages, isStreaming, targetMessageId, threadLoadState } =
-      this.state;
-    const latestSentUserMessageId =
-      messages
-        .toReversed()
-        .find((message) => message.llmMessage?.role === "user")?.id ?? null;
-    if (
-      latestSentUserMessageId != null &&
-      latestSentUserMessageId !== this.previousLatestSentUserMessageId &&
-      isStreaming &&
-      this.messageListElement
-    ) {
-      const message = this.messageListElement.querySelector(
-        `#message-${latestSentUserMessageId}`,
-      ) as HTMLElement | null;
-      if (message) {
-        const listRect = this.messageListElement.getBoundingClientRect();
-        const messageRect = message.getBoundingClientRect();
-        const paddingTop =
-          Number.parseFloat(
-            window.getComputedStyle(this.messageListElement).paddingTop,
-          ) || 0;
-        this.messageListElement.scrollTo({
-          top: Math.max(
-            0,
-            this.messageListElement.scrollTop +
-              messageRect.top -
-              listRect.top -
-              paddingTop,
-          ),
-          behavior: "smooth",
-        });
-        this.previousLatestSentUserMessageId = latestSentUserMessageId;
-      }
-    }
-    if (!isStreaming) {
-      this.previousLatestSentUserMessageId = latestSentUserMessageId;
-    }
-    if (targetMessageId == null) {
-      this.lastHighlightedMessageId = null;
-    }
-    if (
-      targetMessageId != null &&
-      targetMessageId !== this.lastHighlightedMessageId &&
-      threadLoadState === "success" &&
-      this.messageListElement
-    ) {
-      const message = this.messageListElement.querySelector(
-        `#message-${targetMessageId}`,
-      );
-      if (message) {
-        this.lastHighlightedMessageId = targetMessageId;
-        this.setState({ highlightedMessageId: targetMessageId });
-        if (this.highlightedMessageTimer)
-          clearTimeout(this.highlightedMessageTimer);
-        this.highlightedMessageTimer = setTimeout(() => {
-          if (this.state.highlightedMessageId === targetMessageId) {
-            this.setState({ highlightedMessageId: null });
-          }
-        }, 2400);
-      }
-    }
+    return syncMainViewAfterRender(this.ctx);
   }
 
   private get isDebugAskAIEnabled(): boolean {
@@ -838,9 +725,9 @@ export class AIChatLogic extends Logic<
   private releaseChatView(): void {
     detachActiveStream(this.ctx);
     this.plugins.voiceInputs.cancelRecordings();
-    if (this.highlightedMessageTimer) {
-      clearTimeout(this.highlightedMessageTimer);
-      this.highlightedMessageTimer = undefined;
+    if (this.fields.highlightedMessageTimer) {
+      clearTimeout(this.fields.highlightedMessageTimer);
+      this.fields.highlightedMessageTimer = undefined;
     }
     if (this.fields.agentActivityClock != null) {
       cancelAnimationFrame(this.fields.agentActivityClock);
@@ -850,10 +737,10 @@ export class AIChatLogic extends Logic<
 
   protected async onCleanup() {
     this.releaseChatView();
-    this.unobserveChatSurfaceResize?.();
-    this.unobserveChatSurfaceResize = undefined;
-    this.unobserveThreadComposerOverlayResize?.();
-    this.unobserveThreadComposerOverlayResize = undefined;
+    this.fields.unobserveChatSurfaceResize?.();
+    this.fields.unobserveChatSurfaceResize = undefined;
+    this.fields.unobserveThreadComposerOverlayResize?.();
+    this.fields.unobserveThreadComposerOverlayResize = undefined;
   }
 
   protected async onInitialize() {
@@ -913,7 +800,7 @@ export class AIChatLogic extends Logic<
       this.plugins.threadHistory.state.sections.allChats.loadState ===
         "pristine"
     ) {
-      this.fetchAllThreads();
+      fetchAllThreads(this.ctx);
     }
   }
 
@@ -1114,116 +1001,30 @@ export class AIChatLogic extends Logic<
   }
 
   fetchAllThreads() {
-    if (this.currentInputs.readOnly) {
-      return;
-    }
-    this.setState({ deleteThreadError: null });
-    this.plugins.threadHistory.reload({
-      currentPageContentId:
-        this.currentInputs.displayContext === "sidebar"
-          ? getCurrentPageThreadHistoryContentId(this.ctx)
-          : undefined,
-    });
+    return fetchAllThreads(this.ctx);
   }
 
   showThreadHistory() {
-    if (this.currentInputs.readOnly) {
-      return;
-    }
-    this.setState({
-      showThreadHistory: true,
-      isThreadHistorySidebarOpen: true,
-    });
-    this.fetchAllThreads();
+    return showThreadHistory(this.ctx);
   }
 
-  previewThreadHistorySidebarOverlay = () => {
-    if (
-      this.currentInputs.readOnly ||
-      (this.state.showThreadHistory &&
-        this.state.isThreadHistorySidebarOpen &&
-        this.state.threadHistorySidebarMode === "overlay")
-    ) {
-      return;
-    }
+  previewThreadHistorySidebarOverlay = () =>
+    previewThreadHistorySidebarOverlay(this.ctx);
 
-    this.setState({
-      showThreadHistory: true,
-      isThreadHistorySidebarOpen: true,
-      threadHistorySidebarMode: "overlay",
-    });
-    this.fetchAllThreads();
-  };
+  lockThreadHistorySidebar = () => lockThreadHistorySidebar(this.ctx);
 
-  lockThreadHistorySidebar = () => {
-    if (this.currentInputs.readOnly) {
-      return;
-    }
+  closeThreadHistorySidebarOverlayPreview = () =>
+    closeThreadHistorySidebarOverlayPreview(this.ctx);
 
-    this.setState({
-      showThreadHistory: true,
-      isThreadHistorySidebarOpen: true,
-      threadHistorySidebarMode: "locked",
-    });
-    this.fetchAllThreads();
-  };
+  hideThreadHistorySidebar = () => hideThreadHistorySidebar(this.ctx);
 
-  closeThreadHistorySidebarOverlayPreview = () => {
-    if (
-      this.state.threadHistorySidebarMode !== "overlay" ||
-      !this.state.isThreadHistorySidebarOpen
-    ) {
-      return;
-    }
+  toggleThreadHistorySidebar = () => toggleThreadHistorySidebar(this.ctx);
 
-    this.setState({
-      showThreadHistory: false,
-      isThreadHistorySidebarOpen: false,
-    });
-  };
+  toggleThreadHistorySidebarMode = () =>
+    toggleThreadHistorySidebarMode(this.ctx);
 
-  hideThreadHistorySidebar = () => {
-    this.setState({
-      showThreadHistory: false,
-      isThreadHistorySidebarOpen: false,
-    });
-  };
-
-  toggleThreadHistorySidebar = () => {
-    if (this.currentInputs.readOnly) {
-      return;
-    }
-
-    const nextIsOpen = !this.state.isThreadHistorySidebarOpen;
-    this.setState({
-      showThreadHistory: nextIsOpen,
-      isThreadHistorySidebarOpen: nextIsOpen,
-    });
-
-    if (nextIsOpen) {
-      this.fetchAllThreads();
-    }
-  };
-
-  toggleThreadHistorySidebarMode = () => {
-    this.setState({
-      threadHistorySidebarMode:
-        this.state.threadHistorySidebarMode === "overlay"
-          ? "locked"
-          : "overlay",
-    });
-  };
-
-  setThreadHistorySidebarAvailableWidth = (width: number) => {
-    const normalizedWidth = Math.max(0, Math.round(width));
-    if (this.state.threadHistorySidebarAvailableWidth === normalizedWidth) {
-      return;
-    }
-
-    this.setState({
-      threadHistorySidebarAvailableWidth: normalizedWidth,
-    });
-  };
+  setThreadHistorySidebarAvailableWidth = (width: number) =>
+    setThreadHistorySidebarAvailableWidth(this.ctx, width);
 
   deleteThread = (threadId: string): Promise<void> =>
     deleteThread(this.ctx, threadId);
@@ -1246,10 +1047,7 @@ export class AIChatLogic extends Logic<
     openResponseNote(this.ctx, messageId);
 
   hideThreadHistory() {
-    this.setState({
-      showThreadHistory: false,
-      isThreadHistorySidebarOpen: false,
-    });
+    return hideThreadHistory(this.ctx);
   }
 
   get isNewThreadDisabled(): boolean {
