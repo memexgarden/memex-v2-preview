@@ -10,7 +10,7 @@ import {
   type ResultCardTextBlock,
   type ResultCardTextBodyLayout,
 } from "../result-cards/utils/text-body-layout";
-import type { GridCardHeightModelContext } from "./grid-card-height-model";
+import type { GridCardHeightModelContext } from "./grid-card-height-types";
 import type { SearchResultEntity } from "./logic";
 
 const BODY_FONT = '16px "Cal Sans"';

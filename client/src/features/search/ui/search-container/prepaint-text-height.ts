@@ -3,13 +3,13 @@ import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
 import type {
   GridCardHeightModelContext,
   GridCardHeightResult,
-} from "./grid-card-height-model";
+} from "./grid-card-height-types";
 import type { SearchResultEntity } from "./logic";
 
 export type {
   GridCardHeightModelContext,
   GridCardHeightResult,
-} from "./grid-card-height-model";
+} from "./grid-card-height-types";
 
 type GridCardHeightModelModule = typeof import("./grid-card-height-model");
 
