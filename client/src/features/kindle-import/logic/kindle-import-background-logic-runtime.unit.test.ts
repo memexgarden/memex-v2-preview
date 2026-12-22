@@ -62,6 +62,24 @@ describe("KindleImportBackgroundLogic runtime messages", () => {
     expect(browser.alarms.get(ALARM_NAME)).toBe(720);
   });
 
+  it("saves four syncs a day when the period message has no value", async () => {
+    const { logic, browser } = createKindleImportBackgroundLogic({
+      storedSettings: userSettingsWithKindle({ syncsPerDay: 2 }),
+    });
+    await logic.initialize();
+
+    const sent = browser.sendMessage({
+      type: "MEMEX_KINDLE_IMPORT_PERIOD_SELECTED",
+    });
+    await settled();
+
+    expect(sent.responses).toEqual([{ status: "success" }]);
+    expect(logic.state.settings).toEqual(
+      kindleSettings({ enabled: true, syncsPerDay: 4 }),
+    );
+    expect(browser.alarms.get(ALARM_NAME)).toBe(360);
+  });
+
   it("answers the period message with the save error", async () => {
     const { logic, browser } = createKindleImportBackgroundLogic({
       userId: null,
