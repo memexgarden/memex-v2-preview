@@ -94,7 +94,7 @@ async function createAndRenderImmediateHighlight(
   }
 
   renderImmediateHighlightRange(ctx, selector, range);
-  // Rule W: the saved highlight stays in the global cache.
+  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's highlight is saved also after the tooltip closes, so the global cache still gets it.
   ctx.deps.globalLogic.addContentEntitiesToCache([selector]);
 
   return selector;

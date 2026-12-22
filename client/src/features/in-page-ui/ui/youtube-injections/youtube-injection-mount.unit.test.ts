@@ -126,7 +126,7 @@ describe("YouTubeInjectionLogic mount points", () => {
     await injection.logic.cleanup();
   });
 
-  it("logs a settings failure after cleanup but does not show it", async () => {
+  it("does not report a settings failure after cleanup", async () => {
     addDesktopPlayer();
     const injection = createInjection();
     const read = deferred<unknown>();
@@ -137,9 +137,7 @@ describe("YouTubeInjectionLogic mount points", () => {
     read.reject(new Error("storage failed"));
     await sleep(0);
 
-    expect(injection.errorEvents.emitDetached).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "captureError" }),
-    );
+    expect(injection.errorEvents.emitDetached).not.toHaveBeenCalled();
     expect(injection.eventsOfType("showError")).toEqual([]);
   });
 

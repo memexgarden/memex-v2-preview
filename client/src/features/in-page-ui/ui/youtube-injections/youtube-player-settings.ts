@@ -149,9 +149,10 @@ export function createYoutubePlayerSettings(
         });
         return true;
       } catch (error) {
-        // A diagnostic report of the failed read. It goes to the error log
-        // also after cleanup, as before the split. The user sees the message
-        // below only in the current session.
+        if (signal.aborted) {
+          return false;
+        }
+        // A newer session also stops the message below, but not this report.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -160,7 +161,7 @@ export function createYoutubePlayerSettings(
             errorClass: "red",
           },
         });
-        if (!signal.aborted && ctx.isCurrentGeneration(generation)) {
+        if (ctx.isCurrentGeneration(generation)) {
           ctx.getInputs().events.emitDetached({
             type: "showError",
             errorCategory: "red",

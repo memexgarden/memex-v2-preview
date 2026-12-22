@@ -70,7 +70,7 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       };
     }
 
-    // Rule W: the deleted note leaves the global cache also after the tooltip closes.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted note leaves the global cache also after the tooltip closes.
     ctx.deps.globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,

@@ -94,13 +94,13 @@ export async function selectHighlightColor(
       await updateHighlightColor(ctx, clickedSelectorId, colorId);
     } else {
       await ctx.createHighlight({ color: colorId });
-      // Rule W: the user's new default colour is saved also after the tooltip closes.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's new default colour is saved also after the tooltip closes.
       await ctx.deps.globalLogic.plugins.settings.updateHighlightColorsConfig({
         defaultColor: colorId,
       });
     }
   } catch (error) {
-    // Rule W: logs the failed colour change also after the tooltip closes.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's colour change is saved also after the tooltip closes, so its failure is still logged.
     ctx.deps.services.logger.error("Error selecting color", { error });
   }
 }

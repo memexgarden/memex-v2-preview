@@ -59,13 +59,13 @@ export async function deleteClickedHighlight(
         selectorContentId: clickedSelectorId,
       });
       if (annotationToDelete) {
-        // Rule W: the user's delete of the highlight's only note finishes after the tooltip closes.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete of the highlight's only note finishes after the tooltip closes.
         await ctx.deps.bgModules.pageInteractions.deleteAnnotation({
           annotationContentId: annotationToDelete.id,
         });
       }
     } catch (error) {
-      // Rule W: the failed delete is reported, and the user sees it, also after the tooltip closes.
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete finishes after the tooltip closes, so its failure is still reported.
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -74,6 +74,7 @@ export async function deleteClickedHighlight(
           errorClass: "red",
         },
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that the delete failed, also after the tooltip closes.
       ctx.getInputs().events.emitDetached({
         type: "showError",
         errorCategory: "red",
@@ -82,7 +83,7 @@ export async function deleteClickedHighlight(
       throw error;
     }
 
-    // Rule W: the deleted highlight leaves the page and the cache also after the tooltip closes.
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted highlight leaves the page also after the tooltip closes.
     ctx.deps.globalLogic.plugins.highlightAnchoring.removeHighlight(
       clickedSelectorId,
     );
@@ -94,6 +95,7 @@ export async function deleteClickedHighlight(
           ...(annotationToDelete?.id ? [annotationToDelete.id] : []),
         ]),
       });
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted highlight and note leave the global cache also after the tooltip closes.
     ctx.deps.globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,

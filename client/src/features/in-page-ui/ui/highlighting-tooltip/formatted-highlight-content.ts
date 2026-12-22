@@ -77,10 +77,10 @@ export async function processFormattedHighlightContent(
       };
 
       try {
-        // Rule W: the image is a step of the user's highlight save, so the
-        // fetch, the cache write and the upload run also after the tooltip closes.
         const { bytesBase64, mimeType } =
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image is a step of the user's highlight save, so its fetch runs also after the tooltip closes.
           await ctx.deps.services.contentExtraction.fetchImage(originalUrl);
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight shows this image, so the global cache gets it also after the tooltip closes.
         ctx.deps.globalLogic.addTempImageContentToCache({
           imageId,
           dataUrl: `data:${mimeType};base64,${bytesBase64}`,
@@ -88,6 +88,7 @@ export async function processFormattedHighlightContent(
         node.attrs.contentId = imageId;
 
         // Upload in the background so the highlight can finish.
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image is a step of the user's highlight save, so its upload runs also after the tooltip closes.
         void ctx.deps.bgModules.imageSupport
           .uploadImage({
             id: imageId,

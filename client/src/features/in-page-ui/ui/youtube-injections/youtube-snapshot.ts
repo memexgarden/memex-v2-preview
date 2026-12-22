@@ -140,7 +140,7 @@ export async function takeYoutubeSnapshot(
           sourceTitle,
         })
         .catch((error) => {
-          // Rule W: the screenshot upload is a user write, so its failure must reach the user also after cleanup.
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the screenshot upload is a user write, so its failure must reach the user also after cleanup.
           ctx.getInputs().events.emitDetached({
             type: "showError",
             errorCategory: "red",
