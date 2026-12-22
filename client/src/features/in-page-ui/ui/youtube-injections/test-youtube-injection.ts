@@ -235,6 +235,62 @@ export function deferred<Value>() {
   return { promise, resolve, reject };
 }
 
+/**
+ * Replaces MutationObserver with a fake that the test fills with records.
+ * The happy-dom observer keeps its listener in a WeakRef, so it can stop
+ * reporting after a garbage collection.
+ */
+export function installMutationObserverFake() {
+  const observers: {
+    callback: MutationCallback;
+    target: Node | null;
+    connected: boolean;
+  }[] = [];
+  class FakeMutationObserver {
+    private readonly entry: (typeof observers)[number];
+    constructor(callback: MutationCallback) {
+      this.entry = { callback, target: null, connected: false };
+      observers.push(this.entry);
+    }
+    observe(target: Node) {
+      this.entry.target = target;
+      this.entry.connected = true;
+    }
+    disconnect() {
+      this.entry.connected = false;
+    }
+    takeRecords(): MutationRecord[] {
+      return [];
+    }
+  }
+  vi.stubGlobal("MutationObserver", FakeMutationObserver);
+  return {
+    connected: () => observers.filter((entry) => entry.connected),
+    /** Gives a child list record to each observer of a node that holds the target. */
+    deliver(record: {
+      target: Node;
+      addedNodes?: Node[];
+      removedNodes?: Node[];
+    }) {
+      for (const entry of observers) {
+        if (!entry.connected || !entry.target?.contains(record.target)) {
+          continue;
+        }
+        const mutation = {
+          type: "childList",
+          target: record.target,
+          addedNodes: record.addedNodes ?? [],
+          removedNodes: record.removedNodes ?? [],
+        };
+        entry.callback(
+          [mutation as unknown as MutationRecord],
+          {} as MutationObserver,
+        );
+      }
+    },
+  };
+}
+
 export const PLAYBACK_SPEED_KEY = STORAGE_KEYS.playbackSpeed;
 export const INTERFACE_VISIBLE_KEY = STORAGE_KEYS.isInterfaceVisible;
 
