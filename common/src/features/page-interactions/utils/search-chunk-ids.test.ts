@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   mapChatThreadMessageSearchChunkIdDeterministic,
   mapContentSearchChunkIdDeterministic,
-} from "./id-policy";
+} from "./search-chunk-ids";
 
 // Stored search chunks have these ids. Another id for the same input would
 // leave the old chunk in the index and add a second one.
