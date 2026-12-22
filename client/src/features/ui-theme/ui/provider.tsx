@@ -11,7 +11,7 @@ import { applyThemeModeToTarget } from "../mode";
 
 import type { ThemeStateContextType, ThemeProviderProps } from "../types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { IconsContext } from "@/features/core/ui/icons-context";
 import { ThemeProviderLogic } from "./logic";
 const ThemeStateContext = createContext<ThemeStateContextType | undefined>(

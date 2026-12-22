@@ -18,7 +18,7 @@ import { SourceIcon } from "@/features/icons/source-icon";
 import { RulesDesigner } from "@/features/core/ui/components/rules-designer";
 
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   Menu,
   MenuGroup,

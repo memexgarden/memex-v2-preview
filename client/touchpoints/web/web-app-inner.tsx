@@ -8,7 +8,7 @@ import { MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE } from "@/features/mobile-
 import { SupportChatUnavailableNotification } from "@/features/help/ui/support-chat-unavailable-notification";
 import { normalizeTwitterBotDashboardTid } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   WebAppInnerLogic,
   type WebAppInnerLogicInputs,

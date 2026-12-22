@@ -18,7 +18,7 @@ import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { OPTIMISTIC_SHARED_NAV_EVENT_NAME } from "@/features/sharing/ui/optimistic-shared-navigation";
 import { isObsidianHostedDashboard } from "@/features/obsidian/hosted-dashboard";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { getDashboardRouteBoot } from "./web-app-boot-state";
 import { DashboardPageLogic } from "./website-entry-logic";
 import { AppSurfaceRoute } from "./app-surface-route";

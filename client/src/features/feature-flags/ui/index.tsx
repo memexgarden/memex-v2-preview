@@ -5,7 +5,7 @@ import {
   type FeatureFlagId,
 } from "@app/common/features/feature-flags";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
 /**

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import DashboardMobileSheet from "../dashboard-mobile-sheet";
 import { DashboardAccountMenuSheetBody } from "../dashboard-account-menu-sheet-body";
 import { DashboardSettingsOverlay } from "./dashboard-settings-overlay";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { SaveAnywherePrompt } from "../../save-anywhere-prompt";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";

@@ -1,4 +1,4 @@
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { UserProfileIdentity } from "@/features/core/ui/components/user-profile-identity";
 import { ProfileCard } from "@/features/profile-card/common-exports";
 import { useUIContext } from "@/ui-scripts/context-provider";

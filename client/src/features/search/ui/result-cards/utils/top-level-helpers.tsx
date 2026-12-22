@@ -1,7 +1,7 @@
 import "../result-card-content.css";
 import { ExtUIContextType } from "@/ui-scripts/types";
 import { type ReactNode } from "react";
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 import {
   ChatThreadEntity,

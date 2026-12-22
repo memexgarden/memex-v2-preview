@@ -11,7 +11,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import type { MemexEditorRef } from "@/features/editor/ui";
 import { useAiSearchSetup } from "@/features/self-hosting/ui/ai-search-setup/use-ai-search-setup";
 import { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useRef } from "react";
 
 type UseSearchComponentInnerCoreInputs = { props: SearchComponentInnerProps };

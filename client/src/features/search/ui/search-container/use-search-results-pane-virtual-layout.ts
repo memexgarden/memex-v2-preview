@@ -21,7 +21,7 @@ import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import { isSearchResultsPromoItem } from "./search-results-promos";
 import type { useSearchResultsPaneState } from "./use-search-results-pane-state";
 import { useDomHost } from "@/features/core/logic/dom-host";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 type UseSearchResultsPaneVirtualLayoutInputs = Pick<
   SearchResultsPaneProps,

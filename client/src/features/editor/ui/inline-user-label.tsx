@@ -2,7 +2,7 @@ import { type FC } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { UserProfileIdentity } from "@/features/core/ui/components/user-profile-identity";
 import { useMemexEditorRuntime } from "./reference-pill-entities";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { getSafeInlineUserAvatarSrc } from "./inline-user-avatar-src";
 
 export const InlineUserLabel: FC<Pick<NodeViewProps, "node">> = ({ node }) => {

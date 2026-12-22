@@ -13,7 +13,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/logic/use-logic-state";
+} from "@app/common/features/core/logic/use-logic-state";
 import { getFaviconByUrl } from "@/utils/favicon";
 import {
   UniversalResultCard,

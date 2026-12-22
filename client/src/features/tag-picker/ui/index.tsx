@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { TagPickerLogic } from "./tag-picker-logic";
 import { getUntracked } from "proxy-compare";
 import {

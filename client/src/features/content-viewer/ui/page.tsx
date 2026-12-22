@@ -47,7 +47,7 @@ import {
   isUnsavedYoutubeViewerEntity,
 } from "./page-document-helpers";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 type ViewerPageProps = {
   context: OptionsContextType;

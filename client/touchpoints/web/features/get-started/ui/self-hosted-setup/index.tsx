@@ -10,7 +10,7 @@ import Icon from "@/features/icons/icon";
 import { MailIcon, ZapIcon } from "@/features/icons";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import {

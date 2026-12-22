@@ -1,5 +1,5 @@
 import type { GlobalReader } from "@/features/core/logic/global-reader";
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { XSyncStatus } from "@app/common/features/x-sync/types";

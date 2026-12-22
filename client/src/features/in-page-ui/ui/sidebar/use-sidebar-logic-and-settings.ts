@@ -8,7 +8,7 @@ import { SidebarViewLogic } from "./sidebar-view-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
 import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 export const useSidebarLogicAndSettings = (
   props: Props,

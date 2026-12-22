@@ -7,7 +7,7 @@ import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
 import AuthPage from "@/features/auth/ui/auth-page";
 import type { UserDoc } from "@app/common/features/users/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,

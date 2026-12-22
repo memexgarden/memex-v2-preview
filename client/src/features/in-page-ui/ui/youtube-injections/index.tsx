@@ -38,7 +38,7 @@ import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/c
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import Icon from "@/features/icons/icon";
 import { getInjectionShadowRoot } from "../host-shadow-root";
 import {

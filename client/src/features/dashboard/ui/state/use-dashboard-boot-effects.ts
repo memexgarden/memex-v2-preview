@@ -1,7 +1,7 @@
 import { getOverlayContentTitle } from "../../utils/dashboard-overlay-meta";
 import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type {
   AccountMenuVariant,
   useUICapabilities,

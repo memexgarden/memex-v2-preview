@@ -34,7 +34,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 
 import { getMemexUrl, isMemexGetStartedPage } from "@/utils/memex-url-utils";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   OnboardingResumeOverlayLogic,
   ONBOARDING_RUNTIME,

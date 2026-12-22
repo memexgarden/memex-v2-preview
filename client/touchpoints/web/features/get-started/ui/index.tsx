@@ -16,7 +16,7 @@ import { useUIContext } from "@/ui-scripts/context-provider";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import Icon from "@/features/icons/icon";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { McpSetupStep } from "./mcp-setup";
 import { McpSetupStepLogic } from "./mcp-setup/logic";
 import {

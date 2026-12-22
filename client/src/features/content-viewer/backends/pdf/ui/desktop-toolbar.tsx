@@ -10,7 +10,7 @@ import {
   type PdfToolsSheetColorOption,
   type PdfEditToolConfig,
 } from "../tools-sheet";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   BookmarkIcon,

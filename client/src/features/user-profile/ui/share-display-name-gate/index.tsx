@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/features/core/ui/coss/dialog";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,

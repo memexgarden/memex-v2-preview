@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ThemeProvider } from "@/features/ui-theme/provider";
 import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
 import AuthPage from "@/features/auth/ui/auth-page";

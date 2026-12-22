@@ -1,5 +1,5 @@
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { SaveAnywherePromptLogic } from "../ui/save-anywhere-prompt-logic";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";

@@ -4,7 +4,7 @@ import { useOverlay } from "@/features/core/ui/components/overlay";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { AIChatLogic } from "./ai-chat-logic";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
 import { AIChatReferenceCountersLogic } from "./ai-chat-reference-counters-logic";

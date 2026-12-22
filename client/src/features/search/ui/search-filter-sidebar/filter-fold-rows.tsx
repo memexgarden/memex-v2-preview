@@ -7,7 +7,7 @@ import {
   TreeGroup,
   TreeItemExpander,
 } from "@/features/core/ui/project-registry/tree/tree";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   ChevronDownIcon,
   ChevronRightIcon,

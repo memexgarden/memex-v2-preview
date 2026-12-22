@@ -32,7 +32,7 @@ import {
 } from "./reference-pill-entities";
 import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { TextSelectorPillLogic } from "./nodes-logic";
 import { XIcon } from "@/features/icons";
 import { shouldShowTextSelectorReferenceTitle } from "./reference-identity-logic";

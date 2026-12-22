@@ -8,7 +8,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { PromptTemplateComposerLogic } from "./prompt-template-composer-logic";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import { useUIContext } from "@/ui-scripts/context-provider";

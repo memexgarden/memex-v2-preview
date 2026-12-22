@@ -6,7 +6,7 @@ import {
 } from "../utils/dashboard-bootstrap";
 import { getDashboardPageLocalStorage } from "../storage/page-local-storage";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   getDefaultDashboardActiveSidebarState,
   getDefaultDashboardSurfaceLayoutState,

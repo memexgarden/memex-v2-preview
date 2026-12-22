@@ -25,7 +25,7 @@ import {
 } from "@/features/demo-mode/config";
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   WebsiteContextLogic,
   type WebAppRouteModuleLoader,

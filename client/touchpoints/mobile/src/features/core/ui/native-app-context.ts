@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type {
   GlobalUILogic,
   GlobalUIState,

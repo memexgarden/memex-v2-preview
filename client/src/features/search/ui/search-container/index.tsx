@@ -43,7 +43,7 @@ import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/c
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
   SHARING_VIEWS_FEATURE_FLAG_ID,

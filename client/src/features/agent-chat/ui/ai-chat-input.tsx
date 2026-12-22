@@ -4,7 +4,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { MemexEditor, MemexEditorRef } from "@/features/editor/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AIChatComposerLogic,
   type AIChatComposerInputs,

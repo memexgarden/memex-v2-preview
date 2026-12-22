@@ -25,7 +25,7 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AIChatModelSelectorDropdownLogic,
   FAVORITE_MODEL_HOTKEY_COUNT,

@@ -6,7 +6,7 @@ import Icon from "@/features/icons/icon";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { isNativeAppShell } from "@/features/ui-environment/device-info";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { useFeatureFlag } from "@/features/feature-flags/ui";

@@ -25,7 +25,7 @@ import {
   useMemexEditorRuntime,
   useReferencePillContentEntities,
 } from "./reference-pill-entities";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { MemexReferenceChip } from "./reference-chip";
 import { type ReferenceNodeViewProps } from "../reference-node-view";
 import { YOUTUBE_TIMESTAMP_REFERENCE_TYPES } from "./youtube-reference-logic";

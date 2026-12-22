@@ -14,7 +14,7 @@ import {
 } from "@/features/core/ui/coss/drawer";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ResponsivePopupLogic } from "./logic";
 import {
   dataAttributes,

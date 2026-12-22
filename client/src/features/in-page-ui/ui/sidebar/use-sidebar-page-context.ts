@@ -6,7 +6,7 @@ import { SidebarPageLocationLogic } from "./sidebar-page-location-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
 import { getDashboardViewState } from "@/utils/dashboard-view-state";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 export const useSidebarPageContext = (props: Props) => {
   const globalLogic = props.globalLogic;

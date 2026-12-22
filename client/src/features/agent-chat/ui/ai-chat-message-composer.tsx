@@ -1,4 +1,4 @@
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
 import type { AIChatLogic, AIChatState } from "./ai-chat-logic";

@@ -1,6 +1,6 @@
 import { createContext, useContext, type PropsWithChildren } from "react";
 import { useNativeLogic } from "~/features/core/logic/use-native-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   MobileAppLinkLogic,
   type MobileAppLinkLogicDeps,

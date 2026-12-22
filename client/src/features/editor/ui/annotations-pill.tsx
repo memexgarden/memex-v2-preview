@@ -19,7 +19,7 @@ import {
 } from "./reference-pill-entities";
 import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ReferenceHoverLogic, ReferencePopoutLogic } from "./nodes-logic";
 import { XIcon } from "@/features/icons";
 import { type MentionPillProps } from "./mention-pill-props";

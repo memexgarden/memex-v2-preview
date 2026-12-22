@@ -32,7 +32,7 @@ import {
   resolveContentEntityByAnyId,
 } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { YoutubeReferencePillLogic } from "./youtube-reference-pill-logic";
 import {
   type ReferenceNodeViewEditor,

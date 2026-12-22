@@ -5,7 +5,7 @@ import {
 } from "@/features/content-entity-actions/overlays";
 import type { ReaderSidebar as ReaderSidebarComponent } from "@/features/reader-sidebar/ui";
 import { getOverlayMeta } from "../../utils/dashboard-overlay-meta";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardOverlayType } from "../../utils/dashboard-overlay-meta";

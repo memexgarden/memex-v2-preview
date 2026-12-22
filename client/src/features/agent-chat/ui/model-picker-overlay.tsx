@@ -9,7 +9,7 @@ import type { CSSProperties, FC } from "react";
 import type { OpenRouterApiKeyStatus } from "@app/common/features/ai-chat/types";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ModelPickerOpenRouterKeyStepLogic } from "./model-picker-open-router-key-step-logic";
 import { XIcon } from "@/features/icons";
 import type { AIChatModelPickerOverlayProps } from "./model-controls";

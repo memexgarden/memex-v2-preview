@@ -13,7 +13,7 @@ import { Switch } from "@/features/core/ui/coss/switch";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { PageEntity } from "@app/common/features/page-interactions/types";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { resolveCurrentContentEntity } from "@/features/global-ui-state/ui/base-logic";
 import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
 import { BlocklistRow } from "./blocklist-row";

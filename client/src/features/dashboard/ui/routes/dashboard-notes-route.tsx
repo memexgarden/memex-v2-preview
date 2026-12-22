@@ -7,7 +7,7 @@ import { resolveUserLibraryIdByAnyId } from "@/ui-scripts/content-entity-cache";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { DashboardLogic } from "../dashboard-logic";
 import type { DashboardDisplayContext } from "../../action-bar/layout";
 import { FrozenDashboardSurface } from "../frozen-dashboard-surface";

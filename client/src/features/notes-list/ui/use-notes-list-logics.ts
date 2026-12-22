@@ -1,5 +1,5 @@
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { NotesListLogic } from "../notes-list-logic";
 import { type NotesListProps } from "../logic-types";
 import {

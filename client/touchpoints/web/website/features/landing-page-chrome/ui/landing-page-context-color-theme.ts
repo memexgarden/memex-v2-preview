@@ -2,7 +2,7 @@ import type { ThemeType } from "@/features/ui-theme/types";
 import {
   useLogicState,
   type LogicStateStore,
-} from "@/features/core/logic/use-logic-state";
+} from "@app/common/features/core/logic/use-logic-state";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 
 type ContextThemeState = { colorTheme?: ThemeType };

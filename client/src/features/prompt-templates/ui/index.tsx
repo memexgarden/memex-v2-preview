@@ -16,7 +16,7 @@ import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import type { EmojiClickData } from "@/features/emoji-picker/ui";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import {

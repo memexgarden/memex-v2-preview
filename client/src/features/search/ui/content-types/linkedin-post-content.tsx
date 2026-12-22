@@ -7,7 +7,7 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { LinkedInContentEntity } from "@app/common/features/page-interactions/types";
 import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
 import { useContext } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { extractSnippetsFromChunkMatches } from "../../utils";
 import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";

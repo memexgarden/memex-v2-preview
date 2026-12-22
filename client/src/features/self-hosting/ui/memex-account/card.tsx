@@ -1,5 +1,5 @@
 import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";

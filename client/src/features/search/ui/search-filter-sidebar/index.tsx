@@ -16,7 +16,7 @@ import type {
   FilterSectionKey,
 } from "../search-container/filter-sidebar-model";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { ChevronDownIcon, ChevronUpIcon, MenuIcon } from "@/features/icons";
 import { SEARCH_RESULTS_GRID_MIN_COLUMNS } from "../search-container/logic";

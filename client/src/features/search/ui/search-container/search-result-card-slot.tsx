@@ -25,7 +25,7 @@ import type { SelectedSearchResultEntity } from "./search-result-types";
 import { SearchResultsPaneViewLogic } from "./search-results-pane-view-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ComponentProps } from "react";
 

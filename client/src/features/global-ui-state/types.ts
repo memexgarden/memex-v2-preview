@@ -3,7 +3,7 @@ import type {
   ContentEntity,
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { FeedSaveNotificationRequest } from "@/ui-scripts/types";
 import type { GlobalUIOptimisticAnnotationEntity as OptimisticAnnotationEntity } from "./storage/types";
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";

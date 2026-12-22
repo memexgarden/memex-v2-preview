@@ -9,7 +9,7 @@ import {
 import { emptyResultTagStore } from "./result-card-observer-and-tags";
 import { type CSSProperties } from "react";
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { getCanonicalContentEntityId } from "@/ui-scripts/content-entity-cache";
 import { resolveEntityFromCache } from "./logic";
 import { getCurrentLocationSearch } from "./utils/mobile-open";

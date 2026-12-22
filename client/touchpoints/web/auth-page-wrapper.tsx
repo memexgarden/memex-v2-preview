@@ -33,7 +33,7 @@ import {
 import { OAuthRelayService } from "./features/auth/services/oauth-relay-service";
 import { SignInLinkService } from "./features/auth/services/sign-in-link-service";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AuthPageRouteLogic,
   isCompletingAuth,

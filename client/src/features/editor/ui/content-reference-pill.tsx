@@ -18,7 +18,7 @@ import {
 } from "./reference-pill-entities";
 import { createReferenceNavigation } from "./reference-navigation";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ReferenceHoverLogic, ReferencePopoutLogic } from "./nodes-logic";
 import { MessageSquareIcon, XIcon } from "@/features/icons";
 import { getYoutubeSegmentReferenceLabel } from "./youtube-reference-logic";

@@ -7,7 +7,7 @@ import type { NamedEntityFilterOption } from "@app/common/features/named-entitie
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { ContextSidebarSurface } from "@/features/context-sidebar/ui";
 import type { DashboardFilterSidebarMode } from "../search-container/logic";
 import type {

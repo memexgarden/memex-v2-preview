@@ -2,7 +2,7 @@ import { useDashboardRoutes } from "../routes/use-dashboard-routes";
 import { useDashboardBootEffects } from "./use-dashboard-boot-effects";
 import { getDashboardRouteVisibility } from "./use-dashboard-route-visibility";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { DashboardLogic, type DashboardProps } from "../dashboard-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";

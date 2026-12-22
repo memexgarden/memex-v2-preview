@@ -1,5 +1,5 @@
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,

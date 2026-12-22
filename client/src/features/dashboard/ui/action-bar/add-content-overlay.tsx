@@ -17,7 +17,7 @@ import { SupportedContentIcons } from "@/features/core/ui/components/supported-c
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";

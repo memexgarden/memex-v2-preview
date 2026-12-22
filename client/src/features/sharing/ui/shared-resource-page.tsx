@@ -11,7 +11,7 @@ import type {
 import type { Props as DashboardProps } from "@/features/dashboard/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { OptionsContextType } from "@/options-script/types";
 import { AnimatedLandingHeroIconMarqueeBackground } from "@/features/sharing/ui/hero-icon-marquee-background";
