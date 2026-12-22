@@ -21,7 +21,12 @@ import { setupContentScriptTestServices } from "@/services/content-script/tests"
 import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
 
 class TestGlobalUILogic extends OptionsScriptGlobalUILogic {
-  protected async onInitialize(): Promise<void> {}
+  /** Runs the global state load of the Logic when it initializes. */
+  runInitialLoad = false;
+
+  protected async onInitialize(): Promise<void> {
+    if (this.runInitialLoad) await super.onInitialize();
+  }
 }
 
 type RemoteModule = Record<string, (...args: never[]) => unknown>;
@@ -44,6 +49,8 @@ type GlobalUIHarnessOptions = {
   initialInputs?: Partial<GlobalUIHarnessInputs>;
   /** Runs the Logic as the mobile page helper's sidebar view. */
   pageHelperMode?: boolean;
+  /** Runs the global state load when the Logic initializes. */
+  runInitialLoad?: boolean;
 };
 
 export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
@@ -118,6 +125,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
   if (options?.initialUser) {
     globalLogic.acceptAuthenticatedUser(options.initialUser);
   }
+  globalLogic.runInitialLoad = options?.runInitialLoad ?? false;
   await globalLogic.initialize();
 
   onTestFinished(async () => {
