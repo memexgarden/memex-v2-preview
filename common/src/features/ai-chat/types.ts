@@ -11,6 +11,10 @@ import type {
   AgentSourceAnnotation,
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/cloud-functions/types";
+import type {
+  ChatThreadHistoryItem,
+  ChatThreadQueryOptions,
+} from "@app/common/features/ai-chat/storage/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
@@ -176,6 +180,43 @@ export interface AIChatStorageInterface {
     ids: string[],
   ): Promise<ContentEntity[]>;
   resolveContentEntityId(id: string): Promise<string | null>;
+  getThreads(
+    query: string,
+    options?: ChatThreadQueryOptions | null,
+    requestOptions?: { signal?: AbortSignal },
+  ): Promise<ChatThreadHistoryItem[]>;
+  mapSearchResultsToThreadHistory(results: unknown[]): ChatThreadHistoryItem[];
+  getReferencingThreadIds(
+    userId: string,
+    referenceContentEntityId: string,
+    requestOptions?: { signal?: AbortSignal },
+  ): Promise<string[]>;
+  getThreadEntityForUser(
+    userId: string,
+    threadId: string,
+  ): Promise<ChatThreadEntity | null>;
+  getThreadReferencesForUser(params: {
+    userId: string;
+    threadId: string;
+  }): Promise<ContentEntity[]>;
+  getThreadSummarySelectorIds(params: {
+    userId: string;
+    threadId: string;
+  }): Promise<string[]>;
+  deleteUserLibraryLinksForContentIds(params: {
+    userId: string;
+    contentIds: string[];
+  }): Promise<void>;
+  deleteRelationshipsBySourceIds(sourceIds: string[]): Promise<void>;
+  deleteRelationshipsByTargetIds(targetIds: string[]): Promise<void>;
+  deleteSummarySelectors(params: {
+    userId: string;
+    selectorIds: string[];
+  }): Promise<void>;
+  deleteThreadEntity(params: {
+    userId: string;
+    threadId: string;
+  }): Promise<void>;
 }
 
 export interface ProviderOwnedChatSourcePreparationInput {
