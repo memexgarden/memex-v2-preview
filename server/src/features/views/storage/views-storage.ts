@@ -505,7 +505,7 @@ export function viewRowToEntity(row: ViewRow): ViewEntity {
   };
 }
 
-export function viewScopeToJson(scope: ViewScopeV1): CommonJson {
+function viewScopeToJson(scope: ViewScopeV1): CommonJson {
   return JSON.parse(JSON.stringify(scope)) as CommonJson;
 }
 

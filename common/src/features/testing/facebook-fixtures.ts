@@ -7,31 +7,30 @@ const TEST_DIR = __dirname;
 const FACEBOOK_ASSETS_DIR = resolve(TEST_DIR, "facebook-assets");
 const FACEBOOK_ASSET_MIME_TYPE = "image/jpeg";
 
-export const FACEBOOK_POST_FIXTURE_PATH = resolve(
+const FACEBOOK_POST_FIXTURE_PATH = resolve(
   TEST_DIR,
   "facebook-post-10242191621270627.json",
 );
-export const FACEBOOK_REEL_FIXTURE_PATH = resolve(
+const FACEBOOK_REEL_FIXTURE_PATH = resolve(
   TEST_DIR,
   "facebook-reel-1352911250208040.json",
 );
-export const FACEBOOK_TOMBILYEU_POST_FIXTURE_PATH = resolve(
+const FACEBOOK_TOMBILYEU_POST_FIXTURE_PATH = resolve(
   TEST_DIR,
   "facebook-post-1485941442900320.json",
 );
-export const FACEBOOK_POST_DERIVED_FIXTURE_PATH = resolve(
+const FACEBOOK_POST_DERIVED_FIXTURE_PATH = resolve(
   TEST_DIR,
   "facebook-post-10242191621270627.derived-fixture.json",
 );
-export const FACEBOOK_REEL_DERIVED_FIXTURE_PATH = resolve(
+const FACEBOOK_REEL_DERIVED_FIXTURE_PATH = resolve(
   TEST_DIR,
   "facebook-reel-1352911250208040.derived-fixture.json",
 );
-export const FACEBOOK_POST_URL =
+const FACEBOOK_POST_URL =
   "https://www.facebook.com/sam.rosen.56/posts/pfbid02znC2yHeD8WbfB3FMVKYELfaig6kxdyBeV5wsKT8SuQ7MZDs8evcPtoVgkzVVWieol";
-export const FACEBOOK_REEL_URL =
-  "https://www.facebook.com/reel/1352911250208040";
-export const FACEBOOK_TOMBILYEU_POST_URL =
+const FACEBOOK_REEL_URL = "https://www.facebook.com/reel/1352911250208040";
+const FACEBOOK_TOMBILYEU_POST_URL =
   "https://www.facebook.com/tombilyeu/posts/pfbid0zSyr5FRMUoNmdNgKRVW4UKT3pnTmqU8mnT9aEADyVD19b5kVm7kjeqF7kn9TvWxhl";
 
 type FacebookAuthorFixture = {

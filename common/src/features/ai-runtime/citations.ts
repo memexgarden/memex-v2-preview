@@ -10,10 +10,6 @@ import {
   type AiRuntimeSourcePacket,
 } from "./sources";
 
-import { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "./types";
-
-export { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "./types";
-
 const SOURCE_REFERENCE_ID_PATTERN = /^ref-([1-9]\d*)$/;
 const PROMPT_REFERENCE_PREFIX = "{{ref-";
 const MIN_SUBSTANTIVE_SENTENCE_WORDS = 3;

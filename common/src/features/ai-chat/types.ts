@@ -299,7 +299,7 @@ export function normalizeAIChatModelSpeed(
 }
 
 // Change this value to update the model locked for trial AI-chat users.
-export const AI_CHAT_TRIAL_DEFAULT_MODEL_ID = "deepseek/deepseek-v4-flash";
+const AI_CHAT_TRIAL_DEFAULT_MODEL_ID = "deepseek/deepseek-v4-flash";
 
 export const DEFAULT_AI_CHAT_MODEL = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
 

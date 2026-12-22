@@ -37,7 +37,7 @@ type Json =
 
 type ViewsStorageDeps = CommonStorageModuleDeps;
 
-export function viewRowToEntity(row: ViewRow): ViewEntity {
+function viewRowToEntity(row: ViewRow): ViewEntity {
   const expandedRow = row as ViewRow & Record<string, unknown>;
 
   return {
@@ -54,7 +54,7 @@ export function viewRowToEntity(row: ViewRow): ViewEntity {
   };
 }
 
-export function viewScopeToJson(scope: ViewScopeV1): CommonJson {
+function viewScopeToJson(scope: ViewScopeV1): CommonJson {
   return JSON.parse(JSON.stringify(scope)) as CommonJson;
 }
 

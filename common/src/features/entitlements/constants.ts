@@ -7,25 +7,11 @@ import {
 
 export { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
 
-const AUTO_TAG_AI_PROMPT_BILLING_INTERVAL_CHARACTERS = 500;
 export const PDF_PAGES_PER_BILLING_BLOCK = 5;
 export const LOW_CREDIT_REMINDER_THRESHOLDS_MICROS = [
   usdToUsageMicros(0.2),
   usdToUsageMicros(0.1),
 ] as const;
-
-export type UsageListPriceKey = keyof typeof USAGE_LIST_PRICE_MICROS;
-
-export function getAutoTagPromptUsageMicros(characterCount: number): number {
-  if (!Number.isFinite(characterCount) || characterCount <= 0) {
-    return 0;
-  }
-
-  return (
-    Math.ceil(characterCount / AUTO_TAG_AI_PROMPT_BILLING_INTERVAL_CHARACTERS) *
-    USAGE_LIST_PRICE_MICROS.AUTO_TAG_AI_PROMPT_PER_BILLING_INTERVAL
-  );
-}
 
 export function isDurationPricedVideo(
   type: string,

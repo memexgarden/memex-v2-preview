@@ -10,8 +10,6 @@ export interface DemoModeConfig {
   surface?: DemoSurface;
 }
 
-export type MaybeDemoModeConfig = DemoModeConfig | null;
-
 export const DEMO_MODE_QUERY_PARAM = "demo";
 export const ANONYMOUS_LANDING_DEMO_QUERY_PARAM = "landingDemo";
 export const ANONYMOUS_LANDING_DEMO_QUERY_VALUE = "1";
@@ -81,9 +79,7 @@ export function resolveLandingDemoOwnerUserIdForApiUrl(params: {
     : PRODUCTION_LANDING_DEMO_OWNER_USER_ID;
 }
 
-export const isAuthSessionPayload = (
-  value: unknown,
-): value is AuthSessionPayload => {
+const isAuthSessionPayload = (value: unknown): value is AuthSessionPayload => {
   if (!value || typeof value !== "object") {
     return false;
   }

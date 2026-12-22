@@ -56,13 +56,13 @@ export type PdfRenderedCover = {
   height: number;
   crop: PdfCoverCrop;
 };
-export type PdfRenderedPage = {
+type PdfRenderedPage = {
   png: Uint8Array;
   cover?: PdfRenderedCover;
   positionCandidates?: PdfPositionCandidates;
 };
 export type PdfExtractedImage = { image: PdfRasterImage; imagePng: Uint8Array };
-export type PdfDocumentMetadata = {
+type PdfDocumentMetadata = {
   totalPages: number;
   fileMetadata: PdfFileMetadata;
 };

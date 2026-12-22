@@ -13,7 +13,7 @@ export interface ExpectedConsoleCall {
   maxCalls?: number;
 }
 
-export interface MatchedConsoleCall {
+interface MatchedConsoleCall {
   method: ConsoleMethodName;
   args: unknown[];
 }
@@ -85,7 +85,7 @@ function normalizeExpectation(
   };
 }
 
-export function normalizeConsoleArgs(args: unknown[]): string {
+function normalizeConsoleArgs(args: unknown[]): string {
   return args
     .map((arg) => {
       if (typeof arg === "string") {

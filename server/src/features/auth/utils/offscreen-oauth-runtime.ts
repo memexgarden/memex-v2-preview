@@ -9,7 +9,7 @@ type OffscreenOAuthSession = {
   provider_refresh_token?: string;
 };
 
-export class OffscreenOAuthService {
+class OffscreenOAuthService {
   constructor(
     private readonly authOrigin: string,
     private readonly publishableKey: string,
@@ -96,7 +96,7 @@ export class OffscreenOAuthService {
   }
 }
 
-export class OffscreenOAuthRelayService {
+class OffscreenOAuthRelayService {
   constructor(
     private readonly runtimeWindow: Window,
     private readonly parentOrigins: string[],
@@ -114,7 +114,7 @@ export class OffscreenOAuthRelayService {
   }
 }
 
-export class OffscreenOAuthLogic {
+class OffscreenOAuthLogic {
   constructor(
     private readonly config: OffscreenOAuthRuntimeConfig,
     private readonly auth: OffscreenOAuthService,

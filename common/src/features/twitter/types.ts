@@ -91,8 +91,7 @@ export const X_OWN_KEY_REQUIRED_FIELDS = [
   "accessTokenSecret",
 ] as const satisfies readonly (typeof X_DEVELOPER_CREDENTIAL_FIELDS)[number][];
 
-export type XDeveloperCredentialField =
-  (typeof X_DEVELOPER_CREDENTIAL_FIELDS)[number];
+type XDeveloperCredentialField = (typeof X_DEVELOPER_CREDENTIAL_FIELDS)[number];
 
 export type XDeveloperCredentials = Record<XDeveloperCredentialField, string>;
 

@@ -1,8 +1,6 @@
 import type { FetchRasterImage } from "../../images/services/types";
 import type { FacebookServiceInterface } from "../types";
 
-export type { FacebookServiceInterface } from "../types";
-
 export class FacebookService implements FacebookServiceInterface {
   constructor(private readonly deps: { fetchRasterImage: FetchRasterImage }) {}
 

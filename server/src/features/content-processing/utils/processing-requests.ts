@@ -14,7 +14,6 @@ import type {
   ContentProcessingStage,
 } from "../types";
 
-export { ContentProcessingPendingError } from "../types";
 export type { ContentProcessingRequestRow } from "../types";
 
 const STAGE_COLUMNS: Record<ContentProcessingStage, StageColumns> = {

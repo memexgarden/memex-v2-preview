@@ -10,7 +10,7 @@ import type {
 import type { ContentBillingWorkflow } from "../entitlements/types";
 import type { BackendDatabaseClient } from "../core/database/database";
 
-export interface MediaTranscriptionSegment {
+interface MediaTranscriptionSegment {
   start: number;
   end: number;
   text: string;

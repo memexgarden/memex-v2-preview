@@ -57,7 +57,7 @@ function isMissingTableError(error: {
   );
 }
 
-export function isLocalTestApiUrl(url: string): boolean {
+function isLocalTestApiUrl(url: string): boolean {
   if (!url.trim()) {
     return false;
   }

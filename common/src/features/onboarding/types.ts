@@ -1,7 +1,7 @@
 import type { ShortcutActionId } from "../users/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 
-export type OnboardingPlatform = "desktop" | "mobile";
+type OnboardingPlatform = "desktop" | "mobile";
 export type OnboardingStatus = "in_progress" | "aborted";
 
 export type OnboardingFeature =
@@ -20,10 +20,10 @@ export type OnboardingContentType = Exclude<
   "selector" | "pinterest" | "substackPublication"
 >;
 
-export type OnboardingSavingTarget =
+type OnboardingSavingTarget =
   OnboardingContentType | "images" | "pdf" | "kindle-highlights";
 
-export type OnboardingIntegration =
+type OnboardingIntegration =
   "claude" | "n8n" | "obsidian" | "custom-api-mcp" | "openclaw" | "codex";
 
 export type OnboardingGoal =
@@ -75,11 +75,11 @@ export type OnboardingSubstepId =
   | "summarize-youtube"
   | "summarize-web";
 
-export type OnboardingJourneyStepId =
+type OnboardingJourneyStepId =
   OnboardingStepId | "onboarding_complete" | "pricing";
 
 type OnboardingProgressId = OnboardingJourneyStepId | OnboardingSubstepId;
-export type OnboardingOverlayProgressId = "overlay-paused";
+type OnboardingOverlayProgressId = "overlay-paused";
 export type OnboardingPersistedProgressId =
   | OnboardingProgressId
   | OnboardingOverlayProgressId

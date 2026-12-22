@@ -143,7 +143,7 @@ function normalizeViewExpression(expression: ViewExpression): {
   };
 }
 
-export function normalizeViewScope(scope: ViewScopeV1): ViewScopeV1 {
+function normalizeViewScope(scope: ViewScopeV1): ViewScopeV1 {
   if (scope.version !== 1) {
     throw new Error("Unsupported view scope version");
   }
@@ -162,7 +162,7 @@ export function normalizeViewScope(scope: ViewScopeV1): ViewScopeV1 {
   };
 }
 
-export function normalizeViewAiFilters(
+function normalizeViewAiFilters(
   aiFilters: readonly ViewAiFilterDefinition[],
   scope: ViewScopeV1,
 ): ViewAiFilterDefinition[] {

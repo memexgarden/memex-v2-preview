@@ -8,10 +8,7 @@ import {
   withMemexGardenContent,
 } from "../../content-api/handlers/with-memex-garden-content";
 import { saveContentEntityFunction as saveContentEntityLogicFunction } from "../logic/save-content-entity-logic";
-export {
-  saveContentEntity,
-  saveContentEntityWithProcessingRequest,
-} from "../logic/save-content-entity-logic";
+export { saveContentEntity } from "../logic/save-content-entity-logic";
 
 export const saveContentEntityFunction = ((
   payload: SaveContentFunctionInput,

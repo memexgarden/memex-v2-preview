@@ -18,7 +18,7 @@ export type SaveContentBulkImportDrainResult = {
   failed: number;
 };
 
-export interface SaveContentBulkImportWorkerStorage {
+interface SaveContentBulkImportWorkerStorage {
   listQueuedItems(input: {
     limit: number;
     parentRequestId?: string;

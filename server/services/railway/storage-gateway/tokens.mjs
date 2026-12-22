@@ -13,7 +13,7 @@ export function signJwt(payload, secret, expiresInSeconds) {
 }
 
 // Returns the payload of an HS256 JWT signed with the secret, or throws.
-export function verifyJwt(token, secret) {
+function verifyJwt(token, secret) {
   const parts = typeof token === "string" ? token.split(".") : [];
   if (parts.length !== 3) throw new Error("Invalid Compact JWS");
   let header;

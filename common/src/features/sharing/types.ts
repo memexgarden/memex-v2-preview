@@ -4,7 +4,6 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type {
   ContentReferenceSharedNoteSource,
-  ContentReferenceSharedNoteSourceParticipant,
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
@@ -101,7 +100,7 @@ export type SharedSearchLinkListItem = {
   publicToken: string;
 };
 
-export type VisitedSharedSearchLinkListItem = {
+type VisitedSharedSearchLinkListItem = {
   sharedResourceId: string;
   resourceType: "search_scope";
   alias?: string;
@@ -114,7 +113,7 @@ export type VisitedSharedSearchLinkListItem = {
   viewCount: number;
 };
 
-export type VisitedSharedLibraryEntryLinkListItem = {
+type VisitedSharedLibraryEntryLinkListItem = {
   sharedResourceId: string;
   resourceType: "library_entry";
   contentType: SharedLibraryEntryContentType;
@@ -155,7 +154,7 @@ export type GetSharedSearchScopeOutput = {
   tagEntities: TagEntity[];
 };
 
-export type GetSharedChatThreadOutput = {
+type GetSharedChatThreadOutput = {
   resourceType: "library_entry";
   sharedResourceId: string;
   ownerUserId: string;
@@ -172,7 +171,7 @@ export type GetSharedResourceInput = {
   libraryEntryId?: string;
 };
 
-export type GetSharedContentOutput = {
+type GetSharedContentOutput = {
   resourceType: "library_entry";
   sharedResourceId: string;
   ownerUserId: string;
@@ -270,11 +269,6 @@ export type ListSharedNoteSourcesForContentInput = {
   contentId: string;
   externalId?: string;
 };
-
-export type SharedNoteSourceParticipantRole = "owner" | SharedResourceGrantRole;
-
-export type SharedNoteSourceParticipant =
-  ContentReferenceSharedNoteSourceParticipant;
 
 export type SharedNoteSourceListItem = ContentReferenceSharedNoteSource;
 

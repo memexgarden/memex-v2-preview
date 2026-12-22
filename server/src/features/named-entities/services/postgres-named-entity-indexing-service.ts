@@ -20,7 +20,7 @@ export type PostgresNotificationClientFactory = (config: {
   application_name: string;
 }) => PostgresNotificationClient;
 
-export interface NamedEntityIndexingServiceInterface {
+interface NamedEntityIndexingServiceInterface {
   subscribe(params: {
     channel: string;
     applicationName: string;

@@ -4,7 +4,7 @@ import type {
 } from "@app/common/features/feature-flags";
 import type { BackendStorageModules } from "../core/types";
 
-export const FEATURE_FLAG_ACCESS_ERROR_CODE = "FEATURE_FLAG_DISABLED" as const;
+const FEATURE_FLAG_ACCESS_ERROR_CODE = "FEATURE_FLAG_DISABLED" as const;
 
 export class FeatureFlagAccessError extends Error {
   readonly code = FEATURE_FLAG_ACCESS_ERROR_CODE;

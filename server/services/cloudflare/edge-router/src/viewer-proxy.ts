@@ -363,7 +363,7 @@ const isBlockedViewerProxyUrl = (url: URL, env: Env): boolean => {
   return false;
 };
 
-export function resolveAndValidateViewerProxyUrl(
+function resolveAndValidateViewerProxyUrl(
   rawUrl: string,
   env: Env,
   baseUrl?: string,
@@ -973,7 +973,7 @@ const getAppOrigin = (env: Env): string =>
       "https://memex.garden",
   );
 
-export const getViewerContentRuntimeOrigin = (params: {
+const getViewerContentRuntimeOrigin = (params: {
   env: Env;
   trustedParentOrigin: string | null;
 }): string => params.trustedParentOrigin ?? getAppOrigin(params.env);

@@ -1,8 +1,5 @@
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type EnrichAnnotationContentInput = {
   entity_id?: string;
@@ -32,7 +29,3 @@ export async function enrichAnnotationContent(
     waitForEnrichment: payload.waitForEnrichment,
   });
 }
-
-export const enrichAnnotationContentOptions: FunctionHandlerOptions = {
-  requiresAuth: true,
-};

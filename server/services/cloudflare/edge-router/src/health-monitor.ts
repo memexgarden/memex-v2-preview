@@ -15,10 +15,10 @@ export interface HealthMonitorEnv {
   HEALTH_ALERT_WEBHOOK_URL?: string;
 }
 
-export type CoreServiceName =
+type CoreServiceName =
   "auth" | "rest" | "functionsAlwaysOn" | "storage" | "realtime";
 
-export interface CoreServiceHealthResult {
+interface CoreServiceHealthResult {
   service: CoreServiceName;
   ok: boolean;
   status: number | null;

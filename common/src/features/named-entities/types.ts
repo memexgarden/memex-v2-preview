@@ -13,7 +13,7 @@ export type NamedEntityFeedbackType =
 export type NamedEntityExtractionCertainty =
   "likely" | "uncertain" | "unlikely";
 
-export type NamedEntityQueryRole = "subject" | "reference" | "excluded";
+type NamedEntityQueryRole = "subject" | "reference" | "excluded";
 
 export type NamedEntityQueryMention = {
   key: string;
@@ -191,8 +191,7 @@ export const NAMED_ENTITY_TAXONOMY_INSTRUCTIONS = [
 
 export const NAMED_ENTITY_QUERY_POLICY_VERSION = "named-entity-query-v1";
 
-export type NamedEntityQueryMatchMethod =
-  "exact" | "prefix" | "fuzzy" | "contextual";
+type NamedEntityQueryMatchMethod = "exact" | "prefix" | "fuzzy" | "contextual";
 
 export type ResolvedNamedEntityQueryEntity = {
   namedEntityId: string;

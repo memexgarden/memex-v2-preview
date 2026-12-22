@@ -1,32 +1,32 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  AddContentToViewInput,
-  AddContentToViewOutput,
-  CreateViewInput,
-  CreateViewOutput,
-  DeleteSharedViewLinkInput,
-  DeleteSharedViewLinkOutput,
-  DeleteViewInput,
-  DeleteViewOutput,
-  ExecuteViewSearchInput,
-  ExecuteViewSearchOutput,
-  GetViewInput,
-  GetViewOutput,
-  JoinViewInput,
-  JoinViewOutput,
-  ListViewsOutput,
-  RemoveContentFromViewInput,
-  RemoveContentFromViewOutput,
-  ShareViewInput,
-  ShareViewOutput,
-  UpdateViewInput,
-  UpdateViewOutput,
-  ViewAccessRole,
-  ViewExpression,
-  ViewScopeV1,
+import {
+  type AddContentToViewInput,
+  type AddContentToViewOutput,
+  type CreateViewInput,
+  type CreateViewOutput,
+  type DeleteSharedViewLinkInput,
+  type DeleteSharedViewLinkOutput,
+  type DeleteViewInput,
+  type DeleteViewOutput,
+  type ExecuteViewSearchInput,
+  type ExecuteViewSearchOutput,
+  type GetViewInput,
+  type GetViewOutput,
+  type JoinViewInput,
+  type JoinViewOutput,
+  type ListViewsOutput,
+  type RemoveContentFromViewInput,
+  type RemoveContentFromViewOutput,
+  type ShareViewInput,
+  type ShareViewOutput,
+  type UpdateViewInput,
+  type UpdateViewOutput,
+  type ViewAccessRole,
+  type ViewExpression,
+  type ViewScopeV1,
+  collectViewExpressionTagIds,
 } from "@app/common/features/views/types";
 import { normalizeViewConfiguration } from "@app/common/features/views/normalize";
-import { collectViewExpressionTagIds } from "@app/common/features/views/types";
 import {
   generateSecretToken,
   hashSecretToken,
@@ -40,8 +40,6 @@ import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";
 import type { ViewAccess } from "../utils/view-read-access-cache";
-
-export { normalizeViewScope } from "@app/common/features/views/normalize";
 
 import {
   assertCompiledViewExpression,

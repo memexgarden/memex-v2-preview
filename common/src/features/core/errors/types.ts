@@ -1,5 +1,5 @@
 export type ErrorLevel = "info" | "warning" | "error";
-export type ErrorSource = "frontend" | "backend";
+type ErrorSource = "frontend" | "backend";
 
 export interface ErrorReport {
   level: ErrorLevel;
