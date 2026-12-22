@@ -2,7 +2,7 @@ import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { STORED_REFERENCE_TOKEN_REGEX } from "@app/common/features/ai-chat/utils/reference-tokens";
 import { marked } from "marked";
 import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
-import { requestShareFlow } from "@/features/mobile-share/ui/share-flow";
+import { lazyMobileShareFlow } from "@/ui-scripts/lazy-ui-modules";
 import type { ClipboardServiceInterface } from "@/services/clipboard";
 import type { EditorCopyFormat } from "./types";
 
@@ -424,6 +424,9 @@ async function shareEditorCopyContent(params: {
     return false;
   }
 
+  // The chat view loads the flow with itself, so the share sheet still opens
+  // within the user's click.
+  const { requestShareFlow } = await lazyMobileShareFlow.load();
   const result = await requestShareFlow({
     source: params.source,
     title: params.title,
