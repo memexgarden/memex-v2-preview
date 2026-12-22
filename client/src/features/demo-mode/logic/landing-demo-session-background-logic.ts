@@ -30,6 +30,7 @@ export class LandingDemoSessionBackgroundLogic extends Logic<
     session?: AuthSessionPayload;
   }): Promise<AuthSessionPayload> {
     const session = params.session ?? (await this.fetchSession(params.slug));
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the web app waits for this demo session before it starts, so the session must be installed.
     await this.deps.auth.restoreSession(session);
     return session;
   }

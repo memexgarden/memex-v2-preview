@@ -9,8 +9,6 @@ import type {
   AiRuntimeTaskSelection,
 } from "@app/common/features/ai-runtime";
 import { isProviderRuntimeEnabled } from "@/setup/api-url";
-import { isEmulator } from "@/utils/env";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
 import { sleep } from "@/utils/sleep";
 import { AiRuntimeConfigurationError } from "../utils/ai-runtime-configuration-error";
 import type {
@@ -23,8 +21,6 @@ import type {
   StartAiRuntimeSubscriptionInput,
   UpdateAiRuntimeTaskPreferenceInput,
 } from "./types";
-
-const DEFAULT_LOCAL_PROVIDER_RUNTIME_URL = "http://127.0.0.1:18084";
 
 export interface AiRuntimeClientDeps {
   baseUrl?: string;
@@ -481,30 +477,6 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     );
     await assertOk(response);
   }
-}
-
-export function createAiRuntimeClient(params: {
-  getAccessToken: () => Promise<string | undefined>;
-  refreshAccessToken?: () => Promise<string | undefined>;
-  fetch?: typeof fetch;
-  baseUrl?: string;
-  runtimeConfig: import("@app/common/services/runtime-config").RuntimeConfig;
-}): AiRuntimeClientService {
-  const configuredBaseUrl =
-    params.baseUrl ??
-    resolveMemexApiUrl(params.runtimeConfig.publicOrigin, "provider");
-  const baseUrl =
-    configuredBaseUrl?.trim() ||
-    (isEmulator(params.runtimeConfig)
-      ? DEFAULT_LOCAL_PROVIDER_RUNTIME_URL
-      : undefined);
-
-  return new AiRuntimeClientService({
-    baseUrl: baseUrl?.trim() || undefined,
-    getAccessToken: params.getAccessToken,
-    refreshAccessToken: params.refreshAccessToken,
-    fetch: params.fetch,
-  });
 }
 
 export type {

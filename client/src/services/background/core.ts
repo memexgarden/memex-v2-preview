@@ -9,7 +9,7 @@ import type { ErrorHandlingServiceInterface } from "@/features/error-handling/se
 import { PermissionsService } from "@/features/permissions/services";
 import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime-service";
 import { ContentChangesRealtimeService } from "@/features/page-interactions/services/content-changes-realtime-service";
-import { createAiRuntimeClient } from "@/features/ai-runtime/services";
+import { createAiRuntimeClient } from "@/features/app-runtime/create-ai-runtime-client";
 import { createAppRuntimeConfig } from "../shared/runtime-config";
 
 /**
