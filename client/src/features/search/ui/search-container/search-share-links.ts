@@ -243,6 +243,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     });
 
     try {
+      // Rule W: the revoke that the user confirmed must finish also when the page has closed.
       await ctx.deps.bgModules.search.deleteSharedSearchLink({
         sharedResourceId: link.sharedResourceId,
       });
@@ -484,6 +485,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
           redirectTo,
         });
       } catch (error) {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.services.logger.error("Failed to start twitter claim flow", {
           error,
         });
