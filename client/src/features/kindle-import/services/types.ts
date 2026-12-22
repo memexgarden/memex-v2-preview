@@ -44,3 +44,12 @@ export interface KindleImportHttpServiceInterface {
   fetchNotebookPage(marketplaceDomain: string): Promise<string>;
   fetchDigitalLibraryPage(url: string): Promise<string>;
 }
+
+export interface KindleImportBridgeServiceInterface {
+  canUseDirectExtensionRuntime(): boolean;
+  sendStartLoginCommand(input: {
+    marketplaceDomain?: string;
+    syncsPerDay: number;
+  }): Promise<void>;
+  sendForceSyncCommand(input?: { marketplaceDomain?: string }): Promise<void>;
+}

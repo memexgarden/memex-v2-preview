@@ -1,5 +1,5 @@
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { KindleImportBridgeServiceInterface } from "../services/import-bridge";
+import type { KindleImportBridgeServiceInterface } from "../services/types";
 
 export const KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY = 4;
 

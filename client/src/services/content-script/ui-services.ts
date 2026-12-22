@@ -1,8 +1,8 @@
 import type { UIServices, UIServicesDeps } from "./types";
 import { VideoService } from "@/features/video/services/video-service";
-import { AudioExtractionService } from "@/features/media-transcription/services";
+import { AudioExtractionService } from "@/features/media-transcription/services/audio-extraction-service";
 import { PdfSourceService } from "@/features/content-viewer/services/pdf-source-service";
-import { KindleImportBridgeService } from "@/features/kindle-import/services/import-bridge";
+import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
 import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { VoiceCaptureService } from "@/features/voice-input/services";
 import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";

@@ -9,7 +9,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import type { KindleImportStatus } from "@app/common/features/books/kindle-import";
 
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { KindleImportBridgeServiceInterface } from "../../services/import-bridge";
+import type { KindleImportBridgeServiceInterface } from "../../services/types";
 import { formatSyncTooltip } from "../sync-tooltip";
 import {
   KindleNotebookSyncButtonLogic,

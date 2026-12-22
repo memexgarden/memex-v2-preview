@@ -1,16 +1,8 @@
 import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
+import type { KindleImportBridgeServiceInterface } from "./types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
 
 const MOCK_EXTENSION_RUNTIME_ID = "memex-mock-extension-id";
-
-export interface KindleImportBridgeServiceInterface {
-  canUseDirectExtensionRuntime(): boolean;
-  sendStartLoginCommand(input: {
-    marketplaceDomain?: string;
-    syncsPerDay: number;
-  }): Promise<void>;
-  sendForceSyncCommand(input?: { marketplaceDomain?: string }): Promise<void>;
-}
 
 export class KindleImportBridgeService implements KindleImportBridgeServiceInterface {
   constructor(

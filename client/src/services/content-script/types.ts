@@ -19,7 +19,7 @@ import type { XVideoSummaryContentScriptLogic } from "@/features/twitter-video-s
 import type { LinkedInContentScriptLogic } from "@/features/linkedin/content-script";
 import type { InstagramContentScriptLogic } from "@/features/instagram/content-script";
 import type { PdfSourceServiceInterface } from "@/features/content-viewer/services/types";
-import type { KindleImportBridgeServiceInterface } from "@/features/kindle-import/services/import-bridge";
+import type { KindleImportBridgeServiceInterface } from "@/features/kindle-import/services/types";
 import type { SubstackImportBridgeServiceInterface } from "@/features/substack-import/services/types";
 import type {
   BrowserLocationServiceInterface,

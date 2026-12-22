@@ -44,7 +44,7 @@ export function setupWebUIServices(
   });
   const audio = loadOnce(async () => {
     const { AudioExtractionService } =
-      await import("@/features/media-transcription/services");
+      await import("@/features/media-transcription/services/audio-extraction-service");
     return new AudioExtractionService({
       bgModules: deps.bgModules,
       logger: shared.logger,
@@ -52,7 +52,7 @@ export function setupWebUIServices(
   });
   const kindle = loadOnce(async () => {
     const { KindleImportBridgeService } =
-      await import("@/features/kindle-import/services/import-bridge");
+      await import("@/features/kindle-import/services/kindle-import-bridge-service");
     return new KindleImportBridgeService(bridgeDeps);
   });
   const substack = loadOnce(async () => {

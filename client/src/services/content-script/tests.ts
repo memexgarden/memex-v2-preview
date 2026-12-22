@@ -19,8 +19,8 @@ import { RedditHttpService } from "@/features/reddit/services/reddit-http-servic
 import { TwitterVideoSummaryAssetService } from "@/features/twitter-video-summary/services/assets";
 import { PdfSourceService } from "@/features/content-viewer/services/pdf-source";
 import { getFunctionsUrl, getApiUrl } from "@/setup/api-url";
-import { KindleImportBridgeService } from "@/features/kindle-import/services/import-bridge";
-import { SubstackImportBridgeService } from "@/features/substack-import/services/import-bridge";
+import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
+import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
 import { BrowserLocationService } from "@/features/settings/services/browser-location-service";
 import { BrowserFileService } from "@/services/browser-file";
