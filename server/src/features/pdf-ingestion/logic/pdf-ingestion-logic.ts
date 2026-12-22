@@ -4,7 +4,6 @@ import type { OpenRouterMessage } from "~/features/open-router/types";
 import type {
   PdfMetadata,
   PdfLlmUsage,
-  PdfRenderingSession,
   PdfOpenedJobDocument,
   PdfIngestionJobRow,
   PdfClaimedPageRow,
@@ -21,7 +20,6 @@ import {
   DEFAULT_PDF_VISION_MODEL,
   DEFAULT_PDF_VISION_PROMPT,
   DEFAULT_PDF_SOURCE_STORAGE_BUCKET,
-  LEGACY_PDF_SOURCE_STORAGE_BUCKET,
   PDF_PAGE_LANE_ACTIVE_LIMIT,
   DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
   PDF_METADATA_EXTRACTION_PAGE_LIMIT,
@@ -40,16 +38,11 @@ import {
   normalizeMetadataString,
   normalizeAuthors,
   normalizePublicationDate,
-  extractPdfFileMetadataPatch,
   getPdfIngestionJobOptions,
-  getPdfIngestionJobSourceUrl,
   getCanonicalPdfSourceStoragePath,
-  hasPdfMagicBytes,
-  hashPdfBytes,
   isUniqueConstraintError,
   mergeSourceUrls,
   contentEntityRowToPdfEntity,
-  resolveInitializeSourceUrl,
   parsePdfMetadataExtractionResponse,
   chooseBestPdfTitle,
   getPdfMetadataRequiredPageCount,
@@ -82,7 +75,6 @@ import {
 } from "../utils/pdf-cover-saving";
 import { buildPdfImagePositionMetadata } from "../utils/pdf-image-position";
 import { saveExtractedPdfImageSelector } from "../utils/pdf-image-selector";
-import type { PdfLoadedSource } from "../utils/pdf-ingestion-helpers";
 import type {
   PdfAutoTagContentDispatch,
   PdfIndexContentDispatch,
@@ -102,6 +94,17 @@ import type {
 } from "../utils/pdf-ingestion-logic-types";
 import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
 import { PDF_RENDER_DPI, toBase64 } from "../utils/pdf-raster-images";
+import {
+  uploadPdfSourceBytes,
+  downloadPdfSourceStorageBytes,
+  removePdfSourceObjectBestEffort,
+  canonicalizePdfSourceObjectBestEffort,
+} from "../utils/pdf-source-objects";
+import {
+  loadInitializePdfSourceBytes,
+  openPdfSourceDocumentBytes,
+  openPdfIngestionJobDocument,
+} from "../utils/pdf-source-opening";
 
 export {
   parsePdfMetadataExtractionResponse,
@@ -109,9 +112,6 @@ export {
   buildPdfPageProcessingPlan,
   getCanonicalPdfContentEntityIdFromSourcePath,
 } from "../utils";
-
-const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
-const PDF_SOURCE_MAX_BYTES = 150 * 1024 * 1024;
 
 type InputOf<Operation extends (...args: never[]) => unknown> =
   Parameters<Operation>[1];
@@ -235,147 +235,26 @@ export class PdfIngestionLogic extends Logic<
     return patchContentEntityMetadata(this.operationContext, input);
   }
 
-  async uploadPdfSourceBytes({
-    userId,
-    sourceStoragePath,
-    bytes,
-  }: {
-    userId: string;
-    sourceStoragePath: string;
-    bytes: Uint8Array;
-  }) {
-    await this.deps.storage.pdfIngestion.uploadObject({
-      bucket: this.getPdfSourceStorageBucket(),
-      path: sourceStoragePath,
-      ownerUserId: userId,
-      bytes,
-      contentType: "application/pdf",
-      context: "Failed to upload source PDF",
-    });
+  uploadPdfSourceBytes(input: InputOf<typeof uploadPdfSourceBytes>) {
+    return uploadPdfSourceBytes(this.operationContext, input);
   }
 
-  async downloadPdfSourceStorageBytes({
-    bucket,
-    storagePath,
-  }: {
-    bucket?: string;
-    storagePath: string;
-  }) {
-    const sourceBucket = bucket || this.getPdfSourceStorageBucket();
-    const { data, error } = await this.deps.storage.pdfIngestion.downloadObject(
-      {
-        bucket: sourceBucket,
-        path: storagePath,
-      },
-    );
-    throwIfDatabaseError(error, "Failed to download source PDF");
-    if (!data) throw new Error("Source PDF download returned no data");
-
-    const sourceBytes = new Uint8Array(await data.arrayBuffer());
-    if (sourceBytes.byteLength === 0) {
-      throw new Error("Downloaded PDF source bytes are empty");
-    }
-    if (!hasPdfMagicBytes(sourceBytes)) {
-      throw new Error("Downloaded PDF source is not a PDF");
-    }
-
-    return sourceBytes;
+  downloadPdfSourceStorageBytes(
+    input: InputOf<typeof downloadPdfSourceStorageBytes>,
+  ) {
+    return downloadPdfSourceStorageBytes(this.operationContext, input);
   }
 
-  async removePdfSourceObjectBestEffort({
-    bucket,
-    storagePath,
-    context,
-  }: {
-    bucket?: string;
-    storagePath: string;
-    context: string;
-  }) {
-    if (!storagePath) {
-      return;
-    }
-
-    const error = await this.deps.storage.pdfIngestion.removeObjects({
-      bucket: bucket || this.getPdfSourceStorageBucket(),
-      paths: [storagePath],
-    });
-    if (error) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] Failed to remove PDF source object",
-        { context, storagePath, error },
-      );
-    }
+  removePdfSourceObjectBestEffort(
+    input: InputOf<typeof removePdfSourceObjectBestEffort>,
+  ) {
+    return removePdfSourceObjectBestEffort(this.operationContext, input);
   }
 
-  async canonicalizePdfSourceObjectBestEffort({
-    userId,
-    fromPath,
-    toPath,
-    bytes,
-    jobId,
-    bucket,
-  }: {
-    userId: string;
-    fromPath: string;
-    toPath: string;
-    bytes: Uint8Array;
-    jobId?: string;
-    bucket?: string;
-  }) {
-    const storage = this.deps.storage.pdfIngestion;
-    if (!fromPath || !toPath || fromPath === toPath) {
-      return toPath;
-    }
-
-    const sourceBucket = bucket || this.getPdfSourceStorageBucket();
-    const moveError = await storage.moveObject({
-      bucket: sourceBucket,
-      fromPath,
-      toPath,
-    });
-    if (!moveError) {
-      return toPath;
-    }
-
-    // The gateway accounts for a pending upload and its final copy as
-    // one file and removes the pending object when the transfer succeeds.
-    const pendingSourcePath = fromPath.startsWith("pending/")
-      ? fromPath
-      : undefined;
-    let uploadError = null;
-    try {
-      await storage.uploadObject({
-        bucket: sourceBucket,
-        path: toPath,
-        ownerUserId: userId,
-        pendingSourcePath,
-        bytes,
-        contentType: "application/pdf",
-        context: "Failed to canonicalize PDF source",
-      });
-    } catch (error) {
-      uploadError = error;
-    }
-    if (!uploadError) {
-      if (pendingSourcePath) return toPath;
-      const removeError = await storage.removeObjects({
-        bucket: sourceBucket,
-        paths: [fromPath],
-      });
-      if (removeError) {
-        this.deps.services.logger.warn(
-          "[pdf-ingestion-runner] Failed to remove provisional PDF source",
-          { jobId, storagePath: fromPath, error: removeError },
-        );
-      }
-      return toPath;
-    }
-
-    this.deps.services.logger.warn(
-      "[pdf-ingestion-runner] Failed to canonicalize PDF source",
-      { jobId, fromPath, toPath, moveError, uploadError },
-    );
-    return fromPath;
+  canonicalizePdfSourceObjectBestEffort(
+    input: InputOf<typeof canonicalizePdfSourceObjectBestEffort>,
+  ) {
+    return canonicalizePdfSourceObjectBestEffort(this.operationContext, input);
   }
 
   patchPdfSourceFingerprintBestEffort(
@@ -396,69 +275,10 @@ export class PdfIngestionLogic extends Logic<
     return loadPdfContentEntityForInitialize(this.operationContext, input);
   }
 
-  private async fetchPdfSourceBytes(sourceUrl: string) {
-    const response = await this.deps.services.safeOutboundRequests.fetchBytes(
-      sourceUrl,
-      {
-        allowedProtocols: ["http:", "https:"],
-        maxResponseBytes: PDF_SOURCE_MAX_BYTES,
-        timeoutMs: this.deps.sourceFetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
-      },
-    );
-    if (response.status < 200 || response.status >= 300) {
-      throw new Error(`PDF source fetch failed with status ${response.status}`);
-    }
-
-    const sourceBytes = response.bytes;
-    if (sourceBytes.byteLength === 0) {
-      throw new Error("PDF source fetch returned an empty body");
-    }
-
-    const contentType =
-      response.headers.get("content-type")?.toLowerCase() ?? "";
-    const looksLikePdf =
-      contentType.split(";")[0]?.trim() === "application/pdf" ||
-      hasPdfMagicBytes(sourceBytes) ||
-      sourceUrl.toLowerCase().split("?")[0]?.endsWith(".pdf") === true;
-    if (!looksLikePdf) {
-      throw new Error("PDF source fetch did not return a PDF response");
-    }
-    return sourceBytes;
-  }
-
-  async loadInitializePdfSourceBytes({
-    payload,
-  }: {
-    payload: PdfInitializeSourceOptions["payload"];
-  }): Promise<PdfLoadedSource> {
-    const sourceStorage = payload?.sourceStorage;
-    if (
-      sourceStorage &&
-      typeof sourceStorage.storagePath === "string" &&
-      sourceStorage.storagePath.trim().length > 0
-    ) {
-      return {
-        sourceKind: "storage",
-        sourceStorage,
-        sourceBytes: await this.downloadPdfSourceStorageBytes({
-          bucket: sourceStorage.bucket,
-          storagePath: sourceStorage.storagePath.trim(),
-        }),
-      };
-    }
-
-    const sourceUrl = resolveInitializeSourceUrl(payload);
-    if (!sourceUrl) {
-      throw new Error(
-        "PDF initialization requires a storage source or HTTP(S) URL",
-      );
-    }
-
-    return {
-      sourceKind: "url",
-      sourceUrl,
-      sourceBytes: await this.fetchPdfSourceBytes(sourceUrl),
-    };
+  loadInitializePdfSourceBytes(
+    input: InputOf<typeof loadInitializePdfSourceBytes>,
+  ) {
+    return loadInitializePdfSourceBytes(this.operationContext, input);
   }
 
   insertCanonicalPdfContentEntity(
@@ -1599,97 +1419,14 @@ export class PdfIngestionLogic extends Logic<
     );
   }
 
-  async openPdfIngestionJobDocument({
-    jobRow,
-    rendererSession,
-  }: PdfOpenJobOptions): Promise<PdfOpenedJobDocument> {
-    const storage = this.deps.storage.pdfIngestion;
-    let sourcePdfBytes = null;
-    let sourceDownloadError = null;
-    const sourceBucket = this.getPdfSourceStorageBucket();
-    ({ data: sourcePdfBytes, error: sourceDownloadError } =
-      await storage.downloadObject({
-        bucket: sourceBucket,
-        path: jobRow.source_storage_path,
-      }));
-    if (
-      sourceDownloadError &&
-      sourceBucket !== LEGACY_PDF_SOURCE_STORAGE_BUCKET
-    ) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] Source download failed; trying legacy bucket",
-        {
-          sourceBucket,
-          legacyBucket: LEGACY_PDF_SOURCE_STORAGE_BUCKET,
-          storagePath: jobRow.source_storage_path,
-        },
-      );
-      ({ data: sourcePdfBytes, error: sourceDownloadError } =
-        await storage.downloadObject({
-          bucket: LEGACY_PDF_SOURCE_STORAGE_BUCKET,
-          path: jobRow.source_storage_path,
-        }));
-    }
-
-    let sourceBytes = null;
-    if (sourceDownloadError) {
-      const sourceUrl = getPdfIngestionJobSourceUrl(jobRow);
-      if (!sourceUrl) {
-        throw normalizeError(
-          sourceDownloadError,
-          "Failed to download source PDF",
-        );
-      }
-
-      this.deps.services.logger.info(
-        "[pdf-ingestion-runner] Fetching source PDF from queued source URL",
-        { jobId: jobRow.id },
-      );
-      const userId =
-        "ingestion_job_id" in jobRow
-          ? (await storage.getIngestionJob(jobRow.ingestion_job_id))?.user_id
-          : jobRow.user_id;
-      if (!userId) throw new Error("Missing PDF ingestion owner");
-      sourceBytes = await this.fetchPdfSourceBytes(sourceUrl);
-      await this.uploadPdfSourceBytes({
-        userId,
-        sourceStoragePath: jobRow.source_storage_path,
-        bytes: sourceBytes,
-      });
-    } else {
-      if (!sourcePdfBytes)
-        throw new Error("Source PDF download returned no data");
-      sourceBytes = new Uint8Array(await sourcePdfBytes.arrayBuffer());
-    }
-
-    return this.openPdfSourceDocumentBytes({
-      sourceBytes,
-      rendererSession,
-    });
+  openPdfIngestionJobDocument(input: PdfOpenJobOptions) {
+    return openPdfIngestionJobDocument(this.operationContext, input);
   }
 
-  async openPdfSourceDocumentBytes({
-    sourceBytes,
-    rendererSession,
-  }: {
-    sourceBytes: Uint8Array;
-    rendererSession?: PdfRenderingSession;
-  }): Promise<PdfOpenedJobDocument> {
-    const sourceFingerprint = hashPdfBytes(sourceBytes);
-    const renderer = await this.deps.services.pdfDocumentRenderer.openDocument(
-      sourceBytes,
-      rendererSession,
-    );
-    return {
-      renderer,
-      totalPages: renderer.totalPages,
-      sourceBytes,
-      sourceFingerprint,
-      pdfMetadataPatch: extractPdfFileMetadataPatch({
-        fileMetadata: renderer.fileMetadata,
-        totalPages: renderer.totalPages,
-      }),
-    };
+  openPdfSourceDocumentBytes(
+    input: InputOf<typeof openPdfSourceDocumentBytes>,
+  ) {
+    return openPdfSourceDocumentBytes(this.operationContext, input);
   }
 
   patchPdfFileMetadataBestEffort(
