@@ -4,6 +4,7 @@ import { GlobalUISaveNotificationController } from "./global-ui-save-notificatio
 import { GlobalUIContentCacheController } from "./global-ui-content-cache-controller";
 import { GlobalUIBulkImportProgressController } from "./global-ui-bulk-import-progress-controller";
 import { GlobalUIBulkImportCacheController } from "./global-ui-bulk-import-cache-controller";
+import { GlobalUIContentChangesController } from "./global-ui-content-changes-controller";
 
 /** The parts that BaseGlobalUILogic delegates to. */
 export type GlobalUIParts = {
@@ -12,6 +13,7 @@ export type GlobalUIParts = {
   contentCache: GlobalUIContentCacheController;
   bulkImport: GlobalUIBulkImportProgressController;
   bulkImportCache: GlobalUIBulkImportCacheController;
+  contentChanges: GlobalUIContentChangesController;
 };
 
 /**
@@ -41,6 +43,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     contentCache: new GlobalUIContentCacheController(deps),
     bulkImport: new GlobalUIBulkImportProgressController(deps),
     bulkImportCache: new GlobalUIBulkImportCacheController(deps),
+    contentChanges: new GlobalUIContentChangesController(deps),
   };
   return parts;
 }
