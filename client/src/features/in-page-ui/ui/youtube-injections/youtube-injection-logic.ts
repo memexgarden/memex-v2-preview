@@ -217,13 +217,14 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    if (!(await this.playerSettings.load(generation))) {
+    const isLoaded = await this.playerSettings.load(generation);
+    if (!isLoaded || !this.isCurrentGeneration(generation)) {
       return;
     }
 
     this.observer.disconnect();
     if (this.isCurrentYoutubeContent()) {
-      this.observer.start(this.initGeneration);
+      this.observer.start(generation);
     }
     this.checkMountPoints();
 

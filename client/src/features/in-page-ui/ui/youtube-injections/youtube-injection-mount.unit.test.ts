@@ -144,6 +144,43 @@ describe("YouTubeInjectionLogic mount points", () => {
     expect(injection.eventsOfType("showError")).toEqual([]);
   });
 
+  for (const [name, stop] of [
+    [
+      "a disconnect",
+      (injection: ReturnType<typeof createInjection>) =>
+        injection.logic.disconnectInjection(),
+    ],
+    [
+      "a content script unload",
+      (injection: ReturnType<typeof createInjection>) =>
+        injection.events.emit({ type: "unloadContentScript" } as never),
+    ],
+  ] as const) {
+    it(`does not mount after ${name} that comes after the settings load`, async () => {
+      const observers = installMutationObserverFake();
+      addDesktopPlayer();
+      const injection = createInjection({
+        localSettings: { [PLAYBACK_SPEED_KEY]: 1.75 },
+      });
+      // The settings load sets the speed and then gives its result in a
+      // later microtask. The stop comes between the two.
+      const unsubscribe = injection.logic.subscribe(() => {
+        if (injection.logic.state.playbackSpeed === 1.75) {
+          unsubscribe();
+          queueMicrotask(() => stop(injection));
+        }
+      });
+
+      await injection.logic.initialize();
+      await sleep(20);
+
+      expect(injection.logic.state.playbackSpeed).toBe(1.75);
+      expect(document.querySelectorAll(MAIN_ROOT_SELECTOR)).toHaveLength(0);
+      expect(observers.connected()).toEqual([]);
+      await injection.logic.cleanup();
+    });
+  }
+
   it("removes the UI and the video listeners on cleanup", async () => {
     addDesktopPlayer();
     const injection = createInjection();
