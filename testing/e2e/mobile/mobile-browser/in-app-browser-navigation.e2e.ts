@@ -52,9 +52,10 @@ describe("follow links in the in-app browser", () => {
       .toBeGreaterThanOrEqual(0);
 
     await browser.backButton.tap();
+    // The closing browser shows the same title as the dashboard result.
+    await expect(browser.page(saved.title)).toBeHidden({ timeout: 30_000 });
     await expect(dashboard.resultTitle(saved.title)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(browser.page(saved.title)).toBeHidden();
   });
 });
