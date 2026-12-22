@@ -24,14 +24,19 @@ import type {
   UserSettings,
 } from "@app/common/features/users/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { serializeFeatureFlagSettingsConfig } from "@app/common/features/feature-flags";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
+import { backfillSettings } from "../utils/settings-backfill";
 import {
-  backfillSettings,
-  buildSettingsConfig,
-  buildSettingsFromStorageConfig,
-} from "../utils/settings-backfill";
+  mergeStoredSettingConfig,
+  patchStoredHighlightColorsConfig,
+  replaceStoredFeatureFlagConfig,
+  withHighlightColorValue,
+} from "../utils/settings-stored-config-patches";
+import {
+  loadMissingProviderRuntimeModels,
+  loadXSyncStatus,
+} from "../utils/settings-plugin-load-operations";
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
 import {
@@ -79,36 +84,11 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   private unsubscribeAiExecutionsListener: (() => void) | null = null;
 
   async loadXSyncStatus(): Promise<void> {
-    const signal = this.signal;
-    try {
-      const user = await this.dependencies.auth.getCurrentAuthUser();
-      if (signal.aborted) return;
-      if (!user) {
-        this.setState({ xSyncStatus: { state: "signed-out" } });
-        return;
-      }
-
-      const { status } = await this.dependencies.settings.manageXSync({
-        action: "status",
-      });
-      if (signal.aborted) return;
-
-      this.setState({
-        xSyncStatus: { state: "loaded", userId: user.uid, status },
-      });
-    } catch (error) {
-      if (signal.aborted) return;
-
-      this.dependencies.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "load-x-sync-status-on-x-page",
-          errorClass: "yellow",
-        },
-      });
-      this.setState({ xSyncStatus: { state: "error" } });
-    }
+    await loadXSyncStatus({
+      deps: this.dependencies,
+      signal: this.signal,
+      setState: (update) => this.setState(update),
+    });
   }
 
   async loadSettings(): Promise<void> {
@@ -547,89 +527,30 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
   ): Promise<void> {
     await this.enqueueMutation(async () => {
       const currentState = this.state;
-      const storedConfigs = buildSettingsConfig(currentState.settings);
-      storedConfigs[settingId] = {
-        ...storedConfigs[settingId],
-        ...config,
-      };
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
+      const updated = await mergeStoredSettingConfig(
+        currentState.settings,
+        settingId,
+        config,
+      );
       await this.updateSettings(updated);
     });
   }
-  /**
-   * Loads and syncs model lists for connected accounts other than OpenRouter
-   * when the cached list is missing or empty. A later call can reload an
-   * empty list. Reports each failure and throws the first to the caller.
-   */
   async loadMissingProviderRuntimeModels(): Promise<void> {
-    const signal = this.signal;
-    const config = this.state.settings?.aiChat.config;
-    if (!config) return;
-    const missing = config.aiProviderConnections.filter(
-      (connection) =>
-        connection.provider !== "openrouter" &&
-        connection.status === "connected" &&
-        !config.providerRuntime.connections[connection.id]?.availableModels
-          .length,
-    );
-    if (missing.length === 0) return;
-    const results = await Promise.allSettled(
-      missing.map(async (connection) => ({
-        connection,
-        models: (
-          await this.dependencies.aiExecutions.listConnectionModels(
-            connection.id,
-          )
-        ).sort((left, right) => left.name.localeCompare(right.name)),
-      })),
-    );
-    if (signal.aborted) return;
-    const connections = {
-      ...(this.state.settings?.aiChat.config.providerRuntime.connections ?? {}),
-    };
-    const errors: unknown[] = [];
-    for (const result of results) {
-      if (result.status === "rejected") {
-        errors.push(result.reason);
-        continue;
-      }
-      const { connection, models } = result.value;
-      connections[connection.id] = {
-        provider: connection.provider,
-        selectedModelId: connections[connection.id]?.selectedModelId ?? null,
-        availableModels: models,
-        modelsUpdatedAt: Date.now(),
-      };
-    }
-    if (errors.length < results.length) {
-      await this.updateSettingConfig(SETTINGS_CONFIG.aiChat.id, {
-        providerRuntime: {
-          ...this.state.settings?.aiChat.config.providerRuntime,
-          connections,
-        },
-      });
-    }
-    for (const error of errors) {
-      this.dependencies.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "load-provider-runtime-models",
-          errorClass: "yellow",
-        },
-      });
-    }
-    if (errors.length > 0) throw errors[0];
+    await loadMissingProviderRuntimeModels({
+      deps: this.dependencies,
+      signal: this.signal,
+      getSettings: () => this.state.settings,
+      updateSettingConfig: (settingId, config) =>
+        this.updateSettingConfig(settingId, config),
+    });
   }
   async updateFeatureFlagConfig(config: FeatureFlagsConfig): Promise<void> {
     await this.enqueueMutation(async () => {
       const currentState = this.state;
-      const storedConfigs = buildSettingsConfig(currentState.settings);
-      storedConfigs[SETTINGS_CONFIG.featureFlags.id] =
-        serializeFeatureFlagSettingsConfig({
-          config,
-        });
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
+      const updated = await replaceStoredFeatureFlagConfig(
+        currentState.settings,
+        config,
+      );
       await this.updateSettings(updated);
     });
   }
@@ -668,44 +589,10 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       if (!currentState) {
         return;
       }
-      const storedConfigs = buildSettingsConfig(currentState.settings);
-      const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
-      const currentConfig = storedConfigs[highlightColorsId] as
-        | {
-            colors?: Record<
-              number,
-              {
-                id: string;
-                label: string;
-                value: string;
-              }
-            >;
-          }
-        | undefined;
-      const updatedColors = { ...currentConfig?.colors };
-      if (config.colorId !== undefined && config.colorValue !== undefined) {
-        const numId = Number(config.colorId);
-        if (Number.isFinite(numId)) {
-          const existingColor = updatedColors[numId];
-          updatedColors[numId] = {
-            ...existingColor,
-            id: config.colorId,
-            value: config.colorValue,
-            label: existingColor?.label ?? config.colorId,
-          };
-        }
-      }
-      if (config.defaultColor !== undefined) {
-        storedConfigs[highlightColorsId] = {
-          ...storedConfigs[highlightColorsId],
-          defaultColor: config.defaultColor,
-        };
-      }
-      storedConfigs[highlightColorsId] = {
-        ...storedConfigs[highlightColorsId],
-        colors: updatedColors,
-      };
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
+      const updated = await patchStoredHighlightColorsConfig(
+        currentState.settings,
+        config,
+      );
       await this.updateSettings(updated);
     });
   }
@@ -714,27 +601,9 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
     if (!settings) {
       return;
     }
-    const colorsDict = settings.highlightColors.config.colors;
-    const numId = Number(colorId);
-    if (Number.isFinite(numId) && colorsDict[numId]) {
-      this.setState({
-        settings: {
-          ...settings,
-          highlightColors: {
-            ...settings.highlightColors,
-            config: {
-              ...settings.highlightColors.config,
-              colors: {
-                ...colorsDict,
-                [numId]: {
-                  ...colorsDict[numId],
-                  value,
-                },
-              },
-            },
-          },
-        },
-      });
+    const nextSettings = withHighlightColorValue(settings, colorId, value);
+    if (nextSettings) {
+      this.setState({ settings: nextSettings });
       this.dependencies.events.emitDetached({
         type: "highlightColorSettingChange",
       });
@@ -749,73 +618,36 @@ export class SettingsGlobalLogicPlugin extends LogicPlugin<
       await this.updateSettings(settings);
     });
   }
-  async updateSidebarModeLocalConfig(
+  updateSidebarModeLocalConfig(
     config: Partial<SidebarModeLocalConfig>,
   ): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const { settings } = this.state;
-      if (!settings) {
-        return;
-      }
-      const sidebarModeId = "sidebarMode";
-      const storedConfigs = buildSettingsConfig(settings);
-      storedConfigs[sidebarModeId] = {
-        ...storedConfigs[sidebarModeId],
-        ...config,
-      };
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
-      await this.updateSettings(updated);
+    return this.saveStoredSettingConfig("sidebarMode", config);
+  }
+  updateSidebarTriggerPosition(position: "top" | "bottom"): Promise<void> {
+    return this.saveStoredSettingConfig("sidebarTrigger", { position });
+  }
+  updateSidebarTriggerSize(size: "small" | "medium" | "large"): Promise<void> {
+    return this.saveStoredSettingConfig("sidebarTrigger", { size });
+  }
+  updateHighlightDefaultColorLocal(defaultColor: number): Promise<void> {
+    return this.saveStoredSettingConfig(SETTINGS_CONFIG.highlightColors.id, {
+      defaultColor,
     });
   }
-  async updateSidebarTriggerPosition(
-    position: "top" | "bottom",
+  private async saveStoredSettingConfig(
+    settingId: string,
+    config: Partial<Record<string, unknown>>,
   ): Promise<void> {
     await this.enqueueMutation(async () => {
       const { settings } = this.state;
       if (!settings) {
         return;
       }
-      const sidebarTriggerId = "sidebarTrigger";
-      const storedConfigs = buildSettingsConfig(settings);
-      storedConfigs[sidebarTriggerId] = {
-        ...storedConfigs[sidebarTriggerId],
-        position,
-      };
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
-      await this.updateSettings(updated);
-    });
-  }
-  async updateSidebarTriggerSize(
-    size: "small" | "medium" | "large",
-  ): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const { settings } = this.state;
-      if (!settings) {
-        return;
-      }
-      const sidebarTriggerId = "sidebarTrigger";
-      const storedConfigs = buildSettingsConfig(settings);
-      storedConfigs[sidebarTriggerId] = {
-        ...storedConfigs[sidebarTriggerId],
-        size,
-      };
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
-      await this.updateSettings(updated);
-    });
-  }
-  async updateHighlightDefaultColorLocal(defaultColor: number): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const { settings } = this.state;
-      if (!settings) {
-        return;
-      }
-      const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
-      const storedConfigs = buildSettingsConfig(settings);
-      storedConfigs[highlightColorsId] = {
-        ...storedConfigs[highlightColorsId],
-        defaultColor,
-      };
-      const updated = await buildSettingsFromStorageConfig(storedConfigs);
+      const updated = await mergeStoredSettingConfig(
+        settings,
+        settingId,
+        config,
+      );
       await this.updateSettings(updated);
     });
   }
