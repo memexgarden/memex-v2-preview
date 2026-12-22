@@ -1,4 +1,4 @@
-import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { SaveXSyncBatch, XSyncFeed } from "../types";

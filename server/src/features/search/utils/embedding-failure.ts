@@ -1,4 +1,4 @@
-import type { EmbeddingFailureReason } from "@app/common/features/search/search-warnings";
+import type { EmbeddingFailureReason } from "@app/common/features/search/types";
 import { MemexServicesError } from "../../memex-services/types";
 
 export const isMissingOpenRouterConfigError = (error: unknown): boolean =>

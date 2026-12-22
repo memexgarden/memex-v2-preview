@@ -14,13 +14,13 @@ import {
   PricingTableLogicDependencies,
   type HostedBillingPeriod,
 } from "./pricing-table-logic";
-import type {
-  AvailablePlan,
-  AvailablePlansOutput,
-  BillingPlanId,
+import {
+  type AvailablePlan,
+  type AvailablePlansOutput,
+  type BillingPlanId,
+  CREDIT_PACK_PLAN_IDS,
 } from "@app/common/features/entitlements/types";
 import {
-  CREDIT_PACK_PLAN_IDS,
   getAvailablePlans,
   LIFETIME_BILLING_PLAN_ID,
   PRO_MONTHLY_BILLING_PLAN_ID,

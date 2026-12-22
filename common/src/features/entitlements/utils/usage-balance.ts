@@ -1,3 +1,4 @@
+import { USAGE_MICROS_PER_CREDIT } from "../../usage-pricing/types";
 import type { BillingPlanId, BillingPlanTierId } from "../types";
 import { MODEL_CREDIT_MARKUP_MULTIPLIER } from "../ai-billing";
 import {
@@ -89,9 +90,6 @@ export function resolveBillingPlanTierIdFromPlanId(
 export function usageMicrosToUsd(micros: number): number {
   return normalizeUsageMicros(micros) / USAGE_MICROS_PER_USD;
 }
-
-// One credit is one US cent of usage balance.
-export const USAGE_MICROS_PER_CREDIT = USAGE_MICROS_PER_USD / 100;
 
 export function creditsToUsageMicros(credits: number): number {
   if (!Number.isFinite(credits) || credits <= 0) {

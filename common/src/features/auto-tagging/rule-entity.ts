@@ -1,23 +1,9 @@
-import type { DBDocument } from "@app/common/storage/types";
 import type { PersistedContentEntityType } from "../content-entity-types/types";
 import {
+  type AutoTaggingRuleEntity,
   isAutoTaggingConditionExpression,
   type AutoTaggingConditionExpression,
 } from "./types";
-
-export type AutoTaggingRuleEntity = DBDocument & {
-  /** `null` once the rule's last tag was deleted; then `missing_tag` is set. */
-  tag_id: string | null;
-  add_tag_ids: string[];
-  user_id: string;
-  enabled: boolean;
-  text_queries: string[];
-  ai_prompt: string | null;
-  content_types: PersistedContentEntityType[];
-  condition_expression: AutoTaggingConditionExpression | null;
-  /** The rule lost its last tag: it stays off until it gets a tag again. */
-  missing_tag: boolean;
-};
 
 export const mapAutoTaggingRuleRowToEntity = (row: {
   id: string;

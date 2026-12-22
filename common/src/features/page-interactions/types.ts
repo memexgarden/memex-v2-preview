@@ -904,7 +904,7 @@ export type TagEntity = DBDocument & {
   avatar_path?: string;
 };
 
-export type { AutoTaggingRuleEntity } from "../auto-tagging/rule-entity";
+export type { AutoTaggingRuleEntity } from "../auto-tagging/types";
 
 interface SelectorContentEntityBase extends DBDocument {
   type: "selector";

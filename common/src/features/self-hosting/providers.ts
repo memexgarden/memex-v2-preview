@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { MemexSocialOperation, MemexSocialProviderMode } from "./types";
 
 const memexSocialOperationSchema = z.enum([
   "youtube-transcript",
@@ -24,19 +25,13 @@ const memexSocialOperationSchema = z.enum([
   "reddit-comments",
   "reddit-subreddit",
   "web-json",
-]);
-
-export type MemexSocialOperation = z.infer<typeof memexSocialOperationSchema>;
+]) satisfies z.ZodType<MemexSocialOperation>;
 
 export const memexSocialProviderModeSchema = z.enum([
   "memex",
   "socialcrawl",
   "disabled",
-]);
-
-export type MemexSocialProviderMode = z.infer<
-  typeof memexSocialProviderModeSchema
->;
+]) satisfies z.ZodType<MemexSocialProviderMode>;
 
 export const memexSocialProviderCapabilitiesSchema = z.object({
   mode: memexSocialProviderModeSchema,
@@ -46,23 +41,4 @@ export const memexSocialProviderCapabilitiesSchema = z.object({
 
 export type MemexSocialProviderCapabilities = z.infer<
   typeof memexSocialProviderCapabilitiesSchema
->;
-
-const memexSocialProviderErrorSchema = z.object({
-  error: z.literal("memex_social_provider_error"),
-  code: z.enum([
-    "not_configured",
-    "unsupported_operation",
-    "authentication_failed",
-    "rate_limited",
-    "not_found",
-    "provider_unavailable",
-    "invalid_response",
-  ]),
-  message: z.string().min(1),
-  retryAfterSeconds: z.number().int().positive().optional(),
-});
-
-export type MemexSocialProviderError = z.infer<
-  typeof memexSocialProviderErrorSchema
 >;

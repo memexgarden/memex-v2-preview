@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { CREDIT_PACK_PLAN_IDS } from "../entitlements/plan-catalog";
-import type { CreditPackPlanId } from "../entitlements/types";
+import {
+  CREDIT_PACK_PLAN_IDS,
+  type CreditPackPlanId,
+} from "../entitlements/types";
 
 export const MCP_CHECKOUT_INPUT_SCHEMA = {
   planId: z

@@ -1,14 +1,14 @@
 import {
   BILLING_PLAN_CATALOG,
   getAvailablePlans,
-  isCreditPackPlanId,
   type BillingCatalogEnvironment,
   type BillingPlanCatalogEntry,
 } from "@app/common/features/entitlements/plan-catalog";
-import type {
-  AvailablePlan,
-  AvailablePlansOutput,
-  BillingPlanId,
+import {
+  isCreditPackPlanId,
+  type AvailablePlan,
+  type AvailablePlansOutput,
+  type BillingPlanId,
 } from "@app/common/features/entitlements/types";
 import type { StripePriceIds, BillingCatalogConfig } from "../types";
 

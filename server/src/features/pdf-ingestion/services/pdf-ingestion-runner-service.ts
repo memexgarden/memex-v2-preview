@@ -1,4 +1,4 @@
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type {
   PdfIngestionInitializeInput,
   PdfIngestionInitializeOutput,

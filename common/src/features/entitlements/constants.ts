@@ -1,5 +1,4 @@
 import type { ContentType } from "../page-interactions/types";
-import type { ContentApiContentType } from "../content-api/types";
 import {
   USAGE_LIST_PRICE_MICROS,
   usdToUsageMicros,
@@ -39,22 +38,6 @@ export function isDurationPricedVideo(
 ): type is "instagram" | "tiktok" | "rumble" {
   return type === "instagram" || type === "tiktok" || type === "rumble";
 }
-
-export const MANAGED_CONTENT_FETCH_USAGE_MICROS = {
-  twitter: USAGE_LIST_PRICE_MICROS.SAVED_TWEET / 2,
-  twitterProfile: USAGE_LIST_PRICE_MICROS.SAVED_TWITTER_PROFILE / 2,
-  youtube: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
-  youtubeShorts: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
-  rumble: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
-  tiktok: USAGE_LIST_PRICE_MICROS.SAVED_TIKTOK_VIDEO / 2,
-  instagram: USAGE_LIST_PRICE_MICROS.SAVED_FACEBOOK_POST / 2,
-  instagramProfile: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
-  linkedin: USAGE_LIST_PRICE_MICROS.SAVED_LINKEDIN_POST / 2,
-  linkedinProfile: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
-  linkedinCompany: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
-  facebook: USAGE_LIST_PRICE_MICROS.SAVED_FACEBOOK_POST / 2,
-  reddit: USAGE_LIST_PRICE_MICROS.SAVED_REDDIT_POST / 2,
-} satisfies Record<ContentApiContentType, number>;
 
 export const CONTENT_SAVE_USAGE_LIST_PRICE_MICROS_BY_CONTENT_TYPE: Record<
   ContentType,

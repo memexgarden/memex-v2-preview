@@ -8,7 +8,7 @@ import {
 import type { PageContent } from "@/features/page-interactions/types";
 import type { OptionsContextType } from "@/options-script/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { MobileSidebarPageBridge } from "../page-bridge";
 import {

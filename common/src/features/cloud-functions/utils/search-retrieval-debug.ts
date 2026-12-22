@@ -2,7 +2,7 @@ import type {
   EmbeddingFailureReason,
   SearchRewriteStatus,
   SearchRewriteWarning,
-} from "@app/common/features/search/search-warnings";
+} from "@app/common/features/search/types";
 
 export type SearchRetrievalTimings = {
   embeddingStrategy?:

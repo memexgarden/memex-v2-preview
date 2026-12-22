@@ -1,5 +1,4 @@
 import type { BackendServicesModules } from "../../core/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import type { TranscriptionQuality } from "@app/common/features/transcription/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -10,6 +9,7 @@ import type {
   TranscriptionCandidateSuccess,
   TranscriptionCandidateEmpty,
 } from "../types";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 function isTwitterBotTranscriptionTiming(
   billing?: MediaCandidateBilling | null,

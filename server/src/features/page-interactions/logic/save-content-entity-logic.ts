@@ -1,5 +1,4 @@
 import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
 import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
 import { ContentProcessingPendingError } from "~/features/content-processing/types";
 import { getErrorMessage } from "../../core/utils/error-message";
@@ -30,25 +29,23 @@ import {
 } from "../utils/normalize-user-save-content-input";
 import { processQueuedSaveContentBulkImportItemCommand } from "../utils/process-queued-save-content-bulk-import-item-command";
 import { saveContentEntityCore } from "../utils/save-content-entity-core";
-import type {
-  ContentEntity,
-  FunctionHandlerDeps,
-  ProcessQueuedSaveContentBulkImportItemInput,
-  ProcessQueuedSaveContentBulkImportItemOutput,
-  RetryFailedSaveContentProcessingRequestInput,
-  SaveContentBatchInput,
-  SaveContentBatchOutput,
-  SaveContentFunctionInput,
-  SaveContentFunctionOutput,
-  SaveContentInput,
-  SaveContentItemInput,
-  SaveContentOutput,
-  SaveContentReceiptOutput,
-  SaveContentUrlInput,
-  SaveContentUrlOutput,
-  SavedContentEntity,
-} from "../utils/save-content-entity-shared";
 import {
+  type ContentEntity,
+  type FunctionHandlerDeps,
+  type ProcessQueuedSaveContentBulkImportItemInput,
+  type ProcessQueuedSaveContentBulkImportItemOutput,
+  type RetryFailedSaveContentProcessingRequestInput,
+  type SaveContentBatchInput,
+  type SaveContentBatchOutput,
+  type SaveContentFunctionInput,
+  type SaveContentFunctionOutput,
+  type SaveContentInput,
+  type SaveContentItemInput,
+  type SaveContentOutput,
+  type SaveContentReceiptOutput,
+  type SaveContentUrlInput,
+  type SaveContentUrlOutput,
+  type SavedContentEntity,
   getContentIdForUrl,
   mapSharedContentIdDeterministic,
 } from "../utils/save-content-entity-shared";
@@ -58,6 +55,7 @@ import type {
   SaveContentWorkflowPorts,
   SaveContentEntityOptions,
 } from "./types";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 export async function saveContentEntity(
   payload: SaveContentUrlInput,

@@ -1,11 +1,11 @@
 import { Effect } from "effect";
 import {
   getBillingPlanIncludedUsageBalanceMicros,
-  isCreditPackPlanId,
   PRO_YEARLY_BILLING_PLAN_ID,
   resolveBillingPlanCatalogEntry,
   type BillingPlanCatalogEntry,
 } from "@app/common/features/entitlements/plan-catalog";
+import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type {
   CheckoutInput,

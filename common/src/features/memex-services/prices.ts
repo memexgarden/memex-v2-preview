@@ -3,9 +3,11 @@
 // change on memex.garden needs no update of the servers.
 
 import { z } from "zod";
-import { MANAGED_CONTENT_FETCH_USAGE_MICROS } from "../entitlements/constants";
-import { USAGE_MICROS_PER_CREDIT } from "../entitlements/utils/usage-balance";
-import { USD_MICROS_PER_USD } from "../usage-pricing/types";
+import {
+  MANAGED_CONTENT_FETCH_USAGE_MICROS,
+  USAGE_MICROS_PER_CREDIT,
+  USD_MICROS_PER_USD,
+} from "../usage-pricing/types";
 import { MEMEX_SERVICES_MARKUP } from "./contracts";
 
 export const MEMEX_PRICES_FUNCTION = "prices";

@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { DetachedWindowAPI } from "happy-dom";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/types";
 import type { CommonDatabase } from "@app/common/storage/database-client-types";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
 import type { ContentScriptRemoteInterface } from "@/content-script/types";

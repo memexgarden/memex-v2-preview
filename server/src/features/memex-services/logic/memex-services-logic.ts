@@ -14,7 +14,7 @@ import {
 } from "@app/common/features/memex-services/contracts";
 import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentBillingWorkflow } from "../../core/handlers/types";
 import type { MemexServicesStorageInterface } from "../storage/types";
 import { MemexServicesError, type MemexServicesCaller } from "../types";

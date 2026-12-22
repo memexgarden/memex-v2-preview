@@ -1,10 +1,10 @@
 import type { StripeCreditPackCharge } from "../services/types";
 import {
   getBillingPlanIncludedUsageBalanceMicros,
-  isCreditPackPlanId,
   isLifetimeBillingPlan,
   LEGACY_LIFETIME_BILLING_PLAN_ID,
 } from "@app/common/features/entitlements/plan-catalog";
+import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import { creditsToUsageMicros } from "@app/common/features/entitlements/utils/usage-balance";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";

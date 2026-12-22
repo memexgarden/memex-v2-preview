@@ -1,4 +1,4 @@
-import type { MemexSocialOperation } from "@app/common/features/self-hosting/providers";
+import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
 import { SocialContentProviderError } from "./provider-config";
 import { youtubeVideoIdFromUrl } from "./payload-helpers";
 

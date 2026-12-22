@@ -2,7 +2,7 @@ import type {
   MemexSocialOperation,
   MemexSocialProviderError,
   MemexSocialProviderMode,
-} from "../self-hosting/providers";
+} from "../self-hosting/types";
 import type { ContentEntity } from "../page-interactions/types";
 import type {
   AgentSource,

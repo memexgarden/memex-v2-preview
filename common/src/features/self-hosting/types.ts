@@ -78,3 +78,44 @@ export function parseMobileSelectInstanceBridgeRequest(
     return null;
   }
 }
+
+export type MemexSocialOperation =
+  | "youtube-transcript"
+  | "youtube-video"
+  | "youtube-audio"
+  | "youtube-channel"
+  | "youtube-channel-search"
+  | "youtube-channel-videos"
+  | "substack-publication-search"
+  | "x-post"
+  | "x-profile"
+  | "x-authenticated-profile"
+  | "instagram-post"
+  | "instagram-profile"
+  | "tiktok-post"
+  | "rumble-video"
+  | "rumble-channel"
+  | "facebook-post"
+  | "linkedin-post"
+  | "linkedin-company"
+  | "linkedin-profile"
+  | "reddit-post"
+  | "reddit-comments"
+  | "reddit-subreddit"
+  | "web-json";
+
+export type MemexSocialProviderMode = "memex" | "socialcrawl" | "disabled";
+
+export type MemexSocialProviderError = {
+  error: "memex_social_provider_error";
+  code:
+    | "not_configured"
+    | "unsupported_operation"
+    | "authentication_failed"
+    | "rate_limited"
+    | "not_found"
+    | "provider_unavailable"
+    | "invalid_response";
+  message: string;
+  retryAfterSeconds?: number;
+};

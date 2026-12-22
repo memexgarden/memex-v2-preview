@@ -1,4 +1,4 @@
-import type { MemexServicesCredentialKind } from "../memex-services/contracts";
+import type { MemexServicesCredentialKind } from "../memex-services/types";
 
 export type InstanceSignInProvider = "google" | "github" | "twitter";
 

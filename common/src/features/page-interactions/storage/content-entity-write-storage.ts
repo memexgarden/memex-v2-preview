@@ -8,7 +8,7 @@ import { cleanObject } from "@app/common/utils/clean-object";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import { getNowIso } from "@app/common/storage/database-helpers";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import {
   asRecord,
   normalizeStoredContentEntityTitleFields,

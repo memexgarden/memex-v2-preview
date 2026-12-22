@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { SearchQualityWarning } from "@app/common/features/search/search-warnings";
+import type { SearchQualityWarning } from "@app/common/features/search/types";
 import {
   Alert,
   AlertAction,

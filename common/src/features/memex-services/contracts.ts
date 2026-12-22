@@ -1,3 +1,4 @@
+import type { MemexServicesCredentialKind } from "./types";
 // Memex services: paid services of memex.garden that a self-hosted instance can
 // use with the credits of one account, the memex.garden account setting of the
 // server. Either an admin stores an account API key, or signs in on
@@ -53,12 +54,6 @@ export type MemexServicesRequest =
   | { service: "disconnect" };
 
 export type MemexServicesAccount = { balanceMicros: number };
-
-/**
- * How a self-hosted server signs in to memex.garden: the token that the
- * sign-in frame creates, usable only for these services, or an account API key.
- */
-export type MemexServicesCredentialKind = "instance-token" | "api-key";
 
 export type MemexServicesCredential = {
   kind: MemexServicesCredentialKind;

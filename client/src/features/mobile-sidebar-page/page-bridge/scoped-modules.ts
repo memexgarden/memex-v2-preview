@@ -7,7 +7,7 @@ import {
 } from "@/features/mobile-browser/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc";
 import type { OptionsContextType } from "@/options-script/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import {
   getContentEntityReferenceIds,

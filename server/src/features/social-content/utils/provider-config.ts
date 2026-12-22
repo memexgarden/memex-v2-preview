@@ -1,7 +1,7 @@
 import type {
   MemexSocialOperation,
   MemexSocialProviderMode,
-} from "@app/common/features/self-hosting/providers";
+} from "@app/common/features/self-hosting/types";
 
 // Reading which social provider is configured stays apart from the provider
 // client, so callers that only need the configuration do not load it.

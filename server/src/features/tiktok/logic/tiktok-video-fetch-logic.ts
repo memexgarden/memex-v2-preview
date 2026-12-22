@@ -18,7 +18,7 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/tiktok/utils/media";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 type TiktokApiObject = Record<string, unknown>;
 

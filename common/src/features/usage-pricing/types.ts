@@ -1,3 +1,5 @@
+import type { ContentApiContentType } from "../content-api/types";
+
 export const USD_MICROS_PER_USD = 1_000_000;
 
 export function usdToUsageMicros(amountUsd: number): number {
@@ -47,3 +49,22 @@ export function normalizeUsageMicros(value: number | null | undefined): number {
     ? Math.round(value)
     : 0;
 }
+
+export const MANAGED_CONTENT_FETCH_USAGE_MICROS = {
+  twitter: USAGE_LIST_PRICE_MICROS.SAVED_TWEET / 2,
+  twitterProfile: USAGE_LIST_PRICE_MICROS.SAVED_TWITTER_PROFILE / 2,
+  youtube: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
+  youtubeShorts: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
+  rumble: USAGE_LIST_PRICE_MICROS.SAVED_YOUTUBE_VIDEO / 2,
+  tiktok: USAGE_LIST_PRICE_MICROS.SAVED_TIKTOK_VIDEO / 2,
+  instagram: USAGE_LIST_PRICE_MICROS.SAVED_FACEBOOK_POST / 2,
+  instagramProfile: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
+  linkedin: USAGE_LIST_PRICE_MICROS.SAVED_LINKEDIN_POST / 2,
+  linkedinProfile: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
+  linkedinCompany: USAGE_LIST_PRICE_MICROS.SAVED_PAGE / 2,
+  facebook: USAGE_LIST_PRICE_MICROS.SAVED_FACEBOOK_POST / 2,
+  reddit: USAGE_LIST_PRICE_MICROS.SAVED_REDDIT_POST / 2,
+} satisfies Record<ContentApiContentType, number>;
+
+// One credit is one US cent of usage balance.
+export const USAGE_MICROS_PER_CREDIT = USD_MICROS_PER_USD / 100;

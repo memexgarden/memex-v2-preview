@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
-import type { MemexSocialOperation } from "@app/common/features/self-hosting/providers";
+import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
 import { runBoundaryEffect } from "~/features/core/handlers/handler-effect";
 import type { RumbleServiceInterface } from "~/features/rumble/types";
 import type { ScraperServiceInterface } from "~/features/scrapers/types";

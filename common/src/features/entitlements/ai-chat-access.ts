@@ -1,9 +1,9 @@
 import {
   isLifetimeBillingPlan,
-  isCreditPackPlanId,
   PAYG_BILLING_PLAN_ID,
   resolveBillingPlanCatalogEntry,
 } from "./plan-catalog";
+import { isCreditPackPlanId } from "./types";
 import { AI_MANAGED_CHAT_MIN_START_USAGE_MICROS } from "./constants";
 import type { UsageEntitlement } from "./storage/types";
 import { isFreeTrialActive } from "./free-trial";

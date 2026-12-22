@@ -1,5 +1,5 @@
 import { CONTENT_SAVE_USAGE_LIST_PRICE_MICROS_BY_CONTENT_TYPE } from "@app/common/features/entitlements/constants";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 export { SaveInsufficientCreditsError };
 import type { BackendStorageModules } from "../../core/types";

@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
-import { MANAGED_CONTENT_FETCH_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { MANAGED_CONTENT_FETCH_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import {
   isContentApiContentType,
   type ContentApiContentType,

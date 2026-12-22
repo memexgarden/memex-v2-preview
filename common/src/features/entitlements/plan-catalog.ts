@@ -16,12 +16,6 @@ export const LIFETIME_BILLING_PLAN_ID = "reader-lifetime-one_time";
 export const LEGACY_LIFETIME_BILLING_PLAN_ID = "lifetime";
 export const SELF_HOST_PREORDER_PLAN_ID = "self-host-preorder";
 export const PAYG_BILLING_PLAN_ID = "credits-payg-one_time";
-export const CREDIT_PACK_PLAN_IDS: readonly CreditPackPlanId[] = [
-  "credit-pack-1000",
-  "credit-pack-2625",
-  "credit-pack-5500",
-  "credit-pack-12500",
-];
 
 export const APP_STORE_CREDIT_PACKS = {
   memex_credits_1000: { planId: "credit-pack-1000", amountUsd: 12 },
@@ -32,10 +26,6 @@ export const APP_STORE_CREDIT_PACKS = {
   string,
   { planId: CreditPackPlanId; amountUsd: number }
 >;
-
-export function isCreditPackPlanId(id?: BillingPlanId | null): boolean {
-  return CREDIT_PACK_PLAN_IDS.some((planId) => planId === id);
-}
 
 const PRO_MONTHLY_CREDITS = 2000;
 const LIFETIME_TRANSITION_CREDITS = 100_000;

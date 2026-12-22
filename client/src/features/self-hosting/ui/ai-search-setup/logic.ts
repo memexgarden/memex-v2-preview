@@ -5,7 +5,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { MEMEX_SERVICES_MIN_BALANCE_MICROS } from "@app/common/features/memex-services/contracts";
 import { formatEmbeddingPrice } from "@app/common/features/memex-services/prices";
-import type { SearchQualityWarning } from "@app/common/features/search/search-warnings";
+import type { SearchQualityWarning } from "@app/common/features/search/types";
 import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";

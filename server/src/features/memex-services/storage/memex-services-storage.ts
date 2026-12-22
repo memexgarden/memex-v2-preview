@@ -1,10 +1,8 @@
 import { Effect } from "effect";
-import {
-  isMemexServicesCredentialKind,
-  type MemexServicesCredentialKind,
-} from "@app/common/features/memex-services/contracts";
+import { isMemexServicesCredentialKind } from "@app/common/features/memex-services/contracts";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { EncryptedMemexServicesCredential } from "./types";
+import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/types";
 
 /**
  * On memex.garden: the self-hosted instances that may spend the credits of an account.

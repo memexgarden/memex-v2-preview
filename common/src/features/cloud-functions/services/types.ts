@@ -46,13 +46,11 @@ import type {
   SearchDateBasis,
   SearchQueryTextMatchMode,
   SearchServerTiming,
-} from "@app/common/features/search/types";
-import type {
   SearchPaginationWarning,
   SearchQualityWarning,
   SearchRewriteStatus,
   SearchRewriteWarning,
-} from "@app/common/features/search/search-warnings";
+} from "@app/common/features/search/types";
 import type { AccountFunctionMap } from "../utils/account-function-map";
 import type { ContentFunctionMap } from "../utils/content-function-map";
 import type {
@@ -68,7 +66,13 @@ import type {
 } from "../utils/search-retrieval-debug";
 import type { SharingFunctionMap } from "../utils/sharing-function-map";
 
-export type * from "@app/common/features/search/search-warnings";
+export type {
+  EmbeddingFailureReason,
+  SearchPaginationWarning,
+  SearchQualityWarning,
+  SearchRewriteStatus,
+  SearchRewriteWarning,
+} from "@app/common/features/search/types";
 
 export type SearchContentInput = PublicSharedAccessInput & {
   query?: string;

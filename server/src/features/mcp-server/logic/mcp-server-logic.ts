@@ -14,10 +14,8 @@ import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
 } from "@app/common/features/ai-runtime/sources";
 import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/entitlements/constants";
-import {
-  BILLING_PLAN_CATALOG,
-  isCreditPackPlanId,
-} from "@app/common/features/entitlements/plan-catalog";
+import { BILLING_PLAN_CATALOG } from "@app/common/features/entitlements/plan-catalog";
+import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   buildApiAuthContext,

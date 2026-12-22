@@ -7,7 +7,7 @@ import type {
 import type {
   MemexSocialOperation,
   MemexSocialProviderMode,
-} from "@app/common/features/self-hosting/providers";
+} from "@app/common/features/self-hosting/types";
 import { SocialContentProviderError } from "./provider-config";
 
 // Records what the social provider answered while memex.garden fetches a URL,

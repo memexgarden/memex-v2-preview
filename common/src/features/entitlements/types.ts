@@ -337,3 +337,29 @@ export function parseMobileRestorePurchaseBridgeRequest(
     return null;
   }
 }
+
+export const CREDIT_PACK_PLAN_IDS: readonly CreditPackPlanId[] = [
+  "credit-pack-1000",
+  "credit-pack-2625",
+  "credit-pack-5500",
+  "credit-pack-12500",
+];
+
+export const SAVE_INSUFFICIENT_CREDITS_ERROR =
+  "You are out of credits. Add credits to keep saving.";
+
+export const SAVE_INSUFFICIENT_CREDITS_ERROR_CODE =
+  "SAVE_CONTENT_INSUFFICIENT_CREDITS";
+
+export class SaveInsufficientCreditsError extends Error {
+  readonly errorCode = SAVE_INSUFFICIENT_CREDITS_ERROR_CODE;
+
+  constructor(message = SAVE_INSUFFICIENT_CREDITS_ERROR) {
+    super(message);
+    this.name = "SaveInsufficientCreditsError";
+  }
+}
+
+export function isCreditPackPlanId(id?: BillingPlanId | null): boolean {
+  return CREDIT_PACK_PLAN_IDS.some((planId) => planId === id);
+}

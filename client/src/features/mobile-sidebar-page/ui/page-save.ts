@@ -1,6 +1,6 @@
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/page-helper/types";
 import type { OptionsContextType } from "@/options-script/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ResolvedMobileSidebarPageScope } from "../page-bridge/page-scope";
 import { buildSavePageEntity } from "./page-entity-helpers";

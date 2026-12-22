@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { mapSharedContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import {
   saveContentEntity,

@@ -17,7 +17,7 @@ export function getSocialContentProviderCapabilities(
   };
 }
 
-import type { MemexSocialOperation } from "@app/common/features/self-hosting/providers";
+import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
 
 export type SocialContentProviderAcquireOptions = {
   upstreamBearerToken?: string;

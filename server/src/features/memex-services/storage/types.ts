@@ -1,5 +1,5 @@
 import type { Effect } from "effect";
-import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/types";
 import type { EncryptedProviderCredential } from "@app/common/features/provider-credentials/types";
 
 export interface MemexServicesStorageInterface {

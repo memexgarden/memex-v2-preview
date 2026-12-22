@@ -1,4 +1,4 @@
-import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/save-insufficient-credits-error";
+import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/types";
 import type { SaveContentBatchOutput } from "@app/common/features/page-interactions/cloud-functions/types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
