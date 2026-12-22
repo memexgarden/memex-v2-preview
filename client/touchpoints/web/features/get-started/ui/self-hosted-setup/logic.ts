@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/logic";
 import type {

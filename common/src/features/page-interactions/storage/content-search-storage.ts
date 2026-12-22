@@ -1,11 +1,11 @@
 import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import {
-  type SearchEntitiesFilters,
-  type SearchAnchorEmbedding,
-  type SearchAnchorGroup,
-  type SearchPhraseGroup,
-  type SearchQueryTextMatchMode,
-  type SearchRewriteClassification,
+import type {
+  SearchEntitiesFilters,
+  SearchAnchorEmbedding,
+  SearchAnchorGroup,
+  SearchPhraseGroup,
+  SearchQueryTextMatchMode,
+  SearchRewriteClassification,
 } from "@app/common/features/search/types";
 import {
   canonicalizeSearchFilters,
@@ -43,10 +43,10 @@ import {
   filterSearchResultsForSelectedAnnotationRootTypes,
 } from "../utils/annotation-root-type-filter";
 import {
-  HybridSearchRow,
   takeLibraryBrowseCursor,
   mapHybridSearchRowsToContentEntities,
 } from "../utils/hybrid-search-row-mapping";
+import { HybridSearchRow } from "../utils/types";
 import { attachCanonicalTagsToEntities } from "./content-entity-query-storage";
 import {
   loadSearchExtraEntities,

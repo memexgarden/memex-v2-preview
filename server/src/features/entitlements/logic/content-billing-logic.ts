@@ -3,8 +3,8 @@ import {
   getPdfSaveUsageMicros,
   PDF_PAGES_PER_BILLING_BLOCK,
   USAGE_LIST_PRICE_MICROS,
-  X_OWN_KEY_SAVE_USAGE_MICROS,
 } from "@app/common/features/entitlements/constants";
+import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import {
   getTotalUsageBalanceMicros,
   hasSufficientUsageBalanceMicros,

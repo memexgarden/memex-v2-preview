@@ -1,5 +1,5 @@
 import { MEMEX_SERVICES_ERRORS } from "../types";
-import type { MemexServicesErrorCode } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesErrorCode } from "@app/common/features/memex-services/types";
 
 export function isMemexServicesErrorCode(
   value: unknown,

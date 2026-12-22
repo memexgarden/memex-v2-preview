@@ -8,7 +8,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { Fragment, lazy, Suspense, type ReactNode } from "react";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SupportedContentIcons } from "@/features/core/ui/components/supported-content-pills";

@@ -2,10 +2,11 @@ import {
   CREDIT_PRICE_ROWS,
   type WebsitePriceItem,
 } from "@/features/entitlements/ui/credit-price-rows";
-import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/entitlements/constants";
-import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
-import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import {
+  X_OWN_KEY_SAVE_USAGE_MICROS,
+  USD_MICROS_PER_USD,
+} from "@app/common/features/usage-pricing/types";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { buildCheckoutUrl } from "@/features/app-entry-points";
 
 export interface CreditsPricingStop {

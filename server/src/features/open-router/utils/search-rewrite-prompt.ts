@@ -1,4 +1,4 @@
-import { NAMED_ENTITY_TAXONOMY_INSTRUCTIONS } from "@app/common/features/named-entities/definition";
+import { NAMED_ENTITY_TAXONOMY_INSTRUCTIONS } from "@app/common/features/named-entities/types";
 
 /**
  * Bump when changing the rewrite prompt text or its response instructions.

@@ -1,4 +1,4 @@
-import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/provider-runtime-service";
+import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
 import type { AuthenticatedRequest } from "../../core/utils/authenticated-request";
 import {

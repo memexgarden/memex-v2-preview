@@ -1,3 +1,7 @@
+import {
+  AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
+  type AiRuntimeSourceRegistrationEnvelope,
+} from "./types";
 import { z } from "zod";
 import type { AiRuntimeJsonObject, AiRuntimeJsonValue } from "./json";
 
@@ -59,23 +63,6 @@ export interface AiRuntimeSourcePacket {
   mimeType?: string;
   segments: AiRuntimeSourceSegment[];
   metadata?: AiRuntimeJsonObject;
-}
-
-export const AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION = 2 as const;
-export const AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY =
-  "memex/source-registration";
-export const AI_RUNTIME_SOURCE_PROTOCOL_HEADER = "x-memex-source-protocol";
-
-export interface AiRuntimeSourceRegistrationEnvelope {
-  version: 1 | typeof AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION;
-  /** Legacy/self-contained registration form used by initial execution sources. */
-  sourcePackets?: AiRuntimeSourcePacket[];
-  /** Slim MCP registration form; packet text is read from structuredContent. */
-  sourceIds?: string[];
-  /** Canonical root content entities affected by this packet delta. */
-  contentEntityIds: string[];
-  /** Existing ingestion jobs that aftermath processing must await. */
-  contentProcessingRequestIds: string[];
 }
 
 export interface AiRuntimeSourceRegistry {

@@ -1,34 +1,9 @@
 import {
   normalizeNamedEntityText,
-  type NamedEntityKind,
   type NamedEntityQueryMention,
-  type NamedEntityQueryRole,
 } from "./types";
 
 export type { NamedEntityQueryMention } from "./types";
-
-export const NAMED_ENTITY_QUERY_POLICY_VERSION = "named-entity-query-v1";
-
-type NamedEntityQueryMatchMethod = "exact" | "prefix" | "fuzzy" | "contextual";
-
-export type ResolvedNamedEntityQueryEntity = {
-  namedEntityId: string;
-  mentionKey: string;
-  text: string;
-  role: NamedEntityQueryRole;
-  confidence: number;
-  anchorKeys?: string[];
-  matchMethod?: NamedEntityQueryMatchMethod;
-  canonicalName?: string;
-  kind?: NamedEntityKind;
-  certainty?: NamedEntityQueryMention["certainty"];
-};
-
-/** Per-request identity evidence; never an authorization scope or hard filter. */
-export type NamedEntityRetrievalPlan = {
-  version: string;
-  entities: ResolvedNamedEntityQueryEntity[];
-};
 
 export function normalizeNamedEntityQueryMentions(
   value: unknown,

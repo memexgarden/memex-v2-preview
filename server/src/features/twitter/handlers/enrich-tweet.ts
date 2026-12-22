@@ -5,7 +5,7 @@ import type { TweetContentEntity } from "@app/common/features/page-interactions/
 import { normalizeTwitterMediaEntries } from "@app/common/features/twitter/utils/media";
 import { saveLinkedTweetArticles } from "../utils/save-linked-tweet-articles";
 import { hasMissingTwitterVideoTranscripts } from "../utils/enrich-tweet-videos-with-transcripts";
-import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,

@@ -19,9 +19,6 @@ export function aiRuntimeProviderSupportsSubscription(
   ).includes(provider);
 }
 
-export const AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID =
-  "__provider_account_default__";
-
 export interface AiRuntimeModel {
   id: string;
   name: string;

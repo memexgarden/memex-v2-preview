@@ -3,7 +3,7 @@ import { combineSignals } from "@app/common/features/cancellation/combine-signal
 import type {
   MemexServicesOpenRouterPath,
   MemexServicesOpenRouterResponse,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 
 /** Sends a request of an instance to OpenRouter with the key of memex.garden, and returns the answer as it came. */
 export function forwardOpenRouterRequest(params: {

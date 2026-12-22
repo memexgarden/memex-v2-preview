@@ -1,7 +1,7 @@
 import {
   THREAD_TITLE_AI_CHAT_MODEL,
   DEFAULT_AI_CHAT_MODEL,
-} from "@app/common/features/ai-chat/constants";
+} from "@app/common/features/ai-chat/types";
 import {
   normalizeAIThinkingLevel,
   type AIThinkingLevel,

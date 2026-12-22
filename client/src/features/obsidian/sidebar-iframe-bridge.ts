@@ -1,5 +1,5 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import { DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN } from "@app/common/features/self-hosting/types";
 
 export const OBSIDIAN_SIDEBAR_BRIDGE_VERSION = 1;
 const OBSIDIAN_SIDEBAR_DASHBOARD_PATH = "/dashboard";

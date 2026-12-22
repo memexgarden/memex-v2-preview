@@ -1,4 +1,4 @@
-import type { AiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
+import type { AiIqCatalog } from "@app/common/features/ai-runtime/types";
 
 export interface AiIqServiceInterface {
   listModels(signal?: AbortSignal): Promise<AiIqCatalog>;

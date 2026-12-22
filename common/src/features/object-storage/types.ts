@@ -1,5 +1,3 @@
-import type { ObjectStorageError } from "./utils/object-storage-error";
-
 export type ObjectStorageTransform = {
   width?: number;
   height?: number;
@@ -60,4 +58,15 @@ export interface ObjectStorageServiceInterface {
   listBuckets(): Promise<
     ObjectStorageResult<Array<{ id: string; name: string; public: boolean }>>
   >;
+}
+
+export class ObjectStorageError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ObjectStorageError";
+  }
 }

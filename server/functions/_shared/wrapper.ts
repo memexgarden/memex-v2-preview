@@ -9,8 +9,8 @@ import { createRuntimeConfig } from "@app/common/services/runtime-config.ts";
 import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-} from "@app/common/features/self-hosting/endpoints.ts";
-import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/ai-billing.ts";
+} from "@app/common/features/self-hosting/types.ts";
+import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/types.ts";
 import {
   BACKGROUND_WORKER_USER_ID_HEADER,
   backgroundWorkerFunctionNames,

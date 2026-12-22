@@ -1,7 +1,5 @@
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  resolveMemexPublicEndpoints,
-} from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { parseIdleSleepMinutes } from "@app/common/utils/runtime-idle-sleep";
 import { createHmac } from "node:crypto";
 import { createRequire } from "node:module";

@@ -1,6 +1,6 @@
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { CurrentBillingSummary } from "@app/common/features/entitlements/types";
-import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 import {
   isLifetimeBillingPlan,
   resolveBillingPlanCatalogEntry,

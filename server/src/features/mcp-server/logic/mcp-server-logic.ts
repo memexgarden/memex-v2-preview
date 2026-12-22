@@ -12,7 +12,7 @@ import {
 import {
   AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
-} from "@app/common/features/ai-runtime/sources";
+} from "@app/common/features/ai-runtime/types";
 import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
 import { BILLING_PLAN_CATALOG } from "@app/common/features/entitlements/plan-catalog";
 import { isCreditPackPlanId } from "@app/common/features/entitlements/types";

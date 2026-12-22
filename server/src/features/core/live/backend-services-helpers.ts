@@ -1,8 +1,6 @@
 import { getEnv, isEmulator } from "../utils/env";
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  resolveMemexApiUrl,
-} from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 
 const DEFAULT_LOCAL_MEDIA_TRANSCRIPTION_SERVICE_URL =
   "http://127.0.0.1:8082/transcribe";

@@ -1,5 +1,5 @@
 import type { AiRuntimeCapabilitySnapshot } from "../../core/types";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
+import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
 import { parseCompatibleApiKeyCredential } from "../../subscription-auth/utils/api-key-credential";
 import { AcpProviderAdapter } from "./acp-provider-adapter";
 

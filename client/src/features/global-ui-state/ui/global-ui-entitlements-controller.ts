@@ -7,7 +7,7 @@ import {
   getTotalUsageBalanceMicros as getEntitlementTotalUsageBalanceMicros,
   hasSufficientUsageBalanceMicros,
 } from "@app/common/features/entitlements/utils/usage-balance";
-import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

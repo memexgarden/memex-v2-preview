@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
-import {
-  parseAiIqCatalog,
-  type AiIqCatalog,
-} from "@app/common/features/ai-runtime/model-capabilities";
+import type {
+  AiRuntimeProvider,
+  AiIqCatalog,
+} from "@app/common/features/ai-runtime/types";
+import { parseAiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
 
 export const MODEL_PRICING_URL = "https://openrouter.ai/api/v1/models";
 

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import type { MemexServicesEmbeddings } from "../../memex-services/types";
 import type {
   OpenRouterEmbeddingDispatchResult,

@@ -1,10 +1,10 @@
-import { getChatMessageMemexMetadata } from "@app/common/features/page-interactions/types";
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
-import type {
-  ChatMessageEntity,
-  ChatThreadAgentState,
-  ChatThreadEntity,
-  ContentEntity,
+import {
+  getChatMessageMemexMetadata,
+  type ChatMessageEntity,
+  type ChatThreadAgentState,
+  type ChatThreadEntity,
+  type ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type {
   AgentSource,
@@ -297,3 +297,12 @@ export function normalizeAIChatModelSpeed(
 ): AIChatModelSpeed | null {
   return value === "standard" || value === "fast" ? value : null;
 }
+
+// Change this value to update the model locked for trial AI-chat users.
+export const AI_CHAT_TRIAL_DEFAULT_MODEL_ID = "deepseek/deepseek-v4-flash";
+
+export const DEFAULT_AI_CHAT_MODEL = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
+
+export const AGENT_CHAT_DEFAULT_MODEL_ID = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
+
+export const THREAD_TITLE_AI_CHAT_MODEL = "meta-llama/llama-3.1-8b-instruct";

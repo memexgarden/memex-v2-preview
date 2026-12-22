@@ -52,7 +52,7 @@ import type { SharingInviteServiceInterface } from "../sharing/services/types";
 import type { BooksServiceInterface } from "../books/types";
 import type { PdfIngestionRunnerServiceInterface } from "../pdf-ingestion/types";
 import type { AutoTaggingBackfillRunnerServiceInterface } from "../auto-tagging/types";
-import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-runtime/services/provider-runtime-service";
+import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-runtime/types";
 import type { BlogServiceInterface } from "../blog/types";
 import type { KindleClippingsServiceInterface } from "../kindle-clippings/types";
 import type { LinkedInServiceInterface } from "../linkedIn/types";

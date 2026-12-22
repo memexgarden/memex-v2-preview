@@ -1,7 +1,9 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
-import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/types";
+import type {
+  MemexServicesCredential,
+  MemexServicesCredentialKind,
+} from "@app/common/features/memex-services/types";
 import type { ProviderCredentialCryptoServiceInterface } from "@app/common/features/provider-credentials/types";
 import type { MemexServicesStorageInterface } from "../storage/types";
 

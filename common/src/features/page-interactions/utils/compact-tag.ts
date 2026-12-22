@@ -1,21 +1,6 @@
-import {
-  getSpecialTagTypeFromTag,
-  getTagTypeFromTag,
-  type SpecialTagType,
-  type TagType,
-} from "../constants";
+import type { CompactTagEntity } from "./types";
+import { getSpecialTagTypeFromTag, getTagTypeFromTag } from "../constants";
 import type { TagEntity } from "../types";
-
-export type CompactTagEntity = {
-  id: string;
-  name: string;
-  user_id?: string;
-  special_type?: SpecialTagType;
-  tag_type?: TagType;
-  hidden?: true;
-  external_id?: string;
-  avatar_path?: string;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value);

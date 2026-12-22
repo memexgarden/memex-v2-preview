@@ -1,25 +1,25 @@
 import { Effect, Schedule } from "effect";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
-import type {
-  OpenRouterBillingContext,
-  OpenRouterChatBillingGateway,
-  OpenRouterChatOptions,
-  OpenRouterChatModelConfig,
-  OpenRouterMemexServicesCredentials,
-  OpenRouterUsageMetadata,
-  OpenRouterProxyChatOptions,
-  OpenRouterDecisionOptions,
-  OpenRouterDecisionResult,
-  ChatSearchNeedDecision,
-  SearchRewriteResult,
+import {
+  type OpenRouterBillingContext,
+  type OpenRouterChatBillingGateway,
+  type OpenRouterChatOptions,
+  type OpenRouterChatModelConfig,
+  type OpenRouterMemexServicesCredentials,
+  type OpenRouterUsageMetadata,
+  type OpenRouterProxyChatOptions,
+  type OpenRouterDecisionOptions,
+  type OpenRouterDecisionResult,
+  type ChatSearchNeedDecision,
+  type SearchRewriteResult,
+  OpenRouterDecisionTransportError,
 } from "../types";
 import type {
   OpenRouterModelSummary,
   OpenRouterModelCatalogEntry,
 } from "@app/common/features/ai-chat/types";
-import { OpenRouterDecisionTransportError } from "../types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
 import {

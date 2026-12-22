@@ -1,10 +1,8 @@
 import { MEMEX_ACTION_CATALOG } from "@app/common/features/agent-actions";
 import { createMemexSourcePackets } from "@app/common/features/ai-runtime/memex-source-packets";
 import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/ai-runtime/source-prompt";
-import {
-  AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
-  parseAiRuntimeSourceRegistrationEnvelope,
-} from "@app/common/features/ai-runtime/sources";
+import { parseAiRuntimeSourceRegistrationEnvelope } from "@app/common/features/ai-runtime/sources";
+import { AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY } from "@app/common/features/ai-runtime/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,

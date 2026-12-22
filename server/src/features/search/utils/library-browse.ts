@@ -4,17 +4,13 @@ import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import {
   mapHybridSearchRowsToContentEntities,
   mapSearchReferenceRows,
-  type HybridSearchRow,
 } from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
 import { mapTagRowToEntity } from "@app/common/features/page-interactions/utils/tag-row-mapping";
 import type {
   SearchResultNotePresence,
   SearchResultNotePresenceByContentEntityId,
 } from "@app/common/features/page-interactions/types";
-import {
-  serializeCompactTagEntity,
-  type CompactTagEntity,
-} from "@app/common/features/page-interactions/utils/compact-tag";
+import { serializeCompactTagEntity } from "@app/common/features/page-interactions/utils/compact-tag";
 import { buildSearchMeta } from "@app/common/features/search/logic";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import {
@@ -33,6 +29,10 @@ import type {
   DirectLibraryBrowsePageArgs,
 } from "../types";
 import type { StreamSearchInput } from "../logic/types";
+import type {
+  HybridSearchRow,
+  CompactTagEntity,
+} from "@app/common/features/page-interactions/utils/types";
 
 const EMPTY_CONTENT_ENTITY_FILTER_SENTINEL =
   "00000000-0000-0000-0000-000000000000";

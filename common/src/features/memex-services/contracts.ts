@@ -1,4 +1,8 @@
-import type { MemexServicesCredentialKind } from "./types";
+import type {
+  MemexServicesOpenRouterPath,
+  MemexServicesEmbeddingInput,
+  MemexServicesCredentialKind,
+} from "./types";
 // Memex services: paid services of memex.garden that a self-hosted instance can
 // use with the credits of one account, the memex.garden account setting of the
 // server. Either an admin stores an account API key, or signs in on
@@ -21,25 +25,6 @@ export const MEMEX_SERVICES_AI_COVERAGE =
 /** An account with less cannot pay for a request: a charge of one micro counts as none. */
 export const MEMEX_SERVICES_MIN_BALANCE_MICROS = 2;
 
-/** The OpenRouter endpoints that memex.garden calls for an instance without its own key. Streams are not among them. */
-export const MEMEX_SERVICES_OPENROUTER_PATHS = [
-  "v1/chat/completions",
-  "alpha/decisions",
-] as const;
-
-export type MemexServicesOpenRouterPath =
-  (typeof MEMEX_SERVICES_OPENROUTER_PATHS)[number];
-
-/** OpenRouter's answer as memex.garden got it, so the instance handles an error as if it had called OpenRouter. */
-export type MemexServicesOpenRouterResponse = { status: number; body: unknown };
-
-export type MemexServicesEmbeddingInput =
-  | string
-  | string[]
-  | Array<{
-      content: Array<{ type: "image_url"; image_url: { url: string } }>;
-    }>;
-
 export type MemexServicesRequest =
   | { service: "account" }
   | { service: "embeddings"; input: MemexServicesEmbeddingInput }
@@ -55,18 +40,10 @@ export type MemexServicesRequest =
 
 export type MemexServicesAccount = { balanceMicros: number };
 
-export type MemexServicesCredential = {
-  kind: MemexServicesCredentialKind;
-  value: string;
-};
-
 export const isMemexServicesCredentialKind = (
   value: unknown,
 ): value is MemexServicesCredentialKind =>
   value === "instance-token" || value === "api-key";
-
-export type MemexServicesErrorCode =
-  "MEMEX_SERVICES_NOT_CONNECTED" | "MEMEX_SERVICES_INSUFFICIENT_CREDITS";
 
 export type ConnectSelfHostedInstanceInput = {
   instanceId: string;

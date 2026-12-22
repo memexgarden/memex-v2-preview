@@ -4,7 +4,6 @@ import type {
   UploadImageOutput,
 } from "@app/common/features/images/functions/types";
 import type { SaveContentInput } from "@app/common/features/page-interactions/cloud-functions/types";
-import { ObjectStorageError } from "@app/common/features/object-storage/utils/object-storage-error";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { BackendServicesModules } from "../../core/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
@@ -12,12 +11,13 @@ import {
   ImageAnalysisPlugin,
   type ImageAnalysisDeps,
 } from "./image-analysis-plugin";
+import type { ImagesStorageInterface } from "../storage/types";
+import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import {
   MAX_IMAGE_DIMENSION,
   UPLOAD_IMAGE_MIME_TYPE,
   UPLOAD_IMAGE_QUALITY_PERCENT,
-} from "@app/common/features/image-compression/config";
-import type { ImagesStorageInterface } from "../storage/types";
+} from "@app/common/features/image-compression/types";
 
 function normalizeImageMimeType(
   candidate: string | null | undefined,

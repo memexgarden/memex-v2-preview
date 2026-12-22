@@ -7,7 +7,7 @@ import {
   getApiUrl,
   getMemexWebRuntimeConfig,
 } from "@/setup/api-url";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   getCloudFunctionUrl,
   getPostgrestRpcUrl,

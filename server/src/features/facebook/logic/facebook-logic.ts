@@ -11,7 +11,7 @@ import {
   getFacebookPostData,
   resolveFacebookSourceUrl,
 } from "../handlers/fetch-facebook-post";
-import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type {
   EnrichContentResult,
   RecoverableEnrichContentOutput,

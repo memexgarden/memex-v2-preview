@@ -1,5 +1,5 @@
 import type { AiExecutionRequest } from "../../core/types";
-import { AI_RUNTIME_CITATION_INSTRUCTION } from "@app/common/features/ai-runtime/citations";
+import { AI_RUNTIME_CITATION_INSTRUCTION } from "@app/common/features/ai-runtime/types";
 import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/ai-runtime/source-prompt";
 
 /**

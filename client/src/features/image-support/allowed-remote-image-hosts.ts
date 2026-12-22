@@ -1,9 +1,7 @@
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
 import type { GlobalWithMemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  resolveMemexPublicEndpoints,
-} from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 
 function getRuntimeControlledOrigins(): Set<string> {
   const config = (globalThis as GlobalWithMemexWebRuntimeConfig)[

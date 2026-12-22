@@ -18,7 +18,7 @@ import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bo
 import { websiteSessionBackground } from "./website-session";
 import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/config";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   isAuthLikePath,
   shouldRouteDashboardUserToOnboarding,

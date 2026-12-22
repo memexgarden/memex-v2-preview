@@ -5,7 +5,7 @@ import {
 import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-} from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/self-hosting/types";
 
 const PRODUCTION_MEMEX_URL = HOSTED_MEMEX_PUBLIC_ORIGIN;
 const VIEWER_PROXY_PATH = "/api/proxy";

@@ -9,7 +9,7 @@
  * provider-keys.env.
  */
 import { randomUUID } from "node:crypto";
-import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/ai-billing";
+import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/types";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   createTestBackend,

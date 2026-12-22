@@ -34,7 +34,7 @@ import { getSettingsSearchItems, searchSettings } from "./search";
 import { SettingsShell } from "./shell";
 import { SettingsViewLogic } from "./view-logic";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 
 const loadShortcutsPage = () =>

@@ -5,9 +5,9 @@ import {
   parseAiRuntimeSourceRegistrationEnvelope,
   type AiExecutionStateChanges,
   type AiRuntimeSourcePacket,
-  type AiRuntimeSourceRegistrationEnvelope,
   type AiRuntimeSourceRegistry,
 } from "@app/common/features/ai-runtime";
+import type { AiRuntimeSourceRegistrationEnvelope } from "@app/common/features/ai-runtime/types";
 
 export interface RegisteredSourceDelta {
   contentEntityIds: string[];

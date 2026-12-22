@@ -1,7 +1,6 @@
 import {
-  DEFAULT_LOCAL_MEMEX_WEB_APP_PORT,
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
   MEMEX_PUBLIC_ENDPOINT_PATHS,
+  HOSTED_MEMEX_PUBLIC_ORIGIN,
 } from "./types";
 
 export {
@@ -12,8 +11,8 @@ export {
 // Only a local test points an instance at another memex.garden.
 export const resolveMemexServicesOrigin = (configured: string): string =>
   configured.trim() || HOSTED_MEMEX_PUBLIC_ORIGIN;
+
 export const MEMEX_ADMIN_SETTINGS_PATH = "/dashboard?settings=admin";
-export const DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN = `http://localhost:${DEFAULT_LOCAL_MEMEX_WEB_APP_PORT}`;
 
 /** The request header that carries a Memex project key. */
 export const MEMEX_API_KEY_HEADER = "x-memex-key";

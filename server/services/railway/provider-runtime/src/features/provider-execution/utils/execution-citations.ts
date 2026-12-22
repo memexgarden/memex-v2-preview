@@ -6,8 +6,8 @@ import type {
   AiRuntimeCitationCanonicalizationResult,
   AiRuntimeSourcePacket,
 } from "../../core/types";
+import { AI_RUNTIME_CITATION_INSTRUCTION } from "@app/common/features/ai-runtime/types";
 import {
-  AI_RUNTIME_CITATION_INSTRUCTION,
   AiRuntimeCitationCanonicalizer,
   AiRuntimeCitationValidationError,
   getAiRuntimeSourceReferenceId,

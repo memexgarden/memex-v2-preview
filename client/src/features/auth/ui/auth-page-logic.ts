@@ -1,6 +1,11 @@
 import type { AuthPageProps as CommonAuthPageProps } from "@/features/auth/ui";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import type { AuthPageRuntimeConfig } from "./runtime";
+import {
+  type AuthPageRuntimeConfig,
+  getAuthPageRuntimeConfig,
+  readBrowserParams,
+  resolveMobileOAuthCallbackUrl,
+} from "./runtime";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
@@ -20,11 +25,6 @@ import {
   getMemexWebRuntimeConfig,
 } from "@/setup/api-url";
 import {
-  getAuthPageRuntimeConfig,
-  readBrowserParams,
-  resolveMobileOAuthCallbackUrl,
-} from "./runtime";
-import {
   requestHostedPopupOAuth,
   startHostedPopupOAuth,
 } from "./hosted-oauth-popup-operations";
@@ -34,13 +34,13 @@ import {
   requestMobileOAuth,
 } from "./mobile-oauth-operations";
 import { toError } from "@/features/auth/utils/to-error";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
 import type {
   AuthPageLogicDependencies,
   AuthPageLogicState,
   AuthPageRuntimeDependencies,
   PendingMobileOAuthRequest,
 } from "./auth-page-logic-types";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 export type {
   AuthPageLogicDependencies,
   AuthPageLogicState,

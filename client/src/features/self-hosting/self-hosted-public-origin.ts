@@ -1,4 +1,4 @@
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
 
 /** The origin of the self-hosted server that serves this page; null on memex.garden and in clients without a runtime config. */

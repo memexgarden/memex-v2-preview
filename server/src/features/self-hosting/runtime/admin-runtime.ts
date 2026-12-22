@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
 import { createAdminRequestGuard } from "./admin-request-guard";
 import type { MemexServicesClientInterface } from "../../memex-services/types";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import type { InstanceMemexServicesCredentials } from "../types";
 import type { BackupRuntime } from "./backup-runtime";
 import type { SelfHostedServerConfig } from "./config";

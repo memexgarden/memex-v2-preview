@@ -18,7 +18,7 @@ import { Slider } from "@/features/core/ui/coss/slider";
 import { TabsPanel } from "@/features/core/ui/coss/tabs";
 import { getAvailablePlans } from "@app/common/features/entitlements/plan-catalog";
 import { CREDIT_PACK_PLAN_IDS } from "@app/common/features/entitlements/types";
-import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import receiptPaperUrl from "@/files/images/receipt-paper.webp";

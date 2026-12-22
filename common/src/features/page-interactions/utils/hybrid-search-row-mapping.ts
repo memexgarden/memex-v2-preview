@@ -1,13 +1,14 @@
+import type { HybridSearchRow } from "./types";
 import {
   parseNamedEntitySearchEvidence,
   type NamedEntitySearchEvidence,
 } from "@app/common/features/named-entities/types";
-import type {
-  TagEntity,
-  ContentEntity,
-  ContentReferences,
+import {
+  type TagEntity,
+  type ContentEntity,
+  type ContentReferences,
+  mergeContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { mergeContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type { CommonJson } from "@app/common/storage/database-client-types";
 import type {
   SearchChunkContextEntry,
@@ -20,20 +21,6 @@ import {
   projectContentEntity,
 } from "./search-result-projection";
 import { isChunkSelectorEntity } from "./chunk-selector-detection";
-
-/**
- * Row type returned by the hybrid_search_v2 RPC function.
- * Returns JSONB payload (ContentEntity shape) plus fts_score and vector_score.
- */
-export interface HybridSearchRow {
-  payload: CommonJson;
-  fts_score: number;
-  vector_score: number;
-  matched_source_content_id: string | null;
-  matched_source_content_matches?: CommonJson | null;
-  reference_relationships?: CommonJson | null;
-  referenced_entity_payloads?: CommonJson | null;
-}
 
 export type HybridSearchChunkMatch = {
   resultId: string;

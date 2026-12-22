@@ -3,13 +3,13 @@ import {
   STORAGE_PUBLIC_IMAGE_RENDER_PATH,
   STORAGE_PUBLIC_OBJECT_PATH,
 } from "../../self-hosting/types";
-import type {
-  ObjectStorageResult,
-  ObjectStorageServiceInterface,
-  ObjectStorageTransform,
-  ObjectUpload,
+import {
+  type ObjectStorageResult,
+  type ObjectStorageServiceInterface,
+  type ObjectStorageTransform,
+  type ObjectUpload,
+  ObjectStorageError,
 } from "../types";
-import { ObjectStorageError } from "../utils/object-storage-error";
 
 // Memex object storage: the storage gateway's HTTP API, which keeps objects in
 // an S3-compatible bucket. Results mirror the `{ data, error }` shape the

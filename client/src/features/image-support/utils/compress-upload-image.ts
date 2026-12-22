@@ -1,13 +1,15 @@
 import Compressor from "compressorjs";
 
 import {
-  MAX_IMAGE_DIMENSION,
   type UploadImageFileInput,
   normalizeUploadImageFileName,
   toWebpFileName,
+} from "@app/common/features/image-compression/config";
+import {
+  MAX_IMAGE_DIMENSION,
   UPLOAD_IMAGE_MIME_TYPE,
   UPLOAD_IMAGE_QUALITY,
-} from "@app/common/features/image-compression/config";
+} from "@app/common/features/image-compression/types";
 
 function normalizeBase64Bytes(bytesBase64: string): string {
   if (!bytesBase64.startsWith("data:")) {

@@ -1,6 +1,6 @@
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
-import { NAMED_ENTITY_TAXONOMY_INSTRUCTIONS } from "@app/common/features/named-entities/definition";
 import {
+  NAMED_ENTITY_TAXONOMY_INSTRUCTIONS,
   getNamedEntityExtractionCertaintyRank,
   isNamedEntityExtractionCertainty,
   normalizeNamedEntityText,

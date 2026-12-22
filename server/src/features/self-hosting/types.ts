@@ -1,6 +1,8 @@
 import type { Effect } from "effect";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
-import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/types";
+import type {
+  MemexServicesCredential,
+  MemexServicesCredentialKind,
+} from "@app/common/features/memex-services/types";
 
 /** The stored memex.garden credential of this instance. */
 export interface InstanceMemexServicesCredentials {

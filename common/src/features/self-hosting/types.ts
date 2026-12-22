@@ -14,6 +14,7 @@ export const MEMEX_PUBLIC_ENDPOINT_PATHS = {
 export const HOSTED_MEMEX_PUBLIC_ORIGIN = "https://memex.garden";
 export const DEFAULT_LOCAL_MEMEX_GATEWAY_ORIGIN = "http://localhost:8787";
 export const DEFAULT_LOCAL_MEMEX_WEB_APP_PORT = "3002";
+export const DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN = `http://localhost:${DEFAULT_LOCAL_MEMEX_WEB_APP_PORT}`;
 
 export const STORAGE_PUBLIC_OBJECT_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.storage}/object/public`;
 export const STORAGE_PUBLIC_IMAGE_RENDER_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.storage}/render/image/public`;

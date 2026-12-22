@@ -1,9 +1,11 @@
+import type {
+  AIModelSelection,
+  AiBillingScope,
+} from "@app/common/features/entitlements/ai-billing";
 import {
   AI_PROVIDER_GATEWAY_HEADERS,
-  type AIModelSelection,
-  type AiBillingScope,
   type AiProviderGatewayErrorCode,
-} from "@app/common/features/entitlements/ai-billing";
+} from "@app/common/features/entitlements/types";
 
 export class AiProviderGatewayError extends Error {
   constructor(

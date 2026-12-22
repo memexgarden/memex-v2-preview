@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
-} from "@app/common/features/ai-runtime/sources";
+} from "@app/common/features/ai-runtime/types";
 import { MEMEX_ACTION_CATALOG } from "@app/common/features/agent-actions";
 import type { AiExecutionEvent } from "../../core/types";
 import {

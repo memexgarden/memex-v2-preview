@@ -1,4 +1,4 @@
-import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import {
   X_SYNC_IMPORT_FEEDS,

@@ -1,7 +1,7 @@
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   getMemexPublicAssetPathFromUrl,
   getPublicAssetUrl,

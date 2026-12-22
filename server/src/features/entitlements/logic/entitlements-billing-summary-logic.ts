@@ -15,7 +15,7 @@ import {
   isLifetimeBillingPlan,
   PAYG_BILLING_PLAN_ID,
 } from "@app/common/features/entitlements/plan-catalog";
-import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { isFreeTrialActive } from "@app/common/features/entitlements/free-trial";
 import type { BillingCatalogConfig } from "../types";

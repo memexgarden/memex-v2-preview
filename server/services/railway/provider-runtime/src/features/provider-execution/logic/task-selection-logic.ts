@@ -10,8 +10,8 @@ import {
   type AiRuntimeProvider,
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
+  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
 } from "@app/common/features/ai-runtime/types";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/providers";
 import type {
   AiRuntimeStorageInterface,
   AiRuntimeTaskSelectionContext,
@@ -22,7 +22,7 @@ import {
   equivalentBackgroundModel,
   modelCapability,
 } from "@app/common/features/ai-runtime/model-capability-policy";
-import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { resolveCatalogModel } from "@app/common/features/ai-runtime/model-catalog";
 
 import { AiConnectionUnavailableError } from "../utils/ai-connection-unavailable-error";

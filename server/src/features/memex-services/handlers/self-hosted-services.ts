@@ -1,8 +1,6 @@
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
-import type {
-  MemexServicesAccount,
-  MemexServicesOpenRouterResponse,
-} from "@app/common/features/memex-services/contracts";
+import type { MemexServicesAccount } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesOpenRouterResponse } from "@app/common/features/memex-services/types";
 import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,

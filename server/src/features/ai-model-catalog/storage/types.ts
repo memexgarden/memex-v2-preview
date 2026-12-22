@@ -1,4 +1,4 @@
-import type { AiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
+import type { AiIqCatalog } from "@app/common/features/ai-runtime/types";
 import type { OpenRouterModelCatalogEntry } from "@app/common/features/ai-chat/types";
 
 export interface AIModelCatalogStorageInterface {

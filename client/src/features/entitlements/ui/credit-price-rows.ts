@@ -4,9 +4,11 @@ import {
   isDurationPricedVideo,
   PDF_PAGES_PER_BILLING_BLOCK,
   USAGE_LIST_PRICE_MICROS,
+} from "@app/common/features/entitlements/constants";
+import {
   VIDEO_SAVE_MINIMUM_MICROS,
   X_OWN_KEY_SAVE_USAGE_MICROS,
-} from "@app/common/features/entitlements/constants";
+} from "@app/common/features/usage-pricing/types";
 import { CONTENT_API_CONTENT_TYPES } from "@app/common/features/content-api/types";
 import type { MemexPrices } from "@app/common/features/memex-services/prices";
 import { PERSISTED_CONTENT_ENTITY_TYPES } from "@app/common/features/page-interactions/content-entity-types";

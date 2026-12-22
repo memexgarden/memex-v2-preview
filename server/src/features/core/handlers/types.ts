@@ -33,10 +33,8 @@ export type { YoutubeTranscriptWorkflow } from "./youtube-workflow-types";
 import type { UsersWorkflow } from "../../users/types";
 import type { BackendServicesModules, BackendStorageModules } from "../types";
 import type { BackendDatabaseClient } from "../database/database";
-import type {
-  AIModelSelection,
-  AiProviderGatewayErrorCode,
-} from "@app/common/features/entitlements/ai-billing";
+import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
+import type { AiProviderGatewayErrorCode } from "@app/common/features/entitlements/types";
 import type { UserSettings } from "@app/common/features/users/types";
 import type {
   AIChatNonStreamingOptions,

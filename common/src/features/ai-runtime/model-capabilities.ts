@@ -1,6 +1,5 @@
+import type { AiIqCatalog } from "./types";
 import type { AiRuntimeJsonObject } from "./json";
-
-export const AI_IQ_MODELS_URL = "https://www.aiiq.org/api/v1/models";
 
 export interface AiIqModel extends AiRuntimeJsonObject {
   id: string;
@@ -15,13 +14,6 @@ export interface AiIqModel extends AiRuntimeJsonObject {
   dimensions: AiRuntimeJsonObject;
   iqCoverage: AiRuntimeJsonObject | null;
   updatedAt: string;
-}
-
-export interface AiIqCatalog {
-  apiVersion: string;
-  methodologyVersion: string;
-  updatedAt: string;
-  models: AiIqModel[];
 }
 
 export function isJsonObject(value: unknown): value is AiRuntimeJsonObject {

@@ -1,5 +1,5 @@
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";

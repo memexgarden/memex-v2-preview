@@ -1,4 +1,4 @@
-import { isAiProviderGatewayErrorCode } from "@app/common/features/entitlements/ai-billing";
+import { isAiProviderGatewayErrorCode } from "@app/common/features/entitlements/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   type SearchRerankCandidateSummary,
@@ -10,11 +10,11 @@ import {
 } from "./types";
 import { toRerankPromptCandidates } from "../utils/rerank-prompt-candidates";
 import {
+  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   createProviderRuntimeModelSelectionValue,
   type AiRuntimeProvider,
 } from "@app/common/features/ai-runtime/types";
 import {
-  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   AIProviderConnectionRequiredError,
   isAIProviderConnectionRequiredError,
   type AiRuntimeConnection,

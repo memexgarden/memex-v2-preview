@@ -1,7 +1,7 @@
 import type { RedditContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeRedditMediaEntries } from "@app/common/features/reddit/utils/media";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   EnrichContentResult,

@@ -1,3 +1,4 @@
+import { VIDEO_SAVE_MINIMUM_MICROS } from "../usage-pricing/types";
 import type { ContentType } from "../page-interactions/types";
 import {
   USAGE_LIST_PRICE_MICROS,
@@ -8,7 +9,6 @@ export { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/type
 
 const AUTO_TAG_AI_PROMPT_BILLING_INTERVAL_CHARACTERS = 500;
 export const PDF_PAGES_PER_BILLING_BLOCK = 5;
-export const NEW_USER_TRIAL_USAGE_BALANCE_MICROS = usdToUsageMicros(1);
 export const LOW_CREDIT_REMINDER_THRESHOLDS_MICROS = [
   usdToUsageMicros(0.2),
   usdToUsageMicros(0.1),
@@ -26,12 +26,6 @@ export function getAutoTagPromptUsageMicros(characterCount: number): number {
     USAGE_LIST_PRICE_MICROS.AUTO_TAG_AI_PROMPT_PER_BILLING_INTERVAL
   );
 }
-
-// Total on purpose: a new content type must be given a price here.
-// PDFs are priced by page count through getPdfSaveUsageMicros instead.
-export const X_OWN_KEY_SAVE_USAGE_MICROS = USAGE_LIST_PRICE_MICROS.SAVED_PAGE;
-export const VIDEO_SAVE_MINIMUM_MICROS =
-  USAGE_LIST_PRICE_MICROS.SAVED_TIKTOK_VIDEO;
 
 export function isDurationPricedVideo(
   type: string,
@@ -87,5 +81,3 @@ export function getPdfSaveUsageMicros(pageCount: number): number {
 
 export const AI_MANAGED_CHAT_MIN_START_USAGE_MICROS =
   USAGE_LIST_PRICE_MICROS.AI_CHAT_THREAD;
-
-export const CLIENT_ACTION_MIN_START_USAGE_MICROS = usdToUsageMicros(0.01);

@@ -29,10 +29,10 @@ import {
   SELF_HOST_PREORDER_PLAN_ID,
 } from "@app/common/features/entitlements/plan-catalog";
 import {
-  NEW_USER_TRIAL_USAGE_BALANCE_MICROS,
   PDF_PAGES_PER_BILLING_BLOCK,
   USAGE_LIST_PRICE_MICROS,
 } from "@app/common/features/entitlements/constants";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
 import {
   ToggleGroup,

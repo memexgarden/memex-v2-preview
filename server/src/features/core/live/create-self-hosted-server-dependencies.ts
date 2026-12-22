@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { MemexServicesCredential } from "@app/common/features/memex-services/contracts";
+import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import type { RegisteredFunctionNames } from "../../cloud-functions/types";
 import type { SelfHostedServerConfig } from "../../self-hosting/runtime/config";
 import { createConsoleLogger } from "./create-console-logger";

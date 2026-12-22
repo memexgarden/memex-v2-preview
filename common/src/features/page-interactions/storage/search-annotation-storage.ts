@@ -1,10 +1,10 @@
-import type {
-  ContentEntity,
-  ContentReferences,
-  SearchResultNotePresence,
-  SearchResultNotePresenceByContentEntityId,
+import {
+  type ContentEntity,
+  type ContentReferences,
+  type SearchResultNotePresence,
+  type SearchResultNotePresenceByContentEntityId,
+  mergeContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { mergeContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type {
   CommonDataClient,
   CommonJson,
@@ -19,10 +19,10 @@ import {
 } from "../utils/search-result-projection";
 import { isChunkSelectorEntity } from "../utils/chunk-selector-detection";
 import {
-  HybridSearchRow,
   parseHybridSearchContentEntityReferences,
   parseHybridSearchReferencedEntityPayloads,
 } from "../utils/hybrid-search-row-mapping";
+import { HybridSearchRow } from "../utils/types";
 import { getUserId } from "../utils/get-user-id";
 import type { ContentEntityRelationshipRow } from "./types";
 import {

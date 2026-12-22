@@ -1,9 +1,10 @@
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import { Effect } from "effect";
 import {
-  normalizeNamedEntityQueryMentions,
+  type NamedEntityQueryMention,
   NAMED_ENTITY_QUERY_POLICY_VERSION,
-} from "@app/common/features/named-entities/query";
+} from "@app/common/features/named-entities/types";
+import { normalizeNamedEntityQueryMentions } from "@app/common/features/named-entities/query";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import type { SearchMediaIntentFilters } from "@app/common/features/search/types";
 import { intersectSearchDateFilter } from "@app/common/features/search/utils/query-date-filter";
@@ -58,7 +59,6 @@ import type {
   SearchContentInput,
   SearchRewriteMetadata,
 } from "../logic/types";
-import type { NamedEntityQueryMention } from "@app/common/features/named-entities/types";
 
 /**
  * The preparation of a keyword-mode search, which skips query rewriting and

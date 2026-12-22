@@ -1,7 +1,5 @@
-import {
-  type HybridSearchRow,
-  mapHybridSearchRowsToContentEntities,
-} from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
+import { mapHybridSearchRowsToContentEntities } from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
+import type { HybridSearchRow } from "@app/common/features/page-interactions/utils/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import { buildSearchQueryText } from "@app/common/features/search/utils";
 import { getSearchPrePaginationCoverageConfig } from "@app/common/features/search/utils/search-lexical-coverage";

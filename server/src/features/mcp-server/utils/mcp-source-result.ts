@@ -2,11 +2,11 @@ import type {
   ExecuteMemexActionOutput,
   MemexActionDefinition,
 } from "@app/common/features/agent-actions/types";
-import { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "@app/common/features/ai-runtime/types";
 import {
+  AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
   type AiRuntimeSourceRegistrationEnvelope,
-} from "@app/common/features/ai-runtime/sources";
+} from "@app/common/features/ai-runtime/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,

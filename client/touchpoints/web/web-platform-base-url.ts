@@ -4,7 +4,7 @@ import {
 } from "@/utils/memex-url-utils";
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
 import type { GlobalWithMemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 
 const LOCAL_WEB_PLATFORM_PORT = "54323";
 const LOCAL_WEB_PLATFORM_URL = `http://localhost:${LOCAL_WEB_PLATFORM_PORT}`;

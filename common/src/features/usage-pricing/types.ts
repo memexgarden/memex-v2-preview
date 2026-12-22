@@ -68,3 +68,14 @@ export const MANAGED_CONTENT_FETCH_USAGE_MICROS = {
 
 // One credit is one US cent of usage balance.
 export const USAGE_MICROS_PER_CREDIT = USD_MICROS_PER_USD / 100;
+
+export const NEW_USER_TRIAL_USAGE_BALANCE_MICROS = usdToUsageMicros(1);
+
+// Total on purpose: a new content type must be given a price here.
+// PDFs are priced by page count through getPdfSaveUsageMicros instead.
+export const X_OWN_KEY_SAVE_USAGE_MICROS = USAGE_LIST_PRICE_MICROS.SAVED_PAGE;
+
+export const VIDEO_SAVE_MINIMUM_MICROS =
+  USAGE_LIST_PRICE_MICROS.SAVED_TIKTOK_VIDEO;
+
+export const CLIENT_ACTION_MIN_START_USAGE_MICROS = usdToUsageMicros(0.01);

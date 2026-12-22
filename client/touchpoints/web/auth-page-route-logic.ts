@@ -22,10 +22,8 @@ import {
 } from "@/features/demo-mode/config";
 import { websiteSessionBackground } from "./website-session";
 import { getMemexWebRuntimeConfig } from "@/setup/api-url";
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  MEMEX_ADMIN_SETTINGS_PATH,
-} from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_ADMIN_SETTINGS_PATH } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   SIGN_IN_LINK_INVALID_CODE,
   SIGN_IN_LINK_MODE,

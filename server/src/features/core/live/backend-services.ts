@@ -84,7 +84,7 @@ import type { BackendDatabaseClient } from "../database/database";
 import { CryptoService } from "@app/common/services/crypto";
 import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";
 import { createRuntimeConfig } from "@app/common/services/runtime-config";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   getFirstConfiguredEnvValue,
   getPositiveIntegerEnvValue,

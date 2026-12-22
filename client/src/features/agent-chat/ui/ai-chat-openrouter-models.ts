@@ -1,5 +1,7 @@
-import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
-import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/constants";
+import {
+  type OpenRouterModelSummary,
+  AGENT_CHAT_DEFAULT_MODEL_ID,
+} from "@app/common/features/ai-chat/types";
 import type { AiRuntimeProvider } from "@app/common/features/ai-runtime";
 import {
   AI_CHAT_MODEL_PICKER_FAVORITES_ID,

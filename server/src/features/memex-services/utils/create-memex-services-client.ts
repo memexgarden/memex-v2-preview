@@ -1,9 +1,4 @@
 import { Effect } from "effect";
-import type {
-  MemexServicesCredential,
-  MemexServicesOpenRouterPath,
-  MemexServicesOpenRouterResponse,
-} from "@app/common/features/memex-services/contracts";
 import { MemexServicesClient } from "./memex-services-client";
 import type { EmbeddingResponse } from "../../open-router/types";
 import {
@@ -11,6 +6,11 @@ import {
   type MemexServicesEmbeddings,
   type MemexServicesOpenRouter,
 } from "../types";
+import type {
+  MemexServicesCredential,
+  MemexServicesOpenRouterPath,
+  MemexServicesOpenRouterResponse,
+} from "@app/common/features/memex-services/types";
 
 export const createMemexServicesClient = (
   credential: MemexServicesCredential,

@@ -1,8 +1,8 @@
+import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
 import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-  normalizeMemexPublicOrigin,
-} from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/self-hosting/types";
 import { getEnv, isEmulator } from "./env";
 
 export function getConfiguredMemexWebAppOrigin(): string {

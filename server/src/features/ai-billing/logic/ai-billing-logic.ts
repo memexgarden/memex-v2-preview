@@ -4,7 +4,6 @@ import type {
   ModelCreditBalance,
   OpenRouterCredentialStatus,
 } from "@app/common/features/entitlements/ai-billing";
-import { requireProviderRuntimeService } from "@app/common/features/ai-runtime/provider-runtime-service";
 import type {
   BackendServicesModules,
   BackendStorageModules,
@@ -74,9 +73,10 @@ export class AiBillingLogic extends Logic<
 
     const credentials = this.deps.storage.openRouterCredentials;
     // The edge bundle contains only the services that code names directly.
-    const providerRuntime = requireProviderRuntimeService({
-      providerRuntime: this.deps.services.providerRuntime,
-    });
+    const providerRuntime = this.deps.services.providerRuntime;
+    if (!providerRuntime) {
+      throw new Error("Provider runtime service is not configured");
+    }
     const billingCredential = await credentials.prepareCredential(apiKey);
     try {
       await providerRuntime.createApiKeyConnectionForUser({

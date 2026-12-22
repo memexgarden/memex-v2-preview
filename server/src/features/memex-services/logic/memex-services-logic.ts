@@ -5,13 +5,15 @@ import {
   isConnectInstanceRequest,
   MEMEX_SERVICES_MARKUP,
   MEMEX_SERVICES_MIN_BALANCE_MICROS,
-  MEMEX_SERVICES_OPENROUTER_PATHS,
   type ConnectSelfHostedInstanceInput,
   type MemexServicesAccount,
+} from "@app/common/features/memex-services/contracts";
+import {
+  MEMEX_SERVICES_OPENROUTER_PATHS,
   type MemexServicesEmbeddingInput,
   type MemexServicesOpenRouterPath,
   type MemexServicesOpenRouterResponse,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";

@@ -5,7 +5,7 @@ import type {
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime";
 import type { ProviderRuntimeLogicProps } from "../../core/types";
-import type { AiIqCatalog } from "@app/common/features/ai-runtime/model-capabilities";
+import type { AiIqCatalog } from "@app/common/features/ai-runtime/types";
 import { enrichModelCapabilities } from "@app/common/features/ai-runtime/model-capability-policy";
 import {
   cachedModelCatalog,

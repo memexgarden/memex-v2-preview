@@ -3,14 +3,16 @@ import type { MemexPrices } from "@app/common/features/memex-services/prices";
 import type {
   ConnectSelfHostedInstanceInput,
   MemexServicesAccount,
+} from "@app/common/features/memex-services/contracts";
+import type { EmbeddingResponse } from "../open-router/types";
+import type { FetchedSocialContent } from "@app/common/features/content-api/types";
+import type {
   MemexServicesOpenRouterResponse,
   MemexServicesCredential,
   MemexServicesEmbeddingInput,
   MemexServicesErrorCode,
   MemexServicesOpenRouterPath,
-} from "@app/common/features/memex-services/contracts";
-import type { EmbeddingResponse } from "../open-router/types";
-import type { FetchedSocialContent } from "@app/common/features/content-api/types";
+} from "@app/common/features/memex-services/types";
 
 export interface MemexPricesServiceInterface {
   fetchPrices(): Effect.Effect<MemexPrices, Error>;

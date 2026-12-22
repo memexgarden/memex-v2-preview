@@ -3,7 +3,7 @@ import { combineSignals } from "@app/common/features/cancellation/combine-signal
 import type {
   MemexServicesCredential,
   MemexServicesOpenRouterPath,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 import type { MemexServicesOpenRouter } from "../../memex-services/types";
 
 /**

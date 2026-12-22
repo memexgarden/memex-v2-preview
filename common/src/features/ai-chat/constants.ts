@@ -10,14 +10,7 @@ export const AI_CHAT_RESPONSE_VOICE_INSTRUCTIONS = `
 - Discuss the source's medium, author, or presentation only when the user asks about it or it is necessary to understand or evaluate a claim.
 - Return the requested result directly, without introductions about available sources, intentions, progress narration, or closing offers. For summaries, return only the summary in the requested format.
 `;
-
-// Change this value to update the model locked for trial AI-chat users.
-const AI_CHAT_TRIAL_DEFAULT_MODEL_ID = "deepseek/deepseek-v4-flash";
-
-export const DEFAULT_AI_CHAT_MODEL = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
 export const DEFAULT_AI_CHAT_FALLBACK_MODEL = "openai/gpt-5.4-nano";
-export const AGENT_CHAT_DEFAULT_MODEL_ID = AI_CHAT_TRIAL_DEFAULT_MODEL_ID;
 
 export const AI_CHAT_AUTO_MODEL_ID = "memex:auto";
 export const AI_CHAT_AUTO_MODEL_LABEL = "Auto";
-export const THREAD_TITLE_AI_CHAT_MODEL = "meta-llama/llama-3.1-8b-instruct";

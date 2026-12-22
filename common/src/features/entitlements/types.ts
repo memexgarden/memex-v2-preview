@@ -363,3 +363,27 @@ export class SaveInsufficientCreditsError extends Error {
 export function isCreditPackPlanId(id?: BillingPlanId | null): boolean {
   return CREDIT_PACK_PLAN_IDS.some((planId) => planId === id);
 }
+
+export const AI_PROVIDER_GATEWAY_HEADERS = {
+  serviceToken: "x-agent-service-token",
+  userId: "x-memex-user-id",
+  aiMode: "x-memex-ai-mode",
+  modelId: "x-memex-model-id",
+  fundingSource: "x-memex-funding-source",
+  billingScope: "x-memex-billing-scope",
+  processingJobId: "x-memex-processing-job-id",
+} as const;
+
+export const AI_PROVIDER_GATEWAY_ERROR_CODES = [
+  "provider_key_missing",
+  "provider_key_invalid",
+] as const;
+
+export type AiProviderGatewayErrorCode =
+  (typeof AI_PROVIDER_GATEWAY_ERROR_CODES)[number];
+
+export function isAiProviderGatewayErrorCode(
+  value: unknown,
+): value is AiProviderGatewayErrorCode {
+  return AI_PROVIDER_GATEWAY_ERROR_CODES.some((code) => code === value);
+}

@@ -1,3 +1,7 @@
+import type {
+  ApiKeyConnectionRequest,
+  ProviderRuntimeServiceInterface,
+} from "../types";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import type {
   AiExecution,
@@ -8,11 +12,7 @@ import type {
   AiRuntimeTaskSelection,
 } from "../executions";
 import { AiConnectionUnavailableError } from "../errors";
-import type {
-  AiRuntimeConnection,
-  AiRuntimeModel,
-  AiRuntimeProvider,
-} from "../providers";
+import type { AiRuntimeConnection, AiRuntimeModel } from "../providers";
 
 const SUMMARY_ADMISSION_TIMEOUT_MS = 120_000;
 
@@ -31,106 +31,6 @@ async function waitForAdmissionRetry(delayMs: number, signal: AbortSignal) {
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
   });
-}
-
-export interface OpenRouterBillingCredential {
-  ciphertext: string;
-  iv: string;
-  keyHint: string;
-}
-
-type ApiKeyConnectionRequest = {
-  userId: string;
-  apiKey: string;
-} & (
-  | { provider: "openrouter"; billingCredential: OpenRouterBillingCredential }
-  | {
-      provider: Exclude<AiRuntimeProvider, "openrouter">;
-      billingCredential?: never;
-    }
-);
-
-export interface ProviderRuntimeServiceInterface {
-  resolveTaskSelectionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    taskKind: AiRuntimeTaskKind;
-    connectionId?: string;
-    modelId?: string;
-  }): Promise<AiRuntimeTaskSelection>;
-  listConnectionsForUser(params: {
-    userId: string;
-    userJwt?: string;
-  }): Promise<AiRuntimeConnection[]>;
-  createApiKeyConnectionForUser(
-    params: ApiKeyConnectionRequest,
-  ): Promise<AiRuntimeConnection>;
-  revokeConnectionForUser(params: {
-    userId: string;
-    connectionId: string;
-  }): Promise<void>;
-  listConnectionModelsForUser?(params: {
-    userId: string;
-    userJwt?: string;
-    connectionId: string;
-    signal?: AbortSignal;
-  }): Promise<AiRuntimeModel[]>;
-  executeTaskForUser(params: {
-    userId: string;
-    userJwt?: string;
-    request: AiExecutionStartRequest;
-    signal?: AbortSignal;
-  }): Promise<AsyncIterable<AiExecutionEvent>>;
-  replayExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-    afterSequence: number;
-    signal?: AbortSignal;
-  }): Promise<AsyncIterable<AiExecutionEvent>>;
-  cancelExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-  }): Promise<void>;
-  steerExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-    text: string;
-  }): Promise<void>;
-  getExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    executionId: string;
-  }): Promise<AiExecution | null>;
-  startExecutionForUser(params: {
-    userId: string;
-    userJwt?: string;
-    request: AiExecutionStartRequest;
-  }): Promise<AiExecution>;
-  getTaskPreferenceForUser(params: {
-    userId: string;
-    userJwt?: string;
-    taskKind: AiRuntimeTaskKind;
-  }): Promise<AiRuntimeTaskPreference | null>;
-  updateTaskPreferenceForUser(params: {
-    userId: string;
-    userJwt?: string;
-    taskKind: AiRuntimeTaskKind;
-    connectionId: string | null;
-    modelId?: string | null;
-    betaEnabled: boolean;
-  }): Promise<AiRuntimeTaskPreference>;
-}
-
-export function requireProviderRuntimeService(services: {
-  providerRuntime?: ProviderRuntimeServiceInterface;
-}): ProviderRuntimeServiceInterface {
-  if (!services.providerRuntime) {
-    throw new Error("Provider runtime service is not configured");
-  }
-  return services.providerRuntime;
 }
 
 function normalizeServiceUrl(serviceUrl: string): string {

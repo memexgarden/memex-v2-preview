@@ -1,7 +1,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AiRuntimeCapabilitySnapshot } from "../../core/types";
-import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "../../core/utils/common-runtime-values";
+import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
 import { OPENROUTER_API_BASE_URL } from "../../subscription-auth/types";
 import type { CodexSessionStateStorageInterface } from "../../provider-state/types";
 import { CodexProtocolSession } from "./codex-app-server-adapter";

@@ -18,7 +18,7 @@ import type {
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
-} from "@app/common/features/ai-runtime/sources";
+} from "@app/common/features/ai-runtime/types";
 import { getErrorMessage } from "../../core/utils/error-message";
 import type { McpRuntimeContext } from "../types";
 import { MCP_BACKEND_TARGET } from "./mcp-backend-actions";

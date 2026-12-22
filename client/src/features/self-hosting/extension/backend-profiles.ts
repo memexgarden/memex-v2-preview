@@ -30,10 +30,10 @@ import {
   type GlobalWithMemexWebRuntimeConfig,
 } from "@app/common/features/self-hosting/runtime-config";
 import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
   normalizeMemexInstanceOriginInput,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { getPublishableKey } from "@/setup/api-url";
 import { discoverMemexInstance } from "@app/common/features/self-hosting/discover-instance";
 import { createServerUpdateRuntime } from "./server-update";

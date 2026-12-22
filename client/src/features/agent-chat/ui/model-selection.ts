@@ -1,8 +1,8 @@
-import type {
-  AIChatSelectedModel,
-  OpenRouterModelSummary,
+import {
+  type AIChatSelectedModel,
+  type OpenRouterModelSummary,
+  AGENT_CHAT_DEFAULT_MODEL_ID,
 } from "@app/common/features/ai-chat/types";
-import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/constants";
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,

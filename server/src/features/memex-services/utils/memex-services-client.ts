@@ -4,20 +4,22 @@ import type { FetchedSocialContent } from "@app/common/features/content-api/type
 import {
   MEMEX_SERVICES_FUNCTION,
   type MemexServicesAccount,
-  type MemexServicesCredential,
-  type MemexServicesEmbeddingInput,
-  type MemexServicesOpenRouterPath,
-  type MemexServicesOpenRouterResponse,
   type MemexServicesRequest,
 } from "@app/common/features/memex-services/contracts";
 import {
   appendMemexEndpointPath,
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
 import { isMemexServicesErrorCode } from "./errors";
 import type { EmbeddingResponse } from "../../open-router/types";
 import { MemexServicesError } from "../types";
+import type {
+  MemexServicesCredential,
+  MemexServicesEmbeddingInput,
+  MemexServicesOpenRouterPath,
+  MemexServicesOpenRouterResponse,
+} from "@app/common/features/memex-services/types";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 
 const AUTH_HEADERS: Record<
   MemexServicesCredential["kind"],

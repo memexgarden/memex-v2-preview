@@ -1,4 +1,4 @@
-import { NAMED_ENTITY_QUERY_POLICY_VERSION } from "@app/common/features/named-entities/query";
+import { NAMED_ENTITY_QUERY_POLICY_VERSION } from "@app/common/features/named-entities/types";
 import {
   getSemanticAnchorEligibilityMode,
   SEMANTIC_ANCHOR_ELIGIBILITY_VERSION,

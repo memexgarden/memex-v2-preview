@@ -1,13 +1,4 @@
-export class ObjectStorageError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = "ObjectStorageError";
-  }
-}
+import { ObjectStorageError } from "../types";
 
 // Signed uploads go directly from clients to the gateway. Only surface
 // known errors here, never a proxy's raw response or the signed URL.

@@ -5,25 +5,14 @@ import {
   replacePromptReferencesWithStoredTokens,
   STORED_REFERENCE_TOKEN_REGEX,
 } from "../ai-chat/utils/reference-tokens";
-import { getAiRuntimeSourceReferenceId } from "./sources";
-import type { AiRuntimeSourcePacket } from "./sources";
+import {
+  getAiRuntimeSourceReferenceId,
+  type AiRuntimeSourcePacket,
+} from "./sources";
 
 import { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "./types";
 
 export { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "./types";
-
-export const AI_RUNTIME_CITATION_INSTRUCTION = [
-  AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION,
-  "Only supplied full-content sources and chunks or annotations returned by successful Memex full-content reads are citable. Search cards, discovery snippets, and lightweight results are not full-content sources.",
-  "Each citable source has a numbered reference assigned in the current provider-runtime run. Cite it with exactly {{ref-N}}, replacing N with its assigned number from the current source context. References from earlier provider session turns do not belong to this run; never reuse them, invent a number, or alter a reference.",
-  "Put the supporting reference immediately after each substantive source-grounded sentence and its punctuation, on the same line. A citation supports only the sentence immediately before it. Cite every substantive sentence in a paragraph, bullet, or numbered item independently.",
-  "Source-identification statements, including a matched item's title, author, or content type, also require a supporting reference.",
-  "When a sentence needs multiple sources, put their references together after it, for example {{ref-1}}{{ref-2}}, using the actual assigned numbers.",
-  "Never emit real source IDs, {{content:<id>}}, provider-native citation markers, [[ref-N]], Markdown links, or a references list instead of {{ref-N}}.",
-  'Put non-source safety caveats or next-step guidance on a separate line beginning exactly with "Note:"; do not cite that line.',
-  "Do not make substantive claims about a matched item until its necessary full-content read succeeds. If required full content cannot be fetched, fail the task instead of answering from search results.",
-  "These rules cover Memex sources. When the user explicitly asks for outside research, outside web pages you read are allowed but never citable with {{ref-N}}: name each one with a Markdown link to its URL instead, and keep them apart from Memex citations.",
-].join("\n");
 
 const SOURCE_REFERENCE_ID_PATTERN = /^ref-([1-9]\d*)$/;
 const PROMPT_REFERENCE_PREFIX = "{{ref-";
