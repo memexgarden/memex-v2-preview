@@ -173,9 +173,9 @@ export function createBackendServices(options?: {
   const socialContentProviderConfig = resolveSocialContentProviderConfig(
     (key) => getEnv(key),
   );
-  const socialContentProvider = new SocialContentProviderService(
-    socialContentProviderConfig,
-  );
+  const socialContentProvider = new SocialContentProviderService({
+    config: socialContentProviderConfig,
+  });
   const acquireSocialContent = socialContentProvider.acquire.bind(
     socialContentProvider,
   );
@@ -295,10 +295,10 @@ export function createBackendServices(options?: {
     ),
     crypto: new CryptoService(globalThis.crypto),
     backendSentry,
-    xCredentialSetup: new XCredentialSetupService(
-      getEnv("OPENROUTER_KEY_ENCRYPTION_KEY"),
-    ),
-    social: new SocialService(globalThis.fetch.bind(globalThis)),
+    xCredentialSetup: new XCredentialSetupService({
+      encryptionKey: getEnv("OPENROUTER_KEY_ENCRYPTION_KEY"),
+    }),
+    social: new SocialService({ outbound: safeOutboundRequests }),
     images: new ImagesService(globalThis.fetch.bind(globalThis)),
     search: new PostgrestSearchService(
       globalThis.fetch.bind(globalThis),
@@ -338,7 +338,7 @@ export function createBackendServices(options?: {
     linkedIn: wrapLinkedInService({
       acquire: acquireSocialContent,
       config: socialContentProviderConfig,
-      legacy: new LinkedInService(globalThis.fetch.bind(globalThis)),
+      legacy: new LinkedInService({ outbound: safeOutboundRequests }),
     }),
     safeOutboundRequests,
     remoteImages: new RemoteImageService({
@@ -372,7 +372,7 @@ export function createBackendServices(options?: {
     ),
     youtubeTranscripts: createYoutubeTranscriptService(socialContentProvider),
     youtubeChannels: createYoutubeChannelService(socialContentProvider),
-    youtube: new YoutubeService(globalThis.fetch.bind(globalThis)),
+    youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
     xOwnKeys: new XOwnKeysService(),
     twitter: createTwitterService(socialContentProvider),
     facebook: createFacebookService(acquireSocialContent),

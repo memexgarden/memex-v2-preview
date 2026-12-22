@@ -1,11 +1,11 @@
 import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
 import type { InstagramServiceInterface } from "../types";
-import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
 export class InstagramService implements InstagramServiceInterface {
-  private readonly outbound = new SafeOutboundRequestService((input, init) =>
-    fetch(input, init),
-  );
+  constructor(
+    private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
+  ) {}
 
   async fetchContent(_contentUrl: string): Promise<unknown> {
     throw new Error(
@@ -22,7 +22,7 @@ export class InstagramService implements InstagramServiceInterface {
   async fetchRemoteAsset(
     sourceUrl: string,
   ): Promise<{ bytes: Uint8Array; contentType: string }> {
-    return fetchRemoteRasterImage(this.outbound, sourceUrl, {
+    return fetchRemoteRasterImage(this.deps.outbound, sourceUrl, {
       failureMessage: "Failed to fetch Instagram remote asset",
       headers: {
         Accept:

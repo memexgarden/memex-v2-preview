@@ -1,4 +1,4 @@
-import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type {
   FetchRedditPostByUrlResult,
@@ -60,9 +60,9 @@ function sniffRedditVideoMimeType(bytes: Uint8Array): string | null {
 }
 
 export class RedditService implements RedditServiceInterface {
-  private readonly outbound = new SafeOutboundRequestService((input, init) =>
-    fetch(input, init),
-  );
+  constructor(
+    private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
+  ) {}
 
   async fetchRedditPost(_permalink: string): Promise<RedditFetchResponse> {
     throw new Error(SOCIAL_PROVIDER_ADAPTER_REQUIRED_MESSAGE);
@@ -73,7 +73,7 @@ export class RedditService implements RedditServiceInterface {
   }
 
   async fetchRemoteAsset(sourceUrl: string): Promise<RedditRemoteAsset> {
-    const response = await this.outbound.fetchResponse(sourceUrl, {
+    const response = await this.deps.outbound.fetchResponse(sourceUrl, {
       allowedProtocols: ["http:", "https:"],
       headers: {
         "User-Agent":
@@ -113,7 +113,7 @@ export class RedditService implements RedditServiceInterface {
     ]) {
       try {
         const manifestUrl = `${mediaBaseUrl}/${manifestPath}`;
-        const response = await this.outbound.fetchText(manifestUrl, {
+        const response = await this.deps.outbound.fetchText(manifestUrl, {
           allowedProtocols: ["http:", "https:"],
           maxResponseBytes: REDDIT_MANIFEST_MAX_BYTES,
         });

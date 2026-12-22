@@ -1,4 +1,4 @@
-import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import type { SafeOutboundResponse } from "../../core/utils/outbound-request-safety";
 import { LinkedInPublicPostFetchError } from "../types";
 import type {
@@ -19,11 +19,9 @@ const LINKEDIN_PUBLIC_FETCH_HEADERS = {
 };
 
 export class LinkedInService implements LinkedInServiceInterface {
-  private readonly outbound: SafeOutboundRequestService;
-
-  constructor(fetch: typeof globalThis.fetch) {
-    this.outbound = new SafeOutboundRequestService(fetch);
-  }
+  constructor(
+    private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
+  ) {}
 
   async fetchPublicPost(_url: string): Promise<LinkedInPostAcquisition> {
     throw new LinkedInPublicPostFetchError({
@@ -44,7 +42,7 @@ export class LinkedInService implements LinkedInServiceInterface {
   async fetchPublicPostHtml(url: string): Promise<string> {
     let response: SafeOutboundResponse;
     try {
-      response = await this.outbound.fetchText(url, {
+      response = await this.deps.outbound.fetchText(url, {
         allowedProtocols: ["http:", "https:"],
         headers: LINKEDIN_PUBLIC_FETCH_HEADERS,
         maxResponseBytes: LINKEDIN_PUBLIC_FETCH_MAX_BYTES,

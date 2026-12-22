@@ -92,7 +92,7 @@ function unwrapProviderPayload(payload: unknown): unknown {
 }
 
 export class SocialContentProviderService implements SocialContentProviderServiceInterface {
-  constructor(private readonly config: SocialContentProviderConfig) {}
+  constructor(private readonly deps: { config: SocialContentProviderConfig }) {}
 
   fetchVideo: RumbleServiceInterface["fetchVideo"] = async (videoUrl) =>
     toRumbleVideoData(await this.acquire("rumble-video", { url: videoUrl }));
@@ -241,7 +241,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
     options?: SocialContentProviderAcquireOptions,
   ): Effect.Effect<unknown, SocialContentProviderError> {
     return Effect.gen({ self: this }, function* () {
-      if (this.config.source === "memex-garden") {
+      if (this.deps.config.source === "memex-garden") {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "not_configured",
@@ -250,7 +250,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
           }),
         );
       }
-      if (this.config.mode === "disabled" || !this.config.apiKey) {
+      if (this.deps.config.mode === "disabled" || !this.deps.config.apiKey) {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "not_configured",
@@ -258,7 +258,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
           }),
         );
       }
-      if (!this.config.operations.includes(operation)) {
+      if (!this.deps.config.operations.includes(operation)) {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "unsupported_operation",
@@ -272,14 +272,14 @@ export class SocialContentProviderService implements SocialContentProviderServic
           const controller = new AbortController();
           const timeout = setTimeout(
             () => controller.abort(),
-            this.config.requestTimeoutMs,
+            this.deps.config.requestTimeoutMs,
           );
           return { controller, timeout };
         }),
         ({ controller }) =>
           Effect.gen({ self: this }, function* () {
             const response =
-              this.config.mode === "socialcrawl"
+              this.deps.config.mode === "socialcrawl"
                 ? yield* this.fetchSocialCrawl(
                     operation,
                     input,
@@ -332,7 +332,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
               if (error instanceof Error && error.name === "AbortError") {
                 return new SocialContentProviderError({
                   code: "provider_unavailable",
-                  message: `Social-content provider timed out after ${this.config.requestTimeoutMs}ms`,
+                  message: `Social-content provider timed out after ${this.deps.config.requestTimeoutMs}ms`,
                   cause: error,
                 });
               }
@@ -357,7 +357,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
       const url = yield* Effect.try({
         try: () => {
           const route = operationInput(operation, input);
-          const nextUrl = new URL(route.path, `${this.config.baseUrl}/`);
+          const nextUrl = new URL(route.path, `${this.deps.config.baseUrl}/`);
           for (const [key, value] of Object.entries(route.query)) {
             if (value) {
               nextUrl.searchParams.set(key, value);
@@ -370,7 +370,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
       return yield* Effect.tryPromise({
         try: (effectSignal) =>
           fetch(url, {
-            headers: { "x-api-key": this.config.apiKey },
+            headers: { "x-api-key": this.deps.config.apiKey },
             signal: combineSignals(signal, effectSignal),
           }),
         catch: (error) => error,
@@ -385,7 +385,7 @@ export class SocialContentProviderService implements SocialContentProviderServic
     options?: SocialContentProviderAcquireOptions,
   ): Effect.Effect<Response, unknown> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.config.baseUrl) {
+      if (!this.deps.config.baseUrl) {
         return yield* Effect.fail(
           new SocialContentProviderError({
             code: "not_configured",
@@ -396,9 +396,9 @@ export class SocialContentProviderService implements SocialContentProviderServic
       const prepared = yield* Effect.try({
         try: () => {
           const request = memexProviderRequest(operation, input);
-          const requestBaseUrl = this.config.rapidApiHost
-            ? `https://${this.config.rapidApiHost}`
-            : this.config.baseUrl;
+          const requestBaseUrl = this.deps.config.rapidApiHost
+            ? `https://${this.deps.config.rapidApiHost}`
+            : this.deps.config.baseUrl;
           const url = new URL(request.path, `${requestBaseUrl}/`);
           for (const [key, value] of Object.entries(request.query ?? {})) {
             if (value) {
@@ -408,11 +408,11 @@ export class SocialContentProviderService implements SocialContentProviderServic
           const headers: Record<string, string> = {
             "idempotency-key": crypto.randomUUID(),
           };
-          if (this.config.rapidApiHost) {
-            headers["x-rapidapi-key"] = this.config.apiKey;
-            headers["x-rapidapi-host"] = this.config.rapidApiHost;
+          if (this.deps.config.rapidApiHost) {
+            headers["x-rapidapi-key"] = this.deps.config.apiKey;
+            headers["x-rapidapi-host"] = this.deps.config.rapidApiHost;
           } else {
-            headers.authorization = `Bearer ${this.config.apiKey}`;
+            headers.authorization = `Bearer ${this.deps.config.apiKey}`;
           }
           if (request.body) {
             headers["content-type"] = "application/json";

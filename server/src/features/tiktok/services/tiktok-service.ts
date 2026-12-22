@@ -8,7 +8,9 @@ const TIKTOK_SUBTITLE_MAX_BYTES = 5 * 1024 * 1024;
 const TIKTOK_SUBTITLE_TIMEOUT_MS = 15_000;
 
 export class TiktokService implements TiktokServiceInterface {
-  constructor(private readonly outbound: SafeOutboundRequestServiceInterface) {}
+  constructor(
+    private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
+  ) {}
 
   async fetchPostDetail(_videoId: string): Promise<unknown> {
     throw new Error(
@@ -20,13 +22,13 @@ export class TiktokService implements TiktokServiceInterface {
     bytes: Uint8Array;
     contentType: string;
   }> {
-    return fetchRemoteRasterImage(this.outbound, sourceUrl, {
+    return fetchRemoteRasterImage(this.deps.outbound, sourceUrl, {
       failureMessage: "Failed to fetch remote asset",
     });
   }
 
   async fetchSubtitle(subtitleUrl: string): Promise<string> {
-    const { status, body } = await this.outbound.fetchText(subtitleUrl, {
+    const { status, body } = await this.deps.outbound.fetchText(subtitleUrl, {
       allowedProtocols: ["http:", "https:"],
       maxResponseBytes: TIKTOK_SUBTITLE_MAX_BYTES,
       timeoutMs: TIKTOK_SUBTITLE_TIMEOUT_MS,

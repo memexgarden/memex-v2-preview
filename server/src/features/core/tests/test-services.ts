@@ -9,6 +9,7 @@ import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SocialServiceInterface } from "../../social/types";
 import { ImagesService } from "../../images/services/images-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
+import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
 import {
   TestStripeService,
@@ -363,11 +364,15 @@ export function createTestBackendServices(options?: {
       contentEnrichmentFetch: (input, init) => globalThis.fetch(input, init),
     }),
     social: new TestSocialService(),
-    linkedIn: new TestLinkedInService((input, init) =>
-      globalThis.fetch(input, init),
-    ),
+    linkedIn: new TestLinkedInService({
+      outbound: new SafeOutboundRequestService((input, init) =>
+        globalThis.fetch(input, init),
+      ),
+    }),
     images: new ImagesService((input, init) => globalThis.fetch(input, init)),
-    youtube: new YoutubeService((input, init) => globalThis.fetch(input, init)),
+    youtube: new YoutubeService({
+      fetch: (input, init) => globalThis.fetch(input, init),
+    }),
     providerRuntime: new (class extends ProviderRuntimeService {
       async listConnectionsForUser() {
         return [];

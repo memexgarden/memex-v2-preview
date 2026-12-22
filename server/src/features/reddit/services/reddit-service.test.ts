@@ -10,6 +10,7 @@ import {
   parseReddit3RateLimitInfo,
 } from "../utils/reddit-post-mapping";
 import { mapSubredditAboutToEntity } from "../utils/subreddit-mapping";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 import { RedditService } from "./reddit-service";
 
 vi.mock("node:dns/promises", () => ({
@@ -18,6 +19,12 @@ vi.mock("node:dns/promises", () => ({
 
 const shareUrl = "https://www.reddit.com/r/videos/s/abc123";
 const postUrl = "https://www.reddit.com/r/videos/comments/1r46b4r/title/";
+const createService = () =>
+  new RedditService({
+    outbound: new SafeOutboundRequestService((input, init) =>
+      fetch(input, init),
+    ),
+  });
 let requests: Array<{ url: string; redirect?: string }>;
 let responses: Record<string, () => Response>;
 
@@ -294,8 +301,8 @@ it("reads the rate limit headers", () => {
 it("follows a share link to its post", async () => {
   responses[shareUrl] = () => redirected(postUrl);
 
-  expect(await new RedditService().resolveShareUrl(shareUrl)).toBe(postUrl);
-  expect(await new RedditService().resolveShareUrl(postUrl)).toBe(postUrl);
+  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await createService().resolveShareUrl(postUrl)).toBe(postUrl);
   expect(requests).toEqual([{ url: shareUrl, redirect: "follow" }]);
 });
 
@@ -307,23 +314,23 @@ it("reads the redirect header when the followed share link stays a share link", 
       headers: { location: "/r/videos/comments/1r46b4r/title/" },
     });
 
-  expect(await new RedditService().resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
 });
 
 it("reports a share link that does not lead to a post", async () => {
   responses[shareUrl] = () => redirected("https://www.reddit.com/login", 200);
 
-  await expect(new RedditService().resolveShareUrl(shareUrl)).rejects.toThrow(
+  await expect(createService().resolveShareUrl(shareUrl)).rejects.toThrow(
     `Reddit share URL did not resolve to a post URL: ${shareUrl}`,
   );
   responses = {};
-  await expect(new RedditService().resolveShareUrl(shareUrl)).rejects.toThrow(
+  await expect(createService().resolveShareUrl(shareUrl)).rejects.toThrow(
     `Failed to resolve Reddit share URL: refused ${shareUrl}`,
   );
 });
 
 it("takes the audio with the highest bitrate from the video manifests", async () => {
-  const service = new RedditService();
+  const service = createService();
   responses["https://v.redd.it/one/DASHPlaylist.mpd"] = () =>
     new Response(
       "<BaseURL>CMAF_AUDIO_64.mp4</BaseURL><BaseURL>CMAF_AUDIO_128.mp4</BaseURL>",
@@ -355,7 +362,7 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
 });
 
 it("takes the type of a remote asset from its bytes", async () => {
-  const service = new RedditService();
+  const service = createService();
   const url = "https://i.redd.it/file";
   const mp4 = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 1]);
   responses[url] = () => new Response(mp4);

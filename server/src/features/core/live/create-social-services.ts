@@ -23,6 +23,10 @@ import {
   resolveXApiConfig,
 } from "./backend-services-helpers";
 
+function createSocialOutboundRequests(): SafeOutboundRequestService {
+  return new SafeOutboundRequestService((input, init) => fetch(input, init));
+}
+
 export function createYoutubeTranscriptService(
   provider: SocialContentProviderService,
 ): YoutubeTranscriptServiceInterface {
@@ -108,7 +112,7 @@ export function createFacebookService(
       await import("../../facebook/services/facebook-service.js");
     return wrapFacebookService({
       acquire,
-      legacy: new FacebookService(),
+      legacy: new FacebookService({ outbound: createSocialOutboundRequests() }),
     });
   });
   return {
@@ -126,7 +130,9 @@ export function createInstagramService(
       await import("../../instagram/services/instagram-service.js");
     return wrapInstagramService({
       acquire,
-      legacy: new InstagramService(),
+      legacy: new InstagramService({
+        outbound: createSocialOutboundRequests(),
+      }),
     });
   });
   return {
@@ -147,9 +153,7 @@ export function createTiktokService(
       await import("../../tiktok/services/tiktok-service.js");
     return wrapTiktokService({
       acquire,
-      legacy: new TiktokService(
-        new SafeOutboundRequestService((input, init) => fetch(input, init)),
-      ),
+      legacy: new TiktokService({ outbound: createSocialOutboundRequests() }),
     });
   });
   return {
@@ -182,7 +186,7 @@ export function createRedditService({
     return wrapRedditService({
       acquire,
       config,
-      legacy: new RedditService(),
+      legacy: new RedditService({ outbound: createSocialOutboundRequests() }),
       mapReddit3PostToEntity,
       mapSubredditAboutToEntity,
     });
