@@ -170,23 +170,6 @@ const isContentEntityLike = (value: unknown): value is ContentEntity => {
   );
 };
 
-const getJoinedContentId = (value: unknown): string | undefined => {
-  if (!value) return undefined;
-  if (Array.isArray(value)) {
-    const first = value[0];
-    if (first && typeof first === "object" && "content_id" in first) {
-      const contentId = (first as { content_id?: unknown }).content_id;
-      return typeof contentId === "string" ? contentId : undefined;
-    }
-    return undefined;
-  }
-  if (typeof value === "object" && "content_id" in value) {
-    const contentId = (value as { content_id?: unknown }).content_id;
-    return typeof contentId === "string" ? contentId : undefined;
-  }
-  return undefined;
-};
-
 const getJoinedContentEntityLookupRow = (
   value: UserLibraryContentLookupRow["content_entities"],
 ): JoinedContentEntityLookupRow | undefined => {

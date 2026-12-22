@@ -43,11 +43,6 @@ export interface DeletePageForUserResult {
   deletedPageContentIds: string[];
 }
 
-interface UserLibraryReferenceRow {
-  source_library_id: string;
-  target_library_id: string;
-}
-
 export class PageInteractionsStorage {
   constructor(
     private readonly deps: CommonStorageModuleDeps,
