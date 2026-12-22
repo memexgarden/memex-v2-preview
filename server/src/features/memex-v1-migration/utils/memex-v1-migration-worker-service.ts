@@ -1,23 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { invokeDirectFunction } from "../../cloud-functions/utils/direct-invoke";
-import { isRegisteredUnaryFunctionName } from "../../cloud-functions/utils/registry";
-import { createAdminDatabaseClient } from "../../core/database/admin-database-client";
-import type { BackendDatabaseClient } from "../../core/database/database";
 import { runBoundaryEffect } from "../../core/handlers/handler-effect";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { BackendContext } from "../../core/handlers/wrapper-types";
-import { createBackendServices } from "../../core/live/backend-services";
-import { createObjectStorageService } from "../../core/live/object-storage";
-import { createConfiguredBackendStorage as createBackendStorage } from "../../core/live/setup-storage";
-import { createBackendWorkflows } from "../../core/live/workflows";
-import { getEnv } from "../../core/utils/env";
-import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";
-import type { BackendSentryServiceInterface } from "../../error-handling/types";
-import { MemexV1MigrationProgressStorage } from "../storage/memex-v1-migration-progress-storage";
 import { persistAnnotations } from "./annotation-import";
 import { stageContentRequests } from "./content-import";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
-import { createDatabaseWriteLimitedFetch } from "./database-write-limited-fetch";
 import {
   type MemexV1FailedContentRetryOptions,
   type MemexV1FailedContentRetryResult,
@@ -66,12 +51,6 @@ import {
   runRepresentativeContentSample,
 } from "./representative-content-sample";
 import {
-  createFirebaseIdToken,
-  createServiceAccountAccessToken,
-  MemexV1FirestoreSource,
-  parseMemexV1ServiceAccount,
-} from "./source";
-import {
   type MemexV1StoredPdfMigrationOptions,
   type MemexV1StoredPdfMigrationResult,
   migrateStoredPdfContent,
@@ -91,76 +70,9 @@ function retryDelayMilliseconds(failureCount: number): number {
 export class MemexV1MigrationWorkerService {
   private readonly context: MigrationWorkerContext;
 
-  constructor(options: {
-    db?: BackendDatabaseClient;
-    pdfSourceStorageBucket: string;
-    serviceAccountJson: string;
-    v1FirebaseApiKey?: string;
-    v1PdfStorageWorkerUrl?: string;
-    backendSentry?: BackendSentryServiceInterface;
-  }) {
-    const databaseWriteLimitedFetch = createDatabaseWriteLimitedFetch();
-    const db =
-      options.db ??
-      createAdminDatabaseClient({ fetch: databaseWriteLimitedFetch });
-    const serviceAccount = parseMemexV1ServiceAccount(
-      options.serviceAccountJson,
-    );
-    const source = new MemexV1FirestoreSource({
-      projectId: MEMEX_V1_FIREBASE_PROJECT_ID,
-      getAccessToken: () => createServiceAccountAccessToken(serviceAccount),
-      getFirebaseIdToken: (legacyFirebaseUid) =>
-        createFirebaseIdToken({
-          serviceAccount,
-          apiKey: options.v1FirebaseApiKey ?? getEnv("V1_FIREBASE_API_KEY"),
-          legacyFirebaseUid,
-        }),
-      pdfStorageWorkerUrl:
-        options.v1PdfStorageWorkerUrl ?? getEnv("V1_PDF_STORAGE_WORKER_URL"),
-    });
-    const getServerTimestamp = () => Date.now();
-    const services = createBackendServices({
-      db,
-      memexV1Source: source,
-    });
-    const storage = createBackendStorage({
-      initDb: () => {
-        throw new Error(
-          "Direct database access is no longer supported. Use the database client instead.",
-        );
-      },
-      db,
-      objectStorage: createObjectStorageService(),
-      getServerTimestamp,
-    });
-    const backendContext: BackendContext = {
-      db,
-      services,
-      storage,
-      getServerTimestamp,
-      ...createBackendWorkflows({
-        pdfSourceStorageBucket: options.pdfSourceStorageBucket,
-        db,
-        storage,
-        services,
-        getServerTimestamp,
-      }),
-    };
-    const backendSentry =
-      options.backendSentry ??
-      new BackendSentryService({
-        dsn: getEnv("SENTRY_DSN"),
-        isEnabled: () =>
-          Boolean(getEnv("SENTRY_DSN")) && process.env.NODE_ENV !== "test",
-        getEnvironment: () => process.env.NODE_ENV || "production",
-      });
+  constructor(deps: Omit<MigrationWorkerContext, "progress" | "lease">) {
     this.context = {
-      db,
-      source,
-      progressStorage: new MemexV1MigrationProgressStorage({ db }),
-      backendContext,
-      backendSentry,
-      createFunctionDeps: (userId) => this.createFunctionDeps(userId),
+      ...deps,
       progress: {
         completedContent: new Map(),
         completedAnnotations: new Set(),
@@ -170,53 +82,6 @@ export class MemexV1MigrationWorkerService {
       },
       lease: { active: null, error: null },
     };
-  }
-
-  private createFunctionDeps(userId: string): FunctionHandlerDeps {
-    const request = new Request(
-      "https://migration-worker.internal/save-content-entity",
-    );
-    const buildDeps = (resolvedUserId: string | null): FunctionHandlerDeps => {
-      const deps: FunctionHandlerDeps = {
-        ...this.context.backendContext,
-        request,
-        userId: resolvedUserId,
-        isServiceRequest: true,
-        getApiUrl: () => getEnv("MEMEX_API_URL"),
-        backgroundTaskTracker: {
-          track: ({ functionName, promise, contextLabel, payload }) => {
-            void promise.catch((error: unknown) => {
-              this.context.backendContext.services.logger.error(
-                "[user-data-migration-worker] background task failed",
-                { functionName, contextLabel, error },
-              );
-              this.context.backendSentry.captureException(error, {
-                context: "memex-v1-migration.background-task",
-                extras: {
-                  functionName,
-                  contextLabel,
-                  destinationUserId: resolvedUserId,
-                  ...payload,
-                },
-              });
-            });
-          },
-        },
-      };
-      deps.invokeRegisteredFunction = async (name, input, invokeOptions) => {
-        if (!isRegisteredUnaryFunctionName(name)) {
-          throw new Error(`Function "${name}" is not registered`);
-        }
-        return invokeDirectFunction(
-          name,
-          input as never,
-          buildDeps(invokeOptions?.userId ?? resolvedUserId),
-        );
-      };
-      return deps;
-    };
-
-    return buildDeps(userId);
   }
 
   async retryFailedContentItems(

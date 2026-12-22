@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { MemexV1MigrationWorkerService } from "./memex-v1-migration-worker-service";
+import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import {
   createTestMigration,
   PDF_CONTENT_ID,
@@ -18,7 +18,7 @@ const VIDEO_FAILURE =
 
 function createWorker(run?: Parameters<typeof createTestMigration>[0]) {
   const { workerOptions, ...migration } = createTestMigration(run);
-  const worker = new MemexV1MigrationWorkerService(workerOptions);
+  const worker = createMemexV1MigrationWorker(workerOptions);
   return { ...migration, worker };
 }
 

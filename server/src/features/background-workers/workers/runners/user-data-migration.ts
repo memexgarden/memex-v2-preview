@@ -38,12 +38,12 @@ function createLogicEffect() {
     // Both modules load the save pipeline. A cold worker must accept the
     // wake request before that work consumes the caller's timeout.
     const [
-      { MemexV1MigrationWorkerService },
+      { createMemexV1MigrationWorker },
       { getRequiredEnv, pdfSourceStorageBucket },
     ] = yield* Effect.tryPromise({
       try: () =>
         Promise.all([
-          import("../../../memex-v1-migration/utils/memex-v1-migration-worker-service.js"),
+          import("../../../core/live/create-memex-v1-migration-worker.js"),
           import("../dependencies.js"),
         ]),
       catch: (error) => error,
@@ -52,7 +52,7 @@ function createLogicEffect() {
       try: () => {
         getRequiredEnv("MEMEX_API_URL");
         getRequiredEnv("MEMEX_SERVICE_ROLE_KEY");
-        return new MemexV1MigrationWorkerService({
+        return createMemexV1MigrationWorker({
           pdfSourceStorageBucket,
           serviceAccountJson: getRequiredEnv(
             "V1_FIREBASE_SERVICE_ACCOUNT_JSON",

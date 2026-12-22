@@ -3,7 +3,7 @@ import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
 import { projectMemexV1Snapshot } from "./projection";
 import { MemexV1FirestoreSource } from "./source";
 import type { TestMigrationBackend } from "./test-migration-backend";
-import { MemexV1MigrationWorkerService } from "./memex-v1-migration-worker-service";
+import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import {
   createTestMigration,
   finishContentQueue,
@@ -23,7 +23,7 @@ const COMPLETED = { status: "completed", stage: "completed" };
 
 function createWorker(run?: Parameters<typeof createTestMigration>[0]) {
   const { workerOptions, ...migration } = createTestMigration(run);
-  const worker = new MemexV1MigrationWorkerService(workerOptions);
+  const worker = createMemexV1MigrationWorker(workerOptions);
   return { ...migration, worker };
 }
 
