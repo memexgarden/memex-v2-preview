@@ -189,7 +189,7 @@ export const buildChildNavigationStateForContentScript = (
     canGoBack: message.canGoBack || deps.main.dashboardReturnState != null,
   };
 };
-export const injectMobileContentScriptIntoChildWebView = (
+const injectMobileContentScriptIntoChildWebView = (
   deps: Pick<
     WelcomeScreenContext,
     | "services"

@@ -11,7 +11,7 @@ const MOBILE_SHARE_WINDOW_KEY = "__MEMEX_MOBILE_PENDING_SHARE__";
 const WEB_UI_THEME_STORAGE_KEY = "memex-ext-ui-theme";
 const WEB_UI_THEME_FALLBACK_STORAGE_KEY = "ui-theme";
 
-export const MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY =
+const MOBILE_ACTION_SIDEBAR_VISIBILITY_STORAGE_KEY =
   "memex-mobile-action-sidebar-visible-v1";
 
 export interface WelcomeAsyncStorage {

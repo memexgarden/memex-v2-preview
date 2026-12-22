@@ -1,7 +1,4 @@
 import type { MobileBrowserNavigationStateMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentEntityUrl } from "~/utils/page-interactions";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
 
 export type MobileDashboardReturnState = {
   dashboardUrl: string;
@@ -78,7 +75,7 @@ export function isMobileDashboardUrl(params: {
   );
 }
 
-export function isMobileViewerUrl(params: {
+function isMobileViewerUrl(params: {
   url: string;
   dashboardUrl: string;
 }): boolean {
@@ -95,7 +92,7 @@ export function isMobileViewerUrl(params: {
   );
 }
 
-export function isMobileDashboardViewerUrl(params: {
+function isMobileDashboardViewerUrl(params: {
   url: string;
   dashboardUrl: string;
 }): boolean {
@@ -113,7 +110,7 @@ export function isMobileDashboardViewerUrl(params: {
   );
 }
 
-export function isMobileViewerDestinationUrl(params: {
+function isMobileViewerDestinationUrl(params: {
   url: string;
   dashboardUrl: string;
 }): boolean {
@@ -161,42 +158,6 @@ export function resolveMobileViewerDestinationUrl(params: {
   }
 
   return parsedUrl.toString();
-}
-
-export function getMobileViewerUrlForContentEntity(params: {
-  entity: ContentEntity;
-  dashboardUrl: string;
-  runtimeConfig: ImageUrlRuntimeConfig;
-}): string | null {
-  const sourceUrl = getContentEntityUrl(params.entity, params.runtimeConfig);
-  if (!sourceUrl) {
-    return null;
-  }
-
-  if (params.entity.type === "youtube") {
-    return sourceUrl;
-  }
-
-  const parsedDashboardUrl = getParsedUrl(params.dashboardUrl);
-  if (!parsedDashboardUrl) {
-    return null;
-  }
-
-  const viewerUrl = new URL(
-    params.entity.type === "pdf" ? "/viewer" : "/dashboard",
-    parsedDashboardUrl.origin,
-  );
-
-  for (const [key, value] of parsedDashboardUrl.searchParams) {
-    viewerUrl.searchParams.append(key, value);
-  }
-  viewerUrl.searchParams.set("contentId", params.entity.id);
-
-  if (params.entity.type !== "pdf") {
-    viewerUrl.searchParams.set("mobileViewer", "1");
-  }
-
-  return viewerUrl.toString();
 }
 
 export function createMobileDashboardReturnState(params: {

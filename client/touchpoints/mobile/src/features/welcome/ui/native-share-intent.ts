@@ -359,7 +359,7 @@ const handleNativeShareIntentChange = (
     deps.share.shareIntentRequest.cancel();
   };
 };
-export const openDashboardForForwardedShareFiles = (
+const openDashboardForForwardedShareFiles = (
   deps: Pick<
     WelcomeScreenContext,
     "services" | "getState" | "setState" | "child" | "main"
@@ -379,7 +379,7 @@ export const openDashboardForForwardedShareFiles = (
   deps.main.latestMainNavigationState = null;
   openDashboardInMainWebView(deps);
 };
-export const openSharedUrlImmediately = (
+const openSharedUrlImmediately = (
   deps: Pick<
     WelcomeScreenContext,
     | "services"

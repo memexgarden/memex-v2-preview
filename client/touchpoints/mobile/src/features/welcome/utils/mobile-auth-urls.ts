@@ -1,7 +1,6 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import {
   buildMobileWebViewUrl,
-  rewriteMobileOAuthAuthorizeUrl,
   type SupportedMobileOAuthProvider,
 } from "../ui/mobile-webview-bridge";
 import { resolveInitialMobileWebViewUrl } from "./auth-callback-routing";
@@ -9,23 +8,10 @@ import type { MobilePlatform } from "../services/native-runtime-service";
 import { getJwtIssuer } from "~/utils/jwt";
 import { nativeAuthIssuerMatchesBackend } from "~/utils/backend-origin";
 
-export const MOBILE_APP_OAUTH_CALLBACK_URL = "memex://auth/callback";
-
 export const shouldUseEmbeddedOAuthOverlay = (
   provider: SupportedMobileOAuthProvider,
   platform: MobilePlatform,
 ): boolean => platform === "android" && provider !== "google";
-
-export const rewriteInterceptedOAuthAuthorizeUrl = (params: {
-  authorizeUrl: string;
-  callbackUrl: string;
-  platform: MobilePlatform;
-}): string =>
-  rewriteMobileOAuthAuthorizeUrl({
-    authorizeUrl: params.authorizeUrl,
-    callbackUrl: params.callbackUrl,
-    platform: params.platform,
-  });
 
 export const doesAuthSessionMatchApiUrl = (
   session: AuthSessionPayload | null,

@@ -2,8 +2,6 @@ import { buildMobileSavedUrlSignalScript } from "./web-view-injected-scripts";
 
 export const MOBILE_CONTENT_SCRIPT_RETRY_INTERVAL_MS = 5_000;
 
-export const MOBILE_CONTENT_SCRIPT_INJECTION_STALL_MS = 10_000;
-
 export const MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS = 15_000;
 
 /**

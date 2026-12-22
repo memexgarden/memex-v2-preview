@@ -3,24 +3,6 @@ import { MOBILE_SIDEBAR_PAGE_PATH } from "@app/common/features/mobile-browser/pa
 import type { MobilePlatform } from "../services/native-runtime-service";
 import type { FailedPageOpenTarget } from "./web-view-state-types";
 
-export const getUrlOrigin = (url: string): string | null => {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-};
-
-export const getResponseHeaders = (
-  headers: Headers,
-): Record<string, string> => {
-  const result: Record<string, string> = {};
-  headers.forEach((value, key) => {
-    result[key] = value;
-  });
-  return result;
-};
-
 export const getFirstParamValue = (
   value: string | string[] | undefined,
 ): string | undefined => {
@@ -32,7 +14,7 @@ export const getFirstParamValue = (
 
 export const isHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);
 
-export const getHostnameFromUrl = (url: string): string | null => {
+const getHostnameFromUrl = (url: string): string | null => {
   try {
     return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
   } catch {
@@ -40,10 +22,8 @@ export const getHostnameFromUrl = (url: string): string | null => {
   }
 };
 
-export const isHostnameMatchingDomain = (
-  hostname: string,
-  domain: string,
-): boolean => hostname === domain || hostname.endsWith(`.${domain}`);
+const isHostnameMatchingDomain = (hostname: string, domain: string): boolean =>
+  hostname === domain || hostname.endsWith(`.${domain}`);
 
 export const isXTwitterUrl = (url: string | null | undefined): boolean => {
   if (!url) {

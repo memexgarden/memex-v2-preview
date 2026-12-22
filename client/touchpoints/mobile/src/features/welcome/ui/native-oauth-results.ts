@@ -25,7 +25,7 @@ export const dispatchOAuthResult = (
     ),
   );
 };
-export const closeOAuthOverlay = (
+const closeOAuthOverlay = (
   deps: Pick<
     WelcomeScreenContext,
     "services" | "getInputs" | "getState" | "setState" | "oauth"

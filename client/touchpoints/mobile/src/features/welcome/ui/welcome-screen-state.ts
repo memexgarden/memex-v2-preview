@@ -81,7 +81,7 @@ export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
 
 type SavePageLoadingState = "saving" | "saved";
 
-export type MobileImageFullscreenState = Pick<
+type MobileImageFullscreenState = Pick<
   MobileImageFullscreenRequestMessage,
   "url" | "altText"
 >;

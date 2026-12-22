@@ -57,8 +57,6 @@ import {
   cancelChildWebViewMountFrame,
   getFailedPageUrl,
 } from "./child-web-view-page";
-// A test imports this type from here.
-export type { WelcomeScreenLogicDependencies } from "./welcome-screen-state";
 
 export class WelcomeScreenLogic extends Logic<
   WelcomeScreenLogicDeps & { initialInputs: WelcomeScreenLogicProps },

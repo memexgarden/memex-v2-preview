@@ -54,6 +54,6 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
   }
 }
 
-export function normalizeSharedFilePath(path: string): string {
+function normalizeSharedFilePath(path: string): string {
   return /^[a-z]+:\/\//i.test(path) ? path : `file://${path}`;
 }

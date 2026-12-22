@@ -118,7 +118,7 @@ export const resumeNativeOAuth = async (
     });
   }
 };
-export const handleOAuthOverlayCallback = (
+const handleOAuthOverlayCallback = (
   deps: Pick<
     WelcomeScreenContext,
     | "services"
@@ -177,7 +177,7 @@ export const handleOAuthOverlayCallback = (
   deps.oauth.nativeSignInInFlight = false;
   navigateWebViewToOAuthCompletion(deps, callbackUrl);
 };
-export const handlePendingExternalOAuthCallback = (
+const handlePendingExternalOAuthCallback = (
   deps: Pick<
     WelcomeScreenContext,
     "services" | "globalLogic" | "getInputs" | "getSignal" | "oauth"
@@ -214,7 +214,7 @@ export const handlePendingExternalOAuthCallback = (
   navigateWebViewToOAuthCompletion(deps, callbackUrl);
   return true;
 };
-export const handleIncomingOAuthCallbackUrl = (
+const handleIncomingOAuthCallbackUrl = (
   deps: Pick<
     WelcomeScreenContext,
     | "services"

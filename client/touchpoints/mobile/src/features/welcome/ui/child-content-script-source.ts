@@ -216,7 +216,7 @@ export const refreshChildContentScriptSourceIfMissing = (
   }
   refreshMobileContentScriptForChildUrl(deps, childUrl);
 };
-export const refreshMobileContentScriptForChildUrl = (
+const refreshMobileContentScriptForChildUrl = (
   deps: Pick<
     WelcomeScreenContext,
     | "services"

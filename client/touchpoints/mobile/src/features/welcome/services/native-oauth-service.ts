@@ -12,7 +12,7 @@ import type { NativeOAuthProvider, NativeOAuthServiceInterface } from "./types";
 type GoogleSigninApi =
   (typeof import("@react-native-google-signin/google-signin"))["GoogleSignin"];
 
-export type NativeOAuthPlatform = "ios" | "android";
+type NativeOAuthPlatform = "ios" | "android";
 
 export interface NativeOAuthServiceDependencies {
   platform: NativeOAuthPlatform;

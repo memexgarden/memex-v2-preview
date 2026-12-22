@@ -1,7 +1,3 @@
-import type {
-  MobileContentScriptRpcEventMessage,
-  MobileContentScriptRpcRequestMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import type { SupportedMobileOAuthProvider } from "../ui/mobile-webview-bridge";
 import type { MobileSaveUrlChildWebViewState } from "../ui/mobile-save-url-state";
 
@@ -44,12 +40,6 @@ export type ChildContentScriptInjectionAttempt = {
   firstAttemptAt: number;
   lastAttemptAt: number;
   reportedStalled: boolean;
-};
-
-export type PendingBridgeMessage = {
-  target: MobileBrowserWebViewSurface;
-  message:
-    MobileContentScriptRpcRequestMessage | MobileContentScriptRpcEventMessage;
 };
 
 export type FailedPageOpenTarget = {

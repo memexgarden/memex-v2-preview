@@ -2,7 +2,7 @@ import type { MobileBrowserNavigationStateMessage } from "@app/common/features/m
 import { getInstagramKindFromUrl } from "@app/common/utils/url-utils/instagram-url";
 import { isTikTokVideoUrl } from "@app/common/utils/url-utils/tiktok-url";
 
-export const SAVE_CONTENT_INSUFFICIENT_CREDITS_ERROR_CODE =
+const SAVE_CONTENT_INSUFFICIENT_CREDITS_ERROR_CODE =
   "SAVE_CONTENT_INSUFFICIENT_CREDITS";
 
 export type MobileSaveUrlRequestSource = "child-runtime" | "native-share";
@@ -49,7 +49,7 @@ function isTikTokHostname(hostname: string): boolean {
   return hostname === "tiktok.com" || hostname.endsWith(".tiktok.com");
 }
 
-export function isRedditShareUrl(url: string): boolean {
+function isRedditShareUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     return (
@@ -61,7 +61,7 @@ export function isRedditShareUrl(url: string): boolean {
   }
 }
 
-export function isRedditPostUrl(url: string): boolean {
+function isRedditPostUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     return (
@@ -88,24 +88,7 @@ export function shouldSkipMobileSharePageTools(url: string): boolean {
   }
 }
 
-export const createSavingChildWebViewState = (
-  url: string,
-): MobileSaveUrlChildWebViewState => ({
-  url,
-  openedUrl: url,
-  saveRequestUrl: url,
-  saveRequestSource: "native-share",
-  openedWithoutDashboard: true,
-  openedAt: Date.now(),
-  reloadKey: 0,
-  internalNavigationRecoveryCount: 0,
-  navigationState: null,
-  error: null,
-  isLoading: true,
-  isRuntimeReady: false,
-});
-
-export const createOpenedChildWebViewState = (
+const createOpenedChildWebViewState = (
   url: string,
 ): MobileSaveUrlChildWebViewState => ({
   url,
@@ -120,7 +103,7 @@ export const createOpenedChildWebViewState = (
   isRuntimeReady: false,
 });
 
-export const createResolvingChildWebViewState = (
+const createResolvingChildWebViewState = (
   url: string,
 ): MobileSaveUrlChildWebViewState => ({
   ...createOpenedChildWebViewState(url),

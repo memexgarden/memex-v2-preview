@@ -1,10 +1,3 @@
-export const MOBILE_PENDING_SHARE_STORAGE_KEY =
-  "memex-mobile-pending-share-url";
-
-export const MOBILE_SHARE_EVENT_NAME = "memex-mobile-share";
-
-export const MOBILE_SHARE_WINDOW_KEY = "__MEMEX_MOBILE_PENDING_SHARE__";
-
 export type MobileSharedPayloadItem =
   | {
       kind: "url";

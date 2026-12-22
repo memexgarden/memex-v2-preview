@@ -34,28 +34,14 @@ import {
   parseMobileBrowserBridgeMessage,
   parseMobilePageBridgeMessage,
   type MobileBrowserBridgeMessage,
-  type MobileImageFullscreenRequestMessage,
   type MobilePageBridgeMessage,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
 import {
   parseMobileSelectInstanceBridgeRequest,
   type MobileSelectInstanceBridgeRequest,
 } from "@app/common/features/self-hosting/mobile-instance-bridge";
-import { normalizeLocalUrlForPlatform } from "./mobile-web-app-url";
 
-export type {
-  MobileOAuthBridgeRequest,
-  MobileAuthStateSyncBridgeRequest,
-  MobileAuthRequiredBridgeRequest,
-  MobileAuthSessionSyncBridgeRequest,
-  SupportedMobileOAuthProvider,
-  MobileUpgradeBridgeRequest,
-  MobileRestorePurchaseBridgeRequest,
-  MobileOnboardingCompleteBridgeRequest,
-  MobileShareBridgeRequest,
-  MobileImageFullscreenRequestMessage,
-  MobileSelectInstanceBridgeRequest,
-};
+export type { SupportedMobileOAuthProvider };
 
 /** Posted once by each new document of the child web view, at its start. */
 export const MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE =
@@ -170,33 +156,6 @@ export function getSupportedMobileOAuthProviderForUrl(
   }
 
   return null;
-}
-
-export function rewriteMobileOAuthAuthorizeUrl(params: {
-  authorizeUrl: string;
-  callbackUrl: string;
-  platform?: "ios" | "android";
-}): string {
-  try {
-    const normalizedAuthorizeUrl = params.platform
-      ? normalizeLocalUrlForPlatform({
-          url: params.authorizeUrl,
-          platform: params.platform,
-        })
-      : params.authorizeUrl;
-    const parsed = new URL(normalizedAuthorizeUrl);
-
-    if (!parsed.pathname.includes("/api/v1/auth/authorize")) {
-      return normalizedAuthorizeUrl;
-    }
-
-    parsed.searchParams.set("redirect_to", params.callbackUrl);
-    parsed.searchParams.set("skip_http_redirect", "true");
-
-    return parsed.toString();
-  } catch {
-    return params.authorizeUrl;
-  }
 }
 
 export function buildMobileWebViewUrl(

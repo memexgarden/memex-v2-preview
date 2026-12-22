@@ -46,7 +46,7 @@ export type MobileWebAppPathname =
   | "/mobile-saved-page/"
   | "/mobile-sidebar/";
 
-export function normalizeLocalDashboardHost(params: {
+function normalizeLocalDashboardHost(params: {
   host?: string;
   platform: "ios" | "android";
 }): string {

@@ -132,7 +132,7 @@ export const completeAuthWebViewSignIn = (
     deps.auth.lastCompletedAuthWebViewSessionKey = sessionKey;
   }
 };
-export const hasRecentlyAcceptedAuthSession = (
+const hasRecentlyAcceptedAuthSession = (
   deps: Pick<WelcomeScreenContext, "auth">,
 ) => {
   return (
@@ -141,7 +141,7 @@ export const hasRecentlyAcceptedAuthSession = (
       POST_AUTH_SESSION_SETTLE_MS
   );
 };
-export const shouldKeepNativeSessionDuringAuthSettle = (
+const shouldKeepNativeSessionDuringAuthSettle = (
   deps: Pick<WelcomeScreenContext, "globalLogic" | "auth">,
 ) => {
   return (
@@ -150,7 +150,7 @@ export const shouldKeepNativeSessionDuringAuthSettle = (
       deps.globalLogic.plugins.auth.state.currentUserId != null)
   );
 };
-export const shouldSuppressAuthPromptForNativeSession = (
+const shouldSuppressAuthPromptForNativeSession = (
   deps: Pick<WelcomeScreenContext, "globalLogic" | "auth">,
   reason?: string,
 ) => {

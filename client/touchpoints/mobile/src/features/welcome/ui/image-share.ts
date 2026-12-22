@@ -63,7 +63,7 @@ export async function completeSharedImageUrl(
     share,
   );
 }
-export const saveSharedImageUrlForDashboard = async (
+const saveSharedImageUrlForDashboard = async (
   deps: Pick<WelcomeScreenContext, "services" | "globalLogic" | "share">,
   url: string,
   placeholderId: string,

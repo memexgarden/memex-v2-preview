@@ -1,11 +1,7 @@
 import type { HostEnvironment } from "@/features/ui-environment/host-environment";
 import { MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE } from "../ui/mobile-webview-bridge";
 
-export const MOBILE_SAVED_URL_EVENT_NAME = "memex-mobile-saved-url";
-
-export const WEB_UI_THEME_STORAGE_KEY = "memex-ext-ui-theme";
-
-export const WEB_UI_THEME_FALLBACK_STORAGE_KEY = "ui-theme";
+const MOBILE_SAVED_URL_EVENT_NAME = "memex-mobile-saved-url";
 
 export const buildMobileSavedUrlSignalScript = (savedUrl: string): string => `
     globalThis.__memexMobileSavedUrl = ${JSON.stringify(savedUrl)};
@@ -14,9 +10,9 @@ export const buildMobileSavedUrlSignalScript = (savedUrl: string): string => `
     }));
 `;
 
-export const MOBILE_WEBVIEW_LOADING_OVERLAY_ID = "memex-mobile-webview-loading";
+const MOBILE_WEBVIEW_LOADING_OVERLAY_ID = "memex-mobile-webview-loading";
 
-export const buildMobileWebViewLoadingOverlayScript = (params: {
+const buildMobileWebViewLoadingOverlayScript = (params: {
   backgroundColor: string;
 }): string => `
 (() => {
@@ -85,7 +81,7 @@ true;`;
  * script, and the runtime removed itself on `pagehide`. It announces itself
  * again under a new id, so the app injects the runtime again.
  */
-export const buildMobileWebViewDocumentStartedScript = (): string => `
+const buildMobileWebViewDocumentStartedScript = (): string => `
 (() => {
   if (globalThis.__memexMobileDocumentStarted === true) {
     return;
@@ -115,7 +111,7 @@ export const buildMobileWebViewDocumentStartedScript = (): string => `
  * The page helper's config in the website view. The website can read it, so
  * it never holds a session, key or backend address.
  */
-export const buildSidebarRuntimeVersionConfigScript = (
+const buildSidebarRuntimeVersionConfigScript = (
   runtimeVersion: string | undefined,
   forceInitialSidebarOpen?: boolean,
   savedUrl?: string,
