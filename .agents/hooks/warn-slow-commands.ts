@@ -78,7 +78,7 @@ export function slowCommandMessage({
 
   const took = `${shortCommand(command)} took ${formatDuration(durationMs)}.`;
   const checks =
-    'The "Checks" section of .agents/core/testing/AGENTS.md gives the fast checks to run while you work.';
+    'The "When to run which tests" section of docs/agents/testing.md gives the fast checks to run while you work.';
   if (durationMs > VERY_SLOW_MS) {
     return [
       took,
