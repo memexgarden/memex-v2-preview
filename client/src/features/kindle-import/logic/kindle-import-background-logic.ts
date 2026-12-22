@@ -7,7 +7,6 @@ import {
   isFeatureFlagEnabled,
   KINDLE_IMPORT_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
-import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "@/features/kindle-import/messages";
 import type { EnrichKindleClippingsBooksOutput } from "@app/common/features/kindle-clippings/types";
 import type { LocalStorageStorageInterface } from "@/features/local-storage/storage/types";
 import type {
@@ -21,7 +20,6 @@ import type { BackgroundModuleDeps } from "@/background-worker/common";
 import type {
   KindleImportBrowserServiceInterface,
   KindleImportHttpServiceInterface,
-  RuntimeMessageListener,
 } from "../services/types";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
 import {
@@ -35,7 +33,15 @@ import {
   fetchLegacyDirectPayload,
 } from "../utils/kindle-payload-fetch";
 import { saveKindlePayload } from "../utils/kindle-payload-save";
+import {
+  createCommandBridgeMessageListener,
+  createSyncPopupMessageListener,
+} from "../utils/kindle-runtime-message-listeners";
 import { filterPayloadForDelta } from "../utils/kindle-sync-delta";
+import {
+  DEFAULT_SYNCS_PER_DAY,
+  normalizeSyncsPerDay,
+} from "../utils/kindle-sync-schedule";
 
 export interface Deps extends BackgroundModuleDeps {
   alarmStorage: Pick<LocalStorageStorageInterface, "getItem" | "setItem">;
@@ -48,20 +54,8 @@ export interface Deps extends BackgroundModuleDeps {
 
 const KINDLE_ALARM_NAME = "memex-kindle-import-sync";
 const KINDLE_ALARM_ENABLED_LOCAL_KEY = "memex-kindle-import-sync-enabled";
-const KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE = "START_KINDLE_IMPORT_LOGIN";
-const KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE = "FORCE_KINDLE_IMPORT_SYNC";
-const KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE =
-  "MEMEX_KINDLE_IMPORT_PERIOD_SELECTED";
-const DEFAULT_SYNCS_PER_DAY = 4;
 const MIN_ALARM_PERIOD_MINUTES = 60;
 const MAX_SYNC_ATTEMPTS = 4;
-
-function normalizeSyncsPerDay(value: number | undefined): number {
-  if (value == null || !Number.isFinite(value)) {
-    return DEFAULT_SYNCS_PER_DAY;
-  }
-  return Math.max(1, Math.min(24, Math.round(value)));
-}
 
 export class KindleImportBackgroundLogic extends LogicWithRPC<
   Deps,
@@ -380,113 +374,23 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   }
 
   private setupRuntimeMessageListeners(): void {
-    const backgroundListener1: RuntimeMessageListener = (
-      message,
-      sender,
-      sendResponse,
-    ) => {
-      if (message?.type === KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE) {
-        const willRespond = this.deps.browserService.readWindowIsPopup({
-          windowId: sender.tab?.windowId,
-          onResult: (isPopup) => sendResponse({ isPopup }),
-        });
-        if (!willRespond) {
-          sendResponse({ isPopup: false });
-        }
-        return willRespond;
-      }
-
-      if (message?.type !== KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE) {
-        return false;
-      }
-
-      void this.updateSettings({
-        enabled: true,
-        resume: true,
-        syncsPerDay:
-          typeof message.syncsPerDay === "number"
-            ? message.syncsPerDay
-            : DEFAULT_SYNCS_PER_DAY,
-      })
-        .then(() => sendResponse({ status: "success" }))
-        .catch((error) =>
-          sendResponse({
-            status: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : "Failed to save Kindle sync period",
-          }),
-        );
-      return true;
-    };
     this.registerCleanup(
-      this.deps.browserService.onRuntimeMessage(backgroundListener1),
+      this.deps.browserService.onRuntimeMessage(
+        createSyncPopupMessageListener({
+          browserService: this.deps.browserService,
+          updateSettings: (input) => this.updateSettings(input),
+        }),
+      ),
     );
-
-    // Commands from a Memex web app page, relayed by the content script.
-    const backgroundListener2: RuntimeMessageListener = (
-      message,
-      sender,
-      sendResponse,
-    ) => {
-      if (
-        message?.type !== KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE &&
-        message?.type !== KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE
-      ) {
-        return false;
-      }
-      if (!this.deps.isCommandBridgeSender(sender)) {
-        sendResponse({
-          status: "error",
-          message: "Sender is not a configured Memex instance",
-        });
-        return false;
-      }
-      if (message.type === KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE) {
-        void this.manualSync({
-          marketplaceDomain:
-            typeof message.marketplaceDomain === "string"
-              ? message.marketplaceDomain
-              : undefined,
-        })
-          .then(() => sendResponse({ status: "success" }))
-          .catch((error) =>
-            sendResponse({
-              status: "error",
-              message:
-                error instanceof Error
-                  ? error.message
-                  : "Failed to sync Kindle highlights",
-            }),
-          );
-        return true;
-      }
-
-      void this.startLoginFlow({
-        marketplaceDomain:
-          typeof message.marketplaceDomain === "string"
-            ? message.marketplaceDomain
-            : undefined,
-        syncsPerDay:
-          typeof message.syncsPerDay === "number"
-            ? message.syncsPerDay
-            : DEFAULT_SYNCS_PER_DAY,
-      })
-        .then(() => sendResponse({ status: "success" }))
-        .catch((error) =>
-          sendResponse({
-            status: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : "Failed to start Kindle login flow",
-          }),
-        );
-      return true;
-    };
     this.registerCleanup(
-      this.deps.browserService.onRuntimeMessage(backgroundListener2),
+      this.deps.browserService.onRuntimeMessage(
+        createCommandBridgeMessageListener({
+          isCommandBridgeSender: (sender) =>
+            this.deps.isCommandBridgeSender(sender),
+          manualSync: (input) => this.manualSync(input),
+          startLoginFlow: (input) => this.startLoginFlow(input),
+        }),
+      ),
     );
   }
 
