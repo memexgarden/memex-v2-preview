@@ -1,4 +1,4 @@
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,

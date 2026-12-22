@@ -12,7 +12,7 @@ import {
   type SaveContentUrlInput,
   type SaveContentUrlOutput,
 } from "../utils/save-content-entity-shared";
-import type { patchContentProcessingResult } from "../../content-processing/utils/processing-requests";
+import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
 
 import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
@@ -63,8 +63,11 @@ export type UrlSaveOperations = {
   retrievePage: PageContentRetrieval["retrieve"];
   buildSavePayloadFromUrlInput: PageInteractionsRuntimeWorkflow["urlSave"]["buildSavePayloadFromUrlInput"];
   patchProcessingResult: (
-    input: Omit<Parameters<typeof patchContentProcessingResult>[0], "deps">,
-  ) => ReturnType<typeof patchContentProcessingResult>;
+    input: Omit<
+      Parameters<ContentProcessingWorkflow["patchContentProcessingResult"]>[0],
+      "deps"
+    >,
+  ) => ReturnType<ContentProcessingWorkflow["patchContentProcessingResult"]>;
   readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
   save: (input: SaveContentInputInternal) => Promise<CoreSaveContentOutput>;
 };

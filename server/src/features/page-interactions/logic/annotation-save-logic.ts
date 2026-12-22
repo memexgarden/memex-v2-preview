@@ -5,11 +5,7 @@ import {
   type SaveContentOutput,
   type SavedContentEntity,
 } from "../utils/save-content-entity-shared";
-import type {
-  markContentProcessingPipelineCompleted,
-  markContentProcessingStageCompleted,
-} from "../../content-processing/utils/processing-requests";
-import type { waitForContentProcessingStage } from "../../content-processing/utils/wait-for-content-processing-stage";
+import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
 
 import { dedupeFetchedEntities } from "../utils/dedupe-fetched-entities";
 import { extractAnnotationRelationshipIdsFromContent } from "../utils/extract-annotation-relationship-ids-from-content";
@@ -27,9 +23,15 @@ type WithoutDeps<Operation extends (input: never) => unknown> = (
 
 export type AnnotationSaveOperations = {
   resolveReferences: PageInteractionsRuntimeWorkflow["resolveUnsavedReferencesForSave"];
-  completeStage: WithoutDeps<typeof markContentProcessingStageCompleted>;
-  completePipeline: WithoutDeps<typeof markContentProcessingPipelineCompleted>;
-  waitForStage: WithoutDeps<typeof waitForContentProcessingStage>;
+  completeStage: WithoutDeps<
+    ContentProcessingWorkflow["markContentProcessingStageCompleted"]
+  >;
+  completePipeline: WithoutDeps<
+    ContentProcessingWorkflow["markContentProcessingPipelineCompleted"]
+  >;
+  waitForStage: WithoutDeps<
+    ContentProcessingWorkflow["waitForContentProcessingStage"]
+  >;
   invokeEnrichment: WithoutDeps<typeof invokeEnrichContentFunction>;
   scheduleEnrichment: WithoutDeps<
     PageInteractionsRuntimeWorkflow["scheduleEnrichContentInvocation"]

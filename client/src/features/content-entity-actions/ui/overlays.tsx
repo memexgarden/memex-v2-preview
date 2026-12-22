@@ -25,7 +25,7 @@ import type {
   NotesListSourceContext,
   NotesSidebarSection,
 } from "@/features/notes-list/types";
-import type { DashboardViewType } from "@/features/dashboard/utils/get-dashboard-view-state";
+import type { DashboardViewType } from "@/features/dashboard/types";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import {
   SmallScreenSidebarShell,

@@ -16,7 +16,7 @@ import type {
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { generateUUID } from "@app/common/utils/generate-uuid";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";

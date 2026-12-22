@@ -8,7 +8,7 @@ import { mapAnnotationTextChunkSelectorContentIdDeterministic } from "@app/commo
 import {
   extractParagraphTextChunksFromTiptapJSON,
   extractTextFromTiptapJSON,
-} from "@app/common/features/annotations/util/extract-text-from-tiptap";
+} from "@app/common/features/annotations/types";
 import type { JSONContent } from "@app/common/types/tiptap-json-content";
 import { resolveContentEntityIdForUser } from "./library-entry-lookup-storage";
 

@@ -23,30 +23,28 @@ import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
 import { triggerSaveContentBulkImportRunnerBestEffort } from "../utils/trigger-save-content-bulk-import-runner-best-effort";
 import { withForcedRetryProcessing } from "../utils/with-forced-retry-processing";
-import type {
-  failCurrentContentProcessingStage,
-  markContentProcessingPipelineCompleted,
-  patchContentProcessingResult,
-} from "../../content-processing/utils/processing-requests";
-import type {
-  createContentProcessingRequest,
-  createQueuedContentProcessingChild,
-} from "../../content-processing/utils/create-content-processing-request";
+import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
 
 type ProcessingOperation<Operation extends (input: never) => unknown> = (
   input: Omit<Parameters<Operation>[0], "deps">,
 ) => ReturnType<Operation>;
 
 export type SaveBatchProcessingOperations = {
-  createRequest: ProcessingOperation<typeof createContentProcessingRequest>;
+  createRequest: ProcessingOperation<
+    ContentProcessingWorkflow["createContentProcessingRequest"]
+  >;
   createQueuedChild: ProcessingOperation<
-    typeof createQueuedContentProcessingChild
+    ContentProcessingWorkflow["createQueuedContentProcessingChild"]
   >;
   completePipeline: ProcessingOperation<
-    typeof markContentProcessingPipelineCompleted
+    ContentProcessingWorkflow["markContentProcessingPipelineCompleted"]
   >;
-  patchResult: ProcessingOperation<typeof patchContentProcessingResult>;
-  failStage: ProcessingOperation<typeof failCurrentContentProcessingStage>;
+  patchResult: ProcessingOperation<
+    ContentProcessingWorkflow["patchContentProcessingResult"]
+  >;
+  failStage: ProcessingOperation<
+    ContentProcessingWorkflow["failCurrentContentProcessingStage"]
+  >;
 };
 
 type QueueRuntime = Pick<
