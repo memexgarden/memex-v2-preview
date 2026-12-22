@@ -128,8 +128,7 @@ if (platform === "ios" && swapFrom !== undefined) {
           "ios-derived-data",
         ),
         // The simulators run on this Mac, so one architecture is enough.
-        MEMEX_MOBILE_BUILD_ARCHS:
-          process.arch === "arm64" ? "arm64" : "x86_64",
+        MEMEX_MOBILE_BUILD_ARCHS: process.arch === "arm64" ? "arm64" : "x86_64",
       },
       stdio: "inherit",
     },

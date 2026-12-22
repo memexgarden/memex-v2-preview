@@ -87,12 +87,21 @@ export class BrowserSharePageObject {
     await this.#screen.getByText("Share…").tap();
     // Android puts apps that were never shared to further down, so on a new
     // device the person has to pull the sheet up to see Memex.
-    await this.#screen
-      .getByTestId(`${ANDROID_SHARE_SHEET}:id/chooser_scrollable_container`)
-      .waitFor({ state: "visible", timeout: 15_000 });
+    await this.#waitForAndroidShareSheet();
     await this.#screen.scrollUntilVisible(this.memexTarget.first(), {
       timeout: 15_000,
     });
+  }
+
+  /** Without the sheet in front, a swipe would scroll the browser's page. */
+  async #waitForAndroidShareSheet(): Promise<void> {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const { bundleId } = await this.#device.foregroundApp();
+      if (bundleId === ANDROID_SHARE_SHEET) return;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error("Chrome's Share… did not open the Android share sheet.");
   }
 
   async #openIosShareSheet(): Promise<void> {
