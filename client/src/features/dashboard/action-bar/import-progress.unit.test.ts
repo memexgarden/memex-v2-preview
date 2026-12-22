@@ -296,6 +296,63 @@ describe("DashboardActionBarLogic Kindle import progress read & listener", () =>
   });
 });
 
+describe("DashboardActionBarLogic Kindle import status read", () => {
+  it("reads the status of a user once, also after a restart", async () => {
+    const ctx = await setupImportProgressTest({ initialUser: localUser });
+    await ctx.actionBar.initialize();
+    (await ctx.kindleReads.next()).resolve(kindleSuccess);
+    await waitForState(
+      ctx.actionBar,
+      (s) => s.kindleImportStatusState === "success",
+    );
+
+    await ctx.actionBar.cleanup();
+    await ctx.actionBar.initialize();
+
+    expect(ctx.kindleReads.items).toHaveLength(1);
+    expect(ctx.actionBar.state.kindleImportMarketplaceDomain).toBe(
+      "amazon.co.uk",
+    );
+  });
+
+  it("shows a background status that arrives during the read instead of the read", async () => {
+    const ctx = await setupImportProgressTest({ initialUser: localUser });
+    await ctx.actionBar.initialize();
+    const read = await ctx.kindleReads.next();
+
+    await ctx.kindleImportEvents.emit({
+      type: "statusChanged",
+      state: kindleSuccess,
+    });
+    expect(ctx.actionBar.state.kindleImportStatusState).toBe("pristine");
+    await settleDeferred(read, "resolve", kindleRunning, "Unused");
+
+    expect(ctx.actionBar.state).toMatchObject({
+      kindleImportStatusState: "pristine",
+      isKindleImportSyncing: false,
+      kindleImportMarketplaceDomain: "amazon.co.uk",
+    });
+    ctx.expectNoErrors();
+  });
+
+  it("shows the Kindle settings of the profile without a status read", async () => {
+    const user = structuredClone(localUser);
+    user.settings = {
+      ...user.settings,
+      kindleImport: { config: kindleSuccess.settings! },
+    } as typeof user.settings;
+    const ctx = await setupImportProgressTest({ initialUser: user });
+    await ctx.actionBar.initialize();
+
+    expect(ctx.kindleReads.items).toHaveLength(0);
+    expect(ctx.actionBar.state).toMatchObject({
+      kindleImportStatusState: "pristine",
+      isKindleImportConfigured: true,
+      kindleImportMarketplaceDomain: "amazon.co.uk",
+    });
+  });
+});
+
 describe("BaseGlobalUILogic bulk import progress reads", () => {
   it.each([
     { label: "resolves late", outcome: "resolve" },

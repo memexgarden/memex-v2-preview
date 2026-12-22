@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { toastManager } from "@/features/core/ui/coss/toast";
 import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
 import { setupDashboardActionBarTest } from "./test-dashboard-action-bar";
 
@@ -226,6 +227,24 @@ describe("DashboardActionBarLogic Kindle import actions", () => {
     expect(logic.state.isKindleImportSyncing).toBe(true);
   });
 
+  it("does not ask for a sync while the Kindle settings show a running sync", async () => {
+    const { logic, uiCapabilities } = await setupDashboardActionBarTest({
+      inputs: {
+        userId: "user-1",
+        userKindleImportConfig: { ...syncedSettings, status: "running" },
+      },
+    });
+    let syncs = 0;
+    uiCapabilities.kindleImport.forceSync = async () => {
+      syncs += 1;
+    };
+
+    logic.manualSyncKindleImport();
+
+    expect(syncs).toBe(0);
+    expect(logic.state.requestKindleImportSyncState).toBe("pristine");
+  });
+
   it("logs a failed Kindle sync and ends the syncing state", async () => {
     const { logic, uiCapabilities, logger } =
       await setupDashboardActionBarTest();
@@ -344,6 +363,38 @@ describe("DashboardActionBarLogic help chat", () => {
           },
         }),
       ]);
+  });
+
+  it("shows a toast for a failed help chat only while the action bar is open", async () => {
+    const { logic, uiCapabilities, capturedErrors } =
+      await setupDashboardActionBarTest();
+    const addToast = vi.spyOn(toastManager, "add");
+    onTestFinished(() => addToast.mockRestore());
+    uiCapabilities.supportChat.toggleSupportChat = async () => {
+      throw new Error("Support chat script did not load");
+    };
+    await logic.toggleHelpChat({
+      anchor: document.body,
+      fallbackToHelpDesk: false,
+    });
+    expect(addToast.mock.calls).toEqual([
+      [{ type: "error", title: "Could not open support chat" }],
+    ]);
+
+    const failChat = Promise.withResolvers<void>();
+    uiCapabilities.supportChat.toggleSupportChat = async () => {
+      await failChat.promise;
+    };
+    const closedRequest = logic.toggleHelpChat({
+      anchor: document.body,
+      fallbackToHelpDesk: false,
+    });
+    await logic.cleanup();
+    failChat.reject(new Error("Support chat closed with the page"));
+    await closedRequest;
+
+    expect(addToast).toHaveBeenCalledTimes(1);
+    await expect.poll(() => capturedErrors.length).toBe(2);
   });
 
   it("opens the help chat with the given anchor and help desk choice", async () => {
