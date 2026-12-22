@@ -76,7 +76,7 @@ function signatureMatches(expected: string, provided: string): boolean {
 
 export class XSyncApiService implements XSyncApiServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       fetch: typeof globalThis.fetch;
       oauthClientId: string;
       oauthClientSecret: string;
@@ -125,12 +125,12 @@ export class XSyncApiService implements XSyncApiServiceInterface {
       url.searchParams.set(key, value);
     }
 
-    const response = await this.config.fetch(url, {
+    const response = await this.deps.fetch(url, {
       method: params.method,
       headers: {
         Authorization:
           params.auth === "app"
-            ? `Bearer ${this.config.bearerToken}`
+            ? `Bearer ${this.deps.bearerToken}`
             : this.authorizationHeader(params.auth, params.method, url, query),
         ...(params.body ? { "Content-Type": "application/json" } : {}),
       },
@@ -235,14 +235,14 @@ export class XSyncApiService implements XSyncApiServiceInterface {
     accessToken: string;
     refreshToken?: string;
   }> {
-    const { oauthClientId, oauthClientSecret } = this.config;
+    const { oauthClientId, oauthClientSecret } = this.deps;
     if (!oauthClientId || !oauthClientSecret) {
       throw new Error(
         "X_OAUTH_CLIENT_ID and X_OAUTH_CLIENT_SECRET are required for X sync",
       );
     }
 
-    const response = await this.config.fetch(`${API_BASE_URL}/2/oauth2/token`, {
+    const response = await this.deps.fetch(`${API_BASE_URL}/2/oauth2/token`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${btoa(`${oauthClientId}:${oauthClientSecret}`)}`,
@@ -434,7 +434,7 @@ export class XSyncApiService implements XSyncApiServiceInterface {
 
   private signWebhookValue(value: string, consumerSecret?: string): string {
     return crypto
-      .createHmac("sha256", consumerSecret ?? this.config.consumerSecret)
+      .createHmac("sha256", consumerSecret ?? this.deps.consumerSecret)
       .update(value)
       .digest("base64");
   }

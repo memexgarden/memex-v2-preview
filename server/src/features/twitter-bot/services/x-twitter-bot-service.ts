@@ -22,7 +22,7 @@ function normalizeSignatureHeader(value: string | null): string {
 
 export class XTwitterBotService implements TwitterBotServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       logger: LoggerServiceInterface;
       webhookSecret: string;
       apiKey: string;
@@ -41,7 +41,7 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
     timeoutMs: number;
   } {
     const controller = new AbortController();
-    const timeoutMs = this.config.requestTimeoutMs ?? 15_000;
+    const timeoutMs = this.deps.requestTimeoutMs ?? 15_000;
     const timeoutHandle = setTimeout(() => {
       controller.abort(
         new Error(
@@ -58,12 +58,12 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
   }
 
   private getWebhookSigningSecret(): string {
-    const apiKeySecret = this.config.apiKeySecret?.trim();
+    const apiKeySecret = this.deps.apiKeySecret?.trim();
     if (apiKeySecret) {
       return apiKeySecret;
     }
 
-    const legacyWebhookSecret = this.config.webhookSecret?.trim();
+    const legacyWebhookSecret = this.deps.webhookSecret?.trim();
     if (legacyWebhookSecret) {
       return legacyWebhookSecret;
     }
@@ -121,22 +121,22 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
   }
 
   async createPost(params: CreatePostParams): Promise<{ id: string }> {
-    const apiBaseUrl = this.config.apiBaseUrl?.trim() || "https://api.x.com";
+    const apiBaseUrl = this.deps.apiBaseUrl?.trim() || "https://api.x.com";
     const requestUrl = `${apiBaseUrl.replace(/\/$/, "")}/2/tweets`;
     const apiKey = this.requireConfigValue(
-      this.config.apiKey,
+      this.deps.apiKey,
       "TWITTER_BOT_API_KEY",
     );
     const apiKeySecret = this.requireConfigValue(
-      this.config.apiKeySecret,
+      this.deps.apiKeySecret,
       "TWITTER_BOT_API_KEY_SECRET",
     );
     const accessToken = this.requireConfigValue(
-      this.config.accessToken,
+      this.deps.accessToken,
       "TWITTER_BOT_ACCESS_TOKEN",
     );
     const accessTokenSecret = this.requireConfigValue(
-      this.config.accessTokenSecret,
+      this.deps.accessTokenSecret,
       "TWITTER_BOT_ACCESS_TOKEN_SECRET",
     );
     const oauthParams = {
@@ -166,8 +166,8 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
         : {}),
     };
 
-    if (this.config.dryRun) {
-      this.config.logger.info("Twitter bot dry run skipped createPost", {
+    if (this.deps.dryRun) {
+      this.deps.logger.info("Twitter bot dry run skipped createPost", {
         inReplyToTweetId: params.inReplyToTweetId,
       });
 

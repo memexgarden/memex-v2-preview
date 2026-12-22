@@ -23,10 +23,11 @@ export function setupBaseContentScriptServices(
   const services: ContentScriptServices = {
     ...buildUIServices(deps),
     twitter: new TwitterContentScriptLogic(deps),
-    reddit: new RedditContentScriptLogic(
-      deps,
-      new RedditHttpService(fetchImpl),
-    ),
+    reddit: new RedditContentScriptLogic({
+      document: deps.document,
+      bgModules: deps.bgModules,
+      redditHttp: new RedditHttpService({ fetch: fetchImpl }),
+    }),
     facebook: new FacebookContentScriptLogic(deps),
     youtubeShorts: new YoutubeShortsContentScriptLogic(deps),
     instagram: new InstagramContentScriptLogic(deps),

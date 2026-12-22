@@ -1,6 +1,4 @@
-export interface TwitterVideoSummaryAssetServiceInterface {
-  fetchSvg(url: string): Promise<string>;
-}
+import type { TwitterVideoSummaryAssetServiceInterface } from "../types";
 
 export interface TwitterVideoSummaryAssetServiceDeps {
   fetch: typeof fetch;

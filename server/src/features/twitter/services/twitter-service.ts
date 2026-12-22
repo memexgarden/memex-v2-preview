@@ -28,14 +28,14 @@ const TWITTER_IMAGE_FETCH_HEADERS = {
 
 export class TwitterService implements TwitterServiceInterface {
   constructor(
-    private config: {
+    private readonly deps: {
       rapidApiKey?: string;
       requestTimeoutMs?: number;
     },
   ) {}
 
   private getRapidApiKey(): string {
-    const apiKey = this.config.rapidApiKey?.trim();
+    const apiKey = this.deps.rapidApiKey?.trim();
     if (!apiKey) {
       throw new Error("RAPIDAPI_KEY is required for RapidAPI X acquisition");
     }
@@ -48,7 +48,7 @@ export class TwitterService implements TwitterServiceInterface {
     timeoutMs: number;
   } {
     const controller = new AbortController();
-    const timeoutMs = this.config.requestTimeoutMs ?? 15_000;
+    const timeoutMs = this.deps.requestTimeoutMs ?? 15_000;
     const timeoutHandle = setTimeout(() => {
       controller.abort(
         new Error(`Twitter API request timed out after ${timeoutMs}ms`),

@@ -47,10 +47,11 @@ export function setupContentScriptTestServices(
       deps,
       new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
     ),
-    reddit: new RedditContentScriptLogic(
-      deps,
-      new RedditHttpService(fetchImpl),
-    ),
+    reddit: new RedditContentScriptLogic({
+      document: deps.document,
+      bgModules: deps.bgModules,
+      redditHttp: new RedditHttpService({ fetch: fetchImpl }),
+    }),
     pdfSource: new PdfSourceService({
       fetch: fetchImpl,
       functionsUrl: getFunctionsUrl(),

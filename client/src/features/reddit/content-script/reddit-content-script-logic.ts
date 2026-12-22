@@ -1,13 +1,15 @@
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
 import type { RedditContentEntity } from "@app/common/features/page-interactions/types";
-import type { RedditHttpServiceInterface } from "../services/http";
+import type { RedditHttpServiceInterface } from "../types";
 import { isMemexUrl } from "@/utils/memex-url-utils";
 
+type RedditContentScriptLogicDeps = Pick<
+  ContentScriptServicesDeps,
+  "document" | "bgModules"
+> & { redditHttp: RedditHttpServiceInterface };
+
 export class RedditContentScriptLogic {
-  constructor(
-    public deps: ContentScriptServicesDeps,
-    private readonly httpService: RedditHttpServiceInterface,
-  ) {
+  constructor(private readonly deps: RedditContentScriptLogicDeps) {
     this.setup();
   }
 
@@ -62,12 +64,12 @@ export class RedditContentScriptLogic {
   }
 
   async getPostData(postId: string): Promise<RedditContentEntity> {
-    return this.httpService.getPostData(postId);
+    return this.deps.redditHttp.getPostData(postId);
   }
 
   async getPostDataByPermalink(
     permalink: string,
   ): Promise<RedditContentEntity> {
-    return this.httpService.getPostDataByPermalink(permalink);
+    return this.deps.redditHttp.getPostDataByPermalink(permalink);
   }
 }

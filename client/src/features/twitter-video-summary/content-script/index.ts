@@ -5,9 +5,11 @@ import type { ExtUIEvent } from "@/ui-scripts/types";
 import { getContentIdForUrl } from "@/utils/page-interactions";
 import { buildVideoTimestampSelector } from "@/features/media-transcription/utils/video-timestamp-note";
 import { pickActiveVideo } from "@/features/media-transcription/utils/social-post-video";
-import type { TwitterVideoSummaryAssetServiceInterface } from "../services/assets";
 import { isXVideoSummaryHost } from "./host";
-import type { VideoSummaryGlobalReader } from "../types";
+import type {
+  TwitterVideoSummaryAssetServiceInterface,
+  VideoSummaryGlobalReader,
+} from "../types";
 import {
   PREVIEW_PLAY_BUTTON_SELECTOR,
   SUMMARY_BUTTON_CLASS,
