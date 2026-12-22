@@ -115,7 +115,11 @@ test("the notes tab lists every highlight of the page after a reload, with the c
   // first card's spacing and borders in the manifest.
   await evidence.capture("sidebar-notes", sidebar.showNotes, {
     layout: true,
-    measure: { firstNote: sidebar.note(quotes[0]!.slice(0, 12)) },
+    measure: {
+      notesTitle: sidebar.notesTitle,
+      noteEditor: sidebar.noteEditor,
+      firstNote: sidebar.note(quotes[0]!.slice(0, 12)),
+    },
   });
 });
 

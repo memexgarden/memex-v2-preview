@@ -12,6 +12,7 @@ test("moving the Memex corner trigger to the top and making it large takes effec
   browser,
   extension,
   signedInExtension,
+  evidence,
 }) => {
   expect(signedInExtension.id).toBeTruthy();
   const pageUrl =
@@ -27,6 +28,9 @@ test("moving the Memex corner trigger to the top and making it large takes effec
     if (!box) throw new Error("The corner trigger has no box");
     return box;
   };
+
+  await ribbon.reveal();
+  await evidence.capture("corner-trigger", ribbon.trigger, { scale: 1 });
 
   // Default: the trigger sits in the bottom corner.
   const before = await triggerBox();
