@@ -99,6 +99,21 @@ describe("NotesListViewLogic share link", () => {
     });
   });
 
+  it("shows a general error for a failure without a message", async () => {
+    const { logic } = await setupNotesListViewLogicTest();
+    const { params } = ensureParams({
+      search: {
+        ensureSharedLibraryEntryLink: async () => {
+          throw "offline";
+        },
+      },
+    });
+
+    await logic.ensureViewerShareLink(params);
+
+    expect(logic.state.shareError).toBe("Failed to create shared viewer link");
+  });
+
   it("returns the link but changes nothing after close", async () => {
     const { logic } = await setupNotesListViewLogicTest();
     const answer = Promise.withResolvers<SharedLibraryEntryLinkListItem>();
@@ -191,6 +206,7 @@ describe("NotesListViewLogic share invite copy", () => {
 
     expect(copied).toEqual([]);
     expect(logic.state.isShareInviteCopied).toBe(false);
+    expect(logic.state.shareError).toBeNull();
   });
 
   it.each([
@@ -370,6 +386,22 @@ describe("NotesListViewLogic share permission", () => {
       isShareInviteCopied: false,
       isShareInviteRoleMenuOpen: false,
       isSharePermissionSaving: false,
+    });
+  });
+
+  it("closes the invite controls also when the permission stays the same", async () => {
+    const { logic } = await setupNotesListViewLogicTest();
+    logic.setShareLink(buildShareLink());
+    logic.setShareInviteCopied(true);
+    logic.setShareInviteRoleMenuOpen(true);
+    const { params } = permissionParams({ permission: "read" });
+
+    await logic.updateSharePermission(params);
+
+    expect(logic.state).toMatchObject({
+      sharePermission: "read",
+      isShareInviteCopied: false,
+      isShareInviteRoleMenuOpen: false,
     });
   });
 
