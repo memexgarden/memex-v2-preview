@@ -2,9 +2,11 @@ import type {
   AiExecution,
   AiExecutionEvent,
   AiExecutionStartRequest,
+  AiRuntimeModel,
   AiRuntimeTaskSelection,
 } from "@app/common/features/ai-runtime";
 import type {
+  OpenRouterModelSummary,
   ProviderOwnedChatSourcePreparationInput,
   ProviderOwnedChatSourcePreparationOutput,
 } from "@app/common/features/ai-chat/types";
@@ -157,6 +159,9 @@ export async function setupChatStreamLifecycleTest(options?: {
   streamReturnError?: Error;
   cancelExecutionError?: Error;
   persistedThreadEntities?: ContentEntity[];
+  listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
+  refreshConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
+  fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -217,6 +222,8 @@ export async function setupChatStreamLifecycleTest(options?: {
           storedSettings = next;
           return next;
         },
+        fetchOpenRouterModels: async () =>
+          options?.fetchOpenRouterModels ? options.fetchOpenRouterModels() : [],
       },
     },
     searchPersistence: {
@@ -279,8 +286,14 @@ export async function setupChatStreamLifecycleTest(options?: {
           modelId: PROVIDER_MODEL_ID,
         }),
         listConnections: async () => [PROVIDER_CONNECTION],
-        listConnectionModels: async () => [PROVIDER_MODEL],
-        refreshConnectionModels: async () => [PROVIDER_MODEL],
+        listConnectionModels: async (connectionId: string) =>
+          options?.listConnectionModels
+            ? options.listConnectionModels(connectionId)
+            : [PROVIDER_MODEL],
+        refreshConnectionModels: async (connectionId: string) =>
+          options?.refreshConnectionModels
+            ? options.refreshConnectionModels(connectionId)
+            : [PROVIDER_MODEL],
         startExecution(
           request: AiExecutionStartRequest,
           ...rest: unknown[]
