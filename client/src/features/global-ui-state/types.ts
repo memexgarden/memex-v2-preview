@@ -12,7 +12,7 @@ import type { PublicUserProfile } from "@app/common/features/users/cloud-functio
 import type { UserDoc } from "@app/common/features/users/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { PageContent } from "@/features/page-interactions/types";
-import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import type { BrowserDeviceInfo } from "@/features/core/ui/device-info";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";

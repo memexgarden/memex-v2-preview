@@ -42,7 +42,7 @@ import type {
   DashboardOrientation,
   DashboardViewType,
 } from "@/features/dashboard/types";
-import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
+import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import type { SearchSelectionController } from "./selection-controller";
 import type {
   DashboardSearchStateCache,
