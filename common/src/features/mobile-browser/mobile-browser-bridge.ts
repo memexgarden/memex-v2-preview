@@ -1,5 +1,12 @@
 import { parseMobileNativeFetchMessage } from "./native-fetch-parser";
-import { parseMobileNativeWebSocketRequest } from "./native-websocket";
+import { parseMobileNativeWebSocketRequest } from "./utils/native-websocket-request-parser";
+import {
+  MOBILE_HOTKEY_DIAGNOSTIC_MESSAGE_TYPE,
+  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
+  type MobileHotkeyDiagnosticMessage,
+  type MobileHotkeyDiagnosticStage,
+  type MobileVibrationPattern,
+} from "./services/types";
 import {
   MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE,
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
@@ -11,7 +18,6 @@ import {
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
   MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
-  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
@@ -22,7 +28,6 @@ import {
   isMobileSidebarDrawerAction,
   MOBILE_SIDEBAR_DRAWER_REQUEST_MESSAGE_TYPE,
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
-  MOBILE_HOTKEY_DIAGNOSTIC_MESSAGE_TYPE,
   MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
   MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE,
   MOBILE_WEBVIEW_READY_MESSAGE_TYPE,
@@ -30,52 +35,19 @@ import {
   type MobileRpcRequest,
   type MobileRpcResponse,
   type MobileRpcEvent,
-  type MobileVibrationPattern,
-  type MobileHotkeyDiagnosticStage,
-  type MobileHotkeyDiagnosticMessage,
   type MobileBrowserBridgeMessage,
   type MobileContentScriptRpcEventMessage,
   type MobileContentScriptRpcRequestMessage,
   type MobileContentScriptRpcResponseMessage,
-} from "./mobile-browser-messages";
-import {
   MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD,
   MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
-  type MobilePageHelperOpenSidebarMessage,
-  type MobileSidebarPanelMessage,
-} from "./page-bridge-protocol";
+  type MobileDocumentBoundMessage,
+  type MobilePageBridgeMessage,
+} from "./types";
+
 export * from "./mobile-browser-messages";
-
-export interface MobileSidebarReadyMessage {
-  type: typeof MOBILE_SIDEBAR_READY_MESSAGE_TYPE;
-}
-
-/** The page-bridge messages the app receives from the page helper or the sidebar view. */
-export type MobilePageBridgeMessage =
-  | MobilePageHelperOpenSidebarMessage
-  | MobileSidebarPanelMessage
-  | MobileSidebarReadyMessage;
-
-/**
- * A relayed RPC message bound to the website view document it belongs to,
- * under `MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD`.
- */
-export type MobileDocumentBoundMessage<T> = T & {
-  [MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD]?: string;
-};
-
-/** The document key a relayed message names, or null without one. */
-export function getMobilePageBridgeDocumentKey(message: object): string | null {
-  const documentKey: unknown = Reflect.get(
-    message,
-    MOBILE_PAGE_BRIDGE_DOCUMENT_KEY_FIELD,
-  );
-  return typeof documentKey === "string" && documentKey.length > 0
-    ? documentKey
-    : null;
-}
 
 function withDocumentKey<T extends object>(
   message: T,

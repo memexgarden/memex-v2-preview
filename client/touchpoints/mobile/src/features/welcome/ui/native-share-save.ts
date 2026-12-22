@@ -1,5 +1,5 @@
 import type { SavedPageContext } from "../logic/types";
-import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
 import {
   applySaveUrlResultToChildWebViewState,
   createInitialSharedUrlChildWebViewState,

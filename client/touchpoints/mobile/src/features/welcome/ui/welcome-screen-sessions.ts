@@ -1,4 +1,7 @@
-import { type MobileBrowserNavigationStateMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type {
+  MobileBrowserNavigationStateMessage,
+  MobileSidebarCommandMessage,
+} from "@app/common/features/mobile-browser/types";
 import {
   PendingExternalOAuthState,
   MobileBrowserWebViewSurface,
@@ -15,7 +18,6 @@ import type {
   WelcomeScreenOperationBase,
   WelcomeScreenReactionSnapshot,
 } from "./welcome-screen-state";
-import { type MobileSidebarCommandMessage } from "@app/common/features/mobile-browser/page-bridge-protocol";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
 import { type MobileDashboardReturnState } from "./mobile-navigation-stack";
 import { createMobileDocumentKey } from "./welcome-screen-helpers";

@@ -2,7 +2,7 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import type {
   MobileWebSocketData,
   MobileWebSocketEvent,
-} from "@app/common/features/mobile-browser/native-websocket";
+} from "@app/common/features/mobile-browser/services/types";
 import type {
   SaveContentInput,
   SaveContentOutput,

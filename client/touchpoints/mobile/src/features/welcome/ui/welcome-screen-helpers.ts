@@ -4,7 +4,7 @@ import type { AuthSessionPayload } from "@app/common/features/auth/services/type
 import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_PAGE_HELPER_ALLOWED_MESSAGE_TYPES,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
+} from "@app/common/features/mobile-browser/types";
 import type { MobileWebViewBridgeMessage } from "./mobile-webview-bridge";
 
 export const INVALID_NATIVE_AUTH_SESSION_REASONS = new Set([

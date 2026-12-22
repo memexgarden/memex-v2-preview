@@ -1,5 +1,5 @@
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
-import { MOBILE_SIDEBAR_PAGE_PATH } from "@app/common/features/mobile-browser/page-bridge-protocol";
+import { MOBILE_SIDEBAR_PAGE_PATH } from "@app/common/features/mobile-browser/types";
 import type { MobilePlatform } from "../services/types";
 import type { FailedPageOpenTarget } from "./web-view-state-types";
 

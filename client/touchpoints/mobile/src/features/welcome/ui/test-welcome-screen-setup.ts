@@ -4,7 +4,7 @@ import { MOBILE_AUTH_REQUIRED_MESSAGE_TYPE } from "@app/common/features/auth/mob
 import {
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_URL_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import { nativeTokensByColorTheme } from "~/features/core/ui/tokens";
 import { setupMobileAppTest } from "~/features/testing/setup";
 import { WelcomeScreenLogic } from "./welcome-screen-logic";

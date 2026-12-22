@@ -15,11 +15,6 @@ import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_SIDEBAR_PANEL_MESSAGE_TYPE,
   MOBILE_SIDEBAR_READY_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
-import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
-import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
-import {
   MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
   MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
@@ -27,15 +22,20 @@ import {
   MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
-  MOBILE_HOTKEY_DIAGNOSTIC_MESSAGE_TYPE,
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
-  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
   isMobileShellColorThemeChangedEvent,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
+import {
+  MOBILE_HOTKEY_DIAGNOSTIC_MESSAGE_TYPE,
+  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
+} from "@app/common/features/mobile-browser/services/types";
+import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
+import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
 import {
   parseMobileWebViewBridgeMessage,
   shouldOpenUrlInMobileWebViewBrowser,

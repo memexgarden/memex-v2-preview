@@ -4,8 +4,6 @@ import {
   MOBILE_PAGE_BRIDGE_MAX_MESSAGE_LENGTH,
   MOBILE_PAGE_HELPER_OPEN_SIDEBAR_MESSAGE_TYPE,
   MOBILE_SIDEBAR_COMMAND_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
-import {
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
   MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE,
   MOBILE_OVERLAY_BACK_STATE_MESSAGE_TYPE,
@@ -18,7 +16,7 @@ import {
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
   createMobileSelectorScrollRequestMessage,
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE,
   parseMobileWebViewBridgeMessage,

@@ -1,6 +1,6 @@
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { getJwtSubject } from "~/utils/jwt";
-import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
 import { applySaveUrlResultToChildWebViewState } from "./mobile-save-url-state";
 import {
   MOBILE_SAVE_URL_REQUEST_TIMEOUT_MS,

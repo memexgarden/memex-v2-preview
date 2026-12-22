@@ -1,4 +1,4 @@
-import { type MobileContentScriptErrorReportMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type { MobileContentScriptErrorReportMessage } from "@app/common/features/mobile-browser/types";
 import { CHILD_ERROR_REPORTS_PER_MINUTE } from "./welcome-screen-helpers";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 

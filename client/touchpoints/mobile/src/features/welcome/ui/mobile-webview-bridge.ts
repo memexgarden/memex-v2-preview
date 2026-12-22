@@ -33,9 +33,11 @@ import {
 import {
   parseMobileBrowserBridgeMessage,
   parseMobilePageBridgeMessage,
-  type MobileBrowserBridgeMessage,
-  type MobilePageBridgeMessage,
 } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type {
+  MobileBrowserBridgeMessage,
+  MobilePageBridgeMessage,
+} from "@app/common/features/mobile-browser/types";
 import {
   parseMobileSelectInstanceBridgeRequest,
   type MobileSelectInstanceBridgeRequest,

@@ -7,13 +7,13 @@ import type { ShareIntent } from "expo-share-intent";
 import type { NativeTokens } from "~/features/core/ui/tokens";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { LinkSaveQueueSnapshot } from "../logic/types";
-import {
-  type MobileContentScriptRpcEventMessage,
-  type MobileContentScriptRpcRequestMessage,
-  type MobileContentScriptRpcResponseMessage,
-  type MobileDocumentBoundMessage,
-  type MobileImageFullscreenRequestMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type {
+  MobileContentScriptRpcEventMessage,
+  MobileContentScriptRpcRequestMessage,
+  MobileContentScriptRpcResponseMessage,
+  MobileDocumentBoundMessage,
+  MobileImageFullscreenRequestMessage,
+} from "@app/common/features/mobile-browser/types";
 import { type MobileWebViewDocumentStartedMessage } from "./mobile-webview-bridge";
 import {
   AuthWebViewState,

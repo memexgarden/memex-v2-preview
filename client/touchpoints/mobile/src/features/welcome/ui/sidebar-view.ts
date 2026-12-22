@@ -7,8 +7,8 @@ import {
   type MobileSidebarCommandMessage,
   type MobileSidebarPageContext,
   type MobileSidebarPanelMessage,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
-import { getMobilePageBridgeDocumentKey } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+  getMobilePageBridgeDocumentKey,
+} from "@app/common/features/mobile-browser/types";
 import {
   buildMobileWebViewUrl,
   shouldOpenUrlInMobileWebViewBrowser,

@@ -16,8 +16,8 @@ import {
   MOBILE_BROWSER_OPEN_EXTERNAL_URL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
-  MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
+import { MOBILE_VIBRATION_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-browser/services/types";
 import { parseMobileWebViewBridgeMessage } from "./mobile-webview-bridge";
 import { isHttpUrl, isSameOriginAsDashboard } from "../utils/web-view-urls";
 import { hasAuthSessionFragment } from "../utils/mobile-auth-urls";

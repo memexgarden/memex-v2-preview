@@ -22,13 +22,11 @@ import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
   type MobileBrowserBridgeMessage,
   type MobileShellColorThemeSyncMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
-import type {
-  MobileSidebarCommandMessage,
-  MobileSidebarPageContextMessage,
-  MobileSidebarPageHelperReadyMessage,
-  MobileSidebarPanelMessage,
-} from "@app/common/features/mobile-browser/page-bridge-protocol";
+  type MobileSidebarCommandMessage,
+  type MobileSidebarPageContextMessage,
+  type MobileSidebarPageHelperReadyMessage,
+  type MobileSidebarPanelMessage,
+} from "@app/common/features/mobile-browser/types";
 
 export const buildMobileOAuthResultDispatchScript = (
   result: MobileOAuthBridgeResult,

@@ -1,6 +1,6 @@
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { getMobileDashboardUrl } from "./native-session-values";
-import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import { createMobileShellColorThemeSyncMessage } from "@app/common/features/mobile-browser/types";
 import {
   buildMobileNativeBridgeDispatchScript,
   buildMobileShellColorThemeSyncDispatchScript,

@@ -1,5 +1,5 @@
 import type { WebViewMessageEvent } from "react-native-webview/lib/WebViewTypes";
-import { type MobileImageFullscreenRequestMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type { MobileImageFullscreenRequestMessage } from "@app/common/features/mobile-browser/types";
 import {
   createMobileDashboardReturnState,
   isMobileDashboardUrl,

@@ -1,4 +1,4 @@
-import type { MobileBrowserNavigationStateMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type { MobileBrowserNavigationStateMessage } from "@app/common/features/mobile-browser/types";
 
 export type MobileDashboardReturnState = {
   dashboardUrl: string;

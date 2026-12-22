@@ -10,7 +10,7 @@ import type {
 import {
   MOBILE_BROWSER_NAVIGATION_STATE_MESSAGE_TYPE,
   type MobileBrowserNavigationStateMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "@app/common/features/mobile-browser/types";
 import {
   shouldBlockMobileWebViewExternalAppNavigation,
   shouldOpenUrlInMobileWebViewBrowser,
