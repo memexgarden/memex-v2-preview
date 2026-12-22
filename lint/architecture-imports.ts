@@ -413,7 +413,7 @@ export const handlerDependencies: Rule<ArchitectureOptions> = {
     type: "problem",
     docs: {
       description:
-        "A handler calls backend Logic. It takes no Storage, and no Service except a Core Service.",
+        "A handler calls backend Logic. It takes no Storage, and no Service except a Core Service in `core`.",
     },
     schema: [{ type: "object" }],
     messages: {
