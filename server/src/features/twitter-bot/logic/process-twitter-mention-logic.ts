@@ -39,7 +39,7 @@ import {
   isBareAnnotateMention,
 } from "../utils/detect-mention-intent";
 import type {
-  TwitterBotMentionContentWorkflows,
+  ProcessTwitterMentionDeps,
   TwitterBotMentionLogicDeps,
   TwitterBotMentionWorkflows,
 } from "./types";
@@ -56,6 +56,16 @@ import type { OpenRouterBillingContext } from "~/features/open-router/types";
 import { hasReadyYoutubeMediaReference } from "../utils/process-twitter-mention-helpers";
 import { normalizeString } from "../utils/normalize-string";
 import { normalizeErrorMessage } from "../utils/twitter-mention-error-message";
+import {
+  createMentionRowFromPayload,
+  getMentionShortCircuitResult,
+  loadMentionRow,
+  resetStaleProcessingMention,
+  tryClaimMentionForProcessing,
+  updateMentionRow,
+  upsertMentionRow,
+  upsertRecoveredMentionRow,
+} from "../utils/twitter-mention-rows";
 import {
   getMissingTranscriptFailureReason,
   hasTranscribableMediaCandidate,
@@ -105,10 +115,6 @@ type TranscriptSourceBundle = {
   youtubeMetadata?: Partial<YoutubeContentEntity> | null;
 };
 
-type MentionDeps = Omit<TwitterBotMentionLogicDeps, "bindContentWorkflows"> & {
-  contentWorkflows: TwitterBotMentionContentWorkflows;
-};
-
 function createMentionReplyTiming(
   webhookStartedAt?: number | null,
 ): MentionReplyTiming {
@@ -154,187 +160,8 @@ function canSaveReplyContentEntity(tweetId: string): boolean {
   return /^\d+$/.test(tweetId);
 }
 
-async function loadMentionRow(
-  tweetId: string,
-  deps: MentionDeps,
-): Promise<TwitterBotMentionRow | null> {
-  return deps.storage.twitterBot.loadMention(tweetId);
-}
-
-function getMentionShortCircuitResult(
-  mentionRow: TwitterBotMentionRow,
-): ProcessTwitterMentionResult | null {
-  if (
-    mentionRow.status === "replied" &&
-    mentionRow.reply_thread_tweet_ids.length > 0
-  ) {
-    return {
-      processed: true,
-      status: mentionRow.status,
-      replyTweetIds: mentionRow.reply_thread_tweet_ids,
-    };
-  }
-
-  if (mentionRow.status === "ignored" || mentionRow.status === "failed") {
-    return {
-      processed: true,
-      status: mentionRow.status,
-      replyTweetIds: mentionRow.reply_thread_tweet_ids,
-    };
-  }
-
-  if (mentionRow.status === "processing") {
-    return {
-      processed: false,
-      status: mentionRow.status,
-    };
-  }
-
-  return null;
-}
-
-async function updateMentionRow(
-  mentionId: string,
-  deps: MentionDeps,
-  updates: Partial<{
-    intent: TwitterBotMentionIntent;
-    status: TwitterBotMentionRow["status"];
-    target_user_library_id: string | null;
-    reply_user_library_id: string | null;
-    reply_thread_tweet_ids: string[];
-    failure_reason: string | null;
-    user_id: string | null;
-    twitter_user_id: string | null;
-    twitter_handle: string | null;
-  }>,
-): Promise<void> {
-  await deps.storage.twitterBot.updateMention(mentionId, updates);
-}
-
-async function upsertMentionRow(params: {
-  deps: MentionDeps;
-  tweetId: string;
-  mentionText: string;
-  inReplyToTweetId?: string | null;
-  userId?: string | null;
-  twitterUserId: string;
-  twitterHandle: string;
-}): Promise<void> {
-  const upsertPayload: {
-    tweet_id: string;
-    mention_text: string;
-    in_reply_to_tweet_id: string | null;
-    twitter_user_id: string;
-    twitter_handle: string;
-    status: "received";
-    failure_reason: null;
-    user_id?: string | null;
-  } = {
-    tweet_id: params.tweetId,
-    mention_text: params.mentionText,
-    in_reply_to_tweet_id: params.inReplyToTweetId ?? null,
-    twitter_user_id: params.twitterUserId,
-    twitter_handle: params.twitterHandle,
-    status: "received",
-    failure_reason: null,
-  };
-
-  if (params.userId !== undefined) {
-    upsertPayload.user_id = params.userId;
-  }
-
-  await params.deps.storage.twitterBot.upsertMention(upsertPayload);
-}
-
-async function upsertRecoveredMentionRow(params: {
-  deps: MentionDeps;
-  tweetId: string;
-  mentionText: string;
-  inReplyToTweetId?: string | null;
-  userId?: string | null;
-  twitterUserId: string;
-  twitterHandle: string;
-  intent?: TwitterBotMentionIntent;
-  status: TwitterBotMentionRow["status"];
-  replyThreadTweetIds?: string[];
-  failureReason?: string | null;
-  targetUserLibraryId?: string | null;
-  replyUserLibraryId?: string | null;
-}): Promise<TwitterBotMentionRow | null> {
-  await params.deps.storage.twitterBot.upsertMention({
-    tweet_id: params.tweetId,
-    mention_text: params.mentionText,
-    in_reply_to_tweet_id: params.inReplyToTweetId ?? null,
-    twitter_user_id: params.twitterUserId,
-    twitter_handle: params.twitterHandle,
-    user_id: params.userId ?? null,
-    intent: params.intent ?? null,
-    status: params.status,
-    reply_thread_tweet_ids: params.replyThreadTweetIds ?? [],
-    failure_reason: params.failureReason ?? null,
-    target_user_library_id: params.targetUserLibraryId ?? null,
-    reply_user_library_id: params.replyUserLibraryId ?? null,
-  });
-
-  return loadMentionRow(params.tweetId, params.deps);
-}
-
-async function createMentionRowIfMissing(params: {
-  deps: MentionDeps;
-  tweetId: string;
-  mentionText: string;
-  inReplyToTweetId?: string | null;
-  twitterUserId: string;
-  twitterHandle: string;
-  userId?: string | null;
-}): Promise<void> {
-  const upsertPayload: {
-    tweet_id: string;
-    mention_text: string;
-    in_reply_to_tweet_id: string | null;
-    twitter_user_id: string;
-    twitter_handle: string;
-    status: "received";
-    failure_reason: null;
-    user_id?: string | null;
-  } = {
-    tweet_id: params.tweetId,
-    mention_text: params.mentionText,
-    in_reply_to_tweet_id: params.inReplyToTweetId ?? null,
-    twitter_user_id: params.twitterUserId,
-    twitter_handle: params.twitterHandle,
-    status: "received",
-    failure_reason: null,
-  };
-
-  if (params.userId !== undefined) {
-    upsertPayload.user_id = params.userId;
-  }
-
-  await params.deps.storage.twitterBot.upsertMention(upsertPayload, {
-    ignoreDuplicates: true,
-  });
-}
-
-async function tryClaimMentionForProcessing(
-  tweetId: string,
-  deps: MentionDeps,
-): Promise<TwitterBotMentionRow | null> {
-  return deps.storage.twitterBot.claimMentionForProcessing(tweetId);
-}
-
-async function resetStaleProcessingMention(params: {
-  deps: MentionDeps;
-  mentionRow: TwitterBotMentionRow & { updated_at: string };
-}): Promise<TwitterBotMentionRow | null> {
-  return params.deps.storage.twitterBot.resetMentionForProcessing({
-    mentionId: params.mentionRow.id,
-    updatedAt: params.mentionRow.updated_at,
-  });
-}
-
 async function syncTargetTweetSearchUserIds(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
 }): Promise<void> {
@@ -353,7 +180,7 @@ async function syncTargetTweetSearchUserIds(params: {
 }
 
 async function attachTargetTweetContentEntityToUser(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
 }): Promise<{ libraryId: string }> {
@@ -369,7 +196,7 @@ async function attachTargetTweetContentEntityToUser(params: {
 }
 
 async function saveTargetTweetLibraryEntryWithRetry(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
 }): Promise<{ libraryId: string }> {
@@ -402,7 +229,7 @@ async function saveTargetTweetLibraryEntryWithRetry(params: {
 }
 
 async function attachTargetTweetContentEntityToUserWithRetry(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
 }): Promise<{ libraryId: string }> {
@@ -412,7 +239,7 @@ async function attachTargetTweetContentEntityToUserWithRetry(params: {
 }
 
 async function resolveExistingUserLibraryId(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
   preferredLibraryId?: string | null;
@@ -438,7 +265,7 @@ async function resolveExistingUserLibraryId(params: {
 }
 
 async function ensureValidUserLibraryId(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
   preferredLibraryId?: string | null;
@@ -482,7 +309,7 @@ async function ensureValidUserLibraryId(params: {
 }
 
 async function startFirstMentionTargetTweetFastPath(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   tweetId: string;
 }): Promise<FirstMentionFastPathTargetTweet> {
   const deterministicTweetId = await mapSharedContentIdDeterministic({
@@ -544,7 +371,7 @@ async function startFirstMentionTargetTweetFastPath(params: {
 
 async function loadMentionTweetEntity(
   contentEntityId: string,
-  deps: MentionDeps,
+  deps: ProcessTwitterMentionDeps,
 ): Promise<TweetContentEntity | null> {
   const data =
     await deps.storage.twitterBot.loadTweetContentEntity(contentEntityId);
@@ -568,7 +395,7 @@ async function loadMentionTweetEntity(
 async function loadMentionTweetEntityByExternalId(
   tweetId: string,
   userId: string,
-  deps: MentionDeps,
+  deps: ProcessTwitterMentionDeps,
 ): Promise<TweetContentEntity | null> {
   const entity =
     await deps.storage.pageInteractions.getContentEntityByExternalId(
@@ -589,13 +416,13 @@ async function loadMentionTweetEntityByExternalId(
 
 async function loadTweetContentEntityIdByExternalId(
   tweetId: string,
-  deps: MentionDeps,
+  deps: ProcessTwitterMentionDeps,
 ): Promise<string | null> {
   return deps.storage.twitterBot.findTweetContentEntityId(tweetId);
 }
 
 async function refreshMentionTweetEntity(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   tweetId: string;
   userId: string;
 }): Promise<SavedTwitterLibraryEntry> {
@@ -663,7 +490,7 @@ async function refreshMentionTweetEntity(params: {
 }
 
 async function ensureMentionTweetEntity(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   tweetId: string;
   userId: string;
 }): Promise<SavedTwitterLibraryEntry> {
@@ -732,7 +559,7 @@ async function ensureMentionTweetEntity(params: {
 }
 
 async function saveReplyContentEntity(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   tweetId: string;
   text: string;
   userId: string;
@@ -798,7 +625,7 @@ async function saveReplyContentEntity(params: {
 }
 
 async function ensureContributableTweetShareUrl(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   contentEntityId: string;
 }): Promise<string> {
@@ -833,7 +660,7 @@ async function ensureContributableTweetShareUrl(params: {
 }
 
 async function finalizeAnnotateMentionReply(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   mentionId: string;
   replyTweetId: string;
   replyText: string;
@@ -862,7 +689,7 @@ async function finalizeAnnotateMentionReply(params: {
 }
 
 async function ensureMentionAuthorTwitterProfileEntity(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   userId: string;
   twitterHandle: string;
 }): Promise<void> {
@@ -889,7 +716,7 @@ async function ensureMentionAuthorTwitterProfileEntity(params: {
 }
 
 async function createReplyThread(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   mentionTweetId: string;
   replies: string[];
 }): Promise<string[]> {
@@ -911,7 +738,7 @@ async function createReplyThread(params: {
 // Transcript replies for a referenced YouTube video read its stored
 // transcripts.
 async function hydrateYoutubeReferenceTranscripts(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   metadata: unknown;
 }): Promise<Partial<YoutubeContentEntity> | null> {
   return params.metadata && typeof params.metadata === "object"
@@ -923,7 +750,7 @@ async function hydrateYoutubeReferenceTranscripts(params: {
 }
 
 async function loadYoutubeReferenceEntity(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   contentEntityId: string;
 }): Promise<{
   contentEntityId: string;
@@ -948,7 +775,7 @@ async function loadYoutubeReferenceEntity(params: {
 }
 
 async function loadYoutubeReferenceEntityByExternalId(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   youtubeVideoId: string;
 }): Promise<{
   contentEntityId: string;
@@ -1025,7 +852,7 @@ function selectYoutubeTranscriptSegments(
 }
 
 async function buildTranscriptSourceBundles(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   enrichedTweetEntity: TweetContentEntity;
   transcriptGroups: ReturnType<typeof extractTwitterVideoTranscriptGroups>;
 }): Promise<TranscriptSourceBundle[]> {
@@ -1228,7 +1055,7 @@ function selectNativeStructuredChapterData(params: {
 }
 
 async function persistNativeStructuredSummaryData(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   contentEntityId: string;
   entity: TweetContentEntity;
   group: ReturnType<typeof extractTwitterVideoTranscriptGroups>[number];
@@ -1253,7 +1080,7 @@ async function persistNativeStructuredSummaryData(params: {
 }
 
 async function persistNativeStructuredChapterData(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   contentEntityId: string;
   entity: TweetContentEntity;
   group: ReturnType<typeof extractTwitterVideoTranscriptGroups>[number];
@@ -1299,7 +1126,7 @@ function selectYoutubeStructuredChapterData(params: {
 }
 
 async function persistYoutubeStructuredSummaryData(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   contentEntityId: string;
   metadata: Partial<YoutubeContentEntity> | null | undefined;
   language: string;
@@ -1327,7 +1154,7 @@ async function persistYoutubeStructuredSummaryData(params: {
 }
 
 async function persistYoutubeStructuredChapterData(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   contentEntityId: string;
   metadata: Partial<YoutubeContentEntity> | null | undefined;
   language: string;
@@ -1355,7 +1182,7 @@ async function persistYoutubeStructuredChapterData(params: {
 }
 
 function captureSummaryDataPersistenceError(params: {
-  backendSentry: MentionDeps["services"]["backendSentry"];
+  backendSentry: ProcessTwitterMentionDeps["services"]["backendSentry"];
   error: unknown;
   source: TranscriptSourceBundle["source"];
   contentEntityId: string;
@@ -1374,7 +1201,7 @@ function captureSummaryDataPersistenceError(params: {
 }
 
 function captureChapterDataPersistenceError(params: {
-  backendSentry: MentionDeps["services"]["backendSentry"];
+  backendSentry: ProcessTwitterMentionDeps["services"]["backendSentry"];
   error: unknown;
   source: TranscriptSourceBundle["source"];
   contentEntityId: string;
@@ -1393,7 +1220,7 @@ function captureChapterDataPersistenceError(params: {
 }
 
 async function buildRepliesForTranscriptSourceBundle(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   bundle: TranscriptSourceBundle;
   targetContentEntityId: string;
   enrichedTweetEntity: TweetContentEntity;
@@ -1652,7 +1479,7 @@ async function buildRepliesForTranscriptSourceBundle(params: {
 }
 
 async function buildAndPostTranscriptSourceThreads(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   mentionTweetId: string;
   intent: TwitterBotMentionIntent;
   targetContentEntityId: string;
@@ -1719,34 +1546,8 @@ async function buildAndPostTranscriptSourceThreads(params: {
   };
 }
 
-async function createMentionRowFromPayload(
-  payload: ProcessTwitterMentionInput,
-  deps: MentionDeps,
-  tweetId: string,
-): Promise<boolean> {
-  const mentionText = normalizeString(payload.mentionText);
-  const twitterUserId = normalizeString(payload.twitterUserId);
-  const twitterHandle = normalizeString(payload.twitterHandle);
-
-  if (!mentionText || !twitterUserId || !twitterHandle) {
-    return false;
-  }
-
-  await createMentionRowIfMissing({
-    deps,
-    tweetId,
-    mentionText,
-    inReplyToTweetId: payload.inReplyToTweetId,
-    twitterUserId,
-    twitterHandle,
-    userId: null,
-  });
-
-  return true;
-}
-
 async function resolveFirstMentionRowForFinalization(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   tweetId: string;
   fallbackMentionRow: TwitterBotMentionRow;
   mentionText: string;
@@ -1801,7 +1602,7 @@ async function resolveFirstMentionRowForFinalization(params: {
 }
 
 async function finalizeFirstMentionReply(params: {
-  deps: MentionDeps;
+  deps: ProcessTwitterMentionDeps;
   tweetId: string;
   mentionId: string;
   status: TwitterBotMentionRow["status"];
@@ -1949,7 +1750,7 @@ async function finalizeFirstMentionReply(params: {
 
 async function processTwitterMention(
   payload: ProcessTwitterMentionInput,
-  deps: MentionDeps,
+  deps: ProcessTwitterMentionDeps,
 ): Promise<ProcessTwitterMentionResult> {
   const tweetId = normalizeString(payload.tweetId);
   if (!tweetId) {

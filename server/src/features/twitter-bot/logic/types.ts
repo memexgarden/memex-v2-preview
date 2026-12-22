@@ -129,3 +129,10 @@ export type TwitterBotMentionLogicDeps = {
     staleProcessingMentionThresholdMs: number;
   };
 };
+
+export type ProcessTwitterMentionDeps = Omit<
+  TwitterBotMentionLogicDeps,
+  "bindContentWorkflows"
+> & {
+  contentWorkflows: TwitterBotMentionContentWorkflows;
+};
