@@ -6,61 +6,67 @@ import type {
 
 export class AuthExtensionBrowserService implements AuthExtensionBrowserServiceInterface {
   constructor(
-    private readonly browser: typeof chrome,
-    readonly ensureOffscreenRuntime: () => Promise<void>,
+    private readonly deps: {
+      browser: typeof chrome;
+      ensureOffscreenRuntime: () => Promise<void>;
+    },
   ) {}
 
+  ensureOffscreenRuntime(): Promise<void> {
+    return this.deps.ensureOffscreenRuntime();
+  }
+
   hasTabs(): boolean {
-    return Boolean(this.browser.tabs);
+    return Boolean(this.deps.browser.tabs);
   }
 
   hasTabMethod(method: AuthBrowserTabMethod): boolean {
-    return Boolean(this.browser.tabs[method]);
+    return Boolean(this.deps.browser.tabs[method]);
   }
 
   createTab(params: { url: string; active?: boolean }) {
-    return this.browser.tabs.create(params);
+    return this.deps.browser.tabs.create(params);
   }
 
   queryTabs() {
-    return this.browser.tabs.query({});
+    return this.deps.browser.tabs.query({});
   }
 
   getTab(tabId: number) {
-    return this.browser.tabs.get(tabId);
+    return this.deps.browser.tabs.get(tabId);
   }
 
   updateTab(tabId: number, params: { url?: string; active?: boolean }) {
-    return this.browser.tabs.update(tabId, params);
+    return this.deps.browser.tabs.update(tabId, params);
   }
 
   removeTab(tabId: number) {
-    return this.browser.tabs.remove(tabId);
+    return this.deps.browser.tabs.remove(tabId);
   }
 
   hasWindowUpdate(): boolean {
-    return Boolean(this.browser.windows?.update);
+    return Boolean(this.deps.browser.windows?.update);
   }
 
   updateWindow(
     windowId: number,
     params: { focused: boolean; drawAttention?: boolean },
   ) {
-    return this.browser.windows.update(windowId, params);
+    return this.deps.browser.windows.update(windowId, params);
   }
 
   hasWindowOpenedEvent(): boolean {
-    return Boolean(this.browser.windows?.onCreated);
+    return Boolean(this.deps.browser.windows?.onCreated);
   }
 
   addWindowOpenedListener(listener: (window: AuthBrowserWindow) => void): void {
-    this.browser.windows.onCreated.addListener(listener);
+    this.deps.browser.windows.onCreated.addListener(listener);
   }
 
   removeWindowOpenedListener(
     listener: (window: AuthBrowserWindow) => void,
   ): void {
-    const windows = this.browser.windows;
+    const windows = this.deps.browser.windows;
     if (windows) {
       // chrome-types uses the addListener signature as the callback type.
       const onCreated = windows.onCreated as typeof windows.onCreated &
@@ -70,6 +76,6 @@ export class AuthExtensionBrowserService implements AuthExtensionBrowserServiceI
   }
 
   hasCompletedNavigationEvent(): boolean {
-    return Boolean(this.browser.webNavigation?.onCompleted);
+    return Boolean(this.deps.browser.webNavigation?.onCompleted);
   }
 }

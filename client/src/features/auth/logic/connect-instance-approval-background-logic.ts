@@ -1,8 +1,16 @@
 import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/contracts";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthStorage } from "../storage/auth-storage";
 import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "./types";
 
 export type { ConnectInstanceApprovalBackgroundRemoteInterface };
+
+type ConnectInstanceApprovalDeps = {
+  storage: Pick<
+    AuthStorage,
+    "getApprovedInstance" | "setApprovedInstance" | "clearApprovedInstance"
+  >;
+};
 
 const toApprovedInstance = ({
   instanceId,
@@ -17,18 +25,25 @@ const toApprovedInstance = ({
  * keep the storage of a frame apart for each site around it, so another site
  * does not see the approval.
  */
-export class ConnectInstanceApprovalBackgroundLogic implements ConnectInstanceApprovalBackgroundRemoteInterface {
-  constructor(private readonly storage: AuthStorage) {}
+export class ConnectInstanceApprovalBackgroundLogic
+  extends Logic<ConnectInstanceApprovalDeps, Record<string, never>>
+  implements ConnectInstanceApprovalBackgroundRemoteInterface
+{
+  constructor(deps: ConnectInstanceApprovalDeps) {
+    super({ deps, initialState: {} });
+  }
 
   approve(request: ConnectSelfHostedInstanceRequest): void {
-    this.storage.setApprovedInstance(toApprovedInstance(request));
+    this.deps.storage.setApprovedInstance(toApprovedInstance(request));
   }
 
   revoke(request: ConnectSelfHostedInstanceRequest): void {
-    if (this.isApproved(request)) this.storage.clearApprovedInstance();
+    if (this.isApproved(request)) this.deps.storage.clearApprovedInstance();
   }
 
   isApproved(request: ConnectSelfHostedInstanceRequest): boolean {
-    return this.storage.getApprovedInstance() === toApprovedInstance(request);
+    return (
+      this.deps.storage.getApprovedInstance() === toApprovedInstance(request)
+    );
   }
 }

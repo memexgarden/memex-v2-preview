@@ -55,9 +55,9 @@ export function createApp(_options: TestAppOptions = {}): TestApp {
     },
     api: {
       background: null,
-      connectInstanceApproval: new ConnectInstanceApprovalBackgroundLogic(
-        authStorage,
-      ),
+      connectInstanceApproval: new ConnectInstanceApprovalBackgroundLogic({
+        storage: authStorage,
+      }),
     },
   };
 }

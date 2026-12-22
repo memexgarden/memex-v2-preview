@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { WebsiteSessionStorage } from "../storage";
 import type { WebsiteSessionBackgroundRemoteInterface } from "./types";
 
@@ -6,8 +7,13 @@ export interface WebsiteSessionBackgroundDeps {
   now: () => number;
 }
 
-export class WebsiteSessionBackgroundLogic implements WebsiteSessionBackgroundRemoteInterface {
-  constructor(private readonly deps: WebsiteSessionBackgroundDeps) {}
+export class WebsiteSessionBackgroundLogic
+  extends Logic<WebsiteSessionBackgroundDeps, Record<string, never>>
+  implements WebsiteSessionBackgroundRemoteInterface
+{
+  constructor(deps: WebsiteSessionBackgroundDeps) {
+    super({ deps, initialState: {} });
+  }
 
   getDashboardAuthRedirectPendingAt(): number | null {
     const pendingAt = this.deps.storage.getDashboardAuthRedirectPendingAt();

@@ -6,7 +6,7 @@ export interface Deps extends CommonClientServiceDeps {
 }
 
 export class PermissionsService implements PermissionsServiceInterface {
-  constructor(private deps: Deps) {}
+  constructor(private readonly deps: Deps) {}
 
   async hasFullPageAccess(): Promise<boolean> {
     return this.deps.webExtAPIs.permissions.contains({

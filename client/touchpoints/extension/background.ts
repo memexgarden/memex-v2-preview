@@ -297,7 +297,9 @@ async function initializeModules(
 
 setupExtensionBackendProfileConfig();
 setupExtensionSessionLinkNavigation(
-  new ExtensionSessionLinkNavigationService(chrome.webNavigation),
+  new ExtensionSessionLinkNavigationService({
+    navigation: chrome.webNavigation,
+  }),
 );
 setupExtensionCommandBridgeOriginCheck({
   runtime: chrome.runtime,

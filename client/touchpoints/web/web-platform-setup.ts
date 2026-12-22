@@ -226,7 +226,7 @@ async function createWebPlatformContext(
   });
   if (mcpAppConnection) {
     const sessionService: McpAppSessionServiceInterface =
-      new McpAppSessionService(mcpAppConnection);
+      new McpAppSessionService({ connection: mcpAppConnection });
     try {
       const currentUser = await bgServices.auth.getCurrentUser();
       await sessionService.confirmAccount(currentUser?.uid ?? null);
@@ -413,7 +413,7 @@ async function createWebPlatformContext(
     runtimeConfig: bgServices.runtimeConfig,
     browserFile: uiServices.browserFile,
     createConnectInstanceApproval: (authStorage) =>
-      new ConnectInstanceApprovalBackgroundLogic(authStorage),
+      new ConnectInstanceApprovalBackgroundLogic({ storage: authStorage }),
   });
   const shouldDeferBootBundleUntilSearchSettled =
     options?.deferAuthBootstrap === true &&

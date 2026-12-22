@@ -29,9 +29,9 @@ import {
 let cachedClient: CommonDataClient | null = null;
 let cachedLandingDemoClient: CommonDataClient | null = null;
 let cachedAnonymousLandingDemoClient: CommonDataClient | null = null;
-const extensionStorageAdapter = new ExtensionAuthSessionStorage(
-  () => chrome.storage.local,
-);
+const extensionStorageAdapter = new ExtensionAuthSessionStorage({
+  getStorageArea: () => chrome.storage.local,
+});
 
 export const LANDING_DEMO_AUTH_STORAGE_KEY = "memex-landing-demo-auth";
 export const ANONYMOUS_LANDING_DEMO_AUTH_STORAGE_KEY =

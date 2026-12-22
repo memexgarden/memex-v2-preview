@@ -22,6 +22,7 @@ import type {
   BackgroundModuleRemoteInterface,
 } from "@/background-worker/common";
 import type { AuthExtensionSessionLinkStorage } from "../storage/auth-extension-session-link-storage";
+import type { AuthCurrentUserCacheStorage } from "../storage/current-user-cache";
 import type { AuthExtensionBrowserServiceInterface } from "../services/types";
 export type AuthBackgroundEvent =
   | {
@@ -215,6 +216,7 @@ export interface ConnectInstanceApprovalBackgroundRemoteInterface {
 export interface Deps extends Omit<BackgroundModuleDeps, "webExtAPIs"> {
   extensionBrowser: AuthExtensionBrowserServiceInterface;
   extensionSessionLinkStorage: AuthExtensionSessionLinkStorage;
+  currentUserCacheStorage: AuthCurrentUserCacheStorage;
   isWebApp: boolean;
   isObsidian: boolean;
 }

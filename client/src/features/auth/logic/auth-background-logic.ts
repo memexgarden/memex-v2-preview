@@ -9,9 +9,6 @@ import type { UserSettings } from "@app/common/features/users/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
-import type { AuthCurrentUserCacheStorage } from "../storage/current-user-cache";
-import type { AuthMigrationBackgroundLogic } from "./auth-migration-background-logic";
-import type { AuthStorage } from "../storage/auth-storage";
 import type {
   CurrentUserBootResult,
   Deps,
@@ -233,12 +230,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async waitForSync() {
     await (this.plugins.authSession.initialLinkRun ?? Promise.resolve());
   }
-  constructor(
-    deps: Deps,
-    private readonly migrationBackground: AuthMigrationBackgroundLogic,
-    currentUserCacheStorage: AuthCurrentUserCacheStorage,
-    private readonly authStorage: AuthStorage,
-  ) {
+  constructor(deps: Deps) {
     super({
       deps,
       initialState: {
@@ -249,7 +241,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       },
       plugins: {
         authSession: () => new AuthSessionPlugin(),
-        currentUser: () => new CurrentUserPlugin({ currentUserCacheStorage }),
+        currentUser: ({ currentUserCacheStorage }) =>
+          new CurrentUserPlugin({ currentUserCacheStorage }),
         extensionOAuth: () => new ExtensionOAuthPlugin(),
         sessionLink: () => new ExtensionSessionLinkPlugin(),
         userInitialization: (pluginDeps) =>
@@ -299,34 +292,35 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async storeTwitterClaimDashboardNotice(
     notice: TwitterClaimDashboardNotice,
   ): Promise<void> {
-    this.authStorage.storeTwitterClaimDashboardNotice(notice);
+    this.deps.storage.auth.storeTwitterClaimDashboardNotice(notice);
   }
   async consumeTwitterClaimDashboardNotice(): Promise<TwitterClaimDashboardNotice | null> {
     return normalizeTwitterClaimDashboardNotice(
-      this.authStorage.consumeTwitterClaimDashboardNotice(),
+      this.deps.storage.auth.consumeTwitterClaimDashboardNotice(),
     );
   }
   storeXSyncConnectProviderToken(
     params: Parameters<typeof storeXSyncConnectProviderToken>[1],
   ): Promise<void> {
-    return storeXSyncConnectProviderToken(this.authStorage, params);
+    return storeXSyncConnectProviderToken(this.deps.storage.auth, params);
   }
   storeXSyncConnectProviderTokenFromUrl(params: {
     search: string;
     hash: string;
   }): Promise<void> {
-    return storeXSyncConnectProviderTokenFromUrl(this.authStorage, params);
+    return storeXSyncConnectProviderTokenFromUrl(
+      this.deps.storage.auth,
+      params,
+    );
   }
   startXSyncConnect(): Promise<string> {
     const { crypto } = this.deps.services;
-    return startXSyncConnect({ authStorage: this.authStorage, crypto });
+    return startXSyncConnect({ authStorage: this.deps.storage.auth, crypto });
   }
   consumeXSyncConnectProviderToken() {
-    return consumeXSyncConnectProviderToken(this.authStorage);
+    return consumeXSyncConnectProviderToken(this.deps.storage.auth);
   }
   protected async onInitialize() {
-    // Client startup leaves migration runs to the server.
-    void this.migrationBackground;
     this.registerCleanup(
       listenForExtensionOAuthResults(this.operationContext()),
     );

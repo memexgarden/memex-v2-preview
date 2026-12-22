@@ -62,7 +62,8 @@ export function setupBackgrounds(
     savedPage: new SavedPageBackgroundLogic({
       welcomeCloud: services.welcomeCloud,
     }).remoteInterface,
-    auth: new AuthBackgroundLogic(storage.nativeAuthSession).remoteInterface,
+    auth: new AuthBackgroundLogic({ storage: storage.nativeAuthSession })
+      .remoteInterface,
     globalUI: new GlobalUIBackgroundLogic(storage.shellTheme).remoteInterface,
     mobileContentScriptCache,
     welcome: welcome.remoteInterface,

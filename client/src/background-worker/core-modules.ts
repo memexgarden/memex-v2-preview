@@ -34,8 +34,6 @@ import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/er
 import { SearchBackgroundLogic } from "@/features/search";
 import { UserProfileBackgroundLogic } from "@/features/user-profile/logic/user-profile-background-logic";
 import { LibraryResourcesBackgroundLogic } from "@/features/library-resources/logic/library-resources-background-logic";
-import { AuthMigrationStorage } from "@/features/auth/storage/auth-migration-storage";
-import { AuthMigrationBackgroundLogic } from "@/features/auth/logic/auth-migration-background-logic";
 import { AuthExtensionSessionLinkStorage } from "@/features/auth/storage/auth-extension-session-link-storage";
 import { AuthExtensionBrowserService } from "@/features/auth/services/auth-extension-browser-service";
 import { ensureExtensionOffscreenRuntime } from "@/features/offscreen-runtime";
@@ -55,30 +53,22 @@ export function setupCoreBackgroundModules(
   const offscreenDocuments =
     deps.offscreenDocuments ??
     setupOffscreenRuntime({ browser: deps.webExtAPIs });
-  const authMigrationBackground = new AuthMigrationBackgroundLogic({
-    services: deps.services,
-    storage: new AuthMigrationStorage({
-      storage: deps.webExtAPIs.storage.local,
-      getLastError: () => deps.webExtAPIs.runtime.lastError,
-      logger: deps.services.logger,
-    }),
-  });
-  const auth = new AuthBackgroundLogic(
-    {
-      ...deps,
-      extensionBrowser: new AuthExtensionBrowserService(deps.webExtAPIs, () =>
+  const auth = new AuthBackgroundLogic({
+    ...deps,
+    extensionBrowser: new AuthExtensionBrowserService({
+      browser: deps.webExtAPIs,
+      ensureOffscreenRuntime: () =>
         ensureExtensionOffscreenRuntime(offscreenDocuments),
-      ),
-      extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage(
-        deps.webExtAPIs.storage.local,
-      ),
-      isWebApp: Boolean(import.meta.env.VITE_IS_WEB_APP),
-      isObsidian: Boolean(import.meta.env.VITE_IS_OBSIDIAN),
-    },
-    authMigrationBackground,
-    new AuthCurrentUserCacheStorage(deps.webExtAPIs.storage.local),
-    deps.storage.auth,
-  );
+    }),
+    extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
+      storage: deps.webExtAPIs.storage.local,
+    }),
+    currentUserCacheStorage: new AuthCurrentUserCacheStorage({
+      storage: deps.webExtAPIs.storage.local,
+    }),
+    isWebApp: Boolean(import.meta.env.VITE_IS_WEB_APP),
+    isObsidian: Boolean(import.meta.env.VITE_IS_OBSIDIAN),
+  });
   const pageInteractions = createPageInteractionsBackground(deps);
   const localSettingsStorage = new SettingsLocalStorage(
     deps.webExtAPIs.storage.local,

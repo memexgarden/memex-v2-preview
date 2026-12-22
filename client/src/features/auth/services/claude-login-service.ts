@@ -9,7 +9,7 @@ export class ClaudeLoginService implements ClaudeLoginServiceInterface {
     id: string;
     secret: string;
   } | null = null;
-  constructor(private readonly origin: string) {}
+  constructor(private readonly deps: { origin: string }) {}
   /** Reads the login from the page URL, or from a hash captured elsewhere (the sign-in frame). */
   resume(capturedHash?: string): boolean {
     if (this.login && capturedHash == null) return true;
@@ -76,7 +76,7 @@ export class ClaudeLoginService implements ClaudeLoginServiceInterface {
   ): Promise<T> {
     if (!this.login) throw new Error("Start Claude sign-in again.");
     const response = await fetch(
-      `${this.origin}/identity/claude/login?id=${encodeURIComponent(this.login.id)}`,
+      `${this.deps.origin}/identity/claude/login?id=${encodeURIComponent(this.login.id)}`,
       {
         method: action ? "POST" : "GET",
         headers: {

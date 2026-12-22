@@ -8,7 +8,7 @@ export function createPublicWebRuntime(
   return createPublicFrontendApp({
     runtimeConfig,
     createConnectInstanceApproval: (authStorage) =>
-      new ConnectInstanceApprovalBackgroundLogic(authStorage),
+      new ConnectInstanceApprovalBackgroundLogic({ storage: authStorage }),
   });
 }
 

@@ -5,7 +5,6 @@ import type {
 import type { UserDoc } from "@app/common/features/users/types";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { AuthBackgroundLogic } from "../logic/auth-background-logic";
-import type { AuthMigrationBackgroundLogic } from "../logic/auth-migration-background-logic";
 import type {
   AuthBackgroundEvent,
   Deps,
@@ -311,6 +310,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
         : error;
     trace.push(`${name} ${detail}`);
   };
+  const sessionStorage = new MemoryWebStorage();
   const deps = {
     services: {
       auth,
@@ -328,6 +328,11 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       },
     },
     storage: {
+      auth: new AuthStorage({
+        sessionStorage:
+          options.hasSessionStorage === false ? null : sessionStorage,
+        localStorage: null,
+      }),
       user: {
         getUser: async (userId: string) => {
           await call("user.get", userId);
@@ -386,9 +391,12 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       },
     },
     extensionBrowser,
-    extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage(
-      storageArea,
-    ),
+    extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
+      storage: storageArea,
+    }),
+    currentUserCacheStorage: new AuthCurrentUserCacheStorage({
+      storage: storageArea,
+    }),
     contentScriptRpcClient: ({ tabId }: { tabId: number }) => ({
       auth: {
         setCurrentUserEntitlements: (value: { status: string } | null) =>
@@ -408,17 +416,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     isObsidian: options.isObsidian ?? false,
   } as unknown as Deps;
 
-  const sessionStorage = new MemoryWebStorage();
-  const logic = new AuthBackgroundLogic(
-    deps,
-    {} as AuthMigrationBackgroundLogic,
-    new AuthCurrentUserCacheStorage(storageArea),
-    new AuthStorage({
-      sessionStorage:
-        options.hasSessionStorage === false ? null : sessionStorage,
-      localStorage: null,
-    }),
-  );
+  const logic = new AuthBackgroundLogic(deps);
   const events: AuthBackgroundEvent[] = [];
   logic.events.listen((event) => {
     events.push(event);
