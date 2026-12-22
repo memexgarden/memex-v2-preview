@@ -53,7 +53,9 @@ export class DashboardSettingsOverlayBodyLogic extends Logic<
     if (settings != null || settingsLoadState !== "pristine") {
       return;
     }
+    const signal = this.signal;
     this.deps.settingsLogic.loadSettings().catch((error: unknown) => {
+      if (signal.aborted) return;
       this.deps.services.logger.error(
         "Failed to load settings for the overlay",
         { error },

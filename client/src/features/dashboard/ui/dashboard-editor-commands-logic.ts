@@ -18,11 +18,13 @@ import {
   normalizeDashboardEventWithDiagnostics,
 } from "./dashboard-event-diagnostics";
 
+interface CommandEditor {
+  executeEditorCommand: (request: EditorCommandRequest) => Promise<boolean>;
+}
+
 export interface DashboardEditorCommandsInputs {
   resolveEditorId: (request: EditorCommandRequest) => string | null;
-  getEditor: (editorId: string) => {
-    executeEditorCommand: (request: EditorCommandRequest) => Promise<boolean>;
-  } | null;
+  getEditor: (editorId: string) => CommandEditor | null;
   getPendingEditorCommands: (editorId: string) => EditorCommandRequest[];
   enqueuePendingEditorCommand: (
     editorId: string,
@@ -153,6 +155,7 @@ export class DashboardEditorCommandsLogic extends Logic<
       options?.skipProviderCheck === true,
     );
     if (!success) {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's editor command is logged also after the dashboard closes.
       this.deps.services.logger.error(
         "Editor command timed out before execution",
         {
@@ -249,8 +252,7 @@ export class DashboardEditorCommandsLogic extends Logic<
     editorId: string,
     skipProviderCheck: boolean,
   ): Promise<boolean> {
-    const { getEditor, enqueuePendingEditorCommand, events } =
-      this.currentInputs;
+    const { getEditor, enqueuePendingEditorCommand } = this.currentInputs;
     const editor = getEditor(editorId);
     this.logAskAi("deliverEditorCommand:start", {
       editorId,
@@ -263,21 +265,12 @@ export class DashboardEditorCommandsLogic extends Logic<
       isAgentChatEditorCommandTarget(request.target) &&
       request.routing === "new-draft"
     ) {
-      enqueuePendingEditorCommand(editorId, request);
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
-      if (editor) {
-        await events.emit({
-          type: "newAgentChatSession",
-          skipConfirmation: true,
-        });
-      }
-      this.logAskAi("deliverEditorCommand:queuedFreshDraft", {
+      return this.queueFreshDraftCommand({
+        request,
         editorId,
         hadEditor: editor != null,
-        requestId: request.id,
-        target: request.target,
+        skipProviderCheck,
       });
-      return true;
     }
     if (!editor) {
       this.logAskAi("deliverEditorCommand:queueUnavailableEditor", {
@@ -293,38 +286,88 @@ export class DashboardEditorCommandsLogic extends Logic<
       (operation) => operation.type === "setDocumentContent",
     );
     if (documentContentOperations.length > 0) {
-      const currentEditor = getEditor(editorId) ?? editor;
-      const contentResult = await currentEditor.executeEditorCommand({
-        ...request,
-        operations: documentContentOperations,
-      });
-      if (!contentResult) {
-        return false;
-      }
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
-      const followUpOperations = request.operations.filter(
-        (operation) => operation.type !== "setDocumentContent",
-      );
-      if (followUpOperations.length === 0) {
-        return true;
-      }
-      const preparedEditor = getEditor(editorId) ?? currentEditor;
-      const result = await preparedEditor.executeEditorCommand({
-        ...request,
-        requireEmpty: false,
-        operations: followUpOperations,
-      });
-      this.logAskAi("deliverEditorCommand:liveResult", {
+      return this.deliverDocumentContentCommand({
+        request,
         editorId,
-        result,
-        requestId: request.id,
-        target: request.target,
+        editor: getEditor(editorId) ?? editor,
+        documentContentOperations,
+        skipProviderCheck,
       });
-      return result;
     }
     this.prepareEditorCommandSurface(request, skipProviderCheck);
     const currentEditor = getEditor(editorId) ?? editor;
     const result = await currentEditor.executeEditorCommand(request);
+    this.logAskAi("deliverEditorCommand:liveResult", {
+      editorId,
+      result,
+      requestId: request.id,
+      target: request.target,
+    });
+    return result;
+  }
+
+  private async queueFreshDraftCommand(params: {
+    request: EditorCommandRequest;
+    editorId: string;
+    hadEditor: boolean;
+    skipProviderCheck: boolean;
+  }): Promise<boolean> {
+    const { request, editorId, hadEditor, skipProviderCheck } = params;
+    const { enqueuePendingEditorCommand, events } = this.currentInputs;
+    enqueuePendingEditorCommand(editorId, request);
+    this.prepareEditorCommandSurface(request, skipProviderCheck);
+    if (hadEditor) {
+      await events.emit({
+        type: "newAgentChatSession",
+        skipConfirmation: true,
+      });
+    }
+    this.logAskAi("deliverEditorCommand:queuedFreshDraft", {
+      editorId,
+      hadEditor,
+      requestId: request.id,
+      target: request.target,
+    });
+    return true;
+  }
+
+  /** Sets the document first, so the editor's route opens with its content. */
+  private async deliverDocumentContentCommand(params: {
+    request: EditorCommandRequest;
+    editorId: string;
+    editor: CommandEditor;
+    documentContentOperations: EditorCommandRequest["operations"];
+    skipProviderCheck: boolean;
+  }): Promise<boolean> {
+    const {
+      request,
+      editorId,
+      editor,
+      documentContentOperations,
+      skipProviderCheck,
+    } = params;
+    const { getEditor } = this.currentInputs;
+    const contentResult = await editor.executeEditorCommand({
+      ...request,
+      operations: documentContentOperations,
+    });
+    if (!contentResult) {
+      return false;
+    }
+    this.prepareEditorCommandSurface(request, skipProviderCheck);
+    const followUpOperations = request.operations.filter(
+      (operation) => operation.type !== "setDocumentContent",
+    );
+    if (followUpOperations.length === 0) {
+      return true;
+    }
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's command runs its remaining operations also after the dashboard closes, so the composer does not keep the content without its send.
+    const preparedEditor = getEditor(editorId) ?? editor;
+    const result = await preparedEditor.executeEditorCommand({
+      ...request,
+      requireEmpty: false,
+      operations: followUpOperations,
+    });
     this.logAskAi("deliverEditorCommand:liveResult", {
       editorId,
       result,

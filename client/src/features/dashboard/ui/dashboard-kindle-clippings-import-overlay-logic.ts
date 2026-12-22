@@ -85,11 +85,13 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
           previousManualImportStartedAt:
             this.currentInputs.previousManualImportStartedAt,
           parsed,
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's import finishes also after the overlay closes.
           bookMetadata: this.currentInputs.tool.getBookMetadataForStorage(
             landingState.books,
           ),
         });
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the imported books go into the global content cache also after the overlay closes.
         this.currentInputs.uiContext.globalLogic.addContentEntitiesAndReferencesToCache(
           {
             entities: preparedImport.contentEntities,
@@ -104,6 +106,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
           this.emitMessage("yellow", skippedBooksMessage);
         }
 
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's import is saved also after the overlay closes.
         await this.currentInputs.uiContext.globalLogic.runWithTabBlocking(() =>
           dashboardImport.savePreparedDashboardImport({
             importData: preparedImport,
@@ -121,6 +124,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             },
           }),
         );
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached books get their saved state also after the overlay closes.
         this.currentInputs.uiContext.globalLogic.addContentEntitiesToCache(
           dashboardImport.updateDashboardImportContentEntitySaveState({
             contentEntitiesById:
@@ -128,6 +132,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             importContentEntityIds: preparedImport.importContentEntityIds,
           }),
         );
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the time of the saved import is stored also after the overlay closes, so the next import starts from it.
         await this.currentInputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
           this.currentInputs.manualImportStartedAt,
         );

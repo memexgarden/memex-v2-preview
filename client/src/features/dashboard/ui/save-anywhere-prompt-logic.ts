@@ -118,6 +118,7 @@ export class SaveAnywherePromptLogic extends Logic<
       once: true,
     });
     this.markMobileAppSeenIfNeeded();
+    const signal = this.signal;
     await this.executeTask("load", async () => {
       try {
         const dismissed = await this.deps.bgModules.settings.getLocalSetting(
@@ -125,6 +126,7 @@ export class SaveAnywherePromptLogic extends Logic<
         );
         this.setState({ isDismissed: dismissed === true });
       } catch (error) {
+        if (signal.aborted) throw error;
         this.deps.services.logger.error(
           "Failed to read the save-anywhere prompt state",
           { error },
@@ -144,6 +146,7 @@ export class SaveAnywherePromptLogic extends Logic<
           true,
         );
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure to save the user's dismissal is logged also after the dashboard closes.
         this.deps.services.logger.error(
           "Failed to hide the save-anywhere prompt",
           { error },
@@ -220,6 +223,7 @@ export class SaveAnywherePromptLogic extends Logic<
       try {
         await this.deps.bgModules.settings.markMobileAppSeen();
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure to save the mobile app usage is logged also after the dashboard closes.
         this.deps.services.logger.error("Failed to record mobile app usage", {
           error,
         });
