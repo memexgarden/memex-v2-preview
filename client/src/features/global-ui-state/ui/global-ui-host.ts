@@ -1,4 +1,6 @@
+import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/ui-scripts/types";
+import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
 import type {
   BaseGlobalUILogic,
@@ -37,6 +39,12 @@ export type GlobalUIHost = {
   cachePublicUserProfiles: HostLogic["cachePublicUserProfiles"];
   ensureValidContext: HostLogic["ensureValidContext"];
   getRootReferencesFromContentReferences: HostLogic["getRootReferencesFromContentReferences"];
+  executeTask: (
+    name: TaskName<ExtGlobalUIState>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
+  ) => Promise<void>;
+  getDashboardUrlImportController: HostLogic["getDashboardUrlImportController"];
+  persistSaveContentBulkImportProgressCache: HostLogic["persistSaveContentBulkImportProgressCache"];
 };
 
 /** What one part calls on another part. createGlobalUIParts links them. */
