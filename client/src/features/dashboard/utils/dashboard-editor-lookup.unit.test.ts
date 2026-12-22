@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_NOTES_EDITOR_ID } from "@/features/notes-list/editor-ids";
 import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
 import type { EditorCommandRequest } from "../editor-command-types";
-import { resolveDashboardEditorCommandEditorId } from "../event-router";
+import { resolveDashboardEditorCommandEditorId } from "./dashboard-editor-lookup";
 
 /** An editor lookup that knows only the mounted editor ids. */
 function editorLookup(params: {

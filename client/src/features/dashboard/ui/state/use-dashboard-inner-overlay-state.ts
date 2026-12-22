@@ -8,7 +8,7 @@ import {
 import { useDashboardInPageMcpHandlers } from "../routes/use-dashboard-in-page-mcp-handlers";
 import { getDashboardRouteLayout } from "../routes/dashboard-route-layout";
 import { DashboardEditorCommandsLogic } from "../dashboard-editor-commands-logic";
-import { resolveDashboardEditorCommandEditorId } from "../../event-router";
+import { resolveDashboardEditorCommandEditorId } from "../../utils/dashboard-editor-lookup";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { DashboardInnerProps } from "../../types";
 import type { DashboardInnerRouteState } from "./use-dashboard-inner-route-state";
