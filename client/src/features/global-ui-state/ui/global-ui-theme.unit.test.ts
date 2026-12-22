@@ -88,6 +88,18 @@ describe("global UI theme", () => {
     );
   });
 
+  it("stores a theme preference set through the theme preference reader", async () => {
+    const { remote, setLocalSetting } = settingsRemote(undefined);
+    const { globalLogic } = await setupLoadedGlobalUILogicTest({ remote });
+
+    await globalLogic.themePreferenceReader.setPreference("light");
+
+    expect(globalLogic.themePreferenceReader.state.colorThemePreference).toBe(
+      "light",
+    );
+    expect(setLocalSetting).toHaveBeenCalledWith("ui-theme", "light");
+  });
+
   it("follows the mobile shell theme while the preference is system", async () => {
     const { remote, setLocalSetting } = settingsRemote("system");
     const { globalLogic } = await setupLoadedGlobalUILogicTest({
