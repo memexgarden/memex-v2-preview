@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   AiExecution,
@@ -10,15 +10,12 @@ import type {
   AiExecutionResult,
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
-  AiRuntimeProvider,
+  AiExecutionApprovalDecision,
 } from "../../core/types";
 import type { AgentRunEvent } from "@app/common/features/agent-runs/types";
-import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/provider-runtime-service";
 import type {
   AiExecutionConversationTurn,
   AiExecutionStateChanges,
-  AiRuntimeJsonObject,
-  AiRuntimeJsonValue,
 } from "@app/common/features/ai-runtime";
 import type {
   ChatMessageEntity,
@@ -28,21 +25,42 @@ import { convertMarkdownToEditorContent } from "@app/common/features/ai-chat/uti
 import { applyCitationRootFallbacks } from "@app/common/features/ai-chat/utils/citation-root-fallback";
 import { filterAuthorizedChatRootIds } from "@app/common/features/ai-chat/utils/reference-authorization";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import {
-  isCompatibleApiProvider,
-  parseCompatibleApiKeyCredential,
-} from "../../subscription-auth/utils/api-key-credential";
-import { codexAccountSubject } from "../utils/native-home-bundle";
 import { toAgentRunEvent } from "../../core/utils/common-runtime-values";
 import { getChatThreadTitleFromInput } from "../utils/ai-runtime-helpers";
 import {
+  createConnection,
+  decryptConnectionCredential,
+  getAuthorizedConnectionOwners,
+  getConnection,
+  getConnectionCredential,
+  listConnectedConnections,
+  listConnections,
+  replaceConnectionModelCatalog,
+  revokeConnection,
+  saveOpenRouterCredential,
+  setConnectionValidation,
+  type EncryptedDatabase,
+} from "./connection-storage";
+import {
+  claimSubscriptionRefresh,
+  connectCodexSubscription,
+  releaseSubscriptionRefresh,
+  requireSubscriptionReauthentication,
+  saveSubscriptionCredential,
+  updateSubscriptionAuthWork,
+} from "./subscription-credential-storage";
+import {
+  deleteTaskPreference,
+  getTaskPreference,
+  getTaskSelectionContext,
+  putTaskPreference,
+} from "./task-preference-storage";
+import {
   getRecord,
-  mapConnection,
   mapEncryptedConnectionCredential,
   mapEvent,
   mapExecution,
   mapSession,
-  mapTaskPreference,
   requiredData,
   timestamp,
   type DatabaseRow,
@@ -54,11 +72,21 @@ import type {
   AiRuntimeTaskSelectionContext,
   ConversationRestartTarget,
   SubscriptionRefreshClaim,
+  CreateConnectionParams,
+  ReplaceModelCatalogParams,
+  SaveOpenRouterCredentialParams,
+  SetConnectionValidationParams,
+  SaveSubscriptionCredentialParams,
+  UpdateSubscriptionAuthWorkParams,
+  ClaimSubscriptionRefreshParams,
+  ReleaseSubscriptionRefreshParams,
+  ConnectCodexSubscriptionParams,
+  RequireReauthenticationParams,
+  TaskPreferenceKey,
+  PutTaskPreferenceParams,
 } from "../types";
 
 const HISTORY_PAGE_SIZE = 500;
-const CONNECTION_METADATA =
-  "id, user_id, provider, auth_mode, display_name, provider_account_id, status, capabilities, created_at, updated_at, validated_at, last_error, runtime_metadata";
 
 function createAgentRunEventMessage(
   event: AgentRunEvent,
@@ -134,443 +162,120 @@ function createAgentRunEventMessage(
 }
 
 export class AiRuntimeStorage {
+  private readonly database: EncryptedDatabase;
+
   constructor(
     private readonly db: SupabaseClient,
     private readonly encryption: RuntimeEncryption,
-  ) {}
-
-  async createConnection(params: {
-    userId: string;
-    provider: AiRuntimeProvider;
-    authMode: "subscription" | "api_key";
-    displayName: string;
-    providerAccountId?: string;
-    credential: string;
-    capabilities: AiRuntimeCapabilitySnapshot;
-  }): Promise<AiRuntimeConnection> {
-    const encrypted = this.encryption.encryptText(params.credential);
-    const apiKey =
-      params.authMode === "api_key" && isCompatibleApiProvider(params.provider)
-        ? parseCompatibleApiKeyCredential(params.provider, params.credential)
-            .apiKey
-        : params.credential;
-    const { data, error } = await this.db
-      .from("ai_runtime_connections")
-      .insert({
-        user_id: params.userId,
-        provider: params.provider,
-        auth_mode: params.authMode,
-        display_name: params.displayName,
-        provider_account_id: params.providerAccountId,
-        credential_ciphertext: encrypted.ciphertext,
-        credential_iv: encrypted.iv,
-        credential_hint:
-          params.authMode === "api_key" ? apiKey.slice(-4) : "subscription",
-        status: "connected",
-        capabilities: params.capabilities,
-        validated_at: new Date().toISOString(),
-      })
-      .select("*")
-      .single();
-    return mapConnection(requiredData(data, error));
+  ) {
+    this.database = { db, encryption };
   }
 
-  async listConnections(userId: string): Promise<AiRuntimeConnection[]> {
-    const { data, error } = await this.db
-      .from("ai_runtime_connections")
-      .select(CONNECTION_METADATA)
-      .eq("user_id", userId)
-      .neq("status", "revoked")
-      .order("updated_at", { ascending: false });
-    return requiredData(data, error).map((row) => mapConnection(row));
+  createConnection(
+    params: CreateConnectionParams,
+  ): Promise<AiRuntimeConnection> {
+    return createConnection(this.database, params);
   }
 
-  async getTaskSelectionContext(params: {
-    userId: string;
-    taskKind: AiExecutionRequest["taskKind"];
-  }): Promise<AiRuntimeTaskSelectionContext> {
-    // Legacy model choices can reference revoked accounts. Their provider
-    // metadata is needed for normalization, but their credentials are not.
-    const { data, error } = await this.db
-      .from("user_profiles")
-      .select(
-        `connections:ai_runtime_connections!ai_runtime_connections_user_id_fkey(${CONNECTION_METADATA}), legacyConnections:ai_runtime_connections!ai_runtime_connections_user_id_fkey(id, provider), preferences:ai_runtime_task_preferences!ai_runtime_task_preferences_user_id_fkey(*)`,
-      )
-      .eq("id", params.userId)
-      .neq("connections.status", "revoked")
-      .order("updated_at", {
-        referencedTable: "connections",
-        ascending: false,
-      })
-      .in(
-        "preferences.task_kind",
-        params.taskKind === "chat" ? ["chat"] : [params.taskKind, "chat"],
-      )
-      .single();
-    const row = requiredData(data, error);
-    return {
-      connections: row.connections.map((connection: DatabaseRow) =>
-        mapConnection(connection),
-      ),
-      legacyConnections: row.legacyConnections.map(
-        (connection: DatabaseRow) => ({
-          id: String(connection.id),
-          provider: connection.provider as AiRuntimeProvider,
-        }),
-      ),
-      preferences: row.preferences.map((preference: DatabaseRow) =>
-        mapTaskPreference(preference),
-      ),
-    };
+  listConnections(userId: string): Promise<AiRuntimeConnection[]> {
+    return listConnections(this.db, userId);
+  }
+
+  getTaskSelectionContext(
+    params: TaskPreferenceKey,
+  ): Promise<AiRuntimeTaskSelectionContext> {
+    return getTaskSelectionContext(this.db, params);
   }
 
   decryptConnectionCredential(
     stored: AiRuntimeEncryptedConnectionCredential,
   ): AiRuntimeConnectionCredential {
-    if (
-      stored.connection.provider === "openrouter" &&
-      stored.connection.status !== "connected"
-    ) {
-      throw new Error("Reconnect the OpenRouter key in account settings");
-    }
-    return {
-      connection: stored.connection,
-      credential: this.encryption.decryptText(stored.encryptedCredential),
-      credentialIv: stored.encryptedCredential.iv,
-      credentialVersion: stored.credentialVersion,
-      credentialWorkId: stored.credentialWorkId,
-      credentialPersistedAt: stored.credentialPersistedAt,
-    };
+    return decryptConnectionCredential(this.encryption, stored);
   }
 
-  async getConnection(
+  getConnection(
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnection> {
-    const { data, error } = await this.db
-      .from("ai_runtime_connections")
-      .select(CONNECTION_METADATA)
-      .eq("id", connectionId)
-      .eq("user_id", userId)
-      .single();
-    return mapConnection(requiredData(data, error));
+    return getConnection(this.db, userId, connectionId);
   }
 
-  /** Check only the connections that have work on this runtime replica. */
-  async getAuthorizedConnectionOwners(
+  getAuthorizedConnectionOwners(
     connectionIds: string[],
   ): Promise<Map<string, string>> {
-    const owners = new Map<string, string>();
-    const signal = AbortSignal.timeout(3_000);
-    // Bound each PostgREST URL even at maximum execution capacity.
-    for (let i = 0; i < connectionIds.length; i += 100) {
-      const { data, error } = await this.db
-        .from("ai_runtime_connections")
-        .select("id,user_id")
-        .in("id", connectionIds.slice(i, i + 100))
-        .eq("status", "connected")
-        .abortSignal(signal);
-      for (const row of requiredData(data, error)) {
-        owners.set(row.id, row.user_id);
-      }
-    }
-    return owners;
+    return getAuthorizedConnectionOwners(this.db, connectionIds);
   }
 
-  async listConnectedConnections(
+  listConnectedConnections(
     afterId: string | undefined,
     limit: number,
   ): Promise<AiRuntimeConnection[]> {
-    const page = this.db
-      .from("ai_runtime_connections")
-      .select("*")
-      .eq("status", "connected")
-      .order("id", { ascending: true })
-      .limit(limit);
-    const { data, error } = await (afterId ? page.gt("id", afterId) : page);
-    return requiredData(data, error).map((row) => mapConnection(row));
+    return listConnectedConnections(this.db, afterId, limit);
   }
 
-  /** Preserve other connection metadata and replace the catalog only if its last discovery attempt matches. */
-  async replaceConnectionModelCatalog(params: {
-    userId: string;
-    connectionId: string;
-    catalog: AiRuntimeJsonObject;
-    expectedLastAttemptAt?: AiRuntimeJsonValue;
-  }): Promise<boolean> {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { data, error } = await this.db
-        .from("ai_runtime_connections")
-        .select("runtime_metadata, updated_at, status")
-        .eq("id", params.connectionId)
-        .eq("user_id", params.userId)
-        .single();
-      const row = requiredData(data, error);
-      const metadata = (row.runtime_metadata ?? {}) as AiRuntimeJsonObject;
-      const existing = metadata.modelCatalog;
-      const lastAttemptAt =
-        existing && typeof existing === "object" && !Array.isArray(existing)
-          ? existing.lastAttemptAt
-          : undefined;
-      if (
-        row.status !== "connected" ||
-        lastAttemptAt !== params.expectedLastAttemptAt
-      )
-        return false;
-      const updated = await this.db
-        .from("ai_runtime_connections")
-        .update({
-          runtime_metadata: {
-            ...metadata,
-            modelCatalog: params.catalog,
-          },
-        })
-        .eq("id", params.connectionId)
-        .eq("user_id", params.userId)
-        .eq("status", "connected")
-        .eq("updated_at", row.updated_at)
-        .select("id")
-        .maybeSingle();
-      if (updated.error) throw new Error(updated.error.message);
-      if (updated.data) return true;
-    }
-    throw new Error(
-      "Model catalog update conflicted with another connection update",
-    );
+  replaceConnectionModelCatalog(
+    params: ReplaceModelCatalogParams,
+  ): Promise<boolean> {
+    return replaceConnectionModelCatalog(this.db, params);
   }
 
-  async getConnectionCredential(
+  getConnectionCredential(
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnectionCredential> {
-    const { data, error } = await this.db
-      .from("ai_runtime_connections")
-      .select("*")
-      .eq("id", connectionId)
-      .eq("user_id", userId)
-      .neq("status", "revoked")
-      .single();
-    return this.decryptConnectionCredential(
-      mapEncryptedConnectionCredential(requiredData(data, error)),
-    );
+    return getConnectionCredential(this.database, userId, connectionId);
   }
 
-  async saveSubscriptionCredential(params: {
-    userId: string;
-    connectionId: string;
-    leaseToken: string;
-    credential: string;
-  }): Promise<void> {
-    const encrypted = this.encryption.encryptText(params.credential);
-    const { error } = await this.db.rpc(
-      "save_ai_runtime_connection_credential",
-      {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_lease_token: params.leaseToken,
-        p_ciphertext: encrypted.ciphertext,
-        p_iv: encrypted.iv,
-      },
-    );
-    if (error) throw new Error(error.message);
+  saveSubscriptionCredential(
+    params: SaveSubscriptionCredentialParams,
+  ): Promise<void> {
+    return saveSubscriptionCredential(this.database, params);
   }
 
-  async updateSubscriptionAuthWork(params: {
-    userId: string;
-    connectionId: string;
-    leaseToken: string;
-    action: "commit" | "invalidate" | "validate";
-    workId?: string;
-    expectedVersion?: number;
-    credential?: string;
-  }): Promise<number> {
-    const encrypted =
-      params.credential === undefined
-        ? undefined
-        : this.encryption.encryptText(params.credential);
-    const { data, error } = await this.db
-      .rpc("update_ai_runtime_subscription_auth", {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_lease_token: params.leaseToken,
-        p_action: params.action,
-        p_work_id: params.workId,
-        p_expected_version: params.expectedVersion,
-        p_ciphertext: encrypted?.ciphertext,
-        p_iv: encrypted?.iv,
-      })
-      .abortSignal(AbortSignal.timeout(10_000));
-    return Number(requiredData(data, error));
+  updateSubscriptionAuthWork(
+    params: UpdateSubscriptionAuthWorkParams,
+  ): Promise<number> {
+    return updateSubscriptionAuthWork(this.database, params);
   }
 
-  async claimSubscriptionRefresh(params: {
-    userId: string;
-    connectionId: string;
-    claimToken: string;
-    leaseSeconds?: number;
-  }): Promise<SubscriptionRefreshClaim> {
-    const { data, error } = await this.db
-      .rpc("claim_ai_runtime_subscription_refresh", {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_claim_token: params.claimToken,
-        p_lease_seconds: params.leaseSeconds ?? 60,
-      })
-      .abortSignal(AbortSignal.timeout(10_000));
-    const rows = requiredData(data, error);
-    const row = Array.isArray(rows) ? rows[0] : rows;
-    if (!row || typeof row !== "object") {
-      throw new Error("Subscription refresh claim returned no row");
-    }
-    const record = row as DatabaseRow;
-    return {
-      claimed: record.claimed === true,
-      credentialVersion: Number(record.credential_version ?? 0),
-      claimExpiresAt: timestamp(record.claim_expires_at),
-    };
+  claimSubscriptionRefresh(
+    params: ClaimSubscriptionRefreshParams,
+  ): Promise<SubscriptionRefreshClaim> {
+    return claimSubscriptionRefresh(this.db, params);
   }
 
-  async releaseSubscriptionRefresh(params: {
-    userId: string;
-    connectionId: string;
-    claimToken: string;
-  }): Promise<void> {
-    const { error } = await this.db
-      .rpc("release_ai_runtime_subscription_refresh", {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_claim_token: params.claimToken,
-      })
-      .abortSignal(AbortSignal.timeout(10_000));
-    if (error) throw new Error(error.message);
+  releaseSubscriptionRefresh(
+    params: ReleaseSubscriptionRefreshParams,
+  ): Promise<void> {
+    return releaseSubscriptionRefresh(this.db, params);
   }
 
-  async connectCodexSubscription(params: {
-    userId: string;
-    displayName: string;
-    credential: string;
-    capabilities: AiRuntimeCapabilitySnapshot;
-  }): Promise<AiRuntimeConnection> {
-    const subject = codexAccountSubject(params.credential);
-    const existing = (await this.listConnections(params.userId)).filter(
-      (connection) =>
-        connection.provider === "codex" &&
-        connection.authMode === "subscription",
-    );
-    const matching: AiRuntimeConnection[] = [];
-    for (const connection of existing) {
-      const stored = await this.getConnectionCredential(
-        params.userId,
-        connection.id,
-      );
-      if (
-        subject &&
-        (connection.account.providerAccountId === subject ||
-          codexAccountSubject(stored.credential) === subject)
-      ) {
-        matching.push(connection);
-      }
-    }
-    if (matching.length === 0) {
-      return this.createConnection({
-        ...params,
-        provider: "codex",
-        authMode: "subscription",
-        providerAccountId: subject,
-      });
-    }
-    const connectionId = (
-      matching.find(
-        (connection) => connection.status === "reauthentication_required",
-      ) ?? matching[0]
-    ).id;
-    const leaseToken = randomUUID();
-    await this.saveSubscriptionCredential({
-      userId: params.userId,
-      connectionId,
-      leaseToken,
-      credential: params.credential,
-    });
-    return this.getConnection(params.userId, connectionId);
+  connectCodexSubscription(
+    params: ConnectCodexSubscriptionParams,
+  ): Promise<AiRuntimeConnection> {
+    return connectCodexSubscription(this.database, params);
   }
 
-  async requireSubscriptionReauthentication(params: {
-    userId: string;
-    connectionId: string;
-    leaseToken: string;
-  }): Promise<void> {
-    const { error } = await this.db.rpc(
-      "require_ai_runtime_connection_reauthentication",
-      {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_lease_token: params.leaseToken,
-      },
-    );
-    if (error) throw new Error(error.message);
+  requireSubscriptionReauthentication(
+    params: RequireReauthenticationParams,
+  ): Promise<void> {
+    return requireSubscriptionReauthentication(this.db, params);
   }
 
-  async revokeConnection(userId: string, connectionId: string): Promise<void> {
-    const { error } = await this.db
-      .from("ai_runtime_connections")
-      // Keep the reference for existing sessions and execution history.
-      .update({
-        status: "revoked",
-        credential_ciphertext: "",
-        credential_iv: "",
-        credential_hint: null,
-      })
-      .eq("id", connectionId)
-      .eq("user_id", userId);
-    if (error) throw new Error(error.message);
+  revokeConnection(userId: string, connectionId: string): Promise<void> {
+    return revokeConnection(this.db, userId, connectionId);
   }
 
-  async saveOpenRouterCredential(params: {
-    userId: string;
-    billing: OpenRouterBillingCredential;
-    credential: string;
-    capabilities: AiRuntimeCapabilitySnapshot;
-  }): Promise<AiRuntimeConnection> {
-    const encrypted = this.encryption.encryptText(params.credential);
-    const { data, error } = await this.db
-      .rpc("save_openrouter_credential", {
-        p_user_id: params.userId,
-        p_billing_ciphertext: params.billing.ciphertext,
-        p_billing_iv: params.billing.iv,
-        p_key_hint: params.billing.keyHint,
-        p_runtime_ciphertext: encrypted.ciphertext,
-        p_runtime_iv: encrypted.iv,
-        p_runtime_hint: params.credential.slice(-4),
-        p_capabilities: params.capabilities,
-      })
-      .single<DatabaseRow>();
-    return mapConnection(requiredData(data, error));
+  saveOpenRouterCredential(
+    params: SaveOpenRouterCredentialParams,
+  ): Promise<AiRuntimeConnection> {
+    return saveOpenRouterCredential(this.database, params);
   }
 
-  async setConnectionValidation(params: {
-    userId: string;
-    connectionId: string;
-    credentialIv: string;
-    valid: boolean;
-    error?: string;
-  }): Promise<AiRuntimeConnection> {
-    const now = new Date().toISOString();
-    const { data, error } = await this.db
-      .from("ai_runtime_connections")
-      .update({
-        status: params.valid ? "connected" : "invalid",
-        validated_at: params.valid ? now : undefined,
-        last_error: params.error
-          ? { message: params.error, occurredAt: now }
-          : null,
-      })
-      .eq("id", params.connectionId)
-      .eq("user_id", params.userId)
-      .eq("credential_iv", params.credentialIv)
-      .neq("status", "revoked")
-      .select("*")
-      .single();
-    return mapConnection(requiredData(data, error));
+  setConnectionValidation(
+    params: SetConnectionValidationParams,
+  ): Promise<AiRuntimeConnection> {
+    return setConnectionValidation(this.db, params);
   }
 
   async createSession(params: {
@@ -1081,85 +786,24 @@ export class AiRuntimeStorage {
     if (error) throw new Error(error.message);
   }
 
-  async getTaskPreference(params: {
-    userId: string;
-    taskKind: AiExecutionRequest["taskKind"];
-  }): Promise<AiRuntimeTaskPreference | null> {
-    const { data, error } = await this.db
-      .from("ai_runtime_task_preferences")
-      .select("*")
-      .eq("user_id", params.userId)
-      .eq("task_kind", params.taskKind)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) return null;
-    return mapTaskPreference(data);
+  getTaskPreference(
+    params: TaskPreferenceKey,
+  ): Promise<AiRuntimeTaskPreference | null> {
+    return getTaskPreference(this.db, params);
   }
 
-  async putTaskPreference(params: {
-    userId: string;
-    taskKind: AiExecutionRequest["taskKind"];
-    connectionId: string | null;
-    modelId?: string | null;
-    betaEnabled: boolean;
-  }): Promise<{
+  putTaskPreference(params: PutTaskPreferenceParams): Promise<{
     taskKind: AiExecutionRequest["taskKind"];
     connectionId: string | null;
     modelId: string | null;
     betaEnabled: boolean;
     updatedAt: string;
   }> {
-    if (params.connectionId) {
-      await this.getConnection(params.userId, params.connectionId);
-    }
-    const existingPreference =
-      params.modelId === undefined
-        ? await this.getTaskPreference({
-            userId: params.userId,
-            taskKind: params.taskKind,
-          })
-        : null;
-    const { data, error } = await this.db
-      .from("ai_runtime_task_preferences")
-      .upsert(
-        {
-          user_id: params.userId,
-          task_kind: params.taskKind,
-          connection_id: params.connectionId,
-          model_id:
-            params.modelId !== undefined
-              ? params.modelId
-              : (existingPreference?.modelId ?? null),
-          beta_enabled: params.betaEnabled,
-        },
-        { onConflict: "user_id,task_kind" },
-      )
-      .select("*")
-      .single();
-    const row = requiredData(data, error);
-    return {
-      taskKind: row.task_kind as AiExecutionRequest["taskKind"],
-      connectionId:
-        typeof row.connection_id === "string" ? row.connection_id : null,
-      modelId:
-        typeof row.model_id === "string" && row.model_id.trim()
-          ? row.model_id
-          : null,
-      betaEnabled: row.beta_enabled === true,
-      updatedAt: timestamp(row.updated_at),
-    };
+    return putTaskPreference(this.db, params);
   }
 
-  async deleteTaskPreference(params: {
-    userId: string;
-    taskKind: AiExecutionRequest["taskKind"];
-  }): Promise<void> {
-    const { error } = await this.db
-      .from("ai_runtime_task_preferences")
-      .delete()
-      .eq("user_id", params.userId)
-      .eq("task_kind", params.taskKind);
-    if (error) throw new Error(error.message);
+  deleteTaskPreference(params: TaskPreferenceKey): Promise<void> {
+    return deleteTaskPreference(this.db, params);
   }
 
   async listEvents(

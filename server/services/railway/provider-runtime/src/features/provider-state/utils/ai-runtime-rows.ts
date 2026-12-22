@@ -15,6 +15,10 @@ import type {
   AiRuntimeTaskPreference,
 } from "../types";
 
+/** The connection columns that hold no credential. */
+export const CONNECTION_METADATA =
+  "id, user_id, provider, auth_mode, display_name, provider_account_id, status, capabilities, created_at, updated_at, validated_at, last_error, runtime_metadata";
+
 export type DatabaseRow = Record<string, unknown>;
 
 export function requiredData<T>(
