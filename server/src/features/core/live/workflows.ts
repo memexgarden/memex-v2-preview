@@ -48,7 +48,6 @@ import {
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
 import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-action-discovery-logic";
 import { runAgentAction } from "./run-agent-action";
-import { listAvailableTags } from "~/features/agent-actions/utils/tags";
 import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
 import { initializeUser } from "~/features/auth/utils/create-new-user";
@@ -72,26 +71,10 @@ import {
 } from "~/features/linkedIn/handlers/get-linkedin-post-data";
 import { LinkedInPostEnrichmentLogic } from "~/features/linkedIn/logic/linkedin-post-enrichment-logic";
 import { LinkedInProfileEnrichmentLogic } from "~/features/linkedIn/logic/linkedin-profile-enrichment-logic";
-import {
-  saveContentBatch,
-  saveContentEntity,
-  saveContentEntityFunction,
-} from "~/features/page-interactions/logic/save-content-entity-logic";
-import { DeleteContentEntityLogic } from "~/features/page-interactions/logic/delete-content-entity-logic";
-import { FetchPdfProxyLogic } from "~/features/page-interactions/logic/fetch-pdf-proxy-logic";
-import { GetContentEntitiesLogic } from "~/features/page-interactions/logic/get-content-entities-logic";
-import { GetContentReferencesLogic } from "~/features/page-interactions/logic/get-content-references-logic";
-import { GetPdfSearchSnippetsLogic } from "~/features/page-interactions/logic/get-pdf-search-snippets-logic";
-import { materializeCanonicalChunks } from "~/features/search/indexing/shared/canonical-chunks";
-import { buildCanonicalChunkReferenceEntity } from "~/features/search/indexing/shared/selector-chunks";
-import {
-  buildRequiredSocialIdentitySearchChunks,
-  hasRequiredSocialIdentitySearchChunks,
-} from "~/features/search/indexing/shared/social-identity-chunk-completeness";
+import { saveContentEntity } from "~/features/page-interactions/logic/save-content-entity-logic";
 import { ProcessPdfEmbeddingsLogic } from "~/features/search/logic/process-pdf-embeddings-logic";
 import { SearchContentApiLogic } from "~/features/search/logic/search-content-api-logic";
 import { StreamSearchLogic } from "~/features/search/logic/stream-search-logic";
-import { indexContent } from "~/features/search/handlers/index-content";
 import { LibraryInvalidationListener } from "~/features/search/utils/library-invalidation-listener";
 import { PostgresLibraryInvalidationService } from "~/features/search/services/postgres-library-invalidation-service";
 import {
@@ -135,29 +118,18 @@ import { FetchYoutubeTranscriptLogic } from "~/features/youtube/logic/fetch-yout
 import { YoutubeTranscriptSummaryLogic } from "~/features/youtube/logic/youtube-transcript-summary-logic";
 import { YoutubeChannelLogic } from "~/features/youtube/logic/youtube-channel-logic";
 import {
-  createContentProcessingRequest,
-  createQueuedContentProcessingChild,
-  failCurrentContentProcessingStage,
-  findActiveContentProcessingRequestForContentEntity,
-  loadContentProcessingRequest,
-  markContentProcessingPipelineCompleted,
   markContentProcessingStageCompleted,
   markContentProcessingStageFailed,
-  markContentProcessingStageFailedAndContinue,
   markContentProcessingStageRunning,
   markContentProcessingStageSkipped,
   patchContentProcessingResult,
   recordSummaryAiConnectionUnavailable,
-  restartFailedContentProcessingRequestById,
-  waitForContentProcessingStage,
 } from "~/features/content-processing/utils/processing-requests";
-import { getBaseSaveUsageListPriceMicros } from "~/features/entitlements/utils/content-billing";
 import { createContentApiWorkflow } from "./create-content-api-workflow";
 import { createMemexServicesWorkflow } from "./create-memex-services-workflow";
 import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data-logic";
 import { readContentEnrichmentTiming } from "../../content-enrichment/utils/read-content-enrichment-timing";
 import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
-import { ContentProcessingPendingError } from "~/features/content-processing/types";
 import {
   parseStripePriceIds,
   type StripePriceIds,
@@ -169,12 +141,6 @@ import {
   enrichVideoMediaSummaries,
   hasMissingVideoMediaSummaries,
 } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
-import { GetPdfViewerSourceLogic } from "~/features/page-interactions/logic/get-pdf-viewer-source-logic";
-import { PatchContentEntityMetadataLogic } from "~/features/page-interactions/logic/patch-content-entity-metadata-logic";
-import { PreparePdfSourceUploadLogic } from "~/features/page-interactions/logic/prepare-pdf-source-upload-logic";
-import { SaveContentByUrlLogic } from "~/features/page-interactions/logic/save-content-by-url-logic";
-import { SaveUserLibraryEntryLogic } from "~/features/page-interactions/logic/save-user-library-entry-logic";
-import { SetAnnotationPrivateLogic } from "~/features/page-interactions/logic/set-annotation-private-logic";
 import { TiktokLogic } from "~/features/tiktok/logic/tiktok-logic";
 import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
 import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
@@ -215,32 +181,9 @@ import {
 import { ViewsLogic } from "~/features/views/logic/views-logic";
 import { PageInteractionsStorage } from "~/features/page-interactions/storage/page-interactions-storage";
 import { composePageInteractionsStorage } from "@app/common/features/page-interactions/logic";
-import { MemexV1WebHtmlFallbackLogic } from "~/features/page-interactions/logic/memex-v1-web-html-fallback-logic";
-import { PdfSaveLogic } from "~/features/page-interactions/logic/pdf-save-logic";
-import { ReferencedContentSaveLogic } from "~/features/page-interactions/logic/referenced-content-save-logic";
-import { SaveEnrichmentLogic } from "~/features/page-interactions/logic/save-enrichment-logic";
-import { invokeEnrichContentFunction } from "~/features/page-interactions/utils/invoke-enrich-content-function";
-import {
-  SaveContentBatchLogic,
-  type SaveBatchProcessingOperations,
-} from "~/features/page-interactions/logic/save-content-batch-logic";
-import { AnnotationSaveLogic } from "~/features/page-interactions/logic/annotation-save-logic";
-import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic";
-import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved-content-media-logic";
-import { SaveTagsLogic } from "~/features/page-interactions/logic/save-tags-logic";
-import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/types";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
 import { RumbleSaveLogic } from "~/features/rumble/logic/rumble-save-logic";
-import { SaveContentPreparationLogic } from "~/features/page-interactions/logic/save-content-preparation-logic";
-import { SaveContentSharingLogic } from "~/features/page-interactions/logic/save-content-sharing-logic";
-import { AsyncFailureInboxLogic } from "~/features/page-interactions/logic/async-failure-inbox-logic";
-import { BuildSavePayloadFromUrlInputLogic } from "~/features/page-interactions/logic/build-save-payload-from-url-input-logic";
-import { MediaTranscriptionQueueLogic } from "~/features/page-interactions/logic/media-transcription-queue-logic";
-import { SaveContentEnrichmentLogic } from "~/features/page-interactions/logic/save-content-enrichment-logic";
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
-import { PageContentRetrievalLogic } from "~/features/page-interactions/logic/page-content-retrieval-logic";
-import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
 import { DeleteUserAccountLogic } from "~/features/users/logic/delete-user-account-logic";
 import { GetUserProfilesByIdsLogic } from "~/features/users/logic/get-user-profiles-by-ids-logic";
 import { UnlinkXProfileLogic } from "~/features/users/logic/unlink-x-profile-logic";
@@ -259,6 +202,7 @@ import {
   type XSyncConfig,
 } from "./x-workflows";
 import { splitFunctionDeps } from "./workflows-helpers";
+import { createPageInteractionsWorkflow } from "./create-page-interactions-workflow";
 
 export { createXSyncWorkflow, type XSyncConfig } from "./x-workflows";
 
@@ -380,21 +324,6 @@ function readSearchSessionMaxBytes(): number {
   return bytes;
 }
 
-function resolveEnvValue(key: string): string | null {
-  const nodeValue = (
-    globalThis as {
-      process?: {
-        env?: Record<string, string | undefined>;
-      };
-    }
-  ).process?.env?.[key]?.trim();
-  if (nodeValue) {
-    return nodeValue;
-  }
-
-  return null;
-}
-
 export async function createV1SubscriberBackfillWorkflow(options: {
   db: BackendDatabaseClient;
   stripeSecretKey: string;
@@ -415,21 +344,6 @@ export async function createV1SubscriberBackfillWorkflow(options: {
     listCustomerEmails: () => stripe.listCustomerEmails(),
     grantV1Subscriber: grant.grantIfEligible.bind(grant),
   };
-}
-
-function readPdfSourceStorageBucket(): string {
-  const nodeValue = (
-    globalThis as {
-      process?: {
-        env?: Record<string, string | undefined>;
-      };
-    }
-  ).process?.env?.PDF_SOURCE_STORAGE_BUCKET?.trim();
-  if (nodeValue) {
-    return nodeValue;
-  }
-
-  return "pdf-assets";
 }
 
 function positiveIntegerSetting(name: string, defaultValue: number): number {
@@ -590,75 +504,6 @@ export function createBackendWorkflows(
     images: uploadStorage,
     services,
   });
-  const pdfSave = new PdfSaveLogic({
-    storage,
-    sourceStorageBucket: readPdfSourceStorageBucket(),
-  });
-  const referencedContentSave = new ReferencedContentSaveLogic({ storage });
-  const saveEnrichment = new SaveEnrichmentLogic({
-    storage,
-    services,
-    getWaitUntil: () => services.edgeRuntime.getWaitUntil(),
-  });
-  const indexSavedContent = (deps: FunctionHandlerDeps) => ({
-    userId: deps.userId,
-    backgroundTaskTracker: deps.backgroundTaskTracker,
-    indexContent: (
-      payload: Parameters<
-        FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"]["indexContent"]
-      >[0],
-    ) =>
-      deps.pageInteractionsRuntimeWorkflow.indexContent(payload, {
-        ...deps,
-        isServiceRequest: true,
-      }),
-  });
-  const saveBatch = new SaveContentBatchLogic({ storage, services });
-  const processingOperations = (
-    deps: FunctionHandlerDeps,
-  ): SaveBatchProcessingOperations => ({
-    createRequest: (params) =>
-      deps.pageInteractionsRuntimeWorkflow.contentProcessing.createContentProcessingRequest(
-        { ...params, deps },
-      ),
-    createQueuedChild: (params) =>
-      deps.pageInteractionsRuntimeWorkflow.contentProcessing.createQueuedContentProcessingChild(
-        { ...params, deps },
-      ),
-    completePipeline: (params) =>
-      deps.pageInteractionsRuntimeWorkflow.contentProcessing.markContentProcessingPipelineCompleted(
-        { ...params, deps },
-      ),
-    patchResult: (params) =>
-      deps.pageInteractionsRuntimeWorkflow.contentProcessing.patchContentProcessingResult(
-        { ...params, deps },
-      ),
-    failStage: (params) =>
-      deps.pageInteractionsRuntimeWorkflow.contentProcessing.failCurrentContentProcessingStage(
-        { ...params, deps },
-      ),
-  });
-  const annotationSave = new AnnotationSaveLogic({ storage });
-  const urlSave = new UrlSaveLogic({
-    storage,
-    services,
-    hydrateBodies: (target, options) =>
-      storage.contentBodies.hydrateBodies(target, options),
-  });
-  const savedContentMedia = new SavedContentMediaLogic({
-    storage,
-    hydrateBodies: (target, options) =>
-      storage.contentBodies.hydrateBodies(target, options),
-    selfHosted,
-  });
-  const saveTags = new SaveTagsLogic({ storage });
-  const fallback = new MemexV1WebHtmlFallbackLogic({
-    loadRequest: (id) => storage.contentProcessing.loadRequest(id),
-    loadMigrationSourceUserId: (params) =>
-      storage.contentProcessing.loadMigrationSourceUserId(params),
-    services,
-    projectId: MEMEX_V1_FIREBASE_PROJECT_ID,
-  });
 
   const contentBilling = new ContentBillingLogic({
     storage: {},
@@ -669,22 +514,8 @@ export function createBackendWorkflows(
     }),
     selfHosted,
   });
-  const pdfViewerSource = new GetPdfViewerSourceLogic({
-    storage,
-    sourceStorageBucket:
-      deps.pdfSourceStorageBucket ?? getPdfSourceStorageBucket(),
-  });
-  const patchContentEntityMetadata = new PatchContentEntityMetadataLogic({
-    storage,
-  });
-  const preparePdfSourceUpload = new PreparePdfSourceUploadLogic({ storage });
-  const saveContentByUrlLogic = new SaveContentByUrlLogic();
-  const saveUserLibraryEntry = new SaveUserLibraryEntryLogic({
-    storage,
-    resolveLibrarySaveChargeMicros:
-      contentBilling.resolveLibrarySaveChargeMicros.bind(contentBilling),
-  });
-  const setAnnotationPrivate = new SetAnnotationPrivateLogic({ storage });
+  const pdfSourceStorageBucket =
+    deps.pdfSourceStorageBucket ?? getPdfSourceStorageBucket();
   const v1SubscriberGrant = new V1SubscriberGrantLogic({
     storage: { entitlements: deps.storage.entitlements },
     services: deps.services,
@@ -731,29 +562,6 @@ export function createBackendWorkflows(
     ({ contentId }) => chunkIndexing.deleteSearchContentPoints({ contentId });
   const syncSearchContentUserIds: FunctionHandlerDeps["searchWorkflow"]["syncSearchContentUserIds"] =
     ({ contentId }) => chunkIndexing.syncSearchContentUserIds({ contentId });
-  const deleteContentEntityLogic = new DeleteContentEntityLogic({
-    storage: deps.storage,
-    pageInteractionsRuntimeWorkflow: {
-      deleteSearchContentPoints,
-      syncSearchContentUserIds,
-    },
-  });
-  const fetchPdfProxyLogic = new FetchPdfProxyLogic({
-    service: deps.services.pageInteractions,
-  });
-  const getContentEntitiesLogic = new GetContentEntitiesLogic({
-    storage: deps.storage,
-    services: deps.services,
-    sharingAccessWorkflow,
-  });
-  const getContentReferencesLogic = new GetContentReferencesLogic({
-    storage: deps.storage,
-    services: deps.services,
-    sharingAccessWorkflow,
-  });
-  const getPdfSearchSnippetsLogic = new GetPdfSearchSnippetsLogic({
-    storage: deps.storage,
-  });
 
   const appDeps = { services, storage };
   const jevSearchDeps: JevSearchDeps = {
@@ -1244,283 +1052,16 @@ export function createBackendWorkflows(
       services: {},
       users: usersLogic,
     }),
-    pageInteractionsRuntimeWorkflow: {
-      contentProcessing: {
-        createContentProcessingRequest,
-        createQueuedContentProcessingChild,
-        failCurrentContentProcessingStage,
-        findActiveContentProcessingRequestForContentEntity,
-        loadContentProcessingRequest,
-        markContentProcessingPipelineCompleted,
-        markContentProcessingStageCompleted,
-        markContentProcessingStageFailedAndContinue,
-        markContentProcessingStageRunning,
-        markContentProcessingStageSkipped,
-        patchContentProcessingResult,
-        restartFailedContentProcessingRequestById,
-        waitForContentProcessingStage,
-      },
-      saveBilling: {
-        assertCanStartSaveStep:
-          contentBilling.assertCanStartSaveStep.bind(contentBilling),
-        chargeUsageBalance:
-          contentBilling.chargeUsageBalance.bind(contentBilling),
-        getBaseSaveUsageListPriceMicros,
-        getMaxBillablePdfPages:
-          contentBilling.getMaxBillablePdfPages.bind(contentBilling),
-        resolveLibrarySaveChargeMicros:
-          contentBilling.resolveLibrarySaveChargeMicros.bind(contentBilling),
-      },
-      createJevEvaluator: (deps) => new JevEvaluationLogic(deps),
-      transcribeMediaUrlCandidatesWithBilling,
-      saveContentEntity,
-      saveContentEntityFunction,
-      deleteContentEntity: (input) => deleteContentEntityLogic.execute(input),
-      fetchPdfProxy: (input) => fetchPdfProxyLogic.execute(input),
-      getContentEntities: (input) => getContentEntitiesLogic.execute(input),
-      getReferencesForContentId: (input) =>
-        getContentReferencesLogic.getReferences(input),
-      getReferencedContentForContentId: (input) =>
-        getContentReferencesLogic.getReferencedContent(input),
-      getPdfSearchSnippets: (input) => getPdfSearchSnippetsLogic.execute(input),
-      transcribeAndPersistContentMedia: ({ deps, ...params }) =>
-        savedContentMedia.transcribeAndPersistContentMedia({
-          ...params,
-          userId: deps.userId,
-          transcribe: (input) =>
-            transcribeMediaUrlCandidatesWithBilling({
-              ...input,
-              deps,
-              transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
-            }),
-        }),
-      saveAnnotationContentEntity: ({
-        payload,
-        deps,
-        saveContentEntity: save,
-        processingRequestId,
-      }) =>
-        annotationSave.saveAnnotationContentEntity({
-          payload,
-          userId: deps.userId,
-          processingRequestId,
-          saveContentEntity: save,
-          operations: {
-            resolveReferences:
-              deps.pageInteractionsRuntimeWorkflow
-                .resolveUnsavedReferencesForSave,
-            completeStage: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.contentProcessing.markContentProcessingStageCompleted(
-                {
-                  ...params,
-                  deps,
-                },
-              ),
-            completePipeline: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.contentProcessing.markContentProcessingPipelineCompleted(
-                {
-                  ...params,
-                  deps,
-                },
-              ),
-            waitForStage: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.contentProcessing.waitForContentProcessingStage(
-                { ...params, deps },
-              ),
-            invokeEnrichment: (params) =>
-              invokeEnrichContentFunction({ ...params, deps }),
-            scheduleEnrichment: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.scheduleEnrichContentInvocation(
-                { ...params, deps },
-              ),
-          },
-        }),
-      saveContentUrl: ({
-        payload,
-        deps,
-        processingRequestId,
-        save,
-        fetchPublicUrlContent,
-      }) =>
-        urlSave.saveContentUrl({
-          payload,
-          userId: deps.userId,
-          processingRequestId,
-          operations: {
-            retrievePage: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.pageRetrieval.retrieve(
-                params,
-                fetchPublicUrlContent,
-              ),
-            buildSavePayloadFromUrlInput: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.urlSave.buildSavePayloadFromUrlInput(
-                params,
-              ),
-            patchProcessingResult: (params) =>
-              deps.pageInteractionsRuntimeWorkflow.contentProcessing.patchContentProcessingResult(
-                { ...params, deps },
-              ),
-            readMemexV1HtmlFallback:
-              deps.pageInteractionsRuntimeWorkflow.readMemexV1HtmlFallback,
-            save,
-          },
-        }),
-      processQueuedSaveContentBulkImportItem: ({
-        deps,
-        saveContentEntityWithProcessingRequest,
-        ...params
-      }) =>
-        saveBatch.processQueuedSaveContentBulkImportItem({
-          ...params,
-          failStage: processingOperations(deps).failStage,
-          saveContentEntityWithProcessingRequest: ({ userId, ...input }) =>
-            saveContentEntityWithProcessingRequest({
-              ...input,
-              deps: { ...deps, userId },
-            }),
-        }),
-      refreshSaveContentBulkImportParent: ({ deps, parentRequestId }) =>
-        saveBatch.refreshSaveContentBulkImportParent({
-          parentRequestId,
-          operations: processingOperations(deps),
-        }),
-      saveContentEntityBatch: (payload, deps, save) =>
-        saveBatch.saveContentEntityBatch(
-          payload,
-          { ...processingOperations(deps), userId: deps.userId },
-          (item) => save(item, deps),
-        ),
-      saveContentEntityReceipt: (payload, deps, save) =>
-        saveBatch.saveContentEntityReceipt(payload, {
-          createRequest: processingOperations(deps).createRequest,
-          backgroundTaskTracker: deps.backgroundTaskTracker,
-          save: (input) => save({ ...input, deps }),
-        }),
-      scheduleDirectIndexContentInvocation: ({ deps, ...params }) =>
-        saveEnrichment.scheduleDirectIndexContentInvocation({
-          ...params,
-          runtime: indexSavedContent(deps),
-        }),
-      scheduleEnrichContentInvocation: ({ deps, ...params }) =>
-        saveEnrichment.scheduleEnrichContentInvocation({
-          ...params,
-          runtime: {
-            ...indexSavedContent(deps),
-            invokeEnrich: (input) =>
-              invokeEnrichContentFunction({ ...input, deps }),
-          },
-        }),
-      resolveUnsavedReferencesForSave: (params) =>
-        referencedContentSave.resolveUnsavedReferencesForSave(params),
-      saveQuotedLinkedInPostViaSaveFlow: (params) =>
-        referencedContentSave.saveQuotedLinkedInPostViaSaveFlow(params),
-      saveQuotedTweetViaSaveFlow: (params) =>
-        referencedContentSave.saveQuotedTweetViaSaveFlow(params),
-      normalizePdfViewerSelectorExternalIdForSave: (entity) =>
-        pdfSave.normalizeSelectorExternalId(entity),
-      uploadInlinePdfSourceForInitialization: (params) =>
-        pdfSave.uploadInlineSource(params),
-      resolveRequestedSaveTags: (params) =>
-        saveTags.resolveRequestedSaveTags(params),
-      readMemexV1HtmlFallback: (params) => fallback.readForFailedFetch(params),
-      pageRetrieval: new PageContentRetrievalLogic({
-        service: deps.services.pageInteractions,
-        logger: deps.services.logger,
-        backendSentry: deps.services.backendSentry,
-        fetchPublicUrlContent,
-        evaluate: evaluateJev,
-        recordRetrievalSummary: async (requestId, webRetrieval) => {
-          await patchContentProcessingResult({
-            deps,
-            requestId,
-            resultPatch: { webRetrieval },
-          });
-        },
-        isSelfHosted: Boolean(getEnv("MEMEX_INSTANCE_ID")),
-      }),
-      mediaTranscriptionQueue: new MediaTranscriptionQueueLogic({
-        storage: deps.storage,
-        createRequest: (input) =>
-          createContentProcessingRequest({
-            ...input,
-            deps: { storage: deps.storage, userId: input.userId },
-          }),
-        completeStage: (input) =>
-          markContentProcessingStageCompleted({ ...input, deps }),
-      }),
-      enrichment: new SaveContentEnrichmentLogic({
-        logger: deps.services.logger,
-        storage: deps.storage,
-        needsRequiredMediaEnrichment,
-        markStageRunning: (input) =>
-          markContentProcessingStageRunning({
-            ...input,
-            deps,
-            stage: "enrichment",
-          }),
-        markStageCompleted: (input) =>
-          markContentProcessingStageCompleted({
-            ...input,
-            deps,
-            stage: "enrichment",
-          }),
-        markStageFailedAndContinue: (input) =>
-          markContentProcessingStageFailedAndContinue({
-            ...input,
-            deps,
-            stage: "enrichment",
-          }),
-        patchResult: async (input) => {
-          await patchContentProcessingResult({ ...input, deps });
-        },
-        failCurrentStage: (input) =>
-          failCurrentContentProcessingStage({ ...input, deps }),
-        isPendingError: (error) =>
-          error instanceof ContentProcessingPendingError,
-      }),
-      urlSave: new BuildSavePayloadFromUrlInputLogic(deps),
-      failureInbox: new AsyncFailureInboxLogic(deps),
-      sharing: new SaveContentSharingLogic({ storage: deps.storage }),
-      preparation: new SaveContentPreparationLogic({
-        storage: deps.storage,
-        services: deps.services,
-        skipAutoTaggingStage: (input) =>
-          markContentProcessingStageSkipped({
-            ...input,
-            deps,
-            stage: "auto_tagging",
-          }),
-        resolveRequestedSaveTags: (params) =>
-          saveTags.resolveRequestedSaveTags(params),
-        uploadInlinePdfSourceForInitialization: (params) =>
-          pdfSave.uploadInlineSource(params),
-        buildRequiredSocialIdentitySearchChunks,
-        hasRequiredSocialIdentitySearchChunks,
-      }),
-      getPdfViewerSource: (params) => pdfViewerSource.execute(params),
-      patchContentEntityMetadata: (params) =>
-        patchContentEntityMetadata.execute(params),
-      preparePdfSourceUpload: (params) =>
-        preparePdfSourceUpload.execute(params),
-      saveContentByUrl: (params) => saveContentByUrlLogic.execute(params),
-      saveUserLibraryEntry: (params) => saveUserLibraryEntry.execute(params),
-      setAnnotationPrivate: (params) => setAnnotationPrivate.execute(params),
-      buildCanonicalChunkReferenceEntity,
-      buildRequiredSocialIdentitySearchChunks,
-      deleteSearchContentPoints,
-      hasRequiredSocialIdentitySearchChunks,
-      indexContent,
-      listAvailableTags,
-      saveContentBatch,
-      materializeCanonicalChunks,
-      signedStorageUrlConfig: {
-        instanceOrigin: resolveEnvValue("MEMEX_PUBLIC_ORIGIN"),
-        configuredPublicUrl:
-          resolveEnvValue("MEMEX_PUBLIC_API_URL") ??
-          resolveEnvValue("SITE_URL"),
-      },
-      syncSearchContentUserIds,
-    },
+    pageInteractionsRuntimeWorkflow: createPageInteractionsWorkflow({
+      storage,
+      services,
+      selfHosted,
+      contentBilling,
+      sharingAccessWorkflow,
+      searchIndexing: { deleteSearchContentPoints, syncSearchContentUserIds },
+      pdfSourceStorageBucket,
+      evaluateJev,
+    }),
     searchRuntimeWorkflow: {
       resolveLandingDemoOwnerUserId,
       resolveMediaRangeTextFromYoutubeEntity,
