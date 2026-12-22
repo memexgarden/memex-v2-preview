@@ -422,7 +422,6 @@ export class YouTubeInjectionLogic extends Logic<
     );
   };
 
-  // Shows the pre-made summary thread so new users see a summary before connecting their own AI.
   saveVideo = async () => {
     this.videoCache.saveVideo();
   };
