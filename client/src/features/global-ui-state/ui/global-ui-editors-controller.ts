@@ -1,5 +1,5 @@
-import type { MemexEditorRef } from "@/features/editor/ui";
-import type { EditorCommandRequest } from "@/features/dashboard/editor-command-types";
+import type { MemexEditorRef } from "@/features/editor/types";
+import type { EditorCommandRequest } from "@/features/dashboard/types";
 import { withLocalReferenceDisplayTitleFallback } from "@/utils/reference-display-title";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

@@ -2,7 +2,7 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { TagsGlobalLogicPluginState } from "@/features/tag-picker/logic-plugin";
+import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
 import type { TagFolder } from "@/features/tag-picker/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";

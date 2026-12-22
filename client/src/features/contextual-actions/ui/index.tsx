@@ -1,8 +1,8 @@
 import { Button } from "@/features/core/ui/coss/button";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { cva as Inlinecva } from "class-variance-authority";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { isNativeAppShell } from "@/features/ui-environment/device-info";
+import { isNativeAppShell } from "@/features/core/ui/device-info";
 const inlinefooterDropZoneLabelInnerIsDragOverVariants = Inlinecva("", {
   variants: {
     isDragOver: {

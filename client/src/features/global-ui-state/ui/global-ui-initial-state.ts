@@ -7,7 +7,7 @@ import {
 import {
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/ui/device-info";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/utils/dashboard-viewer";
 
 export function getBaseGlobalUIInitialState(

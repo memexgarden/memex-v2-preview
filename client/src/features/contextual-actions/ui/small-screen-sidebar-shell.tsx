@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { isNativeAppShell } from "@/features/ui-environment/device-info";
+import { isNativeAppShell } from "@/features/core/ui/device-info";
 import { ContextualActionHeader } from "./contextual-action-header";
 
 export interface SmallScreenSidebarShellProps {

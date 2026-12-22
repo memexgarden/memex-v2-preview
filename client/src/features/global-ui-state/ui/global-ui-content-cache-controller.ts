@@ -11,7 +11,7 @@ import {
   mergeContentEntityReferences,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { TagsGlobalLogicPluginState } from "@/features/tag-picker/logic-plugin";
+import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import { keepUnchangedCacheEntries } from "./cache-equality";
 import {
   getReferenceCacheKeysForEntity,

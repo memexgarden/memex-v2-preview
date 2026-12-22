@@ -3,9 +3,9 @@ import type { ContentEntityTags } from "@/features/page-interactions/logic/types
 import type { ExtGlobalUIState } from "../types";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { SettingsGlobalLogicPluginState } from "@/features/settings/logic-plugin";
-import { TagsGlobalLogicPluginState } from "@/features/tag-picker/logic-plugin";
-import { type ViewsGlobalLogicPluginState } from "@/features/views/logic-plugin";
+import type { SettingsGlobalLogicPluginState } from "@/features/settings/types";
+import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
+import type { ViewsGlobalLogicPluginState } from "@/features/views/types";
 import { type AutoTaggingGlobalLogicPluginState } from "@/features/auto-tagging/logic-plugin";
 import { HighlightAnchoringGlobalLogicPluginState } from "@/features/annotations/global-logic-plugin";
 import { type OnboardingGlobalLogicPluginState } from "@/features/onboarding/logic-plugin";

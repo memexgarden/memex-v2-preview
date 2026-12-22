@@ -6,7 +6,7 @@ import type { ImageSupportEvent } from "@/features/image-support/logic/types";
 import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import { TagsGlobalLogicPluginState } from "@/features/tag-picker/logic-plugin";
+import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIBackgroundListenersControllerDeps = Pick<

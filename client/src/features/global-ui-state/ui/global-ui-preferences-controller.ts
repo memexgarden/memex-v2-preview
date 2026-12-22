@@ -9,7 +9,7 @@ import {
 import {
   getBrowserDeviceInfoSnapshot,
   subscribeToBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/ui/device-info";
 import { areCacheValuesEqual } from "./cache-equality";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
