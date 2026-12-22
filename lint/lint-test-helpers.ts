@@ -1,4 +1,5 @@
 // Helpers that more than one lint test file uses.
+export const feature = (name: string) => `server/src/features/${name}`;
 
 /** Stand-ins for the shared Logic base class and props type, as core provides them. */
 export const coreFiles = (workspace: string) => ({

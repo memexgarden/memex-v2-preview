@@ -44,13 +44,12 @@ interfaces where implementations must be replaceable.
 
 ### Core Services
 
-A Core Service is a Service that classes in every layer need. The logger and
-the frontend capture channel are Core Services. Each has one interface and
-implementations named after what backs them. Two rules differ:
+Classes in every layer need a Core Service, such as the logger. Each has one
+interface and implementations named after what backs them. Two rules differ:
 
-- Any Service, Storage, Logic, or LogicPlugin class, and any handler or
-  middleware, may depend on a Core Service's interface. No other rule lets a
-  Service or a Storage class depend on a Service.
+- Any Service, Storage, Logic, or LogicPlugin class may depend on a Core
+  Service's interface, and handlers and middleware on those in `core`. No other
+  rule lets a Service or a Storage class depend on a Service.
 - A Core Service depends on no other class. That includes other Core Services.
   If two must work together, a composition root combines them.
 
@@ -60,12 +59,13 @@ Keep the set small. A Service is a Core Service only when both hold:
 - It carries no product behavior. A caller reports to it or reads a plain value
   from it, and no business decision depends on which implementation runs.
 
-A Core Service's interface and implementations live in the `core` feature, in
-`common` when both workspaces use them. Each workspace lists its Core Services
-in the `CoreServices` interface in its `core/types.ts`. A composition root
-constructs them first and passes each one to the classes that need it: to a
-Logic class in `deps.services`, and to a Service or Storage class as a field of
-that class's own `deps`.
+Object storage is a feature, listed under
+[`coreServiceFeatures`](sync.md#lint-rules-of-a-project). It may use only the
+Core Services in `core`. Those live in the `core` feature, in `common` when both
+workspaces use them. Each workspace lists them in `CoreServices`
+(`core/types.ts`). A composition root constructs them first and passes each one to
+a Logic class in `deps.services`, and to a Service or Storage class as a field
+of its own `deps`.
 
 ## File organization
 
@@ -391,7 +391,7 @@ backend Logic, and maps the result to the transport response. Business logic
 belongs in backend Logic classes, external calls in Services, and persistence
 in Storage.
 
-A handler takes no Storage, and no Service except a Core Service. Keep
+A handler takes no Storage, and no Service except a Core Service in `core`. Keep
 handlers in the feature that owns the operation.
 
 Business logic that already exists inside a handler is legacy debt, and a review
