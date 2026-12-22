@@ -8,16 +8,16 @@ import type {
   SharedResourceGrantRole,
   SharedResourceType,
 } from "@app/common/features/sharing/types";
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
 import type {
   SharedResourceGrantRow,
   SharedResourceInviteRow,
+  SharedResourceRow,
+  SharedResourceVisitRow,
 } from "../utils/sharing-helpers";
-
-type SharedResourceRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resources"]["Row"];
-type SharedResourceVisitRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["shared_resource_visits"]["Row"];
+import * as access from "./shared-resource-access-storage";
+import * as content from "./shared-content-storage";
+import * as grants from "./shared-resource-grants-storage";
+import * as visits from "./shared-resource-visits-storage";
 
 export class SharingStorage {
   constructor(private readonly db: BackendDatabaseClient) {}
@@ -195,237 +195,51 @@ export class SharingStorage {
     return data;
   }
 
-  async listGrantedLibraryEntryResourcesForContent(params: {
+  listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
-  }): Promise<
-    Array<{
-      grant: SharedResourceGrantRow;
-      sharedResource: SharedResourceRow;
-    }>
-  > {
-    const { data, error } = await this.db
-      .from("shared_resource_grants")
-      .select("*, shared_resources!inner(*)")
-      .eq("grantee_user_id", params.granteeUserId)
-      .is("revoked_at", null)
-      .eq("shared_resources.resource_type", "library_entry")
-      .eq("shared_resources.resource_id", params.contentId)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      throw error;
-    }
-
-    return (data ?? [])
-      .map((row) => {
-        const sharedResource = Array.isArray(row.shared_resources)
-          ? row.shared_resources[0]
-          : row.shared_resources;
-
-        if (!sharedResource) {
-          return null;
-        }
-
-        const { shared_resources: _sharedResources, ...grant } = row;
-        return {
-          grant: grant as SharedResourceGrantRow,
-          sharedResource: sharedResource as SharedResourceRow,
-        };
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          grant: SharedResourceGrantRow;
-          sharedResource: SharedResourceRow;
-        } => item != null,
-      );
+  }): Promise<access.GrantedSharedResource[]> {
+    return access.listGrantedLibraryEntryResourcesForContent(this.db, params);
   }
 
-  async listGrantedLibraryEntryResourcesForExternalId(params: {
+  listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
-  }): Promise<
-    Array<{
-      grant: SharedResourceGrantRow;
-      sharedResource: SharedResourceRow;
-    }>
-  > {
-    const { data, error } = await this.db
-      .from("shared_resources")
-      .select("*, shared_resource_grants!inner(*)")
-      .eq("resource_type", "library_entry")
-      .eq("external_id", params.externalId)
-      .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
-      .is("shared_resource_grants.revoked_at", null)
-      .in("shared_resource_grants.role", ["viewer", "writer"]);
-
-    if (error) {
-      throw error;
-    }
-
-    return (data ?? [])
-      .map((row) => {
-        const grants = Array.isArray(row.shared_resource_grants)
-          ? row.shared_resource_grants
-          : [row.shared_resource_grants];
-        const grant = grants.find(
-          (candidate): candidate is SharedResourceGrantRow => candidate != null,
-        );
-
-        if (!grant) {
-          return null;
-        }
-
-        const {
-          shared_resource_grants: _sharedResourceGrants,
-          ...sharedResource
-        } = row;
-
-        return {
-          grant,
-          sharedResource: sharedResource as SharedResourceRow,
-        };
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          grant: SharedResourceGrantRow;
-          sharedResource: SharedResourceRow;
-        } => item != null,
-      )
-      .sort(
-        (left, right) =>
-          Date.parse(right.grant.created_at) -
-          Date.parse(left.grant.created_at),
-      );
+  }): Promise<access.GrantedSharedResource[]> {
+    return access.listGrantedLibraryEntryResourcesForExternalId(
+      this.db,
+      params,
+    );
   }
 
-  async listOwnedLibraryEntryResourcesForContent(params: {
+  listOwnedLibraryEntryResourcesForContent(params: {
     ownerUserId: string;
     contentId: string;
   }): Promise<SharedResourceRow[]> {
-    const { data, error } = await this.db
-      .from("shared_resources")
-      .select("*")
-      .eq("owner_user_id", params.ownerUserId)
-      .eq("resource_type", "library_entry")
-      .eq("resource_id", params.contentId)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      throw error;
-    }
-
-    return data ?? [];
+    return access.listOwnedLibraryEntryResourcesForContent(this.db, params);
   }
 
-  async listOwnedLibraryEntryResourcesForExternalId(params: {
+  listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
   }): Promise<SharedResourceRow[]> {
-    const { data, error } = await this.db
-      .from("shared_resources")
-      .select("*")
-      .eq("owner_user_id", params.ownerUserId)
-      .eq("resource_type", "library_entry")
-      .eq("external_id", params.externalId)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      throw error;
-    }
-
-    return data ?? [];
+    return access.listOwnedLibraryEntryResourcesForExternalId(this.db, params);
   }
 
-  async listOwnedViewResources(params: {
+  listOwnedViewResources(params: {
     ownerUserId: string;
   }): Promise<SharedResourceRow[]> {
-    const { data, error } = await this.db
-      .from("shared_resources")
-      .select("*")
-      .eq("owner_user_id", params.ownerUserId)
-      .eq("resource_type", "view")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      throw error;
-    }
-
-    return data ?? [];
+    return access.listOwnedViewResources(this.db, params);
   }
 
-  async listGrantedViewResources(params: { granteeUserId: string }): Promise<
-    Array<{
-      grant: SharedResourceGrantRow;
-      sharedResource: SharedResourceRow;
-    }>
-  > {
-    const { data, error } = await this.db
-      .from("shared_resources")
-      .select("*, shared_resource_grants!inner(*)")
-      .eq("resource_type", "view")
-      .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
-      .is("shared_resource_grants.revoked_at", null)
-      .in("shared_resource_grants.role", ["viewer", "writer"]);
-
-    if (error) {
-      throw error;
-    }
-
-    return (data ?? [])
-      .map((row) => {
-        const grants = Array.isArray(row.shared_resource_grants)
-          ? row.shared_resource_grants
-          : [row.shared_resource_grants];
-        const grant = grants.find(
-          (candidate): candidate is SharedResourceGrantRow => candidate != null,
-        );
-
-        if (!grant) {
-          return null;
-        }
-
-        const {
-          shared_resource_grants: _sharedResourceGrants,
-          ...sharedResource
-        } = row;
-
-        return {
-          grant,
-          sharedResource: sharedResource as SharedResourceRow,
-        };
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          grant: SharedResourceGrantRow;
-          sharedResource: SharedResourceRow;
-        } => item != null,
-      )
-      .sort(
-        (left, right) =>
-          Date.parse(right.grant.created_at) -
-          Date.parse(left.grant.created_at),
-      );
+  listGrantedViewResources(params: {
+    granteeUserId: string;
+  }): Promise<access.GrantedSharedResource[]> {
+    return access.listGrantedViewResources(this.db, params);
   }
 
-  async getContentEntityExternalId(contentId: string): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("external_id")
-      .eq("id", contentId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data?.external_id?.trim() || null;
+  getContentEntityExternalId(contentId: string): Promise<string | null> {
+    return content.getContentEntityExternalId(this.db, contentId);
   }
 
   async getSharedResourceGrant(params: {
@@ -587,7 +401,7 @@ export class SharingStorage {
     return data;
   }
 
-  async getShareableContentEntityById(params: {
+  getShareableContentEntityById(params: {
     ownerUserId: string;
     contentEntityId: string;
   }): Promise<{
@@ -595,88 +409,22 @@ export class SharingStorage {
     content_type: string;
     external_id: string | null;
   } | null> {
-    const { data: contentEntity, error: contentEntityError } = await this.db
-      .from("content_entities")
-      .select("id, type, external_id, user_id")
-      .eq("id", params.contentEntityId)
-      .maybeSingle();
-
-    if (contentEntityError) {
-      throw contentEntityError;
-    }
-
-    if (!contentEntity) {
-      return null;
-    }
-
-    if (
-      contentEntity.user_id != null &&
-      contentEntity.user_id !== params.ownerUserId
-    ) {
-      return null;
-    }
-
-    return {
-      id: contentEntity.id,
-      content_type: contentEntity.type,
-      external_id: contentEntity.external_id ?? null,
-    };
+    return content.getShareableContentEntityById(this.db, params);
   }
 
-  async getUserLibraryEntryIdForContentId(params: {
+  getUserLibraryEntryIdForContentId(params: {
     userId: string;
     contentEntityId: string;
   }): Promise<string | null> {
-    const { data, error } = await this.db
-      .from("user_content_entities")
-      .select("id")
-      .eq("user_id", params.userId)
-      .eq("content_id", params.contentEntityId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data?.id ?? null;
+    return content.getUserLibraryEntryIdForContentId(this.db, params);
   }
 
-  async getPublicAnnotationById(contentEntityId: string): Promise<{
+  getPublicAnnotationById(contentEntityId: string): Promise<{
     id: string;
     content_type: "annotation";
     owner_user_id: string;
   } | null> {
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id, type, user_id, metadata")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    const metadata =
-      data?.metadata != null &&
-      typeof data.metadata === "object" &&
-      !Array.isArray(data.metadata)
-        ? (data.metadata as Record<string, unknown>)
-        : null;
-
-    if (
-      !data ||
-      data.type !== "annotation" ||
-      metadata?.private === true ||
-      !data.user_id
-    ) {
-      return null;
-    }
-
-    return {
-      id: data.id,
-      content_type: "annotation",
-      owner_user_id: data.user_id,
-    };
+    return content.getPublicAnnotationById(this.db, contentEntityId);
   }
 
   async getOwnedPublicSharedLibraryEntryResourceByContentId(params: {
@@ -700,51 +448,14 @@ export class SharingStorage {
     return data[0] ?? null;
   }
 
-  async getContentEntityReferenceContentIds(params: {
+  getContentEntityReferenceContentIds(params: {
     contentEntityId: string;
   }): Promise<string[]> {
-    const { data: relationshipRows, error: relationshipError } = await this.db
-      .from("content_entities_relationships")
-      .select("target_id")
-      .eq("source_id", params.contentEntityId);
-
-    if (relationshipError) {
-      throw relationshipError;
-    }
-
-    const targetIds = Array.from(
-      new Set(
-        (relationshipRows ?? [])
-          .map((row) => row.target_id)
-          .filter((value): value is string => value.length > 0),
-      ),
-    );
-    const privateAnnotationIds = new Set(
-      await this.listPrivateAnnotationIds(targetIds),
-    );
-
-    return targetIds.filter((id) => !privateAnnotationIds.has(id));
+    return content.getContentEntityReferenceContentIds(this.db, params);
   }
 
-  async listPrivateAnnotationIds(
-    contentEntityIds: string[],
-  ): Promise<string[]> {
-    if (!contentEntityIds.length) {
-      return [];
-    }
-
-    const { data, error } = await this.db
-      .from("content_entities")
-      .select("id")
-      .in("id", contentEntityIds)
-      .eq("type", "annotation")
-      .eq("metadata->>private", "true");
-
-    if (error) {
-      throw error;
-    }
-
-    return (data ?? []).map((row) => row.id);
+  listPrivateAnnotationIds(contentEntityIds: string[]): Promise<string[]> {
+    return content.listPrivateAnnotationIds(this.db, contentEntityIds);
   }
 
   async listSharedResourcesByIds(ids: string[]): Promise<SharedResourceRow[]> {
@@ -777,94 +488,31 @@ export class SharingStorage {
     return data;
   }
 
-  async listActiveWriterGrantsForResource(
+  listActiveWriterGrantsForResource(
     sharedResourceId: string,
   ): Promise<SharedResourceGrantRow[]> {
-    const { data, error } = await this.db
-      .from("shared_resource_grants")
-      .select("*")
-      .eq("shared_resource_id", sharedResourceId)
-      .eq("role", "writer")
-      .is("revoked_at", null)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+    return grants.listActiveWriterGrantsForResource(this.db, sharedResourceId);
   }
 
-  async listActiveWriterGrantsForResources(
+  listActiveWriterGrantsForResources(
     sharedResourceIds: string[],
   ): Promise<SharedResourceGrantRow[]> {
-    const ids = [
-      ...new Set(
-        sharedResourceIds.map((id) => id.trim()).filter((id) => id.length > 0),
-      ),
-    ];
-
-    if (ids.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await this.db
-      .from("shared_resource_grants")
-      .select("*")
-      .in("shared_resource_id", ids)
-      .eq("role", "writer")
-      .is("revoked_at", null)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+    return grants.listActiveWriterGrantsForResources(
+      this.db,
+      sharedResourceIds,
+    );
   }
 
-  async listActiveGrantsForResources(
+  listActiveGrantsForResources(
     sharedResourceIds: string[],
   ): Promise<SharedResourceGrantRow[]> {
-    const ids = [
-      ...new Set(
-        sharedResourceIds.map((id) => id.trim()).filter((id) => id.length > 0),
-      ),
-    ];
-
-    if (ids.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await this.db
-      .from("shared_resource_grants")
-      .select("*")
-      .in("shared_resource_id", ids)
-      .is("revoked_at", null)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+    return grants.listActiveGrantsForResources(this.db, sharedResourceIds);
   }
 
-  async listActiveGrantsForResource(
+  listActiveGrantsForResource(
     sharedResourceId: string,
   ): Promise<SharedResourceGrantRow[]> {
-    const { data, error } = await this.db
-      .from("shared_resource_grants")
-      .select("*")
-      .eq("shared_resource_id", sharedResourceId)
-      .is("revoked_at", null)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+    return grants.listActiveGrantsForResource(this.db, sharedResourceId);
   }
 
   async updateOwnedPublicLibraryEntryAccessMode(params: {
@@ -919,7 +567,7 @@ export class SharingStorage {
     return (data?.length ?? 0) > 0;
   }
 
-  async getActiveGrantForLibraryEntryResource(params: {
+  getActiveGrantForLibraryEntryResource(params: {
     sharedResourceId: string;
     granteeUserId: string;
     contentId: string;
@@ -931,154 +579,42 @@ export class SharingStorage {
       resource_id: string;
     };
   } | null> {
-    const { data, error } = await this.db
-      .from("shared_resource_grants")
-      .select("*, shared_resources!inner(*)")
-      .eq("shared_resource_id", params.sharedResourceId)
-      .eq("grantee_user_id", params.granteeUserId)
-      .is("revoked_at", null)
-      .eq("shared_resources.resource_type", "library_entry")
-      .eq("shared_resources.resource_id", params.contentId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    if (!data) {
-      return null;
-    }
-
-    if (params.roles != null && !params.roles.includes(data.role)) {
-      return null;
-    }
-
-    const sharedResource = Array.isArray(data.shared_resources)
-      ? data.shared_resources[0]
-      : data.shared_resources;
-    if (
-      !sharedResource ||
-      sharedResource.resource_type !== "library_entry" ||
-      typeof sharedResource.resource_id !== "string"
-    ) {
-      return null;
-    }
-
-    const { shared_resources: _sharedResources, ...grant } = data;
-    return {
-      grant: grant as SharedResourceGrantRow,
-      sharedResource: sharedResource as SharedResourceRow & {
-        resource_type: "library_entry";
-        resource_id: string;
-      },
-    };
+    return access.getActiveGrantForLibraryEntryResource(this.db, params);
   }
 
-  async getSharedResourceVisit(params: {
+  getSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
   }): Promise<SharedResourceVisitRow | null> {
-    const { data, error } = await this.db
-      .from("shared_resource_visits")
-      .select("*")
-      .eq("user_id", params.userId)
-      .eq("shared_resource_id", params.sharedResourceId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+    return visits.getSharedResourceVisit(this.db, params);
   }
 
-  async recordSharedResourceVisit(params: {
+  recordSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
   }): Promise<void> {
-    const existingVisit = await this.getSharedResourceVisit(params);
-
-    if (existingVisit == null) {
-      const { error } = await this.db.from("shared_resource_visits").insert({
-        user_id: params.userId,
-        shared_resource_id: params.sharedResourceId,
-        view_count: 1,
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      return;
-    }
-
-    const { error } = await this.db
-      .from("shared_resource_visits")
-      .update({
-        last_viewed_at: new Date().toISOString(),
-        view_count: existingVisit.view_count + 1,
-      })
-      .eq("id", existingVisit.id);
-
-    if (error) {
-      throw error;
-    }
+    return visits.recordSharedResourceVisit(this.db, params);
   }
 
-  async listSharedResourceVisitsForUser(
+  listSharedResourceVisitsForUser(
     userId: string,
   ): Promise<SharedResourceVisitRow[]> {
-    const { data, error } = await this.db
-      .from("shared_resource_visits")
-      .select("*")
-      .eq("user_id", userId)
-      .order("last_viewed_at", { ascending: false });
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+    return visits.listSharedResourceVisitsForUser(this.db, userId);
   }
 
-  async deleteSharedResourceVisit(params: {
+  deleteSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
   }): Promise<boolean> {
-    const { data, error } = await this.db
-      .from("shared_resource_visits")
-      .delete()
-      .eq("user_id", params.userId)
-      .eq("shared_resource_id", params.sharedResourceId)
-      .select("id");
-
-    if (error) {
-      throw error;
-    }
-
-    return (data?.length ?? 0) > 0;
+    return visits.deleteSharedResourceVisit(this.db, params);
   }
 
-  async updateSharedResourceVisitAlias(params: {
+  updateSharedResourceVisitAlias(params: {
     userId: string;
     sharedResourceId: string;
     alias?: string;
   }): Promise<boolean> {
-    const normalizedAlias = params.alias?.trim() || null;
-    const { data, error } = await this.db
-      .from("shared_resource_visits")
-      .update({
-        alias: normalizedAlias,
-      })
-      .eq("user_id", params.userId)
-      .eq("shared_resource_id", params.sharedResourceId)
-      .select("id");
-
-    if (error) {
-      throw error;
-    }
-
-    return (data?.length ?? 0) > 0;
+    return visits.updateSharedResourceVisitAlias(this.db, params);
   }
 
   async updateSharedResource(
@@ -1160,39 +696,10 @@ export class SharingStorage {
     return (data?.length ?? 0) > 0;
   }
 
-  async getOwnerTagEntitiesByIds(params: {
+  getOwnerTagEntitiesByIds(params: {
     ownerUserId: string;
     tagIds: string[];
   }): Promise<TagEntity[]> {
-    if (params.tagIds.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await this.db
-      .from("user_tags")
-      .select("*")
-      .eq("user_id", params.ownerUserId)
-      .in("id", params.tagIds);
-
-    if (error) {
-      throw error;
-    }
-
-    return data.map((row) => {
-      const specialType = getSpecialTagTypeFromTag({
-        id: row.id,
-        name: row.name,
-        special_type: row.special_type,
-      });
-
-      return {
-        id: row.id,
-        name: row.name,
-        created_at: new Date(row.created_at).getTime(),
-        updated_at: new Date(row.updated_at).getTime(),
-        special_type: specialType,
-        hidden: row.hidden,
-      };
-    });
+    return content.getOwnerTagEntitiesByIds(this.db, params);
   }
 }
