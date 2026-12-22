@@ -342,10 +342,7 @@ async function seedLocalDatabase(config, psqlBin, log) {
     log("Seeding local OpenRouter model catalog...");
     await run(config.nodeBin, [modelSeedScript], {
       cwd: config.repoRoot,
-      env: {
-        MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl,
-        MEMEX_LOCAL_PSQL_BIN: psqlBin,
-      },
+      env: { MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl },
     });
   }
 }
