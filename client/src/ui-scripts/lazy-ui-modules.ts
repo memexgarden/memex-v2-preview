@@ -11,6 +11,8 @@ type MemexStaticContentModule =
   typeof import("@/features/editor/ui/static-content");
 type SearchResultCardsModule =
   typeof import("@/features/search/ui/result-cards");
+type MarkdownContentModule =
+  typeof import("@/features/search/ui/result-cards/utils");
 type SearchContainerModule =
   typeof import("@/features/search/ui/search-container");
 type TagPickerModule = typeof import("@/features/tag-picker/ui");
@@ -111,6 +113,12 @@ export const lazySearchResultCards =
         lazyAnnotationEditor.load(),
       ]).then(([module]) => module),
   );
+
+/** Markdown text in the style of the result cards, also shown in the chat. */
+export const lazyMarkdownContent = createLazyUIModule<MarkdownContentModule>(
+  "search/ui/result-cards/utils.tsx",
+  () => import("@/features/search/ui/result-cards/utils"),
+);
 
 /** The full search surface, also shown as a reference picker in a composer. */
 export const lazySearchContainer = createLazyUIModule<SearchContainerModule>(

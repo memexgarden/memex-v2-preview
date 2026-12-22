@@ -11,7 +11,7 @@ import {
   CollapsibleTrigger,
 } from "@/features/core/ui/coss/collapsible";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { MarkdownContent } from "@/features/search/ui/result-cards/utils";
+import { MarkdownContent } from "@/ui-scripts/ui-capabilities";
 import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
 import { SourceIcon } from "@/features/icons/source-icon";
 import { ActivityShimmerOverlay } from "./activity-shimmer";

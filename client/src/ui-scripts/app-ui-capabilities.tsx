@@ -57,6 +57,7 @@ import {
   lazyAgentPluginSetup,
   lazyContentEntityOverlays,
   lazyCreditPrices,
+  lazyMarkdownContent,
   lazyMemexEditor,
   lazyMobileShareFlow,
   lazyNotesList,
@@ -223,6 +224,7 @@ const AgentChatView = lazySurface(async () => {
     import("@/features/app-runtime/ui/agent-chat-view"),
     lazyMemexEditor.load(),
     lazyMobileShareFlow.load(),
+    lazyMarkdownContent.load(),
     PromptTemplates.preload(),
     AIChatModelSelectorDropdown.preload(),
   ]);

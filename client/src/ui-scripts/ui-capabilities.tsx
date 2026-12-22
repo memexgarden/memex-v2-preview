@@ -68,6 +68,7 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import { LazyUIModuleLogic } from "./lazy-ui-module-logic";
 import {
   lazyAnnotationEditor,
+  lazyMarkdownContent,
   lazyMemexEditor,
   lazyMemexStaticContent,
   lazySearchResultCards,
@@ -387,6 +388,11 @@ export const UniversalResultCard = lazyModuleComponent(
   lazySearchResultCards,
   "Failed to load the result card",
   (module) => module.UniversalResultCard,
+);
+export const MarkdownContent = lazyModuleComponent(
+  lazyMarkdownContent,
+  "Failed to load the markdown text",
+  (module) => module.MarkdownContent,
 );
 export const MemexReferenceChip = lazyModuleComponent(
   lazyMemexEditor,

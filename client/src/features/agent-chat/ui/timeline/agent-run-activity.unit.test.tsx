@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type {
   AgentRunEvent,
   AgentRunEventType,
@@ -10,8 +10,14 @@ import {
   createInitialAgentChatState,
   type AgentChatState,
 } from "../../utils/agent-chat-state";
+import { renderInApp } from "@/features/core/logic/use-logic-test-app";
+import { lazyMarkdownContent } from "@/ui-scripts/lazy-ui-modules";
 import { AgentRunActivity } from "./agent-run-activity";
 
+// The chat view loads the markdown text with itself.
+beforeAll(async () => {
+  await lazyMarkdownContent.load();
+});
 afterEach(cleanup);
 
 const STARTED_AT = Date.parse("2026-12-22T09:00:00.000Z");
@@ -37,7 +43,7 @@ function renderActivity(
   agentChat: AgentChatState,
   options: { isStreaming?: boolean; nowMs?: number } = {},
 ) {
-  render(
+  renderInApp(
     <AgentRunActivity
       agentChat={agentChat}
       activityNowMs={options.nowMs ?? STARTED_AT}
