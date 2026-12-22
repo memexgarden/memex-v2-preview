@@ -1,11 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
+import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
 import type { SteeredMessage } from "./steered-messages";
 import type { AIModelSelection } from "@app/common/features/entitlements/ai-billing";
 import type { AgentChatState } from "../utils/agent-chat-state";
 import type { AgentRunStreamMessage } from "@app/common/features/agent-runs/types";
-import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
 import type {
   AIChatGlobalState,
   AIChatLogicIdentityDependencies,
@@ -16,6 +16,7 @@ import type {
 import type { CachedContentEntity } from "@/features/global-ui-state/types";
 import type { AIChatSettings } from "../utils/ai-chat-settings";
 import type { sendMessage } from "./ai-chat-send-message";
+import type { ActiveChatStreamSession } from "./chat-stream-lifecycle";
 
 /**
  * Fields of the AI chat Logic that its operation functions read and change.
@@ -39,6 +40,7 @@ export interface AIChatLogicFields {
     | "openrouter"
     | null;
   providerApprovalExecutionIds: Map<string, string>;
+  modelPreferenceUpdateId: number;
 }
 
 /**
@@ -90,6 +92,7 @@ export interface AIChatOperationContext {
   normalizeRuntimeReferenceId: (
     referenceId: ContentEntity["id"],
   ) => ContentEntity["id"];
+  openRouterSelectedModels: () => AIChatSelectedModel[];
   refreshProviderConnectionsAfterAuthFailure: () => Promise<void>;
   resetComposerInstantExecute: (editorId?: string) => void;
   resolveContentEntityByAnyId: (
@@ -97,6 +100,7 @@ export interface AIChatOperationContext {
     contentEntities?: { [contentId: string]: CachedContentEntity },
   ) => ContentEntity | undefined;
   selectedModelSelection: () => AIModelSelection;
+  selectedModels: () => AIChatSelectedModel[];
   selectedSpeed: () => "fast" | "standard";
   selectedThinkingLevel: () => AIThinkingLevel;
   sendNextQueuedFollowUpMessage: () => Promise<void>;
