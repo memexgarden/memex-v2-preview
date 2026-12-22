@@ -37,9 +37,6 @@ import {
   createGlobalUIPluginFactories,
   type GlobalUIPluginHost,
 } from "./global-ui-plugin-factories";
-export type { SaveNotificationState } from "../types";
-
-export { OVERLAY_STACK_BASE_Z_INDEX } from "..";
 
 export type {
   CachedContentEntity,

@@ -3,7 +3,7 @@ import { vi } from "vitest";
 type Listener<TArgs extends unknown[]> = (...args: TArgs) => void;
 
 /** Like a Chrome event: a second add of one handler is ignored, and only the exact handler is removed. */
-export class FakeChromeEvent<TArgs extends unknown[]> {
+class FakeChromeEvent<TArgs extends unknown[]> {
   private readonly listeners = new Set<Listener<TArgs>>();
 
   get listenerCount(): number {

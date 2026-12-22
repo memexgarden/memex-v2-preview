@@ -1,10 +1,10 @@
 import type { OffscreenDocumentServiceInterface } from "../types";
 
-export const EXTENSION_OFFSCREEN_RUNTIME_DOCUMENT_PATH = "offscreen-latex.html";
+const EXTENSION_OFFSCREEN_RUNTIME_DOCUMENT_PATH = "offscreen-latex.html";
 
 let runtimeCreation: Promise<void> | null = null;
 
-export async function hasExtensionOffscreenRuntime(
+async function hasExtensionOffscreenRuntime(
   offscreen: OffscreenDocumentServiceInterface,
 ): Promise<boolean> {
   const runtimeUrl = offscreen.getRuntimeUrl(

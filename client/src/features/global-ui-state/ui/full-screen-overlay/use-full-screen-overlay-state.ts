@@ -1,5 +1,1 @@
-export {
-  useFullScreenOverlayState,
-  type FullScreenOverlayState,
-  type FullScreenOverlayStoreContract,
-} from "./state";
+export { useFullScreenOverlayState } from "./state";

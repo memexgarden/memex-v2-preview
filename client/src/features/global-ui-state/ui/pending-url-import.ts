@@ -61,11 +61,7 @@ export interface PendingUrlImportItem {
   swappedEntityId?: string;
 }
 
-export function isPendingUrlImportId(id: string | undefined | null): boolean {
-  return typeof id === "string" && id.startsWith(PENDING_URL_IMPORT_ID_PREFIX);
-}
-
-export function isUrlImportableEntity(entity: ContentEntity): boolean {
+function isUrlImportableEntity(entity: ContentEntity): boolean {
   return URL_IMPORTABLE_ENTITY_TYPES.has(entity.type);
 }
 
@@ -77,7 +73,7 @@ export function safeNormalizeUrl(url: string): string {
   }
 }
 
-export function extractEntityCandidateUrls(entity: ContentEntity): string[] {
+function extractEntityCandidateUrls(entity: ContentEntity): string[] {
   if (!isUrlImportableEntity(entity)) {
     return [];
   }

@@ -7,7 +7,6 @@
  */
 export type { LucideIcon as AppIcon } from "lucide-react";
 export {
-  ArrowDownIcon,
   ArrowDownToLineIcon,
   ArrowDownUpIcon,
   ArrowLeftIcon,
@@ -80,7 +79,6 @@ export {
   MessageCircleIcon,
   MessageCircleTextIcon as CommentIcon,
   MessageSquareIcon,
-  MessageSquarePlusIcon,
   MessagesSquareIcon,
   MicIcon,
   MinusIcon,
@@ -112,12 +110,10 @@ export {
   Share2Icon,
   SmartphoneIcon,
   SmileIcon,
-  SparklesIcon,
   SquareIcon,
   SquarePenIcon,
   SquareSplitHorizontalIcon,
   StarIcon,
-  StickyNoteIcon,
   StrikethroughIcon,
   SunIcon,
   TagIcon,

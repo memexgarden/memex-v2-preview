@@ -1,4 +1,1 @@
-export {
-  default,
-  type IconProps,
-} from "../../../../client/src/features/core/ui/components/icon";
+export { default } from "../../../../client/src/features/core/ui/components/icon";

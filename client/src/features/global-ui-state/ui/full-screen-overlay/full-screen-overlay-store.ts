@@ -3,10 +3,7 @@ import type {
   FullScreenOverlayStoreContract,
 } from "./state";
 
-export type {
-  FullScreenOverlayState,
-  FullScreenOverlayStoreContract,
-} from "./state";
+export type { FullScreenOverlayState } from "./state";
 
 export class FullScreenOverlayStore implements FullScreenOverlayStoreContract {
   private state: FullScreenOverlayState = null;

@@ -1,16 +1,10 @@
 export {
-  __resetBrowserDeviceInfoForTests,
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
   getLastPointerDownViewportY,
   initializeBrowserDeviceInfoTracking,
-  isBrowserTouchDevice,
   isNativeAppShell,
-  isTabletSizedViewport,
   shouldIncludeBottomSystemSafeArea,
   subscribeToBrowserDeviceInfo,
   type BrowserDeviceInfo,
-  type BrowserOrientation,
-  type NativeMobileDeviceType,
-  type PointerInputType,
 } from "@/features/core/ui/device-info";

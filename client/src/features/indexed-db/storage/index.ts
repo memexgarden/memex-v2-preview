@@ -1,14 +1,13 @@
-export const INDEXED_DB_UNAVAILABLE_ERROR =
-  "IndexedDB is unavailable in this runtime";
+const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 
-export class IndexedDbUnavailableError extends Error {
+class IndexedDbUnavailableError extends Error {
   constructor() {
     super(INDEXED_DB_UNAVAILABLE_ERROR);
     this.name = "IndexedDbUnavailableError";
   }
 }
 
-export interface IndexedDbIndexConfig {
+interface IndexedDbIndexConfig {
   name: string;
   keyPath: string | string[];
   options?: IDBIndexParameters;

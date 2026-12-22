@@ -15,7 +15,7 @@ const inlineheaderSideAlignVariants = Inlinecva("", {
     },
   },
 });
-export interface ContextualActionHeaderProps {
+interface ContextualActionHeaderProps {
   title: ReactNode;
   titleIconUrl?: string;
   onBack: () => void;

@@ -145,7 +145,7 @@ export function resolveCurrentPageUrl(params: {
   return windowUrl;
 }
 
-export function parseViewerRouteContentId(url: string): string | null {
+function parseViewerRouteContentId(url: string): string | null {
   if (!isMemexUrl(url)) {
     return null;
   }

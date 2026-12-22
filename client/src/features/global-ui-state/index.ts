@@ -1,4 +1,4 @@
-export const OVERLAY_STACK_BASE_Z_INDEX = 2147483000;
+const OVERLAY_STACK_BASE_Z_INDEX = 2147483000;
 
 export function getOverlayStackZIndex(
   registeredIndex: number,
