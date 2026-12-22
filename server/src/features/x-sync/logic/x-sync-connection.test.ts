@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import {
   createXSyncWorld,
   now,
@@ -8,7 +9,7 @@ import {
   setupXSyncTests,
 } from "../utils/test-x-sync-world";
 
-setupXSyncTests();
+setupXSyncTests(createTestBackend);
 
 const connect = {
   action: "connect",

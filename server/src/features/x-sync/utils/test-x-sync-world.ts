@@ -8,7 +8,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
-import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import type { createTestBackend, TestBackend } from "../../core/tests/api";
 import { createDatabase } from "../../core/tests/index";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
@@ -38,13 +38,16 @@ let testId = "";
  * clock. A sweep and an import claim the rows of all readers, so one X sync
  * test runs at a time. The lock is the one of the sweep worker, which then
  * skips its run.
+ *
+ * Each test file gives `createTestBackend` itself, because `run-tests.mjs`
+ * looks for that name in a test file to know that the file needs a backend.
  */
-export function setupXSyncTests() {
+export function setupXSyncTests(createBackend: typeof createTestBackend) {
   let lockDatabase: ReturnType<typeof createDatabase>;
   let lock: PoolClient;
 
   beforeEach(async () => {
-    backend = await createTestBackend();
+    backend = await createBackend();
     pointBackendCodeAtNamespace(backend);
     vi.stubEnv("X_SYNC_TOKEN_ENCRYPTION_KEY", TOKEN_ENCRYPTION.secret);
     vi.stubEnv("OPENROUTER_KEY_ENCRYPTION_KEY", TOKEN_ENCRYPTION.secret);

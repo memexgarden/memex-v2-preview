@@ -1,6 +1,7 @@
 import type { XSyncImportFeed } from "@app/common/features/x-sync/types";
 import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import { expect, it } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import {
   author,
   createXSyncReader,
@@ -16,7 +17,7 @@ import {
   type ConnectionSeed,
 } from "../utils/test-x-sync-world";
 
-setupXSyncTests();
+setupXSyncTests(createTestBackend);
 
 type World = Awaited<ReturnType<typeof createXSyncWorld>>;
 

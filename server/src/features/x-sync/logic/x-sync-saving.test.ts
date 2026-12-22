@@ -1,6 +1,7 @@
 import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/types";
 import type { SaveContentBatchOutput } from "@app/common/features/page-interactions/handlers/types";
 import { expect, it } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import type { SaveXSyncBatch } from "../types";
 import {
   author,
@@ -15,7 +16,7 @@ import {
   type ConnectionSeed,
 } from "../utils/test-x-sync-world";
 
-setupXSyncTests();
+setupXSyncTests(createTestBackend);
 
 type Page = { maxResults: number; paginationToken?: string };
 
