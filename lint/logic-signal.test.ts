@@ -136,6 +136,14 @@ test("checks an operation function that receives the signal", async (context) =>
       "export async function load(ctx: Context) { const { deps, signal } = ctx; await deps.api.get({ signal }); deps.cache.set(1); }",
     "alias-member":
       "export async function load(ctx: Context) { const deps = ctx?.deps; await deps.api.get({ signal: ctx.signal }); deps.cache?.set(1); }",
+    "context-alias":
+      "export async function load(ctx: Context) { const context = ctx; const signal = context.signal; await context.deps.api.get(); context.deps.cache.set(1); }",
+    "context-alias-chain":
+      "export async function load(ctx: Context) { const first = ctx; const second = first; const { signal } = second; await second.deps.api.get({ signal }); second.deps.cache.set(1); }",
+    "context-alias-mixed":
+      "export async function load(ctx: Context) { const context = ctx; await ctx.deps.api.get({ signal: context.signal }); ctx.deps.cache.set(1); }",
+    "context-alias-cycle":
+      "export async function load(ctx: Context, signal: AbortSignal) { const a = b, b = a; a.signal; await ctx.deps.api.get({ signal }); ctx.deps.cache.set(1); }",
     // A rule that fails on the cycle reports nothing.
     cycle:
       "export async function load(ctx: Context, signal: AbortSignal) { const a = b.deps, b = a.deps; await ctx.deps.api.get({ signal }); a.set(1); ctx.deps.cache.set(1); }",
@@ -183,6 +191,8 @@ test("reports an operation function that receives Logic state but no signal", as
       "export async function save(ctx: Context) { await ctx.deps.api.put(); ctx.getInputs().onSaved(); }\n",
     "client/src/features/notes/ui/notes-operations.ts":
       "export async function load(ctx: Context) { await ctx.deps.api.get(); ctx.setState({}); ctx.deps.cache.set(1); }\n",
+    [operation("alias")]:
+      "export async function load(ctx: Context) { const context = ctx; await context.deps.api.get(); context.setState({}); context.deps.cache.set(1); }\n",
     [operation("allowed")]: [
       "export async function load(ctx: Context) { const a = await ctx.deps.api.get(); ctx.setState({ a }); }",
       "export async function plain(deps: Deps) { await deps.api.get(); deps.cache.set(1); }",
@@ -195,7 +205,7 @@ test("reports an operation function that receives Logic state but no signal", as
     signalProblems(problems),
     [
       "client/src/features/notes/ui/notes-operations.ts",
-      ...["callback", "destructured", "inputs", "pick"].map(operation),
+      ...["alias", "callback", "destructured", "inputs", "pick"].map(operation),
     ].map((file) => `${file}: architecture(logic-signal)`),
   );
 });
@@ -214,6 +224,9 @@ test("allows an operation function that checks or passes the signal", async (con
     "export async function before(ctx: Context, signal: AbortSignal) { ctx.deps.cache.set(1); await ctx.deps.api.get({ signal }); }",
     "export async function nested(ctx: Context) { const signal = ctx.signal; await Promise.all(ctx.ids.map(async (id) => { await ctx.deps.api.get(id); if (!signal.aborted) ctx.deps.cache.set(id); })); }",
     "export async function data(ctx: Context) { const { items } = ctx.deps.store.state; const { ids } = ctx.getInputs(); await ctx.deps.api.get({ signal: ctx.signal }); ctx.setState({ a: items.map(String), b: ids.map(String) }); }",
+    "export async function alias(ctx: Context) { const context = ctx; const signal = context.signal; await context.deps.api.get(); if (signal.aborted) return; context.deps.cache.set(1); }",
+    "export async function aliasPassed(ctx: Context) { const first = ctx; const second = first; await second.deps.api.get(); await second.deps.api.put({ signal: second.signal }); }",
+    "export async function otherObject(ctx: Context) { const other = createContext(); const signal = other.signal; await ctx.deps.api.get({ signal }); ctx.deps.cache.set(1); }",
     "export async function own(ctx: Context, signal: AbortSignal) { const deps = createDeps(); await ctx.deps.api.get({ signal }); deps.cache.set(1); }",
     "export async function remove(ctx: Context) {",
     "  await ctx.deps.api.delete();",
