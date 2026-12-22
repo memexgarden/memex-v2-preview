@@ -82,11 +82,15 @@ export const leftOutTests = {
       reason:
         "needs GROQ_API_KEY, OPENROUTER_API_KEY, MEMEX_MEDIA_TRANSCRIPTION_ENABLED, ffmpeg and X's live broadcast API: it transcribes a real replay. Pull request jobs get no secrets",
     },
-    {
-      file: "server/src/features/entitlements/handlers/stripe-billing.test.ts",
+    ...[
+      "stripe-billing-purchases.test.ts",
+      "stripe-billing-reversals.test.ts",
+      "stripe-billing-webhook-errors.test.ts",
+    ].map((file) => ({
+      file: `server/src/features/entitlements/handlers/${file}`,
       reason:
         "needs a Stripe test-mode key and webhook secret. Pull request jobs get no secrets",
-    },
+    })),
     {
       file: "server/src/features/ai-billing/handlers/gateway-billing.test.ts",
       reason: `${ACCOUNTING_REMOVED}, and needs OPENROUTER_API_KEY`,
