@@ -1,4 +1,5 @@
 import { getUploadLimitError } from "@app/common/features/object-storage/service";
+import { SignedObjectUploadError } from "../utils/signed-object-upload-error";
 
 export interface SignedObjectUploadStorageInterface {
   upload(params: {
@@ -6,13 +7,6 @@ export interface SignedObjectUploadStorageInterface {
     bytes: Uint8Array;
     mimeType: string;
   }): Promise<void>;
-}
-
-export class SignedObjectUploadError extends Error {
-  constructor(readonly status: number) {
-    super(`Signed object upload failed: ${status}`);
-    this.name = "SignedObjectUploadError";
-  }
 }
 
 export class SignedObjectUploadStorage implements SignedObjectUploadStorageInterface {

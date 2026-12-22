@@ -7,7 +7,6 @@ import {
   RemoteMediaHttpError,
   type RemotePdfSource,
 } from "../services/remote-media";
-import { SignedObjectUploadError } from "../storage/signed-object-upload-storage";
 import { getContentEntities } from "./content-entity-queries";
 import type {
   OperationContext,
@@ -18,6 +17,7 @@ import {
   inferPdfSourceFileName,
 } from "./pdf-source-file-name";
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
+import { SignedObjectUploadError } from "./signed-object-upload-error";
 import { requireCurrentUserId } from "./require-current-user-id";
 
 async function uploadSignedObject(
