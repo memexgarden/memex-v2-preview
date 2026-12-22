@@ -74,8 +74,12 @@ describe("ContentScriptGlobalUILogic save flows", () => {
       },
     });
     contentExtraction.setPageMetadata({
+      url: videoUrl,
+      normalized_url: "youtube.com/watch?v=dQw4w9WgXcQ",
       title: "Video title from the page",
       description: "Video description",
+      created_at: 1,
+      updated_at: 1,
     });
 
     const request =

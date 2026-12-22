@@ -217,7 +217,7 @@ describe("ContentScriptGlobalUILogic in the mobile page helper", () => {
         usageBalancePaygMicros: 0,
       });
       logic.addContentEntitiesToCache([
-        buildPageEntity("unsaved-page-1", { unsaved: true }),
+        { ...buildPageEntity("unsaved-page-1"), unsaved: true },
       ]);
 
       expect(logic.isActionAllowed({ showPricingModal: true })).toBe(allowed);

@@ -110,7 +110,10 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     });
 
     await logic.remoteInterface.ui.openSidebar({ forceOpen: true });
-    await logic.remoteInterface.ui.toggleSidebar({ tab: "notes" });
+    await logic.remoteInterface.ui.toggleSidebar({
+      tab: "notes",
+      forceOpen: false,
+    });
 
     expect(eventsOfType("sidebarOpen")).toEqual([
       expect.objectContaining({ tab: "search", forceOpen: true }),
