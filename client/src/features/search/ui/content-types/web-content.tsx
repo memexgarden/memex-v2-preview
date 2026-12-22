@@ -13,10 +13,8 @@ import {
   extractSnippetsFromChunkMatches,
   getFaviconCandidateSources,
 } from "../../utils";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { formatSearchResultDate } from "../result-cards/utils/format-search-result-date";
 import {

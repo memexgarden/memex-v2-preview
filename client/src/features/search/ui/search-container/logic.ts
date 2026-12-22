@@ -4,8 +4,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
 export type { SearchResultEntity } from "../../types";
-// web.tsx is over the size limit and keeps this import path.
-export type { SearchSnippet } from "./search-logic-types";
 export {
   SEARCH_RESULTS_GRID_BREAKPOINT_OFFSET_PX,
   SEARCH_RESULTS_GRID_GAP_PX,
