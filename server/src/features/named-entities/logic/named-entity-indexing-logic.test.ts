@@ -1,4 +1,3 @@
-import type { LogFields } from "@app/common/features/core/services/types";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/facebook-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TestOpenRouterService } from "../../core/tests/test-services";
@@ -39,6 +38,7 @@ function findParagraph(phrase: string): string {
   return paragraphs.find((text) => text.includes(phrase))!;
 }
 
+type LogFields = Record<string, unknown>;
 type RequestUnit = { unitId: string; text: string };
 
 function readUnits(options: OpenRouterChatOptions): RequestUnit[] {
