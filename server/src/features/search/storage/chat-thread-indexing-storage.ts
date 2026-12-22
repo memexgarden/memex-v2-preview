@@ -8,13 +8,13 @@ export interface ChatThreadIndexingJob {
 }
 
 export class ChatThreadIndexingStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async claimJobs(params?: {
     limit?: number;
     leaseDuration?: string;
   }): Promise<ChatThreadIndexingJob[]> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "claim_chat_thread_indexing_jobs",
       {
         ...(params?.limit != null ? { p_limit: params.limit } : {}),
@@ -38,7 +38,7 @@ export class ChatThreadIndexingStorage {
     errorMessage?: string;
     retryDelay?: string;
   }): Promise<boolean> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "finish_chat_thread_indexing_job",
       {
         p_thread_id: params.threadId,

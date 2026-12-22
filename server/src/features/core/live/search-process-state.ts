@@ -30,7 +30,9 @@ function createLibraryInvalidationListener({
     search,
     idleSleepEnabled:
       parseIdleSleepMinutes(getEnv(IDLE_SLEEP_MINUTES_ENV)) != null,
-    service: url ? new PostgresLibraryInvalidationService(url) : null,
+    service: url
+      ? new PostgresLibraryInvalidationService({ connectionString: url })
+      : null,
   });
 }
 

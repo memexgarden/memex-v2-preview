@@ -16,9 +16,15 @@ type Args<T> = T extends (first: never, ...args: infer Rest) => unknown
 
 export class SearchStorage {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    readonly directQueries: ReturnType<typeof createDirectSearchQueries>,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      directQueries: ReturnType<typeof createDirectSearchQueries>;
+    },
   ) {}
+
+  get directQueries(): ReturnType<typeof createDirectSearchQueries> {
+    return this.deps.directQueries;
+  }
 
   async libraryInvalidationTriggersReady(
     query: (sql: string) => Promise<{ rows: { ready: boolean }[] }>,
@@ -35,15 +41,15 @@ export class SearchStorage {
   }
 
   getBrowseTags(...args: Args<typeof resultPages.getBrowseTags>) {
-    return resultPages.getBrowseTags(this.db, ...args);
+    return resultPages.getBrowseTags(this.deps.db, ...args);
   }
 
   getBrowseReferences(...args: Args<typeof resultPages.getBrowseReferences>) {
-    return resultPages.getBrowseReferences(this.db, ...args);
+    return resultPages.getBrowseReferences(this.deps.db, ...args);
   }
 
   async getSavedSocialTargetIds(sourceLibraryId: string): Promise<string[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_content_entity_references")
       .select(
         "target:user_content_entities!user_content_entity_references_target_owned_fk(content_id)",
@@ -55,12 +61,12 @@ export class SearchStorage {
   }
 
   getSocialBacklinks(...args: Args<typeof resultPages.getSocialBacklinks>) {
-    return resultPages.getSocialBacklinks(this.db, ...args);
+    return resultPages.getSocialBacklinks(this.deps.db, ...args);
   }
 
   getRankedPageEntities(userId: string, ids: string[], compact: boolean) {
     return resultPages.getRankedPageEntities(
-      this.db,
+      this.deps.db,
       this.directQueries,
       userId,
       ids,
@@ -97,7 +103,7 @@ export class SearchStorage {
     try {
       // HEAD with limit(0) on a non-user singleton settings table warms
       // PostgREST DNS/TCP/TLS and DB pooling without touching user data.
-      const { error } = await this.db
+      const { error } = await this.deps.db
         .from("qdrant_search_sync_settings")
         .select("id", { head: true })
         .limit(0)
@@ -124,7 +130,7 @@ export class SearchStorage {
   }
 
   async getQdrantContentRevision(contentEntityId: string): Promise<number> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("qdrant_search_sync_queue")
       .select("revision")
       .eq("content_id", contentEntityId)
@@ -136,7 +142,7 @@ export class SearchStorage {
   async findQdrantContentRevision(
     contentEntityId: string,
   ): Promise<number | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("qdrant_search_sync_queue")
       .select("revision")
       .eq("content_id", contentEntityId)
@@ -146,7 +152,7 @@ export class SearchStorage {
   }
 
   async getQdrantContentUserIds(contentEntityId: string): Promise<string[]> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "qdrant_search_content_user_ids",
       { p_content_id: contentEntityId },
     );
@@ -162,301 +168,321 @@ export class SearchStorage {
     contentId: string;
     revision: number;
   }): Promise<void> {
-    const { error } = await this.db.rpc("mark_qdrant_search_content_indexed", {
-      p_content_id: params.contentId,
-      p_revision: params.revision,
-    });
+    const { error } = await this.deps.db.rpc(
+      "mark_qdrant_search_content_indexed",
+      {
+        p_content_id: params.contentId,
+        p_revision: params.revision,
+      },
+    );
     if (error) throw error;
   }
 
   updateContentEntityMetadata(
     ...args: Args<typeof entities.updateContentEntityMetadata>
   ) {
-    return entities.updateContentEntityMetadata(this.db, ...args);
+    return entities.updateContentEntityMetadata(this.deps.db, ...args);
   }
 
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {
-    return chunks.getSearchChunks(this.db, ...args);
+    return chunks.getSearchChunks(this.deps.db, ...args);
   }
 
   getSearchChunkReferenceRows(
     ...args: Args<typeof chunks.getSearchChunkReferenceRows>
   ) {
-    return chunks.getSearchChunkReferenceRows(this.db, ...args);
+    return chunks.getSearchChunkReferenceRows(this.deps.db, ...args);
   }
 
   getPrimarySearchChunkAnchors(
     ...args: Args<typeof chunks.getPrimarySearchChunkAnchors>
   ) {
-    return chunks.getPrimarySearchChunkAnchors(this.db, ...args);
+    return chunks.getPrimarySearchChunkAnchors(this.deps.db, ...args);
   }
 
   getContentEntityMetadataByIds(
     ...args: Args<typeof entities.getContentEntityMetadataByIds>
   ) {
-    return entities.getContentEntityMetadataByIds(this.db, ...args);
+    return entities.getContentEntityMetadataByIds(this.deps.db, ...args);
   }
 
   getContentEntityUserId(
     ...args: Args<typeof entities.getContentEntityUserId>
   ) {
-    return entities.getContentEntityUserId(this.db, ...args);
+    return entities.getContentEntityUserId(this.deps.db, ...args);
   }
 
   deletePdfEmbeddingJobs(
     ...args: Args<typeof indexingWork.deletePdfEmbeddingJobs>
   ) {
-    return indexingWork.deletePdfEmbeddingJobs(this.db, ...args);
+    return indexingWork.deletePdfEmbeddingJobs(this.deps.db, ...args);
   }
 
   createPdfEmbeddingJobs(
     ...args: Args<typeof indexingWork.createPdfEmbeddingJobs>
   ) {
-    return indexingWork.createPdfEmbeddingJobs(this.db, ...args);
+    return indexingWork.createPdfEmbeddingJobs(this.deps.db, ...args);
   }
 
   getPdfEmbeddingJob(...args: Args<typeof indexingWork.getPdfEmbeddingJob>) {
-    return indexingWork.getPdfEmbeddingJob(this.db, ...args);
+    return indexingWork.getPdfEmbeddingJob(this.deps.db, ...args);
   }
 
   updatePdfEmbeddingJob(
     ...args: Args<typeof indexingWork.updatePdfEmbeddingJob>
   ) {
-    return indexingWork.updatePdfEmbeddingJob(this.db, ...args);
+    return indexingWork.updatePdfEmbeddingJob(this.deps.db, ...args);
   }
 
   getContentEntityIdentity(
     ...args: Args<typeof entities.getContentEntityIdentity>
   ) {
-    return entities.getContentEntityIdentity(this.db, ...args);
+    return entities.getContentEntityIdentity(this.deps.db, ...args);
   }
 
   findContentEntityByTypeAndExternalId(
     ...args: Args<typeof entities.findContentEntityByTypeAndExternalId>
   ) {
-    return entities.findContentEntityByTypeAndExternalId(this.db, ...args);
+    return entities.findContentEntityByTypeAndExternalId(this.deps.db, ...args);
   }
 
   getPdfDocumentPages(...args: Args<typeof indexingWork.getPdfDocumentPages>) {
-    return indexingWork.getPdfDocumentPages(this.db, ...args);
+    return indexingWork.getPdfDocumentPages(this.deps.db, ...args);
   }
 
   countPdfDocumentPages(
     ...args: Args<typeof indexingWork.countPdfDocumentPages>
   ) {
-    return indexingWork.countPdfDocumentPages(this.db, ...args);
+    return indexingWork.countPdfDocumentPages(this.deps.db, ...args);
   }
 
   enqueueNamedEntityIndexingJob(
     ...args: Args<typeof indexingWork.enqueueNamedEntityIndexingJob>
   ) {
-    return indexingWork.enqueueNamedEntityIndexingJob(this.db, ...args);
+    return indexingWork.enqueueNamedEntityIndexingJob(this.deps.db, ...args);
   }
 
   getRelationshipTargets(
     ...args: Args<typeof entities.getRelationshipTargets>
   ) {
-    return entities.getRelationshipTargets(this.db, ...args);
+    return entities.getRelationshipTargets(this.deps.db, ...args);
   }
 
   getRelationshipSources(
     ...args: Args<typeof entities.getRelationshipSources>
   ) {
-    return entities.getRelationshipSources(this.db, ...args);
+    return entities.getRelationshipSources(this.deps.db, ...args);
   }
 
   getRelationshipSourcesForTargets(
     ...args: Args<typeof entities.getRelationshipSourcesForTargets>
   ) {
-    return entities.getRelationshipSourcesForTargets(this.db, ...args);
+    return entities.getRelationshipSourcesForTargets(this.deps.db, ...args);
   }
 
   getRelationshipsInvolvingContentEntity(
     ...args: Args<typeof entities.getRelationshipsInvolvingContentEntity>
   ) {
-    return entities.getRelationshipsInvolvingContentEntity(this.db, ...args);
+    return entities.getRelationshipsInvolvingContentEntity(
+      this.deps.db,
+      ...args,
+    );
   }
 
   getContentEntitiesForSourceContext(
     ...args: Args<typeof entities.getContentEntitiesForSourceContext>
   ) {
-    return entities.getContentEntitiesForSourceContext(this.db, ...args);
+    return entities.getContentEntitiesForSourceContext(this.deps.db, ...args);
   }
 
   getContentEntitiesForAnnotation(
     ...args: Args<typeof entities.getContentEntitiesForAnnotation>
   ) {
-    return entities.getContentEntitiesForAnnotation(this.db, ...args);
+    return entities.getContentEntitiesForAnnotation(this.deps.db, ...args);
   }
 
   getSelectorRows(...args: Args<typeof entities.getSelectorRows>) {
-    return entities.getSelectorRows(this.db, ...args);
+    return entities.getSelectorRows(this.deps.db, ...args);
   }
 
   getSelectorMetadataRows(
     ...args: Args<typeof entities.getSelectorMetadataRows>
   ) {
-    return entities.getSelectorMetadataRows(this.db, ...args);
+    return entities.getSelectorMetadataRows(this.deps.db, ...args);
   }
 
   getExistingContentEntityIds(
     ...args: Args<typeof entities.getExistingContentEntityIds>
   ) {
-    return entities.getExistingContentEntityIds(this.db, ...args);
+    return entities.getExistingContentEntityIds(this.deps.db, ...args);
   }
 
   getContentEntityId(...args: Args<typeof entities.getContentEntityId>) {
-    return entities.getContentEntityId(this.db, ...args);
+    return entities.getContentEntityId(this.deps.db, ...args);
   }
 
   getFirstRelationshipTarget(
     ...args: Args<typeof entities.getFirstRelationshipTarget>
   ) {
-    return entities.getFirstRelationshipTarget(this.db, ...args);
+    return entities.getFirstRelationshipTarget(this.deps.db, ...args);
   }
 
   getContentEntityTypeAndMetadata(
     ...args: Args<typeof entities.getContentEntityTypeAndMetadata>
   ) {
-    return entities.getContentEntityTypeAndMetadata(this.db, ...args);
+    return entities.getContentEntityTypeAndMetadata(this.deps.db, ...args);
   }
 
   clearSearchChunkEmbeddingsForEntityIds(
     ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForEntityIds>
   ) {
-    return embeddings.clearSearchChunkEmbeddingsForEntityIds(this.db, ...args);
+    return embeddings.clearSearchChunkEmbeddingsForEntityIds(
+      this.deps.db,
+      ...args,
+    );
   }
 
   clearSearchChunkEmbeddingsForChunkIds(
     ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForChunkIds>
   ) {
-    return embeddings.clearSearchChunkEmbeddingsForChunkIds(this.db, ...args);
+    return embeddings.clearSearchChunkEmbeddingsForChunkIds(
+      this.deps.db,
+      ...args,
+    );
   }
 
   getSearchChunkIdsForEntityIds(
     ...args: Args<typeof chunks.getSearchChunkIdsForEntityIds>
   ) {
-    return chunks.getSearchChunkIdsForEntityIds(this.db, ...args);
+    return chunks.getSearchChunkIdsForEntityIds(this.deps.db, ...args);
   }
 
   updateSearchChunkEmbedding(
     ...args: Args<typeof embeddings.updateSearchChunkEmbedding>
   ) {
-    return embeddings.updateSearchChunkEmbedding(this.db, ...args);
+    return embeddings.updateSearchChunkEmbedding(this.deps.db, ...args);
   }
 
   writeMissingSearchChunkEmbedding(
     ...args: Args<typeof embeddings.writeMissingSearchChunkEmbedding>
   ) {
-    return embeddings.writeMissingSearchChunkEmbedding(this.db, ...args);
+    return embeddings.writeMissingSearchChunkEmbedding(this.deps.db, ...args);
   }
 
   failSearchChunkEmbeddings(
     ...args: Args<typeof embeddings.failSearchChunkEmbeddings>
   ) {
-    return embeddings.failSearchChunkEmbeddings(this.db, ...args);
+    return embeddings.failSearchChunkEmbeddings(this.deps.db, ...args);
   }
 
   skipSearchChunkEmbeddings(
     ...args: Args<typeof embeddings.skipSearchChunkEmbeddings>
   ) {
-    return embeddings.skipSearchChunkEmbeddings(this.db, ...args);
+    return embeddings.skipSearchChunkEmbeddings(this.deps.db, ...args);
   }
 
   getSearchChunkIdsMissingEmbeddings(
     ...args: Args<typeof embeddings.getSearchChunkIdsMissingEmbeddings>
   ) {
-    return embeddings.getSearchChunkIdsMissingEmbeddings(this.db, ...args);
+    return embeddings.getSearchChunkIdsMissingEmbeddings(this.deps.db, ...args);
   }
 
   getRecentSearchChunkEmbeddingRows(
     ...args: Args<typeof embeddings.getRecentSearchChunkEmbeddingRows>
   ) {
-    return embeddings.getRecentSearchChunkEmbeddingRows(this.db, ...args);
+    return embeddings.getRecentSearchChunkEmbeddingRows(this.deps.db, ...args);
   }
 
   getIndexingContentEntity(
     ...args: Args<typeof entities.getIndexingContentEntity>
   ) {
-    return entities.getIndexingContentEntity(this.db, ...args);
+    return entities.getIndexingContentEntity(this.deps.db, ...args);
   }
 
   getContentEmbeddingQueueSummary(
     ...args: Args<typeof indexingWork.getContentEmbeddingQueueSummary>
   ) {
-    return indexingWork.getContentEmbeddingQueueSummary(this.db, ...args);
+    return indexingWork.getContentEmbeddingQueueSummary(this.deps.db, ...args);
   }
 
   listUnfinishedContentIndexingRequests(
     ...args: Args<typeof indexingWork.listUnfinishedContentIndexingRequests>
   ) {
-    return indexingWork.listUnfinishedContentIndexingRequests(this.db, ...args);
+    return indexingWork.listUnfinishedContentIndexingRequests(
+      this.deps.db,
+      ...args,
+    );
   }
 
   listRunningContentIndexingEntityIds(
     ...args: Args<typeof indexingWork.listRunningContentIndexingEntityIds>
   ) {
-    return indexingWork.listRunningContentIndexingEntityIds(this.db, ...args);
+    return indexingWork.listRunningContentIndexingEntityIds(
+      this.deps.db,
+      ...args,
+    );
   }
 
   listEntitiesWithPendingSearchChunkEmbeddings() {
-    return embeddings.listEntitiesWithPendingSearchChunkEmbeddings(this.db);
+    return embeddings.listEntitiesWithPendingSearchChunkEmbeddings(
+      this.deps.db,
+    );
   }
 
   getSearchChunkIdsForSelector(
     ...args: Args<typeof chunks.getSearchChunkIdsForSelector>
   ) {
-    return chunks.getSearchChunkIdsForSelector(this.db, ...args);
+    return chunks.getSearchChunkIdsForSelector(this.deps.db, ...args);
   }
 
   getSearchChunkMetadataByIds(
     ...args: Args<typeof chunks.getSearchChunkMetadataByIds>
   ) {
-    return chunks.getSearchChunkMetadataByIds(this.db, ...args);
+    return chunks.getSearchChunkMetadataByIds(this.deps.db, ...args);
   }
 
   getSearchChunkTexts(...args: Args<typeof chunks.getSearchChunkTexts>) {
-    return chunks.getSearchChunkTexts(this.db, ...args);
+    return chunks.getSearchChunkTexts(this.deps.db, ...args);
   }
 
   deleteSearchChunks(...args: Args<typeof chunks.deleteSearchChunks>) {
-    return chunks.deleteSearchChunks(this.db, ...args);
+    return chunks.deleteSearchChunks(this.deps.db, ...args);
   }
 
   upsertManualSelectorSearchChunk(
     ...args: Args<typeof chunks.upsertManualSelectorSearchChunk>
   ) {
-    return chunks.upsertManualSelectorSearchChunk(this.db, ...args);
+    return chunks.upsertManualSelectorSearchChunk(this.deps.db, ...args);
   }
 
   persistContentIndexChunkBatch(
     ...args: Args<typeof chunks.persistContentIndexChunkBatch>
   ) {
-    return chunks.persistContentIndexChunkBatch(this.db, ...args);
+    return chunks.persistContentIndexChunkBatch(this.deps.db, ...args);
   }
 
   cleanupStaleContentIndexRows(
     ...args: Args<typeof chunks.cleanupStaleContentIndexRows>
   ) {
-    return chunks.cleanupStaleContentIndexRows(this.db, ...args);
+    return chunks.cleanupStaleContentIndexRows(this.deps.db, ...args);
   }
 
   hasPriorContentIndexRows(
     ...args: Args<typeof chunks.hasPriorContentIndexRows>
   ) {
-    return chunks.hasPriorContentIndexRows(this.db, ...args);
+    return chunks.hasPriorContentIndexRows(this.deps.db, ...args);
   }
 
   getValidRewriteCacheEntry(
     ...args: Args<typeof caches.getValidRewriteCacheEntry>
   ) {
-    return caches.getValidRewriteCacheEntry(this.db, ...args);
+    return caches.getValidRewriteCacheEntry(this.deps.db, ...args);
   }
 
   upsertRewriteCacheEntry(
     ...args: Args<typeof caches.upsertRewriteCacheEntry>
   ) {
-    return caches.upsertRewriteCacheEntry(this.db, ...args);
+    return caches.upsertRewriteCacheEntry(this.deps.db, ...args);
   }
 
   /**
@@ -464,7 +490,7 @@ export class SearchStorage {
    * search session is only valid for the marker it was created with.
    */
   async getUserLibraryChangeMarker(userId: string): Promise<string> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_library_versions")
       .select("library_version")
       .eq("user_id", userId)
@@ -480,13 +506,13 @@ export class SearchStorage {
   getSearchQueryEmbedding(
     ...args: Args<typeof caches.getSearchQueryEmbedding>
   ) {
-    return caches.getSearchQueryEmbedding(this.db, ...args);
+    return caches.getSearchQueryEmbedding(this.deps.db, ...args);
   }
 
   upsertSearchQueryEmbedding(
     ...args: Args<typeof caches.upsertSearchQueryEmbedding>
   ) {
-    return caches.upsertSearchQueryEmbedding(this.db, ...args);
+    return caches.upsertSearchQueryEmbedding(this.deps.db, ...args);
   }
 
   async getChatThreadMessages(
@@ -495,7 +521,7 @@ export class SearchStorage {
     const pageSize = 1000;
     const messages: Array<ChatMessageEntity & { sequence?: number }> = [];
     for (let from = 0; ; from += pageSize) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("chat_thread_messages")
         .select(
           "id, sequence, role, type, created_at, thread_id, resource_id, content",
@@ -531,11 +557,11 @@ export class SearchStorage {
   deferPendingSearchChunkEmbeddings(
     ...args: Args<typeof embeddings.deferPendingSearchChunkEmbeddings>
   ) {
-    return embeddings.deferPendingSearchChunkEmbeddings(this.db, ...args);
+    return embeddings.deferPendingSearchChunkEmbeddings(this.deps.db, ...args);
   }
 
   async hasUserProfile(userId: string): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("user_profiles")
       .select("id")
       .eq("id", userId)
@@ -555,7 +581,7 @@ export class SearchStorage {
     const pageSize = 1000;
     const ownedIds = new Set<string>();
     for (let from = 0; ; from += pageSize) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("content_entities")
         .select("id")
         .eq("user_id", userId)
@@ -573,7 +599,7 @@ export class SearchStorage {
 
     const libraryIds = new Set<string>();
     for (let from = 0; ; from += pageSize) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("user_content_entities")
         .select("content_id")
         .eq("user_id", userId)

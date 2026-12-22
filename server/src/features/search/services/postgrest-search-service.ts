@@ -16,10 +16,7 @@ export interface SearchServiceInterface {
 }
 
 export class PostgrestSearchService implements SearchServiceInterface {
-  constructor(
-    private readonly fetch: typeof globalThis.fetch,
-    _functionsUrl?: string,
-  ) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async executeSearchRpc(params: {
     apiUrl: string;
@@ -28,7 +25,7 @@ export class PostgrestSearchService implements SearchServiceInterface {
     authorizationHeader: string;
     payload: Record<string, unknown>;
   }): Promise<unknown> {
-    const response = await this.fetch(
+    const response = await this.deps.fetch(
       `${params.apiUrl}/api/v1/rest/rpc/${params.rpcName}`,
       {
         method: "POST",

@@ -303,10 +303,9 @@ export function createBackendServices(options?: {
       fetch: globalThis.fetch.bind(globalThis),
       outbound: safeOutboundRequests,
     }),
-    search: new PostgrestSearchService(
-      globalThis.fetch.bind(globalThis),
-      functionsUrl,
-    ),
+    search: new PostgrestSearchService({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
     auth: new AuthService({
       fetch: globalThis.fetch.bind(globalThis),
       googleOAuth: {

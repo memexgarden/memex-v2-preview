@@ -3,7 +3,7 @@ import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
 
 const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
-  (db, directQueries) => new SearchStorage(db, directQueries),
+  (db, directQueries) => new SearchStorage({ db, directQueries }),
 );
 
 const PAGE = "11111111-1111-4111-8111-111111111111";

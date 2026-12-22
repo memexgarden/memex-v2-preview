@@ -49,8 +49,8 @@ export class QdrantSearchStorage {
   private readonly collectionPath: string;
   private readonly collection: collections.QdrantCollectionDeps;
 
-  constructor(private readonly config: QdrantSearchStorageConfig) {
-    const url = new URL(config.endpoint);
+  constructor(private readonly deps: QdrantSearchStorageConfig) {
+    const url = new URL(deps.endpoint);
     if (
       url.protocol !== "https:" &&
       !(url.protocol === "http:" && allowsPrivateHttp(url.hostname))
@@ -62,22 +62,22 @@ export class QdrantSearchStorage {
         "Qdrant endpoint must not contain credentials, query parameters, or a fragment",
       );
     }
-    if (!config.apiKey.trim() || !/^[a-zA-Z0-9_-]+$/.test(config.collection)) {
+    if (!deps.apiKey.trim() || !/^[a-zA-Z0-9_-]+$/.test(deps.collection)) {
       throw new Error(
         "Qdrant requires an API key and a valid versioned collection name",
       );
     }
-    const timeoutMs = config.timeoutMs ?? 30_000;
+    const timeoutMs = deps.timeoutMs ?? 30_000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
       throw new Error("Qdrant timeout must be a positive integer");
     }
     this.connection = {
       endpoint: url.toString().replace(/\/$/, ""),
-      apiKey: config.apiKey,
+      apiKey: deps.apiKey,
       timeoutMs,
-      fetchFn: config.fetch ?? fetch,
+      fetchFn: deps.fetch ?? fetch,
     };
-    this.collectionPath = `/collections/${encodeURIComponent(config.collection)}`;
+    this.collectionPath = `/collections/${encodeURIComponent(deps.collection)}`;
     this.collection = {
       collectionPath: this.collectionPath,
       request: (...args) => this.request(...args),
@@ -85,7 +85,7 @@ export class QdrantSearchStorage {
   }
 
   getCollectionName(): string {
-    return this.config.collection;
+    return this.deps.collection;
   }
 
   getSyncTarget(): string {

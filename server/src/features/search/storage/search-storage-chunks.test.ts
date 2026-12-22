@@ -3,7 +3,7 @@ import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
 
 const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
-  (db, directQueries) => new SearchStorage(db, directQueries),
+  (db, directQueries) => new SearchStorage({ db, directQueries }),
 );
 
 const chunkRow = {

@@ -181,9 +181,12 @@ export function createBackendStorage(
       db: deps.db,
       encryptionKey: openRouterKeyEncryptionKey,
     }),
-    search: new SearchStorage(deps.db, directSearchQueries),
-    searchViewKeywords: new SearchViewKeywordsStorage(deps.db),
-    chatThreadIndexing: new ChatThreadIndexingStorage(deps.db),
+    search: new SearchStorage({
+      db: deps.db,
+      directQueries: directSearchQueries,
+    }),
+    searchViewKeywords: new SearchViewKeywordsStorage({ db: deps.db }),
+    chatThreadIndexing: new ChatThreadIndexingStorage({ db: deps.db }),
     searchQdrant: deps.searchQdrant,
     tagPicker: new TagPickerStorage(commonDeps),
   };

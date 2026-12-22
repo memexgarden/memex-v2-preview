@@ -50,7 +50,7 @@ export function createQdrantSearchSyncRunner(
   const logic = new QdrantSearchSyncLogic({
     services: {},
     storage: {
-      searchQdrantSync: new QdrantSearchSyncStorage(db),
+      searchQdrantSync: new QdrantSearchSyncStorage({ db }),
       searchQdrant: new QdrantSearchStorage({
         endpoint,
         apiKey,
