@@ -1,6 +1,6 @@
 import { parseNamedEntitySearchEvidence } from "@app/common/features/named-entities/search-evidence";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { HybridSearchRow } from "@app/common/features/page-interactions/storage";
+import type { HybridSearchRow } from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
 import type {
   SearchRetrievalDebugResultScore,
   SearchRankingDebug,

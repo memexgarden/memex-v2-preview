@@ -1,7 +1,7 @@
 import {
   type HybridSearchRow,
   mapHybridSearchRowsToContentEntities,
-} from "@app/common/features/page-interactions/storage";
+} from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
 import type { PreparedSearchRequest } from "@app/common/features/search/logic";
 import {
   buildSearchQueryText,

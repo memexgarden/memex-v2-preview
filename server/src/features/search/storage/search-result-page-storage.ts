@@ -1,8 +1,8 @@
 import {
-  mapTagRowToEntity,
   mapSearchReferenceRows,
   mapHybridSearchRowsToContentEntities,
-} from "@app/common/features/page-interactions/storage";
+} from "@app/common/features/page-interactions/utils/hybrid-search-row-mapping";
+import { mapTagRowToEntity } from "@app/common/features/page-interactions/utils/tag-row-mapping";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import { fetchWithInFilter } from "@app/common/features/search/in-filter";

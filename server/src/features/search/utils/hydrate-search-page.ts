@@ -4,7 +4,7 @@ import {
   type TagEntity,
   mergeContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
-import { projectContentEntity } from "@app/common/features/page-interactions/storage";
+import { projectContentEntity } from "@app/common/features/page-interactions/utils/search-result-projection";
 import type {
   SearchResultProjection,
   PreparedSearchRequest,
