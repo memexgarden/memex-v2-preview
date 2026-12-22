@@ -7,16 +7,11 @@ export type {
 } from "./floating-style-types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import { isInsideEditor } from "@/utils/editor-detection";
-import type { TextSelectorEntity } from "@app/common/features/page-interactions/types";
-import { getSelectorEntitiesFromContentEntities } from "@/utils/page-interactions";
-import { type JSONContent } from "@tiptap/core";
 import {
   DEFAULT_HIGHLIGHT_COLORS,
   SETTINGS_CONFIG,
 } from "@app/common/features/users/types";
-import { isOnboardingMemexWikipediaUrl } from "@app/common/features/onboarding/constants";
 import { isMemexGetStartedPage } from "@/utils/memex-url-utils";
-import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/shared-composer/types";
 import {
   createMobileHotkeyDiagnosticRuntimeId,
   postMobileHotkeyDiagnostic,
@@ -47,7 +42,12 @@ import type {
 import { createTooltipPositioning } from "./tooltip-positioning";
 import { createTooltipUndo } from "./tooltip-undo";
 import { deleteClickedHighlight } from "./highlight-deletion";
-import { reportHighlightError } from "./tooltip-error-report";
+import {
+  createTooltipHighlight,
+  type CreateHighlightProps,
+} from "./highlight-creation";
+import { askAIAboutSelection } from "./tooltip-ask-ai";
+import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import { bindTooltipDocumentListeners } from "./tooltip-document-listeners";
 import { createInitialTooltipState } from "./tooltip-initial-state";
 
@@ -108,54 +108,6 @@ export class HighlightingTooltipLogic extends Logic<
   isTopLevelShortcutDocument = (): boolean =>
     this.getOwnerDocument() === document;
 
-  private maybeCompleteOnboardingWebHighlight(): void {
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    const onboardingUrl =
-      this.deps.globalLogic.plugins.onboarding.state.currentUrl ??
-      currentContentEntity?.url ??
-      (typeof window !== "undefined" ? window.location.href : "");
-
-    if (!isOnboardingMemexWikipediaUrl(onboardingUrl)) {
-      return;
-    }
-
-    this.currentInputs.events.emitDetached({
-      type: "onboarding_completeSubsteps",
-      substepIds: ["annotation-web-highlight"],
-    });
-  }
-
-  private maybeCompleteOnboardingWebAskAIFromTooltip(
-    source: AskAISource | undefined,
-  ): void {
-    if (source !== "highlight-tooltip") {
-      return;
-    }
-
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
-    );
-    const onboardingUrl =
-      this.deps.globalLogic.plugins.onboarding.state.currentUrl ??
-      currentContentEntity?.url ??
-      (typeof window !== "undefined" ? window.location.href : "");
-
-    if (!isOnboardingMemexWikipediaUrl(onboardingUrl)) {
-      return;
-    }
-
-    this.currentInputs.events.emitDetached({
-      type: "onboarding_completeSubsteps",
-      substepIds: ["ask-ai-about-sections-web"],
-    });
-  }
-
-  private isAiEditorId(editorId?: string | null): editorId is string {
-    return editorId?.startsWith("agent-chat-") ?? false;
-  }
-
   private clearClickedHighlightSelection(): void {
     if (!this.state.clickedSelectorId) {
       return;
@@ -173,30 +125,6 @@ export class HighlightingTooltipLogic extends Logic<
     this.currentInputs.events.emitDetached({
       type: "pdfImageSelectionDismissed",
       selectionId,
-    });
-  }
-
-  private getPreferredAiEditorId(): string {
-    const activeEditorId = this.deps.globalLogic.state.activeEditorId;
-
-    if (
-      this.isAiEditorId(activeEditorId) &&
-      this.deps.globalLogic.getEditor(activeEditorId)
-    ) {
-      return activeEditorId;
-    }
-
-    return DEFAULT_AGENT_CHAT_EDITOR_ID;
-  }
-
-  private requestSelectorReferenceAdd(params: {
-    selectorId: string;
-    routing: "new-note" | "last-active-editor";
-  }): void {
-    this.currentInputs.events.emitDetached({
-      type: "selectorReferenceAddRequested",
-      selectorId: params.selectorId,
-      routing: params.routing,
     });
   }
 
@@ -1045,13 +973,10 @@ export class HighlightingTooltipLogic extends Logic<
     });
   };
 
-  getDefaultColor = (): number => {
-    const settings = this.deps.globalLogic.plugins.settings.state.settings;
-    if (!settings?.highlightColors.localConfig.defaultColor) {
-      return 1;
-    }
-    return settings.highlightColors.localConfig.defaultColor;
-  };
+  getDefaultColor = (): number =>
+    getDefaultHighlightColor(
+      this.deps.globalLogic.plugins.settings.state.settings,
+    );
 
   private getHighlightColorValue(colorId: number): string | undefined {
     const settings = this.deps.globalLogic.plugins.settings.state.settings;
@@ -1220,501 +1145,14 @@ export class HighlightingTooltipLogic extends Logic<
     });
   };
 
-  private async processJSONContent(json: JSONContent): Promise<void> {
-    const resolveUrl = (url: string): string => {
-      if (!url || url.startsWith("data:")) {
-        return url;
-      }
-      try {
-        return new URL(url, this.getOwnerDocument().baseURI).href;
-      } catch (e) {
-        this.deps.services.logger.error("Failed to resolve URL", {
-          error: e,
-        });
-        return url;
-      }
-    };
-
-    const processNode = async (node: JSONContent) => {
-      if (node.attrs) {
-        if (node.attrs.src) {
-          node.attrs.src = resolveUrl(node.attrs.src);
-        }
-        if (node.attrs.href) {
-          node.attrs.href = resolveUrl(node.attrs.href);
-        }
-      }
-
-      if (node.marks) {
-        for (const mark of node.marks) {
-          if (mark.attrs?.href) {
-            mark.attrs.href = resolveUrl(mark.attrs.href);
-          }
-        }
-      }
-
-      if (node.type === "image" && node.attrs?.src) {
-        const originalUrl = node.attrs.src;
-        const imageId =
-          await this.deps.bgModules.pageInteractions.generateContentId();
-        const reportImageError = (error: unknown) => {
-          this.deps.services.logger.error(
-            "Failed to process image in highlight",
-            { error },
-          );
-          reportHighlightError(this.core, {
-            error,
-            context: "highlighting-tooltip:upload-formatted-image",
-            message: "Could not save an image in the highlight.",
-          });
-        };
-
-        try {
-          // The image is a step of the user's highlight save, so the next three calls run also after the tooltip closes (Rule W).
-          const { bytesBase64, mimeType } =
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image of the saved highlight is fetched
-            await this.deps.services.contentExtraction.fetchImage(originalUrl);
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight shows its image
-          this.deps.globalLogic.addTempImageContentToCache({
-            imageId,
-            dataUrl: `data:${mimeType};base64,${bytesBase64}`,
-          });
-          node.attrs.contentId = imageId;
-
-          // Upload in the background so the highlight can finish.
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload of the saved highlight finishes
-          void this.deps.bgModules.imageSupport
-            .uploadImage({
-              id: imageId,
-              bytes: bytesBase64,
-              mimeType,
-              description: node.attrs.alt ?? "",
-              fileName: "highlight-image.png",
-              isReference: true,
-              originalUrl,
-            })
-            .then((upload) => {
-              if (!upload.success) {
-                throw new Error("Could not upload an image in the highlight.");
-              }
-            })
-            .catch(reportImageError);
-        } catch (error) {
-          reportImageError(error);
-        }
-      }
-
-      if (node.content) {
-        for (const child of node.content) {
-          await processNode(child);
-        }
-      }
-    };
-
-    await processNode(json);
-  }
-
-  private async captureFormattedHighlight(range: Range): Promise<JSONContent> {
-    const container = this.getOwnerDocument().createElement("div");
-    container.appendChild(range.cloneContents());
-    const html = container.innerHTML;
-
-    const { formattedHighlightHtmlToJson } =
-      await import("./formatted-highlight-json");
-    return formattedHighlightHtmlToJson(html);
-  }
-
-  createHighlight = async (
-    props: {
-      color?: number;
-      openEditor?: boolean;
-      addToActiveEditor?: boolean;
-      range?: Range;
-      renderImmediately?: boolean;
-      diagnosticTraceId?: string;
-    } = {},
-  ) => {
-    if (!this.isPageReadyForStorageOps()) {
-      postMobileHotkeyDiagnostic({
-        stage: "highlight-create-rejected",
-        runtimeId: props.diagnosticTraceId ?? "highlight:missing-trace",
-        traceId: props.diagnosticTraceId,
-        details: { reason: "page-not-ready" },
-      });
-      return;
-    }
-
-    postMobileHotkeyDiagnostic({
-      stage: "highlight-create-started",
-      runtimeId: props.diagnosticTraceId ?? "highlight:overlay",
-      traceId: props.diagnosticTraceId,
-      details: {
-        hasExplicitRange: props.range != null,
-        renderImmediately: props.renderImmediately === true,
-      },
-    });
-
-    const pendingPdfImageSelectionId = this.state.pendingPdfImageSelectionId;
-    if (pendingPdfImageSelectionId) {
-      const defaultColor = this.getDefaultColor();
-      const {
-        color = props.color ??
-          this.state.pendingPdfImageSelectionColor ??
-          defaultColor,
-        openEditor = false,
-        addToActiveEditor = false,
-      } = props;
-      this.currentInputs.events.emitDetached({
-        type: "pdfImageSelectionCreateRequested",
-        selectionId: pendingPdfImageSelectionId,
-        color,
-        openEditor,
-        addToActiveEditor,
-      });
-      this.setState({
-        isOpen: false,
-        selectionRange: null,
-        clickedSelectorId: null,
-        canDeleteClickedSelector: false,
-        pendingPdfImageSelectionId: null,
-        pendingPdfImageSelectionColor: null,
-        isColorPickerOpen: false,
-      });
-      return;
-    }
-
-    if (this.state.clickedSelectorId) {
-      if (props.addToActiveEditor) {
-        const clickedSelectorId = this.state.clickedSelectorId;
-        this.setState({
-          isOpen: false,
-          clickedSelectorId: null,
-        });
-        this.requestSelectorReferenceAdd({
-          selectorId: clickedSelectorId,
-          routing: "last-active-editor",
-        });
-        return;
-      }
-
-      if (props.openEditor) {
-        const clickedSelectorId = this.state.clickedSelectorId;
-        this.setState({
-          isOpen: false,
-          clickedSelectorId: null,
-        });
-        this.requestSelectorReferenceAdd({
-          selectorId: clickedSelectorId,
-          routing: "new-note",
-        });
-        return;
-      }
-    }
-
-    const currentContentEntity = resolveCurrentContentEntity(
-      this.deps.globalLogic.state,
+  createHighlight = (props: CreateHighlightProps = {}) =>
+    createTooltipHighlight(
+      { ...this.core, recordHighlight: this.undo.recordHighlight },
+      props,
     );
-    if (!currentContentEntity) {
-      return;
-    }
-    if (currentContentEntity.unsaved === true) {
-      const isAllowed = this.deps.globalLogic.isActionAllowed({
-        showPricingModal: true,
-      });
-      if (!isAllowed) {
-        return;
-      }
-    }
 
-    const defaultColor = this.getDefaultColor();
-    const {
-      color = defaultColor,
-      openEditor = false,
-      addToActiveEditor = false,
-    } = props;
-    const selection = this.getOwnerWindow().getSelection();
-    const range =
-      props.range ??
-      (selection && selection.rangeCount > 0 && !selection.isCollapsed
-        ? selection.getRangeAt(0)
-        : this.state.selectionRange);
-
-    if (!range || range.collapsed) {
-      postMobileHotkeyDiagnostic({
-        stage: "highlight-create-rejected",
-        runtimeId: props.diagnosticTraceId ?? "highlight:missing-trace",
-        traceId: props.diagnosticTraceId,
-        details: { reason: "no-selection" },
-      });
-      return;
-    }
-
-    const formattedContent = await this.captureFormattedHighlight(range);
-
-    const selector = props.renderImmediately
-      ? await this.createAndRenderImmediateHighlight({
-          range,
-          color,
-          formattedContent,
-        })
-      : // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's highlight is saved also after the tooltip closes
-        await this.deps.globalLogic.plugins.highlightAnchoring.addHighlight(
-          range,
-          true,
-          color,
-          formattedContent,
-        );
-    if (!selector) {
-      throw new Error("Failed to create selector");
-    }
-
-    postMobileHotkeyDiagnostic({
-      stage: "highlight-selector-created",
-      runtimeId: props.diagnosticTraceId ?? "highlight:overlay",
-      traceId: props.diagnosticTraceId,
-    });
-
-    await this.processJSONContent(formattedContent);
-
-    if (selector) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight stays in the global cache
-      this.deps.globalLogic.addContentEntitiesToCache([selector]);
-    }
-
-    if (selection) {
-      selection.removeAllRanges();
-    }
-
-    this.maybeCompleteOnboardingWebHighlight();
-
-    const selectorId = selector.id;
-
-    if (addToActiveEditor) {
-      this.setState({ isOpen: false, clickedSelectorId: null });
-      this.requestSelectorReferenceAdd({
-        selectorId,
-        routing: "last-active-editor",
-      });
-      return;
-    }
-
-    this.setState({ isOpen: false, clickedSelectorId: null });
-
-    if (openEditor) {
-      this.requestSelectorReferenceAdd({
-        selectorId,
-        routing: "new-note",
-      });
-      return;
-    }
-
-    const content = {
-      type: "doc",
-      content: [
-        {
-          type: "memex-reference",
-          attrs: {
-            contentId: selectorId,
-          },
-        },
-      ],
-    };
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note of the saved highlight is created also after the tooltip closes
-    const noteId = await this.deps.globalLogic.generateContentId("annotation");
-    if (!noteId) {
-      return;
-    }
-
-    this.undo.recordHighlight({
-      noteId,
-      selectorId,
-      timestamp: Date.now(),
-    });
-
-    postMobileHotkeyDiagnostic({
-      stage: "annotation-save-started",
-      runtimeId: props.diagnosticTraceId ?? "highlight:overlay",
-      traceId: props.diagnosticTraceId,
-    });
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note of the saved highlight is saved also after the tooltip closes
-    await this.deps.globalLogic.saveNoteToPage(
-      content,
-      selector.target_id,
-      noteId,
-      false,
-    );
-    postMobileHotkeyDiagnostic({
-      stage: "annotation-save-completed",
-      runtimeId: props.diagnosticTraceId ?? "highlight:overlay",
-      traceId: props.diagnosticTraceId,
-    });
-  };
-
-  private createAndRenderImmediateHighlight = async ({
-    range,
-    color,
-    formattedContent,
-  }: {
-    range: Range;
-    color: number;
-    formattedContent: JSONContent;
-  }): Promise<TextSelectorEntity | null> => {
-    const selector =
-      await this.deps.globalLogic.plugins.highlightAnchoring.addHighlight(
-        range,
-        false,
-        color,
-        formattedContent,
-      );
-    if (!selector) {
-      return null;
-    }
-
-    this.renderImmediateHighlightRange(selector, range);
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the saved highlight stays in the global cache
-    this.deps.globalLogic.addContentEntitiesToCache([selector]);
-
-    return selector;
-  };
-
-  private renderImmediateHighlightRange(
-    selector: TextSelectorEntity,
-    range: Range,
-  ): void {
-    const renderedHighlights =
-      this.deps.globalLogic.plugins.highlightAnchoring.state.renderedHighlights;
-    const existingHighlights = renderedHighlights.get(selector.id) ?? [];
-    if (existingHighlights.length > 0) {
-      this.deps.services.annotations.removeHighlights(existingHighlights);
-    }
-
-    const colorValue =
-      this.deps.globalLogic.plugins.highlightAnchoring.resolveSelectorColor(
-        selector,
-      );
-    if (!colorValue) {
-      return;
-    }
-
-    const highlights = this.deps.services.annotations.renderHighlightRange(
-      selector.id,
-      colorValue,
-      range,
-      {
-        onPostClick: () => {
-          this.currentInputs.events.emitDetached({
-            type: "highlightClicked",
-            contentId: selector.id,
-          });
-        },
-      },
-    );
-    const nextRenderedHighlights = new Map(renderedHighlights);
-    nextRenderedHighlights.set(selector.id, highlights);
-    this.deps.globalLogic.plugins.highlightAnchoring.setRenderedHighlights(
-      nextRenderedHighlights,
-    );
-  }
-
-  askAI = async (params: { source?: AskAISource } = {}) => {
-    if (!this.isPageReadyForStorageOps()) {
-      return;
-    }
-
-    const pendingPdfImageSelectionId = this.state.pendingPdfImageSelectionId;
-    if (pendingPdfImageSelectionId) {
-      this.currentInputs.events.emitDetached({
-        type: "pdfImageSelectionCreateRequested",
-        selectionId: pendingPdfImageSelectionId,
-        color:
-          this.state.pendingPdfImageSelectionColor ?? this.getDefaultColor(),
-        addToAi: true,
-        aiEditorId: this.getPreferredAiEditorId(),
-      });
-      this.maybeCompleteOnboardingWebAskAIFromTooltip(params.source);
-      this.setState({
-        isOpen: false,
-        selectionRange: null,
-        clickedSelectorId: null,
-        canDeleteClickedSelector: false,
-        pendingPdfImageSelectionId: null,
-        pendingPdfImageSelectionColor: null,
-        isColorPickerOpen: false,
-      });
-      return;
-    }
-
-    if (this.state.clickedSelectorId) {
-      const selectorEntities = getSelectorEntitiesFromContentEntities(
-        this.deps.globalLogic.state.contentEntities ?? {},
-      );
-      const selector = selectorEntities[this.state.clickedSelectorId];
-      if (selector) {
-        const selectorId = selector.id;
-
-        this.currentInputs.events.emitDetached({
-          type: "sidebarOpen",
-          tab: "summarize",
-          initEditor: {
-            editorId: this.getPreferredAiEditorId(),
-            "memex-reference": {
-              contentId: selectorId,
-            },
-          },
-        });
-
-        this.maybeCompleteOnboardingWebAskAIFromTooltip(params.source);
-        this.setState({ isOpen: false, clickedSelectorId: null });
-        return;
-      }
-    }
-
-    const selection = this.getOwnerWindow().getSelection();
-    const range =
-      selection && selection.rangeCount > 0 && !selection.isCollapsed
-        ? selection.getRangeAt(0)
-        : this.state.selectionRange;
-
-    if (!range || range.collapsed) {
-      return;
-    }
-
-    const signal = this.signal;
-    const selector =
-      await this.deps.globalLogic.plugins.highlightAnchoring.addHighlight(
-        range,
-        false,
-      );
-    if (signal.aborted) {
-      return;
-    }
-    if (!selector) {
-      return;
-    }
-    this.deps.globalLogic.addContentEntitiesToCache([
-      { ...selector, unsaved: true },
-    ]);
-    const selectorId = selector.id;
-
-    this.currentInputs.events.emitDetached({
-      type: "sidebarOpen",
-      tab: "summarize",
-      initEditor: {
-        editorId: this.getPreferredAiEditorId(),
-        "memex-reference": {
-          contentId: selectorId,
-        },
-      },
-    });
-
-    this.maybeCompleteOnboardingWebAskAIFromTooltip(params.source);
-
-    if (selection) {
-      selection.removeAllRanges();
-    }
-    this.setState({ isOpen: false, clickedSelectorId: null });
-  };
+  askAI = (params: { source?: AskAISource } = {}) =>
+    askAIAboutSelection(this.core, params);
 
   handleContextMenuAddHighlight = async () => {
     const selection = this.getOwnerWindow().getSelection();
