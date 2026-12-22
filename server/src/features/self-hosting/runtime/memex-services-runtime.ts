@@ -8,8 +8,10 @@ import {
 } from "@app/common/features/memex-services/contracts";
 import type { InstanceMemexServices } from "@app/common/features/self-hosting/feature-settings";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
-import { MemexServicesError } from "../../memex-services/utils/errors";
-import type { MemexServicesClientInterface } from "../../memex-services/types";
+import {
+  MemexServicesError,
+  type MemexServicesClientInterface,
+} from "../../memex-services/types";
 import type { InstanceMemexServicesCredentials } from "../types";
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError } from "./http";

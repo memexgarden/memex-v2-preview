@@ -6,7 +6,7 @@ import type {
 } from "@app/common/features/ai-chat/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
-import type { MemexServicesOpenRouter } from "../../memex-services/utils/create-memex-services-client";
+import type { MemexServicesOpenRouter } from "../../memex-services/types";
 import {
   parseChatSearchNeedResponse,
   parseChatSearchPlannerResponse,
@@ -19,20 +19,18 @@ import {
 import { postOpenRouter } from "../utils/post-open-router";
 import { requestOpenRouterDecisions } from "../utils/request-decisions";
 import { SEARCH_REWRITE_SYSTEM_PROMPT } from "../utils/search-rewrite-prompt";
-import type {
-  ChatSearchNeedDecision,
-  OpenRouterBillingContext,
-  OpenRouterChatOptions,
-  OpenRouterChatServiceInterface,
-  OpenRouterDecisionOptions,
-  OpenRouterDecisionResult,
-  OpenRouterMessage,
-  OpenRouterProviderRouting,
-  OpenRouterProxyChatOptions,
-  OpenRouterUsageMetadata,
-  SearchRewriteResult,
-} from "../types";
 import {
+  type ChatSearchNeedDecision,
+  type OpenRouterBillingContext,
+  type OpenRouterChatOptions,
+  type OpenRouterChatServiceInterface,
+  type OpenRouterDecisionOptions,
+  type OpenRouterDecisionResult,
+  type OpenRouterMessage,
+  type OpenRouterProviderRouting,
+  type OpenRouterProxyChatOptions,
+  type OpenRouterUsageMetadata,
+  type SearchRewriteResult,
   QUERY_REWRITE_FALLBACK_MODEL,
   resolveQueryRewriteModel,
   SEARCH_REWRITE_SEED,

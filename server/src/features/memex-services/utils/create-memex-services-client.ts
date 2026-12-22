@@ -4,9 +4,13 @@ import type {
   MemexServicesOpenRouterPath,
   MemexServicesOpenRouterResponse,
 } from "@app/common/features/memex-services/contracts";
-import { MemexServicesError } from "./errors";
 import { MemexServicesClient } from "./memex-services-client";
 import type { EmbeddingResponse } from "../../open-router/types";
+import {
+  MemexServicesError,
+  type MemexServicesEmbeddings,
+  type MemexServicesOpenRouter,
+} from "../types";
 
 export const createMemexServicesClient = (
   credential: MemexServicesCredential,
@@ -14,7 +18,9 @@ export const createMemexServicesClient = (
 ): MemexServicesClient => new MemexServicesClient(credential, origin);
 
 /** Embeddings paid with the credits of the memex.garden account whose credential the caller read. */
-export function createMemexServicesEmbeddings(origin: string) {
+export function createMemexServicesEmbeddings(
+  origin: string,
+): MemexServicesEmbeddings {
   return {
     requestEmbeddings: (
       credential: MemexServicesCredential | null,
@@ -32,12 +38,10 @@ export function createMemexServicesEmbeddings(origin: string) {
   };
 }
 
-export type MemexServicesEmbeddings = ReturnType<
-  typeof createMemexServicesEmbeddings
->;
-
 /** OpenRouter calls paid with the credits of the memex.garden account whose credential the caller read. */
-export function createMemexServicesOpenRouter(origin: string) {
+export function createMemexServicesOpenRouter(
+  origin: string,
+): MemexServicesOpenRouter {
   return {
     request: (
       credential: MemexServicesCredential | null,
@@ -58,7 +62,3 @@ export function createMemexServicesOpenRouter(origin: string) {
     },
   };
 }
-
-export type MemexServicesOpenRouter = ReturnType<
-  typeof createMemexServicesOpenRouter
->;

@@ -15,8 +15,9 @@ import {
   HOSTED_MEMEX_PUBLIC_ORIGIN,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/self-hosting/endpoints";
-import { isMemexServicesErrorCode, MemexServicesError } from "./errors";
+import { isMemexServicesErrorCode } from "./errors";
 import type { EmbeddingResponse } from "../../open-router/types";
+import { MemexServicesError } from "../types";
 
 const AUTH_HEADERS: Record<
   MemexServicesCredential["kind"],

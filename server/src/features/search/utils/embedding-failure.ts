@@ -1,8 +1,5 @@
 import type { EmbeddingFailureReason } from "@app/common/features/search/search-warnings";
-import {
-  isMemexCreditsExhaustedError,
-  MemexServicesError,
-} from "../../memex-services/utils/errors";
+import { MemexServicesError } from "../../memex-services/types";
 
 export const isMissingOpenRouterConfigError = (error: unknown): boolean =>
   error instanceof Error &&
@@ -12,10 +9,13 @@ export const isMissingOpenRouterConfigError = (error: unknown): boolean =>
 export function getEmbeddingFailureReason(
   error: unknown,
 ): EmbeddingFailureReason {
-  if (isMemexCreditsExhaustedError(error)) return "memex_credits_exhausted";
+  const memexServicesErrorCode =
+    error instanceof MemexServicesError ? error.errorCode : null;
+  if (memexServicesErrorCode === "MEMEX_SERVICES_INSUFFICIENT_CREDITS") {
+    return "memex_credits_exhausted";
+  }
   return isMissingOpenRouterConfigError(error) ||
-    (error instanceof MemexServicesError &&
-      error.errorCode === "MEMEX_SERVICES_NOT_CONNECTED")
+    memexServicesErrorCode === "MEMEX_SERVICES_NOT_CONNECTED"
     ? "missing_openrouter_config"
     : "generation_failed";
 }

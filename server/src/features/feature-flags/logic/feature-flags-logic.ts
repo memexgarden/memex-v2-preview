@@ -6,8 +6,6 @@ import {
 import { isEmulator } from "../../core/utils/env";
 import { FeatureFlagAccessError, type FeatureFlagsLogicDeps } from "../types";
 
-export { FeatureFlagAccessError } from "../types";
-
 export async function isFeatureEnabledForUser(
   deps: FeatureFlagsLogicDeps,
   userId: string,

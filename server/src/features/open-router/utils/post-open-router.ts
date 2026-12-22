@@ -4,7 +4,7 @@ import type {
   MemexServicesCredential,
   MemexServicesOpenRouterPath,
 } from "@app/common/features/memex-services/contracts";
-import type { MemexServicesOpenRouter } from "../../memex-services/utils/create-memex-services-client";
+import type { MemexServicesOpenRouter } from "../../memex-services/types";
 
 /**
  * The one way a request without a stream reaches OpenRouter: with a key

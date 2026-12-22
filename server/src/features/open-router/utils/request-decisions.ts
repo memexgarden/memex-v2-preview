@@ -1,12 +1,12 @@
 import { Effect } from "effect";
 import { parseTypeSafeResponse } from "../../typesafe/services/evaluation/types";
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
-import type { MemexServicesOpenRouter } from "../../memex-services/utils/create-memex-services-client";
-import type {
-  OpenRouterDecisionOptions,
-  OpenRouterDecisionResult,
+import type { MemexServicesOpenRouter } from "../../memex-services/types";
+import {
+  type OpenRouterDecisionOptions,
+  type OpenRouterDecisionResult,
+  OpenRouterApiError,
 } from "../types";
-import { OpenRouterApiError } from "../types";
 import { postOpenRouter } from "./post-open-router";
 import { createRequestAbortController } from "./request-abort-controller";
 

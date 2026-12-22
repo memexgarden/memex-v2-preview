@@ -11,7 +11,7 @@ import {
 import { hasJevKeyEffect } from "./has-jev-key";
 import { getRequestScopedPageInteractionsStorage } from "./search-retrieval-access";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
-import { FeatureFlagAccessError } from "../../feature-flags/logic/feature-flags-logic";
+import { FeatureFlagAccessError } from "../../feature-flags/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SearchContentInput } from "../logic/types";
 
