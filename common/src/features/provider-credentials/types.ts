@@ -42,3 +42,21 @@ export interface ProviderCredentialStorageInterface {
   }): Promise<void>;
   removeCredential(userId: string): Promise<void>;
 }
+
+/** The stored credentials of the users for one provider. */
+export interface ProviderCredentialsInterface {
+  saveValidCredential(params: {
+    userId: string;
+    credential: string;
+    keyHint?: string | null;
+  }): Promise<EncryptedProviderCredentialStatus>;
+  getCredentialForDispatch(userId: string): Promise<{
+    status: EncryptedProviderCredentialStatus;
+    credential: string | null;
+    credentialIv?: string;
+  }>;
+  getCredentialStatus(
+    userId: string,
+  ): Promise<EncryptedProviderCredentialStatus>;
+  removeCredential(userId: string): Promise<void>;
+}

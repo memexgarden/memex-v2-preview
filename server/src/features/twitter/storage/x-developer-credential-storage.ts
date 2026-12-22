@@ -1,4 +1,3 @@
-import { EncryptedProviderCredentialStore } from "@app/common/features/provider-credentials/encrypted-provider-credential-store";
 import {
   createEmptyXDeveloperCredentialStatus,
   createEmptyXDeveloperCredentials,
@@ -6,10 +5,11 @@ import {
   type XDeveloperCredentialStatus,
   type XDeveloperCredentials,
 } from "@app/common/features/twitter/x-developer-credentials";
-import type { BackendDatabaseClient } from "../../core/database/database";
 import type { XDeveloperCredentialStorageInterface } from "./types";
-
-const X_PROVIDER = "x";
+import type {
+  EncryptedProviderCredentialStatus,
+  ProviderCredentialsInterface,
+} from "@app/common/features/provider-credentials/types";
 
 function parseCredentials(value: string): XDeveloperCredentials {
   const parsed = JSON.parse(value) as Partial<XDeveloperCredentials>;
@@ -37,24 +37,12 @@ function parseFieldHints(
 }
 
 export class XDeveloperCredentialStorage implements XDeveloperCredentialStorageInterface {
-  private readonly store: EncryptedProviderCredentialStore;
-
   constructor(
-    private readonly deps: { db: BackendDatabaseClient; encryptionKey: string },
-  ) {
-    this.store = new EncryptedProviderCredentialStore({
-      db: this.deps.db,
-      encryptionKey: this.deps.encryptionKey,
-      encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
-      provider: X_PROVIDER,
-      createKeyHint: () => null,
-    });
-  }
+    private readonly deps: { credentials: ProviderCredentialsInterface },
+  ) {}
 
   private mapStatus(
-    status: Awaited<
-      ReturnType<EncryptedProviderCredentialStore["getCredentialStatus"]>
-    >,
+    status: EncryptedProviderCredentialStatus,
   ): XDeveloperCredentialStatus {
     return {
       configured: status.configured,
@@ -71,7 +59,7 @@ export class XDeveloperCredentialStorage implements XDeveloperCredentialStorageI
     credentials: XDeveloperCredentials;
   }): Promise<XDeveloperCredentialStatus> {
     const fieldHints = createXDeveloperCredentialFieldHints(params.credentials);
-    const status = await this.store.saveValidCredential({
+    const status = await this.deps.credentials.saveValidCredential({
       userId: params.userId,
       credential: JSON.stringify(params.credentials),
       keyHint: JSON.stringify(fieldHints),
@@ -83,7 +71,7 @@ export class XDeveloperCredentialStorage implements XDeveloperCredentialStorageI
     status: XDeveloperCredentialStatus;
     credentials: XDeveloperCredentials | null;
   }> {
-    const result = await this.store.getCredentialForDispatch(userId);
+    const result = await this.deps.credentials.getCredentialForDispatch(userId);
     return {
       status: this.mapStatus(result.status),
       credentials: result.credential
@@ -95,10 +83,12 @@ export class XDeveloperCredentialStorage implements XDeveloperCredentialStorageI
   async getCredentialStatus(
     userId: string,
   ): Promise<XDeveloperCredentialStatus> {
-    return this.mapStatus(await this.store.getCredentialStatus(userId));
+    return this.mapStatus(
+      await this.deps.credentials.getCredentialStatus(userId),
+    );
   }
 
   async removeCredentials(userId: string): Promise<void> {
-    await this.store.removeCredential(userId);
+    await this.deps.credentials.removeCredential(userId);
   }
 }

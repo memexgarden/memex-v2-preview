@@ -3,6 +3,7 @@ import type {
   EncryptedProviderCredentialStatus,
   ProviderCredentialCryptoServiceInterface,
   ProviderCredentialStorageInterface,
+  ProviderCredentialsInterface,
 } from "../types";
 
 function emptyCredentialStatus(): EncryptedProviderCredentialStatus {
@@ -22,10 +23,10 @@ interface ProviderCredentialLogicDeps {
   createKeyHint: (credential: string) => string | null;
 }
 
-export class ProviderCredentialLogic extends Logic<
-  ProviderCredentialLogicDeps,
-  Record<string, never>
-> {
+export class ProviderCredentialLogic
+  extends Logic<ProviderCredentialLogicDeps, Record<string, never>>
+  implements ProviderCredentialsInterface
+{
   constructor(deps: ProviderCredentialLogicDeps) {
     super({ deps, initialState: {} });
   }

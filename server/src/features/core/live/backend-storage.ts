@@ -1,13 +1,11 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { getEnv } from "../utils/env";
+import { getEnv, isTestMode } from "../utils/env";
 import { OpenRouterCredentialStore } from "@app/common/features/entitlements/open-router-credentials";
-import { EncryptedProviderCredentialStore } from "@app/common/features/provider-credentials/encrypted-provider-credential-store";
-import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
-import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";
 import { maskOpenRouterApiKey } from "@app/common/features/users/utils/open-router-key-status";
 import { maskElevenLabsApiKey } from "@app/common/features/transcription/elevenlabs-credentials";
 import { ElevenLabsCredentialStorage } from "../../transcription/storage/eleven-labs-credential-storage";
+import { createProviderCredentials } from "./create-provider-credentials";
 import { AIModelCatalogStorage } from "../../ai-model-catalog/storage/ai-model-catalog-storage";
 import type { BackendDatabaseClient } from "../database/database";
 import type { BackendStorageModules } from "../types";
@@ -27,7 +25,6 @@ import { SearchStorage } from "../../search/storage/search-storage";
 import { SearchViewKeywordsStorage } from "../../search/storage/search-view-keywords-storage";
 import { createDirectSearchQueries } from "../../search/utils/pg-direct";
 import { BackendSentryService } from "../../error-handling/services/backend-sentry-service";
-import { isTestMode } from "../utils/env";
 import { QueryTrackingStorage } from "../../query-tracking/storage/query-tracking-storage";
 import { AnnotationsStorage } from "../../annotations/storage/annotations-storage";
 import { FacebookStorage } from "../../facebook/storage/facebook-storage";
@@ -87,9 +84,8 @@ export function createBackendStorage(
     Pick<BackendStorageModules, "searchQdrant" | "xSync">,
 ): BackendStorageModules {
   const logger = new ConsoleLoggerService({ minLevel: "info" });
-  const openRouterKeyEncryptionKey = getEnv("OPENROUTER_KEY_ENCRYPTION_KEY");
   const openRouterCrypto = new ProviderCredentialCryptoService({
-    encryptionKey: openRouterKeyEncryptionKey,
+    encryptionKey: getEnv("OPENROUTER_KEY_ENCRYPTION_KEY"),
     encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
   });
   const commonDeps = {
@@ -144,10 +140,9 @@ export function createBackendStorage(
     tiktok: new TiktokStorage(deps),
     entitlements,
     elevenLabsCredentials: new ElevenLabsCredentialStorage({
-      store: new EncryptedProviderCredentialStore({
+      credentials: createProviderCredentials({
         db: deps.db,
-        encryptionKey: openRouterKeyEncryptionKey,
-        encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
+        crypto: openRouterCrypto,
         provider: "elevenlabs",
         createKeyHint: maskElevenLabsApiKey,
       }),
@@ -172,8 +167,12 @@ export function createBackendStorage(
     }),
     twitter: new TwitterStorage(deps),
     twitterCredentials: new XDeveloperCredentialStorage({
-      db: deps.db,
-      encryptionKey: openRouterKeyEncryptionKey,
+      credentials: createProviderCredentials({
+        db: deps.db,
+        crypto: openRouterCrypto,
+        provider: "x",
+        createKeyHint: () => null,
+      }),
     }),
     contentProcessing: new ContentProcessingStorage({ db: deps.db }),
     mcpServer: new McpServerStorage({ db: deps.db }),
@@ -189,12 +188,10 @@ export function createBackendStorage(
     openRouterCredentials: new OpenRouterCredentialStore({
       db: deps.db,
       crypto: openRouterCrypto,
-      credentials: new ProviderCredentialLogic({
-        storage: new ProviderCredentialStorage({
-          db: deps.db,
-          provider: "openrouter",
-        }),
+      credentials: createProviderCredentials({
+        db: deps.db,
         crypto: openRouterCrypto,
+        provider: "openrouter",
         createKeyHint: maskOpenRouterApiKey,
       }),
     }),
