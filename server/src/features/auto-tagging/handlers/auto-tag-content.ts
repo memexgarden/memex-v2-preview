@@ -3,25 +3,10 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { backgroundWorkerServiceAuth } from "../../core/handlers/background-worker-service-auth";
+import type { AutoTagContentInput, AutoTagContentOutput } from "../types";
 import { runAutoTaggingForContentEntity } from "../utils/run-auto-tagging";
 
-export type AutoTagContentInput = {
-  content_entity_id?: string;
-  entity_id?: string;
-  content_type?: string;
-  user_id?: string;
-  processing_request_id?: string;
-  scope?: "user";
-};
-
-export type AutoTagContentOutput = {
-  success: boolean;
-  appliedTagIds?: string[];
-  skippedAiReason?: string;
-  skippedReason?: string;
-  errorMessage?: string;
-  message?: string;
-};
+export type { AutoTagContentInput, AutoTagContentOutput };
 
 export const autoTagContentOptions: FunctionHandlerOptions = {
   requiresAuth: false,

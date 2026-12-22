@@ -44,3 +44,21 @@ export type AutoTaggingBackfillRunnerTriggerInput = {
 export interface AutoTaggingBackfillRunnerServiceInterface {
   trigger(input?: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
 }
+
+export type AutoTagContentInput = {
+  content_entity_id?: string;
+  entity_id?: string;
+  content_type?: string;
+  user_id?: string;
+  processing_request_id?: string;
+  scope?: "user";
+};
+
+export type AutoTagContentOutput = {
+  success: boolean;
+  appliedTagIds?: string[];
+  skippedAiReason?: string;
+  skippedReason?: string;
+  errorMessage?: string;
+  message?: string;
+};
