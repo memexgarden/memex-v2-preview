@@ -81,3 +81,6 @@ export const normalizeComparisonValueToSupportValue = (
   }
   return value;
 };
+
+// Reviewed: RX-04
+export const SECTION_STYLE = { paddingBlock: "3rem" };
