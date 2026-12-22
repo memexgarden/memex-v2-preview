@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type {
   ShareViewInput,
@@ -46,13 +47,18 @@ export function requireViewsStorage(
   return views;
 }
 
-export class ViewReadAccessLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "views">;
-      getInvalidationListener: () => { isHealthy: () => boolean };
-    },
-  ) {}
+type ViewReadAccessLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "views">;
+  getInvalidationListener: () => { isHealthy: () => boolean };
+};
+
+export class ViewReadAccessLogic extends Logic<
+  ViewReadAccessLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ViewReadAccessLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async resolveViewAccessById(
     userId: string | null,

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import type {
   ContentApiMode,
@@ -39,8 +40,13 @@ export type GetContentParams = {
   invokeRegisteredFunction?: FunctionHandlerDeps["invokeRegisteredFunction"];
 };
 
-export class GetContentLogic {
-  constructor(private readonly deps: GetContentDependencies) {}
+export class GetContentLogic extends Logic<
+  GetContentDependencies,
+  Record<string, never>
+> {
+  constructor(deps: GetContentDependencies) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: GetContentParams): Effect.Effect<GetContentOutput, unknown> {
     if (params.mode === "fetch") {

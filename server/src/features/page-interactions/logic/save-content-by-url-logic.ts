@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveContentByUrlInput,
   SaveContentByUrlOutput,
@@ -32,7 +33,14 @@ function mapSaveContentByUrlInput(
   return mapped;
 }
 
-export class SaveContentByUrlLogic {
+export class SaveContentByUrlLogic extends Logic<
+  Record<string, never>,
+  Record<string, never>
+> {
+  constructor() {
+    super({ deps: {}, initialState: {} });
+  }
+
   async execute(params: {
     input: SaveContentByUrlInput;
     saveContent: (input: SaveContentUrlInput) => Promise<SaveContentUrlOutput>;

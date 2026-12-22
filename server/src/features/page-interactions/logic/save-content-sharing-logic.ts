@@ -1,13 +1,19 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getPublicSharedGrantReferenceIdsForSaveRequest } from "../utils/get-public-shared-grant-reference-ids-for-save-request";
 
-export class SaveContentSharingLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "sharing">;
-    },
-  ) {}
+type SaveContentSharingLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "sharing">;
+};
+
+export class SaveContentSharingLogic extends Logic<
+  SaveContentSharingLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentSharingLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async ensurePublicSharedGrantForSaveRequest(params: {
     payload: SaveContentItemInput;

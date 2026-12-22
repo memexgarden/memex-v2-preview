@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ContentSummaryWorkflow,
   EnrichDefaultSummaryInput,
@@ -221,33 +222,38 @@ async function getSummarySource(params: {
   );
 }
 
-export class ContentSummaryLogic implements ContentSummaryWorkflow {
-  constructor(
-    private readonly deps: {
-      storage: SummarySourceStorage;
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "providerRuntime" | "openRouter" | "backendSentry" | "logger"
-      >;
-      aiBillingWorkflow: FunctionHandlerDeps["aiBillingWorkflow"];
-      executeProviderRuntimeTask: (params: {
-        userId: string;
-        taskKind: AiRuntimeTaskKind;
-        input: string;
-        instructionProfile: AiExecutionInstructionProfile;
-        metadata: AiRuntimeJsonObject;
-      }) => Promise<{ outputText?: string }>;
-      recordSummaryAiConnectionUnavailable: (params: {
-        requestId?: string;
-        contentEntityId: string;
-        error: unknown;
-      }) => Promise<void>;
-      saveSummary: (params: {
-        contentEntityId: string;
-        summary: string;
-      }) => Promise<void>;
-    },
-  ) {}
+type ContentSummaryLogicDeps = {
+  storage: SummarySourceStorage;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "providerRuntime" | "openRouter" | "backendSentry" | "logger"
+  >;
+  aiBillingWorkflow: FunctionHandlerDeps["aiBillingWorkflow"];
+  executeProviderRuntimeTask: (params: {
+    userId: string;
+    taskKind: AiRuntimeTaskKind;
+    input: string;
+    instructionProfile: AiExecutionInstructionProfile;
+    metadata: AiRuntimeJsonObject;
+  }) => Promise<{ outputText?: string }>;
+  recordSummaryAiConnectionUnavailable: (params: {
+    requestId?: string;
+    contentEntityId: string;
+    error: unknown;
+  }) => Promise<void>;
+  saveSummary: (params: {
+    contentEntityId: string;
+    summary: string;
+  }) => Promise<void>;
+};
+
+export class ContentSummaryLogic
+  extends Logic<ContentSummaryLogicDeps, Record<string, never>>
+  implements ContentSummaryWorkflow
+{
+  constructor(deps: ContentSummaryLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichDefaultContentSummary(
     params: EnrichDefaultSummaryInput,

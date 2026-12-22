@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   DeleteContentEntityInput,
   DeleteContentEntityOutput,
@@ -23,8 +24,13 @@ type DeleteContentEntityDeps = {
   >;
 };
 
-export class DeleteContentEntityLogic {
-  constructor(private readonly deps: DeleteContentEntityDeps) {}
+export class DeleteContentEntityLogic extends Logic<
+  DeleteContentEntityDeps,
+  Record<string, never>
+> {
+  constructor(deps: DeleteContentEntityDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     input,

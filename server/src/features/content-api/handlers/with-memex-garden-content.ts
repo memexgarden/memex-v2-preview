@@ -8,7 +8,7 @@ export function withMemexGardenContent<T>(
   run: () => Promise<T>,
 ): Promise<T> {
   return runBoundaryEffect(
-    deps.contentApiWorkflow.memexGardenContent.run({
+    deps.contentApiWorkflow.memexGardenContent.execute({
       urls,
       signal: deps.request.signal,
       run,

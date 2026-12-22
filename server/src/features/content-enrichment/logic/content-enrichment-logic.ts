@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { ENRICHABLE_CONTENT_TYPES } from "../utils/enrichable-content-types";
 import type { EnrichableContentType } from "../utils/enrichable-content-types";
 import { finalizeEnrichmentFlow } from "../utils/finalize-enrichment-flow";
@@ -75,8 +76,13 @@ async function resolveContentType(params: {
   );
 }
 
-export class ContentEnrichmentLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class ContentEnrichmentLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async enrichContent(
     payload: EnrichContentInput,

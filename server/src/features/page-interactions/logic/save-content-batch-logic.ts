@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
@@ -39,16 +40,21 @@ function getErrorCode(error: unknown): string | undefined {
   return typeof errorCode === "string" ? errorCode : undefined;
 }
 
-export class SaveContentBatchLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "saveContentBulkImportRunner" | "logger" | "edgeRuntime"
-      >;
-    },
-  ) {}
+type SaveContentBatchLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "saveContentBulkImportRunner" | "logger" | "edgeRuntime"
+  >;
+};
+
+export class SaveContentBatchLogic extends Logic<
+  SaveContentBatchLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentBatchLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveContentEntityBatch(
     payload: SaveContentBatchInput,

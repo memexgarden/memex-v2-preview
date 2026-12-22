@@ -157,7 +157,7 @@ export function createContentApiWorkflow(
     storage: { pageInteractions: deps.storage.pageInteractions },
     fetchSocialContent: (params) => fetchSocialContent.execute(params),
     withMemexGardenContent: ({ urls, signal, run }) =>
-      memexGardenContent.run({
+      memexGardenContent.execute({
         urls,
         signal,
         run: () => runBoundaryEffect(run(), { signal }),

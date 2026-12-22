@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ContentEntity,
   FailedUrlInboxEntry,
@@ -22,8 +23,13 @@ type AsyncFailureInboxDeps = {
 type FailureInboxEntityFallback = Partial<ContentEntity> &
   Pick<ContentEntity, "type">;
 
-export class AsyncFailureInboxLogic {
-  constructor(private readonly deps: AsyncFailureInboxDeps) {}
+export class AsyncFailureInboxLogic extends Logic<
+  AsyncFailureInboxDeps,
+  Record<string, never>
+> {
+  constructor(deps: AsyncFailureInboxDeps) {
+    super({ deps, initialState: {} });
+  }
 
   private async resolveEntity(params: {
     entityId: string;

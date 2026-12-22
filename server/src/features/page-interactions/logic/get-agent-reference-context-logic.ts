@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type {
   AgentSource,
@@ -403,8 +404,13 @@ async function getAgentReferenceContext(
   };
 }
 
-export class GetAgentReferenceContextLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class GetAgentReferenceContextLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(input: GetAgentReferenceContextInput) {
     return getAgentReferenceContext(input, this.deps);

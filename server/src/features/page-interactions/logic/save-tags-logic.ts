@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   generateUUID,
@@ -7,12 +8,17 @@ import { sanitizeTagIds } from "../utils/sanitize-tag-ids";
 import { sanitizeTagNames } from "../utils/sanitize-tag-names";
 import type { SaveContentInputInternal } from "./types";
 
-export class SaveTagsLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-    },
-  ) {}
+type SaveTagsLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+};
+
+export class SaveTagsLogic extends Logic<
+  SaveTagsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveTagsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async resolveRequestedSaveTags(params: {
     userId: string;

@@ -22,6 +22,7 @@ import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { resolveReferenceIdForSave } from "../utils/resolve-reference-id-for-save";
 import { resolveSavedReferenceId } from "../utils/resolve-saved-reference-id";
 import type { SaveContentInputInternal, SaveReferencedContent } from "./types";
+import { Logic } from "@app/common/features/core/logic/logic";
 
 function getLinkedInPostIdentityCandidates(
   value: string | null | undefined,
@@ -69,12 +70,17 @@ function getPrefetchedQuotedPost(
     : undefined;
 }
 
-export class ReferencedContentSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-    },
-  ) {}
+type ReferencedContentSaveLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+};
+
+export class ReferencedContentSaveLogic extends Logic<
+  ReferencedContentSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ReferencedContentSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async resolveUnsavedReferencesForSave(params: {
     payload: SaveContentInputInternal;

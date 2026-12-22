@@ -2,6 +2,7 @@ import type { GetPdfViewerSourceOutput } from "@app/common/features/page-interac
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import type { BackendStorageModules } from "../../core/types";
 import type { PdfViewerSourceOperation } from "./types";
+import { Logic } from "@app/common/features/core/logic/logic";
 
 const PDF_SOURCE_SIGNED_URL_TTL_SECONDS = 10 * 60;
 
@@ -101,16 +102,21 @@ async function resolvePdfViewerSourceReadContext(
   };
 }
 
-export class GetPdfViewerSourceLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<
-        BackendStorageModules,
-        "pageInteractions" | "pageInteractionObjects" | "sharing"
-      >;
-      sourceStorageBucket: string;
-    },
-  ) {}
+type GetPdfViewerSourceLogicDeps = {
+  storage: Pick<
+    BackendStorageModules,
+    "pageInteractions" | "pageInteractionObjects" | "sharing"
+  >;
+  sourceStorageBucket: string;
+};
+
+export class GetPdfViewerSourceLogic extends Logic<
+  GetPdfViewerSourceLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: GetPdfViewerSourceLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(
     params: PdfViewerSourceOperation,

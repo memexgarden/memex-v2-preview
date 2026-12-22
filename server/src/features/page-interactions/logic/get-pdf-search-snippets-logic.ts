@@ -1,15 +1,21 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   GetPdfSearchSnippetsInput,
   GetPdfSearchSnippetsOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
-export class GetPdfSearchSnippetsLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-    },
-  ) {}
+type GetPdfSearchSnippetsLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+};
+
+export class GetPdfSearchSnippetsLogic extends Logic<
+  GetPdfSearchSnippetsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: GetPdfSearchSnippetsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute({
     input,

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type { ContentBodyStorageInterface } from "../types";
 import type { ContentBodyMaintenanceStorage } from "../storage/content-body-maintenance-storage";
@@ -17,8 +18,13 @@ export interface ContentBodyCleanupPassResult {
 // them (a body was replaced or its entity deleted). The database re-checks the
 // owning entity when it hands out a path, so referenced objects stay. Paths
 // whose removal fails go back on the queue.
-export class ContentBodyCleanupLogic {
-  constructor(private readonly deps: ContentBodyMaintenanceDeps) {}
+export class ContentBodyCleanupLogic extends Logic<
+  ContentBodyMaintenanceDeps,
+  Record<string, never>
+> {
+  constructor(deps: ContentBodyMaintenanceDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async runPass(params: {
     batchSize: number;

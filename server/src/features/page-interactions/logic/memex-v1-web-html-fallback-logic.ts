@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -6,18 +7,23 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-export class MemexV1WebHtmlFallbackLogic {
-  constructor(
-    private readonly deps: {
-      loadRequest: FunctionHandlerDeps["storage"]["contentProcessing"]["loadRequest"];
-      loadMigrationSourceUserId: FunctionHandlerDeps["storage"]["contentProcessing"]["loadMigrationSourceUserId"];
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "backendSentry" | "memexV1Source"
-      >;
-      projectId: string;
-    },
-  ) {}
+type MemexV1WebHtmlFallbackLogicDeps = {
+  loadRequest: FunctionHandlerDeps["storage"]["contentProcessing"]["loadRequest"];
+  loadMigrationSourceUserId: FunctionHandlerDeps["storage"]["contentProcessing"]["loadMigrationSourceUserId"];
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "backendSentry" | "memexV1Source"
+  >;
+  projectId: string;
+};
+
+export class MemexV1WebHtmlFallbackLogic extends Logic<
+  MemexV1WebHtmlFallbackLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: MemexV1WebHtmlFallbackLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async readForFailedFetch(params: {
     userId: string | null;

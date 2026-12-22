@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isUuidString,
   type AnnotationEntity,
@@ -18,12 +19,17 @@ import type {
   AnnotationSaveOperations,
 } from "./types";
 
-export class AnnotationSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-    },
-  ) {}
+type AnnotationSaveLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+};
+
+export class AnnotationSaveLogic extends Logic<
+  AnnotationSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AnnotationSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveAnnotationContentEntity(params: {
     payload: SaveContentInputInternal;

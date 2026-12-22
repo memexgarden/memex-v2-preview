@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PatchContentEntityMetadataInput,
   PatchContentEntityMetadataOutput,
@@ -9,12 +10,17 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export class PatchContentEntityMetadataLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractions">;
-    },
-  ) {}
+type PatchContentEntityMetadataLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractions">;
+};
+
+export class PatchContentEntityMetadataLogic extends Logic<
+  PatchContentEntityMetadataLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PatchContentEntityMetadataLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: PatchContentEntityMetadataInput;

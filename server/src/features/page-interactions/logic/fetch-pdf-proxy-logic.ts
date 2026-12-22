@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 import type { PageInteractionsServiceInterface } from "../services/types";
 
@@ -295,10 +296,15 @@ export async function fetchValidatedPdfSourceBytes(
   };
 }
 
-export class FetchPdfProxyLogic {
-  constructor(
-    private readonly deps: { service: PageInteractionsServiceInterface },
-  ) {}
+type FetchPdfProxyLogicDeps = { service: PageInteractionsServiceInterface };
+
+export class FetchPdfProxyLogic extends Logic<
+  FetchPdfProxyLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: FetchPdfProxyLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(input: { sourceUrl: URL; rangeHeader: string | null }) {
     return fetchValidatedPdfSourceResponse({

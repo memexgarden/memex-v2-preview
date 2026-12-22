@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type { PageInteractionsServiceInterface } from "../services/types";
@@ -21,21 +22,26 @@ import {
 import type { FetchPublicUrlContentOperation } from "./types";
 
 const FIRECRAWL_LOADING_WAIT_MS = 2_000;
-export class PageContentRetrievalLogic {
-  constructor(
-    private readonly deps: {
-      service: PageInteractionsServiceInterface;
-      logger: LoggerServiceInterface;
-      fetchPublicUrlContent: FetchPublicUrlContentOperation;
-      evaluate: PageRetrievalEvaluation;
-      backendSentry: BackendSentryServiceInterface;
-      recordRetrievalSummary: (
-        processingRequestId: string,
-        summary: WebRetrievalSummary,
-      ) => Promise<void>;
-      isSelfHosted?: boolean;
-    },
-  ) {}
+type PageContentRetrievalLogicDeps = {
+  service: PageInteractionsServiceInterface;
+  logger: LoggerServiceInterface;
+  fetchPublicUrlContent: FetchPublicUrlContentOperation;
+  evaluate: PageRetrievalEvaluation;
+  backendSentry: BackendSentryServiceInterface;
+  recordRetrievalSummary: (
+    processingRequestId: string,
+    summary: WebRetrievalSummary,
+  ) => Promise<void>;
+  isSelfHosted?: boolean;
+};
+
+export class PageContentRetrievalLogic extends Logic<
+  PageContentRetrievalLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PageContentRetrievalLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   /**
    * Retrieves the copy of a page to save. The server's own fetch is the

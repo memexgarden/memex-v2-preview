@@ -1,17 +1,23 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
 import { waitForContentEntityVisibility } from "../utils/wait-for-content-entity-visibility";
 import type { SaveIndexingRuntime, SaveEnrichmentRuntime } from "./types";
 
-export class SaveEnrichmentLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      services: Pick<FunctionHandlerDeps["services"], "logger">;
-      getWaitUntil: FunctionHandlerDeps["services"]["edgeRuntime"]["getWaitUntil"];
-    },
-  ) {}
+type SaveEnrichmentLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  services: Pick<FunctionHandlerDeps["services"], "logger">;
+  getWaitUntil: FunctionHandlerDeps["services"]["edgeRuntime"]["getWaitUntil"];
+};
+
+export class SaveEnrichmentLogic extends Logic<
+  SaveEnrichmentLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveEnrichmentLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   scheduleEnrichContentInvocation(params: {
     runtime: SaveEnrichmentRuntime;

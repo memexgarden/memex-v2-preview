@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   GetContentReferencesContext,
   GetContentReferencesDeps,
@@ -238,8 +239,13 @@ async function getReferencedContentForContentId(
   );
 }
 
-export class GetContentReferencesLogic {
-  constructor(private readonly deps: GetContentReferencesDeps) {}
+export class GetContentReferencesLogic extends Logic<
+  GetContentReferencesDeps,
+  Record<string, never>
+> {
+  constructor(deps: GetContentReferencesDeps) {
+    super({ deps, initialState: {} });
+  }
 
   getReferences({
     input,

@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AddNoteElement,
   AddNoteMediaRangeElement,
@@ -598,8 +599,13 @@ async function buildAnnotationPayload(params: {
   };
 }
 
-export class PageInteractionsLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class PageInteractionsLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async addNoteToContent(
     input: AddNoteToContentInput,

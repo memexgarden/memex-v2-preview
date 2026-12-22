@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   PreparePdfSourceUploadInput,
   PreparePdfSourceUploadOutput,
@@ -30,12 +31,17 @@ function normalizePdfSourceFileName(sourceFileName?: string): string {
   return sanitized || fallback;
 }
 
-export class PreparePdfSourceUploadLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractionObjects">;
-    },
-  ) {}
+type PreparePdfSourceUploadLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractionObjects">;
+};
+
+export class PreparePdfSourceUploadLogic extends Logic<
+  PreparePdfSourceUploadLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PreparePdfSourceUploadLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: PreparePdfSourceUploadInput;

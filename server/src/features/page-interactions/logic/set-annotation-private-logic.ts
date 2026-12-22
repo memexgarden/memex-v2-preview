@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SetAnnotationPrivateInput,
   SetAnnotationPrivateOutput,
@@ -5,12 +6,17 @@ import type {
 import { isUuidString } from "@app/common/features/page-interactions/id-policy";
 import type { BackendStorageModules } from "~/features/core/types";
 
-export class SetAnnotationPrivateLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractions">;
-    },
-  ) {}
+type SetAnnotationPrivateLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractions">;
+};
+
+export class SetAnnotationPrivateLogic extends Logic<
+  SetAnnotationPrivateLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SetAnnotationPrivateLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: SetAnnotationPrivateInput;

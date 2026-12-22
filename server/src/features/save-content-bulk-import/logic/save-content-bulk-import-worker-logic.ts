@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveContentBulkImportQueuedItem,
   SaveContentBulkImportWorkerServiceInterface,
@@ -25,13 +26,18 @@ export interface SaveContentBulkImportWorkerStorage {
   }): Promise<SaveContentBulkImportQueuedItem[]>;
 }
 
-export class SaveContentBulkImportWorkerLogic {
-  constructor(
-    private readonly deps: {
-      storage: SaveContentBulkImportWorkerStorage;
-      service: SaveContentBulkImportWorkerServiceInterface;
-    },
-  ) {}
+type SaveContentBulkImportWorkerLogicDeps = {
+  storage: SaveContentBulkImportWorkerStorage;
+  service: SaveContentBulkImportWorkerServiceInterface;
+};
+
+export class SaveContentBulkImportWorkerLogic extends Logic<
+  SaveContentBulkImportWorkerLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentBulkImportWorkerLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async drain(
     input: SaveContentBulkImportDrainInput,

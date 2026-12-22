@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Cause, Effect, Exit } from "effect";
 import { combineSignals } from "@app/common/features/cancellation/combine-signals";
 import {
@@ -28,10 +29,15 @@ type Dependencies = {
  * social URL there first, then runs the unchanged save or fetch on the
  * recorded provider answers.
  */
-export class ReplayMemexGardenContentLogic {
-  constructor(private readonly deps: Dependencies) {}
+export class ReplayMemexGardenContentLogic extends Logic<
+  Dependencies,
+  Record<string, never>
+> {
+  constructor(deps: Dependencies) {
+    super({ deps, initialState: {} });
+  }
 
-  run<T>(params: {
+  execute<T>(params: {
     urls: string[];
     signal: AbortSignal;
     run: () => Promise<T>;

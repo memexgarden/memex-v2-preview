@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isFeatureFlagEnabled,
   type FeatureFlagId,
@@ -41,8 +42,13 @@ export async function requireFeatureForUser(
   }
 }
 
-export class FeatureFlagsLogic {
-  constructor(private readonly deps: FeatureFlagsLogicDeps) {}
+export class FeatureFlagsLogic extends Logic<
+  FeatureFlagsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: FeatureFlagsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async isFeatureEnabledForUser(
     userId: string,

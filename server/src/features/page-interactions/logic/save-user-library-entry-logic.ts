@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveUserLibraryEntryInput,
   SaveUserLibraryEntryOutput,
@@ -61,17 +62,22 @@ function isEntityAccessibleForLibrarySave(params: {
   return true;
 }
 
-export class SaveUserLibraryEntryLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractions">;
-      resolveLibrarySaveChargeMicros: (params: {
-        userId: string;
-        contentType: string;
-        pdfPageCount: number | null;
-      }) => Promise<number>;
-    },
-  ) {}
+type SaveUserLibraryEntryLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractions">;
+  resolveLibrarySaveChargeMicros: (params: {
+    userId: string;
+    contentType: string;
+    pdfPageCount: number | null;
+  }) => Promise<number>;
+};
+
+export class SaveUserLibraryEntryLogic extends Logic<
+  SaveUserLibraryEntryLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveUserLibraryEntryLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: SaveUserLibraryEntryInput;

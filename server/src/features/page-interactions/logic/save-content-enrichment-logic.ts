@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -84,8 +85,13 @@ type SaveContentEnrichmentDeps = {
   ) => boolean;
 };
 
-export class SaveContentEnrichmentLogic {
-  constructor(private readonly deps: SaveContentEnrichmentDeps) {}
+export class SaveContentEnrichmentLogic extends Logic<
+  SaveContentEnrichmentDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentEnrichmentDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async invokeEnrichContentFunction(
     params: SaveContentEnrichmentInput & {

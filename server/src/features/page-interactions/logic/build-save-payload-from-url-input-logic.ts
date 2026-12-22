@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   classifyPublicWebContent,
   detectContentType,
@@ -61,12 +62,17 @@ function shouldDiscardFetchedPublicContent(
   );
 }
 
-export class BuildSavePayloadFromUrlInputLogic {
-  constructor(
-    private readonly deps: {
-      services: { pageInteractions: PageInteractionsServiceInterface };
-    },
-  ) {}
+type BuildSavePayloadFromUrlInputLogicDeps = {
+  services: { pageInteractions: PageInteractionsServiceInterface };
+};
+
+export class BuildSavePayloadFromUrlInputLogic extends Logic<
+  BuildSavePayloadFromUrlInputLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: BuildSavePayloadFromUrlInputLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async buildSavePayloadFromUrlInput(params: {
     payload: SaveContentUrlInput;

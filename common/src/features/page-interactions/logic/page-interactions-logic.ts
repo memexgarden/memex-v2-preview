@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { PageInteractionsStorage } from "../storage";
 import {
   deleteAnnotationWorkflow,
@@ -39,8 +40,15 @@ import { preserveGeneratedMedia } from "../utils/preserve-generated-media";
 
 type WorkflowStorage = PageInteractionsStorage;
 
-export class PageInteractionsLogic {
-  constructor(private readonly deps: { storage: WorkflowStorage }) {}
+type PageInteractionsLogicDeps = { storage: WorkflowStorage };
+
+export class PageInteractionsLogic extends Logic<
+  PageInteractionsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: PageInteractionsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   saveContentEntity = async (params: {
     data: ContentEntity;

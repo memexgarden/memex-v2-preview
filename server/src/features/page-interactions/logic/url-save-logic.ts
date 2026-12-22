@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   detectContentType,
   getAbsoluteLinkedInPostUrlFromRelativeUrl,
@@ -55,17 +56,22 @@ const getFetchedImageFileName = (url: string, mimeType: string): string => {
 
 import type { UrlSaveOperations } from "./types";
 
-export class UrlSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      services: Pick<
-        FunctionHandlerDeps["services"],
-        "reddit" | "pageInteractions"
-      >;
-      hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
-    },
-  ) {}
+type UrlSaveLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "reddit" | "pageInteractions"
+  >;
+  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
+};
+
+export class UrlSaveLogic extends Logic<
+  UrlSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: UrlSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveContentUrl(params: {
     payload: SaveContentUrlInput;

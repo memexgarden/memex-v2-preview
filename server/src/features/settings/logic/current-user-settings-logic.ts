@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime";
 import {
   SETTINGS_CONFIG,
@@ -35,8 +36,13 @@ function isOpenRouterModelSummary(
   );
 }
 
-export class CurrentUserSettingsLogic {
-  constructor(private readonly deps: CurrentUserSettingsLogicDeps) {}
+export class CurrentUserSettingsLogic extends Logic<
+  CurrentUserSettingsLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: CurrentUserSettingsLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(userId: string): Promise<UserSettings> {
     const [

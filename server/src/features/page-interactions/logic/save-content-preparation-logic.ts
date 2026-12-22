@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ContentEntity,
   LinkedInProfileContentEntity,
@@ -65,8 +66,13 @@ type SaveContentPreparationDeps = {
   | "hasRequiredSocialIdentitySearchChunks"
 >;
 
-export class SaveContentPreparationLogic {
-  constructor(private readonly deps: SaveContentPreparationDeps) {}
+export class SaveContentPreparationLogic extends Logic<
+  SaveContentPreparationDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveContentPreparationDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async completeAutoTaggingSkippedIfNoActiveRules(params: {
     userId?: string;

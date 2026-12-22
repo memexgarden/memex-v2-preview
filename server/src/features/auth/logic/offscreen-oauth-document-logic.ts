@@ -1,7 +1,15 @@
 import type { OffscreenOAuthRuntimeConfig } from "../types";
 import { buildOffscreenOAuthRuntimeSource } from "../utils/offscreen-oauth-runtime";
+import { Logic } from "@app/common/features/core/logic/logic";
 
-export class OffscreenOAuthDocumentLogic {
+export class OffscreenOAuthDocumentLogic extends Logic<
+  Record<string, never>,
+  Record<string, never>
+> {
+  constructor() {
+    super({ deps: {}, initialState: {} });
+  }
+
   buildDocument(config: OffscreenOAuthRuntimeConfig): string {
     const runtimeSource = buildOffscreenOAuthRuntimeSource(config);
     return `<!doctype html>

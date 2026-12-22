@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import { MANAGED_CONTENT_FETCH_USAGE_MICROS } from "@app/common/features/entitlements/constants";
 import {
@@ -24,8 +25,13 @@ type Fetched = { entity: Entity; relatedEntities: Related };
  * without writing to the library, and stores it in object storage. The
  * recorded provider answers let another server save the URL from them.
  */
-export class FetchSocialContentLogic {
-  constructor(private readonly deps: FetchSocialContentDependencies) {}
+export class FetchSocialContentLogic extends Logic<
+  FetchSocialContentDependencies,
+  Record<string, never>
+> {
+  constructor(deps: FetchSocialContentDependencies) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: {
     userId: string;
