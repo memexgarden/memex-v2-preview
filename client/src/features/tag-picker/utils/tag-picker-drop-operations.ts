@@ -4,7 +4,7 @@ import {
   OrderedItem,
   DEFAULT_SPACE_BETWEEN,
 } from "../utils";
-import type { FolderMemberDragPayload } from "@/features/tag-picker/drag-drop";
+import type { FolderMemberDragPayload } from "../types";
 import type { FolderMemberType } from "@app/common/features/tag-picker/types";
 import {
   getAvailableTagFolders,

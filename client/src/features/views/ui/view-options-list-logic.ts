@@ -5,7 +5,7 @@ import {
   SEARCH_RESULT_DRAG_MIME_TYPE,
   parseSearchResultDragPayload,
   serializeFolderMemberDragPayload,
-} from "@/features/tag-picker/drag-drop";
+} from "@/features/tag-picker/types";
 import type { ResourcePickerRow } from "@/features/resource-picker/types";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
 import type { ViewOptionsListProps } from "./view-options-list";
