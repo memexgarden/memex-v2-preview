@@ -14,16 +14,18 @@ import {
   ViewRouteLogic,
 } from "./website-entry-logic";
 import { AppSurfaceRoute } from "./app-surface-route";
+import { lazyAnnotationEditor } from "@/ui-scripts/lazy-ui-modules";
 
 type DashboardModule = typeof import("@/features/dashboard/ui");
 export type DashboardComponent = DashboardModule["Dashboard"];
-// The page shows a shared chat, so the chat code loads with it.
+// The page shows a shared chat or shared notes, so their code loads with it.
 const SharedResourcePage = lazy(() =>
   Promise.all([
     import("./shared-resource-page"),
     import("@/ui-scripts/app-ui-capabilities").then((module) =>
       module.preloadAgentChatView(),
     ),
+    lazyAnnotationEditor.load(),
   ]).then(([page]) => page),
 );
 const ViewRouteContent: FC<{
