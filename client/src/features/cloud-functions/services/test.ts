@@ -8,43 +8,11 @@ import type {
   SaveContentFunctionOutput,
 } from "@app/common/features/page-interactions/cloud-functions/types";
 
-type DirectInvocationAdapter = {
-  callFunction: (params: {
-    name: string;
-    input?: Record<string, unknown>;
-    accessToken?: string;
-    skipJwtCheck?: boolean;
-  }) => Promise<unknown>;
-  streamCall?: (params: {
-    name: string;
-    input?: Record<string, unknown>;
-    signal?: AbortSignal;
-    accessToken?: string;
-  }) => Promise<{
-    data?: unknown;
-    stream: AsyncIterable<unknown>;
-  }>;
-  streamJsonCall?: (params: {
-    name: string;
-    input?: Record<string, unknown>;
-    signal?: AbortSignal;
-    accessToken?: string;
-  }) => Promise<{
-    data?: unknown;
-    stream: AsyncIterable<unknown>;
-  }>;
-};
-
 export class TestCloudFunctionsService implements CloudFunctionsServiceInterface {
   private mockResponses: Map<
     string,
     (data?: Record<string, unknown>) => Promise<unknown>
   > = new Map();
-  private directInvocationAdapter: DirectInvocationAdapter | null = null;
-
-  setDirectInvocationAdapter(adapter: DirectInvocationAdapter | null): void {
-    this.directInvocationAdapter = adapter;
-  }
 
   setMockResponse(
     functionName: string,
@@ -88,25 +56,7 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
       skipJwtCheck?: boolean;
     },
   ): Promise<CloudFunctionMap[Name]["output"]>;
-  async callFunction(
-    name: CloudFunctionName,
-    input: Record<string, unknown>,
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
-  ) {
-    const mockResponse = this.mockResponses.get(name);
-    if (!mockResponse && this.directInvocationAdapter) {
-      return this.directInvocationAdapter.callFunction({
-        name,
-        input,
-        accessToken: options?.accessToken,
-        skipJwtCheck: options?.skipJwtCheck,
-      });
-    }
-
+  async callFunction(name: CloudFunctionName, input: Record<string, unknown>) {
     if (name === "save-content-entity") {
       return this.call("save-content-entity", input);
     }
@@ -116,19 +66,10 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
   call: CloudFunctionsServiceInterface["call"] = async <T = unknown>(
     functionName: string,
     data: Record<string, unknown> = {},
-    options?: { accessToken?: string },
   ) => {
     const mockResponse = this.mockResponses.get(functionName);
     if (mockResponse) {
       return (await mockResponse(data)) as T;
-    }
-
-    if (this.directInvocationAdapter) {
-      return this.directInvocationAdapter.callFunction({
-        name: functionName,
-        input: data,
-        accessToken: options?.accessToken,
-      }) as Promise<T>;
     }
 
     return {} as T;
@@ -146,27 +87,7 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
     stream: AsyncIterable<ChunkType>;
   }> => {
     const mockResponse = this.mockResponses.get(functionName);
-    let result: T;
-
-    if (mockResponse) {
-      result = (await mockResponse(data)) as T;
-    } else {
-      if (this.directInvocationAdapter?.streamCall) {
-        const directResult = await this.directInvocationAdapter.streamCall({
-          name: functionName,
-          input: data,
-          signal: options.signal,
-          accessToken: options.accessToken,
-        });
-
-        return {
-          data: Promise.resolve(directResult.data as T),
-          stream: directResult.stream as AsyncIterable<ChunkType>,
-        };
-      }
-
-      result = {} as T;
-    }
+    const result = (mockResponse ? await mockResponse(data) : {}) as T;
 
     // Create a simple async iterable that yields nothing
     const emptyStream: AsyncIterable<ChunkType> = {
@@ -190,22 +111,12 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
   >(
     functionName: string,
     data: Record<string, unknown> = {},
-    options?: { signal?: AbortSignal; accessToken?: string },
   ): Promise<{
     data: Promise<T>;
     stream: AsyncIterable<ChunkType>;
   }> => {
     const mockResponse = this.mockResponses.get(functionName);
-    const result = mockResponse
-      ? await mockResponse(data)
-      : this.directInvocationAdapter?.streamJsonCall
-        ? await this.directInvocationAdapter.streamJsonCall({
-            name: functionName,
-            input: data,
-            signal: options?.signal,
-            accessToken: options?.accessToken,
-          })
-        : undefined;
+    const result = mockResponse ? await mockResponse(data) : undefined;
 
     const streamSource =
       result &&

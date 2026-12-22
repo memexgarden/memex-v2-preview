@@ -2716,21 +2716,6 @@
         "OrderedItemChange": {}
       }
     },
-    "client/src/features/testing/background-task-tracker.ts": {
-      "exports": {
-        "TestBackgroundTaskTracker": {},
-        "registerTestBackgroundTaskTracker": {}
-      },
-      "types": {
-        "BackgroundTaskSnapshot": {},
-        "BackgroundTaskWaitOptions": {}
-      }
-    },
-    "client/src/features/testing/setup.ts": {
-      "files": {
-        "client/src/features/testing/setup.ts": {}
-      }
-    },
     "client/src/features/twitter/utils.ts/extract-twitter-metadata.ts": {
       "exports": {
         "getTwitterProfileIdFromUrl": {}

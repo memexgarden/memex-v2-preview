@@ -1,9 +1,7 @@
 import type { BackgroundServicesDeps, BackgroundServices } from "./types";
 import { TestPageInteractionsServices } from "@/features/page-interactions/services/test-service";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
-import { CloudFunctionsService } from "@/features/cloud-functions/services";
 import { AuthService } from "@/features/auth/services";
-import { authForDataClient } from "@/features/auth/services/memex-auth-client";
 import { setupSharedTestServices } from "../shared/tests";
 import { TestTwitterService } from "@/features/twitter/services/test-service";
 import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
@@ -17,13 +15,8 @@ interface TestBackgroundServices extends BackgroundServices {
   pageInteractions: TestPageInteractionsServices;
 }
 
-export interface SetupBackgroundTestServicesOptions {
-  useRealCloudFunctions?: boolean;
-}
-
 export function setupBackgroundTestServices(
   _deps: Omit<BackgroundServicesDeps, "getServices">,
-  options: SetupBackgroundTestServicesOptions = {},
 ): TestBackgroundServices {
   const deps: BackgroundServicesDeps = {
     ..._deps,
@@ -35,18 +28,10 @@ export function setupBackgroundTestServices(
     ...deps,
     runtimeConfig,
   });
-  const cloudFunctions = options.useRealCloudFunctions
-    ? new CloudFunctionsService({
-        ...deps,
-        getAuthClient: () => authForDataClient(deps.db),
-      })
-    : new TestCloudFunctionsService();
-
-  if (cloudFunctions instanceof TestCloudFunctionsService) {
-    cloudFunctions.setMockResponse("get-featurebase-jwt-token", {
-      featurebaseJwtToken: "test-featurebase-token",
-    });
-  }
+  const cloudFunctions = new TestCloudFunctionsService();
+  cloudFunctions.setMockResponse("get-featurebase-jwt-token", {
+    featurebaseJwtToken: "test-featurebase-token",
+  });
 
   const errorHandling = new InMemoryErrorHandlingService();
   const services: TestBackgroundServices = {
