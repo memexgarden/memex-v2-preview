@@ -2,6 +2,9 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type { SharedResourceAccessMode } from "@app/common/features/sharing/types";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
+import type { GlobalUIReader } from "@/features/global-ui-state/types";
+import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ViewsReader, ViewsRouteOpenRequest } from "../types";
 
 export interface ViewsRouteState {
   loadState: TaskState;
@@ -43,6 +46,24 @@ export interface ViewsRouteState {
   copiedSharedViewLinkId: string | null;
   isShareDisplayNameGateOpen: boolean;
   faviconPickerTarget: HTMLElement | null;
+}
+
+export type ViewsRouteDependencies = Pick<
+  ExtUIContextType,
+  "services" | "bgModules" | "storage"
+> & {
+  globalReader: Pick<
+    GlobalUIReader,
+    "state" | "cachePublicUserProfiles" | "cachePublicUserProfile"
+  > &
+    Partial<Pick<GlobalUIReader, "hydrateCurrentUserPublicProfile">>;
+  viewsReader: ViewsReader;
+  events: Pick<ExtUIContextType["events"], "emitDetached">;
+};
+
+export interface ViewsRouteInputs {
+  openRequest?: ViewsRouteOpenRequest | null;
+  onOpenRequestHandled?: (request: ViewsRouteOpenRequest) => void;
 }
 
 /** The state of a views route before its first load. */

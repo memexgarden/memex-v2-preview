@@ -8,11 +8,11 @@ import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/log
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
 import type { ExtUIEvent } from "@/ui-scripts/types";
-import {
-  type ViewsRouteDependencies,
-  type ViewsRouteInputs,
-  ViewsRouteLogic,
-} from "./views-route-logic";
+import type {
+  ViewsRouteDependencies,
+  ViewsRouteInputs,
+} from "../utils/views-route-state";
+import { ViewsRouteLogic } from "./views-route-logic";
 
 type Remote = {
   search?: Partial<BackgroundModuleRemoteInterfaces["search"]>;

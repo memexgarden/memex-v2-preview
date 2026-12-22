@@ -1,0 +1,35 @@
+import type { TaskName } from "@app/common/features/core/logic/logic";
+import type { ViewListItem } from "@app/common/features/views/types";
+import type {
+  ViewsRouteDependencies,
+  ViewsRouteState,
+} from "../utils/views-route-state";
+
+/**
+ * What the operation functions of the views route receive from
+ * `ViewsRouteLogic`. The Logic keeps the state, the queues and the
+ * lifetime, and each function takes only the members it uses.
+ */
+export interface ViewsRouteOperationCore {
+  readonly deps: ViewsRouteDependencies;
+  getSignal: () => AbortSignal;
+  getState: () => ViewsRouteState;
+  setState: (updates: Partial<ViewsRouteState>) => void;
+  executeTask: (
+    name: TaskName<ViewsRouteState>,
+    task: () => Promise<void>,
+  ) => Promise<void>;
+  /** Runs a write after the earlier writes; a closed route still finishes it. */
+  runQueuedMutation: (
+    name: TaskName<ViewsRouteState>,
+    task: () => Promise<void>,
+  ) => Promise<void>;
+  confirm: (message: string) => Promise<boolean>;
+  loadViews: (options: { force?: boolean }) => Promise<void>;
+  discardCreateModal: () => void;
+  handleOpenViewActionRequest: () => void;
+  /** Counts the share modal opens and closes, so a late result can see that its modal is gone. */
+  getShareModalGeneration: () => number;
+  getSharingView: () => ViewListItem | null;
+  markSharedViewLinkCopied: (linkId: string) => void;
+}
