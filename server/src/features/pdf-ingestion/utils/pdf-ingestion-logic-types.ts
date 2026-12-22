@@ -27,7 +27,7 @@ import type {
 } from "../types";
 import type { PdfSavedCover } from "./pdf-ingestion-helpers";
 
-export type PdfOpenRouterChat = Pick<OpenRouterServiceInterface, "chat">;
+type PdfOpenRouterChat = Pick<OpenRouterServiceInterface, "chat">;
 type PdfSaveContentEntity = (
   payload: SaveContentInput,
   deps: FunctionHandlerDeps,
@@ -134,3 +134,23 @@ export type PdfInitializeSourceOptions = PdfStageDependencies & {
   pageJobMaxAttempts?: number;
 };
 export type PdfInitializeSourceResult = PdfIngestionInitializeOutput;
+
+/**
+ * What the PDF ingestion Logic gives to its operations. Each operation module
+ * picks only the members that it uses.
+ */
+export type PdfIngestionOperationContext = Omit<
+  PdfIngestionLogicDeps["services"],
+  "openRouter"
+> &
+  Pick<
+    PdfIngestionLogicDeps,
+    | "openRouterHeaders"
+    | "sourceFetchTimeoutMs"
+    | "saveContentEntityDeps"
+    | "saveContentEntityFn"
+  > & {
+    storage: PdfIngestionStorageInterface;
+    openRouter: PdfOpenRouterChat;
+    sourceStorageBucket: string;
+  };

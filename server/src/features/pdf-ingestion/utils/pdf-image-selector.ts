@@ -1,9 +1,18 @@
-import { getPdfImageSelectorStoragePath } from "@app/common/utils/image-url";
 import {
   buildPdfImageIdentity,
   mapPdfImageSelectorContentIdDeterministicSync,
 } from "@app/common/features/page-interactions/id-policy";
+import {
+  getPdfImageSelectorStoragePath,
+  getGlobalImageAssetPath,
+} from "@app/common/utils/image-url";
 import type { PdfRasterImage, PdfMetadata } from "../types";
+import {
+  DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET,
+  DEFAULT_PDF_COVER_STORAGE_BUCKET,
+} from ".";
+import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { toBase64 } from "./pdf-raster-images";
 
 function buildPdfImageSelectorContentId({
   pdfContentEntityId,
@@ -21,7 +30,7 @@ function buildPdfImageSelectorContentId({
   });
 }
 
-export function buildPdfImageStorageObjectPath({
+function buildPdfImageStorageObjectPath({
   pdfContentEntityId,
   imageSelectorContentEntityId,
 }: {
@@ -34,7 +43,7 @@ export function buildPdfImageStorageObjectPath({
   });
 }
 
-export function buildPdfImageSelectorPayload({
+function buildPdfImageSelectorPayload({
   pdfContentEntityId,
   pageNumber,
   imageIndex,
@@ -83,5 +92,72 @@ export function buildPdfImageSelectorPayload({
     skipBilling: true,
     waitForEnrichment: false,
     waitForIndexing: false,
+  };
+}
+
+type PdfImageSelectorDeps = Pick<
+  PdfIngestionOperationContext,
+  "storage" | "saveContentEntityDeps" | "saveContentEntityFn"
+>;
+
+export async function saveExtractedPdfImageSelector(
+  deps: PdfImageSelectorDeps,
+  {
+    pdfContentEntityId,
+    pageNumber,
+    imageIndex,
+    image,
+    imagePng,
+    position,
+  }: {
+    pdfContentEntityId: string;
+    pageNumber: number;
+    imageIndex: number;
+    image: PdfRasterImage;
+    imagePng: Uint8Array;
+    position: PdfMetadata;
+  },
+) {
+  const storage = deps.storage;
+  const payload = buildPdfImageSelectorPayload({
+    pdfContentEntityId,
+    pageNumber,
+    imageIndex,
+    image,
+    imagePng,
+    position,
+  });
+  const storageBucket = DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET;
+  const globalImageStorageBucket = DEFAULT_PDF_COVER_STORAGE_BUCKET;
+  const globalImageStoragePath = getGlobalImageAssetPath(payload.data.id);
+  const storagePath = buildPdfImageStorageObjectPath({
+    pdfContentEntityId,
+    imageSelectorContentEntityId: payload.data.id,
+  });
+
+  await storage.uploadObject({
+    bucket: globalImageStorageBucket,
+    path: globalImageStoragePath,
+    bytes: imagePng,
+    contentType: "image/png",
+    context:
+      "Failed to upload extracted PDF image selector to global image storage",
+  });
+  await storage.uploadObject({
+    bucket: storageBucket,
+    path: storagePath,
+    bytes: imagePng,
+    contentType: "image/png",
+    context: "Failed to upload extracted PDF image selector",
+  });
+
+  await deps.saveContentEntityFn(payload, deps.saveContentEntityDeps);
+
+  return {
+    id: payload.data.id,
+    selectorContentEntityId: payload.data.id,
+    storagePath: globalImageStoragePath,
+    legacyStoragePath: storagePath,
+    dataUrl: `data:image/png;base64,${toBase64(imagePng)}`,
   };
 }

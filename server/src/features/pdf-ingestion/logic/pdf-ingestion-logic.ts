@@ -1,12 +1,9 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { normalizeContentEntityOriginDateFields } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
 import { normalizePdfPublishedAt } from "@app/common/features/page-interactions/utils/normalize-pdf-published-at";
-import { getGlobalImageAssetPath } from "@app/common/utils/image-url";
 import type { OpenRouterMessage } from "~/features/open-router/types";
 import type {
   PdfMetadata,
   PdfLlmUsage,
-  PdfRasterImage,
   PdfRenderingSession,
   PdfOpenedJobDocument,
   PdfIngestionJobRow,
@@ -25,8 +22,6 @@ import {
   DEFAULT_PDF_VISION_PROMPT,
   DEFAULT_PDF_SOURCE_STORAGE_BUCKET,
   LEGACY_PDF_SOURCE_STORAGE_BUCKET,
-  DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET,
-  DEFAULT_PDF_COVER_STORAGE_BUCKET,
   PDF_PAGE_LANE_ACTIVE_LIMIT,
   DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
   PDF_METADATA_EXTRACTION_PAGE_LIMIT,
@@ -54,9 +49,7 @@ import {
   isUniqueConstraintError,
   mergeSourceUrls,
   contentEntityRowToPdfEntity,
-  stripContentEntityColumns,
   resolveInitializeSourceUrl,
-  getSourceUrlsForInitialize,
   parsePdfMetadataExtractionResponse,
   chooseBestPdfTitle,
   getPdfMetadataRequiredPageCount,
@@ -68,15 +61,28 @@ import {
   normalizeClaimedPageRow,
   pdfMetadataObject,
 } from "../utils";
-import { buildPdfImagePositionMetadata } from "../utils/pdf-image-position";
 import {
-  buildPdfImageStorageObjectPath,
-  buildPdfImageSelectorPayload,
-} from "../utils/pdf-image-selector";
-import type {
-  PdfSavedCover,
-  PdfLoadedSource,
-} from "../utils/pdf-ingestion-helpers";
+  triggerIndexContentBestEffort,
+  triggerAutoTagContentBestEffort,
+} from "../utils/pdf-content-dispatch";
+import {
+  loadContentEntityMetadata,
+  patchContentEntityMetadata,
+  patchPdfFileMetadataBestEffort,
+  patchPdfSourceFingerprintBestEffort,
+  findPdfContentEntityByFingerprint,
+  loadPdfContentEntityForInitialize,
+  insertCanonicalPdfContentEntity,
+} from "../utils/pdf-content-entity-operations";
+import {
+  uploadPdfCoverImage,
+  savePdfCoverImage,
+  savePdfCoverImageBestEffort,
+  saveRenderedPdfCoverImageBestEffort,
+} from "../utils/pdf-cover-saving";
+import { buildPdfImagePositionMetadata } from "../utils/pdf-image-position";
+import { saveExtractedPdfImageSelector } from "../utils/pdf-image-selector";
+import type { PdfLoadedSource } from "../utils/pdf-ingestion-helpers";
 import type {
   PdfAutoTagContentDispatch,
   PdfIndexContentDispatch,
@@ -92,6 +98,7 @@ import type {
   PdfLaneOptions,
   PdfInitializeSourceOptions,
   PdfInitializeSourceResult,
+  PdfIngestionOperationContext,
 } from "../utils/pdf-ingestion-logic-types";
 import { PdfInsufficientCreditsError } from "../utils/pdf-insufficient-credits-error";
 import { PDF_RENDER_DPI, toBase64 } from "../utils/pdf-raster-images";
@@ -106,6 +113,9 @@ export {
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 const PDF_SOURCE_MAX_BYTES = 150 * 1024 * 1024;
 
+type InputOf<Operation extends (...args: never[]) => unknown> =
+  Parameters<Operation>[1];
+
 export class PdfIngestionLogic extends Logic<
   PdfIngestionLogicDeps,
   Record<string, never>
@@ -113,6 +123,20 @@ export class PdfIngestionLogic extends Logic<
   constructor(deps: PdfIngestionLogicDeps) {
     super({ deps, initialState: {} });
   }
+
+  private get operationContext(): PdfIngestionOperationContext {
+    const { storage, services } = this.deps;
+    return {
+      ...services,
+      storage: storage.pdfIngestion,
+      openRouterHeaders: this.deps.openRouterHeaders,
+      sourceFetchTimeoutMs: this.deps.sourceFetchTimeoutMs,
+      sourceStorageBucket: this.getPdfSourceStorageBucket(),
+      saveContentEntityDeps: this.deps.saveContentEntityDeps,
+      saveContentEntityFn: this.deps.saveContentEntityFn,
+    };
+  }
+
   createRunner(config: PdfIngestionRunnerConfig): PdfIngestionRunner {
     return this.createPdfIngestionRunner({ config });
   }
@@ -128,188 +152,40 @@ export class PdfIngestionLogic extends Logic<
     );
   }
 
-  async triggerIndexContentBestEffort({
-    contentEntityId,
-  }: {
-    contentEntityId: string;
-  }) {
-    await this.deps.services.pdfIngestion.dispatchIndexContent(contentEntityId);
+  triggerIndexContentBestEffort(
+    input: InputOf<typeof triggerIndexContentBestEffort>,
+  ) {
+    return triggerIndexContentBestEffort(this.operationContext, input);
   }
 
-  async triggerAutoTagContentBestEffort({
-    contentEntityId,
-    userId,
-    processingRequestId,
-  }: {
-    contentEntityId: string;
-    userId?: string | undefined;
-    processingRequestId?: string | undefined;
-  }) {
-    const normalizedUserId = userId?.trim();
-    if (!normalizedUserId) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] Skipping auto-tag-content dispatch because user ID is missing",
-        { contentEntityId },
-      );
-      return;
-    }
-    await this.deps.services.pdfIngestion.dispatchAutoTagContent({
-      contentEntityId,
-      userId: normalizedUserId,
-      processingRequestId,
-    });
+  triggerAutoTagContentBestEffort(
+    input: InputOf<typeof triggerAutoTagContentBestEffort>,
+  ) {
+    return triggerAutoTagContentBestEffort(this.operationContext, input);
   }
 
-  async uploadPdfCoverImage({
-    contentEntityId,
-    renderedCover,
-    patchMetadata = true,
-  }: PdfUploadCoverOptions): Promise<PdfSavedCover> {
-    const storagePath = getGlobalImageAssetPath(contentEntityId);
-    await this.deps.storage.pdfIngestion.uploadObject({
-      bucket: DEFAULT_PDF_COVER_STORAGE_BUCKET,
-      path: storagePath,
-      bytes: renderedCover.png,
-      contentType: "image/png",
-      context: "Failed to upload PDF cover image",
-    });
-
-    if (patchMetadata) {
-      await this.patchContentEntityMetadata({
-        contentEntityId,
-        metadataPatch: {
-          image_url: getGlobalImageAssetPath(contentEntityId),
-        },
-      });
-    }
-
-    return {
-      storageBucket: DEFAULT_PDF_COVER_STORAGE_BUCKET,
-      storagePath,
-      width: renderedCover.width,
-      height: renderedCover.height,
-      crop: renderedCover.crop,
-    };
+  uploadPdfCoverImage(input: PdfUploadCoverOptions) {
+    return uploadPdfCoverImage(this.operationContext, input);
   }
 
-  async savePdfCoverImage({
-    contentEntityId,
-    renderCoverImage,
-    patchMetadata = true,
-  }: PdfSaveCoverOptions): Promise<PdfSavedCover> {
-    const renderedCover = await renderCoverImage();
-    return this.uploadPdfCoverImage({
-      contentEntityId,
-      renderedCover,
-      patchMetadata,
-    });
+  savePdfCoverImage(input: PdfSaveCoverOptions) {
+    return savePdfCoverImage(this.operationContext, input);
   }
 
-  async savePdfCoverImageBestEffort({
-    contentEntityId,
-    renderCoverImage,
-    jobId,
-    saveCoverImage = this.savePdfCoverImage.bind(this),
-    patchMetadata = true,
-  }: PdfSaveCoverOptions & {
-    jobId?: string;
-    saveCoverImage?: (input: PdfSaveCoverOptions) => Promise<PdfSavedCover>;
-  }): Promise<PdfSavedCover | null> {
-    try {
-      return await saveCoverImage({
-        contentEntityId,
-        renderCoverImage,
-        patchMetadata,
-      });
-    } catch (error) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] PDF cover image generation failed",
-        { jobId, contentEntityId, error },
-      );
-      return null;
-    }
+  savePdfCoverImageBestEffort(
+    input: InputOf<typeof savePdfCoverImageBestEffort>,
+  ) {
+    return savePdfCoverImageBestEffort(this.operationContext, input);
   }
 
-  async saveRenderedPdfCoverImageBestEffort({
-    contentEntityId,
-    renderedCover,
-    jobId,
-    uploadCoverImage = this.uploadPdfCoverImage.bind(this),
-  }: PdfSaveRenderedCoverOptions): Promise<PdfSavedCover | null> {
-    try {
-      return await uploadCoverImage({
-        contentEntityId,
-        renderedCover,
-      });
-    } catch (error) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] PDF cover image upload failed",
-        { jobId, contentEntityId, error },
-      );
-      return null;
-    }
+  saveRenderedPdfCoverImageBestEffort(input: PdfSaveRenderedCoverOptions) {
+    return saveRenderedPdfCoverImageBestEffort(this.operationContext, input);
   }
 
-  async saveExtractedPdfImageSelector({
-    pdfContentEntityId,
-    pageNumber,
-    imageIndex,
-    image,
-    imagePng,
-    position,
-  }: {
-    pdfContentEntityId: string;
-    pageNumber: number;
-    imageIndex: number;
-    image: PdfRasterImage;
-    imagePng: Uint8Array;
-    position: PdfMetadata;
-  }) {
-    const storage = this.deps.storage.pdfIngestion;
-    const payload = buildPdfImageSelectorPayload({
-      pdfContentEntityId,
-      pageNumber,
-      imageIndex,
-      image,
-      imagePng,
-      position,
-    });
-    const storageBucket = DEFAULT_PDF_PAGE_ASSET_STORAGE_BUCKET;
-    const globalImageStorageBucket = DEFAULT_PDF_COVER_STORAGE_BUCKET;
-    const globalImageStoragePath = getGlobalImageAssetPath(payload.data.id);
-    const storagePath = buildPdfImageStorageObjectPath({
-      pdfContentEntityId,
-      imageSelectorContentEntityId: payload.data.id,
-    });
-
-    await storage.uploadObject({
-      bucket: globalImageStorageBucket,
-      path: globalImageStoragePath,
-      bytes: imagePng,
-      contentType: "image/png",
-      context:
-        "Failed to upload extracted PDF image selector to global image storage",
-    });
-    await storage.uploadObject({
-      bucket: storageBucket,
-      path: storagePath,
-      bytes: imagePng,
-      contentType: "image/png",
-      context: "Failed to upload extracted PDF image selector",
-    });
-
-    await this.deps.saveContentEntityFn(
-      payload,
-      this.deps.saveContentEntityDeps,
-    );
-
-    return {
-      id: payload.data.id,
-      selectorContentEntityId: payload.data.id,
-      storagePath: globalImageStoragePath,
-      legacyStoragePath: storagePath,
-      dataUrl: `data:image/png;base64,${toBase64(imagePng)}`,
-    };
+  saveExtractedPdfImageSelector(
+    input: InputOf<typeof saveExtractedPdfImageSelector>,
+  ) {
+    return saveExtractedPdfImageSelector(this.operationContext, input);
   }
 
   async openRouterChat({
@@ -349,53 +225,14 @@ export class PdfIngestionLogic extends Logic<
     };
   }
 
-  async loadContentEntityMetadata({
-    contentEntityId,
-  }: {
-    contentEntityId: string;
-  }) {
-    return this.deps.storage.pdfIngestion.getContentEntityMetadata(
-      contentEntityId,
-    );
+  loadContentEntityMetadata(input: InputOf<typeof loadContentEntityMetadata>) {
+    return loadContentEntityMetadata(this.operationContext, input);
   }
 
-  async patchContentEntityMetadata({
-    contentEntityId,
-    metadataPatch,
-  }: {
-    contentEntityId: string;
-    metadataPatch: PdfMetadata;
-  }) {
-    const existingMetadata = await this.loadContentEntityMetadata({
-      contentEntityId,
-    });
-    const { status: lifecycleStatus, ...metadataFields } = metadataPatch;
-    const { status: _legacyStatus, ...storedMetadata } = existingMetadata ?? {};
-    const update = {
-      ...(Object.keys(metadataFields).length > 0
-        ? {
-            metadata: pdfMetadataObject(
-              normalizeContentEntityOriginDateFields({
-                ...storedMetadata,
-                ...metadataFields,
-              }),
-            ),
-          }
-        : {}),
-      ...(typeof lifecycleStatus === "string"
-        ? { lifecycle_status: lifecycleStatus }
-        : {}),
-    };
-
-    if (Object.keys(update).length > 0) {
-      const { error } =
-        await this.deps.storage.pdfIngestion.updateContentEntity(
-          contentEntityId,
-          update,
-          "Failed to patch content entity metadata",
-        );
-      if (error) throw error;
-    }
+  patchContentEntityMetadata(
+    input: InputOf<typeof patchContentEntityMetadata>,
+  ) {
+    return patchContentEntityMetadata(this.operationContext, input);
   }
 
   async uploadPdfSourceBytes({
@@ -541,95 +378,22 @@ export class PdfIngestionLogic extends Logic<
     return fromPath;
   }
 
-  async patchPdfSourceFingerprintBestEffort({
-    contentEntityId,
-    fingerprint,
-    jobId,
-  }: {
-    contentEntityId: string;
-    fingerprint: string;
-    jobId?: string;
-  }) {
-    if (!fingerprint) {
-      return;
-    }
-
-    try {
-      const existingMetadata = await this.loadContentEntityMetadata({
-        contentEntityId,
-      });
-      const metadata = {
-        ...existingMetadata,
-        canonical_fingerprint: fingerprint,
-        pdf_source_fingerprint: fingerprint,
-      };
-      const { error: updateError } =
-        await this.deps.storage.pdfIngestion.updateContentEntity(
-          contentEntityId,
-          {
-            external_id: fingerprint,
-            metadata,
-          },
-          "Failed to patch PDF source fingerprint",
-        );
-
-      if (isUniqueConstraintError(updateError)) {
-        await this.patchContentEntityMetadata({
-          contentEntityId,
-          metadataPatch: {
-            canonical_fingerprint: fingerprint,
-            pdf_source_fingerprint: fingerprint,
-          },
-        });
-        this.deps.services.logger.warn(
-          "[pdf-ingestion-runner] PDF fingerprint external ID patch conflicted; only metadata was patched",
-          { jobId, contentEntityId },
-        );
-        return;
-      }
-
-      throwIfDatabaseError(
-        updateError,
-        "Failed to patch PDF source fingerprint",
-      );
-    } catch (error) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] PDF fingerprint patch failed",
-        { jobId, contentEntityId, error },
-      );
-    }
+  patchPdfSourceFingerprintBestEffort(
+    input: InputOf<typeof patchPdfSourceFingerprintBestEffort>,
+  ) {
+    return patchPdfSourceFingerprintBestEffort(this.operationContext, input);
   }
 
-  async findPdfContentEntityByFingerprint({
-    finalContentEntityId,
-    fingerprint,
-  }: {
-    finalContentEntityId: string;
-    fingerprint: string;
-  }) {
-    const storage = this.deps.storage.pdfIngestion;
-    const idRow = await storage.findPdfContentEntityById(finalContentEntityId);
-    if (idRow?.id) {
-      return idRow;
-    }
-
-    return storage.findPdfContentEntityByFingerprint(fingerprint);
+  findPdfContentEntityByFingerprint(
+    input: InputOf<typeof findPdfContentEntityByFingerprint>,
+  ) {
+    return findPdfContentEntityByFingerprint(this.operationContext, input);
   }
 
-  async loadPdfContentEntityForInitialize({
-    contentEntityId,
-  }: {
-    contentEntityId: string;
-  }) {
-    const data =
-      await this.deps.storage.pdfIngestion.findPdfContentEntityById(
-        contentEntityId,
-      );
-    if (!data?.id) {
-      throw new Error("Initialized PDF entity was not found");
-    }
-
-    return contentEntityRowToPdfEntity(data);
+  loadPdfContentEntityForInitialize(
+    input: InputOf<typeof loadPdfContentEntityForInitialize>,
+  ) {
+    return loadPdfContentEntityForInitialize(this.operationContext, input);
   }
 
   private async fetchPdfSourceBytes(sourceUrl: string) {
@@ -697,37 +461,10 @@ export class PdfIngestionLogic extends Logic<
     };
   }
 
-  async insertCanonicalPdfContentEntity({
-    contentEntityId,
-    fingerprint,
-    payload,
-    pdfMetadataPatch,
-    sourceUrl,
-  }: {
-    contentEntityId: string;
-    fingerprint: string;
-    payload: PdfInitializeSourceOptions["payload"];
-    pdfMetadataPatch: PdfMetadata;
-    sourceUrl?: string | null | undefined;
-  }) {
-    const incomingMetadata = stripContentEntityColumns(payload?.metadata);
-    const sourceUrls = getSourceUrlsForInitialize({ payload, sourceUrl });
-    const metadata = {
-      ...incomingMetadata,
-      ...(pdfMetadataPatch ?? {}),
-      ...(sourceUrls.length > 0 ? { source_urls: sourceUrls } : {}),
-      canonical_fingerprint: fingerprint,
-      pdf_source_fingerprint: fingerprint,
-    };
-
-    await this.deps.storage.pdfIngestion.insertContentEntity({
-      id: contentEntityId,
-      type: "pdf",
-      external_id: fingerprint,
-      user_id: null,
-      lifecycle_status: "indexing-started",
-      metadata,
-    });
+  insertCanonicalPdfContentEntity(
+    input: InputOf<typeof insertCanonicalPdfContentEntity>,
+  ) {
+    return insertCanonicalPdfContentEntity(this.operationContext, input);
   }
 
   async createPdfIngestionJobForInitialize({
@@ -1955,30 +1692,10 @@ export class PdfIngestionLogic extends Logic<
     };
   }
 
-  async patchPdfFileMetadataBestEffort({
-    contentEntityId,
-    metadataPatch,
-    jobId,
-  }: {
-    contentEntityId: string;
-    metadataPatch: PdfMetadata;
-    jobId?: string;
-  }) {
-    if (!metadataPatch || typeof metadataPatch !== "object") {
-      return;
-    }
-
-    try {
-      await this.patchContentEntityMetadata({
-        contentEntityId,
-        metadataPatch,
-      });
-    } catch (error) {
-      this.deps.services.logger.warn(
-        "[pdf-ingestion-runner] PDF file metadata patch failed",
-        { jobId, contentEntityId, error },
-      );
-    }
+  patchPdfFileMetadataBestEffort(
+    input: InputOf<typeof patchPdfFileMetadataBestEffort>,
+  ) {
+    return patchPdfFileMetadataBestEffort(this.operationContext, input);
   }
 
   async markPdfIngestionJobFailed({
