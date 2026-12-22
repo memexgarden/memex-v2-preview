@@ -32,10 +32,16 @@ type RemoteModule = Record<string, (...args: never[]) => unknown>;
  */
 export type GlobalUIHarnessRemote = Record<string, RemoteModule>;
 
+type GlobalUIHarnessInputs = ConstructorParameters<
+  typeof TestGlobalUILogic
+>[0]["initialInputs"];
+
 export async function setupGlobalUILogicTest(options?: {
   remote?: GlobalUIHarnessRemote;
   remoteEvents?: Record<string, EventEmitter<unknown>>;
   initialUser?: UserDoc;
+  /** Extra Logic inputs, for example `deferBootBundleUntilSearchSettled`. */
+  initialInputs?: Partial<GlobalUIHarnessInputs>;
 }) {
   const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
   const errorHandlingEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
@@ -98,6 +104,7 @@ export async function setupGlobalUILogicTest(options?: {
       closeTab: () => {},
       disableSystemThemeDetection: true,
       skipStoredThemePreferenceRead: true,
+      ...options?.initialInputs,
     },
   });
   if (options?.initialUser) {
