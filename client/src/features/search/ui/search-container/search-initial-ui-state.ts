@@ -258,6 +258,7 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
         });
       })
       .catch((error: unknown) => {
+        // Rule W: a failure is reported also when the page has closed.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
