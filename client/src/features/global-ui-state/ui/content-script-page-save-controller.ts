@@ -18,7 +18,7 @@ import {
   getContentIdForUrl,
   getContentEntityUrl,
 } from "@/utils/page-interactions";
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/types";
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/types";
 import { savePdfUrlToLibrary } from "@/utils/save-pdf-url";
 import { generateDeterministicCurrentPageIds } from "./current-page-id";
 import {

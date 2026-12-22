@@ -5,7 +5,7 @@ import { AutoTaggingGlobalLogicPlugin } from "@/features/auto-tagging/logic-plug
 import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
 import { HighlightAnchoringGlobalLogicPlugin } from "@/features/annotations/global-logic-plugin";
 import { OnboardingGlobalLogicPlugin } from "@/features/onboarding/logic-plugin";
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/types";
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import type { ExtGlobalUIState } from "../types";
 import type { BaseGlobalUILogic } from "./base-logic";
