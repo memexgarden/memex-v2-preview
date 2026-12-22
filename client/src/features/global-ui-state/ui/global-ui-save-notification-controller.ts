@@ -67,7 +67,7 @@ export class GlobalUISaveNotificationController {
   private saveNotificationTimerStartedAt: number | null = null;
   private saveNotificationHovered = false;
   private saveNotificationFocused = false;
-  feedSaveRequests = new Map<string, FeedSaveRequestContext>();
+  private readonly feedSaveRequests = new Map<string, FeedSaveRequestContext>();
 
   // Shown once each time the balance drops past a reminder threshold.
   remindWhenCreditsRunLow(
@@ -103,7 +103,15 @@ export class GlobalUISaveNotificationController {
     }, 8000);
   }
 
-  clearSaveNotificationTimers(): void {
+  /** Stops the notification timers and releases the save requests. */
+  cleanUp(): void {
+    this.clearSaveNotificationTimers();
+    for (const requestId of this.feedSaveRequests.keys()) {
+      this.releaseFeedSaveRequest(requestId);
+    }
+  }
+
+  private clearSaveNotificationTimers(): void {
     if (this.saveNotificationHideTimeout != null) {
       clearTimeout(this.saveNotificationHideTimeout);
       this.saveNotificationHideTimeout = null;
@@ -471,7 +479,7 @@ export class GlobalUISaveNotificationController {
     }
   }
 
-  releaseFeedSaveRequest(requestId: string): void {
+  private releaseFeedSaveRequest(requestId: string): void {
     const context = this.feedSaveRequests.get(requestId);
     const notification = this.state.saveNotification;
     if (

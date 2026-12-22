@@ -368,9 +368,6 @@ export abstract class BaseGlobalUILogic<
   protected async onCleanup() {
     cleanUpGlobalUIParts({
       parts: this.parts,
-      fullScreenOverlayStore: this.fullScreenOverlayStore,
-      bgModules: this.deps.bgModules,
-      services: this.deps.services,
       cleanupRpcServer: () => this.cleanupRpcServer?.(),
     });
     this.cleanupRpcServer = undefined;

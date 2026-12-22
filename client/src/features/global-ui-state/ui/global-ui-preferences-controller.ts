@@ -50,9 +50,19 @@ export class GlobalUIPreferencesController {
     return this.deps.getInputs();
   }
 
-  unsubscribeResizeListener: (() => void) | null = null;
-  unsubscribeSystemThemeListener: (() => void) | null = null;
-  unsubscribeMobileShellThemeListener: (() => void) | null = null;
+  private unsubscribeResizeListener: (() => void) | null = null;
+  private unsubscribeSystemThemeListener: (() => void) | null = null;
+  private unsubscribeMobileShellThemeListener: (() => void) | null = null;
+
+  /** Stops the resize and theme listeners on cleanup. */
+  cleanUp(): void {
+    this.unsubscribeResizeListener?.();
+    this.unsubscribeSystemThemeListener?.();
+    this.unsubscribeMobileShellThemeListener?.();
+    this.unsubscribeResizeListener = null;
+    this.unsubscribeSystemThemeListener = null;
+    this.unsubscribeMobileShellThemeListener = null;
+  }
   private askAiDebugPreference = false;
 
   private normalizeThemePreference(

@@ -58,6 +58,11 @@ export class GlobalUIBulkImportProgressController {
   /** In-flight or completed inbox clears awaiting live state to mark `entityFetched`. */
   private readonly bulkImportInboxClears = new Map<string, Promise<void>>();
 
+  /** Stops the bulk import polling on cleanup. */
+  cleanUp(): void {
+    this.stopSaveContentBulkImportPolling();
+  }
+
   stopSaveContentBulkImportPolling(): void {
     if (this.saveContentBulkImportPollTimer != null) {
       window.clearInterval(this.saveContentBulkImportPollTimer);

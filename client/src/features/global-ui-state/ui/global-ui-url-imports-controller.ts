@@ -41,8 +41,13 @@ export class GlobalUIUrlImportsController {
     return this.deps.getSignal();
   }
 
-  dashboardUrlImportControllerInstance: DashboardUrlImportController | null =
+  private dashboardUrlImportControllerInstance: DashboardUrlImportController | null =
     null;
+
+  /** Clears the dashboard URL imports on cleanup. */
+  cleanUp(): void {
+    this.dashboardUrlImportControllerInstance?.clear();
+  }
 
   getDashboardUrlImportController(): DashboardUrlImportController {
     if (!this.dashboardUrlImportControllerInstance) {

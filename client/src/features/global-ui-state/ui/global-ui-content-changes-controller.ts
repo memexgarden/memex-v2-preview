@@ -257,7 +257,12 @@ export class GlobalUIContentChangesController {
       .catch((error) => this.reportContentChangesError(error, "unsubscribe"));
   }
 
-  teardownContentChangesSubscription(): void {
+  /** Stops the content changes subscription on cleanup. */
+  cleanUp(): void {
+    this.teardownContentChangesSubscription();
+  }
+
+  private teardownContentChangesSubscription(): void {
     this.unsubscribeContentChanges();
     this.clearContentChangesTimers();
     this.unsubscribeContentChangesListeners?.();

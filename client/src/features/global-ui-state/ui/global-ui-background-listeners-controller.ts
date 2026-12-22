@@ -58,8 +58,16 @@ export class GlobalUIBackgroundListenersController {
     return this.deps.getSignal();
   }
 
-  unsubscribeBgListeners: (() => void) | null = null;
-  unsubscribeVisibilityListener: (() => void) | null = null;
+  private unsubscribeBgListeners: (() => void) | null = null;
+  private unsubscribeVisibilityListener: (() => void) | null = null;
+
+  /** Stops the background and visibility listeners on cleanup. */
+  cleanUp(): void {
+    this.unsubscribeBgListeners?.();
+    this.unsubscribeVisibilityListener?.();
+    this.unsubscribeBgListeners = null;
+    this.unsubscribeVisibilityListener = null;
+  }
   private processedAgentStateChangeEventIds = new Set<string>();
 
   setupBackgroundListeners() {

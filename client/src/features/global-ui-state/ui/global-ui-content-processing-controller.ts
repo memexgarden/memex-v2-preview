@@ -43,10 +43,25 @@ export class GlobalUIContentProcessingController {
     return this.deps.getSignal();
   }
 
-  readonly contentProcessingSubscriptions = new Map<
+  private readonly contentProcessingSubscriptions = new Map<
     string,
     ContentProcessingSubscription
   >();
+
+  /** Stops the retries and the Realtime subscriptions on cleanup. */
+  cleanUp(): void {
+    for (const subscription of this.contentProcessingSubscriptions.values()) {
+      if (subscription.retryId) {
+        clearTimeout(subscription.retryId);
+      }
+      void this.deps.bgModules.pageInteractions.unsubscribeFromContentProcessingRealtime(
+        {
+          subscriptionId: subscription.subscriptionId,
+        },
+      );
+    }
+    this.contentProcessingSubscriptions.clear();
+  }
   private readonly refreshedAutoTaggingJobs = new Set<string>();
   private readonly refreshingAutoTaggingJobs = new Set<string>();
   private readonly reportedContentProcessingFailures = new Set<string>();

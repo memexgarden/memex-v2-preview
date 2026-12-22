@@ -71,8 +71,18 @@ function isMobileDashboardBackRequest(
 export class GlobalUIOverlayController {
   constructor(private readonly deps: OverlayDeps) {}
 
-  cleanUpEscapeListeners: (() => void) | null = null;
-  unsubscribeMobileDashboardBackListener: (() => void) | null = null;
+  private cleanUpEscapeListeners: (() => void) | null = null;
+  private unsubscribeMobileDashboardBackListener: (() => void) | null = null;
+
+  /** Closes the full-screen overlay and stops the listeners on cleanup. */
+  cleanUp(): void {
+    this.clearFullScreenOverlayCloseTimer();
+    this.deps.fullScreenOverlayStore.setState(null);
+    this.cleanUpEscapeListeners?.();
+    this.unsubscribeMobileDashboardBackListener?.();
+    this.cleanUpEscapeListeners = null;
+    this.unsubscribeMobileDashboardBackListener = null;
+  }
   private overlayRegistry: OverlayRegistration[] = [];
   /** What the mobile app was last told about open overlays. */
   private mobileOverlayBackStateSent = false;
@@ -90,7 +100,7 @@ export class GlobalUIOverlayController {
     );
   };
 
-  clearFullScreenOverlayCloseTimer(): void {
+  private clearFullScreenOverlayCloseTimer(): void {
     if (this.fullScreenOverlayCloseTimeout != null) {
       clearTimeout(this.fullScreenOverlayCloseTimeout);
       this.fullScreenOverlayCloseTimeout = null;

@@ -18,6 +18,13 @@ export class GlobalUITabGuardsController {
 
   private activeBlockingProcesses = 0;
 
+  /** Lets the tab unload again on cleanup. */
+  cleanUp(): void {
+    this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
+      this.handleBeforeUnload,
+    );
+  }
+
   handleBeforeUnload = (e: BeforeUnloadEvent) => {
     if (this.activeBlockingProcesses > 0) {
       e.preventDefault();

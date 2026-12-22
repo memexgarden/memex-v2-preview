@@ -50,12 +50,24 @@ export class GlobalUIBootController {
   private loadLibraryResourcesPromise: Promise<LibraryResourceSnapshot> | null =
     null;
   deferredBootBundleReleased = false;
-  deferredBootBundlePending = false;
-  deferredBootBundleCachedUserId: string | null = null;
-  deferredBootBundleOptions: { hasAuthSession?: boolean } | undefined;
-  deferredLibraryResourcesPending = false;
-  deferredBootReleasePromise: Promise<void> | null = null;
-  resolveDeferredBootRelease: (() => void) | null = null;
+  private deferredBootBundlePending = false;
+  private deferredBootBundleCachedUserId: string | null = null;
+  private deferredBootBundleOptions: { hasAuthSession?: boolean } | undefined;
+  private deferredLibraryResourcesPending = false;
+  private deferredBootReleasePromise: Promise<void> | null = null;
+  private resolveDeferredBootRelease: (() => void) | null = null;
+
+  /** Drops the deferred boot work and releases its waiters on cleanup. */
+  cleanUp(): void {
+    this.deferredBootBundlePending = false;
+    this.deferredLibraryResourcesPending = false;
+    this.deferredBootBundleCachedUserId = null;
+    this.deferredBootBundleOptions = undefined;
+    const resolveRelease = this.resolveDeferredBootRelease;
+    this.resolveDeferredBootRelease = null;
+    this.deferredBootReleasePromise = null;
+    resolveRelease?.();
+  }
 
   isDeferredBootBundleReleased(): boolean {
     return this.deferredBootBundleReleased;
