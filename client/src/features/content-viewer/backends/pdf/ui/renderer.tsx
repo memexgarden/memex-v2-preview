@@ -17,7 +17,6 @@ import {
   SpreadMode,
   type ThumbnailCapability,
   type TilingCapability,
-  type TrackedAnnotation,
   type UICapability,
   type ViewportCapability,
   type ZoomCapability,
@@ -33,8 +32,6 @@ import {
   type ImageContentEntity,
   type ImageSelectorEntity,
   type PdfDrawingStroke,
-  type SelectorEntity,
-  type TextChunkSelectorEntity,
   type TextSelectorEntity,
   toContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
@@ -53,7 +50,6 @@ import { type FC, type MutableRefObject, useEffect } from "react";
 import type { CaptureCapability } from "@embedpdf/plugin-capture";
 import type { ScrollState } from "@embedpdf/plugin-scroll";
 import { mapImageContentIdDeterministic } from "@app/common/features/page-interactions/id-policy";
-import type { HighlightElement } from "@/features/annotations/highlighter";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
@@ -63,13 +59,6 @@ import {
   getEmbedPdfViewportElement,
   type PdfSelectionClientRect,
 } from "../utils/embedpdf-client-rects";
-import {
-  applyEmbedPdfAnnotationAppearancePatch,
-  buildEmbedPdfAnnotationColorPatch,
-  buildEmbedPdfAnnotationSyncPatch,
-  type EmbedPdfHighlightAnnotationDraft,
-  mergeEmbedPdfAnnotationAppearancePatch,
-} from "../utils/embedpdf-annotation-appearance";
 import type {
   ActiveEmbedPdfTextSelection,
   CachedEmbedPdfTextSelection,
@@ -88,7 +77,6 @@ import {
   getPdfAnnotationSelectorIdForPersistence,
   getSelectedMemexPdfSelectorIds,
   getSelectedMemexPdfSelectorTargets,
-  getTextMarkupSelectorIdFromAnnotationId,
 } from "../utils/embedpdf-selector-ids";
 import {
   type EmbedPdfRectangleAnnotation,
@@ -103,12 +91,9 @@ import {
   getEmbedPdfCapability,
 } from "../utils/embedpdf-capabilities";
 import {
-  buildEmbedPdfAnnotationsFromMemexSelector,
-  buildEmbedPdfHighlightAnnotationsFromMemexSelector,
-  getPdfExternalId,
-  getPdfTextSelectorMarkupType,
-  nativeAnnotationToSelectors,
-} from "../embedpdf-annotations";
+  anchorAndScrollEmbedPdfToSelector,
+  findEmbedPdfAnnotationForSelector,
+} from "../utils/embedpdf-selector-scroll";
 import type { PdfToolbarControls } from "../../../types";
 import {
   applyEmbedPdfAnnotationColorDefaults,
@@ -127,9 +112,19 @@ import {
   updateSelectedEmbedPdfTextMarkupStyle,
 } from "../utils/embedpdf-annotation-updates";
 import {
+  applyEmbedPdfAnnotationAppearancePatch,
+  buildEmbedPdfAnnotationColorPatch,
+  mergeEmbedPdfAnnotationAppearancePatch,
+} from "../utils/embedpdf-annotation-appearance";
+import {
   getHighlightColorValue,
   getPdfAnnotationColorId,
 } from "../utils/pdf-highlight-colors";
+import {
+  getPdfExternalId,
+  getPdfTextSelectorMarkupType,
+  nativeAnnotationToSelectors,
+} from "../embedpdf-annotations";
 import {
   getEmbedPdfAnnotationTextFromActiveSelection,
   getEmbedPdfAnnotationTextFromDom,
@@ -147,23 +142,21 @@ import {
 } from "../unsaved-reference";
 import { getNativePdfTextSelectionFollowUp } from "../utils/embedpdf-text-selection-match";
 import {
-  registerViewerAnnotationIntegration,
-  unregisterViewerAnnotationIntegration,
-  type ViewerAnnotationIntegration,
-  type ViewerRenderSelectorResult,
-} from "../../../annotation-integration";
-import {
   PdfDocumentRendererLogic,
   type PdfRendererViewerActions,
   type PdfViewerEvent,
 } from "../renderer-logic";
-import { locateTextChunkInPdf } from "../text-chunk-location";
 import {
   closeEmbedPdfNativeMenuBarForDocument,
   hideEmbedPdfNativeMenuBar,
   liftEmbedPdfPageControls,
   shouldShowEmbedPdfNativeMenuBar,
 } from "../utils/embedpdf-viewer-chrome";
+import {
+  registerViewerAnnotationIntegration,
+  unregisterViewerAnnotationIntegration,
+} from "../../../annotation-integration";
+import { createEmbedPdfViewerAnnotationIntegration } from "../utils/embedpdf-selector-rendering";
 import { createPdfDocumentPagePart } from "../page-part";
 import {
   PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS,
@@ -271,28 +264,6 @@ type PdfSelectorColorMenuState = {
       selectionId: string;
     }
 );
-
-type EmbedPdfAnnotationCreator = {
-  forDocument(documentId: string): {
-    getAnnotationById(id: string): unknown;
-    createAnnotation(
-      pageIndex: number,
-      annotation: EmbedPdfHighlightAnnotationDraft,
-    ): void;
-    updateAnnotations(
-      annotations: Array<{
-        pageIndex: number;
-        id: string;
-        patch: Partial<PdfAnnotationObject>;
-      }>,
-    ): void;
-  };
-};
-
-type EmbedPdfAnnotationScroller = {
-  getAnnotations(): Array<TrackedAnnotation<PdfAnnotationObject>>;
-  selectAnnotation?: (pageIndex: number, annotationId: string) => void;
-};
 
 type PdfSelectorDeletionContext = {
   globalState: {
@@ -654,22 +625,6 @@ export async function deleteSelectedMemexPdfSelectors(params: {
   return true;
 }
 
-function findEmbedPdfAnnotationForSelector(params: {
-  annotation: EmbedPdfAnnotationScroller;
-  selectorId: string;
-}): TrackedAnnotation<PdfAnnotationObject> | null {
-  return (
-    params.annotation.getAnnotations().find((trackedAnnotation) => {
-      const annotationId = getPdfAnnotationSelectorId(trackedAnnotation.object);
-      return (
-        annotationId === params.selectorId ||
-        getTextMarkupSelectorIdFromAnnotationId(annotationId) ===
-          params.selectorId
-      );
-    }) ?? null
-  );
-}
-
 function executeEmbedPdfNativeAnnotationDelete(params: {
   registry: PluginRegistry | null;
   documentId: string;
@@ -725,48 +680,6 @@ function executeEmbedPdfNativeAnnotationDelete(params: {
   }
 
   commands.execute(deleteCommandId, params.documentId, "api");
-  return true;
-}
-
-export function scrollEmbedPdfToSelector(params: {
-  selector: SelectorEntity;
-  annotation: EmbedPdfAnnotationScroller;
-  scroll: Pick<ScrollCapability, "scrollToPage">;
-}): boolean {
-  const matchedAnnotation = findEmbedPdfAnnotationForSelector({
-    annotation: params.annotation,
-    selectorId: params.selector.id,
-  });
-
-  if (matchedAnnotation) {
-    params.annotation.selectAnnotation?.(
-      matchedAnnotation.object.pageIndex,
-      matchedAnnotation.object.id,
-    );
-    params.scroll.scrollToPage({
-      pageNumber: matchedAnnotation.object.pageIndex + 1,
-      pageCoordinates: matchedAnnotation.object.rect.origin,
-      behavior: "smooth",
-      alignY: 10,
-    });
-    return true;
-  }
-
-  const selectorAnnotations = buildEmbedPdfAnnotationsFromMemexSelector({
-    selector: params.selector,
-    colorValue: "transparent",
-  });
-  const firstAnnotation = selectorAnnotations[0];
-  if (!firstAnnotation) {
-    return false;
-  }
-
-  params.scroll.scrollToPage({
-    pageNumber: firstAnnotation.pageIndex + 1,
-    pageCoordinates: firstAnnotation.rect.origin,
-    behavior: "smooth",
-    alignY: 10,
-  });
   return true;
 }
 
@@ -2456,90 +2369,6 @@ function configureEmbedPdfNativeSelectionMenus(params: {
   });
 }
 
-export function pushEmbedPdfHighlightAnnotations(params: {
-  annotation: EmbedPdfAnnotationCreator;
-  documentId: string;
-  annotations: EmbedPdfHighlightAnnotationDraft[];
-  isAnnotationReady: boolean;
-  selectorId: string;
-}): boolean {
-  const annotationScope = params.annotation.forDocument(params.documentId);
-  if (params.annotations.length === 0 || !params.isAnnotationReady) {
-    return false;
-  }
-
-  const missingAnnotations: EmbedPdfHighlightAnnotationDraft[] = [];
-  const annotationUpdates: Array<{
-    pageIndex: number;
-    id: string;
-    patch: Partial<PdfAnnotationObject>;
-  }> = [];
-
-  for (const annotation of params.annotations) {
-    const trackedAnnotation = annotationScope.getAnnotationById(annotation.id);
-    if (isEmbedPdfTrackedAnnotationDeleted(trackedAnnotation)) {
-      missingAnnotations.push(annotation);
-      continue;
-    }
-    const existingAnnotation =
-      getEmbedPdfTrackedAnnotationObject(trackedAnnotation);
-
-    if (!existingAnnotation) {
-      missingAnnotations.push(annotation);
-      continue;
-    }
-
-    const patch = buildEmbedPdfAnnotationSyncPatch({
-      current: existingAnnotation,
-      target: annotation,
-    });
-    if (Object.keys(patch).length === 0) {
-      continue;
-    }
-
-    annotationUpdates.push({
-      pageIndex: annotation.pageIndex,
-      id: annotation.id,
-      patch,
-    });
-  }
-
-  for (const annotation of missingAnnotations) {
-    annotationScope.createAnnotation(annotation.pageIndex, annotation);
-  }
-  if (annotationUpdates.length > 0) {
-    annotationScope.updateAnnotations(annotationUpdates);
-  }
-
-  return params.annotations.every(
-    (annotation) => annotationScope.getAnnotationById(annotation.id) != null,
-  );
-}
-
-function createEmbedPdfNativeHighlightAnnotations(params: {
-  annotation: AnnotationCapability;
-  documentId: string;
-  annotations: ReturnType<
-    typeof buildEmbedPdfHighlightAnnotationsFromMemexSelector
-  >;
-}): boolean {
-  const annotationScope = params.annotation.forDocument(params.documentId);
-  if (params.annotations.length === 0) {
-    return false;
-  }
-
-  for (const annotation of params.annotations) {
-    if (annotationScope.getAnnotationById(annotation.id)) {
-      continue;
-    }
-    annotationScope.createAnnotation(annotation.pageIndex, annotation);
-  }
-
-  return params.annotations.every(
-    (annotation) => annotationScope.getAnnotationById(annotation.id) != null,
-  );
-}
-
 async function buildImageSelectorFromEmbedPdfRectangle(params: {
   annotation: PdfAnnotationObject;
   render: RenderCapability;
@@ -3273,125 +3102,6 @@ export function dismissPendingEmbedPdfImageSelections(params: {
   return true;
 }
 
-function createEmbedPdfHighlightSentinel(selectorId: string): HighlightElement {
-  const sentinel = document.createElement(
-    "memex-embedpdf-highlight",
-  ) as HighlightElement;
-  sentinel.dataset.contentId = selectorId;
-  return sentinel;
-}
-
-async function renderEmbedPdfSelector(params: {
-  registry: PluginRegistry | null;
-  selector: SelectorEntity;
-  colorValue: string;
-  isAnnotationReady: (documentId: string) => boolean;
-}): Promise<ViewerRenderSelectorResult> {
-  if (
-    params.selector.selector_type !== "text_selector" &&
-    params.selector.selector_type !== "image" &&
-    params.selector.selector_type !== "drawing"
-  ) {
-    return { status: "not-applicable" };
-  }
-
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    params.registry,
-    "annotation",
-  );
-  const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-    params.registry,
-    "document-manager",
-  );
-  const documentId = getEmbedPdfActiveDocumentId({
-    documentManager,
-  });
-  if (!annotation || !documentId) {
-    return { status: "pending" };
-  }
-
-  const annotations = buildEmbedPdfAnnotationsFromMemexSelector({
-    selector: params.selector,
-    colorValue: params.colorValue,
-  });
-
-  const didRender = pushEmbedPdfHighlightAnnotations({
-    annotation,
-    documentId,
-    annotations,
-    isAnnotationReady: params.isAnnotationReady(documentId),
-    selectorId: params.selector.id,
-  });
-
-  return didRender
-    ? {
-        status: "rendered",
-        highlights: [createEmbedPdfHighlightSentinel(params.selector.id)],
-      }
-    : { status: "pending" };
-}
-
-function createEmbedPdfViewerAnnotationIntegration(params: {
-  getRegistry: () => PluginRegistry | null;
-  isAnnotationReady: (documentId: string) => boolean;
-}): ViewerAnnotationIntegration {
-  return {
-    viewerKey: "embedpdf",
-    anchor: async () => {
-      throw new Error("EmbedPDF selector rendering is annotation-based");
-    },
-    describe: async () => [],
-    renderSelector: ({ selector }) => {
-      // A chat citation has no position in the PDF; the reader finds
-      // and highlights it when it is opened (scrollEmbedPdfToTextChunk).
-      // The page has no DOM text to anchor it in.
-      if (selector.selector_type === "text_chunk") {
-        return { status: "pending" };
-      }
-      if (
-        selector.selector_type !== "text_selector" &&
-        selector.selector_type !== "image" &&
-        selector.selector_type !== "drawing"
-      ) {
-        return { status: "not-applicable" };
-      }
-
-      return renderEmbedPdfSelector({
-        registry: params.getRegistry(),
-        selector,
-        colorValue: selector.colorValue,
-        isAnnotationReady: params.isAnnotationReady,
-      });
-    },
-  };
-}
-
-function getEmbedPdfTrackedAnnotationObject(
-  trackedAnnotation: unknown,
-): PdfAnnotationObject | null {
-  if (
-    trackedAnnotation != null &&
-    typeof trackedAnnotation === "object" &&
-    "object" in trackedAnnotation &&
-    trackedAnnotation.object != null
-  ) {
-    return trackedAnnotation.object as PdfAnnotationObject;
-  }
-
-  return null;
-}
-
-function isEmbedPdfTrackedAnnotationDeleted(
-  trackedAnnotation: unknown,
-): boolean {
-  return (
-    trackedAnnotation != null &&
-    typeof trackedAnnotation === "object" &&
-    "commitState" in trackedAnnotation &&
-    trackedAnnotation.commitState === "deleted"
-  );
-}
-
 export function markPdfImageSelectionSaved(
   selection: PdfImageSelectionTarget,
   selectorId: string,
@@ -3485,162 +3195,6 @@ function handlePdfKeyDown(
       message: "Failed to delete PDF highlight",
     });
   }
-}
-
-/**
- * Opens a chat citation (a text chunk): finds its passage in the PDF, shows
- * it as a highlight in the citation's colour and scrolls to it. A chunk has
- * no position in the PDF, only its text and pages.
- */
-async function scrollEmbedPdfToTextChunk(params: {
-  logic: PdfDocumentRendererLogic;
-  selector: TextChunkSelectorEntity;
-  documentId: string;
-  annotation: AnnotationCapability;
-  scroll: ScrollCapability;
-  documentManager: DocumentManagerCapability | null;
-}): Promise<void> {
-  const { context } = params.logic.inputs;
-  const engine = params.logic.registryRef.current?.getEngine();
-  const pdfDocument = params.documentManager?.getDocument(params.documentId);
-  if (!engine || !pdfDocument) {
-    return;
-  }
-  const pages = params.selector as {
-    pageStart?: unknown;
-    pageEnd?: unknown;
-  };
-  try {
-    const regions = await locateTextChunkInPdf({
-      engine,
-      document: pdfDocument,
-      quote: params.selector.quote,
-      pageStart:
-        typeof pages.pageStart === "number" ? pages.pageStart : undefined,
-      pageEnd: typeof pages.pageEnd === "number" ? pages.pageEnd : undefined,
-    });
-    if (!regions) {
-      context.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find this passage in the PDF",
-      });
-      return;
-    }
-    const passage: TextSelectorEntity = {
-      ...params.selector,
-      selector_type: "text_selector",
-      position: {
-        selectors: [
-          { type: "TextQuoteSelector", exact: params.selector.quote },
-          { type: "TextRegionSelector", regions },
-        ],
-      },
-    } as TextSelectorEntity;
-    pushEmbedPdfHighlightAnnotations({
-      annotation: params.annotation,
-      documentId: params.documentId,
-      annotations: buildEmbedPdfHighlightAnnotationsFromMemexSelector({
-        selector: passage,
-        colorValue: getHighlightColorValue({
-          color: params.selector.color,
-          context,
-        }),
-      }),
-      isAnnotationReady:
-        params.logic.annotationLoadedDocumentIdsRef.current.has(
-          params.documentId,
-        ),
-      selectorId: params.selector.id,
-    });
-    scrollEmbedPdfToSelector({
-      selector: passage,
-      annotation: params.annotation.forDocument(params.documentId),
-      scroll: params.scroll.forDocument(params.documentId),
-    });
-  } catch (error) {
-    context.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "pdf-viewer:scroll-to-text-chunk",
-        errorClass: "yellow",
-      },
-    });
-    context.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message: "Could not open this passage in the PDF",
-    });
-  }
-}
-
-async function anchorAndScrollEmbedPdfToSelector(
-  logic: PdfDocumentRendererLogic,
-  contentId: string,
-): Promise<void> {
-  const { context } = logic.inputs;
-  const { registryRef, annotationLoadedDocumentIdsRef } = logic;
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    registryRef.current,
-    "annotation",
-  );
-  const scroll = getEmbedPdfCapability<ScrollCapability>(
-    registryRef.current,
-    "scroll",
-  );
-  const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-    registryRef.current,
-    "document-manager",
-  );
-  const documentId = getEmbedPdfActiveDocumentId({
-    documentManager,
-  });
-  if (!annotation || !scroll || !documentId) {
-    return;
-  }
-
-  const selector = context.globalLogic.state.contentEntities[contentId];
-  if (selector?.type !== "selector") {
-    return;
-  }
-
-  if (selector.selector_type === "text_chunk") {
-    await scrollEmbedPdfToTextChunk({
-      logic,
-      selector,
-      documentId,
-      annotation,
-      scroll,
-      documentManager,
-    });
-    return;
-  }
-
-  const annotationScope = annotation.forDocument(documentId);
-  if (
-    !findEmbedPdfAnnotationForSelector({
-      annotation: annotationScope,
-      selectorId: selector.id,
-    })
-  ) {
-    await renderEmbedPdfSelector({
-      registry: registryRef.current,
-      selector,
-      colorValue: getHighlightColorValue({
-        color: "color" in selector ? selector.color : undefined,
-        context,
-      }),
-      isAnnotationReady: (activeDocumentId) =>
-        annotationLoadedDocumentIdsRef.current.has(activeDocumentId),
-    });
-  }
-
-  scrollEmbedPdfToSelector({
-    selector,
-    annotation: annotationScope,
-    scroll: scroll.forDocument(documentId),
-  });
 }
 
 function handlePdfViewerEvent(
@@ -3976,7 +3530,12 @@ function handleEmbedPdfReady(
         : null;
     },
     anchorAndScrollToSelector: (contentId) =>
-      anchorAndScrollEmbedPdfToSelector(rendererLogic, contentId),
+      anchorAndScrollEmbedPdfToSelector({
+        context: rendererLogic.inputs.context,
+        registryRef,
+        annotationLoadedDocumentIdsRef,
+        contentId,
+      }),
   });
   rendererLogic.setEmbedPdfDocumentPagePart(embedPdfDocumentPagePart);
   removeEmbedPdfUiCommands(registry, PDF_HIDDEN_ANNOTATION_UI_COMMAND_IDS);

@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import {
-  pushEmbedPdfHighlightAnnotations,
-  scrollEmbedPdfToSelector,
-} from "../ui/renderer";
+import { pushEmbedPdfHighlightAnnotations } from "./embedpdf-selector-rendering";
+import { scrollEmbedPdfToSelector } from "./embedpdf-selector-scroll";
 import { buildEmbedPdfAnnotationsFromMemexSelector } from "../embedpdf-annotations";
 import {
   createAnnotationScope,
@@ -26,7 +24,6 @@ function push(params: {
       colorValue: params.colorValue,
     }),
     isAnnotationReady: params.isAnnotationReady ?? true,
-    selectorId: SELECTOR_ID,
   });
 }
 
