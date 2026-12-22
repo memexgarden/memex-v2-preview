@@ -1,4 +1,4 @@
-import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/logic-plugin/registry";
+import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/types";
 import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
   resolveCurrentContentEntity,
