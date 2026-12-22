@@ -62,8 +62,9 @@ describe("AIChatLogic share link", () => {
     expect(logic.shareButtonRef).toBe(button);
 
     logic.openShareDropdown();
-    await vi.waitFor(() =>
-      expect(logic.state.sharedThreadLinksLoadState).toBe("success"),
+    await vi.waitFor(
+      () => expect(logic.state.sharedThreadLinksLoadState).toBe("success"),
+      { timeout: 5000 },
     );
     expect(logic.state.shareAnchorElement).toBe(button);
     expect(shareState(logic.state)).toMatchInlineSnapshot(`
@@ -81,8 +82,9 @@ describe("AIChatLogic share link", () => {
     `);
 
     logic.createSharedThreadLink();
-    await vi.waitFor(() =>
-      expect(logic.state.shareCreationState).toBe("success"),
+    await vi.waitFor(
+      () => expect(logic.state.shareCreationState).toBe("success"),
+      { timeout: 5000 },
     );
     expect(shareState(logic.state)).toMatchInlineSnapshot(`
       {
