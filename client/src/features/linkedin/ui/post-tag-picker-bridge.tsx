@@ -1,6 +1,6 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { OverlayDialog } from "@/features/core/ui/components/overlay-dialog";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { TagPicker } from "@/features/tag-picker/ui";
 import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";

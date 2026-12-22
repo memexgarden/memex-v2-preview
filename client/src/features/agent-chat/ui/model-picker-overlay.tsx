@@ -1,6 +1,6 @@
 import { shouldIncludeBottomSystemSafeArea } from "@/features/ui-environment/device-info";
 import { OverlayDialog } from "@/features/core/ui/components/overlay-dialog";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Alert } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";

@@ -9,7 +9,7 @@ import {
   getDefaultExpandedOptionId,
 } from "./resume-overlay-layout";
 import type { FC, ReactNode } from "react";
-import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
+import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { DraggableOverlayLogic } from "./draggable-overlay-logic";
 import { OnboardingOverlayCardLogic } from "./onboarding-overlay-card-logic";

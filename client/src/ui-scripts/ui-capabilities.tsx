@@ -59,7 +59,7 @@ import type { ResultTemplateEditor as ResultTemplateEditorComponent } from "@/fe
 import type { Sidebar } from "@/features/in-page-ui/ui/sidebar";
 import type { HighlightingTooltip as HighlightingTooltipComponent } from "@/features/in-page-ui/ui/highlighting-tooltip";
 import type { YouTubeInjection as YouTubeInjectionComponent } from "@/features/in-page-ui/ui/youtube-injections";
-import type { FullScreenOverlayRegistry } from "@/features/global-ui-state/ui/full-screen-overlay";
+import type { FullScreenOverlayRegistry } from "@/features/core/ui/full-screen-overlay-context";
 import type { AgentChatViewProps } from "@/features/agent-chat/ui/agent-chat-view-props";
 import type {
   hasConnectedAIProvider,

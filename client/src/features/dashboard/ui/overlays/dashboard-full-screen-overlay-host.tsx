@@ -1,5 +1,5 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-screen-overlay/frame";
 import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state";
 import { useUIContext } from "@/ui-scripts/context-provider";

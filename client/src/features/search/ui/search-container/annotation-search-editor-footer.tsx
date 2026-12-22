@@ -4,7 +4,7 @@ import { ComposerActionGroup } from "@/features/core/ui/coss/composer";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { CheckIcon, XIcon } from "@/features/icons";
-import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
+import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { AnnotationVoiceInput } from "@/features/voice-input/ui/annotation-voice-input";
 import type { RefObject } from "react";
 

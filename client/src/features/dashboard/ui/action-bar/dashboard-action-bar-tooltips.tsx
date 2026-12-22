@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { KeyDisplay } from "@/features/keyboard-shortcuts/ui/key-display";
+import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type {
   SETTINGS_CONFIG,

@@ -6,7 +6,7 @@ import {
   DialogDescription,
   DialogPanel,
 } from "@/features/core/ui/coss/dialog";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import {
   Menu,
   MenuPopup,

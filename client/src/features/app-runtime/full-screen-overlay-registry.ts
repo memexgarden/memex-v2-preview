@@ -1,4 +1,4 @@
-import type { FullScreenOverlayRegistry } from "@/features/global-ui-state/ui/full-screen-overlay";
+import type { FullScreenOverlayRegistry } from "@/features/core/ui/full-screen-overlay-context";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import { getSelfHostedPublicOrigin } from "@/features/self-hosting/self-hosted-public-origin";
 

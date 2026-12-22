@@ -4,7 +4,7 @@ import {
   createMobileHotkeyDiagnosticRuntimeId,
   postMobileHotkeyDiagnostic,
 } from "@/features/mobile-browser/ui/hotkey-diagnostics";
-import { isInsideEditor } from "../utils/editor-detection";
+import { isInsideEditor } from "@/utils/editor-detection";
 import { convertNormalizedToSorensen } from "../utils/sorensen-conversion";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type {
