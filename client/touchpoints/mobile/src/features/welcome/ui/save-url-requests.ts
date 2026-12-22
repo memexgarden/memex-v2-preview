@@ -26,7 +26,10 @@ import {
   setSaveUrlSentPillState,
 } from "./welcome-screen-state-updates";
 import { resetChildContentScriptInjectionState } from "./child-content-script-injection";
-import { ensureDashboardInMainWebView } from "./main-web-view-navigation";
+import {
+  clearMainWebViewReadyFallbackTimeout,
+  ensureDashboardInMainWebView,
+} from "./main-web-view-navigation";
 import { closeChildWebView } from "./child-web-view-page";
 
 /** Save URL requests: their timeouts, failures, sent pill and sessions. */
@@ -288,3 +291,24 @@ export async function refreshNativeSaveSession(
   deps.base.globalLogic.plugins.auth.setNativeAuthSession(refreshed);
   return refreshed;
 }
+/** Clears the timers and open requests that must not outlive the Logic. */
+export const cleanupTransientRequests = (deps: SaveUrlRequestDeps) => {
+  clearMainWebViewReadyFallbackTimeout(deps);
+  for (const timeoutId of Object.values(deps.save.saveUrlRequestTimeouts)) {
+    clearTimeout(timeoutId);
+  }
+  deps.save.saveUrlRequestTimeouts = {};
+  if (deps.save.saveUrlSentPillTimeout) {
+    clearTimeout(deps.save.saveUrlSentPillTimeout);
+    deps.save.saveUrlSentPillTimeout = null;
+  }
+  if (deps.save.nativeShareSaveReturnTimeout) {
+    clearTimeout(deps.save.nativeShareSaveReturnTimeout);
+    deps.save.nativeShareSaveReturnTimeout = null;
+  }
+  for (const request of Object.values(deps.save.featurebaseJwtRequests)) {
+    clearTimeout(request.timeoutId);
+    request.resolve(undefined);
+  }
+  deps.save.featurebaseJwtRequests = {};
+};

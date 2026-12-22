@@ -4,12 +4,14 @@ import {
   MobileBrowserWebViewSurface,
   SaveUrlRequestState,
   ChildContentScriptInjectionAttempt,
+  FeaturebaseJwtRequestState,
 } from "../utils/screen-helpers";
 import type {
   ForwardedImageShare,
   MobileSidebarRelayMessage,
   PendingChildWebViewOpen,
   WelcomeScreenOperationBase,
+  WelcomeScreenReactionSnapshot,
 } from "./welcome-screen-state";
 import { type MobileSidebarCommandMessage } from "@app/common/features/mobile-browser/page-bridge-protocol";
 import { LatestRequest } from "@app/common/features/cancellation/latest-request";
@@ -76,6 +78,7 @@ export interface WelcomeScreenSessions {
     saveUrlSentPillTimeout: ReturnType<typeof setTimeout> | null;
     nativeShareSaveStartedAt: number;
     nativeShareSaveCompletedForCurrentChild: boolean;
+    featurebaseJwtRequests: Record<string, FeaturebaseJwtRequestState>;
   };
   /** The sidebar view: its page, readiness and held messages. */
   sidebar: {
@@ -97,6 +100,21 @@ export interface WelcomeScreenSessions {
     shareAccountGeneration: number;
     forwardedImageShare: ForwardedImageShare | null;
     cancelledImageShareIds: Set<string>;
+    lastHandledShareSignature: string | null;
+    inFlightFileShare: {
+      signature: string;
+      signal: AbortSignal;
+    } | null;
+    nativeShareIntentHandledForWebViewUrl: string | null | undefined;
+    shareIntentRequest: LatestRequest;
+    lastHandledRouteParamUrl: string | null;
+    shareAccountId: string | null;
+  };
+  /** The state reactions: the last snapshot and the scheduled run. */
+  reactions: {
+    reactionSnapshot: WelcomeScreenReactionSnapshot | null;
+    isStateReactionScheduled: boolean;
+    didNotifyInitialPresentationReady: boolean;
   };
   /** The sign-in view and the auth prompt. */
   auth: {
@@ -176,6 +194,7 @@ export const createWelcomeScreenSessions = (
     saveUrlSentPillTimeout: null,
     nativeShareSaveStartedAt: 0,
     nativeShareSaveCompletedForCurrentChild: false,
+    featurebaseJwtRequests: {},
   },
   sidebar: {
     sidebarVisibilityRequest: new LatestRequest(signal),
@@ -192,6 +211,17 @@ export const createWelcomeScreenSessions = (
     shareAccountGeneration: 0,
     forwardedImageShare: null,
     cancelledImageShareIds: new Set<string>(),
+    lastHandledShareSignature: null,
+    inFlightFileShare: null,
+    nativeShareIntentHandledForWebViewUrl: undefined,
+    shareIntentRequest: new LatestRequest(signal),
+    lastHandledRouteParamUrl: null,
+    shareAccountId: null,
+  },
+  reactions: {
+    reactionSnapshot: null,
+    isStateReactionScheduled: false,
+    didNotifyInitialPresentationReady: false,
   },
   auth: {
     authWebViewNavigationUrl: null,
