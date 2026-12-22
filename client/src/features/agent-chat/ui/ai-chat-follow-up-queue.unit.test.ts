@@ -1,0 +1,244 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { JSONContent } from "@tiptap/core";
+import type { MemexEditorRef } from "@/features/editor/types";
+import {
+  CAPTURED_MESSAGE_ID_A,
+  STEVE_JOBS_PARTIAL_BULLET,
+  makeExecutionEvent,
+} from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
+import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
+
+const doc = (text: string): JSONContent => ({
+  type: "doc",
+  content: text
+    ? [{ type: "paragraph", content: [{ type: "text", text }] }]
+    : [],
+});
+
+function createFakeEditor(initial: JSONContent) {
+  let content = initial;
+  const focusCalls: boolean[] = [];
+  const editor = {
+    getEditorJSONState: () => content,
+    setContent: (next: JSONContent) => {
+      content = next;
+    },
+    focusEndWithoutHostScroll: (value: boolean) => {
+      focusCalls.push(value);
+    },
+  };
+  return {
+    // The Logic calls only these editor methods for the follow-up draft.
+    ref: editor as unknown as MemexEditorRef,
+    type: (text: string) => {
+      content = doc(text);
+    },
+    text: () =>
+      (content.content ?? [])
+        .flatMap((node) => node.content ?? [])
+        .map((node) => node.text ?? "")
+        .join(""),
+    focusCalls,
+  };
+}
+
+async function setupStreaming(options?: {
+  steerExecution?: (executionId: string, prompt: string) => Promise<void>;
+}) {
+  const test = await setupChatStreamLifecycleTest(options);
+  onTestFinished(test.dispose);
+  const { logic, globalLogic } = test;
+  void test.sendSteveJobsPrompt(1);
+  const stream = await test.streams.next();
+  stream.push(
+    makeExecutionEvent(stream.executionId, 1, {
+      type: "message_delta",
+      messageId: CAPTURED_MESSAGE_ID_A,
+      text: STEVE_JOBS_PARTIAL_BULLET,
+    }),
+  );
+  await test.waitForPartialMarkdown();
+  const draft = logic.state.messages.at(-1);
+  if (!draft) throw new Error("Expected a follow-up draft");
+  const editor = createFakeEditor(doc(""));
+  globalLogic.registerEditor(
+    logic.getEditorCacheId(draft.id.toString()),
+    editor.ref,
+  );
+  const queue = () =>
+    logic.state.queuedFollowUpMessages.map((message) => message.preview);
+  return { ...test, stream, draftId: draft.id, editor, queue };
+}
+
+describe("AIChatLogic follow-up queue", () => {
+  it("queues the draft while a reply streams and clears the composer", async () => {
+    const { logic, draftId, editor, queue } = await setupStreaming();
+
+    editor.type("  First   follow-up ");
+    const queuedId = logic.enqueueFollowUpMessage(draftId);
+
+    expect(queuedId).toEqual(expect.any(String));
+    expect(queue()).toEqual(["First follow-up"]);
+    expect(logic.state.queuedFollowUpMessages[0].prompt).toBe(
+      "First   follow-up",
+    );
+    expect(editor.text()).toBe("");
+    expect(logic.enqueueFollowUpMessage(draftId)).toBeNull();
+  });
+
+  it("does not queue when no reply streams", async () => {
+    const test = await setupChatStreamLifecycleTest();
+    onTestFinished(test.dispose);
+    const draft = test.logic.state.messages.at(-1);
+    if (!draft) throw new Error("Expected a draft");
+
+    expect(test.logic.enqueueFollowUpMessage(draft.id)).toBeNull();
+    expect(test.logic.state.queuedFollowUpMessages).toEqual([]);
+  });
+
+  it("reorders, drops and removes queued messages", async () => {
+    const { logic, draftId, editor, queue } = await setupStreaming();
+    const ids: string[] = [];
+    for (const text of ["one", "two", "three"]) {
+      editor.type(text);
+      ids.push(logic.enqueueFollowUpMessage(draftId) ?? "");
+    }
+
+    logic.reorderQueuedFollowUpMessage(ids[2], ids[0]);
+    expect(queue()).toEqual(["three", "one", "two"]);
+
+    const preventDefault = vi.fn();
+    logic.dropQueuedFollowUp(
+      { preventDefault, dataTransfer: { getData: () => ids[1] } },
+      ids[2],
+    );
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(queue()).toEqual(["two", "three", "one"]);
+
+    logic.toggleShowAllQueuedFollowUps();
+    expect(logic.state.showAllQueuedFollowUps).toBe(true);
+    logic.removeQueuedFollowUpMessage(ids[0]);
+    expect(queue()).toEqual(["two", "three"]);
+    logic.removeQueuedFollowUpMessage(ids[2]);
+    logic.removeQueuedFollowUpMessage(ids[1]);
+    expect(queue()).toEqual([]);
+    expect(logic.state.showAllQueuedFollowUps).toBe(false);
+  });
+
+  it("edits a queued message in the composer and puts the draft back", async () => {
+    const { logic, draftId, editor, queue } = await setupStreaming();
+    editor.type("queued text");
+    const queuedId = logic.enqueueFollowUpMessage(draftId) ?? "";
+    editor.type("thread draft");
+
+    logic.beginQueuedFollowUpEdit(queuedId);
+    expect(logic.state.editingQueuedFollowUpId).toBe(queuedId);
+    expect(editor.text()).toBe("queued text");
+
+    editor.type("changed text");
+    logic.saveQueuedFollowUpEdit();
+    expect(queue()).toEqual(["changed text"]);
+    expect(logic.state.editingQueuedFollowUpId).toBeNull();
+    expect(editor.text()).toBe("thread draft");
+
+    expect(logic.editLatestQueuedFollowUp()).toBe(true);
+    expect(logic.state.showAllQueuedFollowUps).toBe(true);
+    expect(editor.text()).toBe("changed text");
+    expect(logic.editLatestQueuedFollowUp()).toBe(false);
+    editor.type("not saved");
+    logic.cancelQueuedFollowUpEdit();
+    expect(queue()).toEqual(["changed text"]);
+    expect(editor.text()).toBe("thread draft");
+    expect(editor.focusCalls.length).toBeGreaterThan(0);
+  });
+
+  it("steers a queued message into the running reply", async () => {
+    const steered: Array<{ executionId: string; prompt: string }> = [];
+    const { logic, draftId, editor, queue, stream } = await setupStreaming({
+      steerExecution: async (executionId, prompt) => {
+        steered.push({ executionId, prompt });
+      },
+    });
+    editor.type("steer this");
+    logic.enqueueFollowUpMessage(draftId);
+
+    await logic.steerNextQueuedFollowUpMessage();
+
+    expect(steered).toEqual([
+      { executionId: stream.executionId, prompt: "steer this" },
+    ]);
+    expect(queue()).toEqual([]);
+    expect(logic.state.steeringQueuedFollowUpId).toBeNull();
+  });
+
+  it("keeps the message queued and reports a failed steer", async () => {
+    const { logic, draftId, editor, queue, capturedErrors, uiErrors } =
+      await setupStreaming({
+        steerExecution: async () => {
+          throw new Error("Steering is closed");
+        },
+      });
+    editor.type("steer this");
+
+    logic.sendFollowUpWhileRunning(draftId, false);
+    await vi.waitFor(() => expect(uiErrors).toHaveLength(1));
+
+    expect(queue()).toEqual(["steer this"]);
+    expect(uiErrors).toMatchInlineSnapshot(`
+      [
+        "Failed to steer AI chat follow-up: Steering is closed",
+      ]
+    `);
+    expect(
+      capturedErrors.map((event) =>
+        event.type === "captureError" ? event.options?.context : event.type,
+      ),
+    ).toMatchInlineSnapshot(`
+      [
+        "AI chat follow-up steering failed",
+      ]
+    `);
+  });
+
+  it("queues with the alternate send", async () => {
+    const { logic, draftId, editor, queue } = await setupStreaming({
+      steerExecution: async () => {
+        throw new Error("Not expected");
+      },
+    });
+    editor.type("queue this");
+
+    logic.sendFollowUpWhileRunning(draftId, true);
+
+    expect(queue()).toEqual(["queue this"]);
+  });
+
+  it("takes the next queued message out of the queue to send it when the reply ends", async () => {
+    const { logic, draftId, editor, queue, stream } = await setupStreaming();
+    editor.type("next question");
+    logic.enqueueFollowUpMessage(draftId);
+
+    stream.complete();
+
+    await vi.waitFor(() => expect(queue()).toEqual([]));
+    expect({
+      isStreaming: logic.state.isStreaming,
+      streamingStage: logic.state.streamingStage,
+      authGateState: logic.state.authGateState,
+      messageIds: logic.state.messages.map((message) => message.id),
+    }).toMatchInlineSnapshot(`
+      {
+        "authGateState": "allowed",
+        "isStreaming": false,
+        "messageIds": [
+          1,
+          2,
+          3,
+          4,
+        ],
+        "streamingStage": null,
+      }
+    `);
+  });
+});

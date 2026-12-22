@@ -167,6 +167,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   saveOpenRouterApiKey?: (key: string) => Promise<UserSettings>;
   removeOpenRouterApiKey?: () => Promise<UserSettings>;
   onRefreshSettings?: () => void;
+  steerExecution?: (executionId: string, prompt: string) => Promise<void>;
 }) {
   const scenario = buildSteveJobsDConferenceLocalhostCopyScenario();
   const defaultPreparationOutput: ProviderOwnedChatSourcePreparationOutput = {
@@ -355,7 +356,9 @@ export async function setupChatStreamLifecycleTest(options?: {
             throw options.cancelExecutionError;
           }
         },
-        steerExecution: async () => undefined,
+        steerExecution: async (executionId: string, prompt: string) => {
+          await options?.steerExecution?.(executionId, prompt);
+        },
         decideApproval: async () => undefined,
       },
     },
