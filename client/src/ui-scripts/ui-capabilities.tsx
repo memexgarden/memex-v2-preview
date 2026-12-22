@@ -105,42 +105,15 @@ import type {
 } from "@/features/kindle-import/ui/start-login-flow";
 import type { formatSyncTooltip } from "@/features/kindle-import/ui/sync-tooltip";
 import type { isKindleImportAuthIntent } from "@/features/kindle-import/auth-intent";
-import type {
-  formatSkippedKindleImportBooksMessage,
-  PreparedKindleDashboardImport,
-  savePreparedKindleDashboardImport,
-  StoredKindleClippingsImportStateForDashboard,
-  updateKindleImportContentEntitySaveState,
-} from "@/features/kindle-import/dashboard-import";
+import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
+import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
 import type {
   hslToRgb,
   parseRgb,
   rgbToHsl,
 } from "@/features/annotations/utils/color-utils";
-import type {
-  createKindleClippingBookEnricher,
-  createKindleClippingsToolLandingLogicDependencies,
-  getBookMetadataForStorage,
-  KindleClippingsToolLandingLogic,
-} from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing-logic";
 import type { KindleResultsViewer } from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing";
 import type { KindleResultsSkeleton } from "@/features/kindle-clippings/ui/kindle-results-toolbar";
-/** The Kindle clippings tool logic, which only the import overlay uses. */
-export type KindleClippingsToolModule = {
-  createLandingLogicDependencies: typeof createKindleClippingsToolLandingLogicDependencies;
-  LandingLogic: typeof KindleClippingsToolLandingLogic;
-  createBookEnricher: typeof createKindleClippingBookEnricher;
-  getBookMetadataForStorage: typeof getBookMetadataForStorage;
-};
-/** The Kindle dashboard import, which loads when an import starts. */
-export type KindleDashboardImportModule = {
-  prepareDashboardImport: (
-    state: StoredKindleClippingsImportStateForDashboard,
-  ) => Promise<PreparedKindleDashboardImport>;
-  formatSkippedBooksMessage: typeof formatSkippedKindleImportBooksMessage;
-  savePreparedDashboardImport: typeof savePreparedKindleDashboardImport;
-  updateDashboardImportContentEntitySaveState: typeof updateKindleImportContentEntitySaveState;
-};
 /** The account menu a layout shows: the desktop popup or the phone sheet. */
 export type AccountMenuVariant = "popup" | "sheet";
 export type ExtUICapabilities = {

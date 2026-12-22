@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { KindleClippingsToolModule } from "@/ui-scripts/ui-capabilities";
+import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
 
 interface KindleClippingsToolLoaderLogicState {
   tool: KindleClippingsToolModule | null;

@@ -7,9 +7,9 @@ import {
 } from "@/ui-scripts/app-ui-capabilities";
 import type {
   AccountMenuVariant,
-  KindleDashboardImportModule,
   useUICapabilities,
 } from "@/ui-scripts/ui-capabilities";
+import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
 import type { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
 import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
 import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
