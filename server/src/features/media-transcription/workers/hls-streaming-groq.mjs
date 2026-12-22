@@ -468,7 +468,7 @@ function transcribeHlsStreamWithGroqEffect({
   );
 }
 
-// Promise boundary for the legacy Promise-based caller in server.mjs.
+// Promise boundary for the legacy Promise-based caller in the worker.
 export function transcribeHlsStreamWithGroq(params) {
   return Effect.runPromise(transcribeHlsStreamWithGroqEffect(params));
 }

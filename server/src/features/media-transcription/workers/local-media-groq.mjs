@@ -421,7 +421,7 @@ function transcribeLocalMediaWithGroqEffect({
   );
 }
 
-// Promise boundary for the legacy Promise-based caller in server.mjs.
+// Promise boundary for the legacy Promise-based caller in the worker.
 export function transcribeLocalMediaWithGroq(params) {
   return Effect.runPromise(transcribeLocalMediaWithGroqEffect(params));
 }

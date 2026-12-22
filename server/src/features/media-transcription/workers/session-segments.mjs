@@ -28,24 +28,6 @@ export function usesFragmentedMp4Segments(profile) {
   return profile?.contentType === "audio/mp4";
 }
 
-function shouldForceTranscodeForMediaMimeType(mediaMimeType) {
-  const normalized = String(mediaMimeType ?? "")
-    .split(";")[0]
-    ?.trim()
-    .toLowerCase();
-  if (!normalized) {
-    return false;
-  }
-
-  return ![
-    "audio/aac",
-    "audio/mp4",
-    "audio/x-m4a",
-    "video/mp4",
-    "video/quicktime",
-  ].includes(normalized);
-}
-
 function getSegmentTemplate(session) {
   return join(session.segmentsDir, `segment-%06d.${session.profile.extension}`);
 }

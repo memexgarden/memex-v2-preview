@@ -42,15 +42,6 @@ export function chooseTargetChunkDurationMs(params) {
   );
 }
 
-export function shouldAttemptSinglePassHlsTranscription(params) {
-  return (
-    params.forceChunking !== true &&
-    params.mediaDurationMs <= params.longFormDurationThresholdMs &&
-    params.estimatedFullAudioBytes != null &&
-    params.estimatedFullAudioBytes <= params.effectiveUploadBudgetBytes
-  );
-}
-
 export function shouldRunHlsSilenceAnalysis(mediaDurationMs) {
   return mediaDurationMs <= HLS_ENABLE_SILENCE_ANALYSIS_MAX_DURATION_MS;
 }
