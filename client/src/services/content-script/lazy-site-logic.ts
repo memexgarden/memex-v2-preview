@@ -50,6 +50,7 @@ export function setupContentScriptServicesWithLazySiteLogic(
       const { ArxivContentScriptLogic } =
         await import("@/features/arxiv/content-script");
       services.arxiv ??= new ArxivContentScriptLogic(siteDeps);
+      return services.arxiv;
     } else if (isLinkedInHost(location)) {
       const { LinkedInContentScriptLogic } =
         await import("@/features/linkedin/content-script");

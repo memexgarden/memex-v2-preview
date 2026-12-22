@@ -1,5 +1,6 @@
 import type { ContentScriptServicesDeps } from "@/services/content-script/types";
 import { getMemexUrl } from "@/utils/memex-url-utils";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { buildSharedExternalUrlPath } from "@app/common/features/sharing/shared-link-url";
 import { isArxivHost } from "./host";
 
@@ -16,9 +17,12 @@ const SAVE_FAILED_BUTTON_LABEL = "Save failed. Try again";
 const VIEWER_BUTTON_LABEL = "View in Memex";
 const LIST_VIEWER_LINK_LABEL = "memex";
 
-export class ArxivContentScriptLogic {
-  constructor(public deps: ContentScriptServicesDeps) {
-    this.setup();
+export class ArxivContentScriptLogic extends Logic<
+  ContentScriptServicesDeps,
+  Record<string, never>
+> {
+  constructor(deps: ContentScriptServicesDeps) {
+    super({ deps, initialState: {} });
   }
 
   injectButtons(): void {
@@ -130,7 +134,7 @@ export class ArxivContentScriptLogic {
     }
   }
 
-  private setup(): void {
+  protected override async onInitialize(): Promise<void> {
     if (!this.shouldRun()) {
       return;
     }
@@ -139,7 +143,7 @@ export class ArxivContentScriptLogic {
       this.deps.document.addEventListener(
         "DOMContentLoaded",
         () => this.injectButtons(),
-        { once: true },
+        { once: true, signal: this.signal },
       );
       return;
     }
@@ -219,9 +223,11 @@ export class ArxivContentScriptLogic {
       });
     } catch (error) {
       button.textContent = SAVE_FAILED_BUTTON_LABEL;
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still logged.
       this.deps
         .getServices()
         .logger.error("Memex: Failed to save arXiv PDF", { error });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
