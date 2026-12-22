@@ -431,16 +431,18 @@ it("adds the time of the active video for a shortcut", async () => {
   await settle();
   const root = post(11);
   await settle();
+  const frame = { left: 0, top: 0, right: 300, bottom: 300 };
+  const place = (element: HTMLVideoElement) => {
+    element.getBoundingClientRect = () =>
+      ({ ...frame, width: 300, height: 300 }) as DOMRect;
+  };
+  // The video of a post without the button does not use another post.
+  const other = show("<article><video></video></article>");
+  place(other.querySelector("video")!);
+  events.emit(shortcut);
+  other.remove();
   const video = root.querySelector("video")!;
-  video.getBoundingClientRect = () =>
-    ({
-      left: 0,
-      top: 0,
-      right: 300,
-      bottom: 300,
-      width: 300,
-      height: 300,
-    }) as DOMRect;
+  place(video);
   setTime(video, 5);
   events.emit(shortcut);
   await settle();
@@ -449,11 +451,13 @@ it("adds the time of the active video for a shortcut", async () => {
     "videoTimestampReferenceRequested",
     "showError",
     "videoTimestampReferenceRequested",
+    "showError",
+    "videoTimestampReferenceRequested",
     "entityCreated",
     "sidebarOpen",
   ]);
   expect(emitted[1].message).toBe("Could not find an X video on this page.");
-  expect(emitted[4].selectorReferenceRouting).toBe("last-active-editor");
+  expect(emitted[6].selectorReferenceRouting).toBe("last-active-editor");
   expect(cached[1]).toMatchObject({ start_time: 5, color: 1 });
 });
 
