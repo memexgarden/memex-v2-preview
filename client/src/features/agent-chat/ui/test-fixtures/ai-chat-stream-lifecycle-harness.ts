@@ -76,6 +76,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   streamShape?: StreamResponseShape;
   streamReturnError?: Error;
   cancelExecutionError?: Error;
+  cancelExecution?: (executionId: string) => Promise<void>;
   persistedThreadEntities?: ContentEntity[];
   listConnections?: () => Promise<AiRuntimeConnection[]>;
   listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
@@ -83,10 +84,13 @@ export async function setupChatStreamLifecycleTest(options?: {
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
   /** The settings save throws this error while it is set. */
   settingsUpdate?: { error: Error | null };
+  /** Each settings save waits for this before it saves or fails. */
+  beforeSettingsUpdate?: () => Promise<void>;
   saveOpenRouterApiKey?: (key: string) => Promise<UserSettings>;
   removeOpenRouterApiKey?: () => Promise<UserSettings>;
   onRefreshSettings?: () => void;
   steerExecution?: (executionId: string, prompt: string) => Promise<void>;
+  trackSummarizeStart?: (input: { url: string }) => Promise<void>;
   getThread?: (threadId: string) => Promise<ContentEntity[] | null>;
   deleteThread?: (threadId: string) => Promise<void>;
   decideApproval?: (
@@ -162,6 +166,7 @@ export async function setupChatStreamLifecycleTest(options?: {
           return storedSettings;
         },
         updateSettings: async (next: UserSettings) => {
+          await options?.beforeSettingsUpdate?.();
           if (options?.settingsUpdate?.error)
             throw options.settingsUpdate.error;
           storedSettings = next;
@@ -206,7 +211,11 @@ export async function setupChatStreamLifecycleTest(options?: {
     },
     onboarding: {
       events: new EventEmitter<unknown>(),
-      remoteInterface: { trackSummarizeStart: async () => undefined },
+      remoteInterface: {
+        trackSummarizeStart: async (input: { url: string }) => {
+          await options?.trackSummarizeStart?.(input);
+        },
+      },
     },
     mediaTranscription: {
       events: new EventEmitter<unknown>(),
@@ -309,6 +318,7 @@ export async function setupChatStreamLifecycleTest(options?: {
         },
         cancelExecution: async (executionId: string): Promise<void> => {
           cancelledExecutionIds.push(executionId);
+          await options?.cancelExecution?.(executionId);
           if (options?.cancelExecutionError) {
             throw options.cancelExecutionError;
           }
