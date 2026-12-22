@@ -5,10 +5,8 @@ import type {
   SearchResult,
 } from "@embedpdf/models";
 import type { TextRegionSelector } from "@/features/annotations/types";
-import {
-  normalizePdfSearchQuery,
-  PDF_PAGE_COORDINATE_SYSTEM,
-} from "./embedpdf-annotations";
+import { normalizePdfSearchQuery } from "./embedpdf-annotations";
+import { PDF_PAGE_COORDINATE_SYSTEM } from "../../utils/pdf-selector-descriptors";
 
 // A text chunk (what the AI chat cites) stores its text and page range but no
 // position on the page. Its text comes from the PDF's extracted text, so it
