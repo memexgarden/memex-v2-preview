@@ -1,13 +1,5 @@
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
-import type {
-  KindleImportBook,
-  KindleImportSettings,
-} from "@app/common/features/books/kindle-import";
-import type {
-  SaveContentBatchInput,
-  SaveContentInput,
-  SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+import type { KindleImportSettings } from "@app/common/features/books/kindle-import";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import {
@@ -16,10 +8,7 @@ import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags";
 import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "@/features/kindle-import/messages";
-import type {
-  EnrichKindleClippingsBooksOutput,
-  KindleClippingBookMetadata,
-} from "@app/common/features/kindle-clippings/types";
+import type { EnrichKindleClippingsBooksOutput } from "@app/common/features/kindle-clippings/types";
 import type { LocalStorageStorageInterface } from "@/features/local-storage/storage/types";
 import type {
   KindleImportBackgroundEvent,
@@ -39,28 +28,13 @@ import {
   isKindleReauthError,
   isKindleReauthMessage,
 } from "../utils/kindle-annotation-helpers";
-import {
-  getBookEnrichmentLookupKey,
-  getUniqueBookEnrichmentCandidates,
-  mergeKindleBookMetadata,
-} from "../utils/kindle-book-enrichment";
-import {
-  buildKindleAnnotationSaveInput,
-  buildKindleBookSaveInput,
-  getAnnotationBookKeys,
-  getBookKey,
-  getBookTitleKey,
-  hasBookSaveIdentity,
-  mergeFetchedBooksWithNotebookDomBooks,
-} from "../utils/kindle-book-save-inputs";
-import {
-  mergeBooks,
-  type ExtractedKindlePayload,
-} from "../utils/kindle-library-parsing";
+import { mergeFetchedBooksWithNotebookDomBooks } from "../utils/kindle-book-save-inputs";
+import type { ExtractedKindlePayload } from "../utils/kindle-library-parsing";
 import {
   fetchKindlePayload,
   fetchLegacyDirectPayload,
 } from "../utils/kindle-payload-fetch";
+import { saveKindlePayload } from "../utils/kindle-payload-save";
 import { filterPayloadForDelta } from "../utils/kindle-sync-delta";
 
 export interface Deps extends BackgroundModuleDeps {
@@ -535,164 +509,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return settings;
   }
 
-  private async saveContentBatch(
-    items: SaveContentInput[],
-  ): Promise<SaveContentOutput[]> {
-    if (items.length === 0) {
-      return [];
-    }
-
-    const payload: SaveContentBatchInput = { items };
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "save-content-entity",
-      payload,
-    );
-    const failures = result.results.filter((item) => !item.ok);
-    if (failures.length > 0) {
-      throw new Error(failures.map((item) => item.error).join("\n"));
-    }
-    return result.results.flatMap((item) =>
-      item.ok && !("queued" in item)
-        ? [
-            {
-              entity: item.entity,
-              entities: [item.entity],
-              isNew: item.isNew,
-            },
-          ]
-        : [],
-    );
-  }
-
-  private async enrichKindleBooks(
-    books: KindleImportBook[],
-  ): Promise<KindleImportBook[]> {
-    const candidates = getUniqueBookEnrichmentCandidates(books);
-    if (candidates.length === 0) {
-      return books;
-    }
-
-    const response = (await this.deps.services.cloudFunctions.callFunction(
-      "enrich-kindle-clippings-books",
-      {
-        books: candidates,
-        enrich: true,
-      },
-    )) as EnrichKindleClippingsBooksOutput;
-    const metadataByLookupKey = new Map<string, KindleClippingBookMetadata>();
-    for (const metadata of response.books ?? []) {
-      metadataByLookupKey.set(getBookEnrichmentLookupKey(metadata), metadata);
-    }
-
-    return books.map((book) =>
-      mergeKindleBookMetadata({
-        book,
-        metadata: metadataByLookupKey.get(getBookEnrichmentLookupKey(book)),
-      }),
-    );
-  }
-
-  private async saveKindlePayload(params: {
-    payload: ExtractedKindlePayload;
-    userId: string;
-  }): Promise<void> {
-    const extractedBooks = mergeBooks(params.payload.books);
-    const enrichedBooks = await this.enrichKindleBooks(extractedBooks);
-    const saveableBooks = enrichedBooks
-      .map((book, index) => ({
-        book,
-        originalBook: extractedBooks[index] ?? book,
-      }))
-      .filter(({ book }) => hasBookSaveIdentity(book));
-    const bookResults = await this.saveContentBatch(
-      saveableBooks.map(({ book }) => buildKindleBookSaveInput(book)),
-    );
-    const bookIdsByKey = new Map<string, string>();
-    const booksByKey = new Map<string, KindleImportBook>();
-    const titleKeyCounts = new Map<string, number>();
-    for (const { book, originalBook } of saveableBooks) {
-      const titleKeys = new Set([
-        getBookTitleKey({
-          marketplaceDomain: book.marketplaceDomain,
-          title: book.title,
-        }),
-        getBookTitleKey({
-          marketplaceDomain: originalBook.marketplaceDomain,
-          title: originalBook.title,
-        }),
-      ]);
-      for (const titleKey of titleKeys) {
-        if (titleKey) {
-          titleKeyCounts.set(titleKey, (titleKeyCounts.get(titleKey) ?? 0) + 1);
-        }
-      }
-    }
-    for (const [index, { book, originalBook }] of saveableBooks.entries()) {
-      const contentId = bookResults[index]?.entity.id;
-      if (contentId) {
-        const bookKeys = new Set([getBookKey(book), getBookKey(originalBook)]);
-        for (const bookKey of bookKeys) {
-          bookIdsByKey.set(bookKey, contentId);
-          booksByKey.set(bookKey, book);
-        }
-        const titleKeys = new Set([
-          getBookTitleKey({
-            marketplaceDomain: book.marketplaceDomain,
-            title: book.title,
-          }),
-          getBookTitleKey({
-            marketplaceDomain: originalBook.marketplaceDomain,
-            title: originalBook.title,
-          }),
-        ]);
-        for (const titleKey of titleKeys) {
-          if (titleKey && titleKeyCounts.get(titleKey) === 1) {
-            bookIdsByKey.set(titleKey, contentId);
-            booksByKey.set(titleKey, book);
-          }
-        }
-      }
-    }
-
-    let skippedUnmatchedAnnotations = 0;
-    const annotationItems = (
-      await Promise.all(
-        params.payload.annotations.map((annotation) => {
-          const annotationBookKeys = getAnnotationBookKeys(annotation);
-          const matchedBookKey = annotationBookKeys.find((key) =>
-            bookIdsByKey.has(key),
-          );
-          const bookContentId =
-            matchedBookKey != null
-              ? bookIdsByKey.get(matchedBookKey)
-              : undefined;
-          if (!bookContentId) {
-            skippedUnmatchedAnnotations += 1;
-            return Promise.resolve(null);
-          }
-          return buildKindleAnnotationSaveInput({
-            annotation,
-            book:
-              matchedBookKey != null
-                ? booksByKey.get(matchedBookKey)
-                : undefined,
-            bookContentId,
-          });
-        }),
-      )
-    ).filter((item): item is SaveContentInput => item != null);
-    if (skippedUnmatchedAnnotations > 0) {
-      this.deps.services.logger.warn(
-        "Kindle import skipped annotations with no saved matching book",
-        {
-          skippedAnnotations: skippedUnmatchedAnnotations,
-          totalAnnotations: params.payload.annotations.length,
-        },
-      );
-    }
-    await this.saveContentBatch(annotationItems);
-  }
-
   private async runSync(params: {
     input?: KindleImportSyncInput;
     loadPayload: (params: {
@@ -743,10 +559,16 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
           : payload;
       for (let attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt += 1) {
         try {
-          await this.saveKindlePayload({
-            payload: payloadToSave,
-            userId,
-          });
+          await saveKindlePayload(
+            {
+              cloudFunctions: this.deps.services.cloudFunctions,
+              logger: this.deps.services.logger,
+            },
+            {
+              payload: payloadToSave,
+              userId,
+            },
+          );
           break;
         } catch (error) {
           if (isKindleReauthError(error)) {
