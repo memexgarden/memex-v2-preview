@@ -1,15 +1,11 @@
-import {
-  isAllowedRedirectUri,
-  redirectUriMatchesRegistered,
-} from "./oauth-redirects";
-import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import { Buffer } from "node:buffer";
 import { z } from "zod";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { assertUserCanWrite } from "@app/common/features/demo-mode/read-only-error";
 import type { Json } from "@app/common/storage/database.types";
 import { getEnv } from "~/features/core/utils/env";
 import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
-
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { McpServerStorageInterface } from "../storage/mcp-server-storage";
 import {
   MCP_ACCESS_TOKEN_TTL_MS,
   MCP_AUTHORIZATION_CODE_TTL_MS,
@@ -17,8 +13,29 @@ import {
   MCP_REFRESH_TOKEN_TTL_MS,
   MEMEX_DOCUMENTATION_URL,
 } from "./constants";
-import type { McpServerStorageInterface } from "../storage/mcp-server-storage";
+import {
+  constantTimeEquals,
+  generateOpaqueToken,
+  sha256,
+  verifyPkceCodeVerifier,
+} from "./oauth-crypto";
 import { isLocalHost } from "./oauth-helpers";
+import {
+  isAllowedRedirectUri,
+  redirectUriMatchesRegistered,
+} from "./oauth-redirects";
+import {
+  createOAuthErrorResponse,
+  htmlResponse,
+  jsonResponse,
+  redirectResponse,
+} from "./oauth-responses";
+import {
+  hasRequiredScope,
+  parseScopes,
+  serializeScopes,
+  uniqueScopes,
+} from "./oauth-scopes";
 
 type WrapperDeps = FunctionHandlerDeps;
 
@@ -140,40 +157,6 @@ const OAUTH_AUTHORIZE_QUERY_PARAMS = {
   codeChallengeMethod: "oauthCodeChallengeMethod",
   resource: "oauthResource",
 } as const;
-
-function jsonResponse(
-  body: unknown,
-  status = 200,
-  headers?: Record<string, string>,
-): Response {
-  return new Response(JSON.stringify(body, null, 2), {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-    },
-  });
-}
-
-function htmlResponse(html: string, status = 200): Response {
-  return new Response(html, {
-    status,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-function redirectResponse(location: string, status = 302): Response {
-  return new Response(null, {
-    status,
-    headers: {
-      Location: location,
-      "Cache-Control": "no-store",
-    },
-  });
-}
 
 function trimTrailingSlash(value: string): string {
   return value.endsWith("/") ? value.slice(0, -1) : value;
@@ -435,55 +418,6 @@ function requestedResourceMatchesGrant(
   return grantIsRoot && requestIsMcp;
 }
 
-function uniqueScopes(scopeValue?: string | null): string[] {
-  const requestedScopes =
-    scopeValue?.trim().length != null && scopeValue.trim().length > 0
-      ? scopeValue
-          .trim()
-          .split(/\s+/)
-          .filter((scope) => scope.length > 0)
-      : [...MCP_DEFAULT_SCOPES];
-
-  const allowedScopes = new Set<string>(MCP_DEFAULT_SCOPES);
-  const normalized = Array.from(new Set(requestedScopes));
-
-  if (normalized.some((scope) => !allowedScopes.has(scope))) {
-    throw new Error("Unsupported scope requested");
-  }
-
-  return normalized;
-}
-
-function serializeScopes(scopes: string[]): string {
-  return scopes.join(" ");
-}
-
-function parseScopes(scopeValue: string | null | undefined): string[] {
-  if (!scopeValue || scopeValue.trim().length === 0) {
-    return [];
-  }
-
-  return Array.from(
-    new Set(
-      scopeValue
-        .trim()
-        .split(/\s+/)
-        .filter((scope) => scope.length > 0),
-    ),
-  );
-}
-
-export function hasRequiredScope(
-  scopeValue: string | null | undefined,
-  requiredScope: string | null,
-): boolean {
-  if (!requiredScope) {
-    return true;
-  }
-
-  return parseScopes(scopeValue).includes(requiredScope);
-}
-
 export function deriveRequiredScopeFromMethod(method: string): string {
   switch (method.toUpperCase()) {
     case "GET":
@@ -496,46 +430,6 @@ export function deriveRequiredScopeFromMethod(method: string): string {
     default:
       return MCP_DEFAULT_SCOPES[1];
   }
-}
-
-function constantTimeEquals(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  const maxLength = Math.max(left.length, right.length);
-
-  let diff = left.length ^ right.length;
-  for (let index = 0; index < maxLength; index++) {
-    diff |= (left[index] ?? 0) ^ (right[index] ?? 0);
-  }
-
-  return diff === 0;
-}
-
-function generateOpaqueToken(byteLength = 32): string {
-  return Buffer.from(
-    crypto.getRandomValues(new Uint8Array(byteLength)),
-  ).toString("base64url");
-}
-
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return Buffer.from(digest).toString("base64url");
-}
-
-async function verifyPkceCodeVerifier(params: {
-  codeVerifier: string;
-  expectedCodeChallenge: string;
-  method: string;
-}): Promise<boolean> {
-  if (params.method !== "S256") {
-    return false;
-  }
-
-  const actualChallenge = await sha256(params.codeVerifier);
-  return constantTimeEquals(actualChallenge, params.expectedCodeChallenge);
 }
 
 function inferAuthorizationRequestFallbackKind(
@@ -668,24 +562,6 @@ async function parseRevokeRequest(
     tokenTypeHint: formData.get("token_type_hint"),
     clientId: formData.get("client_id") ?? basicClientId,
   };
-}
-
-function createOAuthErrorResponse(
-  error: string,
-  description: string,
-  status = 400,
-): Response {
-  return jsonResponse(
-    {
-      error,
-      error_description: description,
-    },
-    status,
-    {
-      "Cache-Control": "no-store",
-      Pragma: "no-cache",
-    },
-  );
 }
 
 function buildMemexAuthorizeRedirectUrl(params: {
