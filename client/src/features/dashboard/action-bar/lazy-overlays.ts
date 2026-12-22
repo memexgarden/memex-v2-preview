@@ -1,5 +1,8 @@
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import { lazyTagPicker } from "@/ui-scripts/lazy-ui-modules";
+import {
+  lazyAgentPluginSetup,
+  lazyTagPicker,
+} from "@/ui-scripts/lazy-ui-modules";
 
 export const DashboardAddContentOverlay = lazySurface(async () => {
   // The overlay shows a tag picker at once, so both load together.
@@ -24,11 +27,13 @@ export const DashboardKindleInstallOverlay = lazySurface(
     (await import("../ui/action-bar/integration-overlays"))
       .DashboardKindleInstallOverlay,
 );
-export const DashboardAgentPluginSetupOverlay = lazySurface(
-  async () =>
-    (await import("../ui/action-bar/integration-overlays"))
-      .DashboardAgentPluginSetupOverlay,
-);
+export const DashboardAgentPluginSetupOverlay = lazySurface(async () => {
+  const [module] = await Promise.all([
+    import("../ui/action-bar/integration-overlays"),
+    lazyAgentPluginSetup.load(),
+  ]);
+  return module.DashboardAgentPluginSetupOverlay;
+});
 export const DashboardKindleImportStartingOverlay = lazySurface(
   async () =>
     (await import("../ui/action-bar/integration-overlays"))

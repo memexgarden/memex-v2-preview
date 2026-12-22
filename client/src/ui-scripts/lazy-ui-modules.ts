@@ -13,6 +13,8 @@ type TagPickerModule = typeof import("@/features/tag-picker/ui");
 type NotesListModule = typeof import("@/features/notes-list/ui");
 type ContentEntityOverlaysModule =
   typeof import("@/features/content-entity-actions/overlays");
+type AgentPluginSetupModule =
+  typeof import("@/features/app-runtime/ui/agent-plugin-setup");
 type ResultCardActionMenuModule =
   typeof import("@/features/search/ui/result-cards/action-menu-overlays");
 type ResultCardTemplateEditorModule =
@@ -123,6 +125,12 @@ export const lazyContentEntityOverlays =
         lazyTagPicker.load(),
       ]).then(([module]) => module),
   );
+
+/** The setup of an AI agent plugin. */
+export const lazyAgentPluginSetup = createLazyUIModule<AgentPluginSetupModule>(
+  "app-runtime/ui/agent-plugin-setup.tsx",
+  () => import("@/features/app-runtime/ui/agent-plugin-setup"),
+);
 
 /** The desktop action menu opened from a result card. */
 export const lazyResultCardActionMenu =

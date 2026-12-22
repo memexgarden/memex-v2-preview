@@ -49,6 +49,7 @@ import { dispatchOptimisticSharedNavigation } from "@/features/sharing/ui/optimi
 import type { AccountMenuVariant, ExtUICapabilities } from "./ui-capabilities";
 import { openSearchResult } from "@/features/search/ui/search-container/open-search-result";
 import {
+  lazyAgentPluginSetup,
   lazyContentEntityOverlays,
   lazyMemexEditor,
   lazyNotesList,
@@ -86,6 +87,10 @@ const ChatThreadShareDropdownContent = lazySurface(
   async () =>
     (await import("@/features/sharing/ui/chat-thread-share-modal"))
       .ChatThreadShareDropdownContent,
+);
+
+const AgentPluginSetup = lazySurface(
+  async () => (await lazyAgentPluginSetup.load()).AppAgentPluginSetup,
 );
 
 const ViewsRoute = lazy(() =>
@@ -226,6 +231,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ChatThreadShareDropdownContent,
     dispatchOptimisticNavigation: dispatchOptimisticSharedNavigation,
   },
+  externalAgents: { AgentPluginSetup },
   onboarding: { ResumeOverlay: OnboardingResumeOverlay },
   autoTagging: { ManagerOverlay: AutoTaggingManagerOverlay },
   browserDeviceInfo: editorUICapabilities.browserDeviceInfo,

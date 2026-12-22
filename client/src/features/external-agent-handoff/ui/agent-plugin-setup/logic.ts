@@ -16,10 +16,10 @@ import type {
   AgentPluginLaunchContext,
   ExternalAgentLaunchTarget,
 } from "../../types";
-import {
-  connectProviderSubscription,
-  type ProviderSubscriptionConnectionOperation,
-} from "@/features/ai-runtime/logic/connect-provider-subscription";
+import type {
+  ConnectProviderSubscription,
+  ProviderSubscriptionConnectionOperation,
+} from "@/features/ai-runtime/logic/types";
 
 const PLUGIN_CONNECTION_POLL_INTERVAL_MS = 1_500;
 
@@ -59,7 +59,9 @@ export interface AgentPluginSetupLogicState {
 
 type CurrentUser = NonNullable<ExtUIContextType["globalState"]["user"]>;
 
-export type AgentPluginSetupLogicIdentityDependencies = Record<never, never>;
+export type AgentPluginSetupLogicIdentityDependencies = {
+  connectProviderSubscription: ConnectProviderSubscription;
+};
 export type AgentPluginSetupLogicProps = AgentPluginSetupLogicDependencies;
 
 export class AgentPluginSetupLogic extends Logic<
@@ -414,7 +416,7 @@ export class AgentPluginSetupLogic extends Logic<
     }
 
     try {
-      const operation = connectProviderSubscription({
+      const operation = this.deps.connectProviderSubscription({
         aiExecutions: this.currentInputs.context.bgModules.aiExecutions,
         provider,
         onCeremonyUpdate: (ceremony) => {

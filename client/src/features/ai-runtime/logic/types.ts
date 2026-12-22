@@ -4,6 +4,7 @@ import type {
   AiExecutionStartRequest,
   AiRuntimeConnection,
   AiRuntimeModel,
+  AiRuntimeProvider,
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
   AiRuntimeTaskKind,
@@ -88,3 +89,16 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
   steerExecution(executionId: string, text: string): Promise<void>;
   cancelExecution(executionId: string): Promise<void>;
 }
+
+export interface ProviderSubscriptionConnectionOperation {
+  result: Promise<AiRuntimeConnection | null>;
+  cancel: () => void;
+}
+
+/** Signs in to an AI subscription, or takes a saved one that still works. */
+export type ConnectProviderSubscription = (params: {
+  aiExecutions: AiExecutionsBackgroundRemoteInterface;
+  provider: AiRuntimeProvider;
+  onSubscriptionRequired?: () => void;
+  onCeremonyUpdate?: (ceremony: AiRuntimeSubscriptionCeremony) => void;
+}) => ProviderSubscriptionConnectionOperation;

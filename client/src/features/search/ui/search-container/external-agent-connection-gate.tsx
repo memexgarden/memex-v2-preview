@@ -4,14 +4,9 @@ import type {
   AgentPluginId,
   AgentPluginLaunchContext,
 } from "@/features/external-agent-handoff/types";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/lazy";
 
-const AgentPluginSetup = lazySurface(
-  async () =>
-    (await import("@/features/external-agent-handoff/ui/agent-plugin-setup"))
-      .AgentPluginSetup,
-);
 export const ExternalAgentConnectionGate = (props: {
   isMobilePhone: boolean;
   shadowRoot?: ShadowRoot | null;
@@ -23,6 +18,7 @@ export const ExternalAgentConnectionGate = (props: {
   ) => void;
   onClose: () => void;
 }) => {
+  const { AgentPluginSetup } = useUICapabilities().externalAgents;
   const searchOverlay12 = useOverlay({
     kind: "dialog",
     deferClose: true,

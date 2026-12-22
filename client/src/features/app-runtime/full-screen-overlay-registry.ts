@@ -49,8 +49,7 @@ const AIProviderConnectionRequiredOverlay = lazySurface(
 );
 const AISubscriptionSetupOverlay = lazySurface(
   async () =>
-    (await import("@/features/external-agent-handoff/ui/ai-subscription-setup"))
-      .AISubscriptionSetupOverlay,
+    (await import("./ui/agent-plugin-setup")).AppAISubscriptionSetupOverlay,
 );
 const ReadOnlyDemoAccountOverlay = lazySurface(
   async () =>

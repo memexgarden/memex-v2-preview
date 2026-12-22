@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/features/core/ui/coss/dialog";
 import { CHROME_WEBSTORE_DOWNLOAD_URL } from "@/features/onboarding/types";
-import { AgentPluginSetup } from "@/features/external-agent-handoff/ui/agent-plugin-setup";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import type { DashboardActionBarLogic } from "../../action-bar/logic";
 
@@ -84,6 +84,7 @@ export const DashboardAgentPluginSetupOverlay = (props: {
   logic: DashboardActionBarLogic;
   state: DashboardActionBarLogic["state"];
 }) => {
+  const { AgentPluginSetup } = useUICapabilities().externalAgents;
   const dialogOverlay1 = useOverlay({
     kind: "dialog",
     isOpen: props.state.activeAgentPluginSetup != null && !props.isMobile,

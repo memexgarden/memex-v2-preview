@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ExternalAgentLaunchPreference } from "@app/common/features/users/types";
 
 export type ExternalAgentLaunchTarget = ExternalAgentLaunchPreference;
@@ -10,6 +11,26 @@ export interface AgentPluginLaunchContext {
 
 type ExternalAgentLaunchProvider =
   ExternalAgentLaunchPreference["provider"] | "grok";
+
+export interface AgentPluginSetupProps {
+  source: "onboarding" | "dashboard-ask";
+  entryAnimationDelayMs?: number;
+  allowSkipPluginSetup?: boolean;
+  initialTitle?: ReactNode;
+  initialSubtitle?: ReactNode;
+  initialAgentPlugin?: AgentPluginId;
+  initialAgentConnectionEstablished?: boolean;
+  useExternalAppSetupForGrok?: boolean;
+  /** The host shows the setup in a phone bottom sheet; nested overlays open as sheets too. */
+  isMobile?: boolean;
+  /** Only the AI subscription sign-in, without the agent plugin (MCP) steps. */
+  subscriptionOnly?: boolean;
+  onConnected?: (
+    agentPlugin: AgentPluginId,
+    launchContext?: AgentPluginLaunchContext,
+  ) => void;
+  onClose?: () => void;
+}
 
 export type ExternalAgentOpenTarget = {
   provider: ExternalAgentLaunchProvider;
