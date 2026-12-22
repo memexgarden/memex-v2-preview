@@ -96,10 +96,13 @@ export async function setupGlobalUILogicTest(options?: {
     webExtension,
     logger,
   };
+  // The Logic serves its own remote interface on a separate transport, so
+  // its modules do not replace the background modules of the test.
+  const logicRpcTransport = new DirectRpcTransport();
   const globalLogic = new TestGlobalUILogic({
     services,
     bgModules,
-    rpcTransport,
+    rpcTransport: logicRpcTransport,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,
@@ -116,6 +119,7 @@ export async function setupGlobalUILogicTest(options?: {
     await globalLogic.cleanup();
     disposeRpcServer();
     rpcTransport.destroy();
+    logicRpcTransport.destroy();
   });
 
   return { globalLogic, capturedErrors, logger, services };
