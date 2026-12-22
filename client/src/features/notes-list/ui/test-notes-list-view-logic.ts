@@ -6,7 +6,10 @@ import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/log
 import { setupGlobalUILogicTest } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import { NotesListViewLogic } from "../notes-list-view-logic";
+import {
+  NotesListViewLogic,
+  type NotesListViewLogicDependencies,
+} from "../notes-list-view-logic";
 import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 
 export const CONTENT_ID = "content-1";
@@ -36,6 +39,8 @@ export function buildShareLink(
  */
 export async function setupNotesListViewLogicTest(options?: {
   inputs?: Partial<NotesListViewLogicProps>;
+  search?: NotesListViewLogicDependencies["bgModules"]["search"];
+  clipboard?: NotesListViewLogicDependencies["services"]["clipboard"];
   /** Leaves the Logic before its initialization. */
   skipInitialize?: boolean;
 }) {
@@ -50,7 +55,7 @@ export async function setupNotesListViewLogicTest(options?: {
     errorHandling: { events: errorHandlingEvents, remoteInterface: {} },
     userProfile: { events: new EventEmitter<unknown>(), remoteInterface: {} },
   });
-  const bgModules =
+  const { errorHandling, userProfile, search } =
     createRpcClient<BackgroundModuleRemoteInterfaces>(rpcTransport);
   const initialInputs: NotesListViewLogicProps = {
     initialNewNoteContentPresent: false,
@@ -63,11 +68,28 @@ export async function setupNotesListViewLogicTest(options?: {
         throw new Error("No named entity search in this test");
       },
     },
+    shouldShowNamedEntitiesOption: true,
+    share: {
+      canShareNotes: false,
+      globalContentEntityId: CONTENT_ID,
+      resolvedContentEntity: undefined,
+      refreshSharedNoteSourcesForCurrentContent: async () => undefined,
+      updateSharedNoteSourceTitle: () => undefined,
+    },
     ...options?.inputs,
   };
   const logic = new NotesListViewLogic({
     globalLogic,
-    bgModules,
+    bgModules: {
+      errorHandling,
+      userProfile,
+      search: options?.search ?? search,
+    },
+    services: {
+      clipboard:
+        options?.clipboard ??
+        ({} as NotesListViewLogicDependencies["services"]["clipboard"]),
+    },
     initialInputs,
   });
   if (options?.skipInitialize !== true) {

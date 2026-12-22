@@ -30,8 +30,6 @@ async function setupNotesListSyncTest(options?: {
     isNotesRenderModelReady: false,
     notesLoadState: "success",
     selectedNotesSourceLoadIntentKey: "content-1:my:default",
-    selectedSidebarSection: view.state.selectedSidebarSection,
-    shouldShowNamedEntitiesOption: false,
     notes: [],
     noteAuthorHydrationKey: "",
     ...options?.inputs,
@@ -66,7 +64,10 @@ describe("The entities section of a notes list that does not offer it", () => {
   it("loads the entities of the first section and then shows the notes", async () => {
     const enrichSearchResultsRelatedContent = vi.fn(async () => ({}) as never);
     const { view } = await setupNotesListSyncTest({
-      view: entitiesView({ enrichSearchResultsRelatedContent }),
+      view: {
+        ...entitiesView({ enrichSearchResultsRelatedContent }),
+        shouldShowNamedEntitiesOption: false,
+      },
     });
 
     expect(enrichSearchResultsRelatedContent).toHaveBeenCalledTimes(1);
@@ -74,15 +75,14 @@ describe("The entities section of a notes list that does not offer it", () => {
   });
 
   it("stays in the section until the list offers it no longer", async () => {
-    const { view, sync, inputs } = await setupNotesListSyncTest({
+    const { view, viewInputs } = await setupNotesListSyncTest({
       view: entitiesView({
         enrichSearchResultsRelatedContent: async () => ({}) as never,
       }),
-      inputs: { shouldShowNamedEntitiesOption: true },
     });
     expect(view.state.selectedSidebarSection).toBe("namedEntities");
 
-    sync.receiveInputs({ ...inputs, shouldShowNamedEntitiesOption: false });
+    view.receiveInputs({ ...viewInputs, shouldShowNamedEntitiesOption: false });
 
     expect(view.state.selectedSidebarSection).toBe("notes");
   });

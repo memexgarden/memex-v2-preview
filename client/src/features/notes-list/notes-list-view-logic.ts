@@ -44,6 +44,8 @@ import {
   type NotesRenderModelRevealParams,
   syncNotesRenderModelReveal,
 } from "./ui/notes-list-render-model-reveal";
+import { hydrateNotesCurrentUserProfile } from "./ui/notes-list-current-user-profile";
+import { NotesSharePlugin } from "./ui/notes-share-plugin";
 import { DEFAULT_NOTES_EDITOR_ID } from "./types";
 const COMPACT_NOTES_HEADER_ACTIONS_WIDTH = 520;
 
@@ -51,8 +53,9 @@ export type NotesListViewLogicDependencies = {
   globalLogic: ExtUIContextType["globalLogic"];
   bgModules: Pick<
     ExtUIContextType["bgModules"],
-    "userProfile" | "errorHandling"
+    "userProfile" | "errorHandling" | "search"
   >;
+  services: Pick<ExtUIContextType["services"], "clipboard">;
 };
 
 /** Commands queued for the new-note editor before it mounted, such as an Ask AI insert. */
@@ -66,7 +69,9 @@ function hasPendingNewNoteEditorCommandsIn(
 
 export class NotesListViewLogic extends Logic<
   NotesListViewLogicDependencies & { initialInputs: NotesListViewLogicProps },
-  NotesListViewLogicState
+  NotesListViewLogicState,
+  never,
+  { share: NotesSharePlugin }
 > {
   readonly newNoteEditorRef: { current: MemexEditorRef | null } = {
     current: null,
@@ -115,6 +120,31 @@ export class NotesListViewLogic extends Logic<
           deps.globalLogic,
         ),
       }),
+      plugins: {
+        share: () =>
+          new NotesSharePlugin({
+            view: {
+              getState: () => this.state,
+              setState: (updates) => this.setState(updates),
+              setShareDropdownOpen: (isOpen) =>
+                this.setShareDropdownOpen(isOpen),
+              hydrateCurrentUserPublicProfile: () =>
+                this.hydrateCurrentUserPublicProfile(),
+              ensureViewerShareLink: (params) =>
+                this.ensureViewerShareLink(params),
+              saveShareTitle: (params) => this.saveShareTitle(params),
+              copyShareInviteLink: (params) => this.copyShareInviteLink(params),
+              updateSharePermission: (params) =>
+                this.updateSharePermission(params),
+              removeShareGrant: (params) => this.removeShareGrant(params),
+            },
+            getSignal: () => this.signal,
+            getInputs: () => this.currentInputs,
+            globalLogic: deps.globalLogic,
+            search: deps.bgModules.search,
+            clipboard: deps.services.clipboard,
+          }),
+      },
     });
   }
 
@@ -126,6 +156,7 @@ export class NotesListViewLogic extends Logic<
     this.applyDashboardViewType();
     loadNotesNamedEntitiesForInputs(this.namedEntities);
     this.hydrateCurrentUserPublicProfileIfMissing();
+    this.leaveHiddenNamedEntitiesSection();
   }
 
   protected onInputsChange(previous: NotesListViewLogicProps): void {
@@ -179,6 +210,16 @@ export class NotesListViewLogic extends Logic<
     ) {
       this.hydrateCurrentUserPublicProfileIfMissing();
     }
+    this.leaveHiddenNamedEntitiesSection();
+  }
+
+  private leaveHiddenNamedEntitiesSection(): void {
+    if (
+      this.state.selectedSidebarSection === "namedEntities" &&
+      !this.currentInputs.shouldShowNamedEntitiesOption
+    ) {
+      this.setSelectedSidebarSection("notes");
+    }
   }
 
   private hydrateCurrentUserPublicProfileIfMissing(): void {
@@ -195,28 +236,12 @@ export class NotesListViewLogic extends Logic<
     void this.hydrateCurrentUserPublicProfile();
   }
 
-  hydrateCurrentUserPublicProfile =
-    async (): Promise<PublicUserProfile | null> => {
-      const { globalLogic, bgModules } = this.deps;
-      const hydrate = (
-        globalLogic as typeof globalLogic & {
-          hydrateCurrentUserPublicProfile?: () => Promise<PublicUserProfile | null>;
-        }
-      ).hydrateCurrentUserPublicProfile;
-
-      if (typeof hydrate === "function") {
-        return hydrate.call(globalLogic);
-      }
-
-      const signal = this.signal;
-      const currentPublicProfile =
-        await bgModules.userProfile?.fetchCurrentPublicProfile?.();
-      if (!signal.aborted && currentPublicProfile) {
-        globalLogic.cachePublicUserProfile?.(currentPublicProfile);
-      }
-
-      return currentPublicProfile ?? null;
-    };
+  hydrateCurrentUserPublicProfile = (): Promise<PublicUserProfile | null> =>
+    hydrateNotesCurrentUserProfile({
+      globalLogic: this.deps.globalLogic,
+      bgModules: this.deps.bgModules,
+      signal: this.signal,
+    });
 
   protected async onCleanup(): Promise<void> {
     this.unobserveHeaderResize?.();

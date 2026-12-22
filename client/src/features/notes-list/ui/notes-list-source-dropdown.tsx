@@ -18,7 +18,7 @@ import {
 import { NotesListLogic } from "../notes-list-logic";
 import type { NotesSidebarSection } from "../types";
 import { NotesListViewLogic } from "../notes-list-view-logic";
-import { NotesShareLogic } from "../notes-share-logic";
+import type { NotesSharePlugin } from "./notes-share-plugin";
 import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
 import { AvatarGroup, AvatarGroupCount } from "@/features/core/ui/coss/avatar";
 import { AccessAvatarGroups } from "@/features/core/ui/components/access-avatar-groups";
@@ -133,7 +133,7 @@ function getSelectedSourceButtonLabel(params: {
 function buildSourceDropdownItems(params: {
   state: NotesListState;
   logic: NotesListLogic;
-  shareLogic: NotesShareLogic;
+  shareLogic: NotesSharePlugin;
   sourceCounts: ReturnType<typeof getNotesSourceCountsFromReferences>;
   canShareCurrentContentEntity: boolean;
   selectedSidebarSection: NotesSidebarSection;
@@ -300,7 +300,7 @@ function buildSourceDropdownItems(params: {
 export const NotesListSourceDropdown = (props: {
   state: NotesListState;
   logic: NotesListLogic;
-  shareLogic: NotesShareLogic;
+  shareLogic: NotesSharePlugin;
   sourceCounts: ReturnType<typeof getNotesSourceCountsFromReferences>;
   canShareCurrentContentEntity: boolean;
   selectedSidebarSection: NotesSidebarSection;

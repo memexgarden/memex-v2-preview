@@ -1,17 +1,28 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
   SharedLibraryEntryLinkListItem,
   SharedLibraryEntryLinkPermission,
   SharedResourceGrantListItem,
   SharedResourceJoinPermission,
 } from "@app/common/features/sharing/types";
-import type { NotesListLogic } from "./notes-list-logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/cloud-functions/types";
 import { buildSharedReadPath } from "@app/common/features/sharing/shared-link-url";
 import { getMemexUrl } from "@/utils/memex-url-utils";
 import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { NotesListViewLogic } from "./notes-list-view-logic";
+import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import { isNamedEntitiesSectionShown } from "../utils/notes-list-section-scope";
+import type {
+  NotesListViewLogicProps,
+  NotesListViewLogicState,
+} from "../utils/notes-list-view-state";
+import type {
+  CopyShareInviteLinkParams,
+  EnsureViewerShareLinkParams,
+  RemoveShareGrantParams,
+  SaveShareTitleParams,
+  UpdateSharePermissionParams,
+} from "./notes-list-share-operations";
 
 function getLinkPermissionFromAccessMode(
   accessMode: SharedLibraryEntryLinkListItem["accessMode"],
@@ -106,21 +117,55 @@ function buildUnsavedShareContentReference(params: {
   };
 }
 
-export interface NotesShareLogicInputs {
-  canShareCurrentContentEntity: boolean;
-  globalContentEntityId: string | null | undefined;
-  resolvedContentEntity: ContentEntity | undefined;
+/** The view Logic of the notes list, which holds the share state. */
+interface NotesShareView {
+  getState: () => Pick<
+    NotesListViewLogicState,
+    | "isShareInviteRoleMenuOpen"
+    | "removingGrantUserId"
+    | "selectedSidebarSection"
+    | "shareLink"
+    | "sharePermission"
+    | "shareTitleInput"
+  >;
+  setState: (
+    updates: Partial<
+      Pick<
+        NotesListViewLogicState,
+        | "isShareDisplayNameGateOpen"
+        | "isShareInviteCopied"
+        | "isShareInviteRoleMenuOpen"
+        | "shareError"
+        | "shareGrants"
+        | "shareState"
+        | "shareTitleInput"
+      >
+    >,
+  ) => void;
+  setShareDropdownOpen: (isOpen: boolean) => void;
+  hydrateCurrentUserPublicProfile: () => Promise<PublicUserProfile | null>;
+  ensureViewerShareLink: (
+    params: EnsureViewerShareLinkParams,
+  ) => Promise<SharedLibraryEntryLinkListItem | null>;
+  saveShareTitle: (
+    params: SaveShareTitleParams,
+  ) => Promise<SharedLibraryEntryLinkListItem | null>;
+  copyShareInviteLink: (params: CopyShareInviteLinkParams) => Promise<void>;
+  updateSharePermission: (params: UpdateSharePermissionParams) => Promise<void>;
+  removeShareGrant: (params: RemoveShareGrantParams) => Promise<void>;
 }
 
-export interface NotesShareLogicDependencies {
-  viewLogic: NotesListViewLogic;
-  notesLogic: Pick<
-    NotesListLogic,
-    "refreshSharedNoteSourcesForCurrentContent" | "updateSharedNoteSourceTitle"
+interface NotesSharePluginDeps {
+  view: NotesShareView;
+  /** The signal of the view Logic, which closes before its plugins. */
+  getSignal: () => AbortSignal;
+  getInputs: () => Pick<
+    NotesListViewLogicProps,
+    "share" | "shouldShowNamedEntitiesOption"
   >;
-  globalLogic: ExtUIContextType["globalLogic"];
-  bgModules: Pick<ExtUIContextType["bgModules"], "search">;
-  services: Pick<ExtUIContextType["services"], "clipboard">;
+  globalLogic: { readonly state: ExtUIContextType["globalLogic"]["state"] };
+  search: ExtUIContextType["bgModules"]["search"];
+  clipboard: ExtUIContextType["services"]["clipboard"];
 }
 
 /**
@@ -128,44 +173,43 @@ export interface NotesShareLogicDependencies {
  * its title and permission, copies links and invites, and removes grants. The
  * share state itself lives in `NotesListViewLogic`.
  */
-export class NotesShareLogic extends Logic<
-  NotesShareLogicDependencies & { initialInputs: NotesShareLogicInputs },
+export class NotesSharePlugin extends LogicPlugin<
+  NotesSharePluginDeps,
   Record<never, never>
 > {
-  constructor(
-    deps: NotesShareLogicDependencies & {
-      initialInputs: NotesShareLogicInputs;
-    },
-  ) {
+  constructor(deps: NotesSharePluginDeps) {
     super({ deps, initialState: {} });
   }
 
   private async loadShareGrants(sharedResourceId: string): Promise<void> {
-    const signal = this.signal;
-    const result = await this.deps.bgModules.search.listSharedResourceGrants({
+    const signal = this.deps.getSignal();
+    const result = await this.deps.search.listSharedResourceGrants({
       sharedResourceId,
     });
     if (signal.aborted) return;
-    this.deps.viewLogic.setShareGrants(result.grants);
+    this.deps.view.setState({ shareGrants: result.grants });
   }
 
   ensureViewerShareLink =
     async (): Promise<SharedLibraryEntryLinkListItem | null> => {
-      const {
-        canShareCurrentContentEntity,
-        globalContentEntityId,
-        resolvedContentEntity,
-      } = this.currentInputs;
+      const { view } = this.deps;
+      const { share, shouldShowNamedEntitiesOption } = this.deps.getInputs();
+      const { globalContentEntityId, resolvedContentEntity } = share;
+      const canShareCurrentContentEntity =
+        share.canShareNotes &&
+        !isNamedEntitiesSectionShown({
+          shouldShowNamedEntitiesOption,
+          selectedSidebarSection: view.getState().selectedSidebarSection,
+        });
       if (!canShareCurrentContentEntity || !globalContentEntityId) {
         return null;
       }
-      const { viewLogic } = this.deps;
 
-      viewLogic.setShareState("running");
-      viewLogic.setShareError(null);
-      viewLogic.setShareGrants([]);
+      view.setState({ shareState: "running" });
+      view.setState({ shareError: null });
+      view.setState({ shareGrants: [] });
 
-      return viewLogic.ensureViewerShareLink({
+      return view.ensureViewerShareLink({
         buildEnsureInput: () => {
           const unsavedContent = buildUnsavedShareContentReference({
             contentId: globalContentEntityId,
@@ -174,7 +218,7 @@ export class NotesShareLogic extends Logic<
           return {
             contentId: globalContentEntityId,
             accessMode: getAccessModeFromJoinPermission(
-              viewLogic.state.sharePermission,
+              view.getState().sharePermission,
             ),
             ...(unsavedContent?.entity
               ? {
@@ -186,10 +230,12 @@ export class NotesShareLogic extends Logic<
               : {}),
           };
         },
-        search: this.deps.bgModules.search,
+        search: this.deps.search,
         getLinkPermissionFromAccessMode,
         refreshSharedNoteSourcesForCurrentContent: () =>
-          this.deps.notesLogic.refreshSharedNoteSourcesForCurrentContent(),
+          this.deps
+            .getInputs()
+            .share.refreshSharedNoteSourcesForCurrentContent(),
         loadShareGrants: (sharedResourceId) =>
           this.loadShareGrants(sharedResourceId),
       });
@@ -208,28 +254,28 @@ export class NotesShareLogic extends Logic<
   }
 
   openShareDropdown = (): void => {
-    const { viewLogic } = this.deps;
-    const signal = this.signal;
-    viewLogic.setShareDropdownOpen(true);
+    const { view } = this.deps;
+    const signal = this.deps.getSignal();
+    view.setShareDropdownOpen(true);
 
     void (async () => {
       if (
         this.deps.globalLogic.state.user != null &&
         !this.getCurrentUserSharingDisplayName()
       ) {
-        viewLogic.setShareState("running");
-        viewLogic.setShareError(null);
+        view.setState({ shareState: "running" });
+        view.setState({ shareError: null });
 
         const currentPublicProfile =
-          await viewLogic.hydrateCurrentUserPublicProfile();
+          await view.hydrateCurrentUserPublicProfile();
         if (signal.aborted) return;
 
         if (
           !this.getCurrentUserSharingDisplayName() &&
           !currentPublicProfile?.name?.trim()
         ) {
-          viewLogic.setShareState("idle");
-          viewLogic.setShareDisplayNameGateOpen(true);
+          view.setState({ shareState: "idle" });
+          view.setState({ isShareDisplayNameGateOpen: true });
           return;
         }
       }
@@ -239,30 +285,29 @@ export class NotesShareLogic extends Logic<
   };
 
   createShareLinkAfterDisplayNameGate = async (): Promise<void> => {
-    this.deps.viewLogic.setShareDisplayNameGateOpen(false);
+    this.deps.view.setState({ isShareDisplayNameGateOpen: false });
     await this.ensureViewerShareLink();
   };
 
   saveShareTitle = (
     title: string,
   ): Promise<SharedLibraryEntryLinkListItem | null> =>
-    this.deps.viewLogic.saveShareTitle({
+    this.deps.view.saveShareTitle({
       title,
-      shareLink: this.deps.viewLogic.state.shareLink,
+      shareLink: this.deps.view.getState().shareLink,
       ensureViewerShareLink: this.ensureViewerShareLink,
-      search: this.deps.bgModules.search,
+      search: this.deps.search,
       updateSharedNoteSourceTitle: (sharedResourceId, nextTitle) =>
-        this.deps.notesLogic.updateSharedNoteSourceTitle(
-          sharedResourceId,
-          nextTitle,
-        ),
+        this.deps
+          .getInputs()
+          .share.updateSharedNoteSourceTitle(sharedResourceId, nextTitle),
     });
 
   copyShareInviteLink = async (
     permission?: SharedResourceJoinPermission,
   ): Promise<void> => {
-    const { viewLogic } = this.deps;
-    const { shareLink, sharePermission, shareTitleInput } = viewLogic.state;
+    const { view } = this.deps;
+    const { shareLink, sharePermission, shareTitleInput } = view.getState();
     if (!shareLink) {
       return;
     }
@@ -271,47 +316,47 @@ export class NotesShareLogic extends Logic<
       return;
     }
 
-    viewLogic.setShareError(null);
-    viewLogic.setShareInviteCopied(false);
+    view.setState({ shareError: null });
+    view.setState({ isShareInviteCopied: false });
 
-    await viewLogic.copyShareInviteLink({
+    await view.copyShareInviteLink({
       permission,
       sharePermission,
       saveShareTitle: () => this.saveShareTitle(shareTitleInput),
-      search: this.deps.bgModules.search,
-      clipboard: this.deps.services.clipboard,
+      search: this.deps.search,
+      clipboard: this.deps.clipboard,
       buildSharedResourceInviteUrl,
       buildPublicShareUrl,
     });
   };
 
   closeShareDropdown = (): void => {
-    const { viewLogic } = this.deps;
-    if (viewLogic.state.shareLink) {
-      void this.saveShareTitle(viewLogic.state.shareTitleInput);
+    const { view } = this.deps;
+    if (view.getState().shareLink) {
+      void this.saveShareTitle(view.getState().shareTitleInput);
     }
 
-    viewLogic.setShareInviteRoleMenuOpen(false);
-    viewLogic.setShareDropdownOpen(false);
+    view.setState({ isShareInviteRoleMenuOpen: false });
+    view.setShareDropdownOpen(false);
   };
 
   updateSharePermission = (
     permission: SharedLibraryEntryLinkPermission,
   ): Promise<void> =>
-    this.deps.viewLogic.updateSharePermission({
+    this.deps.view.updateSharePermission({
       permission,
-      shareLink: this.deps.viewLogic.state.shareLink,
+      shareLink: this.deps.view.getState().shareLink,
       ensureViewerShareLink: this.ensureViewerShareLink,
-      search: this.deps.bgModules.search,
+      search: this.deps.search,
       getLinkPermissionFromAccessMode,
     });
 
   removeShareGrant = (grant: SharedResourceGrantListItem): Promise<void> =>
-    this.deps.viewLogic.removeShareGrant({
+    this.deps.view.removeShareGrant({
       grant,
-      shareLink: this.deps.viewLogic.state.shareLink,
-      removingGrantUserId: this.deps.viewLogic.state.removingGrantUserId,
-      search: this.deps.bgModules.search,
+      shareLink: this.deps.view.getState().shareLink,
+      removingGrantUserId: this.deps.view.getState().removingGrantUserId,
+      search: this.deps.search,
     });
 
   /** The "Anyone with link" select. */
@@ -327,11 +372,11 @@ export class NotesShareLogic extends Logic<
 
   /** The main copy button: opens the invite role menu for invite links. */
   toggleInviteRoleMenuOrCopyLink = (): void => {
-    const { viewLogic } = this.deps;
-    if (viewLogic.state.sharePermission === "invite_required") {
-      viewLogic.setShareInviteRoleMenuOpen(
-        !viewLogic.state.isShareInviteRoleMenuOpen,
-      );
+    const { view } = this.deps;
+    if (view.getState().sharePermission === "invite_required") {
+      view.setState({
+        isShareInviteRoleMenuOpen: !view.getState().isShareInviteRoleMenuOpen,
+      });
       return;
     }
 
@@ -354,9 +399,9 @@ export class NotesShareLogic extends Logic<
     }
     if (event.key === "Escape") {
       event.preventDefault();
-      this.deps.viewLogic.setShareTitleInput(
-        this.deps.viewLogic.state.shareLink?.title ?? "",
-      );
+      this.deps.view.setState({
+        shareTitleInput: this.deps.view.getState().shareLink?.title ?? "",
+      });
     }
   };
 }

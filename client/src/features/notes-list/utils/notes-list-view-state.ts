@@ -5,6 +5,7 @@ import type {
   SharedLibraryEntryLinkPermission,
   SharedResourceGrantListItem,
 } from "@app/common/features/sharing/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { NotesSidebarSection } from "../types";
@@ -16,6 +17,18 @@ type NamedEntityAssociationsSearch = Pick<
 type NamedEntityAssociationsResult = Parameters<
   ExtUIContextType["bgModules"]["search"]["enrichSearchResultsRelatedContent"]
 >[0]["results"][number];
+
+export interface NotesShareInputs {
+  /** The notes can be shared while their section shows. */
+  canShareNotes: boolean;
+  globalContentEntityId: string | null | undefined;
+  resolvedContentEntity: ContentEntity | undefined;
+  refreshSharedNoteSourcesForCurrentContent: () => Promise<unknown>;
+  updateSharedNoteSourceTitle: (
+    sharedResourceId: string,
+    title: string | undefined,
+  ) => void;
+}
 
 export interface NotesListViewLogicProps {
   initialNewNoteContentPresent: boolean;
@@ -38,6 +51,8 @@ export interface NotesListViewLogicProps {
   onReferenceSearchStateChange?: (
     request: ExternalReferenceSearchRequest | null,
   ) => void;
+  shouldShowNamedEntitiesOption: boolean;
+  share: NotesShareInputs;
 }
 
 export interface NotesListViewLogicState {

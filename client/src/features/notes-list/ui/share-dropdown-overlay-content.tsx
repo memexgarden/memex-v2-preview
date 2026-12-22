@@ -22,7 +22,7 @@ import {
 } from "../layout";
 import { formatGrantRole } from "../shared-source-format";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { NotesShareLogic } from "../notes-share-logic";
+import type { NotesSharePlugin } from "./notes-share-plugin";
 import { DashboardSelectOverlay1OpenPresentationLogic } from "../dashboard-select-overlay1-open-presentation-logic";
 import {
   Menu,
@@ -89,7 +89,7 @@ export const ShareDropdownOverlayContent = ({
   portalContainer?: HTMLElement | ShadowRoot;
   setShareTitleInput: (value: string) => void;
   setShareInviteRoleMenuOpen: (isOpen: boolean) => void;
-  shareLogic: NotesShareLogic;
+  shareLogic: NotesSharePlugin;
 }) => {
   const inviteRoleOverlay = useResponsiveOverlay({
     kind: "menu",

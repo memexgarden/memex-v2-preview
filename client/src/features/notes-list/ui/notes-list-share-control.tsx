@@ -2,13 +2,13 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Button } from "@/features/core/ui/coss/button";
 import { NotesListViewLogic } from "../notes-list-view-logic";
-import { NotesShareLogic } from "../notes-share-logic";
+import type { NotesSharePlugin } from "./notes-share-plugin";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { Share2Icon } from "@/features/icons";
 import { ShareDropdownOverlayContent } from "./share-dropdown-overlay-content";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 export const NotesListShareControl = (props: {
-  shareLogic: NotesShareLogic;
+  shareLogic: NotesSharePlugin;
   viewState: NotesListViewLogicState;
   popoverBinding: ReturnType<typeof useOverlay>;
   viewLogic: NotesListViewLogic;

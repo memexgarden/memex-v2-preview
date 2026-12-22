@@ -3,6 +3,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { NotesListLogic } from "../notes-list-logic";
 import { type NotesListProps } from "../logic-types";
 import { NotesListViewLogic } from "../notes-list-view-logic";
+import { getNotesListSectionScope } from "../utils/notes-list-section-scope";
 import type { NotesListViewLogicProps } from "../utils/notes-list-view-state";
 import { NotesContentEntitiesLogic } from "../notes-content-entities-logic";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags";
@@ -43,6 +44,18 @@ export function useNotesListLogics(props: Props) {
     resolvedContentEntityByAnyId ?? contentEntities[resolvedContentEntityId];
   const anonymousUserProfile =
     currentUserId != null ? publicUserProfilesById[currentUserId] : undefined;
+  const {
+    globalContentEntityId,
+    shouldShowNamedEntitiesOption,
+    canShareNotes,
+  } = getNotesListSectionScope({
+    canNavigateBack: props.canNavigateBack,
+    displayContext: props.displayContext,
+    usesSidebarHeader: props.headerVariant === "sidebar",
+    resolvedContentEntity,
+    canUseNamedEntityIndexing,
+    hasAuthSession,
+  });
   const ownedLogicInputs6: NotesListViewLogicProps = {
     initialNewNoteContentPresent: props.initialNewNoteContent != null,
     initialSidebarSection: props.initialSidebarSection,
@@ -62,12 +75,24 @@ export function useNotesListLogics(props: Props) {
     currentUserPublicProfileLoadState,
     currentUserPublicProfileName: anonymousUserProfile?.name,
     onReferenceSearchStateChange: props.onReferenceSearchStateChange,
+    shouldShowNamedEntitiesOption,
+    share: {
+      canShareNotes,
+      globalContentEntityId,
+      resolvedContentEntity,
+      // The notes Logic starts after the view Logic, so it comes later here.
+      refreshSharedNoteSourcesForCurrentContent: () =>
+        logic.refreshSharedNoteSourcesForCurrentContent(),
+      updateSharedNoteSourceTitle: (sharedResourceId, title) =>
+        logic.updateSharedNoteSourceTitle(sharedResourceId, title),
+    },
   };
   const { logic: viewLogic, state: viewState } = useLogic({
     LogicClass: NotesListViewLogic,
     deps: {
       globalLogic: context.globalLogic,
       bgModules: context.bgModules,
+      services: context.services,
     },
     inputs: ownedLogicInputs6,
   });

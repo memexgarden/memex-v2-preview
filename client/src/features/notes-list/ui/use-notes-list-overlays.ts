@@ -1,7 +1,7 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { NotesListLogic } from "../notes-list-logic";
-import { NotesShareLogic } from "../notes-share-logic";
+import type { NotesSharePlugin } from "./notes-share-plugin";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { Props } from "./notes-list-props";
 import type { NotesListState } from "../logic-types";
@@ -11,7 +11,7 @@ export function useNotesListOverlays(params: {
   context: ReturnType<typeof useUIContext>;
   state: NotesListState;
   logic: NotesListLogic;
-  shareLogic: NotesShareLogic;
+  shareLogic: NotesSharePlugin;
   canExportNotes: boolean;
   exportButtonElement: NotesListViewLogicState["exportButtonElement"];
   sourceDropdownButtonElement: NotesListViewLogicState["sourceDropdownButtonElement"];

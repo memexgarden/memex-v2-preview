@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { Tabs, TabsList, TabsTab } from "@/features/core/ui/coss/tabs";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { NotesSidebarSection } from "../types";
-import { NotesShareLogic } from "../notes-share-logic";
 import { NotesListSyncLogic } from "../notes-list-sync-logic";
 import { hidesNotesTitle } from "../sidebar-header";
 import { NotesSidebarHeader } from "./sidebar-header";
@@ -174,7 +173,6 @@ export const NotesList = (props: Props) => {
     ? props.onSubmitNamedEntityFeedback
     : context.bgModules.search.submitNamedEntityFeedback;
   const {
-    globalContentEntityId,
     shouldShowNamedEntitiesOption,
     isNamedEntitiesSection,
     canEditSelectedSource,
@@ -210,8 +208,6 @@ export const NotesList = (props: Props) => {
       isNotesRenderModelReady,
       notesLoadState,
       selectedNotesSourceLoadIntentKey,
-      selectedSidebarSection,
-      shouldShowNamedEntitiesOption,
       notes,
       noteAuthorHydrationKey,
     },
@@ -254,22 +250,7 @@ export const NotesList = (props: Props) => {
     referenceSearchRequest?.onClose();
     setReferenceSearchRequest(null);
   };
-  const { logic: shareLogic } = useLogic({
-    LogicClass: NotesShareLogic,
-    deps: {
-      viewLogic,
-      notesLogic: logic,
-      globalLogic: context.globalLogic,
-      bgModules: context.bgModules,
-      services: context.services,
-    },
-    inputs: {
-      canShareCurrentContentEntity,
-      globalContentEntityId,
-      resolvedContentEntity,
-    },
-  });
-
+  const shareLogic = viewLogic.plugins.share;
   const requestProfile = context.globalLogic.loadPublicUserProfileById;
   const {
     exportMenuOverlay,

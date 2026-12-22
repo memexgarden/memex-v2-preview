@@ -168,7 +168,7 @@ describe("The share dropdown of the notes list", () => {
 describe("The share link of the notes list", () => {
   it("makes no link for content that cannot be shared", async () => {
     const blocked = await setupNotesShareTest({
-      inputs: { canShareCurrentContentEntity: false },
+      inputs: { canShareNotes: false },
     });
     expect(await blocked.share.ensureViewerShareLink()).toBeNull();
     const unknown = await setupNotesShareTest({
@@ -180,19 +180,35 @@ describe("The share link of the notes list", () => {
     expect(blocked.view.state.shareState).toBe("idle");
   });
 
+  it("makes no link while the entities section shows", async () => {
+    const { share, view, calls, inputs } = await setupNotesShareTest();
+    view.setSelectedSidebarSection("namedEntities");
+    expect(await share.ensureViewerShareLink()).toBeNull();
+    expect(calls).toEqual([]);
+
+    // The list leaves a section that it offers no longer.
+    view.receiveInputs({ ...inputs, shouldShowNamedEntitiesOption: false });
+    await share.ensureViewerShareLink();
+
+    expect(calls).toEqual(linkCalls);
+  });
+
   it("sends unsaved content without its display fields", async () => {
     const { share, view, calls, inputs } = await setupNotesShareTest();
     view.setSharePermission("collaborate");
-    share.receiveInputs({
+    view.receiveInputs({
       ...inputs,
-      resolvedContentEntity: {
-        id: "local-1",
-        type: "web",
-        title: "Memex",
-        unsaved: true,
-        renderKey: "key",
-        isFake: true,
-      } as unknown as ContentEntity,
+      share: {
+        ...inputs.share,
+        resolvedContentEntity: {
+          id: "local-1",
+          type: "web",
+          title: "Memex",
+          unsaved: true,
+          renderKey: "key",
+          isFake: true,
+        } as unknown as ContentEntity,
+      },
     });
 
     await share.ensureViewerShareLink();

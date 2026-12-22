@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { NotesListLogic } from "./notes-list-logic";
-import type { NotesListSourceContext, NotesSidebarSection } from "./types";
+import type { NotesListSourceContext } from "./types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { NotesListViewLogic } from "./notes-list-view-logic";
 
@@ -14,16 +14,13 @@ type NotesListSyncInputs = {
   isNotesRenderModelReady: boolean;
   notesLoadState: string | undefined;
   selectedNotesSourceLoadIntentKey: string;
-  selectedSidebarSection: NotesSidebarSection;
-  shouldShowNamedEntitiesOption: boolean;
   notes: AnnotationEntity[];
   noteAuthorHydrationKey: string;
 };
 
 /**
  * Follows the notes the list renders: tells the parent about the selected
- * source, reveals the notes once they rendered, loads note author profiles,
- * and leaves the named entities section when it is no longer offered.
+ * source, reveals the notes once they rendered, and loads note author profiles.
  */
 export class NotesListSyncLogic extends Logic<
   {
@@ -53,7 +50,6 @@ export class NotesListSyncLogic extends Logic<
     this.notifySourceContext();
     this.syncNotesRenderModel();
     this.markNotesRenderModelRevealed();
-    this.leaveHiddenNamedEntitiesSection();
     void this.deps.notesLogic.loadCollaborativeAuthorProfiles(
       this.currentInputs.notes,
     );
@@ -80,13 +76,6 @@ export class NotesListSyncLogic extends Logic<
         inputs.selectedNotesSourceLoadIntentKey
     ) {
       this.markNotesRenderModelRevealed();
-    }
-    if (
-      previous.selectedSidebarSection !== inputs.selectedSidebarSection ||
-      previous.shouldShowNamedEntitiesOption !==
-        inputs.shouldShowNamedEntitiesOption
-    ) {
-      this.leaveHiddenNamedEntitiesSection();
     }
     if (previous.noteAuthorHydrationKey !== inputs.noteAuthorHydrationKey) {
       void this.deps.notesLogic.loadCollaborativeAuthorProfiles(inputs.notes);
@@ -151,16 +140,5 @@ export class NotesListSyncLogic extends Logic<
       notesLoadState,
       selectedNotesSourceLoadIntentKey,
     });
-  }
-
-  private leaveHiddenNamedEntitiesSection(): void {
-    const { selectedSidebarSection, shouldShowNamedEntitiesOption } =
-      this.currentInputs;
-    if (
-      selectedSidebarSection === "namedEntities" &&
-      !shouldShowNamedEntitiesOption
-    ) {
-      this.deps.viewLogic.setSelectedSidebarSection("notes");
-    }
   }
 }

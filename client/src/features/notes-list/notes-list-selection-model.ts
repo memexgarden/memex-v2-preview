@@ -11,12 +11,12 @@ import {
 } from "./notes-content-cache";
 import { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { isPersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/shared-notes";
+import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
 import {
-  getCanonicalContentEntityId,
-  resolveContentEntityByAnyId,
-} from "@/ui-scripts/content-entity-cache";
+  getNotesListSectionScope,
+  isNamedEntitiesSectionShown,
+} from "./utils/notes-list-section-scope";
 import type { Props } from "./ui/notes-list-props";
 import type { useNotesListLogics } from "./ui/use-notes-list-logics";
 import type { NotesListState } from "./logic-types";
@@ -262,21 +262,23 @@ export function getNotesListCapabilities(params: {
     notesLoadState,
     notes,
   } = params;
-  const globalContentEntityId = getCanonicalContentEntityId(
+  const {
+    globalContentEntityId,
+    shareContentType,
+    shouldShowNamedEntitiesOption,
+    canShareNotes,
+  } = getNotesListSectionScope({
+    canNavigateBack: props.canNavigateBack,
+    displayContext: props.displayContext,
+    usesSidebarHeader,
     resolvedContentEntity,
-  );
-  const shareContentType = isPersistedContentEntityType(
-    resolvedContentEntity?.type,
-  )
-    ? resolvedContentEntity.type
-    : undefined;
-  const shouldShowNamedEntitiesOption =
-    canUseNamedEntityIndexing &&
-    (!usesSidebarHeader || !props.canNavigateBack) &&
-    hasAuthSession === true &&
-    !isAnnotationRepliesMode;
-  const isNamedEntitiesSection =
-    shouldShowNamedEntitiesOption && selectedSidebarSection === "namedEntities";
+    canUseNamedEntityIndexing,
+    hasAuthSession,
+  });
+  const isNamedEntitiesSection = isNamedEntitiesSectionShown({
+    shouldShowNamedEntitiesOption,
+    selectedSidebarSection,
+  });
   const canEditPublicTokenSharedReader =
     !isPublicTokenSharedReader ||
     (currentUserId != null &&
@@ -287,14 +289,7 @@ export function getNotesListCapabilities(params: {
     canEditPublicTokenSharedReader &&
     (selectedSharedSource == null ||
       selectedSharedSource.currentUserRole === "writer");
-  const canShareCurrentContentEntity =
-    !isNamedEntitiesSection &&
-    (!usesSidebarHeader || !props.canNavigateBack) &&
-    props.displayContext === "sidebar" &&
-    !isAnnotationRepliesMode &&
-    hasAuthSession === true &&
-    shareContentType != null &&
-    globalContentEntityId != null;
+  const canShareCurrentContentEntity = !isNamedEntitiesSection && canShareNotes;
   const shouldShowSourceDropdown =
     !isNamedEntitiesSection &&
     (!usesSidebarHeader || !props.canNavigateBack) &&
