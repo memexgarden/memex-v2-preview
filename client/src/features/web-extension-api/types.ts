@@ -32,3 +32,16 @@ export interface WebExtensionServiceInterface {
     command: MemexExtensionCommand,
   ): Promise<MemexExtensionCommandResponse>;
 }
+
+export interface PageElementServiceInterface {
+  notifyWhenCustomElementDefined(args: {
+    tabId: number;
+    tagName: string;
+    eventName: string;
+  }): Promise<void>;
+}
+
+export interface WebExtensionNavigationServiceInterface {
+  getRuntimeUrl(path: string): string;
+  openTab(url: string): Promise<void>;
+}

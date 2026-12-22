@@ -1,7 +1,4 @@
-export interface WebExtensionNavigationServiceInterface {
-  getRuntimeUrl(path: string): string;
-  openTab(url: string): Promise<void>;
-}
+import type { WebExtensionNavigationServiceInterface } from "../types";
 
 export class WebExtensionNavigationService implements WebExtensionNavigationServiceInterface {
   constructor(

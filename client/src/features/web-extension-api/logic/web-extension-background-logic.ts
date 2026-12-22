@@ -1,7 +1,9 @@
 import { LogicWithRPC } from "@/features/web-extension-rpc/stateful-logic/logic";
 import type { BackgroundModuleDeps } from "@/background-worker/common";
-import type { PageElementServiceInterface } from "../services/page-element-service";
-import type { WebExtensionNavigationServiceInterface } from "../services/web-extension-navigation-service";
+import type {
+  PageElementServiceInterface,
+  WebExtensionNavigationServiceInterface,
+} from "../types";
 import type {
   WebExtensionBackgroundEvents,
   WebExtensionBackgroundRemoteInterface,

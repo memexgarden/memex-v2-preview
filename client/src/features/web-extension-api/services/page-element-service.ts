@@ -1,10 +1,4 @@
-export interface PageElementServiceInterface {
-  notifyWhenCustomElementDefined(args: {
-    tabId: number;
-    tagName: string;
-    eventName: string;
-  }): Promise<void>;
-}
+import type { PageElementServiceInterface } from "../types";
 
 export class PageElementService implements PageElementServiceInterface {
   constructor(
