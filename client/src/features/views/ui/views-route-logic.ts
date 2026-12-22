@@ -115,15 +115,6 @@ function normalizeErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
 }
 
-function dateTimeLocalToTimestamp(value: string): number | undefined {
-  if (!value.trim()) {
-    return undefined;
-  }
-
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : undefined;
-}
-
 function getListViewPublicProfiles(
   output: ListViewsOutput,
 ): PublicUserProfile[] {
