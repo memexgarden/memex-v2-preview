@@ -1,5 +1,5 @@
 import type { Services } from "./types";
-import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory";
+import { TestErrorHandlingService } from "~/features/error-handling/services/test-error-handling-service";
 import { createRuntimeConfig } from "@app/common/services/runtime-config";
 import { ShellThemeStorage } from "~/features/global-ui-state/storage";
 import { NativeAuthSessionStorage } from "~/features/auth/storage";
@@ -72,7 +72,7 @@ export function setupTestServices(): Services {
       runAfterInteractions: (listener) => listener(),
       runAfterPaint: (listener) => listener(),
     },
-    errorHandling: new InMemoryErrorHandlingService(),
+    errorHandling: new TestErrorHandlingService(),
     expoUpdates: {
       isAvailable: () => false,
       checkForUpdate: unmocked,

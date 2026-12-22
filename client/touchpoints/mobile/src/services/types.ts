@@ -6,7 +6,7 @@ import type {
   AppLifecycleServiceInterface,
   ExpoUpdatesServiceInterface,
   MobileSystemUIServiceInterface,
-} from "~/features/mobile-app-update/services";
+} from "~/features/mobile-app-update/services/types";
 import type {
   NativeAuthBrowserServiceInterface,
   NativeFetchServiceInterface,
