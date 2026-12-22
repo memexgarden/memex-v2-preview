@@ -85,6 +85,8 @@ export async function setupNotesListLogicTest(options?: {
     externalId?: string;
   }) => Promise<{ sources: SharedNoteSourceListItem[] }>;
   loadUnsavedAnnotationSaves?: () => Promise<void>;
+  /** Leaves the Logic before its initial load. */
+  skipInitialize?: boolean;
 }) {
   const globalState: FakeGlobalState = {
     user: null,
@@ -152,8 +154,10 @@ export async function setupNotesListLogicTest(options?: {
     initialInputs,
   };
   const logic = new NotesListLogic(deps as never);
-  await logic.initialize();
-  logic.plugins.confirmation.mountDialog();
+  if (!options?.skipInitialize) {
+    await logic.initialize();
+    logic.plugins.confirmation.mountDialog();
+  }
 
   onTestFinished(async () => {
     await logic.cleanup();
