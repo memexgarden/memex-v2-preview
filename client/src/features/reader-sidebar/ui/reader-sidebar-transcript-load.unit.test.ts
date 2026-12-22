@@ -355,6 +355,21 @@ describe("ReaderSidebarLogic post video transcript", () => {
     ).toEqual(REEL_TRANSCRIPT.map((segment) => segment.text));
   });
 
+  it("shows that a saved social video post has no transcript", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "social-video-transcript", sourceUrl: REEL_URL },
+    });
+    // The saved reel has a video, but no transcript and no job.
+    sidebar.save.resolve(reelWithVideoTranscript([]));
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+    expect(sidebar.logic.state.error).toBe("No transcript available");
+    expect(sidebar.logic.state.transcript).toBeNull();
+    expect(sidebar.logic.state.transcription).toBeNull();
+  });
+
   it("follows the job of a saved social video post that still waits for its transcript", async () => {
     const sidebar = createReaderSidebar({
       readerContent: { type: "social-video-transcript", sourceUrl: REEL_URL },
