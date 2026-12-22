@@ -169,6 +169,7 @@ async function updateModelPreference(
     await updateAIChatConfig(ctx, update);
   } catch (error) {
     ctx.setState({ modelPreferenceError: message });
+    // Rule W: the failed preference save is reported also when the page has closed.
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,
