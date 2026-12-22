@@ -4,7 +4,7 @@ import type {
   MobileRestorePurchaseBridgeResult,
 } from "@app/common/features/entitlements/types";
 import type { MobileShareBridgeResult } from "@app/common/features/mobile-share/types";
-import { type MobileSelectInstanceBridgeRequest } from "@app/common/features/self-hosting/mobile-instance-bridge";
+import type { MobileSelectInstanceBridgeRequest } from "@app/common/features/self-hosting/types";
 import { normalizeMemexInstanceOriginInput } from "@app/common/features/self-hosting/endpoints";
 import {
   buildMobileRestorePurchaseResultDispatchScript,

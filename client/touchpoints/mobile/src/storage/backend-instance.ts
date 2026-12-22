@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/contracts";
+import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/types";
 import { SELECTED_MOBILE_ORIGIN_KEY, getBootKeyStorage } from "./boot-kv";
 
 const instanceKey = (origin: string) => `memex-mobile-instance:v1:${origin}`;

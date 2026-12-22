@@ -1,4 +1,4 @@
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/types";
 
 export function canonicalMobileBackendOrigin(url: string): string {
   return url.replace(/\/+$/, "");

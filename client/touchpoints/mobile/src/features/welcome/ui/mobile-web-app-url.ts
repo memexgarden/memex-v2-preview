@@ -1,7 +1,7 @@
 import {
   DEFAULT_LOCAL_MEMEX_WEB_APP_PORT,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-} from "@app/common/features/self-hosting/endpoints";
+} from "@app/common/features/self-hosting/types";
 import type { MobileWebAppPathname } from "../services/types";
 
 function normalizeLocalHostForPlatform(params: {

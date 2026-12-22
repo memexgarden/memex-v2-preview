@@ -8,16 +8,16 @@ import {
   preloadMobileStorageSync,
   setupStorage,
 } from "~/storage";
+import { normalizeMemexPublicOrigin } from "@app/common/features/self-hosting/endpoints";
 import {
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-  normalizeMemexPublicOrigin,
-} from "@app/common/features/self-hosting/endpoints";
+  type NativeHostInstance,
+} from "@app/common/features/self-hosting/types";
 import {
   readMobileInstance,
   rememberMobileInstance,
   storeSelectedMobileOrigin,
 } from "~/storage/backend-instance";
-import type { NativeHostInstance } from "@app/common/features/self-hosting/types";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
 function resolveBundledMobileInstance(selected: string | null) {

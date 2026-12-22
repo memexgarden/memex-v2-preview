@@ -35,7 +35,7 @@ import type {
 import {
   parseMobileSelectInstanceBridgeRequest,
   type MobileSelectInstanceBridgeRequest,
-} from "@app/common/features/self-hosting/mobile-instance-bridge";
+} from "@app/common/features/self-hosting/types";
 
 export type { SupportedMobileOAuthProvider };
 

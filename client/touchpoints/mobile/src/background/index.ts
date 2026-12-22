@@ -2,7 +2,7 @@ import { AuthBackgroundLogic } from "~/features/auth/logic/auth-background-logic
 import { GlobalUIBackgroundLogic } from "~/features/global-ui-state/logic/global-ui-background-logic";
 import { MobileContentScriptBackgroundLogic } from "~/features/mobile-content-script-cache/logic/mobile-content-script-background-logic";
 import { MobileContentScriptStorage } from "~/features/mobile-content-script-cache/storage";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { calculateSha256Hex } from "~/utils/sha256";
 import { WelcomeBackgroundLogic } from "~/features/welcome/logic/welcome-background-logic";
 import { SavedPageBackgroundLogic } from "~/features/welcome/logic/saved-page-background-logic";

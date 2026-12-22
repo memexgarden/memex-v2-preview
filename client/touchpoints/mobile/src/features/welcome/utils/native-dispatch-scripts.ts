@@ -5,7 +5,7 @@ import {
 import {
   MOBILE_SELECT_INSTANCE_RESULT_EVENT_TYPE,
   type MobileSelectInstanceBridgeResult,
-} from "@app/common/features/self-hosting/mobile-instance-bridge";
+} from "@app/common/features/self-hosting/types";
 import {
   MOBILE_UPGRADE_RESULT_EVENT_TYPE,
   type MobileUpgradeBridgeResult,

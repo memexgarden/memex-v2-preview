@@ -11,14 +11,14 @@ import type {
   MobileWebAppPathname,
   NativeRuntimeServiceInterface,
 } from "./types";
+import { resolveMemexPublicEndpoints } from "@app/common/features/self-hosting/endpoints";
 import {
   DEFAULT_LOCAL_MEMEX_GATEWAY_ORIGIN,
   HOSTED_MEMEX_PUBLIC_ORIGIN,
-  resolveMemexPublicEndpoints,
-} from "@app/common/features/self-hosting/endpoints";
-import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/contracts";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/runtime-config-global";
+  type MemexInstanceDiscovery,
+  type MemexWebRuntimeConfig,
+  MEMEX_RUNTIME_CONFIG_GLOBAL,
+} from "@app/common/features/self-hosting/types";
 
 const PRODUCTION_PUBLISHABLE_KEY =
   "mx_publishable_oF2D-C0HqeerVe-bj9ly1YoAx2Vl5giJ";

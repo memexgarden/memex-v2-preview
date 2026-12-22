@@ -1,4 +1,4 @@
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { canonicalMobileBackendOrigin } from "~/utils/backend-origin";
 
 export interface QueuedLinkSave {
