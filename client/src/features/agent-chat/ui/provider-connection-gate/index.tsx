@@ -26,7 +26,7 @@ import type { FC } from "react";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 
-import { SubscriptionLogin } from "@/features/ai-runtime/ui/subscription-login";
+import { SubscriptionLogin } from "@/features/core/ui/subscription-login";
 import type { OpenRouterApiKeyStatus } from "@app/common/features/ai-chat/types";
 import {
   AI_RUNTIME_PROVIDERS,

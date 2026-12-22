@@ -28,7 +28,7 @@ import { SupportedContentPills } from "@/features/core/ui/components/supported-c
 import {
   getSubscriptionLoginText,
   SubscriptionLogin,
-} from "@/features/ai-runtime/ui/subscription-login";
+} from "@/features/core/ui/subscription-login";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { ExtUIContextType } from "@/ui-scripts/types";
