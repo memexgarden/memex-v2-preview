@@ -24,7 +24,7 @@ import {
   applyBackendNetworkDefaults,
 } from "../../../../launcher/network-defaults.mjs";
 
-const REPO_ROOT = path.resolve(__dirname, "../../../..");
+const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 const NODE_DEFAULT_ATTEMPT_TIMEOUT_MS =
   getDefaultAutoSelectFamilyAttemptTimeout();
 // The stall group N measured while saving a page under load.
