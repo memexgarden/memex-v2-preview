@@ -1,9 +1,9 @@
 import type { AgentChatViewModel } from "./agent-chat-view-model";
+import type { AIChatLogic } from "./ai-chat-logic";
 import type {
-  AIChatLogic,
   AIChatState,
   AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+} from "./ai-chat-logic-types";
 import { shouldSuppressErrorBodyMarkdown } from "./message-display";
 import { getMessageMarkdown } from "./timeline/message-text";
 import type { TimelineRow } from "./timeline/timeline-logic";

@@ -1,10 +1,10 @@
 import { extractReferencesFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
+import type { AIChatLogic } from "./ai-chat-logic";
 import type {
-  AIChatLogic,
   AIChatState,
   AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+} from "./ai-chat-logic-types";
 
 /**
  * The values that the chat view derives from its state and props. It calls no

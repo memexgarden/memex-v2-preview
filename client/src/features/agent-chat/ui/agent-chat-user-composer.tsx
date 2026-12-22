@@ -2,11 +2,11 @@ import { MessagePanel } from "@/features/core/ui/components/message-panel";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { LibraryIcon } from "@/features/icons";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
-import {
-  AIChatLogic,
-  type AIChatState,
-  type AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+import { AIChatLogic } from "./ai-chat-logic";
+import type {
+  AIChatState,
+  AIChatViewSourceSnapshot,
+} from "./ai-chat-logic-types";
 import { AIChatMessageComposer } from "./ai-chat-message-composer";
 import { AgentChatPromptTemplates } from "./agent-chat-prompt-templates";
 import {

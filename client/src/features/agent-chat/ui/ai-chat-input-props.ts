@@ -12,7 +12,8 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import type { AIChatLogic, AIChatState } from "./ai-chat-logic";
+import type { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatState } from "./ai-chat-logic-types";
 import type { AIChatModelPickerProvider } from "./model-selection";
 
 export interface AIChatInputProps {

@@ -7,7 +7,7 @@ import {
 import type { OpenRouterApiKeyStatus } from "@app/common/features/ai-chat/types";
 import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/services/types";
 import { copyTextToClipboard } from "@/utils/clipboard";
-import type { AIChatDependencies } from "../ai-chat-logic";
+import type { AIChatDependencies } from "../ai-chat-logic-types";
 
 type ConnectionMethod = "api_key" | "subscription";
 export type ConnectionProvider = AiRuntimeProvider | "openrouter";

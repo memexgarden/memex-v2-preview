@@ -1,7 +1,8 @@
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/ui-scripts/context-provider";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
-import type { AIChatLogic, AIChatState } from "./ai-chat-logic";
+import type { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatState } from "./ai-chat-logic-types";
 import { AIChatInput } from "./ai-chat-input";
 
 const EMPTY_MOBILE_DASHBOARD_COMPOSER_MIN_HEIGHT = "160px";

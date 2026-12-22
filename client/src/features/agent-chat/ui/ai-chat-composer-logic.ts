@@ -4,10 +4,8 @@ import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/ui-scripts/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { AIChatComposerEvent } from "../types";
-import type {
-  AIChatComposerProps,
-  QueuedFollowUpMessage,
-} from "./ai-chat-logic";
+import type { AIChatComposerProps } from "./ai-chat-composer-types";
+import type { QueuedFollowUpMessage } from "./ai-chat-logic-types";
 import { preloadThreadTimeline } from "./timeline/thread-timeline-loader";
 import { getFavoriteModelHotkeyIndex } from "./ai-chat-model-selector-dropdown-logic";
 

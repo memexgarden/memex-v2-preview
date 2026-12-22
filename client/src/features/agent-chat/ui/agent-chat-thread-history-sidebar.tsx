@@ -5,11 +5,11 @@ import type { ContextSidebarShell } from "@/features/context-sidebar/ui";
 import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
 import { PlusIcon } from "@/features/icons";
 import type { AgentChatViewProps } from "./agent-chat-view-props";
+import type { AIChatLogic } from "./ai-chat-logic";
 import type {
-  AIChatLogic,
   AIChatState,
   AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+} from "./ai-chat-logic-types";
 import {
   AIChatHistorySidebar,
   AIChatHistorySidebarContent,

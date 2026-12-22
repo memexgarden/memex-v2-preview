@@ -15,7 +15,7 @@ import {
   PencilIcon,
   XIcon,
 } from "@/features/icons";
-import type { QueuedFollowUpMessage } from "./ai-chat-logic";
+import type { QueuedFollowUpMessage } from "./ai-chat-logic-types";
 
 // A longer queue shows its first messages and a button that shows the rest.
 const QUEUE_VISIBLE_ROWS = 3;

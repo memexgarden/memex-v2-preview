@@ -14,12 +14,12 @@ import { AgentChatMessageActions } from "./agent-chat-message-actions";
 import { AgentChatMessageErrorAlert } from "./agent-chat-message-error-alert";
 import { AgentChatReasoningAccordion } from "./agent-chat-reasoning-accordion";
 import type { AgentChatViewModel } from "./agent-chat-view-model";
-import {
-  getAgentChatState,
-  type AIChatLogic,
-  type AIChatState,
-  type AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+import type { AIChatLogic } from "./ai-chat-logic";
+import { getAgentChatState } from "../utils/agent-chat-state";
+import type {
+  AIChatState,
+  AIChatViewSourceSnapshot,
+} from "./ai-chat-logic-types";
 import { shouldSuppressErrorBodyMarkdown } from "./message-display";
 import { SteeredMessagesList } from "./steered-messages-list";
 import {

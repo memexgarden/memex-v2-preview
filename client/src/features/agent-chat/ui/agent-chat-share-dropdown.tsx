@@ -1,7 +1,8 @@
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import type { useOverlay } from "@/features/core/ui/components/overlay";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
-import type { AIChatLogic, AIChatState } from "./ai-chat-logic";
+import type { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatState } from "./ai-chat-logic-types";
 import type { AgentChatViewModel } from "./agent-chat-view-model";
 
 // An open share menu renders this, so the empty composer does not load it.

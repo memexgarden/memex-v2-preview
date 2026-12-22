@@ -3,7 +3,8 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { CheckIcon, FilePlus2Icon, PencilIcon } from "@/features/icons";
 import { useUIContext } from "@/ui-scripts/context-provider";
-import type { AIChatLogic, AIChatState } from "./ai-chat-logic";
+import type { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatState } from "./ai-chat-logic-types";
 
 /** The copy, edit and save as note buttons under a finished message. */
 export const AgentChatMessageActions = ({

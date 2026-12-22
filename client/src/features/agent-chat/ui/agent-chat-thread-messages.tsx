@@ -6,11 +6,11 @@ import { AgentChatSendMessageError } from "./agent-chat-thread-notices";
 import { AgentChatTimelineRow } from "./agent-chat-timeline-row";
 import { buildAgentChatTimelineRows } from "./agent-chat-timeline-rows";
 import type { AgentChatViewModel } from "./agent-chat-view-model";
+import type { AIChatLogic } from "./ai-chat-logic";
 import type {
-  AIChatLogic,
   AIChatState,
   AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+} from "./ai-chat-logic-types";
 import { QueuedFollowUps } from "./queued-follow-ups";
 import { loadThreadTimeline } from "./timeline/thread-timeline-loader";
 

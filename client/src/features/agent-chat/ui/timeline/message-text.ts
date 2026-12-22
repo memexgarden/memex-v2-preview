@@ -1,4 +1,4 @@
-import type { AIChatState } from "../ai-chat-logic";
+import type { AIChatState } from "../ai-chat-logic-types";
 import type { JSONContent } from "@tiptap/react";
 
 export function getEditorSearchSegments(content: JSONContent): string[] {

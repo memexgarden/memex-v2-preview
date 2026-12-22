@@ -30,7 +30,6 @@ import type {
 import { filterOpenRouterModelsBySearchQuery } from "../utils/model-search";
 import { getEffectiveAIChatSelectedModels } from "@app/common/features/ai-chat/utils/selected-models";
 import { MarkdownStreamBuffer } from "../utils/markdown-stream-buffer";
-import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
 import { ThreadHistoryLogic } from "./thread-history-logic";
 import type {
   ChatThreadEntity,
@@ -42,7 +41,6 @@ import { MemexEditorRef } from "@/features/editor/ui";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
 import { emitErrorToContentScript } from "@/content-script/events";
 import {
-  AnnotationEntity,
   ContentEntity,
   PageEntity,
   TagEntity,
@@ -50,9 +48,8 @@ import {
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { getReferencedContentEntityUrl } from "@/utils/page-interactions";
 import { extractReferencesFromTiptapJSON } from "@app/common/features/annotations/util/construct-annotation-storage-object";
-import { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type { ExtUIEvent } from "@/ui-scripts/types";
 import {
   SETTINGS_CONFIG,
   type AIChatModelSource,
@@ -114,6 +111,7 @@ import {
 import {
   applyAgentRunStreamMessage,
   createInitialAgentChatState,
+  getAgentChatState,
   type AgentChatState,
 } from "../utils/agent-chat-state";
 import type {
@@ -202,6 +200,26 @@ import {
   isUserOpenRouterCreditError,
   resolveLoadedThreadReferences,
 } from "./chat-message-helpers";
+import type {
+  AIChatComposerProps,
+  AIChatReferenceRequest,
+  ReferencePersistenceResult,
+} from "./ai-chat-composer-types";
+import type {
+  AIChatComposerUiState,
+  AIChatGlobalState,
+  AIChatLogicIdentityDependencies,
+  AIChatLogicProps,
+  AIChatState,
+  AIChatViewSource,
+  AIChatViewSourceSnapshot,
+  QueuedFollowUpMessage,
+} from "./ai-chat-logic-types";
+import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
+import {
+  createInitialAIChatState,
+  deriveAIChatAuthGateState,
+} from "../utils/ai-chat-initial-state";
 import {
   prepareAgentReferenceContextEffect,
   type PreparedAgentReferenceContext,
@@ -221,173 +239,6 @@ const SUBSCRIBER_PREMIUM_MODEL_PROVIDER_MESSAGE =
   "Add your AI provider to use premium models.";
 const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
 
-export interface AIChatState extends AgentChatState {
-  initializeState: TaskState;
-  initializeError: string | null;
-  deleteThreadState: TaskState;
-  deleteThreadError: string | null;
-  shareCreationState: TaskState;
-  shareCreationError: string | null;
-  sharedThreadLinksLoadState: TaskState;
-  sharedThreadLinksLoadError: string | null;
-  debugAskAIEnabled: boolean;
-  loadState: TaskState;
-  sendMessageError: string | null;
-  threadLoadState: TaskState;
-  threadLoadError: string | null;
-  streamingStage: "gathering-context" | "getting-answers" | null;
-  referencePersistenceState: TaskState;
-  referencePersistenceLastError: string | null;
-  referencePersistenceStats: ReferencePersistenceStats | null;
-  transcribingPostVideoPreparationId: string | null;
-  threadId?: string;
-  /**
-   * Identifies the thread the timeline shows. It changes when another
-   * thread loads or a new chat starts, not when a new chat's first send
-   * gives it an id, so the timeline keeps its rows through that send.
-   */
-  threadTimelineKey: string;
-  providerConversationRevision?: number;
-  contentId?: string;
-  loadingThreadId?: string;
-  draftEditorGeneration: number;
-  messages: ChatMessageEntity[];
-  mode: "fast" | "deep";
-  isStreaming: boolean;
-  queuedFollowUpMessages: QueuedFollowUpMessage[];
-  steeringQueuedFollowUpId: string | null;
-  editingQueuedFollowUpId: string | null;
-  /** A long queue shows its first messages until this is set. */
-  showAllQueuedFollowUps: boolean;
-  /** The running provider execution can take a message mid-reply. */
-  activeRunSupportsSteering: boolean;
-  streamingMarkdown: string | null;
-  /** Reasoning the provider exposed for the reply that is streaming. */
-  streamingReasoning: string | null;
-  /** Exposed reasoning of finished assistant messages, by view message id. */
-  reasoningByMessageId: Record<string, string>;
-  /** Messages sent into a running reply (steers), by view message id of that reply. */
-  steeredMessagesByMessageId: Record<string, SteeredMessage[]>;
-  referenceCounter: number;
-  activeMessageId: string | null;
-  inputContent: JSONContent | null;
-  showThreadHistory: boolean;
-  isThreadHistorySidebarOpen: boolean;
-  threadHistorySidebarMode: "locked" | "overlay";
-  threadHistorySidebarAvailableWidth: number;
-  /** Height of the composer that floats over the end of the thread timeline. */
-  threadComposerOverlayHeight: number;
-  /** The chat history row whose actions menu is open, and its anchor. */
-  threadHistoryMenu: { threadId: string; target: HTMLElement } | null;
-  threads: ChatThread[];
-  deletingThreadId?: string;
-  editModes: Record<string, "edit" | "view">;
-  isSearchOpen: Record<string, boolean>;
-  isTagPickerOpen: Record<string, boolean>;
-  isCopyMenuOpen: Record<string, boolean>;
-  existingReferenceIds: ContentEntity["id"][];
-  missingReferenceIds: ContentEntity["id"][];
-  referenceMap: Record<ContentEntity["id"], number>;
-  isModelPickerOpen: boolean;
-  isModelAccessSetupOpen: boolean;
-  pendingModelAccessSelectionId: string | null;
-  availableModelsLoadState: TaskState;
-  availableModels: OpenRouterModelSummary[];
-  availableModelsLoadError: string | null;
-  providerRuntimeModelsLoadState: TaskState;
-  providerRuntimeModels: AiRuntimeModel[];
-  providerRuntimeConnections: ProviderRuntimeConnectionSummary[];
-  providerRuntimeModelsByConnectionId: Record<string, AiRuntimeModel[]>;
-  providerRuntimeModelsLoadError: string | null;
-  providerRuntimeConnectionState: "unknown" | "unconfigured" | "configured";
-  modelSearchQuery: string;
-  showOnlyFreeModels: boolean;
-  openRouterKeyDraft: string;
-  openRouterKeySaveState: TaskState;
-  openRouterKeySaveError: string | null;
-  openRouterKeyMutationResult: "saved" | "removed" | null;
-  openRouterKeyOptimisticStatus: OpenRouterApiKeyStatus | null;
-  savingModelIds: string[];
-  /** Favourites, speed and web results shown before their settings write finishes. */
-  favoriteModelIdsOverride?: string[];
-  selectedSpeedOverride?: AIChatModelSpeed;
-  includeWebResultsOverride?: boolean;
-  /** A failed favourite or speed change, shown in the model picker. */
-  modelPreferenceError: string | null;
-  responseNotesByMessageId: Record<
-    string,
-    { noteId: AnnotationEntity["id"]; targetContentId: ContentEntity["id"] }
-  >;
-  targetMessageId?: number;
-  authGateState: AIChatAuthGateState;
-  agentActivityNowMs: number;
-  isAgentActivityHistoryExpanded: boolean;
-  expandedAgentActivitySectionIds: Record<string, boolean>;
-  approvalActionSelections: Record<string, string[]>;
-  decidingApprovalIds: Record<string, boolean>;
-  threadRuntime?: "provider";
-  isHistoryOnlyThread: boolean;
-  selectedModelSource?: AIChatModelSource;
-  openRouterRuntimeModelId?: string | null;
-  providerRuntimeConnectionId?: string;
-  providerRuntimeModelId?: string;
-  /** The provider runtime's chat task selection, used while no model is explicitly picked. Kept across thread switches. */
-  defaultChatSelection?: {
-    connectionId: string;
-    modelId: string | null;
-  } | null;
-  defaultChatSelectionError?: string | null;
-  composerUiByEditorId: Record<string, AIChatComposerUiState>;
-  highlightedMessageId: number | null;
-  isShareDropdownOpen: boolean;
-  /** The share button the open share dropdown is anchored to. */
-  shareAnchorElement?: HTMLButtonElement | null;
-  shareUrl?: string;
-  sharedThreadLinks: import("@app/common/features/sharing/types").SharedLibraryEntryLinkListItem[];
-  readyInitialComposerEditorIds: string[];
-}
-
-export function getAgentChatState(
-  state: Readonly<AgentChatState>,
-): AgentChatState {
-  return {
-    run: state.run,
-    activityStartedAt: state.activityStartedAt,
-    activityCompletedAt: state.activityCompletedAt,
-    connectionStatus: state.connectionStatus,
-    events: state.events,
-    timeline: state.timeline,
-    assistantText: state.assistantText,
-    assistantTextByRunId: state.assistantTextByRunId,
-    seenEventIds: state.seenEventIds,
-    lastEventIndexByRunId: state.lastEventIndexByRunId,
-    lastEventIndex: state.lastEventIndex,
-    sessionStreamCursor: state.sessionStreamCursor,
-    pendingApprovals: state.pendingApprovals,
-    artifacts: state.artifacts,
-    resolvedReferencesById: state.resolvedReferencesById,
-    error: state.error,
-  };
-}
-
-export interface AIChatComposerUiState {
-  isModelDropdownOpen: boolean;
-  isOpenRouterKeyManagerOpen: boolean;
-  isInitialEditorDisplayReady: boolean;
-  instantExecute: {
-    confirmed: boolean;
-    observedRunning: boolean;
-    completed: boolean;
-  };
-}
-
-export interface QueuedFollowUpMessage {
-  id: string;
-  content: JSONContent;
-  prompt: string;
-  preview: string;
-}
-
 const EVERYTHING_MEMEX_SEARCH_LIMIT = 10;
 const MAX_PAGE_REFERENCE_SELECTORS = 24;
 const THREAD_TITLE_MAX_INPUT_LENGTH = 1200;
@@ -395,79 +246,6 @@ const THREAD_TITLE_MAX_REFERENCE_SUMMARIES = 4;
 const THREAD_TITLE_MAX_SUMMARY_TEXT_LENGTH = 140;
 const THREAD_TITLE_REFERENCE_INSTRUCTION =
   "In the following messages are the references I want you utilise and reference back in your responses:";
-export type AIChatAuthGateState = "loading" | "allowed" | "blocked";
-
-export function deriveAIChatAuthGateState(params?: {
-  user?: unknown;
-  hasAuthSession?: boolean | null;
-}): AIChatAuthGateState {
-  if (params?.user != null || params?.hasAuthSession === true) {
-    return "allowed";
-  }
-
-  if (params?.hasAuthSession === false) {
-    return "blocked";
-  }
-
-  return "loading";
-}
-
-export interface AIChatDependencies extends ExtUIContextType {
-  displayContext?: "overlay-select" | "sidebar" | "dashboard";
-  controlledThreadHistorySidebarIsOpen?: boolean;
-  disableThreadBootstrap?: boolean;
-  requireProviderConnection?: boolean;
-  readOnly?: boolean;
-  agentSessionId?: string;
-  sharedThreadEntities?: ContentEntity[] | null;
-  onAgentSessionChange?: (sessionId: string | undefined) => void;
-  onMainContentScrolledChange?: (isScrolled: boolean) => void;
-}
-
-import type {
-  AIChatComposerProps,
-  AIChatReferenceRequest,
-  ReferencePersistenceResult,
-  ReferencePersistenceStats,
-} from "./ai-chat-composer-types";
-
-export type { AIChatComposerProps, AIChatReferenceRequest };
-
-export type AIChatLogicIdentityDependencies = Pick<
-  AIChatDependencies,
-  "services" | "globalLogic" | "bgModules" | "storage"
->;
-type AIChatGlobalState = AIChatDependencies["globalState"];
-
-/**
- * The global values the Logic reacts to come in as narrow inputs. Everything
- * else is read live from `globalLogic.state`.
- */
-export type AIChatLogicProps = Omit<
-  AIChatDependencies,
-  keyof AIChatLogicIdentityDependencies | "globalState"
-> & {
-  hasUser: boolean;
-  hasAuthSession: AIChatGlobalState["hasAuthSession"];
-};
-
-type AIChatStoredSettings = NonNullable<
-  AIChatDependencies["globalLogic"]["plugins"]["settings"]["state"]["settings"]
->["aiChat"];
-
-export type AIChatViewSource = {
-  state: Readonly<AIChatState>;
-  storedAiChatSettings: AIChatStoredSettings | undefined;
-  userEntitlements:
-    NonNullable<AIChatGlobalState["user"]>["entitlements"] | undefined;
-};
-
-export type AIChatViewSourceSnapshot = {
-  state: Readonly<AIChatState>;
-  aiChatSettings: ReturnType<AIChatLogic["getAiChatSettingsFor"]>;
-  userEntitlements:
-    NonNullable<AIChatGlobalState["user"]>["entitlements"] | undefined;
-};
 
 export class AIChatLogic extends Logic<
   AIChatLogicIdentityDependencies & { initialInputs: AIChatLogicProps },
@@ -1419,7 +1197,7 @@ export class AIChatLogic extends Logic<
   getViewSource(source: AIChatViewSource): AIChatViewSourceSnapshot {
     return {
       state: source.state,
-      aiChatSettings: this.getAiChatSettingsFor(source.storedAiChatSettings),
+      aiChatSettings: getAiChatSettingsFor(source.storedAiChatSettings),
       userEntitlements: source.userEntitlements,
     };
   }
@@ -2725,118 +2503,9 @@ export class AIChatLogic extends Logic<
       initialInputs: AIChatLogicProps;
     },
   ) {
-    const props = deps.initialInputs;
-    const initialEmptyMessage: ChatMessageEntity = {
-      id: 1,
-      content: EMPTY_DOC,
-    };
-    const messages = [initialEmptyMessage];
-    const hasBootstrappedProviderConnection = (
-      deps.globalLogic.plugins.settings.state.settings?.aiChat.config
-        .aiProviderConnections ??
-      SETTINGS_CONFIG.aiChat.config.aiProviderConnections
-    ).some((connection) => connection.status === "connected");
     super({
       deps,
-      initialState: {
-        initializeState: "pristine",
-        initializeError: null,
-        deleteThreadState: "pristine",
-        deleteThreadError: null,
-        shareCreationState: "pristine",
-        shareCreationError: null,
-        sharedThreadLinksLoadState: "success",
-        sharedThreadLinksLoadError: null,
-        debugAskAIEnabled: isAskAIGlobalDebugOverrideEnabled(),
-        loadState: "pristine",
-        sendMessageError: null,
-        threadLoadState: "pristine",
-        threadLoadError: null,
-        streamingStage: null,
-        referencePersistenceState: "pristine",
-        referencePersistenceLastError: null,
-        referencePersistenceStats: null,
-        transcribingPostVideoPreparationId: null,
-        threadId: props.agentSessionId,
-        threadTimelineKey: props.agentSessionId ?? "new-thread:0",
-        loadingThreadId: undefined,
-        draftEditorGeneration: 0,
-        messages,
-        referenceCounter: 1,
-        mode: "fast",
-        isStreaming: false,
-        queuedFollowUpMessages: [],
-        steeringQueuedFollowUpId: null,
-        editingQueuedFollowUpId: null,
-        showAllQueuedFollowUps: false,
-        activeRunSupportsSteering: false,
-        streamingMarkdown: null,
-        streamingReasoning: null,
-        reasoningByMessageId: {},
-        steeredMessagesByMessageId: {},
-        activeMessageId: null,
-        inputContent: EMPTY_DOC,
-        showThreadHistory: false,
-        isThreadHistorySidebarOpen: !props.readOnly,
-        threadHistorySidebarMode: "locked",
-        threadHistorySidebarAvailableWidth: 0,
-        threadComposerOverlayHeight: 0,
-        threadHistoryMenu: null,
-        threads: [],
-        deletingThreadId: undefined,
-        editModes: { 1: "edit" },
-        isSearchOpen: { 1: false },
-        isTagPickerOpen: { 1: false },
-        isCopyMenuOpen: { 1: false },
-        existingReferenceIds: [],
-        missingReferenceIds: [],
-        referenceMap: {},
-        isModelPickerOpen: false,
-        isModelAccessSetupOpen: false,
-        pendingModelAccessSelectionId: null,
-        availableModelsLoadState: "pristine",
-        availableModels: [],
-        availableModelsLoadError: null,
-        providerRuntimeModelsLoadState: "pristine",
-        providerRuntimeModels: [],
-        providerRuntimeConnections: [],
-        providerRuntimeModelsByConnectionId: {},
-        providerRuntimeModelsLoadError: null,
-        providerRuntimeConnectionState: hasBootstrappedProviderConnection
-          ? "configured"
-          : "unknown",
-        modelSearchQuery: "",
-        showOnlyFreeModels: false,
-        openRouterKeyDraft: "",
-        openRouterKeySaveState: "pristine",
-        openRouterKeySaveError: null,
-        openRouterKeyMutationResult: null,
-        openRouterKeyOptimisticStatus: null,
-        savingModelIds: [],
-        modelPreferenceError: null,
-        responseNotesByMessageId: {},
-        targetMessageId: undefined,
-        authGateState: deriveAIChatAuthGateState(deps.globalLogic.state),
-        ...getAgentChatState(createInitialAgentChatState()),
-        agentActivityNowMs: Date.now(),
-        isAgentActivityHistoryExpanded: false,
-        expandedAgentActivitySectionIds: {},
-        approvalActionSelections: {},
-        decidingApprovalIds: {},
-        threadRuntime: undefined,
-        isHistoryOnlyThread: false,
-        providerConversationRevision: undefined,
-        selectedModelSource: undefined,
-        openRouterRuntimeModelId: undefined,
-        providerRuntimeConnectionId: undefined,
-        providerRuntimeModelId: undefined,
-        composerUiByEditorId: {},
-        highlightedMessageId: null,
-        isShareDropdownOpen: false,
-        shareUrl: undefined,
-        sharedThreadLinks: [],
-        readyInitialComposerEditorIds: [],
-      },
+      initialState: createInitialAIChatState(deps),
       plugins: {
         confirmation: () => new ConfirmationDialogLogic({}),
         voiceInputs: () =>
@@ -4197,40 +3866,9 @@ export class AIChatLogic extends Logic<
   }
 
   get aiChatSettings() {
-    return this.getAiChatSettingsFor(
+    return getAiChatSettingsFor(
       this.deps.globalLogic.plugins.settings.state.settings?.aiChat,
     );
-  }
-
-  private getAiChatSettingsFor(
-    storedAiChatSettings: AIChatStoredSettings | undefined,
-  ) {
-    const settings = storedAiChatSettings ?? SETTINGS_CONFIG.aiChat;
-
-    return {
-      ...SETTINGS_CONFIG.aiChat,
-      ...settings,
-      config: {
-        ...SETTINGS_CONFIG.aiChat.config,
-        ...settings.config,
-        default_models: {
-          ...SETTINGS_CONFIG.aiChat.config.default_models,
-          ...settings.config.default_models,
-        },
-        default_thinking_levels: {
-          ...SETTINGS_CONFIG.aiChat.config.default_thinking_levels,
-          ...settings.config.default_thinking_levels,
-        },
-        providerRuntime: {
-          ...SETTINGS_CONFIG.aiChat.config.providerRuntime,
-          ...settings.config.providerRuntime,
-          connections: {
-            ...SETTINGS_CONFIG.aiChat.config.providerRuntime.connections,
-            ...settings.config.providerRuntime?.connections,
-          },
-        },
-      },
-    };
   }
 
   private get selectedModelSource(): AIChatModelSource | null {

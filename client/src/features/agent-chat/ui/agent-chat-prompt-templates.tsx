@@ -1,10 +1,10 @@
 import { useUIContext } from "@/ui-scripts/context-provider";
 import { PromptTemplates } from "../../prompt-templates/ui";
+import type { AIChatLogic } from "./ai-chat-logic";
 import type {
-  AIChatLogic,
   AIChatState,
   AIChatViewSourceSnapshot,
-} from "./ai-chat-logic";
+} from "./ai-chat-logic-types";
 import { preloadThreadTimeline } from "./timeline/thread-timeline-loader";
 
 export const AgentChatPromptTemplates = ({

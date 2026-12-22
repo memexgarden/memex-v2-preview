@@ -6,7 +6,8 @@ import {
 } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { CircleAlertIcon } from "@/features/icons";
-import type { AIChatLogic, AIChatViewSourceSnapshot } from "./ai-chat-logic";
+import type { AIChatLogic } from "./ai-chat-logic";
+import type { AIChatViewSourceSnapshot } from "./ai-chat-logic-types";
 
 /** The warning under a response that ended with an error. */
 export const AgentChatMessageErrorAlert = ({

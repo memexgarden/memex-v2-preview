@@ -126,6 +126,29 @@ export function createInitialAgentChatState(): AgentChatState {
   };
 }
 
+export function getAgentChatState(
+  state: Readonly<AgentChatState>,
+): AgentChatState {
+  return {
+    run: state.run,
+    activityStartedAt: state.activityStartedAt,
+    activityCompletedAt: state.activityCompletedAt,
+    connectionStatus: state.connectionStatus,
+    events: state.events,
+    timeline: state.timeline,
+    assistantText: state.assistantText,
+    assistantTextByRunId: state.assistantTextByRunId,
+    seenEventIds: state.seenEventIds,
+    lastEventIndexByRunId: state.lastEventIndexByRunId,
+    lastEventIndex: state.lastEventIndex,
+    sessionStreamCursor: state.sessionStreamCursor,
+    pendingApprovals: state.pendingApprovals,
+    artifacts: state.artifacts,
+    resolvedReferencesById: state.resolvedReferencesById,
+    error: state.error,
+  };
+}
+
 export function isAgentChatAcceptingPrompt(
   status: AgentChatConnectionStatus,
   pendingApprovals: AgentRunApproval[],

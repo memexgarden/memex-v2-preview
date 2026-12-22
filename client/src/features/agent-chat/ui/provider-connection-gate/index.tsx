@@ -35,7 +35,7 @@ import {
 } from "@app/common/features/ai-runtime";
 import Icon from "@/features/icons/icon";
 import type { IconKeys } from "@/features/icons/types";
-import type { AIChatDependencies } from "../ai-chat-logic";
+import type { AIChatDependencies } from "../ai-chat-logic-types";
 import {
   ProviderConnectionGateLogic,
   type ConnectionProvider,
