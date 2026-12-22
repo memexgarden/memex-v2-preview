@@ -1,5 +1,5 @@
 import { SearchComponent } from "@/features/search/ui/search-container";
-import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/open-search-result";
+import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
 import { ContentViewerPage } from "@/features/content-viewer/ui/page";
 import { SharedViewWelcome } from "@/features/views/shared-view-welcome";
 import {

@@ -6,7 +6,7 @@ import { DashboardMobileActionFooter } from "./dashboard-mobile-action-footer";
 import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
 import type { DashboardInnerProps } from "../types";
 import { DASHBOARD_COLUMN_RESIZE_HANDLE_WIDTH } from "../utils/dashboard-layout-constants";
-import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/open-search-result";
+import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
 import { DashboardInnerOverlays } from "./overlays/dashboard-inner-overlays";
 import { useDashboardInnerRouteState } from "./state/use-dashboard-inner-route-state";
 import { useDashboardInnerOverlayState } from "./state/use-dashboard-inner-overlay-state";
