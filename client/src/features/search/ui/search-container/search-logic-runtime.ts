@@ -13,7 +13,6 @@ export interface SearchLogicRuntime {
   pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
   latestFilterSidebarSearchRequestId: number;
   hasPendingLoadMoreRequest: boolean;
-  isPullRefreshLoadPending: boolean;
   inputsReady: boolean;
   pendingScopeRefresh: boolean;
   hasUserChangedContentScope: boolean;
@@ -58,7 +57,6 @@ export function createSearchLogicRuntime(
     pendingTimeRangeSearchTimeout: null,
     latestFilterSidebarSearchRequestId: 0,
     hasPendingLoadMoreRequest: false,
-    isPullRefreshLoadPending: false,
     inputsReady: false,
     pendingScopeRefresh: false,
     hasUserChangedContentScope: false,

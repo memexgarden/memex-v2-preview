@@ -13,7 +13,6 @@ export interface SearchLoadTriggersContext extends Pick<
     | "hasPendingLoadMoreRequest"
     | "initialSearchSettled"
     | "inputsReady"
-    | "isPullRefreshLoadPending"
     | "pendingScopeRefresh"
   >;
   readonly loadMore: () => Promise<void>;
@@ -32,6 +31,9 @@ export interface SearchLoadTriggersContext extends Pick<
 
 /** Starts load more and refreshes from the scroll position, the pull gesture and a changed search scope. */
 export function createSearchLoadTriggers(ctx: SearchLoadTriggersContext) {
+  /** A pull-to-refresh reload of this SearchLogic is running. */
+  let isPullRefreshLoadPending = false;
+
   /**
    * Loads the next page when the load-more sentinel is near the visible area
    * and no load is running. The results view measures the sentinel.
@@ -59,13 +61,10 @@ export function createSearchLoadTriggers(ctx: SearchLoadTriggersContext) {
 
   /** Reloads the results after the mobile pull-to-refresh gesture. */
   const refreshContentFromPullGesture = (): void => {
-    if (
-      ctx.getState().loadState === "running" ||
-      ctx.runtime.isPullRefreshLoadPending
-    ) {
+    if (ctx.getState().loadState === "running" || isPullRefreshLoadPending) {
       return;
     }
-    ctx.runtime.isPullRefreshLoadPending = true;
+    isPullRefreshLoadPending = true;
     void ctx
       .loadContent({
         reuseSearchSession: false,
@@ -73,7 +72,7 @@ export function createSearchLoadTriggers(ctx: SearchLoadTriggersContext) {
       })
       .catch(() => undefined)
       .finally(() => {
-        ctx.runtime.isPullRefreshLoadPending = false;
+        isPullRefreshLoadPending = false;
       });
   };
 
