@@ -1,0 +1,351 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import {
+  REEL_TRANSCRIPT,
+  REEL_URL,
+  TWEET_ENTITY_ID,
+  TWEET_ID,
+  TWEET_URL,
+  YOUTUBE_ENTITY,
+  YOUTUBE_TRANSCRIPT,
+  YOUTUBE_URL,
+  YOUTUBE_VIDEO_ID,
+  reelWithVideoTranscript,
+  tweetWithVideoTranscript,
+  youtubeResult,
+} from "./test-reader-sidebar-fixtures";
+import {
+  createReaderSidebar,
+  jobStatus,
+  waitUntil,
+} from "./test-reader-sidebar";
+
+describe("ReaderSidebarLogic YouTube transcript", () => {
+  it("loads, clusters and shows the YouTube transcript and caches its entity", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: {
+        type: "youtube-transcript",
+        videoId: YOUTUBE_VIDEO_ID,
+        sourceUrl: YOUTUBE_URL,
+      },
+    });
+    sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue(
+      youtubeResult(),
+    );
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.youtubeTranscripts.fetchTranscript).toHaveBeenCalledWith(
+      YOUTUBE_VIDEO_ID,
+      "en",
+    );
+    const { state } = sidebar.logic;
+    expect(state.showTranscript).toBe("success");
+    expect(state.noCaptions).toBeNull();
+    const shownText = state.transcript?.map((segment) => segment.text);
+    expect(shownText?.join(" ")).toContain(YOUTUBE_TRANSCRIPT[0].text);
+    expect(shownText?.join(" ")).toContain(YOUTUBE_TRANSCRIPT.at(-1)?.text);
+    expect(state.transcript?.length).toBeGreaterThan(1);
+    expect(typeof state.transcript?.[0].offset).toBe("string");
+    expect(sidebar.globalState.contentEntities[YOUTUBE_ENTITY.id]).toBe(
+      YOUTUBE_ENTITY,
+    );
+    expect(sidebar.globalState.currentContentEntity).toBe(YOUTUBE_ENTITY.id);
+    expect(sidebar.eventsOfType("contentViewerEntityUpdated")).toEqual([
+      { type: "contentViewerEntityUpdated", entity: YOUTUBE_ENTITY },
+    ]);
+  });
+
+  it("offers audio transcription with its price when the video has no captions", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
+    });
+    sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue({
+      ...youtubeResult(),
+      transcript: [],
+      transcriptStatus: "unavailable",
+    });
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.logic.state.showTranscript).toBe("success");
+    expect(sidebar.logic.state.transcript).toEqual([]);
+    expect(sidebar.logic.state.noCaptions?.costLabel).toMatch(/\/h$/);
+  });
+
+  it("shows an error when YouTube has no transcript", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
+    });
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+    expect(sidebar.logic.state.error).toBe("No transcript available");
+  });
+
+  it("generates the transcript from audio without an RPC timeout and shows it", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "youtube-transcript", videoId: YOUTUBE_VIDEO_ID },
+    });
+    sidebar.youtubeTranscripts.fetchTranscript.mockResolvedValue({
+      ...youtubeResult(),
+      transcript: [],
+      transcriptStatus: "unavailable",
+    });
+    sidebar.youtubeTranscripts.generateTranscriptFromAudio.mockResolvedValue(
+      youtubeResult(),
+    );
+    await sidebar.logic.initialize();
+
+    await sidebar.logic.generateTranscriptFromAudio();
+
+    expect(
+      sidebar.youtubeTranscripts.generateTranscriptFromAudio,
+    ).toHaveBeenCalledWith(YOUTUBE_VIDEO_ID, "en", { timeoutMs: 0 });
+    expect(sidebar.logic.state.generateTranscriptState).toBe("success");
+    expect(sidebar.logic.state.noCaptions).toBeNull();
+    expect(sidebar.logic.state.transcript?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("ReaderSidebarLogic post video transcript", () => {
+  it("follows the transcription job of a saved tweet and shows the transcript so far, then the stored transcript", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    sidebar.job.status = jobStatus("job-1");
+    sidebar.job.progress = {
+      progressByMediaKey: {
+        "0": {
+          stage: "transcribing",
+          completedChunks: 1,
+          totalChunks: 3,
+          mediaDurationMs: null,
+        },
+      },
+      chunks: [
+        {
+          mediaKey: "0",
+          chunkIndex: 0,
+          startMs: 0,
+          endMs: 17_440,
+          segments: [{ start: 0, end: 17.44, text: REEL_TRANSCRIPT[0].text }],
+        },
+      ],
+    };
+    sidebar.job.entities = [tweetWithVideoTranscript()];
+
+    const initialized = sidebar.logic.initialize();
+    await waitUntil(() => sidebar.logic.state.transcript != null);
+
+    expect(sidebar.pageInteractions.saveContentEntity).toHaveBeenCalledWith(
+      {
+        data: { type: "twitter", external_id: TWEET_ID },
+        skipUserLibrary: true,
+        waitForFetch: true,
+      },
+      { timeoutMs: 0 },
+    );
+    expect(
+      sidebar.pageInteractions.getActiveContentProcessingJobIdForContentEntity
+        .mock.calls[0]?.[0].contentEntityId,
+    ).toBe(TWEET_ENTITY_ID);
+    expect(
+      sidebar.pageInteractions.subscribeToContentProcessingRealtime,
+    ).toHaveBeenCalledWith({
+      subscriptionId: sidebar.lastSubscriptionId(),
+      jobId: "job-1",
+    });
+    expect(sidebar.logic.state.transcription).toEqual({
+      stage: "transcribing",
+      completedChunks: 1,
+      totalChunks: 3,
+    });
+    expect(sidebar.logic.state.showTranscript).toBe("success");
+    expect(sidebar.logic.state.transcript).toEqual([
+      { offset: 0, duration: 17.44, text: REEL_TRANSCRIPT[0].text },
+    ]);
+
+    sidebar.job.status = jobStatus("job-1", {
+      enrichmentStatus: "completed",
+      overallStatus: "completed",
+    });
+    await sidebar.pageInteractionEvents.emit({
+      type: "contentProcessingRealtimeChanged",
+      subscriptionId: sidebar.lastSubscriptionId() ?? "",
+      jobId: "job-1",
+      contentEntityId: TWEET_ENTITY_ID,
+      fetchStatus: "completed",
+      enrichmentStatus: "completed",
+      indexingStatus: "pending",
+    } as never);
+    await initialized;
+
+    expect(sidebar.pageInteractions.getContentEntities).toHaveBeenCalledWith({
+      contentIds: [TWEET_ENTITY_ID],
+      includeTranscript: true,
+    });
+    expect(
+      sidebar.pageInteractions.unsubscribeFromContentProcessingRealtime,
+    ).toHaveBeenCalledWith({ subscriptionId: sidebar.lastSubscriptionId() });
+    expect(sidebar.logic.state.transcription).toBeNull();
+    expect(sidebar.logic.state.showTranscript).toBe("success");
+    expect(
+      sidebar.logic.state.transcript?.map((segment) => segment.text),
+    ).toEqual(REEL_TRANSCRIPT.map((segment) => segment.text));
+    expect(sidebar.globalState.contentEntities[TWEET_ENTITY_ID]).toEqual(
+      tweetWithVideoTranscript(),
+    );
+    expect(
+      sidebar
+        .eventsOfType("contentViewerEntityUpdated")
+        .map((event) => event.entity.id),
+    ).toEqual([TWEET_ENTITY_ID]);
+  });
+
+  it("ignores realtime events of other subscriptions", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    sidebar.job.status = jobStatus("job-1");
+
+    void sidebar.logic.initialize();
+    await waitUntil(
+      () =>
+        sidebar.pageInteractions.getContentProcessingJobStatus.mock.calls
+          .length === 1,
+    );
+    await sidebar.pageInteractionEvents.emit({
+      type: "contentProcessingTranscriptionProgressChanged",
+      subscriptionId: "another-subscription",
+      jobId: "job-1",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(
+      sidebar.pageInteractions.getContentProcessingJobStatus,
+    ).toHaveBeenCalledTimes(1);
+    sidebar.logic.disconnect();
+  });
+
+  it("shows a failed transcription job as the panel error", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    sidebar.job.status = jobStatus("job-1", {
+      enrichmentStatus: "failed",
+      overallStatus: "failed",
+      error: "The video could not be downloaded",
+    });
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+    expect(sidebar.logic.state.error).toBe("The video could not be downloaded");
+    expect(sidebar.logic.state.transcription).toBeNull();
+  });
+
+  it("shows a failed post save in the panel and reports it", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    sidebar.job.status = jobStatus("job-1");
+
+    const initialized = sidebar.logic.initialize();
+    await waitUntil(
+      () =>
+        sidebar.pageInteractions.getContentProcessingJobStatus.mock.calls
+          .length === 1,
+    );
+    sidebar.save.reject(new Error("Fetching the post failed"));
+    await initialized;
+
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+    expect(sidebar.logic.state.error).toBe("Fetching the post failed");
+    expect(sidebar.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        options: { context: "reader-sidebar:save-post-for-transcript" },
+      },
+    ]);
+    expect(sidebar.eventsOfType("showError")).toEqual([]);
+    expect(
+      sidebar.pageInteractions.unsubscribeFromContentProcessingRealtime,
+    ).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the stored transcript of a saved social video post", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "social-video-transcript", sourceUrl: REEL_URL },
+    });
+    sidebar.save.resolve(reelWithVideoTranscript());
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.pageInteractions.saveContentEntity).toHaveBeenCalledWith(
+      { data: { url: REEL_URL }, skipUserLibrary: true, waitForFetch: true },
+      { timeoutMs: 0 },
+    );
+    expect(
+      sidebar.pageInteractions.getActiveContentProcessingJobIdForContentEntity,
+    ).not.toHaveBeenCalled();
+    expect(sidebar.logic.state.showTranscript).toBe("success");
+    expect(
+      sidebar.logic.state.transcript?.map((segment) => segment.text),
+    ).toEqual(REEL_TRANSCRIPT.map((segment) => segment.text));
+  });
+
+  it("follows the job of a saved social video post that still waits for its transcript", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "social-video-transcript", sourceUrl: REEL_URL },
+    });
+    const reel = reelWithVideoTranscript("job-2");
+    sidebar.save.resolve(reel);
+    sidebar.job.status = jobStatus("job-2", { enrichmentStatus: "completed" });
+    sidebar.job.entities = [reelWithVideoTranscript()];
+
+    await sidebar.logic.initialize();
+
+    expect(
+      sidebar.pageInteractions.subscribeToContentProcessingRealtime,
+    ).toHaveBeenCalledWith({
+      subscriptionId: sidebar.lastSubscriptionId(),
+      jobId: "job-2",
+    });
+    expect(sidebar.pageInteractions.getContentEntities).toHaveBeenCalledWith({
+      contentIds: [reel.id],
+      includeTranscript: true,
+    });
+    expect(
+      sidebar.logic.state.transcript?.map((segment) => segment.text),
+    ).toEqual(REEL_TRANSCRIPT.map((segment) => segment.text));
+  });
+
+  it("stops following the job when the sidebar disconnects", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    sidebar.job.status = jobStatus("job-1");
+
+    const initialized = sidebar.logic.initialize();
+    await waitUntil(
+      () =>
+        sidebar.pageInteractions.getContentProcessingJobStatus.mock.calls
+          .length === 1,
+    );
+    sidebar.logic.disconnect();
+    await initialized;
+
+    expect(
+      sidebar.pageInteractions.unsubscribeFromContentProcessingRealtime,
+    ).toHaveBeenCalledWith({ subscriptionId: sidebar.lastSubscriptionId() });
+    expect(sidebar.logic.state.showTranscript).toBe("running");
+    expect(sidebar.logic.state.error).toBeNull();
+  });
+});
