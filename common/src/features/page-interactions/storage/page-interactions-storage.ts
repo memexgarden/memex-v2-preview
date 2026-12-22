@@ -20,7 +20,6 @@ import type {
   ContentReferences,
   ChatThreadEntity,
   ChatThreadsForContentIdResult,
-  YoutubeContentEntity,
   ContentProcessingAiConnectionUnavailable,
   FailedUrlInboxEntry,
   SearchResultNotePresence,
@@ -100,7 +99,6 @@ import {
   buildLightweightContentEntity,
   LightweightContentEntityRow,
   toCommonJson,
-  NormalizeContentEntityOptions,
   normalizeStoredAnnotationContent,
   asContentEntity,
   normalizeContentEntityForUi,
@@ -155,7 +153,6 @@ import {
   getDirectContentEntitiesByIds,
   getNonPrivateContentEntitiesByIds,
   getContentEntitiesByRpc,
-  filterContentIdsByTags,
   attachCanonicalTagsToEntities,
   SHARED_ROOT_CONTENT_TYPES_WITHOUT_USER_ID,
 } from "./content-entity-query-storage";
@@ -198,8 +195,15 @@ import {
   findPdfContentEntityIdByFingerprint,
   findContentInUserLibraryByExternalId,
   getPageInfo,
-  findContentEntityIdByExternalId,
 } from "./external-id-lookup-storage";
+import {
+  getContentEntities,
+  getLatestContentEntities,
+  listContentEntitiesForChunkBackfill,
+  getContentEntityByExternalId,
+  getContentEntityByUserLibraryId,
+  getYoutubeTranscriptByExternalId,
+} from "./content-entity-listing-storage";
 
 export type { SearchRetrievalExecutor } from "../types";
 
@@ -2467,79 +2471,9 @@ export class PageInteractionsStorage {
     findPdfContentEntityIdByFingerprint,
   );
 
-  listContentEntitiesForChunkBackfill = async (params: {
-    afterId?: string;
-    batchSize: number;
-    types: ContentEntity["type"][];
-  }): Promise<{
-    rows: Array<{
-      id: string;
-      type: string;
-      hasChunks: boolean;
-    }>;
-    hasMore: boolean;
-  }> => {
-    const normalizedTypes = [...new Set(params.types)]
-      .map((type) => type.trim())
-      .filter((type): type is ContentEntity["type"] => type.length > 0);
-
-    if (normalizedTypes.length === 0 || params.batchSize <= 0) {
-      return {
-        rows: [],
-        hasMore: false,
-      };
-    }
-
-    let query = this.deps.storage
-      .from("content_entities")
-      .select("id, type")
-      .in("type", normalizedTypes)
-      .order("id", { ascending: true })
-      .limit(params.batchSize + 1);
-
-    if (params.afterId) {
-      query = query.gt("id", params.afterId);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      throw error;
-    }
-
-    const scannedRows = (data ?? []).slice(0, params.batchSize);
-    const hasMore = (data?.length ?? 0) > params.batchSize;
-    const entityIds = scannedRows.map((row) => row.id);
-
-    if (entityIds.length === 0) {
-      return {
-        rows: [],
-        hasMore,
-      };
-    }
-
-    const { data: searchChunkRows, error: searchChunkRowsError } =
-      await this.deps.storage
-        .from("content_search_chunks")
-        .select("content_entity_id")
-        .in("content_entity_id", entityIds);
-
-    if (searchChunkRowsError) {
-      throw searchChunkRowsError;
-    }
-
-    const entityIdsWithChunks = new Set(
-      (searchChunkRows ?? []).map((row) => row.content_entity_id),
-    );
-
-    return {
-      rows: scannedRows.map((row) => ({
-        id: row.id,
-        type: row.type,
-        hasChunks: entityIdsWithChunks.has(row.id),
-      })),
-      hasMore,
-    };
-  };
+  listContentEntitiesForChunkBackfill = this.withDb(
+    listContentEntitiesForChunkBackfill,
+  );
 
   private buildSearchChunkContextFromMatch = async (params: {
     match: HybridSearchChunkMatch;
@@ -6112,98 +6046,15 @@ export class PageInteractionsStorage {
     };
   };
 
-  getContentEntityByExternalId = async (
-    externalId: string,
-    userId: string,
-  ): Promise<ContentEntity | null> => {
-    const entityId = await findContentEntityIdByExternalId(this.deps.storage, {
-      externalId,
-      userId,
-      excludeSelectors: true,
-    });
-    if (!entityId) {
-      return null;
-    }
+  getContentEntityByExternalId = this.withDb(getContentEntityByExternalId);
 
-    const { data: entity, error } = await this.deps.storage
-      .from("content_entities")
-      .select(
-        "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
-      )
-      .eq("id", entityId)
-      .maybeSingle();
+  getContentEntityByUserLibraryId = this.withDb(
+    getContentEntityByUserLibraryId,
+  );
 
-    if (error || !entity) {
-      return null;
-    }
-
-    const timestamps = mapTimestamps(entity);
-    return normalizeContentEntityForUi({
-      ...((entity.metadata as Record<string, unknown>) || {}),
-      status: entity.lifecycle_status ?? undefined,
-      id: entity.id,
-      type: entity.type,
-      external_id: entity.external_id,
-      user_id: entity.user_id,
-      created_at: timestamps.created_at,
-      updated_at: timestamps.updated_at,
-    } as unknown as ContentEntity);
-  };
-
-  getContentEntityByUserLibraryId = async (
-    userLibraryId: string,
-    userId: string,
-    options?: NormalizeContentEntityOptions,
-  ): Promise<ContentEntity | null> => {
-    const { data: libraryEntry, error: libraryError } = await this.deps.storage
-      .from("user_content_entities")
-      .select("content_id")
-      .eq("id", userLibraryId)
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (libraryError || !libraryEntry) {
-      return null;
-    }
-
-    const entities = await getContentEntitiesByRpc(
-      this.deps.storage,
-      userId,
-      [libraryEntry.content_id],
-      undefined,
-      undefined,
-      options,
-    );
-
-    return entities[0] ?? null;
-  };
-
-  getYoutubeTranscriptByExternalId = async (
-    userId: string,
-    externalId: string,
-  ): Promise<YoutubeContentEntity | null> => {
-    const { data: entityRow, error: entityError } = await this.deps.storage
-      .from("content_entities")
-      .select("id, metadata, lifecycle_status")
-      .in("type", ["youtube", "youtubeShorts"])
-      .eq("external_id", externalId)
-      .limit(1)
-      .maybeSingle();
-
-    if (!entityRow) {
-      return null;
-    }
-
-    const youtubeEntity = {
-      ...((entityRow?.metadata as Record<string, unknown>) ?? {}),
-      status: entityRow.lifecycle_status ?? undefined,
-      id: entityRow?.id,
-      type: "youtube",
-      external_id: externalId,
-    };
-
-    return (youtubeEntity as unknown as YoutubeContentEntity) ?? null;
-  };
+  getYoutubeTranscriptByExternalId = this.withDb(
+    getYoutubeTranscriptByExternalId,
+  );
 
   getContentEntitiesByIds = this.withDb(getContentEntitiesByIds);
 
@@ -6213,96 +6064,7 @@ export class PageInteractionsStorage {
     getNonPrivateContentEntitiesByIds,
   );
 
-  getContentEntities = async (
-    userId: string,
-    params: string[] | Record<string, unknown>,
-  ): Promise<ContentEntity[]> => {
-    if (Array.isArray(params)) {
-      if (params.length === 0) return [];
-      return getContentEntitiesByRpc(this.deps.storage, userId, params);
-    }
-
-    const filterParams = params as {
-      tag_ids?: string[];
-      dateFrom?: number;
-      dateTo?: number;
-      limit?: number;
-      contentTypes?: ContentEntity["type"][];
-      contentEntityIds?: string[];
-      sortBy?: string;
-    };
-
-    const {
-      tag_ids,
-      dateFrom,
-      dateTo,
-      limit = 50,
-      contentTypes,
-      contentEntityIds,
-      sortBy = "date-desc",
-    } = filterParams;
-
-    let contentIdsFilter: string[] | undefined;
-    if (tag_ids && tag_ids.length > 0) {
-      contentIdsFilter = await filterContentIdsByTags(
-        this.deps.storage,
-        [userId],
-        tag_ids,
-        "OR",
-      );
-      if (contentIdsFilter.length === 0) {
-        return []; // No content matches the tags
-      }
-    }
-
-    let query = this.deps.storage
-      .from("user_content_entities")
-      .select("content_id, created_at, content_entities!inner(id, type)")
-      .eq("user_id", userId);
-
-    if (contentIdsFilter !== undefined) {
-      query = query.in("content_id", contentIdsFilter);
-    }
-
-    if (contentEntityIds && contentEntityIds.length > 0) {
-      query = query.in("content_id", contentEntityIds.slice(0, 30));
-    }
-
-    if (contentTypes && contentTypes.length > 0) {
-      query = query.in("content_entities.type", contentTypes);
-    }
-
-    if (dateFrom) {
-      query = query.gte("created_at", getNowIso(dateFrom));
-    }
-    if (dateTo) {
-      query = query.lte("created_at", getNowIso(dateTo));
-    }
-
-    const orderDirection =
-      sortBy === "date-asc" ? { ascending: true } : { ascending: false };
-    query = query.order("created_at", orderDirection).limit(limit);
-
-    const { data, error } = await query;
-    if (error || !data) return [];
-
-    const contentIds = data.map(
-      (item) => (item as { content_id: string }).content_id,
-    );
-    if (contentIds.length === 0) return [];
-
-    const entities = await getContentEntitiesByRpc(
-      this.deps.storage,
-      userId,
-      contentIds,
-    );
-
-    // Maintain original order from query
-    const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
-    return contentIds
-      .map((id) => entityMap.get(id))
-      .filter((entity): entity is ContentEntity => entity != null);
-  };
+  getContentEntities = this.withDb(getContentEntities);
 
   getTagEntities = this.withDb(getTagEntities);
 
@@ -6330,86 +6092,10 @@ export class PageInteractionsStorage {
     resolveNamedEntityScopedContentEntityIds,
   );
 
-  async getLatestContentEntities(
-    args: {
-      limit: number;
-      startAfterTime?: number;
-      filters: SearchEntitiesFilters;
-    },
-    userId: string,
-  ): Promise<ContentEntity[]> {
-    const ascending = args.filters.sortBy === "date-asc";
-    let query = this.deps.storage
-      .from("user_content_entities")
-      .select("content_id, created_at, content_entities!inner(type)")
-      .eq("user_id", userId)
-      .order("created_at", { ascending });
-
-    if (args.startAfterTime != null) {
-      const cursor = getNowIso(args.startAfterTime);
-      query = ascending
-        ? query.gt("created_at", cursor)
-        : query.lt("created_at", cursor);
-    }
-    if (args.filters.timeRange.start) {
-      query = query.gte("created_at", getNowIso(args.filters.timeRange.start));
-    }
-    if (args.filters.timeRange.end) {
-      query = query.lte("created_at", getNowIso(args.filters.timeRange.end));
-    }
-    if (args.filters.contentTypes.length > 0) {
-      query = query.in("content_entities.type", args.filters.contentTypes);
-    }
-
-    const namedEntityScopedContentIds =
-      await this.resolveNamedEntityScopedContentEntityIds({
-        user_id: userId,
-        filters: args.filters,
-      });
-    if (args.filters.namedEntityIds?.length) {
-      query = query.in("content_id", namedEntityScopedContentIds);
-    }
-
-    // Fetch more than needed to account for tag filtering
-    const fetchLimit =
-      args.filters.tag_ids.length > 0 ? args.limit * 3 : args.limit;
-    query = query.limit(fetchLimit);
-
-    const { data, error } = await query;
-    if (error || !data) {
-      return [];
-    }
-
-    let contentIds = data.map(
-      (item) => (item as { content_id: string }).content_id,
-    );
-
-    if (args.filters.tag_ids.length > 0 && contentIds.length > 0) {
-      const tagFilteredIds = await filterContentIdsByTags(
-        this.deps.storage,
-        [userId],
-        args.filters.tag_ids,
-        "OR",
-      );
-      contentIds = contentIds.filter((id) => tagFilteredIds.includes(id));
-    }
-
-    if (contentIds.length === 0) return [];
-
-    // Limit after tag filtering
-    contentIds = contentIds.slice(0, args.limit);
-
-    const entities = await getContentEntitiesByRpc(
-      this.deps.storage,
-      userId,
-      contentIds,
-    );
-
-    // Maintain original order
-    const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
-    return contentIds
-      .map((id) => entityMap.get(id))
-      .filter((entity): entity is ContentEntity => entity != null);
+  getLatestContentEntities(
+    ...args: OperationArgs<typeof getLatestContentEntities>
+  ) {
+    return getLatestContentEntities(this.deps.storage, ...args);
   }
 
   generateContentId = async (options?: {
