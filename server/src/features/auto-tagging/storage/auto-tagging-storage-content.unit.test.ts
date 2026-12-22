@@ -4,7 +4,7 @@ import { createRecordingDatabase, pages } from "./test-recording-database";
 
 function storageWith(answers: Parameters<typeof createRecordingDatabase>[0]) {
   const { db, takeQueries } = createRecordingDatabase(answers);
-  return { storage: new AutoTaggingStorage(db), takeQueries };
+  return { storage: new AutoTaggingStorage({ db }), takeQueries };
 }
 
 describe("AutoTaggingStorage content", () => {

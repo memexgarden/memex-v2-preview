@@ -15,7 +15,7 @@ export interface EmojiDataServiceInterface {
 }
 
 export class EmojiDataService implements EmojiDataServiceInterface {
-  constructor(private readonly fetchImpl: typeof fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async fetchEmojiData(
     params: Parameters<EmojiDataServiceInterface["fetchEmojiData"]>[0],
@@ -35,7 +35,7 @@ export class EmojiDataService implements EmojiDataServiceInterface {
         headers.set("if-modified-since", params.ifModifiedSince);
       }
 
-      const upstreamResponse = await this.fetchImpl(
+      const upstreamResponse = await this.deps.fetch(
         `${EMOJIBASE_CDN_BASE_URL}/${params.locale}/${params.fileName}`,
         {
           method: params.method,

@@ -5,20 +5,20 @@ import type {
 
 export class AutoTaggingBackfillRunnerService implements AutoTaggingBackfillRunnerServiceInterface {
   constructor(
-    private readonly config: { serviceUrl?: string; authToken?: string },
+    private readonly deps: { serviceUrl?: string; authToken?: string },
   ) {}
 
   async trigger(
     input: AutoTaggingBackfillRunnerTriggerInput = {},
   ): Promise<void> {
-    const serviceUrl = this.config.serviceUrl?.trim();
+    const serviceUrl = this.deps.serviceUrl?.trim();
     if (!serviceUrl) {
       throw new Error("Auto-tagging backfill worker URL is not configured");
     }
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    const authToken = this.config.authToken?.trim();
+    const authToken = this.deps.authToken?.trim();
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
     const response = await fetch(
       `${serviceUrl.replace(/\/+$/g, "")}/run/auto-tagging-backfill`,

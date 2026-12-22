@@ -34,7 +34,7 @@ function ruleRow(id: string, extra: Record<string, unknown> = {}) {
 
 function storageWith(answers: Parameters<typeof createRecordingDatabase>[0]) {
   const { db, takeQueries } = createRecordingDatabase(answers);
-  return { storage: new AutoTaggingStorage(db), takeQueries };
+  return { storage: new AutoTaggingStorage({ db }), takeQueries };
 }
 
 const ids = (count: number, prefix = "c") =>

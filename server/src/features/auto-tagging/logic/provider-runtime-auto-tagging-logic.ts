@@ -13,9 +13,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export class ProviderRuntimeAutoTaggingLogic implements AutoTaggingAiServiceInterface {
   constructor(
-    private readonly aiRuntimeWorkflow: ProviderRuntimeTaskWorkflow,
-    private readonly userId: string,
-    private readonly metadata?: AiRuntimeJsonObject,
+    private readonly deps: {
+      aiRuntimeWorkflow: ProviderRuntimeTaskWorkflow;
+      userId: string;
+      metadata?: AiRuntimeJsonObject;
+    },
   ) {}
 
   async classifyTags(
@@ -26,79 +28,80 @@ export class ProviderRuntimeAutoTaggingLogic implements AutoTaggingAiServiceInte
       relevanceGrading: boolean,
     ): Promise<AutoTagClassificationResult> => {
       if (tags.length === 0) return [];
-      const result = await this.aiRuntimeWorkflow.executeProviderRuntimeTask({
-        userId: this.userId,
-        taskKind: "auto_tagging",
-        input: JSON.stringify({
-          contentContext: input.contentContext,
-          tags,
-        }),
-        metadata: this.metadata,
-        instructionProfile: relevanceGrading
-          ? {
-              id: "view_relevance_classification",
-              version: "1",
-              instructions:
-                "Grade every supplied item against its view goal and complete five-level rubric. Return a JSON object whose results array contains one result per item in the same order and copy its taskId and ruleId exactly. Use relevanceScore null when content is outside the explicit not-relevant boundary, otherwise use the single best integer from 1 through 5. Every reason must be concrete and at most 300 characters. Return no extra text.",
-            }
-          : {
-              id: "auto_tagging_classification",
-              version: "5",
-              instructions:
-                "Evaluate every supplied auto-tagging rule against its content. Return a JSON object whose results array contains one result for every rule in the same order as the supplied rules and no extra text. Every result must contain exactly two values: confidence and reason. Confidence must be an integer percentage from 0 through 100. Use 0 for not relevant, 1–20 for barely relevant, 21–40 for weakly relevant, 41–60 for moderately relevant, 61–80 for strongly relevant, and 81–100 for very strongly relevant. Reason must concisely explain which content details make it relevant or irrelevant to the rule.",
-            },
-        resultContract: {
-          type: "json",
-          schemaName: relevanceGrading
-            ? "view_relevance_results"
-            : "auto_tagging_results",
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            properties: {
-              results: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  properties: relevanceGrading
-                    ? {
-                        taskId: { type: "string" },
-                        ruleId: { type: "string" },
-                        relevanceScore: {
-                          anyOf: [
-                            {
-                              type: "integer",
-                              minimum: 1,
-                              maximum: 5,
-                            },
-                            { type: "null" },
-                          ],
+      const result =
+        await this.deps.aiRuntimeWorkflow.executeProviderRuntimeTask({
+          userId: this.deps.userId,
+          taskKind: "auto_tagging",
+          input: JSON.stringify({
+            contentContext: input.contentContext,
+            tags,
+          }),
+          metadata: this.deps.metadata,
+          instructionProfile: relevanceGrading
+            ? {
+                id: "view_relevance_classification",
+                version: "1",
+                instructions:
+                  "Grade every supplied item against its view goal and complete five-level rubric. Return a JSON object whose results array contains one result per item in the same order and copy its taskId and ruleId exactly. Use relevanceScore null when content is outside the explicit not-relevant boundary, otherwise use the single best integer from 1 through 5. Every reason must be concrete and at most 300 characters. Return no extra text.",
+              }
+            : {
+                id: "auto_tagging_classification",
+                version: "5",
+                instructions:
+                  "Evaluate every supplied auto-tagging rule against its content. Return a JSON object whose results array contains one result for every rule in the same order as the supplied rules and no extra text. Every result must contain exactly two values: confidence and reason. Confidence must be an integer percentage from 0 through 100. Use 0 for not relevant, 1–20 for barely relevant, 21–40 for weakly relevant, 41–60 for moderately relevant, 61–80 for strongly relevant, and 81–100 for very strongly relevant. Reason must concisely explain which content details make it relevant or irrelevant to the rule.",
+              },
+          resultContract: {
+            type: "json",
+            schemaName: relevanceGrading
+              ? "view_relevance_results"
+              : "auto_tagging_results",
+            schema: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                results: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    properties: relevanceGrading
+                      ? {
+                          taskId: { type: "string" },
+                          ruleId: { type: "string" },
+                          relevanceScore: {
+                            anyOf: [
+                              {
+                                type: "integer",
+                                minimum: 1,
+                                maximum: 5,
+                              },
+                              { type: "null" },
+                            ],
+                          },
+                          reason: {
+                            type: "string",
+                            minLength: 1,
+                            maxLength: 300,
+                          },
+                        }
+                      : {
+                          confidence: {
+                            type: "integer",
+                            minimum: 0,
+                            maximum: 100,
+                          },
+                          reason: { type: "string" },
                         },
-                        reason: {
-                          type: "string",
-                          minLength: 1,
-                          maxLength: 300,
-                        },
-                      }
-                    : {
-                        confidence: {
-                          type: "integer",
-                          minimum: 0,
-                          maximum: 100,
-                        },
-                        reason: { type: "string" },
-                      },
-                  required: relevanceGrading
-                    ? ["taskId", "ruleId", "relevanceScore", "reason"]
-                    : ["confidence", "reason"],
+                    required: relevanceGrading
+                      ? ["taskId", "ruleId", "relevanceScore", "reason"]
+                      : ["confidence", "reason"],
+                  },
                 },
               },
+              required: ["results"],
             },
-            required: ["results"],
           },
-        },
-      });
+        });
       const structuredResult = result.structuredResult;
       if (
         !isRecord(structuredResult) ||

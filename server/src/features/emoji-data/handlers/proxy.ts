@@ -8,7 +8,9 @@ export async function emojiDataProxy(
   _payload: unknown,
   deps: FunctionHandlerDeps,
 ): Promise<Response> {
-  return new EmojiDataProxyLogic(deps.services.emojiData).proxy(deps.request);
+  return new EmojiDataProxyLogic({ emojiData: deps.services.emojiData }).proxy(
+    deps.request,
+  );
 }
 
 export const emojiDataProxyOptions: FunctionHandlerOptions = {

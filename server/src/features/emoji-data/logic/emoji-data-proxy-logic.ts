@@ -64,7 +64,7 @@ function getEmojiDataPathParts(requestUrl: string): {
 
 export class EmojiDataProxyLogic {
   constructor(
-    private readonly emojiData: FunctionHandlerDeps["services"]["emojiData"],
+    private readonly deps: Pick<FunctionHandlerDeps["services"], "emojiData">,
   ) {}
 
   async proxy(request: Request): Promise<Response> {
@@ -83,7 +83,7 @@ export class EmojiDataProxyLogic {
       );
     }
 
-    return this.emojiData.fetchEmojiData({
+    return this.deps.emojiData.fetchEmojiData({
       ...pathParts,
       method: request.method === "HEAD" ? "HEAD" : "GET",
       ifNoneMatch: request.headers.get("if-none-match"),

@@ -182,7 +182,7 @@ export function createBackendStorage(
     namedEntitiesIndexing: new NamedEntityIndexingStorage({ db: deps.db }),
     namedEntitiesQdrant: qdrantNamedEntities,
     twitterBot: new TwitterBotStorage(deps),
-    autoTagging: new AutoTaggingStorage(deps.db),
+    autoTagging: new AutoTaggingStorage({ db: deps.db }),
     aiBilling: entitlements,
     aiModelCatalog: new AIModelCatalogStorage({ db: deps.db }),
     openRouterCredentials: new OpenRouterCredentialStore({

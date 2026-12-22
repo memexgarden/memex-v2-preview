@@ -1,8 +1,7 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import {
-  AutoTaggingStorage,
-  type AutoTaggingFailedStageRow,
-  type AutoTaggingOutcomeRow,
+import type {
+  AutoTaggingFailedStageRow,
+  AutoTaggingOutcomeRow,
 } from "../storage/auto-tagging-storage";
 import { enqueueAutoTaggingBackfillForContentEntities } from "./backfill";
 
@@ -114,7 +113,7 @@ export async function retryConnectionFailedAutoTagging(
   },
   deps: FunctionHandlerDeps,
 ): Promise<ConnectionRetryUserResult> {
-  const storage = new AutoTaggingStorage(deps.db);
+  const storage = deps.storage.autoTagging;
   const result: ConnectionRetryUserResult = {
     userId: input.userId,
     connectedAt: null,
@@ -184,7 +183,7 @@ export async function retryConnectionFailedAutoTaggingAfterReconnect(
   },
   deps: FunctionHandlerDeps,
 ): Promise<{ users: ConnectionRetryUserResult[] }> {
-  const storage = new AutoTaggingStorage(deps.db);
+  const storage = deps.storage.autoTagging;
   const userIds = [
     ...new Set(
       (

@@ -33,10 +33,10 @@ function buildAutoTaggingLogic(
   return new AutoTaggingLogic({
     storage,
     contentBodies: deps.storage.contentBodies,
-    aiService: new ProviderRuntimeAutoTaggingLogic(
-      deps.aiRuntimeWorkflow,
+    aiService: new ProviderRuntimeAutoTaggingLogic({
+      aiRuntimeWorkflow: deps.aiRuntimeWorkflow,
       userId,
-    ),
+    }),
     billingStorage: deps.storage,
   });
 }

@@ -11,9 +11,9 @@ import type {
 } from "@app/common/features/auto-tagging/types";
 import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import {
+import type {
   AutoTaggingStorage,
-  type AutoTagRuleRow,
+  AutoTagRuleRow,
 } from "../storage/auto-tagging-storage";
 import {
   buildAiContext,
@@ -316,7 +316,7 @@ export async function getAutoTaggingBackfillEstimate(
   deps: FunctionHandlerDeps,
 ): Promise<GetAutoTaggingBackfillEstimateOutput> {
   const userId = requireUserId(deps);
-  const storage = new AutoTaggingStorage(deps.db);
+  const storage = deps.storage.autoTagging;
   const selection = await resolveBackfillSelection({
     storage,
     userId,
@@ -351,7 +351,7 @@ export async function enqueueAutoTaggingBackfill(
   deps: FunctionHandlerDeps,
 ): Promise<EnqueueAutoTaggingBackfillOutput> {
   const userId = requireUserId(deps);
-  const storage = new AutoTaggingStorage(deps.db);
+  const storage = deps.storage.autoTagging;
   const estimateInput: GetAutoTaggingBackfillEstimateInput = {
     rule_id: input.rule_id,
     target: input.target,
@@ -425,7 +425,7 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
   updatedCount: number;
   skippedAlreadyTaggedCount: number;
 }> {
-  const storage = new AutoTaggingStorage(params.deps.db);
+  const storage = params.deps.storage.autoTagging;
   const result = {
     ruleCount: 0,
     eligibleCount: 0,
@@ -484,7 +484,7 @@ export async function listAutoTaggingBackfillQueue(
   deps: FunctionHandlerDeps,
 ): Promise<ListAutoTaggingBackfillQueueOutput> {
   const userId = requireUserId(deps);
-  const storage = new AutoTaggingStorage(deps.db);
+  const storage = deps.storage.autoTagging;
   const limit = clampPositiveInteger(input.limit, 50, 50);
   const items = await storage.listBackfillQueue({
     userId,
@@ -660,7 +660,7 @@ export async function sweepAutoTaggingBackfill(
   input: SweepAutoTaggingBackfillInput,
   deps: FunctionHandlerDeps,
 ): Promise<SweepAutoTaggingBackfillOutput> {
-  const storage = new AutoTaggingStorage(deps.db);
+  const storage = deps.storage.autoTagging;
   const result = await drainBackfillQueue({
     storage,
     deps,

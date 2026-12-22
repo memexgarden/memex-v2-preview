@@ -357,7 +357,9 @@ export function createBackendServices(options?: {
     kindleClippings: new KindleClippingsService({
       fetch: globalThis.fetch.bind(globalThis),
     }),
-    emojiData: new EmojiDataService(globalThis.fetch.bind(globalThis)),
+    emojiData: new EmojiDataService({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
     typeSafe: new TypeSafeService({
       apiKey: getEnv("TYPESAFE_API_KEY"),
       model: getEnv("TYPESAFE_MODEL").trim() || undefined,
