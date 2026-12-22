@@ -42,26 +42,11 @@ import {
 } from "@app/common/features/mobile-browser/page-bridge-protocol";
 import { getJwtSubject } from "~/utils/jwt";
 import type { SavedPageContext } from "../logic/saved-page-background-logic";
-import {
-  MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE,
-  type MobileUpgradeBridgeResult,
-} from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import {
-  MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
-  type MobileRestorePurchaseBridgeResult,
-} from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
-import {
-  MOBILE_SHARE_REQUEST_MESSAGE_TYPE,
-  type MobileShareBridgeResult,
-} from "@app/common/features/mobile-share/mobile-share-bridge";
-import {
-  MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE,
-  type MobileSelectInstanceBridgeRequest,
-} from "@app/common/features/self-hosting/mobile-instance-bridge";
-import {
-  normalizeMemexInstanceOriginInput,
-  getMemexInstanceDisplayName,
-} from "@app/common/features/self-hosting/endpoints";
+import { MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-upgrade-bridge";
+import { MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE } from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/mobile-share-bridge";
+import { MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE } from "@app/common/features/self-hosting/mobile-instance-bridge";
+import { getMemexInstanceDisplayName } from "@app/common/features/self-hosting/endpoints";
 import {
   MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
   MOBILE_BROWSER_NAVIGATION_COMMAND_MESSAGE_TYPE,
@@ -139,11 +124,7 @@ import {
   buildMobileNativeBridgeDispatchScript,
   buildNativeSafeAreaInsetScript,
   buildMobileOAuthResultDispatchScript,
-  buildMobileRestorePurchaseResultDispatchScript,
   buildMobileSharedPayload,
-  buildMobileShareResultDispatchScript,
-  buildMobileSelectInstanceResultDispatchScript,
-  buildMobileUpgradeResultDispatchScript,
   buildMobileSavedUrlInjectionScript,
   buildMobileSidebarChunksFailureScript,
   buildMobileSidebarChunksInjectionScript,
@@ -245,6 +226,16 @@ import {
   syncShellThemeToWebViews,
 } from "./web-view-surface-scripts";
 import {
+  createNativeBridgeRequestSession,
+  isInstanceSelectionRequestAllowed,
+  type NativeBridgeRequestDeps,
+  runInstanceSelection,
+  runNativeRestorePurchase,
+  runNativeShare,
+  runNativeUpgrade,
+  switchToDefaultInstance,
+} from "./native-bridge-requests";
+import {
   CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX,
   CHILD_ERROR_REPORTS_PER_MINUTE,
   createMobileDocumentKey,
@@ -276,7 +267,16 @@ export class WelcomeScreenLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
   };
+  private readonly nativeBridge: NativeBridgeRequestDeps = {
+    base: this.base,
+    session: createNativeBridgeRequestSession(),
+  };
   syncShellThemeToWebViews = () => syncShellThemeToWebViews(this.base);
+  /** Return to the default deployment from the main web view failure screen. */
+  returnToDefaultInstance = () =>
+    this.executeTask("returnToDefaultInstance", () =>
+      switchToDefaultInstance(this.nativeBridge),
+    );
   private get services() {
     return this.deps.services;
   }
@@ -367,7 +367,6 @@ export class WelcomeScreenLogic extends Logic<
   private featurebaseJwtRequests: Record<string, FeaturebaseJwtRequestState> =
     {};
   private nativeSignInInFlight: boolean = false;
-  private isInstanceSelectionInFlight = false;
   /** The auth web view's top-level page, as its navigation reports it. */
   private authWebViewNavigationUrl: string | null = null;
   private pendingExternalOAuth: PendingExternalOAuthState | null = null;
@@ -2378,204 +2377,6 @@ export class WelcomeScreenLogic extends Logic<
       }
     }
   }
-  /** The purchase account is the native session's user, never one a page names. */
-  runNativeUpgrade = async (
-    params: {
-      requestId: string;
-      source: string;
-    },
-    target: MobileBrowserWebViewSurface = "main",
-  ) => {
-    const signal = this.signal;
-    let result: MobileUpgradeBridgeResult;
-    try {
-      const authSession = getEffectiveNativeAuthSession(this.base);
-      const userId = authSession
-        ? getJwtSubject(authSession.accessToken)
-        : null;
-      if (!userId) {
-        throw new Error(
-          "Cannot open upgrade flow without an authenticated user",
-        );
-      }
-      await this.services.revenuecat.syncUser(userId);
-      if (signal.aborted) return;
-      result = await this.services.revenuecat.presentUpgradeOffer(params);
-    } catch (error) {
-      result = {
-        requestId: params.requestId,
-        source: params.source,
-        status: "error",
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-    if (signal.aborted) return;
-    injectJavaScriptIntoWebViewSurface(
-      this.base,
-      target,
-      buildMobileUpgradeResultDispatchScript(result),
-    );
-  };
-  runNativeRestorePurchase = async (
-    params: {
-      requestId: string;
-      source: string;
-    },
-    target: MobileBrowserWebViewSurface = "main",
-  ) => {
-    const signal = this.signal;
-    let result: MobileRestorePurchaseBridgeResult;
-    try {
-      if (!isIosPlatform(this.base)) {
-        throw new Error("Restore purchase is only available on iOS");
-      }
-      result = await this.services.revenuecat.restorePurchases(params);
-    } catch (error) {
-      result = {
-        requestId: params.requestId,
-        source: params.source,
-        outcome: "error",
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-    if (signal.aborted) return;
-    injectJavaScriptIntoWebViewSurface(
-      this.base,
-      target,
-      buildMobileRestorePurchaseResultDispatchScript(result),
-    );
-  };
-  runNativeShare = async (
-    params: {
-      requestId: string;
-      source: string;
-      title?: string;
-      text?: string;
-      url?: string;
-    },
-    target: MobileBrowserWebViewSurface = "main",
-  ) => {
-    const signal = this.signal;
-    let result: MobileShareBridgeResult;
-    try {
-      const shareResult = await this.services.nativeShare.share(params);
-      result = {
-        requestId: params.requestId,
-        source: params.source,
-        status: shareResult.status,
-        activityType: shareResult.activityType,
-      };
-    } catch (error) {
-      result = {
-        requestId: params.requestId,
-        source: params.source,
-        status: "error",
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-    if (signal.aborted) return;
-    injectJavaScriptIntoWebViewSurface(
-      this.base,
-      target,
-      buildMobileShareResultDispatchScript(result),
-    );
-  };
-  /**
-   * The sending frame must be on the instance's origin, and the surface's
-   * top-level page on its /auth route. The frame URL alone cannot show the
-   * route: Android reports only the sender's origin.
-   */
-  private isInstanceSelectionRequestAllowed(
-    frameUrl: string,
-    topLevelUrl: string | null | undefined,
-  ): boolean {
-    if (
-      !topLevelUrl ||
-      !isSameOriginAsDashboard(frameUrl, getMobileDashboardUrl(this.base)) ||
-      !isSameOriginAsDashboard(topLevelUrl, getMobileDashboardUrl(this.base))
-    ) {
-      return false;
-    }
-    try {
-      return ["/auth", "/auth/"].includes(new URL(topLevelUrl).pathname);
-    } catch {
-      return false;
-    }
-  }
-  private dispatchInstanceSelectionFailure = (
-    requestId: string,
-    error: string,
-    target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
-  ) => {
-    injectJavaScriptIntoWebViewSurface(
-      this.base,
-      target,
-      buildMobileSelectInstanceResultDispatchScript(
-        { requestId, error },
-        new URL(getMobileDashboardUrl(this.base)).origin,
-      ),
-    );
-  };
-  /** A successful switch reloads the app, so only a failure is reported back to the page. */
-  runInstanceSelection = async (
-    request: MobileSelectInstanceBridgeRequest,
-    target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
-  ) => {
-    if (this.isInstanceSelectionInFlight) {
-      this.dispatchInstanceSelectionFailure(
-        request.requestId,
-        "Another server switch is already in progress",
-        target,
-      );
-      return;
-    }
-    const signal = this.signal;
-    this.isInstanceSelectionInFlight = true;
-    try {
-      const mobileInstance = this.background.mobileInstance;
-      if (!mobileInstance) {
-        throw new Error("This app cannot switch Memex servers");
-      }
-      await mobileInstance.selectInstance(
-        request.origin === null
-          ? null
-          : normalizeMemexInstanceOriginInput(request.origin),
-      );
-    } catch (error) {
-      this.services.errorHandling.captureError(error, {
-        context: "Switch the mobile app to another Memex instance",
-        errorClass: "red",
-      });
-      if (signal.aborted) return;
-      this.dispatchInstanceSelectionFailure(
-        request.requestId,
-        error instanceof Error
-          ? error.message
-          : "Could not switch the Memex server",
-        target,
-      );
-    } finally {
-      this.isInstanceSelectionInFlight = false;
-    }
-  };
-  /** Return to the default deployment from the main web view failure screen. */
-  returnToDefaultInstance = () =>
-    this.executeTask("returnToDefaultInstance", async () => {
-      try {
-        const mobileInstance = this.background.mobileInstance;
-        if (!mobileInstance) {
-          throw new Error("This app cannot switch Memex servers");
-        }
-        await mobileInstance.selectInstance(null);
-      } catch (error) {
-        this.services.errorHandling.captureError(error, {
-          context:
-            "Return the mobile app to the default deployment after a load failure",
-          errorClass: "red",
-        });
-        throw error;
-      }
-    });
   handleSaveUrlRequestFailure = (params: {
     requestId: string;
     url: string;
@@ -3661,12 +3462,13 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (message.type === MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE) {
       if (
-        this.isInstanceSelectionRequestAllowed(
+        isInstanceSelectionRequestAllowed(
+          this.nativeBridge,
           event.nativeEvent.url,
           this.latestMainNavigationState?.url ?? this.state.currentWebViewUrl,
         )
       ) {
-        void this.runInstanceSelection(message, "main");
+        void runInstanceSelection(this.nativeBridge, message, "main");
       }
       return;
     }
@@ -3689,21 +3491,21 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeUpgrade({
+      void runNativeUpgrade(this.nativeBridge, {
         requestId: message.requestId,
         source: message.source,
       });
       return;
     }
     if (message.type === MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeRestorePurchase({
+      void runNativeRestorePurchase(this.nativeBridge, {
         requestId: message.requestId,
         source: message.source,
       });
       return;
     }
     if (message.type === MOBILE_SHARE_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeShare({
+      void runNativeShare(this.nativeBridge, {
         requestId: message.requestId,
         source: message.source,
         title: message.title,
@@ -3874,12 +3676,13 @@ export class WelcomeScreenLogic extends Logic<
     }
     if (message.type === MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE) {
       if (
-        this.isInstanceSelectionRequestAllowed(
+        isInstanceSelectionRequestAllowed(
+          this.nativeBridge,
           event.nativeEvent.url,
           this.authWebViewNavigationUrl ?? this.state.authWebViewState?.url,
         )
       ) {
-        void this.runInstanceSelection(message, "auth");
+        void runInstanceSelection(this.nativeBridge, message, "auth");
       }
       return;
     }
@@ -3901,7 +3704,8 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeUpgrade(
+      void runNativeUpgrade(
+        this.nativeBridge,
         {
           requestId: message.requestId,
           source: message.source,
@@ -3911,7 +3715,8 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeRestorePurchase(
+      void runNativeRestorePurchase(
+        this.nativeBridge,
         {
           requestId: message.requestId,
           source: message.source,
@@ -3921,7 +3726,8 @@ export class WelcomeScreenLogic extends Logic<
       return;
     }
     if (message.type === MOBILE_SHARE_REQUEST_MESSAGE_TYPE) {
-      void this.runNativeShare(
+      void runNativeShare(
+        this.nativeBridge,
         {
           requestId: message.requestId,
           source: message.source,
@@ -5108,19 +4914,22 @@ export class WelcomeScreenLogic extends Logic<
         this.runSidebarSaveUrlRequest(message);
         return;
       case MOBILE_UPGRADE_REQUEST_MESSAGE_TYPE:
-        void this.runNativeUpgrade(
+        void runNativeUpgrade(
+          this.nativeBridge,
           { requestId: message.requestId, source: message.source },
           "sidebar",
         );
         return;
       case MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE:
-        void this.runNativeRestorePurchase(
+        void runNativeRestorePurchase(
+          this.nativeBridge,
           { requestId: message.requestId, source: message.source },
           "sidebar",
         );
         return;
       case MOBILE_SHARE_REQUEST_MESSAGE_TYPE:
-        void this.runNativeShare(
+        void runNativeShare(
+          this.nativeBridge,
           {
             requestId: message.requestId,
             source: message.source,
