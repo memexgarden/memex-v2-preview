@@ -16,11 +16,7 @@ export type AIChatSendErrorsContext = Pick<
   | "getInputs"
   | "getSignal"
   | "getState"
-  | "getViewSource"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
   | "setState"
-  | "waitForInitialization"
 >;
 
 export function handleSendMessageError(
@@ -76,7 +72,9 @@ export function handleSendMessageError(
   });
 }
 
-export function dismissSendMessageError(ctx: AIChatSendErrorsContext): void {
+export function dismissSendMessageError(
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
+): void {
   if (ctx.getState().sendMessageError == null) return;
   ctx.setState({ sendMessageError: null });
 }

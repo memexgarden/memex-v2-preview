@@ -10,41 +10,23 @@ import { sendMessage } from "./ai-chat-send-message";
 
 export type AIChatFollowUpQueueContext = Pick<
   AIChatOperationContext,
-  | "aiChatSettings"
-  | "continueReadOnlyThreadInNewThread"
-  | "deps"
-  | "events"
-  | "executeTask"
-  | "fields"
-  | "generateThreadId"
-  | "getEditorCacheId"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "handleSendMessageError"
-  | "hasValidOpenRouterApiKey"
-  | "insufficientCreditsDisplayMessage"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "selectedModelSelection"
-  | "selectedModels"
-  | "selectedThinkingLevel"
-  | "sendNextQueuedFollowUpMessage"
-  | "setState"
-  | "waitForInitialization"
+  "deps" | "fields" | "getEditorCacheId" | "getState" | "setState"
 >;
 
-function getDraftEditor(ctx: AIChatFollowUpQueueContext, messageId: number) {
+function getDraftEditor(
+  ctx: Pick<AIChatOperationContext, "deps" | "getEditorCacheId">,
+  messageId: number,
+) {
   return ctx.deps.globalLogic.getEditor?.(
     ctx.getEditorCacheId(messageId.toString()),
   );
 }
 
 function setFollowUpDraftContent(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getEditorCacheId" | "getState" | "setState"
+  >,
   messageId: number,
   content: JSONContent,
 ) {
@@ -59,7 +41,10 @@ function setFollowUpDraftContent(
 }
 
 function enqueueFollowUpMessage(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getEditorCacheId" | "getState" | "setState"
+  >,
   messageId: number,
 ): string | null {
   const draftMessage = ctx.getState().messages.at(-1);
@@ -106,7 +91,15 @@ function enqueueFollowUpMessage(
  * other one, and always queues when the reply cannot be steered.
  */
 export function sendFollowUpWhileRunning(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "fields"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getState"
+    | "setState"
+  >,
   messageId: number,
   alternate: boolean,
 ): void {
@@ -143,7 +136,7 @@ export async function steerNextQueuedFollowUpMessage(
 }
 
 function reorderQueuedFollowUpMessage(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
   sourceId: string,
   targetId: string,
 ): void {
@@ -164,7 +157,7 @@ function reorderQueuedFollowUpMessage(
 }
 
 export function dropQueuedFollowUp(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
   event: {
     preventDefault: () => void;
     dataTransfer: { getData: (format: string) => string };
@@ -177,7 +170,7 @@ export function dropQueuedFollowUp(
 }
 
 export function toggleShowAllQueuedFollowUps(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
 ): void {
   ctx.setState({
     showAllQueuedFollowUps: !ctx.getState().showAllQueuedFollowUps,
@@ -312,7 +305,15 @@ export function saveQueuedFollowUpEdit(ctx: AIChatFollowUpQueueContext): void {
  * notice.
  */
 function recoverQueuedFollowUpEdit(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "fields"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getState"
+    | "setState"
+  >,
   left: QueuedFollowUpMessage,
 ): void {
   const draftMessage = ctx.getState().messages.at(-1);
@@ -378,7 +379,7 @@ export async function steerQueuedFollowUpMessage(
 }
 
 export function handleQueuedFollowUpSteeringError(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getInputs">,
   error: unknown,
 ): void {
   ctx.deps.bgModules.errorHandling.events.emitDetached({
@@ -398,7 +399,34 @@ export function handleQueuedFollowUpSteeringError(
 }
 
 export async function sendNextQueuedFollowUpMessage(
-  ctx: AIChatFollowUpQueueContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "continueReadOnlyThreadInNewThread"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "fields"
+    | "generateThreadId"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "handleSendMessageError"
+    | "hasValidOpenRouterApiKey"
+    | "insufficientCreditsDisplayMessage"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "resolveContentEntityByAnyId"
+    | "selectedModelSelection"
+    | "selectedThinkingLevel"
+    | "sendNextQueuedFollowUpMessage"
+    | "setState"
+    | "waitForInitialization"
+  >,
 ): Promise<void> {
   const nextMessage = ctx.getState().queuedFollowUpMessages[0];
   const draftMessage = ctx.getState().messages.at(-1);

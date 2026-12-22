@@ -29,14 +29,16 @@ export type AIChatViewSourceContext = Pick<
   "deps" | "getState" | "getViewSource"
 >;
 
-export function isDebugAskAIEnabled(ctx: AIChatViewSourceContext): boolean {
+export function isDebugAskAIEnabled(
+  ctx: Pick<AIChatOperationContext, "getState">,
+): boolean {
   return (
     ctx.getState().debugAskAIEnabled || isAskAIGlobalDebugOverrideEnabled()
   );
 }
 
 export function getLiveGlobalState(
-  ctx: AIChatViewSourceContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
 ): AIChatGlobalState {
   return ctx.deps.globalLogic.state;
 }

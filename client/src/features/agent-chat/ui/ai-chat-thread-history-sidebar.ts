@@ -3,18 +3,15 @@ import { getCurrentPageThreadHistoryContentId } from "./ai-chat-references";
 
 export type AIChatThreadHistorySidebarContext = Pick<
   AIChatOperationContext,
-  | "deps"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "setState"
 >;
 
-export function fetchAllThreads(ctx: AIChatThreadHistorySidebarContext) {
+export function fetchAllThreads(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getInputs" | "plugins" | "setState"
+  >,
+) {
   if (ctx.getInputs().readOnly) {
     return;
   }
@@ -27,7 +24,12 @@ export function fetchAllThreads(ctx: AIChatThreadHistorySidebarContext) {
   });
 }
 
-export function showThreadHistory(ctx: AIChatThreadHistorySidebarContext) {
+export function showThreadHistory(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getInputs" | "plugins" | "setState"
+  >,
+) {
   if (ctx.getInputs().readOnly) {
     return;
   }
@@ -39,7 +41,10 @@ export function showThreadHistory(ctx: AIChatThreadHistorySidebarContext) {
 }
 
 export function previewThreadHistorySidebarOverlay(
-  ctx: AIChatThreadHistorySidebarContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getInputs" | "getState" | "plugins" | "setState"
+  >,
 ) {
   if (
     ctx.getInputs().readOnly ||
@@ -59,7 +64,10 @@ export function previewThreadHistorySidebarOverlay(
 }
 
 export function lockThreadHistorySidebar(
-  ctx: AIChatThreadHistorySidebarContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getInputs" | "plugins" | "setState"
+  >,
 ) {
   if (ctx.getInputs().readOnly) {
     return;
@@ -74,7 +82,7 @@ export function lockThreadHistorySidebar(
 }
 
 export function closeThreadHistorySidebarOverlayPreview(
-  ctx: AIChatThreadHistorySidebarContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
 ) {
   if (
     ctx.getState().threadHistorySidebarMode !== "overlay" ||
@@ -99,7 +107,10 @@ export function hideThreadHistorySidebar(
 }
 
 export function toggleThreadHistorySidebar(
-  ctx: AIChatThreadHistorySidebarContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getInputs" | "getState" | "plugins" | "setState"
+  >,
 ) {
   if (ctx.getInputs().readOnly) {
     return;
@@ -117,7 +128,7 @@ export function toggleThreadHistorySidebar(
 }
 
 export function toggleThreadHistorySidebarMode(
-  ctx: AIChatThreadHistorySidebarContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
 ) {
   ctx.setState({
     threadHistorySidebarMode:
@@ -128,7 +139,7 @@ export function toggleThreadHistorySidebarMode(
 }
 
 export function setThreadHistorySidebarAvailableWidth(
-  ctx: AIChatThreadHistorySidebarContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
   width: number,
 ) {
   const normalizedWidth = Math.max(0, Math.round(width));

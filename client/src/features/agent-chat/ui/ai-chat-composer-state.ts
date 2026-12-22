@@ -12,16 +12,13 @@ import type { AIChatOperationContext } from "./ai-chat-operation-context";
 
 export type AIChatComposerStateContext = Pick<
   AIChatOperationContext,
-  | "deps"
-  | "events"
-  | "fields"
-  | "getSignal"
-  | "getState"
-  | "plugins"
-  | "setState"
+  "events" | "getState" | "setState"
 >;
 
-function getComposerRefs(ctx: AIChatComposerStateContext, editorId: string) {
+function getComposerRefs(
+  ctx: Pick<AIChatOperationContext, "fields">,
+  editorId: string,
+) {
   let refs = ctx.fields.composerRefs.get(editorId);
   if (!refs) {
     refs = {
@@ -46,7 +43,7 @@ function getDefaultComposerUiState(): AIChatComposerUiState {
 }
 
 export function getComposerUiState(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "getState">,
   editorId: string,
   state = ctx.getState(),
 ): AIChatComposerUiState {
@@ -120,7 +117,16 @@ export function resetComposerInstantExecute(
  * Logic, and reacts to the changes that need the chat Logic.
  */
 export function updateComposer(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "events"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "plugins"
+    | "setState"
+  >,
   props: AIChatComposerProps,
 ): void {
   const previous = ctx.fields.composerProps.get(props.editorId);
@@ -155,7 +161,10 @@ export function updateComposer(
 }
 
 function syncComposerAfterRender(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "events" | "fields" | "getSignal" | "getState" | "setState"
+  >,
   editorId: string,
 ): void {
   const props = ctx.fields.composerProps.get(editorId);
@@ -195,7 +204,7 @@ function syncComposerAfterRender(
  * state so the value is read again on each chat state change.
  */
 export function hasPendingInstantExecuteCommand(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   editorId: string,
   _state: Readonly<AIChatState>,
 ): boolean {
@@ -215,7 +224,7 @@ export function hasPendingInstantExecuteCommand(
  * then the timeline shows the draft as already sent.
  */
 export function isInstantExecuteInFlight(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getState">,
   editorId: string,
   state: Readonly<AIChatState>,
 ): boolean {
@@ -227,7 +236,7 @@ export function isInstantExecuteInFlight(
 
 /** The prompt of an instant execute, before the composer holds it. */
 export function getInstantExecuteDraftContent(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   editorId: string,
   draftContent: JSONContent,
   _state: Readonly<AIChatState>,
@@ -246,7 +255,7 @@ export function getInstantExecuteDraftContent(
 }
 
 export function setComposerEditorRef(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
   editorId: string,
   instance: MemexEditorRef | null,
   forwardedRef?:
@@ -263,7 +272,7 @@ export function setComposerEditorRef(
 }
 
 export function onComposerContentChanged(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "fields">,
   editorId: string,
   content: JSONContent,
 ): void {
@@ -280,7 +289,10 @@ export function onComposerContentChanged(
 }
 
 export function onComposerConfirm(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "events" | "fields" | "getState" | "setState"
+  >,
   editorId: string,
   options?: EditorConfirmEditOptions,
 ): void {
@@ -299,7 +311,7 @@ export function onComposerConfirm(
 }
 
 export function onComposerActivation(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
   editorId: string,
 ): void {
   const props = ctx.fields.composerProps.get(editorId);
@@ -311,7 +323,7 @@ export function onComposerActivation(
 }
 
 export function onInactiveComposerMouseDown(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
   editorId: string,
 ): void {
   const props = ctx.fields.composerProps.get(editorId);
@@ -323,7 +335,10 @@ export function onInactiveComposerMouseDown(
 }
 
 export function toggleComposerModelDropdown(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "events" | "fields" | "getState" | "setState"
+  >,
   editorId: string,
 ): void {
   const current = getComposerUiState(ctx, editorId);
@@ -350,7 +365,10 @@ export function setComposerOpenRouterKeyManagerOpen(
 }
 
 export function markComposerInitialDisplayReady(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "events" | "fields" | "getState" | "setState"
+  >,
   editorId: string,
 ): void {
   setComposerUiState(ctx, editorId, { isInitialEditorDisplayReady: true });
@@ -358,7 +376,10 @@ export function markComposerInitialDisplayReady(
 }
 
 function getComposerVoiceInputProps(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "events" | "fields" | "getState" | "setState"
+  >,
   editorId: string,
   props = ctx.fields.composerProps.get(editorId),
 ): EditorVoiceInputLogicProps {
@@ -393,7 +414,10 @@ function getComposerVoiceInputProps(
 }
 
 export function getComposerVoiceInputLogic(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "events" | "fields" | "getState" | "plugins" | "setState"
+  >,
   editorId: string,
   props: AIChatComposerProps,
 ): EditorVoiceInputLogic {
@@ -404,7 +428,16 @@ export function getComposerVoiceInputLogic(
 }
 
 function updateComposerVoiceInputs(
-  ctx: AIChatComposerStateContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "events"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "plugins"
+    | "setState"
+  >,
   editorId: string,
 ): void {
   if (ctx.getSignal().aborted) return;

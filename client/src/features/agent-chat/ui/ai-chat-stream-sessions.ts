@@ -16,15 +16,7 @@ import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 
 export type AIChatStreamSessionContext = Pick<
   AIChatOperationContext,
-  | "deps"
-  | "fields"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "fields" | "getState" | "setState"
 >;
 
 export const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
@@ -50,7 +42,10 @@ export function clearActiveProviderExecutionIfMatches(
 }
 
 export function createStreamSession(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getSignal" | "getState" | "setState"
+  >,
   params: {
     threadId: string;
     isConversationRestart: boolean;
@@ -72,7 +67,7 @@ export function createStreamSession(
 }
 
 export function isActiveStreamSession(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "fields" | "getSignal" | "getState">,
   session: ActiveChatStreamSession,
 ): boolean {
   return (
@@ -86,7 +81,7 @@ export function isActiveStreamSession(
 }
 
 export function ensureSessionActiveOrThrowStop(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "fields" | "getSignal" | "getState">,
   session: ActiveChatStreamSession,
 ): boolean {
   const termination = readStreamTermination(session);
@@ -97,7 +92,7 @@ export function ensureSessionActiveOrThrowStop(
 }
 
 export function canStoppedSessionUpdateView(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "fields" | "getSignal">,
   session: ActiveChatStreamSession,
 ): boolean {
   return (
@@ -110,7 +105,7 @@ export function canStoppedSessionUpdateView(
 }
 
 export function clearStreamSessionIfMatches(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
   session: ActiveChatStreamSession,
 ): void {
   if (ctx.fields.activeStreamSession === session) {
@@ -122,7 +117,7 @@ export function clearStreamSessionIfMatches(
 }
 
 export function disposeSession(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "fields">,
   session: ActiveChatStreamSession,
 ): void {
   closeProviderIteratorForSession(ctx, session);
@@ -131,7 +126,7 @@ export function disposeSession(
 }
 
 function captureStreamShutdownError(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   error: unknown,
 ): void {
   ctx.deps.bgModules.errorHandling.events.emitDetached({
@@ -145,7 +140,7 @@ function captureStreamShutdownError(
 }
 
 export function closeProviderIteratorForSession(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   session: ActiveChatStreamSession,
 ): void {
   closeProviderIterator({
@@ -155,7 +150,7 @@ export function closeProviderIteratorForSession(
 }
 
 async function cancelExecutionDirect(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
   executionId: string,
 ): Promise<void> {
   try {
@@ -182,7 +177,7 @@ async function cancelExecutionDirect(
 }
 
 export async function cancelExecutionForSession(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
   session: ActiveChatStreamSession,
   executionId: string,
 ): Promise<void> {
@@ -197,7 +192,12 @@ export async function cancelExecutionForSession(
  * Detaches the active viewer stream without cancelling any submitted
  * provider execution. Used on view cleanup and thread switches.
  */
-export function detachActiveStream(ctx: AIChatStreamSessionContext): void {
+export function detachActiveStream(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getState" | "setState"
+  >,
+): void {
   ctx.fields.latestStreamRequestId++;
   const session = ctx.fields.activeStreamSession;
   ctx.fields.activeStreamSession = null;
@@ -230,7 +230,10 @@ export function detachActiveStream(ctx: AIChatStreamSessionContext): void {
 }
 
 export async function stopStream(
-  ctx: AIChatStreamSessionContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getInputs" | "getSignal" | "getState" | "setState"
+  >,
   options?: { preservePartialResponse?: boolean },
 ) {
   const session = ctx.fields.activeStreamSession;

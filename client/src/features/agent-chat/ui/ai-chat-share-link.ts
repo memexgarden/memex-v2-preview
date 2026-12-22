@@ -4,10 +4,7 @@ import { copyTextToClipboard } from "@/utils/clipboard";
 import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 
-export type AIChatShareLinkContext = Pick<
-  AIChatOperationContext,
-  "deps" | "executeTask" | "fields" | "getInputs" | "getState" | "setState"
->;
+export type AIChatShareLinkContext = Pick<AIChatOperationContext, "getState">;
 
 function getCurrentSharedThreadLink(
   ctx: AIChatShareLinkContext,
@@ -37,7 +34,10 @@ export function buildPublicSharedThreadUrl(
 }
 
 export async function loadSharedThreadLinks(
-  ctx: AIChatShareLinkContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getState" | "setState"
+  >,
 ): Promise<void> {
   const signal = ctx.fields.sharedThreadLinksRequest.start();
   ctx.setState({
@@ -71,7 +71,12 @@ export async function loadSharedThreadLinks(
   }
 }
 
-export function createSharedThreadLink(ctx: AIChatShareLinkContext): void {
+export function createSharedThreadLink(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "executeTask" | "getInputs" | "getState" | "setState"
+  >,
+): void {
   if (ctx.getState().shareCreationState === "running") return;
   const currentSharedThreadLink = getCurrentSharedThreadLink(ctx);
   if (currentSharedThreadLink) {

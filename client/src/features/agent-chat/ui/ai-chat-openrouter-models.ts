@@ -17,24 +17,26 @@ import {
 
 export type AIChatOpenRouterModelsContext = Pick<
   AIChatOperationContext,
-  | "aiChatSettings"
-  | "defaultChatModel"
-  | "deps"
-  | "executeTask"
-  | "fields"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "hasValidOpenRouterApiKey"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
-  | "openRouterApiKey"
-  | "openRouterSelectedModelIds"
-  | "setState"
+  "deps"
 >;
 
 export async function setModelPickerOpen(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "setState"
+  >,
   isOpen: boolean,
 ) {
   ctx.setState({
@@ -57,7 +59,10 @@ export async function setModelPickerOpen(
 }
 
 export async function saveOpenRouterKeyAndLoadModels(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "executeTask" | "fields" | "getSignal" | "getState" | "setState"
+  >,
 ) {
   if (!AI_CHAT_CAN_USE_CUSTOM_AI_MODELS) {
     await requestUpgradeForModelSelection(ctx);
@@ -121,7 +126,9 @@ export async function saveOpenRouterKeyAndLoadModels(
   }
 }
 
-export async function removeOpenRouterKey(ctx: AIChatOpenRouterModelsContext) {
+export async function removeOpenRouterKey(
+  ctx: Pick<AIChatOperationContext, "deps" | "executeTask" | "setState">,
+) {
   await ctx.executeTask("openRouterKeySave", async () => {
     try {
       ctx.setState({
@@ -150,7 +157,7 @@ export async function removeOpenRouterKey(ctx: AIChatOpenRouterModelsContext) {
 }
 
 function mergeAvailableModels(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
   models: OpenRouterModelSummary[],
 ): void {
   if (models.length === 0) {
@@ -180,7 +187,7 @@ async function fetchAgentOpenRouterModels(
 }
 
 async function loadAvailableModels(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
 ): Promise<void> {
   const signal = ctx.fields.availableModelsRequest.start();
   ctx.setState({
@@ -219,7 +226,21 @@ async function loadAvailableModels(
 }
 
 export async function loadSelectedModelMetadata(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "setState"
+  >,
   additionalModelIds: string[] = [],
 ): Promise<void> {
   if (AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
@@ -242,7 +263,18 @@ export async function loadSelectedModelMetadata(
  * reloads the daily catalog. The current lists stay shown meanwhile.
  */
 export async function refreshSelectedModelMetadata(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "setState"
+  >,
   railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
 ): Promise<void> {
   if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
@@ -278,7 +310,10 @@ export async function refreshSelectedModelMetadata(
  * runs (the full catalog loads only when the picker opens).
  */
 export async function loadOpenRouterFavoriteModelDetails(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "getSignal" | "getState" | "setState"
+  >,
 ): Promise<void> {
   const signal = ctx.getSignal();
   const config = ctx.aiChatSettings().config;
@@ -327,7 +362,17 @@ export async function loadOpenRouterFavoriteModelDetails(
 }
 
 async function loadOpenRouterSelectedModelMetadata(
-  ctx: AIChatOpenRouterModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "getState"
+    | "getViewSource"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "setState"
+  >,
   additionalModelIds: string[] = [],
 ): Promise<void> {
   if (ctx.getState().availableModelsLoadState === "running") {

@@ -55,9 +55,9 @@ export type AIChatSendMessageContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "continueReadOnlyThreadInNewThread"
+  | "defaultChatModel"
   | "deps"
   | "events"
-  | "executeTask"
   | "fields"
   | "generateThreadId"
   | "getEditorCacheId"
@@ -70,10 +70,10 @@ export type AIChatSendMessageContext = Pick<
   | "insufficientCreditsDisplayMessage"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "plugins"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
-  | "selectedModels"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
@@ -579,7 +579,10 @@ async function executeSendMessage(
 }
 
 function prepareAgentReferenceContext(
-  ctx: AIChatSendMessageContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getSignal" | "resolveContentEntityByAnyId"
+  >,
   params: {
     editorContentJson: JSONContent;
   },

@@ -28,6 +28,7 @@ export type AIChatInitializationContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "continueReadOnlyThreadInNewThread"
+  | "defaultChatModel"
   | "deps"
   | "events"
   | "executeTask"
@@ -44,10 +45,11 @@ export type AIChatInitializationContext = Pick<
   | "listen"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
   | "plugins"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
-  | "selectedModels"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
@@ -55,7 +57,25 @@ export type AIChatInitializationContext = Pick<
 >;
 
 export function applyChatInputs(
-  ctx: AIChatInitializationContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "plugins"
+    | "resolveContentEntityByAnyId"
+    | "setState"
+  >,
   previous: AIChatLogicProps,
 ): void {
   syncAuthGateFromGlobalState(ctx, {
@@ -81,7 +101,7 @@ export function applyChatInputs(
 }
 
 function syncAuthGateFromGlobalState(
-  ctx: AIChatInitializationContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getState" | "setState">,
   globalState: Parameters<
     typeof deriveAIChatAuthGateState
   >[0] = getLiveGlobalState(ctx),
@@ -94,7 +114,12 @@ function syncAuthGateFromGlobalState(
   ctx.setState({ authGateState });
 }
 
-export function releaseChatView(ctx: AIChatInitializationContext): void {
+export function releaseChatView(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getState" | "plugins" | "setState"
+  >,
+): void {
   detachActiveStream(ctx);
   ctx.plugins.voiceInputs.cancelRecordings();
   if (ctx.fields.highlightedMessageTimer) {
@@ -160,7 +185,38 @@ export async function startAIChatView(ctx: AIChatInitializationContext) {
   }
 }
 
-async function initializeAIChat(ctx: AIChatInitializationContext) {
+async function initializeAIChat(
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "continueReadOnlyThreadInNewThread"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "fields"
+    | "generateThreadId"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "handleSendMessageError"
+    | "hasValidOpenRouterApiKey"
+    | "insufficientCreditsDisplayMessage"
+    | "listen"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "plugins"
+    | "resolveContentEntityByAnyId"
+    | "selectedModelSelection"
+    | "selectedThinkingLevel"
+    | "sendNextQueuedFollowUpMessage"
+    | "setState"
+    | "waitForInitialization"
+  >,
+) {
   const signal = ctx.getSignal();
   const threadId = ctx.getState().threadId || ctx.getInputs().agentSessionId;
   // The debug preference only turns on debug logs, so the model and
@@ -280,7 +336,7 @@ async function initializeAIChat(ctx: AIChatInitializationContext) {
 }
 
 export async function waitForInitialization(
-  ctx: AIChatInitializationContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
 ): Promise<void> {
   if (ctx.fields.initializePromise) {
     await ctx.fields.initializePromise;
@@ -288,7 +344,23 @@ export async function waitForInitialization(
 }
 
 async function syncSharedThreadEntities(
-  ctx: AIChatInitializationContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "resolveContentEntityByAnyId"
+    | "setState"
+  >,
   params: {
     entities: ContentEntity[];
     readOnly: boolean;

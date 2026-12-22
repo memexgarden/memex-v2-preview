@@ -67,10 +67,8 @@ export type AIChatProviderRuntimeChatContext = Pick<
   | "getViewSource"
   | "hasValidOpenRouterApiKey"
   | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
   | "resolveContentEntityByAnyId"
   | "setState"
-  | "waitForInitialization"
 >;
 
 export async function runAgentChat(
@@ -106,7 +104,17 @@ export async function runAgentChat(
 }
 
 async function runProviderRuntimeChat(
-  ctx: AIChatProviderRuntimeChatContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "fields"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "resolveContentEntityByAnyId"
+    | "setState"
+  >,
   session: ActiveChatStreamSession,
   request: AIChatStreamRequest,
   connectionId: string,

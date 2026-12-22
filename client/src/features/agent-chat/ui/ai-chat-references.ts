@@ -18,16 +18,7 @@ import type { AIChatReferenceRequest } from "./ai-chat-composer-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { getLiveGlobalState } from "./ai-chat-view-source";
 
-export type AIChatReferencesContext = Pick<
-  AIChatOperationContext,
-  | "deps"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
->;
+export type AIChatReferencesContext = Pick<AIChatOperationContext, "deps">;
 
 export function getCurrentPageContentId(
   ctx: AIChatReferencesContext,
@@ -141,7 +132,7 @@ export function ensureCurrentPageReferenceTitleInCache(
 }
 
 export function normalizeRuntimeReferenceId(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "resolveContentEntityByAnyId">,
   referenceId: ContentEntity["id"],
 ): ContentEntity["id"] {
   const resolved = ctx.resolveContentEntityByAnyId(referenceId);
@@ -167,7 +158,10 @@ export function cacheContentEntities(
 }
 
 function getReferenceCounterForAnyId(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getState" | "resolveContentEntityByAnyId"
+  >,
   referenceId: ContentEntity["id"],
 ): number | undefined {
   const runtimeReferenceId = normalizeRuntimeReferenceId(ctx, referenceId);
@@ -183,7 +177,10 @@ function getReferenceCounterForAnyId(
 }
 
 export function ensureReferenceCounterForRenderedContentId(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getState" | "resolveContentEntityByAnyId" | "setState"
+  >,
   referenceId: ContentEntity["id"],
 ): number {
   const runtimeReferenceId = normalizeRuntimeReferenceId(ctx, referenceId);
@@ -211,7 +208,7 @@ export function ensureReferenceCounterForRenderedContentId(
 }
 
 function resolveContentUrl(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "resolveContentEntityByAnyId">,
   contentId: string,
 ): string | null {
   const entity = ctx.resolveContentEntityByAnyId(contentId);
@@ -233,7 +230,10 @@ function resolveContentUrl(
 }
 
 export function resolveReference(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getState" | "resolveContentEntityByAnyId"
+  >,
   attrs: {
     tagId?: string | null;
     tag_id?: string | null;
@@ -274,7 +274,10 @@ export function resolveReference(
 }
 
 export async function insertReference(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getSignal" | "waitForInitialization"
+  >,
   params: Omit<AIChatReferenceRequest, "id">,
 ) {
   const signal = ctx.getSignal();
@@ -303,7 +306,7 @@ export async function insertReference(
 }
 
 export function externalReferenceCounters(
-  ctx: AIChatReferencesContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getState">,
 ): Record<string, number> {
   return getExternalReferenceCounters({
     referenceMap: ctx.getState().referenceMap,

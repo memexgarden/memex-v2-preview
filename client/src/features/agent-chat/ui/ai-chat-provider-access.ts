@@ -15,6 +15,7 @@ import {
 export type AIChatProviderAccessContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
+  | "defaultChatModel"
   | "deps"
   | "fields"
   | "getInputs"
@@ -24,12 +25,16 @@ export type AIChatProviderAccessContext = Pick<
   | "hasValidOpenRouterApiKey"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "selectedModels"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
   | "setState"
 >;
 
 function resolveProviderForReauthentication(
-  ctx: AIChatProviderAccessContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "fields" | "getState"
+  >,
 ): AiRuntimeProvider | undefined {
   if (ctx.fields.lastAuthFailureProvider) {
     return ctx.fields.lastAuthFailureProvider;
@@ -156,7 +161,7 @@ export function requestProviderReconnectFor(
 }
 
 export async function requestUpgradeForInsufficientCredits(
-  ctx: AIChatProviderAccessContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
 ): Promise<void> {
   await ctx.deps.globalLogic.requestUpgradeFlow({
     source: "action-gate",
@@ -164,7 +169,7 @@ export async function requestUpgradeForInsufficientCredits(
 }
 
 export function requestProviderForInsufficientCredits(
-  ctx: AIChatProviderAccessContext,
+  ctx: Pick<AIChatOperationContext, "setState">,
 ): void {
   setModelAccessSetupOpen(ctx, true);
 }

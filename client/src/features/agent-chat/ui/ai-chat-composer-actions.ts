@@ -32,7 +32,39 @@ import {
  * The actions of the chat composers. They read and change the state of the
  * chat Logic through the operation context.
  */
-export function createAIChatComposerActions(ctx: AIChatOperationContext) {
+export function createAIChatComposerActions(
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "continueReadOnlyThreadInNewThread"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "fields"
+    | "generateThreadId"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "handleSendMessageError"
+    | "hasValidOpenRouterApiKey"
+    | "insufficientCreditsDisplayMessage"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "plugins"
+    | "registerCleanup"
+    | "resolveContentEntityByAnyId"
+    | "selectedModelSelection"
+    | "selectedThinkingLevel"
+    | "sendNextQueuedFollowUpMessage"
+    | "setState"
+    | "subscribe"
+    | "waitForInitialization"
+  >,
+) {
   return {
     getComposerUiState(
       editorId: string,

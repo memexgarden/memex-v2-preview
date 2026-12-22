@@ -54,26 +54,29 @@ import { getLiveGlobalState, selectedModelSource } from "./ai-chat-view-source";
 
 export type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,
-  | "aiChatSettings"
-  | "deps"
-  | "events"
-  | "fields"
-  | "getEditorCacheId"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "hasValidOpenRouterApiKey"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "deps" | "getState" | "resolveContentEntityByAnyId" | "setState"
 >;
 
 export async function loadThread(
-  ctx: AIChatThreadLoadingContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "fields"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "resolveContentEntityByAnyId"
+    | "setState"
+  >,
   threadId: string,
   options?: {
     setActiveThread?: boolean;
@@ -200,7 +203,23 @@ export async function loadThread(
 }
 
 export async function applyLoadedThreadEntities(
-  ctx: AIChatThreadLoadingContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "resolveContentEntityByAnyId"
+    | "setState"
+  >,
   params: {
     entities: ContentEntity[];
     targetMessageId?: number;
@@ -424,14 +443,14 @@ function assertLoadedMessageContent(messages: ChatMessageEntity[]): void {
 }
 
 async function getAgentChatThread(
-  ctx: AIChatThreadLoadingContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   threadId: string,
 ): Promise<ContentEntity[] | null> {
   return ctx.deps.bgModules.aiChat.getThread(threadId);
 }
 
 export function restoreUserMessageFromStoredContent(
-  ctx: AIChatThreadLoadingContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getEditorCacheId" | "getState">,
   messageId: number,
   editorRef?: MemexEditorRef | null,
 ): void {

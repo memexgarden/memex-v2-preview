@@ -40,13 +40,9 @@ export type AIChatModelPreferencesContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "deps"
-  | "fields"
-  | "getSignal"
   | "getState"
   | "getViewSource"
   | "hasValidOpenRouterApiKey"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
   | "selectedModels"
   | "setState"
 >;
@@ -60,7 +56,10 @@ export type AIChatModelConfigUpdates = Partial<
 
 /** Optimistic: shows the speed at once and restores it on failure. */
 export async function setSelectedSpeed(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "fields" | "getState" | "setState"
+  >,
   selectedSpeed: AIChatModelSpeed,
 ) {
   await updateModelPreference(
@@ -73,7 +72,15 @@ export async function setSelectedSpeed(
 
 /** Optimistic: flips the web results choice and restores it on failure. */
 export async function toggleIncludeWebResults(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "fields"
+    | "getState"
+    | "getViewSource"
+    | "setState"
+  >,
 ) {
   await updateModelPreference(
     ctx,
@@ -87,7 +94,15 @@ export async function toggleIncludeWebResults(
 
 /** Optimistic: stars or unstars a model and restores it on failure. */
 export async function toggleFavoriteModel(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "fields"
+    | "getState"
+    | "getViewSource"
+    | "setState"
+  >,
   modelValue: string,
 ) {
   const favoriteModelIds = getFavoriteModelIdsFor(liveViewSource(ctx));
@@ -128,7 +143,7 @@ export async function selectModel(
 }
 
 function handleModelSelectionError(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "setState">,
   error: unknown,
 ): void {
   ctx.setState({
@@ -146,7 +161,10 @@ function handleModelSelectionError(
 }
 
 async function updateModelPreference(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "fields" | "getState" | "setState"
+  >,
   update: {
     favoriteModelIds?: string[];
     selectedSpeed?: AIChatModelSpeed;
@@ -191,7 +209,10 @@ async function updateModelPreference(
 }
 
 async function applySelectedModelId(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "getState" | "getViewSource" | "selectedModels"
+  >,
   selectedModelId: string | null,
   selectedModelSource?: AIChatModelSource,
   modelConfig: AIChatModelConfigUpdates = {},
@@ -212,7 +233,15 @@ async function applySelectedModelId(
 }
 
 async function applyOpenRouterModelSelection(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "getState"
+    | "getViewSource"
+    | "selectedModels"
+    | "setState"
+  >,
   selectedModelId: string | null,
   modelConfig: AIChatModelConfigUpdates = {},
 ): Promise<void> {
@@ -388,7 +417,7 @@ export async function setSelectedModelId(
 }
 
 function openModelAccessSetup(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<AIChatOperationContext, "setState">,
   selectedModelId: string,
 ): void {
   ctx.setState({
@@ -398,7 +427,7 @@ function openModelAccessSetup(
 }
 
 export function setModelAccessSetupOpen(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<AIChatOperationContext, "setState">,
   isOpen: boolean,
 ): void {
   ctx.setState({
@@ -408,7 +437,23 @@ export function setModelAccessSetupOpen(
 }
 
 export async function connectModelAccess(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "selectedModels"
+    | "setState"
+  >,
   openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
 ): Promise<void> {
   const pendingSelectionId = ctx.getState().pendingModelAccessSelectionId;
@@ -420,7 +465,7 @@ export async function connectModelAccess(
 }
 
 export async function setSelectedThinkingLevel(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<AIChatOperationContext, "aiChatSettings" | "deps">,
   selectedThinkingLevel: AIThinkingLevel,
 ) {
   await updateAIChatConfig(ctx, {
@@ -433,7 +478,10 @@ export async function setSelectedThinkingLevel(
 }
 
 function resolvePromptTemplateModelForId(
-  ctx: AIChatModelPreferencesContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getState" | "getViewSource" | "selectedModels"
+  >,
   modelId: string,
 ): PromptTemplateModel {
   const model =

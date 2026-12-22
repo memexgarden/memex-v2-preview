@@ -4,17 +4,7 @@ import { setThreadHistorySidebarAvailableWidth } from "./ai-chat-thread-history-
 
 export type AIChatMainViewContext = Pick<
   AIChatOperationContext,
-  | "deps"
-  | "fields"
-  | "getEditorCacheId"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "fields" | "getState" | "setState"
 >;
 
 export function setChatSurfaceElement(
@@ -60,14 +50,14 @@ export function setThreadComposerOverlayElement(
 }
 
 export function setMessageListElement(
-  ctx: AIChatMainViewContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
   element: HTMLDivElement | null,
 ): void {
   ctx.fields.messageListElement = element;
 }
 
 export function handleMessageListScroll(
-  ctx: AIChatMainViewContext,
+  ctx: Pick<AIChatOperationContext, "getInputs">,
   event: {
     target: EventTarget | null;
     currentTarget: HTMLDivElement;
@@ -80,7 +70,10 @@ export function handleMessageListScroll(
 }
 
 export function markInitialComposerEditorReady(
-  ctx: AIChatMainViewContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "getEditorCacheId" | "getState" | "setState"
+  >,
   editorId: string,
 ): void {
   const readyKey = `${ctx.getState().threadId ?? "new-thread"}:${editorId}`;
@@ -111,7 +104,7 @@ export function markInitialComposerEditorReady(
 }
 
 export function isInitialComposerEditorReady(
-  ctx: AIChatMainViewContext,
+  ctx: Pick<AIChatOperationContext, "getState">,
   editorId: string,
   state = ctx.getState(),
 ): boolean {
@@ -121,7 +114,7 @@ export function isInitialComposerEditorReady(
 }
 
 export function shouldAnimateVanillaChatEntry(
-  ctx: AIChatMainViewContext,
+  ctx: Pick<AIChatOperationContext, "fields">,
   params: {
     isVanillaChatThread: boolean;
     isSurfaceActive: boolean;
@@ -138,7 +131,12 @@ export function shouldAnimateVanillaChatEntry(
   return shouldAnimate;
 }
 
-export function syncMainViewAfterRender(ctx: AIChatMainViewContext): void {
+export function syncMainViewAfterRender(
+  ctx: Pick<
+    AIChatOperationContext,
+    "fields" | "getSignal" | "getState" | "setState"
+  >,
+): void {
   if (ctx.getSignal().aborted) return;
   ctx.fields.messageListElement?.style.setProperty(
     "--memex-ai-chat-message-list-height",

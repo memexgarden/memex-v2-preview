@@ -19,27 +19,11 @@ import { isDebugAskAIEnabled } from "./ai-chat-view-source";
 
 export type AIChatMessageEditingContext = Pick<
   AIChatOperationContext,
-  | "aiChatSettings"
-  | "deps"
-  | "events"
-  | "executeTask"
-  | "fields"
-  | "getEditorCacheId"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "hasValidOpenRouterApiKey"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "deps" | "getEditorCacheId"
 >;
 
 export function setEditMode(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<AIChatOperationContext, "fields" | "getState" | "setState">,
   messageId: string,
   mode: "edit" | "view",
 ) {
@@ -66,7 +50,10 @@ export function setEditMode(
 }
 
 export function cancelMessageEdit(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getEditorCacheId" | "getState" | "setState"
+  >,
   messageId: string,
 ): void {
   const content = ctx.fields.messageEditSnapshots.get(messageId);
@@ -87,7 +74,7 @@ export function cancelMessageEdit(
 }
 
 export function setSearchOpen(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
   messageId: string,
   isOpen: boolean,
 ) {
@@ -103,7 +90,7 @@ export function setSearchOpen(
 }
 
 export function setTagPickerOpen(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
   messageId: string,
   isOpen: boolean,
 ) {
@@ -119,7 +106,10 @@ export function setTagPickerOpen(
 }
 
 export async function handleSearchSelect(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getEditorCacheId" | "getState" | "setState"
+  >,
   messageId: string,
   entity: ContentEntity & { searchChunkContext?: SearchChunkContext },
 ) {
@@ -170,7 +160,7 @@ export function setActiveEditorId(
 }
 
 export function appendPromptToActiveEditor(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   promptText: string,
 ) {
   const activeEditor = ctx.deps.globalLogic.getActiveEditor();
@@ -185,7 +175,7 @@ export function appendPromptToActiveEditor(
 }
 
 export function handleMessageContentChanged(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getState" | "setState">,
   messageId: string,
   content: JSONContent,
 ) {
@@ -224,7 +214,16 @@ export function handleMessageContentChanged(
 }
 
 export async function quoteAssistantMessage(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "fields"
+    | "getEditorCacheId"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "setState"
+  >,
   messageId: number,
   text: string,
 ): Promise<void> {
@@ -266,7 +265,10 @@ export async function quoteAssistantMessage(
 }
 
 export async function copyMessage(
-  ctx: AIChatMessageEditingContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getEditorCacheId" | "getState" | "resolveContentEntityByAnyId"
+  >,
   messageId: number,
   format: EditorCopyFormat,
 ) {

@@ -55,7 +55,27 @@ import {
 } from "../utils/ai-chat-model-picker";
 
 /** The model picker, model preference and model access actions of the AI chat, which the Logic exposes as one group. */
-export function createAIChatModelSelectionActions(ctx: AIChatOperationContext) {
+export function createAIChatModelSelectionActions(
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "executeTask"
+    | "fields"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "selectedModels"
+    | "setState"
+  >,
+) {
   return {
     get selectedModelId(): string | null {
       return getSelectedModelIdFor(liveViewSource(ctx));

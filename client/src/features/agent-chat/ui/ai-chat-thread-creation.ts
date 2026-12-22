@@ -28,27 +28,30 @@ import {
 
 export type AIChatThreadCreationContext = Pick<
   AIChatOperationContext,
-  | "aiChatSettings"
-  | "deps"
-  | "events"
-  | "executeTask"
-  | "fields"
-  | "getEditorCacheId"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "hasValidOpenRouterApiKey"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "deps" | "getState" | "getViewSource"
 >;
 
 export async function createNewThreadWithConfirmation(
-  ctx: AIChatThreadCreationContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "fields"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "plugins"
+    | "setState"
+  >,
 ): Promise<void> {
   if (ctx.getInputs().readOnly) {
     return;
@@ -72,7 +75,27 @@ export async function createNewThreadWithConfirmation(
   await createNewThread(ctx);
 }
 
-export async function createNewThread(ctx: AIChatThreadCreationContext) {
+export async function createNewThread(
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "fields"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "setState"
+  >,
+) {
   if (ctx.getInputs().readOnly) {
     return;
   }
@@ -171,7 +194,27 @@ export async function createNewThread(ctx: AIChatThreadCreationContext) {
 }
 
 export async function deleteThread(
-  ctx: AIChatThreadCreationContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "events"
+    | "executeTask"
+    | "fields"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "loadSelectedModelMetadata"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "plugins"
+    | "setState"
+  >,
   threadId: string,
 ): Promise<void> {
   if (
@@ -232,7 +275,7 @@ export async function deleteThread(
 }
 
 async function deleteAgentChatThread(
-  ctx: AIChatThreadCreationContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
   threadId: string,
 ): Promise<void> {
   await ctx.deps.bgModules.aiChat.deleteThread(threadId);
@@ -283,7 +326,12 @@ export function getDraftInputMessage(
   return null;
 }
 
-export function getDraftTransferState(ctx: AIChatThreadCreationContext): {
+export function getDraftTransferState(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "getEditorCacheId" | "getState" | "getViewSource"
+  >,
+): {
   text: string;
   hasStructuredReferences: boolean;
 } {

@@ -39,18 +39,22 @@ import {
 export type AIChatProviderModelsContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
+  | "defaultChatModel"
   | "deps"
+  | "fields"
   | "getSignal"
   | "getState"
   | "getViewSource"
   | "hasValidOpenRouterApiKey"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
   | "setState"
 >;
 
 async function listConnectedProviderRuntimeConnections(
-  ctx: AIChatProviderModelsContext,
+  ctx: Pick<AIChatOperationContext, "deps">,
 ): Promise<ProviderRuntimeConnectionSummary[]> {
   const connections = await ctx.deps.bgModules.aiExecutions.listConnections();
   return connections
@@ -64,7 +68,10 @@ async function listConnectedProviderRuntimeConnections(
 }
 
 async function resolveProviderRuntimeConnection(
-  ctx: AIChatProviderModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "aiChatSettings" | "deps" | "getState" | "setState"
+  >,
 ): Promise<string> {
   const modelId = ctx.aiChatSettings().config.selectedModelId;
   const modelChoice = parseModelSelectionValue(modelId ?? "");
@@ -91,7 +98,17 @@ async function resolveProviderRuntimeConnection(
 }
 
 export async function loadProviderRuntimeModels(
-  ctx: AIChatProviderModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "setState"
+  >,
   connectionId?: string,
   options: {
     /**
@@ -318,7 +335,17 @@ export async function loadProviderRuntimeModels(
 }
 
 export async function resolveProviderRuntimeConnectionId(
-  ctx: AIChatProviderModelsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "deps"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "setState"
+  >,
 ): Promise<string> {
   const state = ctx.getState();
   if (
@@ -359,7 +386,7 @@ export async function refreshProviderRuntimeConnection(
 }
 
 async function resolveDefaultChatSelection(
-  ctx: AIChatProviderModelsContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "setState">,
 ): Promise<void> {
   try {
     const selection =
@@ -473,7 +500,7 @@ export async function loadModelsForCurrentRuntime(
 }
 
 export async function updateAIChatConfig(
-  ctx: AIChatProviderModelsContext,
+  ctx: Pick<AIChatOperationContext, "aiChatSettings" | "deps">,
   config: Partial<{
     openRouterApiKey: string;
     selectedModels: AIChatSelectedModel[];

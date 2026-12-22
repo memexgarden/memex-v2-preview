@@ -15,9 +15,9 @@ export type AIChatComposerConfirmContext = Pick<
   AIChatOperationContext,
   | "aiChatSettings"
   | "continueReadOnlyThreadInNewThread"
+  | "defaultChatModel"
   | "deps"
   | "events"
-  | "executeTask"
   | "fields"
   | "generateThreadId"
   | "getEditorCacheId"
@@ -30,11 +30,11 @@ export type AIChatComposerConfirmContext = Pick<
   | "insufficientCreditsDisplayMessage"
   | "loadOpenRouterFavoriteModelDetails"
   | "loadSelectedModelMetadata"
-  | "plugins"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
   | "registerCleanup"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
-  | "selectedModels"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
@@ -109,7 +109,15 @@ export function confirmMessage(
 }
 
 function confirmOnceModelLoaded(
-  ctx: AIChatComposerConfirmContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "fields"
+    | "getState"
+    | "getViewSource"
+    | "registerCleanup"
+    | "subscribe"
+  >,
   confirm: () => void,
 ): void {
   ctx.fields.cancelConfirmOnceModelLoaded?.();

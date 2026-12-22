@@ -16,14 +16,7 @@ import { cacheContentEntities } from "./ai-chat-references";
 
 export type AIChatAgentActivityContext = Pick<
   AIChatOperationContext,
-  | "deps"
-  | "fields"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "getState" | "setState"
 >;
 
 export function toggleAgentActivityHistory(
@@ -48,7 +41,7 @@ export function toggleAgentActivitySection(
 }
 
 function isAgentActivityRunning(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<AIChatOperationContext, "getState">,
   agentChat: AgentChatState,
   isStreaming: boolean = ctx.getState().isStreaming,
 ): boolean {
@@ -61,7 +54,10 @@ function isAgentActivityRunning(
 }
 
 export function syncAgentActivityClock(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "fields" | "getSignal" | "getState" | "setState"
+  >,
   agentChat: AgentChatState,
   isStreaming: boolean = ctx.getState().isStreaming,
 ): void {
@@ -120,7 +116,10 @@ export function completeAgentActivity(
 }
 
 export async function approveSelectedAgentActions(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getState" | "setState"
+  >,
   approval: AgentRunApproval,
 ): Promise<void> {
   await decideAgentApproval(
@@ -131,7 +130,10 @@ export async function approveSelectedAgentActions(
 }
 
 export async function rejectAgentApproval(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getState" | "setState"
+  >,
   approval: AgentRunApproval,
 ): Promise<void> {
   await decideAgentApproval(ctx, approval, []);
@@ -163,7 +165,10 @@ export function toggleAgentApprovalAction(
 }
 
 export function applyAgentStreamMessage(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getSignal" | "getState" | "setState"
+  >,
   message: AgentRunStreamMessage,
 ): void {
   if (message.heartbeat) {
@@ -201,7 +206,10 @@ export function applyAgentStreamMessage(
 }
 
 async function decideAgentApproval(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getState" | "setState"
+  >,
   approval: AgentRunApproval,
   approvedActionIds: string[],
 ): Promise<void> {
@@ -259,7 +267,7 @@ async function decideAgentApproval(
 }
 
 function getSelectedApprovalActionIds(
-  ctx: AIChatAgentActivityContext,
+  ctx: Pick<AIChatOperationContext, "getState">,
   approval: AgentRunApproval,
 ): string[] {
   const selectedActionIds =

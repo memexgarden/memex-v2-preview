@@ -28,7 +28,6 @@ export type AIChatDraftActionsContext = Pick<
   | "defaultChatModel"
   | "deps"
   | "events"
-  | "executeTask"
   | "fields"
   | "generateThreadId"
   | "getEditorCacheId"
@@ -43,10 +42,8 @@ export type AIChatDraftActionsContext = Pick<
   | "loadSelectedModelMetadata"
   | "openRouterApiKey"
   | "openRouterSelectedModelIds"
-  | "plugins"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
-  | "selectedModels"
   | "selectedThinkingLevel"
   | "sendNextQueuedFollowUpMessage"
   | "setState"
@@ -54,7 +51,23 @@ export type AIChatDraftActionsContext = Pick<
 >;
 
 export async function applyPromptTemplate(
-  ctx: AIChatDraftActionsContext,
+  ctx: Pick<
+    AIChatOperationContext,
+    | "aiChatSettings"
+    | "defaultChatModel"
+    | "deps"
+    | "fields"
+    | "getEditorCacheId"
+    | "getSignal"
+    | "getState"
+    | "getViewSource"
+    | "hasValidOpenRouterApiKey"
+    | "loadOpenRouterFavoriteModelDetails"
+    | "openRouterApiKey"
+    | "openRouterSelectedModelIds"
+    | "selectedModels"
+    | "setState"
+  >,
   template: PromptTemplate,
 ): Promise<void> {
   const draftMessage = getDraftInputMessage(ctx);

@@ -17,7 +17,17 @@ import {
  * streams. They change the state of the chat Logic through the operation
  * context.
  */
-export function createAIChatFollowUpQueueActions(ctx: AIChatOperationContext) {
+export function createAIChatFollowUpQueueActions(
+  ctx: Pick<
+    AIChatOperationContext,
+    | "deps"
+    | "fields"
+    | "getEditorCacheId"
+    | "getInputs"
+    | "getState"
+    | "setState"
+  >,
+) {
   return {
     /**
      * Sends the follow-up draft while a reply streams, as T3 Code's composer

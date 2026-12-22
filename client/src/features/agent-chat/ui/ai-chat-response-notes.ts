@@ -13,27 +13,11 @@ import {
 
 export type AIChatResponseNotesContext = Pick<
   AIChatOperationContext,
-  | "aiChatSettings"
-  | "deps"
-  | "events"
-  | "executeTask"
-  | "fields"
-  | "getEditorCacheId"
-  | "getInputs"
-  | "getSignal"
-  | "getState"
-  | "getViewSource"
-  | "hasValidOpenRouterApiKey"
-  | "loadOpenRouterFavoriteModelDetails"
-  | "loadSelectedModelMetadata"
-  | "plugins"
-  | "resolveContentEntityByAnyId"
-  | "setState"
-  | "waitForInitialization"
+  "deps" | "getEditorCacheId" | "getInputs" | "getState" | "setState"
 >;
 
 function getResponseNoteTargetContentId(
-  ctx: AIChatResponseNotesContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getState">,
 ): ContentEntity["id"] | null {
   const currentContentId = getCurrentPageContentId(ctx);
   if (currentContentId) {
@@ -45,7 +29,7 @@ function getResponseNoteTargetContentId(
 }
 
 function buildNoteContentFromMessage(
-  ctx: AIChatResponseNotesContext,
+  ctx: Pick<AIChatOperationContext, "deps" | "getEditorCacheId">,
   message: ChatMessageEntity,
 ): JSONContent {
   const content = getMessageContentForCopy(ctx, message);
@@ -137,7 +121,7 @@ export function openOrCreateResponseNote(
 }
 
 function openResponseNote(
-  ctx: AIChatResponseNotesContext,
+  ctx: Pick<AIChatOperationContext, "getInputs" | "getState">,
   messageId: ChatMessageEntity["id"],
 ): void {
   const note = ctx.getState().responseNotesByMessageId[messageId];
