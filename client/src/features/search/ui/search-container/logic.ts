@@ -16,10 +16,7 @@ import {
 } from "@app/common/features/search/logic/constants";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
-import {
-  getSearchResultPageSize,
-  shouldEnableSearchRerank,
-} from "@app/common/features/search/utils";
+import { getSearchResultPageSize } from "@app/common/features/search/utils";
 import { applyDashboardUrlImportEvent } from "./pending-search-entry-results";
 import type { SearchResultEntity } from "../../types";
 export type { SearchResultEntity } from "../../types";
@@ -73,10 +70,8 @@ import {
 } from "./filter-sidebar-model";
 import type {
   FilterSectionKey,
-  FilterSidebarGroupKey,
   SearchFilterRelativeTimeRange,
   DashboardContentScope,
-  PersistedDashboardContentScope,
 } from "./filter-sidebar-model";
 import type {
   SearchLogicEvents,
@@ -146,6 +141,7 @@ import { createSearchResultNavigation } from "./search-result-navigation";
 import { createSearchResultKeyboard } from "./search-result-keyboard";
 import { createSearchFilterOptions } from "./search-filter-options";
 import { createSearchPostInitialLoads } from "./search-post-initial-loads";
+import { createSearchTopBar } from "./search-top-bar";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -327,6 +323,17 @@ export class SearchLogic extends Logic<
     inbox: () => this.inbox,
     loadDashboardViews: (...args) => this.loadDashboardViews(...args),
   });
+  private readonly topBar = createSearchTopBar({
+    ...this.core,
+    runtime: this.runtime,
+    keyboard: () => this.keyboard,
+    setQuery: (...args) => this.setQuery(...args),
+    persist: () => this.persist,
+    runLatestFilterSidebarSearchAfterUiPaint: (...args) =>
+      this.runLatestFilterSidebarSearchAfterUiPaint(...args),
+    loadContent: (...args) => this.loadContent(...args),
+    postInitial: () => this.postInitial,
+  });
   private inputsReady = false;
   private pendingScopeRefresh = false;
   /** A view deep link whose view was not in the views list yet; selected once the views arrive. */
@@ -357,7 +364,7 @@ export class SearchLogic extends Logic<
       },
     });
     const initialScope = this.state.selectedContentScope;
-    this.lastNonPageContentScope = isPersistedDashboardContentScope(
+    this.runtime.lastNonPageContentScope = isPersistedDashboardContentScope(
       initialScope,
     )
       ? initialScope
@@ -366,9 +373,6 @@ export class SearchLogic extends Logic<
           ...deps.initialInputs,
         })?.contentScope ?? "library");
   }
-
-  private lastNonPageContentScope: PersistedDashboardContentScope = "library";
-  private hasUserChangedContentScope = false;
   removePendingMobileSharePayload =
     this.mobileShare.removePendingMobileSharePayload;
   reportResultCardsPreloadFailure =
@@ -585,7 +589,7 @@ export class SearchLogic extends Logic<
     if (this.state.selectedContentScope === "page") {
       if (nextPageId == null) {
         this.setState({
-          selectedContentScope: this.lastNonPageContentScope,
+          selectedContentScope: this.runtime.lastNonPageContentScope,
         });
         void this.loadContent();
       } else if (nextPageId !== previousPageId) {
@@ -596,7 +600,7 @@ export class SearchLogic extends Logic<
 
     if (
       nextDefaultScope === "page" &&
-      !this.hasUserChangedContentScope &&
+      !this.runtime.hasUserChangedContentScope &&
       this.state.selectedViewId == null &&
       nextPageId != null
     ) {
@@ -1775,157 +1779,19 @@ export class SearchLogic extends Logic<
   dismissPendingSearchEntry = this.merges.dismissPendingSearchEntry;
   setMultiSelectActionMenuOpen = this.selection.setMultiSelectActionMenuOpen;
   setMultiSelectTagPickerOpen = this.selection.setMultiSelectTagPickerOpen;
-
-  setDraftQuery = (draftQuery: string) => {
-    if (this.state.draftQuery === draftQuery) {
-      return;
-    }
-
-    this.setState({ draftQuery, selectedIndex: undefined });
-  };
-
-  setDashboardMobileSearchState = (
-    dashboardMobileSearchState: SearchLogicState["dashboardMobileSearchState"],
-  ) => {
-    if (this.state.dashboardMobileSearchState === dashboardMobileSearchState) {
-      return;
-    }
-
-    this.setState({ dashboardMobileSearchState });
-  };
-
-  openDashboardMobileSearch = () => {
-    this.setDashboardMobileSearchState("expanded");
-  };
-
-  collapseDashboardMobileSearch = () => {
-    if (this.state.dashboardMobileSearchState !== "expanded") {
-      return;
-    }
-
-    this.setDashboardMobileSearchState("collapsed");
-  };
-
-  /** Keys in the dashboard top bar input; ArrowDown into the results blurs it. */
-  handleTopBarSearchInputKeyDown = (
-    event: KeyboardEvent,
-    inputElement: HTMLInputElement,
-  ): void => {
-    const handled = this.handleComposerInputKeyboardEvent(event);
-    if (event.key !== "ArrowDown") {
-      return;
-    }
-    if (handled instanceof Promise) {
-      void handled.then((result) => {
-        if (result === true) {
-          inputElement.blur();
-        }
-      });
-      return;
-    }
-    if (handled === true) {
-      inputElement.blur();
-    }
-  };
-
-  handleDashboardMobileSearchFrameBlur = (params: {
-    isExpanded: boolean;
-    frameElement: HTMLElement;
-    nextFocusedElement: EventTarget | null;
-    dropdownSurfaceElement: HTMLElement | null;
-  }): void => {
-    if (!params.isExpanded) {
-      return;
-    }
-    const { nextFocusedElement } = params;
-    if (
-      nextFocusedElement instanceof Node &&
-      (params.frameElement.contains(nextFocusedElement) ||
-        params.dropdownSurfaceElement?.contains(nextFocusedElement) === true)
-    ) {
-      return;
-    }
-    this.closeOrCollapseDashboardMobileSearch();
-  };
-
-  closeOrCollapseDashboardMobileSearch = () => {
-    if (this.state.dashboardMobileSearchState !== "expanded") {
-      return;
-    }
-
-    this.setDashboardMobileSearchState(
-      this.state.draftQuery.trim() ? "collapsed" : "vanilla",
-    );
-  };
-
-  setSearchMode = (searchMode: SearchLogicState["searchMode"]) => {
-    const isLeavingPageScope = this.state.selectedContentScope === "page";
-    if (this.state.searchMode === searchMode && !isLeavingPageScope) {
-      return;
-    }
-
-    if (isLeavingPageScope) {
-      this.hasUserChangedContentScope = true;
-    }
-
-    // Search with what the user has typed, not the last submitted query.
-    this.setQuery(this.state.draftQuery);
-
-    const nextContentScope = isLeavingPageScope
-      ? this.lastNonPageContentScope
-      : this.state.selectedContentScope;
-    const isVectorSearchRequired =
-      searchMode === "hybrid" && this.state.query.trim() !== "";
-
-    this.setState({
-      searchMode,
-      selectedContentScope: nextContentScope,
-      isVectorSearchRequired,
-    });
-    this.persist.persistDashboardSearchState();
-    const query = this.state.query.trim();
-    if (query.length === 0 && !isLeavingPageScope) {
-      return;
-    }
-
-    void this.runLatestFilterSidebarSearchAfterUiPaint(() =>
-      this.loadContent(),
-    );
-  };
-
-  private shouldEnableRerankForSearchDepth(query: string): boolean {
-    return (
-      this.state.searchDepthMode === "thorough" &&
-      shouldEnableSearchRerank(query)
-    );
-  }
-
-  toggleCollapsedFilterSection = (section: FilterSectionKey) => {
-    this.plugins.filterFolding.toggleSection(section);
-    this.postInitial.releaseDeferredFilterSidebarData();
-
-    if (this.currentInputs.displayContext === "dashboard") {
-      this.persist.persistDashboardFilterSidebarState();
-    }
-  };
-
-  toggleCollapsedFilterSections = (sections: readonly FilterSectionKey[]) => {
-    this.plugins.filterFolding.toggleSections(sections);
-    this.postInitial.releaseDeferredFilterSidebarData();
-
-    if (this.currentInputs.displayContext === "dashboard") {
-      this.persist.persistDashboardFilterSidebarState();
-    }
-  };
-
-  toggleCollapsedFilterGroup = (group: FilterSidebarGroupKey) => {
-    this.plugins.filterFolding.toggleGroup(group);
-    this.postInitial.releaseDeferredFilterSidebarData();
-
-    if (this.currentInputs.displayContext === "dashboard") {
-      this.persist.persistDashboardFilterSidebarState();
-    }
-  };
+  setDraftQuery = this.topBar.setDraftQuery;
+  setDashboardMobileSearchState = this.topBar.setDashboardMobileSearchState;
+  openDashboardMobileSearch = this.topBar.openDashboardMobileSearch;
+  collapseDashboardMobileSearch = this.topBar.collapseDashboardMobileSearch;
+  handleTopBarSearchInputKeyDown = this.topBar.handleTopBarSearchInputKeyDown;
+  handleDashboardMobileSearchFrameBlur =
+    this.topBar.handleDashboardMobileSearchFrameBlur;
+  closeOrCollapseDashboardMobileSearch =
+    this.topBar.closeOrCollapseDashboardMobileSearch;
+  setSearchMode = this.topBar.setSearchMode;
+  toggleCollapsedFilterSection = this.topBar.toggleCollapsedFilterSection;
+  toggleCollapsedFilterSections = this.topBar.toggleCollapsedFilterSections;
+  toggleCollapsedFilterGroup = this.topBar.toggleCollapsedFilterGroup;
   openShareModal = this.share.openShareModal;
   closeShareModal = this.share.closeShareModal;
   setShareTitle = this.share.setShareTitle;
@@ -2055,13 +1921,13 @@ export class SearchLogic extends Logic<
       stateUpdates.selectedContentScope != null ||
       stateUpdates.selectedViewId != null
     ) {
-      this.hasUserChangedContentScope = true;
+      this.runtime.hasUserChangedContentScope = true;
     }
     if (
       stateUpdates.selectedContentScope != null &&
       isPersistedDashboardContentScope(stateUpdates.selectedContentScope)
     ) {
-      this.lastNonPageContentScope = stateUpdates.selectedContentScope;
+      this.runtime.lastNonPageContentScope = stateUpdates.selectedContentScope;
     }
     this.setState(stateUpdates);
     this.events.emitDetached({ type: "stateChanged", state: this.state });
@@ -2711,7 +2577,9 @@ export class SearchLogic extends Logic<
       this.streams.resetAnnotationHydrationTracking();
       const query = this.state.query.trim();
       const runtimeQuery = query;
-      const pageSize = this.shouldEnableRerankForSearchDepth(runtimeQuery)
+      const pageSize = this.topBar.shouldEnableRerankForSearchDepth(
+        runtimeQuery,
+      )
         ? DEFAULT_SEARCH_LIMIT
         : getSearchResultPageSize(runtimeQuery);
       const activePageScopeContentEntityId =
@@ -2869,7 +2737,7 @@ export class SearchLogic extends Logic<
             : {
                 searchMode: "hybrid" as const,
                 enableRerank:
-                  this.shouldEnableRerankForSearchDepth(runtimeQuery),
+                  this.topBar.shouldEnableRerankForSearchDepth(runtimeQuery),
                 rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
               }),
           ...(!isPageScope && this.state.selectedNamedEntityIds.length > 0
@@ -2945,7 +2813,9 @@ export class SearchLogic extends Logic<
     try {
       const query = this.state.query.trim();
       const runtimeQuery = query;
-      const pageSize = this.shouldEnableRerankForSearchDepth(runtimeQuery)
+      const pageSize = this.topBar.shouldEnableRerankForSearchDepth(
+        runtimeQuery,
+      )
         ? DEFAULT_SEARCH_LIMIT
         : getSearchResultPageSize(runtimeQuery);
       const activePageScopeContentEntityId =
@@ -2997,7 +2867,7 @@ export class SearchLogic extends Logic<
             ? {}
             : {
                 enableRerank:
-                  this.shouldEnableRerankForSearchDepth(runtimeQuery),
+                  this.topBar.shouldEnableRerankForSearchDepth(runtimeQuery),
                 rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
               }),
           ...(!isPageScope && this.state.selectedNamedEntityIds.length > 0
@@ -3297,7 +3167,7 @@ export class SearchLogic extends Logic<
       return;
     }
 
-    this.hasUserChangedContentScope = true;
+    this.runtime.hasUserChangedContentScope = true;
     const nextQuery =
       selectedContentScope === "page"
         ? this.state.draftQuery
@@ -3895,7 +3765,7 @@ export class SearchLogic extends Logic<
 
     try {
       const query = this.state.query.trim();
-      const pageSize = this.shouldEnableRerankForSearchDepth(query)
+      const pageSize = this.topBar.shouldEnableRerankForSearchDepth(query)
         ? DEFAULT_SEARCH_LIMIT
         : getSearchResultPageSize(query);
       const activePageScopeContentEntityId =
@@ -3918,7 +3788,7 @@ export class SearchLogic extends Logic<
           query,
           siteDomains: isPageScope ? [] : this.state.selectedDomains,
           searchMode: "hybrid",
-          enableRerank: this.shouldEnableRerankForSearchDepth(query),
+          enableRerank: this.topBar.shouldEnableRerankForSearchDepth(query),
           rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
           ...(!isPageScope && this.state.selectedNamedEntityIds.length > 0
             ? { namedEntityIds: this.state.selectedNamedEntityIds }

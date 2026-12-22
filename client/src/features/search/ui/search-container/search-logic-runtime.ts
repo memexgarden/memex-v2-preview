@@ -1,8 +1,11 @@
+import type { PersistedDashboardContentScope } from "./filter-sidebar-model";
 import { LatestRequest } from "@/features/cancellation/latest-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
+  hasUserChangedContentScope: boolean;
+  lastNonPageContentScope: PersistedDashboardContentScope;
   pendingNamedEntityFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
   latestNamedEntityFilterSearchRequestId: number;
   hasLoadedNamedEntityFilterOptions: boolean;
@@ -38,6 +41,8 @@ export function createSearchLogicRuntime(
   signal: AbortSignal,
 ): SearchLogicRuntime {
   return {
+    hasUserChangedContentScope: false,
+    lastNonPageContentScope: "library",
     pendingNamedEntityFilterSearchTimeout: null,
     latestNamedEntityFilterSearchRequestId: 0,
     hasLoadedNamedEntityFilterOptions: false,
