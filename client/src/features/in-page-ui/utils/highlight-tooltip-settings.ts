@@ -45,3 +45,33 @@ export function getHighlightColorValue(
     (color) => Number(color.id) === colorId,
   )?.value;
 }
+
+/** The modifier key name in lower case, with aliases made the same. */
+export function normalizeModifierKey(key: string): string {
+  const lowerKey = key.toLowerCase();
+  if (lowerKey === "control") {
+    return "ctrl";
+  }
+  if (lowerKey === "cmd" || lowerKey === "command") {
+    return "meta";
+  }
+  return lowerKey;
+}
+
+/** The first modifier key of the shortcut, or null when it has none. */
+export function getShortcutPrimaryModifier(
+  settings: UserSettings | undefined,
+  shortcutId: string,
+): string | null {
+  const shortcutActions =
+    settings?.shortcuts.actions ?? SETTINGS_CONFIG.shortcuts.actions;
+  const shortcut = shortcutActions.find((action) => action.id === shortcutId)
+    ?.config?.shortcut;
+  const modifier = shortcut?.find((part) =>
+    ["alt", "ctrl", "control", "meta", "cmd", "command", "shift"].includes(
+      part.toLowerCase(),
+    ),
+  );
+
+  return modifier ? normalizeModifierKey(modifier) : null;
+}

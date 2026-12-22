@@ -79,3 +79,37 @@ export function requestSelectorReferenceAdd(
     routing: params.routing,
   });
 }
+
+/** Opens the search in the sidebar, with the selected text as the query. */
+export function openSidebarSearch(
+  ctx: Pick<
+    HighlightingTooltipCore,
+    "getState" | "setState" | "getInputs" | "getOwnerWindow"
+  >,
+): void {
+  const selection = ctx.getOwnerWindow().getSelection();
+  const range =
+    selection && selection.rangeCount > 0 && !selection.isCollapsed
+      ? selection.getRangeAt(0)
+      : ctx.getState().selectionRange;
+
+  if (!range || range.collapsed) {
+    ctx.getInputs().events.emitDetached({
+      type: "sidebarOpen",
+      tab: "search",
+    });
+    return;
+  }
+
+  const selectedText = range.toString().trim();
+  if (selection) {
+    selection.removeAllRanges();
+  }
+  ctx.setState({ isOpen: false });
+
+  ctx.getInputs().events.emitDetached({
+    type: "sidebarOpen",
+    tab: "search",
+    searchQuery: selectedText,
+  });
+}
