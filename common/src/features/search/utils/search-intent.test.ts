@@ -292,6 +292,64 @@ describe("the intent of a rewritten query", () => {
     `);
   });
 
+  test("does not need a word again that a quoted phrase has", () => {
+    expect(
+      applySearchIntentHeuristics({
+        originalQuery: `"slow rise" rye`,
+        embeddingQuery: "slow rise rye",
+        intent: { requiredTerms: ["rise", "rye"], intentConfidence: "high" },
+      }),
+    ).toMatchObject({ requiredTerms: ["rye"], requiredPhrases: ["slow rise"] });
+  });
+
+  test("adds a dropped modifier phrase only when its weight is not small", () => {
+    const embeddingQuery = (weight: number) =>
+      applySearchIntentHeuristics({
+        originalQuery: "rye bread",
+        embeddingQuery: "rye bread",
+        intent: {
+          phraseGroups: [{ phrase: "reduced cost", weight }],
+          intentConfidence: "high",
+        },
+      }).embeddingQuery;
+    expect(embeddingQuery(0.9)).toBe("rye bread reduced cost");
+    expect(embeddingQuery(0.1)).toBe("rye bread");
+  });
+
+  test("keeps the word compression without the word after it", () => {
+    expect(
+      applySearchIntentHeuristics({
+        originalQuery: "compression models",
+        embeddingQuery: "small models",
+        intent: { intentConfidence: "high" },
+      }).phraseGroups,
+    ).toContainEqual({ phrase: "compression", weight: 1 });
+  });
+
+  test("uses the first of two signals with the same name", () => {
+    expect(
+      applySearchIntentHeuristics({
+        originalQuery: "rye bread",
+        embeddingQuery: "rye bread",
+        intent: {
+          requiredTerms: ["rye"],
+          anchorGroups: [
+            { key: "rye", exactTerms: ["rye"], weight: 0.9 },
+            { key: "Rye", exactTerms: ["grain"], weight: 0.8 },
+          ],
+          phraseGroups: [
+            { phrase: "rye bread", weight: 0.9 },
+            { phrase: "Rye bread", weight: 0.8 },
+          ],
+          intentConfidence: "high",
+        },
+      }),
+    ).toMatchObject({
+      anchorGroups: [{ key: "rye", exactTerms: ["rye"], weight: 0.9 }],
+      phraseGroups: [{ phrase: "rye bread", weight: 0.9 }],
+    });
+  });
+
   test("stays low when nothing in the query is certain", () => {
     expect(
       applySearchIntentHeuristics({
@@ -352,6 +410,16 @@ describe("the strict text of an intent", () => {
       queryText: `rye "slow rise" -"active yeast" -oven`,
       queryTextMatchMode: "WEBSEARCH",
       strictIntentApplied: true,
+    });
+    expect(
+      buildStrictSearchQueryText({
+        requiredTerms: ["rye"],
+        excludedTerms: ["oven"],
+        intentConfidence: "high",
+      }),
+    ).toMatchObject({
+      queryText: "rye -oven",
+      queryTextMatchMode: "WEBSEARCH",
     });
   });
 });

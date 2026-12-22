@@ -12,6 +12,7 @@ import {
   post,
   segment,
   SOURCE_ID,
+  videoMedia,
 } from "./test-canonical-chunks";
 
 describe("chunks of documents", () => {
@@ -260,6 +261,34 @@ describe("chunks of PDF files", () => {
       ]
     `);
   });
+
+  test("an image on a page of two text chunks comes one time", async () => {
+    const chunks = await buildChunks("pdf", {
+      pages: [
+        {
+          pageNumber: 1,
+          text: [
+            "Gluten forms a net. ".repeat(100),
+            "Yeast makes gas. ".repeat(100),
+            marker("", " "),
+            marker(`source_ref="${ASSET_ID}"`, "A net of gluten"),
+          ].join("\n\n"),
+        },
+      ],
+    });
+    expect(
+      chunks.map(({ fieldKey, itemKey, metadata }) => [
+        fieldKey,
+        itemKey,
+        metadata?.image_description_source,
+      ]),
+    ).toEqual([
+      ["pdfChunk", undefined, undefined],
+      ["pdfImageDescription", "page-1-image-1", "extracted_pdf_image"],
+      ["pdfChunk", undefined, undefined],
+    ]);
+    expect(chunks[1].selectorContentId).toBe(ASSET_ID);
+  });
 });
 
 describe("chunks of annotations", () => {
@@ -298,6 +327,18 @@ describe("chunks of annotations", () => {
       ]
     `);
     expect(reads).toEqual([[SOURCE_ID, ASSET_ID]]);
+  });
+
+  test("name the external id of a source without a title", async () => {
+    const [chunk] = await buildChunks("annotation", note, {
+      getRelationshipsInvolvingContentEntity: async () => [
+        { source_id: CONTENT_ID, target_id: SOURCE_ID },
+      ],
+      getContentEntitiesForSourceContext: async () => [
+        { id: SOURCE_ID, type: "pdf", metadata: null, external_id: " abc " },
+      ],
+    });
+    expect(chunk.text).toBe("Source: abc\nSource type: PDF\n\nTry rye next");
   });
 
   test("have no source lines when nothing is related", async () => {
@@ -400,6 +441,9 @@ describe("ids of chunks", () => {
     expect(new Set(first.map((chunk) => chunk.searchChunkId)).size).toBe(
       first.length,
     );
+    expect(new Set(first.map((chunk) => chunk.selectorContentId)).size).toBe(
+      first.length,
+    );
     expect(first.map((chunk) => chunk.externalId)).toEqual(
       first.map(() => CONTENT_ID),
     );
@@ -411,6 +455,13 @@ describe("ids of chunks", () => {
     );
     expect(image?.selectorContentId).toBe(ASSET_ID);
     expect(image?.metadata).not.toHaveProperty("asset_id");
+
+    const [, oldImage] = await buildChunks("twitter", {
+      ...post,
+      media: [{ type: "image", asset_id: "old-1", description: "A loaf" }],
+    });
+    expect(oldImage.selectorType).toBe("image_description");
+    expect(oldImage.selectorContentId).not.toBe("old-1");
   });
 
   test("use the external id, the address or the fingerprint of the content", async () => {
@@ -422,6 +473,7 @@ describe("ids of chunks", () => {
     expect(await externalId("web", page)).toMatchInlineSnapshot(
       `"example.com--starter"`,
     );
+    expect(await externalId("substack", page)).toBe("example.com--starter");
     expect(
       await externalId("pdf", {
         title: "Dough",
@@ -442,6 +494,45 @@ describe("ids of chunks", () => {
       )[0].externalId,
     ).toBe("given");
   });
+});
+
+describe("chunks of transcripts", () => {
+  test("a transcript without speakers is one run", async () => {
+    expect(
+      await describeChunks("rumble", {
+        title: "Bread live",
+        author_name: "Ada Baker",
+        media: [
+          {
+            ...videoMedia,
+            transcript: { en: [segment("Hello.", 0), segment("Bye.", 3600)] },
+          },
+        ],
+      }),
+    ).toMatchInlineSnapshot(`
+      [
+        "title/title | title | Bread live",
+        "video_transcript/transcript_chunk | transcriptSegment@media-0 | Title: Bread live
+      Channel: Ada Baker
+      Time: 0:00-0:30
+
+      Hello. | {"media_index":0,"language":"en"} | 0s to 30s",
+        "video_transcript/transcript_chunk | transcriptSegment@media-0 | Title: Bread live
+      Channel: Ada Baker
+      Time: 1:00:00-1:00:30
+
+      Bye. | {"media_index":0,"language":"en"} | 3600s to 3630s",
+      ]
+    `);
+  });
+});
+
+test("an author with the handle as the name is named one time", async () => {
+  const [chunk] = await buildChunks("twitter", {
+    ...post,
+    author_name: "@AdaBakes",
+  });
+  expect(chunk.text).toBe("Author: @AdaBakes\n\nMy first sourdough");
 });
 
 test("identity chunks get no embedding", async () => {

@@ -248,35 +248,6 @@ describe("chunks of social posts", () => {
     `);
   });
 
-  test("a transcript without speakers is one run", async () => {
-    expect(
-      await describeChunks("rumble", {
-        title: "Bread live",
-        author_name: "Ada Baker",
-        media: [
-          {
-            ...videoMedia,
-            transcript: { en: [segment("Hello.", 0), segment("Bye.", 3600)] },
-          },
-        ],
-      }),
-    ).toMatchInlineSnapshot(`
-      [
-        "title/title | title | Bread live",
-        "video_transcript/transcript_chunk | transcriptSegment@media-0 | Title: Bread live
-      Channel: Ada Baker
-      Time: 0:00-0:30
-
-      Hello. | {"media_index":0,"language":"en"} | 0s to 30s",
-        "video_transcript/transcript_chunk | transcriptSegment@media-0 | Title: Bread live
-      Channel: Ada Baker
-      Time: 1:00:00-1:00:30
-
-      Bye. | {"media_index":0,"language":"en"} | 3600s to 3630s",
-      ]
-    `);
-  });
-
   test("the last short part of a long speaker turn joins the part before it", async () => {
     const chunks = await buildChunks("twitter", {
       media: [

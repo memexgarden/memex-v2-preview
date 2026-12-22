@@ -94,6 +94,13 @@ test("an exact time is stronger than a date in words", async () => {
   expect(
     new Date(searchParams.filters.timeRange?.end ?? 0).toDateString(),
   ).toBe("Tue Mar 03 2026");
+
+  const exactEnd = await prepare({
+    query: "",
+    dateTo: "2026-01-01T00:00:00.000Z",
+    timeRange: { end: 7 },
+  });
+  expect(exactEnd.searchParams.filters.timeRange?.end).toBe(7);
 });
 
 test("streams the results and then the end of the page", async () => {
