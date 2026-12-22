@@ -14,7 +14,7 @@ import {
 import {
   getReplyAnnotations,
   getNonReplyReferenceIds,
-} from "./llm-output-references";
+} from "./search-result-references";
 
 function formatTimestamp(seconds: number): string {
   const wholeSeconds = Math.max(0, Math.floor(seconds));

@@ -23,7 +23,7 @@ import {
   getAttachedAnnotationEntities,
   getNonReplyReferenceIds,
   resolveEntityUrl,
-} from "./llm-output-references";
+} from "./search-result-references";
 import {
   getEntityRecord,
   resolveCreatedAt,

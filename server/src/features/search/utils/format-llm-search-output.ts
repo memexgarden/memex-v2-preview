@@ -26,7 +26,7 @@ import {
   resolveCreatedAt,
 } from "./llm-output-fields";
 import { buildAnnotationYaml } from "./llm-output-annotation";
-import { getNonReplyReferenceIds } from "./llm-output-references";
+import { getNonReplyReferenceIds } from "./search-result-references";
 
 const TITLE_CHUNK_ROLES = new Set(["title"]);
 
