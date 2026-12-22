@@ -18,6 +18,7 @@ import {
   useSearchSelectionValue,
 } from "@/features/search/ui/search-container/selection-controller";
 import { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
+import { dashboardServices } from "@/features/app-runtime/dashboard-services";
 import { fullScreenOverlayRegistry } from "@/features/app-runtime/full-screen-overlay-registry";
 import { LazyTagPicker } from "@/features/tag-picker/ui/lazy-picker";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
@@ -201,6 +202,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     ReaderSidebar,
     SettingsComponent,
     ViewsRoute,
+    services: dashboardServices,
   },
   aiRuntime: {
     hasConnectedAIProvider,

@@ -5,10 +5,8 @@ import { XVideoSummaryContentScriptLogic } from "@/features/twitter-video-summar
 import { LinkedInContentScriptLogic } from "@/features/linkedin/content-script";
 import { TwitterVideoSummaryAssetService } from "@/features/twitter-video-summary/services/assets";
 import { setupBaseContentScriptServices } from "./base";
-import {
-  NativeWebMcpToolRegistrationService,
-  type WebMcpToolRegistrationServiceInterface,
-} from "@/features/webmcp/services/native-tool-registration";
+import { NativeWebMcpToolRegistrationService } from "@/features/webmcp/services/native-tool-registration";
+import type { WebMcpToolRegistrationServiceInterface } from "@/features/webmcp/services/types";
 
 /**
  * UI services and third-party site logic for extension content scripts,

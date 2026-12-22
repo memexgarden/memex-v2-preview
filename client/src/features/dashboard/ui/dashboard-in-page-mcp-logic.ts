@@ -4,12 +4,13 @@ import { parsePersistedContentEntityTypes } from "@app/common/features/page-inte
 import { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
 import type { TagsReader } from "@/features/tag-picker/types";
 import type { ViewsReader } from "@/features/views/types";
+import type { WebMcpToolRegistrationServiceInterface } from "@/features/webmcp/services/types";
 import type { DashboardDisplayContext } from "../action-bar/layout";
-import {
-  DashboardInPageMcpService,
-  type DashboardInPageMcpHandlers,
-} from "../services/in-page-mcp-service";
-import type { DashboardInnerProps } from "../types";
+import type {
+  DashboardInPageMcpHandlers,
+  InPageMcpServiceInterface,
+} from "../services/types";
+import type { DashboardInnerProps, DashboardServices } from "../types";
 import type { DashboardRouteOpenersLogic } from "./dashboard-route-openers-logic";
 import type { DashboardSearchNavigationLogic } from "./dashboard-search-navigation-logic";
 
@@ -22,7 +23,13 @@ export interface DashboardInPageMcpInputs {
 }
 
 interface DashboardInPageMcpDeps {
-  logger: LoggerServiceInterface;
+  services: {
+    logger: LoggerServiceInterface;
+    dashboard: Pick<
+      DashboardServices,
+      "createInPageMcp" | "createWebMcpToolRegistration"
+    >;
+  };
   initialInputs: DashboardInPageMcpInputs;
   tags: TagsReader;
   views: ViewsReader;
@@ -73,13 +80,32 @@ export class DashboardInPageMcpLogic extends Logic<
       openViews: () => this.getHandlers().openViews(),
       openSettings: () => this.getHandlers().openSettings(),
     };
-    const service = new DashboardInPageMcpService({
-      logger: this.deps.logger,
+    const { dashboard, logger } = this.deps.services;
+    const service = dashboard.createInPageMcp({ document, window, handlers });
+    const registration = dashboard.createWebMcpToolRegistration({
       document,
-      window,
-      handlers,
+      logger,
     });
-    void service.mount().catch((error) => {
+    const unmount = () => {
+      registration.unmount();
+      service.unmount();
+    };
+    this.unmountService = unmount;
+    void this.registerNativeTools({ service, registration, unmount });
+  }
+
+  private async registerNativeTools(mounted: {
+    service: InPageMcpServiceInterface;
+    registration: WebMcpToolRegistrationServiceInterface;
+    unmount: () => void;
+  }): Promise<void> {
+    const signal = this.signal;
+    try {
+      const tools = await mounted.service.mount();
+      if (signal.aborted || this.unmountService !== mounted.unmount) return;
+      mounted.registration.mount(tools);
+    } catch (error) {
+      if (signal.aborted) return;
       this.currentInputs.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -88,8 +114,7 @@ export class DashboardInPageMcpLogic extends Logic<
           errorClass: "yellow",
         },
       });
-    });
-    this.unmountService = () => service.unmount();
+    }
   }
 
   private getHandlers(): DashboardInPageMcpHandlers {

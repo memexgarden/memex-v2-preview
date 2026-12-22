@@ -1,5 +1,6 @@
 import type { DashboardDisplayContext } from "../../action-bar/layout";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
 import type { DashboardInnerProps } from "../../types";
 import { DashboardInPageMcpLogic } from "../dashboard-in-page-mcp-logic";
 import type { DashboardRouteOpenersLogic } from "../dashboard-route-openers-logic";
@@ -15,11 +16,15 @@ export type DashboardInPageMcpHandlersParams = {
 export function useDashboardInPageMcpHandlers(
   params: DashboardInPageMcpHandlersParams,
 ) {
+  const { dashboard } = useUICapabilities();
   const { tags, views } = params.props.globalLogic.plugins;
   useLogic({
     LogicClass: DashboardInPageMcpLogic,
     deps: {
-      logger: params.props.services.logger,
+      services: {
+        logger: params.props.services.logger,
+        dashboard: dashboard.services,
+      },
       tags: tags.reader,
       views: views.reader,
     },

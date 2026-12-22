@@ -30,6 +30,7 @@ import type {
 import type { ReferenceSearchOverlaySurfaceProps } from "@/features/search/ui/reference-search-overlay/types";
 import type { ResultCardFrame } from "@/features/ui-components/ui/result-card-frame";
 import type { ViewsRouteProps } from "@/features/views/types";
+import type { DashboardServices } from "@/features/dashboard/types";
 import { ExtUIContext, useUIContext } from "./context-provider";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { TagPickerProps } from "@/features/tag-picker/types";
@@ -181,6 +182,7 @@ export type ExtUICapabilities = {
       ComponentProps<typeof import("@/features/settings/ui").SettingsComponent>
     >;
     ViewsRoute: ComponentType<ViewsRouteProps>;
+    services: DashboardServices;
   };
   aiRuntime: {
     hasConnectedAIProvider: typeof hasConnectedAIProvider;

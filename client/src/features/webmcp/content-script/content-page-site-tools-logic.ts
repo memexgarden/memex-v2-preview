@@ -10,7 +10,7 @@ import {
   type WebMcpToolRegistrationServiceInterface,
   toWebMcpToolResult,
   type WebMcpToolDefinition,
-} from "../services/native-tool-registration";
+} from "../services/types";
 
 type SiteToolHighlightPassage = {
   exact: string;

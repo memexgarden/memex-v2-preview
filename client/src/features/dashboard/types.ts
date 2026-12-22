@@ -25,6 +25,13 @@ import type {
   ExtUIEvent,
 } from "@/ui-scripts/types";
 import { type ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import type { WebMcpToolRegistrationServiceInterface } from "@/features/webmcp/services/types";
+import type {
+  AppUpdateServiceInterface,
+  InPageMcpServiceDeps,
+  InPageMcpServiceInterface,
+} from "./services/types";
 
 export interface Props extends Omit<ExtUIContextType, "globalState"> {
   previewViewportWidth?: number;
@@ -144,6 +151,17 @@ export interface DashboardNavigationActions {
     searchQuery?: string,
     options?: { syncUrl?: boolean; view?: ViewEntity },
   ) => void;
+}
+
+/** The Services and factories the runtime gives to the dashboard. */
+export interface DashboardServices {
+  appUpdate: AppUpdateServiceInterface;
+  /** Each mounted dashboard serves its own tools. */
+  createInPageMcp(deps: InPageMcpServiceDeps): InPageMcpServiceInterface;
+  createWebMcpToolRegistration(deps: {
+    document: Document;
+    logger: LoggerServiceInterface;
+  }): WebMcpToolRegistrationServiceInterface;
 }
 
 export type {

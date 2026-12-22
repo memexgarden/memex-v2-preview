@@ -1,20 +1,17 @@
-import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   ExecuteMemexActionOutput,
   MemexActionId,
 } from "@app/common/features/agent-actions";
 import {
-  NativeWebMcpToolRegistrationService,
   toWebMcpToolResult,
+  type WebMcpToolDefinition,
   type WebMcpToolResult,
-} from "@/features/webmcp/services/native-tool-registration";
-
-export type DashboardInPageMcpHandlers = {
-  search: (input: Record<string, unknown>) => Promise<unknown> | unknown;
-  selectView: (input: Record<string, unknown>) => Promise<unknown> | unknown;
-  openViews: () => Promise<unknown> | unknown;
-  openSettings: () => Promise<unknown> | unknown;
-};
+} from "@/features/webmcp/services/types";
+import type {
+  DashboardInPageMcpHandlers,
+  InPageMcpServiceDeps,
+  InPageMcpServiceInterface,
+} from "./types";
 
 type JsonRpcId = string | number | null;
 
@@ -33,7 +30,7 @@ type JsonRpcResponse =
       error: { code: number; message: string; data?: unknown };
     };
 
-export type DashboardInPageMcpApi = {
+type DashboardInPageMcpApi = {
   readonly transport: "in-page-json-rpc-2.0";
   readonly lifecycle: "dashboard-mounted";
   request: (request: JsonRpcRequest) => Promise<JsonRpcResponse>;
@@ -52,33 +49,19 @@ const asRecord = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
-export class DashboardInPageMcpService {
-  private readonly nativeRegistration: NativeWebMcpToolRegistrationService;
+export class InPageMcpService implements InPageMcpServiceInterface {
   private api: DashboardInPageMcpApi | null = null;
 
-  constructor(
-    private readonly dependencies: {
-      logger: LoggerServiceInterface;
-      document: Document;
-      window: Window;
-      handlers: DashboardInPageMcpHandlers;
-    },
-  ) {
-    this.nativeRegistration = new NativeWebMcpToolRegistrationService(
-      dependencies.document,
-      dependencies.logger,
-    );
-  }
+  constructor(private readonly deps: InPageMcpServiceDeps) {}
 
-  async mount(): Promise<void> {
+  async mount(): Promise<WebMcpToolDefinition[]> {
     if (this.api != null) {
-      return;
+      return [];
     }
 
     // Browser agents can discover the endpoint immediately. Load schemas on its
     // first call, or when the browser supports native tool registration.
-    let target:
-      ReturnType<DashboardInPageMcpService["compileTarget"]> | undefined;
+    let target: ReturnType<InPageMcpService["compileTarget"]> | undefined;
     const getTarget = () => (target ??= this.compileTarget());
     const getToolDefinitions = async () =>
       (await getTarget()).gateways.map((gateway) => ({
@@ -117,7 +100,7 @@ export class DashboardInPageMcpService {
               actionId: args.actionId as MemexActionId,
               input: asRecord(args.input),
             },
-            this.dependencies.handlers,
+            this.deps.handlers,
           ),
         );
       }
@@ -178,33 +161,31 @@ export class DashboardInPageMcpService {
       lifecycle: "dashboard-mounted" as const,
       request,
     });
-    Object.defineProperty(this.dependencies.window, "memexDashboardMcp", {
+    Object.defineProperty(this.deps.window, "memexDashboardMcp", {
       configurable: true,
       enumerable: true,
       value: this.api,
       writable: false,
     });
 
-    this.dependencies.document.addEventListener(
+    this.deps.document.addEventListener(
       "memex:mcp:request",
       this.handleDocumentRequest,
     );
 
     if (
-      !("modelContext" in this.dependencies.document) ||
-      this.dependencies.document.modelContext == null
+      !("modelContext" in this.deps.document) ||
+      this.deps.document.modelContext == null
     ) {
-      return;
+      return [];
     }
     const api = this.api;
     const toolDefinitions = await getToolDefinitions();
-    if (this.api !== api) return;
-    this.nativeRegistration.mount(
-      toolDefinitions.map((tool) => ({
-        ...tool,
-        execute: (input) => callTool(tool.name, input),
-      })),
-    );
+    if (this.api !== api) return [];
+    return toolDefinitions.map((tool) => ({
+      ...tool,
+      execute: (input) => callTool(tool.name, input),
+    }));
   }
 
   private async compileTarget() {
@@ -241,13 +222,12 @@ export class DashboardInPageMcpService {
   }
 
   unmount(): void {
-    this.nativeRegistration.unmount();
-    this.dependencies.document.removeEventListener(
+    this.deps.document.removeEventListener(
       "memex:mcp:request",
       this.handleDocumentRequest,
     );
 
-    const scopedWindow = this.dependencies.window as Window & {
+    const scopedWindow = this.deps.window as Window & {
       memexDashboardMcp?: DashboardInPageMcpApi;
     };
     if (scopedWindow.memexDashboardMcp === this.api) {
@@ -262,7 +242,7 @@ export class DashboardInPageMcpService {
     }
     const request = event.detail as JsonRpcRequest;
     void this.api.request(request).then((response) => {
-      this.dependencies.document.dispatchEvent(
+      this.deps.document.dispatchEvent(
         new CustomEvent("memex:mcp:response", { detail: response }),
       );
     });

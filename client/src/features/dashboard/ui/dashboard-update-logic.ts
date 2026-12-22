@@ -1,6 +1,6 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
-import { DashboardAppUpdateService } from "../services/app-update-service";
+import type { AppUpdateServiceInterface } from "../services/types";
 
 export interface DashboardUpdateLogicInputs {
   /** Resolves once the initial dashboard search settles; checkForUpdate waits for it. */
@@ -9,6 +9,7 @@ export interface DashboardUpdateLogicInputs {
 
 export interface DashboardUpdateLogicDependencies {
   errorHandling: ErrorHandlingBackgroundRemoteInterface;
+  services: { appUpdate: AppUpdateServiceInterface };
   initialInputs?: DashboardUpdateLogicInputs;
 }
 
@@ -22,7 +23,6 @@ export class DashboardUpdateLogic extends Logic<
   DashboardUpdateLogicDependencies,
   DashboardUpdateLogicState
 > {
-  private readonly service = new DashboardAppUpdateService();
   private isChecking = false;
 
   constructor(deps: DashboardUpdateLogicDependencies) {
@@ -61,7 +61,8 @@ export class DashboardUpdateLogic extends Logic<
     this.isChecking = true;
     const signal = this.signal;
     try {
-      const isUpdateAvailable = await this.service.isUpdateAvailable(signal);
+      const isUpdateAvailable =
+        await this.deps.services.appUpdate.isUpdateAvailable(signal);
       if (signal.aborted) return;
       this.setState({ isUpdateAvailable });
     } catch (error) {
@@ -76,8 +77,9 @@ export class DashboardUpdateLogic extends Logic<
     await this.executeTask("update", async () => {
       try {
         // Fails while offline, before the running page is given up.
-        await this.service.isUpdateAvailable();
-        await this.service.reload();
+        await this.deps.services.appUpdate.isUpdateAvailable();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's update loads the new build also after the button closes.
+        await this.deps.services.appUpdate.reload();
       } catch (error) {
         this.captureError(error, "Failed to update the dashboard");
         throw error;
