@@ -42,7 +42,6 @@ import { getTextContent } from "./chat-message-helpers";
 import type {
   AIChatComposerProps,
   AIChatReferenceRequest,
-  ReferencePersistenceResult,
 } from "./ai-chat-composer-types";
 import type {
   AIChatComposerUiState,

@@ -41,9 +41,3 @@ export interface ReferencePersistenceStats {
   linkFailed: number;
   linksCreated: number;
 }
-
-export interface ReferencePersistenceResult {
-  success: boolean;
-  stats: ReferencePersistenceStats;
-  errorMessage: string | null;
-}
