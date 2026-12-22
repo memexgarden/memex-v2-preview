@@ -252,6 +252,7 @@ import { createSearchResultMerges } from "./search-result-merges";
 import { createSearchShareLinks } from "./search-share-links";
 import { createSearchEventStreams } from "./search-event-streams";
 import { createSearchLogicRuntime } from "./search-logic-runtime";
+import { createSearchDashboardPersistence } from "./search-dashboard-persistence";
 // Tests import these from this module.
 export { SearchAnnotationResultLogic } from "./annotation-result-logic";
 export { buildSearchFilterScopeExpression } from "./filter-scope-expression";
@@ -318,6 +319,10 @@ export class SearchLogic extends Logic<
   private readonly streams = createSearchEventStreams({
     ...this.core,
     runtime: this.runtime,
+    source: () => this.source,
+  });
+  private readonly persist = createSearchDashboardPersistence({
+    ...this.core,
     source: () => this.source,
   });
   private inputsReady = false;
@@ -467,177 +472,8 @@ export class SearchLogic extends Logic<
       isSelectionViewActive: state.isSelectionViewActive,
     };
   }
-
-  private reportDashboardPreferenceSaveFailure = (error: unknown): void => {
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "search-dashboard-preferences-save-failed",
-        errorClass: "yellow",
-      },
-    });
-    this.currentInputs.events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not save your search preferences.",
-    });
-  };
-
-  reportResultCardsPreloadFailure = (error: unknown): void => {
-    if (this.signal.aborted) {
-      return;
-    }
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "search-results:preload-result-cards",
-        errorClass: "yellow",
-      },
-    });
-    this.currentInputs.events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not load the search result cards.",
-    });
-  };
-
-  private persistDashboardSearchState() {
-    if (this.currentInputs.displayContext !== "dashboard") {
-      return;
-    }
-
-    if (this.currentInputs.persistDashboardViewMode === false) {
-      if (this.currentInputs.persistDashboardSearchQuery !== true) {
-        return;
-      }
-
-      void this.deps.bgModules.dashboard
-        .persistStateCachePatch({
-          search: { query: this.state.query },
-        })
-        .catch(this.reportDashboardPreferenceSaveFailure);
-      return;
-    }
-
-    const persistedContentScope = isPersistedDashboardContentScope(
-      this.state.selectedContentScope,
-    )
-      ? this.state.selectedContentScope
-      : undefined;
-
-    void this.deps.bgModules.dashboard
-      .persistStateCachePatch({
-        search: {
-          query: this.state.query,
-          searchMode: this.state.searchMode,
-          searchDepthMode: this.state.searchDepthMode,
-          viewMode: this.state.viewMode,
-          selectedViewId: this.state.selectedViewId,
-          ...(persistedContentScope != null
-            ? { contentScope: persistedContentScope }
-            : {}),
-          filters: {
-            startDate: this.state.startDate,
-            endDate: this.state.endDate,
-            relativeTimeRange: this.state.relativeTimeRange,
-            contentTypes: this.state.contentTypes,
-            excludedContentTypes: this.state.excludedContentTypes,
-            selectedTagIds: this.state.selectedTagIds,
-            tagFilterMode: this.state.tagFilterMode,
-          },
-        },
-      })
-      .catch(this.reportDashboardPreferenceSaveFailure);
-  }
-
-  /**
-   * Saves the request for the boot script to send on the next load, or
-   * null when it cannot be replayed as it is: other surfaces, shared and
-   * Twitter-bot scopes, and filters resolved at request time.
-   */
-  private persistBootSearchParams(params: SearchBackgroundContentInput) {
-    // Only the main dashboard search owns the record; other search
-    // surfaces must not overwrite it.
-    if (
-      this.currentInputs.displayContext !== "dashboard" ||
-      this.currentInputs.persistDashboardViewMode === false
-    ) {
-      return;
-    }
-    const canReplay =
-      this.currentInputs.sharedSearchScope == null &&
-      this.source.getTwitterBotDashboardTid() == null &&
-      this.state.relativeTimeRange === "all-time" &&
-      params.namedEntityIds == null &&
-      params.contentEntityIds == null &&
-      params.dateFrom == null &&
-      params.dateTo == null;
-
-    // Replay with the normal first-request policy, not a one-off refresh.
-    // Each search has its own request id.
-    const replayParams = { ...params };
-    delete replayParams.reuseSearchSession;
-    delete replayParams.searchRequestId;
-
-    void this.deps.bgModules.dashboard
-      .persistBootSearchParams(canReplay ? replayParams : null)
-      .catch((error: unknown) => {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-boot-params-persist-failed",
-            errorClass: "yellow",
-          },
-        });
-      });
-  }
-
-  /** Keeps the grid column limit in the dashboard state cache, which the dashboard reads before its first render. */
-  private persistDashboardGridMaxColumnCount(gridMaxColumnCount: number) {
-    void this.deps.bgModules.dashboard
-      .persistStateCachePatch({ search: { gridMaxColumnCount } })
-      .catch((error: unknown) => {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-grid-column-count-cache-persist-failed",
-            errorClass: "yellow",
-          },
-        });
-      });
-  }
-
-  private shouldPersistDashboardResultViewMode(): boolean {
-    return (
-      this.currentInputs.displayContext === "dashboard" &&
-      (this.currentInputs.persistDashboardResultViewMode ??
-        this.currentInputs.persistDashboardViewMode) !== false
-    );
-  }
-
-  private persistDashboardFilterSidebarState() {
-    if (
-      this.currentInputs.displayContext !== "dashboard" ||
-      this.currentInputs.persistDashboardViewMode === false
-    ) {
-      return;
-    }
-
-    void this.deps.bgModules.dashboard
-      .persistStateCachePatch({
-        filterSidebar: {
-          isOpen: this.state.isFiltersOpen,
-          mode: this.state.dashboardFilterSidebarMode,
-          collapsedGroups: this.plugins.filterFolding.state.collapsedGroups,
-          collapsedSections: this.plugins.filterFolding.state.collapsedSections,
-        },
-      })
-      .catch(this.reportDashboardPreferenceSaveFailure);
-  }
+  reportResultCardsPreloadFailure =
+    this.persist.reportResultCardsPreloadFailure;
 
   private resetSelectionState(options?: { persist?: boolean }) {
     if (this.currentInputs.selectionController != null) {
@@ -2065,7 +1901,7 @@ export class SearchLogic extends Logic<
             : this.deps.bgModules.settings.getLocalSetting(
                 "isSearchFiltersOpen",
               ),
-          this.shouldPersistDashboardResultViewMode()
+          this.persist.shouldPersistDashboardResultViewMode()
             ? this.deps.bgModules.dashboard.getPersistedValue(
                 DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
               )
@@ -2126,7 +1962,7 @@ export class SearchLogic extends Logic<
             this.currentInputs.persistDashboardViewMode !== false &&
             this.currentInputs.initialDashboardSearchState != null
           ) {
-            this.persistDashboardGridMaxColumnCount(gridMaxColumnCount);
+            this.persist.persistDashboardGridMaxColumnCount(gridMaxColumnCount);
           }
         }
 
@@ -3573,7 +3409,7 @@ export class SearchLogic extends Logic<
       selectedContentScope: nextContentScope,
       isVectorSearchRequired,
     });
-    this.persistDashboardSearchState();
+    this.persist.persistDashboardSearchState();
     const query = this.state.query.trim();
     if (query.length === 0 && !isLeavingPageScope) {
       return;
@@ -3596,7 +3432,7 @@ export class SearchLogic extends Logic<
     this.releaseDeferredFilterSidebarData();
 
     if (this.currentInputs.displayContext === "dashboard") {
-      this.persistDashboardFilterSidebarState();
+      this.persist.persistDashboardFilterSidebarState();
     }
   };
 
@@ -3605,7 +3441,7 @@ export class SearchLogic extends Logic<
     this.releaseDeferredFilterSidebarData();
 
     if (this.currentInputs.displayContext === "dashboard") {
-      this.persistDashboardFilterSidebarState();
+      this.persist.persistDashboardFilterSidebarState();
     }
   };
 
@@ -3614,7 +3450,7 @@ export class SearchLogic extends Logic<
     this.releaseDeferredFilterSidebarData();
 
     if (this.currentInputs.displayContext === "dashboard") {
-      this.persistDashboardFilterSidebarState();
+      this.persist.persistDashboardFilterSidebarState();
     }
   };
   openShareModal = this.share.openShareModal;
@@ -3817,13 +3653,13 @@ export class SearchLogic extends Logic<
     }
     this.setState(stateUpdates);
     this.events.emitDetached({ type: "stateChanged", state: this.state });
-    this.persistDashboardSearchState();
+    this.persist.persistDashboardSearchState();
     if (
       updates.isFiltersOpen != null ||
       collapsedFilterGroups != null ||
       collapsedFilterSections != null
     ) {
-      this.persistDashboardFilterSidebarState();
+      this.persist.persistDashboardFilterSidebarState();
     }
   }
 
@@ -4218,7 +4054,7 @@ export class SearchLogic extends Logic<
         params.debugSearchRetrieval === true || SHOULD_LOG_SEARCH_DEBUG,
     };
     if (options.persistForBoot) {
-      this.persistBootSearchParams(requestParams);
+      this.persist.persistBootSearchParams(requestParams);
     }
     const debugRequest = {
       searchId: options.searchId,
@@ -5500,7 +5336,7 @@ export class SearchLogic extends Logic<
         selectedIndex: undefined,
         isVectorSearchRequired: false,
       });
-      this.persistDashboardSearchState();
+      this.persist.persistDashboardSearchState();
       return "imported-urls";
     }
 
@@ -5563,7 +5399,7 @@ export class SearchLogic extends Logic<
       selectedIndex: undefined,
       isVectorSearchRequired,
     });
-    this.persistDashboardSearchState();
+    this.persist.persistDashboardSearchState();
   };
 
   setSearchDefinition = async (definition: SharedSearchScopeDefinition) => {
@@ -6281,7 +6117,7 @@ export class SearchLogic extends Logic<
       this.releaseDeferredFilterSidebarData();
     }
     if (this.currentInputs.displayContext === "dashboard") {
-      this.persistDashboardFilterSidebarState();
+      this.persist.persistDashboardFilterSidebarState();
     } else {
       this.deps.bgModules.settings.setLocalSetting(
         "isSearchFiltersOpen",
@@ -6301,7 +6137,7 @@ export class SearchLogic extends Logic<
     });
     this.releaseDeferredFilterSidebarData();
     if (this.currentInputs.displayContext === "dashboard") {
-      this.persistDashboardFilterSidebarState();
+      this.persist.persistDashboardFilterSidebarState();
     } else {
       this.deps.bgModules.settings.setLocalSetting("isSearchFiltersOpen", true);
     }
@@ -6318,7 +6154,7 @@ export class SearchLogic extends Logic<
     this.setState({
       dashboardFilterSidebarMode: mode,
     });
-    this.persistDashboardFilterSidebarState();
+    this.persist.persistDashboardFilterSidebarState();
   };
 
   toggleDashboardFilterSidebarMode = () => {
@@ -6352,12 +6188,12 @@ export class SearchLogic extends Logic<
             viewMode,
           },
         })
-        .catch(this.reportDashboardPreferenceSaveFailure);
+        .catch(this.persist.reportDashboardPreferenceSaveFailure);
     }
-    if (this.shouldPersistDashboardResultViewMode()) {
+    if (this.persist.shouldPersistDashboardResultViewMode()) {
       void this.deps.bgModules.dashboard
         .setPersistedValue(DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY, viewMode)
-        .catch(this.reportDashboardPreferenceSaveFailure);
+        .catch(this.persist.reportDashboardPreferenceSaveFailure);
     }
     this.events.emitDetached({ type: "stateChanged", state: this.state });
     this.currentInputs.events.emitDetached({
@@ -6384,7 +6220,7 @@ export class SearchLogic extends Logic<
     );
     // The limit applies on every surface, so each surface keeps the
     // dashboard's copy for its first render in step.
-    this.persistDashboardGridMaxColumnCount(nextGridMaxColumnCount);
+    this.persist.persistDashboardGridMaxColumnCount(nextGridMaxColumnCount);
     this.events.emitDetached({ type: "stateChanged", state: this.state });
   };
 
