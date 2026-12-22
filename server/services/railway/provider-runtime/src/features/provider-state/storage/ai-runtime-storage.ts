@@ -35,75 +35,30 @@ import {
 import { codexAccountSubject } from "../utils/native-home-bundle";
 import { toAgentRunEvent } from "../../core/utils/common-runtime-values";
 import { getChatThreadTitleFromInput } from "../utils/ai-runtime-helpers";
+import {
+  getRecord,
+  mapConnection,
+  mapEncryptedConnectionCredential,
+  mapEvent,
+  mapExecution,
+  mapSession,
+  mapTaskPreference,
+  requiredData,
+  timestamp,
+  type DatabaseRow,
+} from "../utils/ai-runtime-rows";
+import type {
+  AiRuntimeConnectionCredential,
+  AiRuntimeEncryptedConnectionCredential,
+  AiRuntimeTaskPreference,
+  AiRuntimeTaskSelectionContext,
+  ConversationRestartTarget,
+  SubscriptionRefreshClaim,
+} from "../types";
 
-type DatabaseRow = Record<string, unknown>;
 const HISTORY_PAGE_SIZE = 500;
 const CONNECTION_METADATA =
   "id, user_id, provider, auth_mode, display_name, provider_account_id, status, capabilities, created_at, updated_at, validated_at, last_error, runtime_metadata";
-
-export interface AiRuntimeConnectionCredential {
-  connection: AiRuntimeConnection;
-  credential: string;
-  credentialIv: string;
-  credentialVersion: number;
-  credentialWorkId?: string;
-  /** When a credential was last committed, from `runtime_metadata.credentialPersistedAt`. */
-  credentialPersistedAt?: string;
-}
-
-export interface SubscriptionRefreshClaim {
-  claimed: boolean;
-  credentialVersion: number;
-  claimExpiresAt: string;
-}
-
-export interface ConversationRestartTarget {
-  currentSessionId?: string;
-  conversationRevision: number;
-  checkpoint?: {
-    executionId: string;
-    nativeSessionId?: string;
-    stateBundleId?: string;
-    stateBundleChecksum?: string;
-    stateGeneration: number;
-    workspaceId: string;
-    runtimeVersion: string;
-    adapterVersion: string;
-    capabilities: AiRuntimeCapabilitySnapshot;
-  };
-}
-
-interface AiRuntimeEncryptedConnectionCredential {
-  connection: AiRuntimeConnection;
-  encryptedCredential: { ciphertext: string; iv: string };
-  credentialVersion: number;
-  credentialWorkId?: string;
-  credentialPersistedAt?: string;
-}
-
-interface AiRuntimeTaskPreference {
-  taskKind: AiExecutionRequest["taskKind"];
-  connectionId: string | null;
-  modelId: string | null;
-  betaEnabled: boolean;
-  updatedAt: string;
-}
-
-export interface AiRuntimeTaskSelectionContext {
-  connections: AiRuntimeConnection[];
-  legacyConnections: Pick<AiRuntimeConnection, "id" | "provider">[];
-  preferences: AiRuntimeTaskPreference[];
-}
-
-function requiredData<T>(data: T | null, error: { message: string } | null): T {
-  if (error) throw new Error(error.message);
-  if (data == null) throw new Error("Database operation returned no data");
-  return data;
-}
-
-function timestamp(value: unknown): string {
-  return typeof value === "string" ? value : new Date().toISOString();
-}
 
 function createAgentRunEventMessage(
   event: AgentRunEvent,
@@ -217,7 +172,7 @@ export class AiRuntimeStorage {
       })
       .select("*")
       .single();
-    return this.mapConnection(requiredData(data, error));
+    return mapConnection(requiredData(data, error));
   }
 
   async listConnections(userId: string): Promise<AiRuntimeConnection[]> {
@@ -227,7 +182,7 @@ export class AiRuntimeStorage {
       .eq("user_id", userId)
       .neq("status", "revoked")
       .order("updated_at", { ascending: false });
-    return requiredData(data, error).map((row) => this.mapConnection(row));
+    return requiredData(data, error).map((row) => mapConnection(row));
   }
 
   async getTaskSelectionContext(params: {
@@ -255,7 +210,7 @@ export class AiRuntimeStorage {
     const row = requiredData(data, error);
     return {
       connections: row.connections.map((connection: DatabaseRow) =>
-        this.mapConnection(connection),
+        mapConnection(connection),
       ),
       legacyConnections: row.legacyConnections.map(
         (connection: DatabaseRow) => ({
@@ -264,7 +219,7 @@ export class AiRuntimeStorage {
         }),
       ),
       preferences: row.preferences.map((preference: DatabaseRow) =>
-        this.mapTaskPreference(preference),
+        mapTaskPreference(preference),
       ),
     };
   }
@@ -298,7 +253,7 @@ export class AiRuntimeStorage {
       .eq("id", connectionId)
       .eq("user_id", userId)
       .single();
-    return this.mapConnection(requiredData(data, error));
+    return mapConnection(requiredData(data, error));
   }
 
   /** Check only the connections that have work on this runtime replica. */
@@ -333,7 +288,7 @@ export class AiRuntimeStorage {
       .order("id", { ascending: true })
       .limit(limit);
     const { data, error } = await (afterId ? page.gt("id", afterId) : page);
-    return requiredData(data, error).map((row) => this.mapConnection(row));
+    return requiredData(data, error).map((row) => mapConnection(row));
   }
 
   /** Preserve other connection metadata and replace the catalog only if its last discovery attempt matches. */
@@ -396,7 +351,7 @@ export class AiRuntimeStorage {
       .neq("status", "revoked")
       .single();
     return this.decryptConnectionCredential(
-      this.mapEncryptedConnectionCredential(requiredData(data, error)),
+      mapEncryptedConnectionCredential(requiredData(data, error)),
     );
   }
 
@@ -589,7 +544,7 @@ export class AiRuntimeStorage {
         p_capabilities: params.capabilities,
       })
       .single<DatabaseRow>();
-    return this.mapConnection(requiredData(data, error));
+    return mapConnection(requiredData(data, error));
   }
 
   async setConnectionValidation(params: {
@@ -615,7 +570,7 @@ export class AiRuntimeStorage {
       .neq("status", "revoked")
       .select("*")
       .single();
-    return this.mapConnection(requiredData(data, error));
+    return mapConnection(requiredData(data, error));
   }
 
   async createSession(params: {
@@ -642,7 +597,7 @@ export class AiRuntimeStorage {
       })
       .select("*")
       .single();
-    return this.mapSession(requiredData(data, error), params.connection);
+    return mapSession(requiredData(data, error), params.connection);
   }
 
   async resolveConversationRestart(params: {
@@ -719,8 +674,8 @@ export class AiRuntimeStorage {
     );
     const record = getRecord(requiredData(data, error));
     return {
-      session: this.mapSession(getRecord(record.session), params.connection),
-      execution: this.mapExecution(
+      session: mapSession(getRecord(record.session), params.connection),
+      execution: mapExecution(
         getRecord(record.execution),
         params.connection.capabilities,
       ),
@@ -740,7 +695,7 @@ export class AiRuntimeStorage {
       .eq("user_id", userId)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return data ? this.mapExecution(data, capabilities) : undefined;
+    return data ? mapExecution(data, capabilities) : undefined;
   }
 
   async resolveSession(params: {
@@ -802,7 +757,7 @@ export class AiRuntimeStorage {
         if (String(data.connection_id) !== params.connection.id) {
           return this.restartThreadSession(params, memexThreadId);
         }
-        return this.mapSession(data, params.connection);
+        return mapSession(data, params.connection);
       }
     }
     return this.createSession(params);
@@ -901,7 +856,7 @@ export class AiRuntimeStorage {
       .eq("id", sessionId)
       .eq("user_id", userId)
       .single();
-    return this.mapSession(requiredData(data, error), {
+    return mapSession(requiredData(data, error), {
       capabilities,
     } as AiRuntimeConnection);
   }
@@ -978,7 +933,7 @@ export class AiRuntimeStorage {
       })
       .select("*")
       .single();
-    const execution = this.mapExecution(
+    const execution = mapExecution(
       requiredData(data, error),
       params.connection.capabilities,
     );
@@ -998,7 +953,7 @@ export class AiRuntimeStorage {
       .single();
     const row = requiredData(data, error);
     const connection = row.ai_runtime_connections as DatabaseRow | undefined;
-    const execution = this.mapExecution(
+    const execution = mapExecution(
       row,
       (connection?.capabilities ?? {}) as AiRuntimeCapabilitySnapshot,
     );
@@ -1077,7 +1032,7 @@ export class AiRuntimeStorage {
         p_lease_token: params.leaseToken,
       })
       .single<DatabaseRow>();
-    return this.mapEncryptedConnectionCredential(requiredData(data, error));
+    return mapEncryptedConnectionCredential(requiredData(data, error));
   }
 
   async commitCheckpoint(params: {
@@ -1138,21 +1093,7 @@ export class AiRuntimeStorage {
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return null;
-    return this.mapTaskPreference(data);
-  }
-
-  private mapTaskPreference(data: DatabaseRow): AiRuntimeTaskPreference {
-    return {
-      taskKind: data.task_kind as AiExecutionRequest["taskKind"],
-      connectionId:
-        typeof data.connection_id === "string" ? data.connection_id : null,
-      modelId:
-        typeof data.model_id === "string" && data.model_id.trim()
-          ? data.model_id
-          : null,
-      betaEnabled: data.beta_enabled === true,
-      updatedAt: timestamp(data.updated_at),
-    };
+    return mapTaskPreference(data);
   }
 
   async putTaskPreference(params: {
@@ -1239,7 +1180,7 @@ export class AiRuntimeStorage {
         .limit(HISTORY_PAGE_SIZE);
       const rows = requiredData(data, error);
       for (const row of rows) {
-        const event = this.mapEvent(row);
+        const event = mapEvent(row);
         events.push(event);
         cursor = event.sequence;
       }
@@ -1278,7 +1219,7 @@ export class AiRuntimeStorage {
       p_provider_event_id: params.providerEventId,
       p_schema_version: 1,
     });
-    return this.mapEvent(requiredData(data, error));
+    return mapEvent(requiredData(data, error));
   }
 
   async createApproval(params: {
@@ -1801,152 +1742,6 @@ export class AiRuntimeStorage {
       ),
     });
   }
-
-  private mapEncryptedConnectionCredential(
-    row: DatabaseRow,
-  ): AiRuntimeEncryptedConnectionCredential {
-    const metadata = row.runtime_metadata as AiRuntimeJsonObject | null;
-    const work = metadata?.subscriptionAuthWork;
-    return {
-      connection: this.mapConnection(row),
-      encryptedCredential: {
-        ciphertext: String(row.credential_ciphertext),
-        iv: String(row.credential_iv),
-      },
-      credentialVersion: Number(metadata?.credentialVersion ?? 0),
-      credentialWorkId:
-        work && typeof work === "object" && !Array.isArray(work)
-          ? typeof work.id === "string"
-            ? work.id
-            : undefined
-          : undefined,
-      credentialPersistedAt:
-        typeof metadata?.credentialPersistedAt === "string"
-          ? metadata.credentialPersistedAt
-          : undefined,
-    };
-  }
-
-  private mapConnection(row: DatabaseRow): AiRuntimeConnection {
-    const capabilities = row.capabilities as AiRuntimeCapabilitySnapshot;
-    const runtimeMetadata = row.runtime_metadata as AiRuntimeJsonObject | null;
-    return {
-      id: String(row.id),
-      userId: String(row.user_id),
-      provider: row.provider as AiRuntimeProvider,
-      authMode: row.auth_mode as AiRuntimeConnection["authMode"],
-      status: row.status as AiRuntimeConnection["status"],
-      account: {
-        providerAccountId:
-          typeof row.provider_account_id === "string"
-            ? row.provider_account_id
-            : undefined,
-        displayName:
-          typeof row.display_name === "string" ? row.display_name : undefined,
-      },
-      credential: {
-        id: String(row.id),
-        encryptedSecretId: String(row.id),
-        version: 1,
-      },
-      capabilities,
-      createdAt: timestamp(row.created_at),
-      updatedAt: timestamp(row.updated_at),
-      validatedAt:
-        typeof row.validated_at === "string" ? row.validated_at : undefined,
-      error:
-        typeof row.last_error === "object" && row.last_error
-          ? JSON.stringify(row.last_error)
-          : undefined,
-      // Never expose credential leases or auth work stored alongside the public catalog.
-      metadata: runtimeMetadata?.modelCatalog
-        ? { modelCatalog: runtimeMetadata.modelCatalog }
-        : undefined,
-    };
-  }
-
-  private mapSession(
-    row: DatabaseRow,
-    connection: AiRuntimeConnection,
-  ): AiExecutionSessionBinding {
-    return {
-      id: String(row.id),
-      userId: String(row.user_id),
-      connectionId: String(row.connection_id),
-      memexThreadId:
-        typeof row.memex_thread_id === "string"
-          ? row.memex_thread_id
-          : undefined,
-      taskKey: String(row.task_kind),
-      provider: connection.provider ?? connection.capabilities.provider,
-      providerAccountId: connection.account?.providerAccountId,
-      nativeSessionId:
-        typeof row.provider_session_id === "string"
-          ? row.provider_session_id
-          : undefined,
-      stateMode: row.state_mode as AiExecutionSessionBinding["stateMode"],
-      stateGeneration: Number(row.state_generation ?? 0),
-      workspaceId:
-        typeof row.workspace_id === "string" ? row.workspace_id : undefined,
-      conversationRevision: Number(row.conversation_revision ?? 0),
-      stateBundleId:
-        typeof row.state_bundle_path === "string"
-          ? row.state_bundle_path
-          : undefined,
-      stateBundleChecksum:
-        typeof row.state_bundle_checksum === "string"
-          ? row.state_bundle_checksum
-          : undefined,
-      runtimeVersion: String(row.runtime_version),
-      adapterVersion: String(row.adapter_version),
-      capabilities:
-        (row.capability_snapshot as AiRuntimeCapabilitySnapshot) ??
-        connection.capabilities,
-      createdAt: timestamp(row.created_at),
-      updatedAt: timestamp(row.updated_at),
-    };
-  }
-
-  private mapExecution(
-    row: DatabaseRow,
-    capabilities: AiRuntimeCapabilitySnapshot,
-  ): AiExecution {
-    const request = row.input as AiExecutionRequest;
-    return {
-      id: String(row.id),
-      userId: String(row.user_id),
-      connectionId: String(row.connection_id),
-      sessionBindingId:
-        typeof row.session_id === "string" ? row.session_id : undefined,
-      provider: capabilities.provider,
-      taskKind: row.task_kind as AiExecution["taskKind"],
-      status: row.status as AiExecutionStatus,
-      request,
-      capabilities,
-      lastEventSequence: 0,
-      result: row.result as AiExecution["result"],
-      error: row.error as AiExecution["error"],
-      createdAt: timestamp(row.created_at),
-      startedAt:
-        typeof row.started_at === "string" ? row.started_at : undefined,
-      finishedAt:
-        typeof row.completed_at === "string" ? row.completed_at : undefined,
-      updatedAt: timestamp(row.updated_at),
-    };
-  }
-
-  private mapEvent(row: DatabaseRow): AiExecutionEvent {
-    return {
-      version: 1,
-      id: String(row.id ?? randomUUID()),
-      executionId: String(row.execution_id),
-      sequence: Number(row.sequence),
-      occurredAt: timestamp(row.created_at),
-      provider: row.provider as AiExecutionEvent["provider"],
-      type: String(row.event_type),
-      ...(row.payload as object),
-    } as AiExecutionEvent;
-  }
 }
 
 function getConversationTurnText(content: unknown): string {
@@ -1964,10 +1759,4 @@ function getConversationTurnText(content: unknown): string {
     .map((part) => String(part.text))
     .join("\n")
     .trim();
-}
-
-function getRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
 }

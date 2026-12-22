@@ -2,10 +2,8 @@ import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AiRuntimeConnection } from "../../core/types";
-import {
-  AiRuntimeStorage,
-  type AiRuntimeConnectionCredential,
-} from "../../provider-state/storage/ai-runtime-storage";
+import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
 import {
   InvalidSubscriptionCredentialError,
@@ -19,7 +17,10 @@ import {
 import { MUSE_AUTH_FILE } from "../../provider-execution/utils/muse-host";
 import { subscriptionAuthenticationFailure } from "../utils/subscription-auth-failure";
 import type { SubscriptionTokenRefreshServiceInterface } from "../services/subscription-token-refresh-service";
-import { sleepWithSignal } from "../utils/subscription-credential-helpers";
+import {
+  awaitWithSignal,
+  sleepWithSignal,
+} from "../utils/subscription-credential-helpers";
 
 export const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
 const REFRESH_CLAIM_LEASE_SECONDS = 60;
@@ -29,40 +30,6 @@ const REFRESH_CLAIM_POLL_INTERVAL_MS = 350;
 export interface RefreshSubscriptionConnectionResult {
   credential: AiRuntimeConnectionCredential;
   refreshed: boolean;
-}
-
-function awaitWithSignal<T>(
-  promise: Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) {
-    return Promise.reject(
-      signal.reason instanceof Error
-        ? signal.reason
-        : new Error("Operation aborted"),
-    );
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new Error("Operation aborted"),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 export interface SubscriptionCredentialLease {

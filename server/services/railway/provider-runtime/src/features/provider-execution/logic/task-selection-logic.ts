@@ -11,10 +11,8 @@ import {
   createProviderRuntimeModelSelectionValue,
   parseProviderRuntimeModelSelectionValue,
 } from "@app/common/features/ai-runtime/model-selection";
-import type {
-  AiRuntimeStorage,
-  AiRuntimeTaskSelectionContext,
-} from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeTaskSelectionContext } from "../../provider-state/types";
 import { resolveModelThinkingLevel } from "../../provider-models/utils/model-catalog-policy";
 import {
   defaultBackgroundModel,

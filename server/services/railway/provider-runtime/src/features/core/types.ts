@@ -12,6 +12,7 @@ import type {
 export type {
   AiExecution,
   AiExecutionApprovalDecision,
+  AiExecutionConversationTurn,
   AiExecutionEvent,
   AiExecutionEventPayload,
   AiExecutionRequest,
@@ -23,6 +24,8 @@ export type {
   AiRuntimeCitation,
   AiRuntimeCitationCanonicalizationResult,
   AiRuntimeConnection,
+  AiRuntimeJsonObject,
+  AiRuntimeJsonValue,
   AiRuntimeProvider,
   AiRuntimeSourcePacket,
 } from "@app/common/features/ai-runtime";

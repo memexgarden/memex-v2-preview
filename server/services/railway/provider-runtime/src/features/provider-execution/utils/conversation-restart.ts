@@ -4,7 +4,7 @@ import type {
   AiExecutionRequest,
   AiRuntimeConnection,
 } from "../../core/types";
-import type { ConversationRestartTarget } from "../../provider-state/storage/ai-runtime-storage";
+import type { ConversationRestartTarget } from "../../provider-state/types";
 
 interface NativeStateHomes {
   acquire(params: {

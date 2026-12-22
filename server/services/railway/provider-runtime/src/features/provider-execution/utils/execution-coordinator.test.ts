@@ -22,10 +22,8 @@ import type { ProviderProcessRunner } from "./provider-process-runner";
 import type { ExecutionWorkspaceManager } from "./workspace-manager";
 import type { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
 import type { SubscriptionCredentialOwner } from "../../subscription-auth/logic/subscription-credential-logic";
-import type {
-  AiRuntimeConnectionCredential,
-  AiRuntimeStorage,
-} from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { ExecutionCoordinator } from "./execution-coordinator";
 import {
