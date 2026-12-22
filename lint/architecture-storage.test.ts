@@ -52,3 +52,25 @@ test("lets a feature select the methods it uses from another feature's Storage c
     Array(6).fill(wide),
   );
 });
+
+test("checks an `import()` type expression as it checks an import statement", async (context) => {
+  const expression = `${client}/notes/ui/expression-logic.ts`;
+  const allowed = `${client}/notes/ui/allowed-logic.ts`;
+  const problem = `${expression}: architecture(own-storage)`;
+  const expressions = {
+    [allowed]:
+      'export interface Deps {\n  billing: Pick<import("../../billing/types").BillingStorageInterface, "read">;\n  notes: import("../../core/types").App["storage"]["notes"];\n  drafts: Pick<import("../../core/types").FrontendStorage, "notes">;\n  own: import("../storage/notes-storage").NotesStorage;\n  props: import("../../core/logic/types").FrontendLogicProps<"notes">;\n}\n',
+    [expression]:
+      'export interface Deps {\n  billing: import("../../billing/types").BillingStorageInterface;\n  concrete: Pick<import("../../billing/types").BillingStorage, "constructor">;\n  storage: import("../../core/types").FrontendStorage;\n  app: import("../../core/types").App["storage"];\n  other: import("../../core/types").App["storage"]["billing"];\n  picked: Pick<import("../../core/types").FrontendStorage, "billing">;\n  props: import("../../core/logic/types").FrontendLogicProps<"billing">;\n}\n',
+  };
+  const plugins = await withProjectFile(context, { storageContracts: true });
+
+  assert.deepEqual(await lint(context, expressions), [
+    `${allowed}: architecture(own-storage)`,
+    ...Array(7).fill(problem),
+  ]);
+  assert.deepEqual(
+    await lint(context, expressions, { plugins }),
+    Array(7).fill(problem),
+  );
+});

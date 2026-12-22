@@ -117,6 +117,15 @@ const names = (specifiers: Specifier[]) =>
     (specifier) => specifier.imported?.name ?? specifier.local?.name,
   );
 
+/** `import("./types.js").Billing.Id` imports `Billing`. */
+export function importTypeName(node: ImportType): string | undefined {
+  let name = node.qualifier;
+  while (name?.left) {
+    name = name.left;
+  }
+  return name?.name;
+}
+
 /**
  * Report every import in a file, including re-exports, dynamic imports and
  * type expressions such as `import("./types.js").Note`.
@@ -149,12 +158,8 @@ export function importVisitors(
       }
     },
     TSImportType(node: ImportType) {
-      let name = node.qualifier;
-      // `import("./types.js").Billing.Id` imports `Billing`.
-      while (name?.left) {
-        name = name.left;
-      }
-      visit(node, node.source.value, name ? [name.name] : null);
+      const name = importTypeName(node);
+      visit(node, node.source.value, name ? [name] : null);
     },
   };
 }

@@ -83,7 +83,7 @@ export interface ImportExpression extends Node {
 }
 
 /** `import("./types.js").Note` in a type. */
-export interface ImportType extends Node {
+export interface ImportType extends TypeReference {
   source: { value: string };
   qualifier?: AstNode | null;
 }
